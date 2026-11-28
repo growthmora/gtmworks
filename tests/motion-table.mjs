@@ -119,9 +119,6 @@ export const motionTable = [
   { built: '.gw .panel-row', file: 'app/shell.css', html: '<div class="gw"><aside class="details"><ul class="panel-card"><a class="panel-row" href="#">A task</a></ul></aside></div>', held: 0.985 },
   { built: '.gw .panel-row', file: 'app/shell.css', html: '<div class="gw"><aside class="details"><ul class="panel-card"><li class="panel-row">A file</li></ul></aside></div>', held: 1 },
   { built: '.gw .link-btn', file: 'app/shell.css', html: '<div class="gw"><aside class="details"><div class="dp-label"><a class="link-btn" href="#">All</a></div></aside></div>', held: 0.985 },
-  { built: '.gw .panel-row', file: 'app/channel.css', html: '<div class="gw"><aside class="details"><ul class="panel-card"><button type="button" class="panel-row tm-add">Add a Member</button></ul></aside></div>', held: 0.985 },
-  { built: '.gw .btn', file: 'app/channel.css', html: '<div class="gw"><aside class="details"><ul class="panel-card"><li class="panel-row tm-cand"><button type="button" class="btn btn--secondary btn--sm">Add</button></li></ul></aside></div>', held: 0.96 },
-  { built: '.gw .link-btn', file: 'app/channel.css', html: '<div class="gw"><aside class="details"><div class="dp-label"><button type="button" class="link-btn">Done</button></div></aside></div>', held: 0.985 },
   // The ready-made gallery.
   { built: '.gw .circle-btn', file: 'app/shell.css', html: '<div role="dialog" class="gw modal" data-state="open"><div class="modal__head"><button type="button" class="circle-btn" aria-label="Close"></button></div></div>', held: 0.96 },
   { built: '.gw .chip', file: 'app/shell.css', html: '<div role="dialog" class="gw modal" data-state="open"><div class="tpl-cats"><button type="button" class="chip" aria-pressed="false">Posts</button></div></div>', held: 0.96 },

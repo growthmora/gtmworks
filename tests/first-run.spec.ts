@@ -237,8 +237,8 @@ for(const [mode,language] of [['alone','en'],['team','ar']] as const) test(`firs
  // One Agent in the list, one chat in the recents, and Lead's first line, which invites asking for an Agent.
  await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveCount(1);
  await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveAccessibleName(new RegExp('^Lead · '));
- await expect(page.locator('#sb-recent .thread-item:not(.ch-item)')).toHaveCount(1);
- await expect(page.locator('#sb-recent .thread-item:not(.ch-item)')).toHaveAttribute('aria-current','true');
+ await expect(page.locator('#sb-recent .thread-item')).toHaveCount(1);
+ await expect(page.locator('#sb-recent .thread-item')).toHaveAttribute('aria-current','true');
  await expect(page.locator('[data-lead-line]')).toHaveText(leadLine[language]);
  // The sentence to try fills the composer, ready to send.
  await page.getByRole('button',{name:language==='ar'?'عايز حد يمسك إعلانات Meta وGoogle':'I want someone to run our Meta and Google ads'}).click();

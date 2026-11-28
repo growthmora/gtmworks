@@ -17,8 +17,6 @@ const omar = '20000000-0000-0000-0000-000000000001';
 
 // The states the seed does not hold, written as the database's administrator with triggers off (their rows are
 // append-only) and taken away after each screen. Every time is fixed, so no screen depends on the day it is read.
-const general = '69000000-0000-0000-0000-000000000001';
-const talk = (n: number) => `69000000-0000-0000-0000-0000000000${n}`;
 const busy = (n: number) => `69100000-0000-0000-0000-00000000000${n}`;
 const routine = (n: number) => `69300000-0000-0000-0000-00000000000${n}`;
 const ownProfile = (agent: string) => `ag-${agent.replaceAll('-', '')}`;
@@ -53,24 +51,6 @@ const screenStates: Record<string, { set: string, unset: string, engine?: (fake:
       fake.settings.cron.set(ownProfile(routine(2)), [routineJob('bb00000000b1', 'ابعتلي ملخص الإعلانات', '0 9 * * *', { last_run_at: day(-1, 9), last_status: 'ok' }),
         routineJob('bb00000000b2', 'وقّف أي إعلان تكلفة الليد فيه عدّت 45 ج', '0 16 * * 4', { enabled: false, state: 'paused', next_run_at: null })]);
     },
-  },
-  // The general channel (#24): the Manager's note, Omar asking Lead, and Lead's answer.
-  channel: {
-    set: `      insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${talk(11)}','${rsLearning}','${talk(10)}','Lead','General',true,'visual-channel-lead');
-      insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key,created_at) values
-       ('${rsLearning}','${general}','person','20000000-0000-0000-0000-000000000002','مدير','صباح الخير يا جماعة. الدفعة الجديدة من «المحاسب الشامل» بتبدأ 1 ديسمبر، فكل حملات التسجيل لازم تبقى جاهزة قبل 20 نوفمبر.','${talk(12)}','2026-06-10T09:05:00Z'),
-       ('${rsLearning}','${general}','person','${omar}','عمر','@Lead لخّصلنا مين مستني إيه النهارده.','${talk(13)}','2026-06-10T09:15:00Z');
-      insert into public.channel_runs(message_id,company_id,channel_id,agent_id,agent_name,session,input,attempts,attempted_at,run_id,outcome,created_at,closed_at)
-       select id,company_id,channel_id,'${talk(11)}','Lead','${talk(14)}','عمر: '||body,1,'2026-06-10T09:15:00Z','visual-channel','completed','2026-06-10T09:15:00Z','2026-06-10T09:15:40Z' from public.channel_messages where send_key='${talk(13)}';
-      insert into public.channel_messages(company_id,channel_id,author,agent_id,author_name,body,reply_to,created_at)
-       select company_id,channel_id,'agent','${talk(11)}','Lead','ده اللي واقف النهارده:
-• حملة Meta للمحاسب الشامل: مستنية عمر يختار زاوية الإعلان
-• مقال «كورس محاسبة اونلاين»: مستني موافقة النشر
-
-الباقي ماشي لوحده، وهقولكم هنا لو حاجة وقفت.',id,'2026-06-10T09:15:40Z' from public.channel_messages where send_key='${talk(13)}';`,
-    unset: `delete from public.channel_runs where channel_id='${general}';
-      delete from public.channel_messages where channel_id='${general}';
-      delete from public.hermes_agents where id='${talk(11)}';`,
   },
   // Omar's chat with Meta Ads, the Agent Lead made for him (#21), with its details open beside it.
   'agent-details': {
@@ -119,7 +99,6 @@ const screens: Screen[] = [
   { name: 'home', path: '/c/rs-learning/home', ready: '.home-dashboard', state: 'agent-details', quiet: [['sidebar heading', '.sidebar .sb-label'], ['account role', '.sidebar .me__role']] },
   { name: 'board', path: '/c/rs-learning/work/board', ready: '.board', quiet: [['toolbar label', '.work-toolbar .tabs a:not(.active), .work-toolbar .tabs button:not(.active)']] },
   { name: 'chat', path: '/c/rs-learning/chat', ready: '.chat' },
-  { name: 'channel', path: `/c/rs-learning/channels/${general}`, ready: '.ch-intro', state: 'channel' },
   { name: 'agents', path: '/c/rs-learning/agents', ready: '.company-hermes-agents' },
   { name: 'agent-details', path: `/c/rs-learning/chat/${busy(5)}`, ready: '.chat', state: 'agent-details' },
   { name: 'members', path: '/c/rs-learning/settings/members', ready: '.member-row' },

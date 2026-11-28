@@ -1,5 +1,4 @@
 import '@/app/board.css';
-import '@/app/channel.css';
 import '@/app/all-conversations.css';
 import { notFound, redirect } from 'next/navigation';
 import { getI18n } from '@/lib/i18n-server';

@@ -48,9 +48,9 @@ const tabs=[{key:'activity',label:'chatTabActivity'},{key:'tasks',label:'chatTab
 type Tab=(typeof tabs)[number]['key'];
 const open=tabs;
 
-// The frame every details panel shares (an Agent's, a channel's): over the chat it takes the focus, and Escape gives
+// An Agent's details panel's frame: over the chat it takes the focus, and Escape gives
 // it back to the title pill.
-export function DetailsShell({panel,label,start,children}:{panel:DetailsPanel,label:string,start:ReactNode,children:ReactNode}) {
+function DetailsShell({panel,label,start,children}:{panel:DetailsPanel,label:string,start:ReactNode,children:ReactNode}) {
  const {t}=useI18n(); const close=useRef<HTMLButtonElement>(null);
  const covering=panel.overlay&&panel.expanded;
  const {close:hide}=panel;

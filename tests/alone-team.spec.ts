@@ -2,8 +2,8 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { signIn } from './sign-in';
 
-// #10: a person working alone sees no channels, no Member permissions and no per-member Agents, and keeps the Activity
-// log; when the first invited Member accepts, the Company is a team and nothing earlier is moved or lost. RS
+// #10: a person working alone sees no channels (nor does a team, #922), no Member permissions and no per-member
+// Agents, and keeps the Activity log; when the first invited Member accepts, the Company is a team and nothing earlier is moved or lost. RS
 // Consultations, where Omar is the only Member, is set to alone for this file (the seed is put back per file).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
@@ -89,7 +89,10 @@ test('the first Person who joins with an Invite link makes the Company a team an
 
  // Omar's own page is still signed in: the new Person joined in a separate context.
  await page.goto('/c/rs-consultations/home');
- await expect(channels(page)).toBeVisible();
+ await expect(page.locator('#lbl-agents')).toBeVisible();
+ // Channels are switched off (#922): a team's sidebar has no Channels group either.
+ await expect(channels(page)).toHaveCount(0);
+ await expect(page.locator('#lbl-ch')).toHaveCount(0);
  await page.goto('/c/rs-consultations/settings');
  await expect(page.getByText('With a team · 2 members')).toBeVisible();
  await page.goto('/c/rs-consultations/settings?section=members');

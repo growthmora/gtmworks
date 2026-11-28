@@ -4,7 +4,6 @@ import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { faceStateWords, type AgentFaceState, type FailurePlace } from '@/lib/agent-face-states';
-import type { ChannelSummary } from '@/lib/channels';
 import { onWatchedRunEnded, shownState, useChatKnows } from '@/lib/live-runs';
 import type { FaceState } from '@/components/face-life';
 import { toast } from '@/app/toast';
@@ -13,12 +12,11 @@ import { useShellPlace } from '@/app/shell-place';
 import type { SidebarChat } from '@/lib/sidebar-chats';
 
 const pollEvery=5000;
-// What the sidebar shows that changes while a page stays open: the reader's channels with their unread counts (#24),
-// the state of each Agent they see (#699), by Agent id, and the steps handed to them on an Agent's Screen (#714); and,
+// What the sidebar shows that changes while a page stays open: the state of each Agent the reader sees (#699), by Agent id, and the steps handed to them on an Agent's Screen (#714); and,
 // since the Shell is drawn once by the Company's layout and a page move no longer draws it again (#789), their recent
 // chats (null when that read failed: the list shown stays) and how many things wait on them. The page's own draw leaves
 // the last two to the Shell's props until the first poll answers.
-export type SidebarNow={channels:ChannelSummary[],agents:Record<string,AgentFaceState>,handed:ScreenHand[],chats?:SidebarChat[]|null,approvals?:number};
+export type SidebarNow={agents:Record<string,AgentFaceState>,handed:ScreenHand[],chats?:SidebarChat[]|null,approvals?:number};
 type Live=SidebarNow;
 // What the sidebar reads is a store, not a context value: a context whose value changes while a page still streams in
 // (a poll answer landing during the first load) makes React draw that page's part in the browser beside its streamed
@@ -39,25 +37,13 @@ function useLive<T>(pick:(live:Live)=>T,outside:T):T {
 }
 
 // The sidebar's one poll (#699, spec #694): every 5 seconds while the tab is visible, and never while it is hidden, it
-// asks /api/sidebar for the channels and the Agents' states together, so the faces follow within 5 seconds with no page
-// move, also in a Company worked alone, which has no channels. A newer page brings its own `channels` and `states`; an
-// answer asked for since then is kept only while it answers that page's. `refresh` asks at once, after the reader opened
+// asks /api/sidebar for the Agents' states, the handed steps, the recent chats and the count of what waits, so the faces
+// follow within 5 seconds with no page move. A newer page brings its own `states`; an answer asked for since then is kept only while it answers that page's. `refresh` asks at once, after the reader opened
 // something that changes a face (OpenedHere).
 const noHands:ScreenHand[]=[];
-// A page whose read of the channels failed passes null (#776): the ones this tab showed last for this Company stay, a
-// poll's among them. Kept in the browser only: the server draws a failed read as no channels, never a list from shared
-// state, which could be another reader's. Keyed by the reader and the Company: another account signed in from another tab
-// never gets this reader's list.
-const channelsShown=new Map<string,ChannelSummary[]>();
-// The page read last recorded for each Company: a page's own list is kept once, so drawing it again never undoes a newer poll.
-const pageRead=new Map<string,ChannelSummary[]>();
-const inBrowser=typeof window!=='undefined';
-export function SidebarLive({company,person,slug,channels:read,states,handed=noHands,children}:{company:string,person:string,slug?:string,channels:ChannelSummary[]|null,states:Record<string,AgentFaceState>,handed?:ScreenHand[],children:ReactNode}) {
- const shownKey=`${person}:${company}`;
- if(read&&inBrowser&&pageRead.get(shownKey)!==read) { pageRead.set(shownKey,read); channelsShown.set(shownKey,read); }
- const channels=useMemo(()=>read??(inBrowser?channelsShown.get(shownKey):undefined)??[],[read,shownKey]);
+export function SidebarLive({company,person,slug,states,handed=noHands,children}:{company:string,person:string,slug?:string,states:Record<string,AgentFaceState>,handed?:ScreenHand[],children:ReactNode}) {
  const [polled,setPolled]=useState<{basis:SidebarNow,now:SidebarNow}|null>(null);
- const basis=useMemo(()=>({channels,agents:states,handed}),[channels,states,handed]);
+ const basis=useMemo(()=>({agents:states,handed}),[states,handed]);
  const now=polled?.basis===basis?polled.now:basis;
  const ask=useRef<()=>void>(()=>{});
  useEffect(()=>{
@@ -68,7 +54,7 @@ export function SidebarLive({company,person,slug,channels:read,states,handed=noH
     try {
      // The poll names the reader it draws for: after another tab signed in as someone else, the route answers nothing.
      const response=await fetch(`/api/sidebar?company=${company}&person=${person}`,{cache:'no-store'});
-     if(response.ok&&!stopped) { const answer=await response.json() as SidebarNow; if(!stopped) { channelsShown.set(shownKey,answer.channels); setPolled(was=>kept(was,basis,answer)); } }
+     if(response.ok&&!stopped) { const answer=await response.json() as SidebarNow; if(!stopped) setPolled(was=>kept(was,basis,answer)); }
     } catch {}
    }
    if(!stopped) { clearTimeout(timer); timer=setTimeout(poll,pollEvery); }
@@ -79,7 +65,7 @@ export function SidebarLive({company,person,slug,channels:read,states,handed=noH
   // question shows its own state without waiting for the next poll.
   const ended=onWatchedRunEnded(()=>ask.current());
   return ()=>{stopped=true;clearTimeout(timer);ask.current=()=>{};ended();};
- },[company,person,basis,shownKey]);
+ },[company,person,basis]);
  const refresh=useCallback(()=>ask.current(),[]);
  // A step "Done it" kept on this page leaves the Screen at once, and the poll is asked again (#714).
  const [done,setDone]=useState<ReadonlySet<number>>(()=>new Set());
@@ -113,7 +99,7 @@ function HandedToasts({slug,handed}:{slug:string,handed:ScreenHand[]}) {
 }
 
 // An answer of the poll keeps what did not change as it was, so a poll that changes nothing draws nothing again, and
-// one Agent's new state leaves the channels as they were: sixteen faces drawn again every 5 seconds made a long task
+// one Agent's new state leaves the handed steps and the chats as they were: sixteen faces drawn again every 5 seconds made a long task
 // on a slow CPU (tests/face-frames.spec.ts, #697).
 const same=(a:unknown,b:unknown)=>a===b||JSON.stringify(a)===JSON.stringify(b);
 function kept(was:{basis:SidebarNow,now:SidebarNow}|null,basis:SidebarNow,answer:SidebarNow) {
@@ -122,15 +108,12 @@ function kept(was:{basis:SidebarNow,now:SidebarNow}|null,basis:SidebarNow,answer
  // A chats read that failed (null) keeps the list shown.
  const chats=Array.isArray(answer.chats)?answer.chats:prior.chats;
  const approvals=typeof answer.approvals==='number'?answer.approvals:prior.approvals;
- const now={channels:same(prior.channels,answer.channels)?prior.channels:answer.channels,agents:same(prior.agents,answer.agents)?prior.agents:answer.agents,
+ const now={agents:same(prior.agents,answer.agents)?prior.agents:answer.agents,
   handed:same(prior.handed,handed)?prior.handed:handed,chats:same(prior.chats,chats)?prior.chats:chats,approvals};
- if(now.channels===prior.channels&&now.agents===prior.agents&&now.handed===prior.handed&&now.chats===prior.chats&&now.approvals===prior.approvals) return was?.basis===basis?was:{basis,now:prior};
+ if(now.agents===prior.agents&&now.handed===prior.handed&&now.chats===prior.chats&&now.approvals===prior.approvals) return was?.basis===basis?was:{basis,now:prior};
  return {basis,now};
 }
 
-// The reader's channels as the sidebar last read them.
-const noChannels:ChannelSummary[]=[];
-export const useSidebarChannels=()=>useLive(live=>live.channels,noChannels);
 // The reader's recent chats and the count of what waits on them as the sidebar's poll last read them; undefined until
 // it has answered, when the Shell's own read stands.
 export const useSidebarChats=()=>useLive(live=>live.chats,undefined);

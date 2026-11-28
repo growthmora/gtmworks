@@ -74,8 +74,8 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}$`));
  const conversation=new URL(page.url()).pathname;
  seen();
- await expect(page.locator('#sb-recent .thread-item:not(.ch-item)')).toHaveCount(1);
- await expect(page.locator('#sb-recent .thread-item:not(.ch-item)')).toHaveAttribute('aria-current','true');
+ await expect(page.locator('#sb-recent .thread-item')).toHaveCount(1);
+ await expect(page.locator('#sb-recent .thread-item')).toHaveAttribute('aria-current','true');
  await expect(page.locator('[data-lead-line]')).toBeVisible();
 
  // 3. A message to Lead gets the Engine's reply in the same Conversation.

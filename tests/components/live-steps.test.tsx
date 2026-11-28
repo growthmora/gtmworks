@@ -5,41 +5,21 @@ import { cdp } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import { ConversationTurns } from '@/app/conversation-thread';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
-import ChannelView from '@/app/c/[slug]/channels/[id]/channel';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
-import type { ChannelMessage, ChannelRecord } from '@/lib/channels';
-import type { LiveLine } from '@/lib/live-steps.mjs';
 import type { LiveRun } from '@/app/run-activity';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
 // #646: while an Agent works, the line under the transcript names the step it is on now and the turn's steps list fills
-// in. A Conversation draws them from the view of its open Run the page reads live (#876, `live`); a channel from the Run's
-// calls as a fake Engine streams them (app/api/run-steps). Before any view, the line reads "Thinking" (#763), and the
+// in. A Conversation draws them from the view of its open Run the page reads live (#876, `live`). Before any view, the line reads "Thinking" (#763), and the
 // reply still lands.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-vi.mock('@/app/channel-actions', () => ({ changeChannel: vi.fn(), channelChoices: vi.fn() }));
-vi.mock('@/app/channel-archive-actions', () => ({ archiveChannels: vi.fn() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn() }));
 const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] });
 afterEach(async () => { vi.unstubAllGlobals(); await reducedMotion(false); });
 
-// The fake Engine's stream for a channel, line by line, as the route passes it on; every other read waits for ever.
-function engine() {
- const asked: string[] = [];
- let send: (line: LiveLine) => void = () => {}; let end: () => void = () => {};
- vi.stubGlobal('fetch', (url: string) => {
-  asked.push(url);
-  if (!url.startsWith('/api/run-steps?')) return new Promise<Response>(() => {});
-  return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start(controller) {
-   send = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
-   end = () => controller.close();
-  } }), { headers: { 'Content-Type': 'application/x-ndjson' } }));
- });
- return { asked, send: (line: LiveLine) => send(line), end: () => end() };
-}
 const at = '2026-06-10T10:14:00Z';
 const asked = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Plan the December campaign', created_at: at };
 const working: ConversationRecord = { conversation: { id: 'cv-1', agent_id: 'a-1', agent_name: 'Ads', face: 'c-1' }, messages: [asked], usage: null, pending: true, failed: false, working: null, canStop: true };
@@ -172,22 +152,6 @@ test('with reduced motion the step does not breathe or rise in: text only', asyn
  await expect.poll(() => step()?.textContent).toBe('sheets…');
  expect(step()?.classList.contains('is-swap')).toBe(true);
  expect(getComputedStyle(step()!).animationName).toBe('none');
-});
-
-test('a channel shows the same: the called Agent, its step now, and its steps so far', async () => {
- const fake = engine();
- const message: ChannelMessage = { id: 2, author: 'person', mine: true, name: 'Omar', role: 'owner', body: 'Hey @lead, what is due today?', at, files: [], mention: { agent: 'Lead', face: 'c-1', state: 'open', permissions: [], questions: [] } };
- const record: ChannelRecord = { channel: { id: 'ch-1', company: 'co-1', kind: 'general' }, members: [{ person: 'p-1', name: 'Omar', role: 'owner', invitation: null, email: null }],
-  agents: [{ id: 'a-1', connection_id: 'c-1', name: 'Lead', speciality: 'General', main: true, only: false, state: 'working' }],
-  writer: true, manage: false, managers: [], may: ['once', 'always', 'deny'], messages: [message], handoffs: [], open: true, handover: false };
- const screen = await render(<LanguageProvider language="en"><ChannelView slug="rs-learning" person="p-1" initial={record}/></LanguageProvider>);
- await expect.poll(() => fake.asked).toContain('/api/run-steps?company=co-1&channel=ch-1');
- await expect.element(screen.getByRole('status')).toHaveTextContent('LeadThinking…');
- fake.send({ run: 'run_9', steps: [{ tool: 'calendar', preview: 'this week', state: 'done' }], now: { tool: 'web_search', preview: 'holidays in Egypt' } });
- await expect.poll(() => step()?.textContent).toBe('web_search · holidays in Egypt…');
- expect(line()?.querySelector('.activity__who')?.textContent).toBe('Lead');
- await expect.element(screen.getByRole('button', { name: 'Used 1 tool', exact: true })).toBeVisible();
- expect(live()?.closest('ol')?.getAttribute('aria-label')).toBe('Messages in #general');
 });
 
 test('a queued turn: once the first Run\'s reply lands its live steps go at once, and the next Run\'s are drawn when read', async () => {

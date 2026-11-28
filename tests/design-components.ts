@@ -122,7 +122,8 @@ export const placements: Record<string, Placement> = {
   // A Member's first letter, beside the Assignee in the work list (#845; spec #695 took the role agents' avatars off Agents).
   avatar: { path: '/c/rs-learning/work/list', selector: 'main .table .avatar' },
   stat: { path: '/c/rs-learning/home', selector: 'main .stat', text: 'main .stat strong:not(.unavailable)' },
-  dialog: { path: '/c/rs-learning/home', selector: '.gw.modal', open: async page => { await page.locator('.sb-add').first().click(); } },
+  // New card opens at its own address (#836); the New channel dialog it was placed on left with Channels (#922).
+  dialog: { path: '/c/rs-learning/work/new', selector: '.gw.modal.nc-dlg[open]' },
 };
 const typeProperties = new Set(['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']);
 /** A component's values split between its element and the element that draws its text. */

@@ -2,7 +2,7 @@
 -- reference's five Agents in RS Learning, Lead the main one, one Conversation of Omar's with Lead holding a message and
 -- a reply, the Conversation in which Lead made Ads at Omar's request on October 10 (#13; the reference's th-made-ads),
 -- Ads already opened as in the reference, the Conversation in which Omar told Ads a lasting rule on November 14, with
--- the rule Ads keeps (#18; the reference's th-rule-ads), talk in the general channel (#23), and the first Contributor's
+-- the rule Ads keeps (#18; the reference's th-rule-ads), and the first Contributor's
 -- Conversation with Ads in which they told it a rule for the team, waiting on Omar and the Manager as a learning
 -- suggestion (#25; the reference's th-yo-ads), Omar's Conversation with Ads waiting on his answer to its question (#138;
 -- the reference's th-meta), Omar's Conversation with Ads in which it hands him the article to publish (#139; the
@@ -110,28 +110,6 @@ insert into public.waiting_items(company_id,person_id,kind,title,body,asked_by,a
 select '10000000-0000-0000-0000-000000000001',p.person,'rule_suggestion','أي إعلان للسعودية يتكتب بلهجة سعودية خفيفة، مش مصري','Ads','مراجع','64000000-0000-0000-0000-000000000002','2026-11-15T07:21:00Z'
 from (values ('20000000-0000-0000-0000-000000000001'::uuid),('20000000-0000-0000-0000-000000000002'::uuid)) p(person)
 where not exists(select 1 from public.waiting_items where agent_rule_id='64000000-0000-0000-0000-000000000002');
-insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key)
-select '10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person',x.person_id,x.author_name,x.body,x.send_key
-from (values
- (1,'20000000-0000-0000-0000-000000000001'::uuid,'عمر','صباح الخير يا جماعة. الدفعة الجديدة من «المحاسب الشامل» بتبدأ 1 ديسمبر، فكل حملات التسجيل لازم تبقى جاهزة قبل 20 نوفمبر.','63000000-0000-0000-0000-000000000011'::uuid),
- (2,'20000000-0000-0000-0000-000000000002','مدير','تمام. حملة Meta هتبقى جاهزة الأسبوع ده، وGoogle Search بعدها بيومين.','63000000-0000-0000-0000-000000000012'),
- (3,'20000000-0000-0000-0000-000000000003','مراجع','@Lead لخّصلنا مين مستني إيه النهارده.','63000000-0000-0000-0000-000000000013')
-) x(n,person_id,author_name,body,send_key)
-where not exists(select 1 from public.channel_messages where channel_id='69000000-0000-0000-0000-000000000001')
-order by x.n;
-insert into public.channel_runs(message_id,company_id,channel_id,agent_id,agent_name,session,input,attempts,attempted_at,run_id,outcome,closed_at)
-select id,company_id,channel_id,'61000000-0000-0000-0000-000000000001','Lead','63000000-0000-0000-0000-000000000014','مراجع: '||body,1,now(),'design-compare-fixture-channel','completed',now()
-from public.channel_messages where send_key='63000000-0000-0000-0000-000000000013'
-on conflict do nothing;
-insert into public.channel_messages(company_id,channel_id,author,agent_id,author_name,body,reply_to)
-select company_id,channel_id,'agent','61000000-0000-0000-0000-000000000001','Lead','ده اللي واقف النهارده:
-• حملة Meta للمحاسب الشامل: مستنية عمر يختار زاوية الإعلان
-• مقال «كورس محاسبة اونلاين»: مستني موافقة النشر
-
-الباقي ماشي لوحده، وهقولكم هنا لو حاجة وقفت.',id
-from public.channel_messages where send_key='63000000-0000-0000-0000-000000000013'
-on conflict do nothing;
-
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 insert into public.work_cards(id,company_id,stage_id,title,agent_id) overriding system value
 select 640001,'10000000-0000-0000-0000-000000000001',id,'حملة Meta للمحاسب الشامل','61000000-0000-0000-0000-000000000002'

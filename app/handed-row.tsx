@@ -11,9 +11,9 @@ type Face={id:string,name:string};
 // the job. A handover whose target's leg or Lead's follow-up ran out of time ends failed (#375), and the row then says
 // the job did not finish, so the person is never left waiting on a reply that will not come. It is drawn from
 // gtmworks's own record of the handover, never from the Engine's helper events, and it has nothing to press. A
-// Conversation draws it inside Lead's turn (`p`); a channel draws it between turns (`li`). A step its person's Stop ended
+// Conversation draws it inside Lead's turn (`p`) or between turns (`li`). A step its person's Stop ended
 // (#478) says "Stopped" there instead, quietly: the person asked for it, so it is no failure. `ending` is how the row ended
-// short (lib/conversations.ts handoverEnding), `said` the words for each ending in the place's own catalogue.
+// short, `said` the words for each ending in the place's own catalogue.
 export type HandedEnding={stopped?:true,failed?:true};
 export function HandedRow({as:Row='li',from,to,title,goal,ending,said,className}:{as?:'li'|'p',from:Face,to:Face,title:ReactNode,goal:string,ending:HandedEnding,said:{stopped:string,failed:string},className?:string}) {
  const {language}=useI18n();
