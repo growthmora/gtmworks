@@ -152,11 +152,10 @@ test('a Viewer\'s panel has only the gear and Close as actions, and no other per
  await expect(panel.locator('.lg-row')).toHaveCount(2);
 });
 
-// A file the Agent handed over in a channel (#715) is every Member's of that channel: the Owner and the Contributor in the
-// team channel read its file, the Viewer outside it does not, a person's own file there is not the Agent's, and the
-// general channel's file, every Member's, is named by the general channel's word.
+// A file the Agent handed over in a channel (#715) left with Channels (#922): its rows stay in the database, and the
+// Files tab of a Member of that channel lists none of them, so no row there leads to a route that is gone.
 const generalChannel='69000000-0000-0000-0000-000000000001'; // supabase/seed.sql
-test('the Files tab lists the files the Agent handed over in a channel the reader is a Member of',async({page})=>{
+test('the Files tab lists no file the Agent handed over in a channel, even to a Member of that channel',async({page})=>{
  const [replied,sent,general]=[`${company}/channels/${id(14)}/reply-details`,`${company}/channels/${id(14)}/sent-details`,`${company}/channels/${generalChannel}/reply-details`];
  const storage=await serviceStorage();
  for(const path of [replied,sent,general]) expect((await storage.upload(path,bytes,{contentType:'text/plain',upsert:true})).error).toBeNull();
@@ -174,23 +173,13 @@ test('the Files tab lists the files the Agent handed over in a channel the reade
   insert into public.channel_attachments(company_id,channel_id,send_key,message_id,position,name,content_type,size,path,created_at) values
    ('${company}','${generalChannel}',md5('details-copy-general')::uuid,told,0,'plan.txt','text/plain',300,'${general}','2026-06-13T09:00:00Z');
  end $$;`);
- for(const email of ['omar@example.com','reviewer@example.com']) {
-  const details=await openDetails(page,email,copy,'Copy');
-  await tab(details,'Files').click();
-  const panel=details.getByRole('tabpanel');
-  await expect(panel.locator('#dp-files-h > span')).toHaveText('Files 2');
-  await expect(panel.locator('.panel-row__t')).toHaveText(['launch-copy.txt','plan.txt']);
-  await expect(panel.locator('.panel-row__d')).toHaveText(['2 KB · #launch','300 B · #general']);
-  const link=await panel.getByRole('link',{name:'launch-copy.txt'}).getAttribute('href');
-  expect(link).toMatch(/^\/c\/rs-learning\/files\/channel\/\d+$/);
-  const opened=await page.request.get(link!);
-  expect(opened.status()).toBe(200);
-  expect(await opened.body()).toEqual(bytes);
-  await page.context().clearCookies();
- }
- const details=await openDetails(page,'viewer@example.com',copy,'Copy');
+ const details=await openDetails(page,'omar@example.com',copy,'Copy');
  await tab(details,'Files').click();
- await expect(details.getByRole('tabpanel').locator('.panel-row__t')).toHaveText(['plan.txt']);
+ const panel=details.getByRole('tabpanel');
+ await expect(panel.locator('#dp-files-h > span')).toHaveText('Files 0');
+ await expect(panel.getByText('launch-copy.txt')).toHaveCount(0);
+ await expect(panel.getByText('plan.txt')).toHaveCount(0);
+ await expect(panel.locator('a[href*="/files/channel/"]')).toHaveCount(0);
 });
 
 // Each tile carries the reader's own state of its Agent (#184): Meta Ads has an open Run, Copy an item waiting on Omar,

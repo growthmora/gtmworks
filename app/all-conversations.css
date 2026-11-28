@@ -20,7 +20,9 @@
 @media (hover: hover) { .gw .all-convos .cv-open:hover { background: var(--gw-bg-hover); } }
 .gw .all-convos .cv-open > .od-field { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
 .gw .all-convos .cv-face { display: inline-flex; flex: none; }
-.gw .all-convos .cv-row .hp-hash { width: 28px; height: 28px; }
+/* A channel's mark on a row (design-reference: renderSheetHead's hp-hash); the rows leave with Channels (#923). */
+.gw .all-convos .cv-row .hp-hash { width: 28px; height: 28px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
+.gw .all-convos .cv-row .hp-hash .gw-icon { width: 14px; height: 14px; }
 .gw .all-convos .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gw .all-convos .cv-t { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 1.5; }
 .gw .all-convos .cv-d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }

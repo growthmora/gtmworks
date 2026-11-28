@@ -68,21 +68,6 @@ test('a Member sees the same notice and line, telling them to ask the Owner, wit
  await expect(failed.getByRole('link')).toHaveCount(0);
 });
 
-// #428: a channel Run its Engine fails for the same cause says so in the channel, in the same words, and is kept as
-// no_model, instead of "Lead couldn't reply".
-test('a channel Run the Engine fails for want of a model says so in the channel, with the way to Subscription and models',async({page})=>{
- const general='69000000-0000-0000-0000-000000000001';
- await signIn(page,'omar@example.com',`/c/rs-learning/channels/${general}`);
- await page.getByRole('textbox',{name:'Write your message in the channel'}).fill('@Lead plan the channel week');
- await page.getByRole('button',{name:'Send',exact:true}).click();
- const failed=page.locator('[data-outcome=no-model]');
- await expect(failed).toContainText(line);
- await expect(failed.getByRole('link',{name:connect})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
- await expect(page.getByText('Lead couldn’t reply to this message.')).toHaveCount(0);
- expect(JSON.parse(query(`select r.outcome from public.channel_runs r join public.channel_messages m on m.id=r.message_id
-  where m.channel_id='${general}' and m.body='@Lead plan the channel week'`))).toEqual([{outcome:'no_model'}]);
-});
-
 // #457: a model error a retry cannot fix is read with its own outcome and says so, and the Owner gets the way to the
 // Agent's model in Providers.
 const refusedFix='Check the agent’s model in Providers';
@@ -102,22 +87,6 @@ test('a reply the Engine fails for no credit, a refused key or sign-in, or a mis
   await expect(failed.getByRole('link',{name:refusedFix})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
   await expect(page.getByText('Send the message again to retry.')).toHaveCount(0);
  }
-});
-
-// #530: a channel Run, and a Card note's Run, whose model call cannot succeed on a retry keep the cause and say it where
-// the Run was asked for, with the Owner's way to the Agent's model, instead of "Lead couldn't reply" or nothing at all.
-test('a channel Run the Engine fails for no credit records why, and says so in the channel',async({page})=>{
- const general='69000000-0000-0000-0000-000000000001';
- fake.settings.failure=creditExhaustedError;
- await signIn(page,'omar@example.com',`/c/rs-learning/channels/${general}`);
- await page.getByRole('textbox',{name:'Write your message in the channel'}).fill('@Lead plan the credit week');
- await page.getByRole('button',{name:'Send',exact:true}).click();
- const failed=page.locator('[data-outcome=no-credit]');
- await expect(failed).toContainText('Lead could not reply: the company’s model key has no credit left.');
- await expect(failed.getByRole('link',{name:refusedFix})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
- await expect(page.getByText('Lead couldn’t reply to this message.')).toHaveCount(0);
- expect(JSON.parse(query(`select r.outcome from public.channel_runs r join public.channel_messages m on m.id=r.message_id
-  where m.channel_id='${general}' and m.body='@Lead plan the credit week'`))).toEqual([{outcome:'no_credit'}]);
 });
 
 test('once the Company holds a key, the empty chat shows no notice',async({page})=>{

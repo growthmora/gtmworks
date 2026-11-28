@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { engineRecord } from './engine-records.mjs';
 import { withEngineContract } from '../lib/engine/handle.mjs';
 import { driveHandovers } from '../lib/handovers.mjs';
-import { driveChannelRuns } from '../lib/channel-runs.mjs';
 import { runToolCall } from '../lib/agent-tools.mjs';
 import { fakeEngine } from './fake-engine.mjs';
 
@@ -99,30 +98,6 @@ test('a channel handover runs the job on the target\'s own profile in the channe
  // Closing again, or a second pass, stores nothing more.
  assert.deepEqual(await withEngineContract(engineFor,()=>driveHandovers(service,{channel})),{started:0,closed:0});
  assert.equal(wrote.length,1,'the record keeps one reply');
-});
-
-test('a channel Run\'s hand_to_agent call is carried out once, for its message, as a job for the channel',async()=>{
- const fake=fakeEngine();
- fake.settings.reply=()=>'On it: I handed the job to Ads.';
- fake.settings.toolCalls=()=>[{id:'call_9',name:'hand_to_agent',arguments:{agent:'Ads',goal:'Plan the Meta ads',context:'EGP 9,000'}}];
- const handed=/** @type {{message:number,run:string,call:string,agent_name:string,goal:string,context:string}[]} */([]);
- // The database keeps one row per message, run and call (on conflict do nothing), as channel_show_card does for a card.
- const kept=new Map();
- const closed=new Set();
- const service={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
-  if(name==='channel_runs_due') return {data:[{message,run,profile:'ag-ads',company:'10000000-0000-0000-0000-000000000001'}],error:null};
-  if(name==='track_channel_permission') return {data:[],error:null};
-  if(name==='channel_hand_to_agent') { handed.push(args); kept.set(`${args.message}:${args.run}:${args.call}`,args); return {data:{state:'created',agent:'Ads'},error:null}; }
-  if(name==='close_channel_run') { if(closed.has(args.run)) return {data:false,error:null}; closed.add(args.run); return {data:true,error:null}; }
-  return {data:null,error:{message:`unexpected ${name}`}};
- }};
- const run=await fake.engineFor({}).start({conversation:'s-1',input:'Omar: @Lead plan the ads',idempotencyKey:`channel:${message}`});
- const drive=()=>withEngineContract(fake.engineFor,()=>driveChannelRuns(/** @type {any} */(service),{channel}));
- assert.deepEqual(await drive(),{started:0,closed:1});
- assert.deepEqual([...kept.values()],[{message,run,call:'call_9',agent_name:'Ads',goal:'Plan the Meta ads',context:'EGP 9,000'}]);
- closed.delete(run);
- assert.deepEqual(await drive(),{started:0,closed:1});
- assert.equal(kept.size,1,'the same message, run and call keep one handover');
 });
 
 test('hand_to_agent in a channel asks channel_hand_to_agent for the message, and a Conversation\'s call is ignored and puts no Card on the old board (#846)',async()=>{

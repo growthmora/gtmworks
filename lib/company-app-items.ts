@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { supabase } from './supabase';
-import { readAgentTools, readChannelAgentSession, readCompanyApps, readCompanyUsage, testAgentTool, testCompanyApp, type AgentTool, type AgentsUsage } from './company-apps.mjs';
+import { readAgentTools, readCompanyApps, readCompanyUsage, testAgentTool, testCompanyApp, type AgentTool, type AgentsUsage } from './company-apps.mjs';
 import { appsUnreadLine } from './diagnostics.mjs';
 import { presetOf } from './app-catalogue.mjs';
 import type { Language } from './i18n.mjs';
@@ -44,11 +44,6 @@ export const companyAppTest=cache(async(company:string,app:string)=>{
  try { return await testCompanyApp(await supabase(),{company,app}); } catch { return null; }
 });
 
-// One channel reply's Hermes session on the profile its Run was pinned to, for the channel's steps (#148); null when it
-// cannot be read. The database gave the profile only to a member of that channel (channel_run_sessions).
-export const channelSessionTurns=cache(async(company:string,profile:string,session:string)=>{
- try { return await readChannelAgentSession(await supabase(),{company,profile,session}); } catch { return null; }
-});
 
 // One Agent's connected tools now, each with what it is for in the reader's words, for its details (#204); null when
 // they cannot be read.

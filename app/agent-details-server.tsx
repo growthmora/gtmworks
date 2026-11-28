@@ -3,9 +3,8 @@ import { getI18n } from '@/lib/i18n-server';
 import type { supabase } from '@/lib/supabase';
 import { feedSince } from '@/lib/numbers.mjs';
 import { canCreateCard } from '@/lib/card-permissions.mjs';
-import { agentFiles, agentLogFilter, fileSize, latestActivity, pickTab, type DetailsTab } from '@/lib/agent-details.mjs';
+import { agentLogFilter, latestActivity, pickTab, type DetailsTab } from '@/lib/agent-details.mjs';
 import { agentFaceStates, type AgentFaceState } from '@/lib/agent-face-states';
-import { ShellIcon } from '@/components/shell-icon';
 import type { LogRow } from '@/lib/activity-log.mjs';
 import { FeedWhen, LogDays } from '@/app/c/[slug]/log/log-client';
 import { FeedText, LogEntry, logColumns, logPeople } from '@/app/c/[slug]/log/entries';
@@ -16,7 +15,6 @@ import { AgentScreen } from '@/app/agent-screen';
 import { AgentMemoryPart, AgentPermissionsPart } from '@/app/agent-details-parts';
 import { AgentRoutines } from '@/app/agent-routines';
 import { companyKnowledgeHref } from '@/lib/settings-overlay.mjs';
-import { channelNameOf, channelTitle } from '@/lib/channels';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
@@ -28,13 +26,9 @@ const logShown=50;
 export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:roled,tab}:{company:string,agent:string,name:string|PromiseLike<string>,slug:string,me:string,role:string|PromiseLike<string>,tab?:string}):Promise<AgentDetailsView> {
  // The Agent's state for the reader (#699), the sidebar's own read; the open Run above says only what it is doing.
  const stateRead=agentFaceStates(db,company);
- const [{t,language},name,role,{data:logRows,count},{data:runs},{data:channelFileRows,count:channelFileCount}]=await Promise.all([getI18n(),named,roled,
+ const [{t,language},name,role,{data:logRows,count},{data:runs}]=await Promise.all([getI18n(),named,roled,
   db.from('company_log').select(logColumns,{count:'exact'}).eq('company_id',company).or(agentLogFilter(agent)).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(logShown),
   db.rpc('agent_open_run',{c:company,agent}),
-  // The files the Agent handed over in a channel (#715); a Conversation's are its Engine session's, opened there (#880): row-level security shows a person only the channels they are a
-  // Member of, whose files are every Member's.
-  db.from('channel_attachments').select('id,name,size,created_at,channel_messages!inner(author,agent_id),channels!inner(kind,name)',{count:'exact'}).eq('company_id',company)
-   .eq('channel_messages.author','agent').eq('channel_messages.agent_id',agent).order('created_at',{ascending:false}).order('id',{ascending:false}),
  ]);
  const writer=canCreateCard({role});
  const rows=(logRows||[]) as LogRow[];
@@ -58,12 +52,6 @@ export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:
  // Its Cards on the Company's Engine board (spec #831, #846), read in the browser after the panel is drawn (ADR 0030).
  const tasksTab=<AgentBoardTasks key={`tasks-${agent}`} company={company} slug={slug} agent={agent} writer={writer}/>;
 
- const files=agentFiles({slug,
-  channelFiles:((channelFileRows||[]) as unknown as {id:number,name:string,size:number,created_at:string,channels:{kind:string,name:string|null}}[]).map(file=>({...file,channel:channelTitle(t,channelNameOf(file.channels))}))});
- const filesList=files.length?<ul className="panel-card">{files.map(file=><li key={file.key} className="panel-row"><span className="panel-row__icon"><ShellIcon name="file"/></span><span className="panel-row__text">
-   <a className="panel-row__t od-truncate dp-file" href={file.href} target="_blank" rel="noreferrer" title={file.name}><bdi dir="auto">{file.name}</bdi></a>
-   <span className="panel-row__d"><bdi dir="ltr">{fileSize(file.size)}</bdi> · <bdi>{file.source}</bdi></span></span></li>)}</ul>:undefined;
-
  const log=rows.length?<div className="lg-wrap"><LogDays items={rows.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row} people={people} me={me} t={t} language={language} faceSize={24}/>}))}/></div>:undefined;
 
  // The Agent's Library (#194): the Owner and Managers open it, and the route refuses anyone below them. Its folder is
@@ -77,7 +65,10 @@ export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:
    routines:<AgentRoutines key={agent} company={company} agent={agent} name={name} canManage={role==='owner'||role==='manager'} canWrite={writer}/>,
    // Its standing permissions (#166) and its memory (#350) are its own Engine profile's: each is read from the browser
    // when shown (#769, ADR 0030), so the details never wait on the Engine and no part holds another.
-   permissions:<AgentPermissionsPart key={`standing-${agent}`} company={company} agent={agent} canRevoke={role==='owner'||role==='manager'}/>,tasks:tasksTab,files:filesList,library,fileCount:channelFileCount??0,
+   permissions:<AgentPermissionsPart key={`standing-${agent}`} company={company} agent={agent} canRevoke={role==='owner'||role==='manager'}/>,tasks:tasksTab,library,
+   // The files it handed over in a channel left with Channels (#922), and a Conversation's open in the Conversation
+   // (#880): the list holds none, and #923 decides what it lists.
+   fileCount:0,
    memory:<AgentMemoryPart key={agent} company={company} agent={{id:agent,name}} canReset={role==='owner'} canEdit={role==='owner'||role==='manager'} canForget={role==='owner'} knowledgeHref={companyKnowledgeHref(slug,role)}/>,
    log,logCount:count??rows.length})};
 }

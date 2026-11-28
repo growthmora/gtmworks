@@ -17,9 +17,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { CallableAgentsProvider, ComposerPlaceProvider } from '@/app/conversation-composer';
 import Switcher from '@/app/c/[slug]/[[...section]]/switcher';
 import RecentChats from './recent-chats';
-import ChannelList from './channel-list';
 import { AgentTile, SidebarLive } from './sidebar-live';
-import { channelSidebar } from '@/lib/channels';
 import { screenHands } from '@/lib/agent-screen.mjs';
 import FirstRunChoice, { FirstRunGate } from './first-run-choice';
 import AgentGrid from './agent-grid';
@@ -46,8 +44,6 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
   id?Promise.all([companyAgents(db,id),agentFaceStates(db,id).then(({states})=>states)]):[[],{} as Record<string,AgentFaceState>] as const,
   id?recentChats(db,id):[],
   id?db.from('companies').select('work_mode').eq('id',id).maybeSingle().then(({data})=>data?.work_mode as string|null|undefined):undefined,
-  // A list whose read failed is null (#776): the sidebar keeps the one it shows (app/recent-chats, app/sidebar-live).
-  id?channelSidebar(db,id).catch(()=>null):[],
   companyLooks(db,id),
   // The steps handed to this reader on an Agent's Screen (#714): those the page is drawn with are no arrival for the toast.
   id?screenHands(db,id):[],
@@ -58,10 +54,9 @@ type Company = {id:string,slug:string,name:string};
 // The frame every screen sits in (design-reference: #sidebar), drawn once by the Company's layout (#789): moving between
 // its pages draws only the page, and the sidebar stays as it is, read once; its poll (app/sidebar-live) keeps the counts,
 // the chats and the Agents' faces fresh. From the top: the Company, search and a new chat with Lead; the four entries; the
-// Agents with Lead first; the channels this person is in with their unread counts (#23, #24; none in a Company worked
-// alone), this person's recent chats and cards; Connect apps, which opens the apps as a sheet over the page (#201), the
+// Agents with Lead first; this person's recent chats and cards; Connect apps, which opens the apps as a sheet over the page (#201), the
 // account and theme. An Owner also sees Update ready above Connect apps when a newer gtmworks exists (#442).
-// Which entry, Agent, Conversation and channel are open follows the page shown under it (app/shell-place). `personId` is
+// Which entry, Agent and Conversation are open follows the page shown under it (app/shell-place). `personId` is
 // the signed-in person, for whom an Agent Lead made at their request is marked new until they open it (#13).
 // `approvalCount` may still be on its way (app/approvals-count.tsx).
 // `manage` and `canWrite` are what the reader's Role lets them do (lib/company-reader): who can write a chat gets "N" for a
@@ -69,7 +64,7 @@ type Company = {id:string,slug:string,name:string};
 export default async function Shell({company,companies,personId,personName,role,owner=false,manage=false,canWrite=false,children,approvalCount=0}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,approvalCount?:number|Promise<number|undefined>}) { const {t,theme,language}=await getI18n();
  const slug=company?.slug;
  const id=company?.id;
- const [[agents,states],chats,workMode,channels,looks,handed]=await sidebarReads(id);
+ const [[agents,states],chats,workMode,looks,handed]=await sidebarReads(id);
  const writer=!!id&&(owner||canWrite);
  markOpen('sidebar');
  const asksForAgents=writer&&!owner;
@@ -108,9 +103,8 @@ export default async function Shell({company,companies,personId,personName,role,
     {(owner||asksForAgents)&&<li><Link className="agent-tile agent-tile--new" href={`/c/${slug}/chat?new=agent`}><span className="agent-tile__plus"><ShellIcon name="plus"/></span><span className="agent-tile__name">{t(owner?'newAgent':'settingsAskAgent')}</span></Link></li>}</AgentGrid>
    </section>
    <section className="sb-sec" id="sb-recent" aria-label={t('recentChats')}>
-    {/* design-reference-card: the sidebar's "All conversations" row, over the channels and the recent chats (#673). */}
+    {/* design-reference-card: the sidebar's "All conversations" row, over the recent chats (#673). */}
     <SidebarEntry className="sb-item sb-all" href={`/c/${slug}/conversations`} entry="all-conversations"><ShellIcon name="archive"/><span className="od-fill">{t('allConversations')}</span><ShellIcon name="chevron"/></SidebarEntry>
-    {company?.id&&<ChannelList slug={slug} company={company.id} person={personId} manage={manage}/>}
     <RecentChats slug={slug} company={company?.id||''} person={personId} chats={chats} lead={agents[0]?.name||'Lead'}/>
    </section>
   </>}</nav>
@@ -133,7 +127,7 @@ export default async function Shell({company,companies,personId,personName,role,
  // same Agents with the line under each name, their state and role (#154; design-reference: mentionMenu). Each Agent
  // carries the ready-made role it was made from, so the Commands can name it (#159).
  const callable=agents.map(({id,connection_id,name,speciality,template})=>({id,connection_id,name,speciality,role:template,status:states[id]??'idle'}));
- // Its New channel, Connect apps and Model (#158) read the Company and this reader's role.
- const place=company?.id?{slug:company.slug,company:company.id,person:personId,owner,manage,alone:workMode==='alone'}:null;
- return <ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}>{company?.id?<SidebarLive company={company.id} person={personId} slug={company.slug} channels={channels} states={states} handed={handed}>{shown}</SidebarLive>:shown}</ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace>;
+ // Its Connect apps and Model (#158) read the Company and whether this reader is its Owner.
+ const place=company?.id?{company:company.id,owner}:null;
+ return <ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}>{company?.id?<SidebarLive company={company.id} person={personId} slug={company.slug} states={states} handed={handed}>{shown}</SidebarLive>:shown}</ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace>;
 }

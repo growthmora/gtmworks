@@ -6,6 +6,12 @@
   "ar": { "title": "الموديل البديل بيتطبّق على كل الوكلاء", "body": "من المزوّدين بتختار موديل بديل وتدوس «طبّق على كل الوكلاء»: بيتكتب عند كل الوكلاء مرة واحدة، بعد تأكيد بيسمّي كل وكيل عنده موديل تاني، وأي وكيل موصلوش بيتسمّى عشان تطبّق تاني؛ والقسم بيقول هل كل الوكلاء عندهم نفس الموديل، وصفحة كل وكيل بتبيّن الموديل البديل بتاعه، والوكيل الجديد بيبدأ بموديل الوكيل الرئيسي." }
  },
  {
+  "issue": 922,
+  "date": "2026-11-28",
+  "en": { "title": "Channels were removed", "body": "The sidebar no longer has Channels and the “+” menu no longer has New channel, and an old link to a channel opens your Conversations. Your team now talks in a Card’s comments on the board, and each person talks to the agents in their own Conversations." },
+  "ar": { "title": "القنوات اتشالت", "body": "السايدبار مبقاش فيه القنوات، وقايمة «+» مبقاش فيها «قناة جديدة»، وأي لينك قديم لقناة بيفتحلك محادثاتك. التيم دلوقتي بيتكلم في تعليقات البطاقة على اللوحة، وكل واحد بيكلم الوكلاء في محادثاته هو." }
+ },
+ {
   "issue": 887,
   "date": "2026-11-28",
   "en": { "title": "Agents send no requests or proposals any more", "body": "The main agent makes an agent only with its own tool on the agent engine, so no agent sends an Administrator a request for a new agent, a request to open an agent or a proposal to change its settings any more; you change an agent's settings yourself in Settings, and what was already waiting for you still shows in Waiting on you." },

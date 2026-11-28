@@ -5,7 +5,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
-// #153, the composer's "+" menu: whom it calls in a Conversation and in a channel, and a new chat's first message that
+// #153, the composer's "+" menu: whom it calls in a Conversation (no channel since #922), and a new chat's first message that
 // calls an Agent, sent as the page sends it to the lane's fake Hermes (a Conversation is its Agent's Engine session since
 // #883). The menu's own behaviour (focus, keys, the caret) is proven in tests/components/plus-menu.test.tsx.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -13,7 +13,6 @@ const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArr
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const contributor='20000000-0000-0000-0000-000000000003';
-const general='/c/rs-learning/channels/69000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const id=(n:number)=>`68153000-0000-0000-0000-${String(n).padStart(12,'0')}`;
@@ -106,7 +105,7 @@ test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Age
 
 test('in a Conversation the Commands name the Agent each role was given, after "/" and in the "+" menu',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
- const plus=page.getByRole('button',{name:/^More: call someone, new channel, commands/});
+ const plus=page.getByRole('button',{name:/^More: call someone, commands/});
  await plus.click();
  // Reach is this Company's meta Agent and Sage its writer; no Agent was made from numbers or hook, so those two commands
  // are not listed. /agent comes last among the Commands and Connect apps after them (#159; design-reference: CMDS).
@@ -131,24 +130,13 @@ test('integration: on the Engine a command typed in an Agent\'s own Conversation
  expect(inputsOf(conversation)).toEqual(['Plan the launch','/campaign Launch the December ads']);
 });
 
-test('in the general channel "Call someone in the channel" lists the other Members before "Call an agent" lists the channel\'s Agents',async({page})=>{
- await signIn(page,'omar@example.com',general);
- await page.getByRole('button',{name:'More: call someone, commands'}).click();
- // The channel's Members and Agents as the server lists them to Omar.
- const record=await (await page.request.get(`/api/channels?company=${company}&channel=69000000-0000-0000-0000-000000000001`)).json() as {members:{person:string,name:string}[],agents:{name:string}[]};
- const others=record.members.filter(member=>member.person!==omar).map(member=>member.name);
- expect(others.length).toBeGreaterThan(1);
- // New channel follows the Agents for the Owner of a Company worked as a team (#158; design-reference: plus-team), and
- // Connect apps is drawn once its code arrives. Reach was made from the meta role, so the channel's Commands name it too
- // (#159); Sage's writer command is there as well.
- await expect.poll(async()=>(await groups(page)).Commands).toEqual(['New campaign with Reach','New SEO article from Sage','Ask for a new agent','Attach a file','Connect apps']);
+test('in a Company worked as a team the Owner\'s "+" menu has no New channel: Channels are switched off (#922)',async({page})=>{
+ await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
+ const plus=page.getByRole('button',{name:'More: call someone, commands, attach'});
+ await plus.click();
+ await expect.poll(async()=>(await groups(page))['Call an agent']).toEqual(expect.arrayContaining(['Faye','Reach','Sage']));
  const found=await groups(page);
- expect(Object.keys(found)).toEqual(['Call someone in the channel','Call an agent','Commands']);
- expect([...found['Call someone in the channel']].sort()).toEqual([...others].sort());
- expect(found['Call someone in the channel']).not.toContain('عمر');
- expect(found['Call an agent']).toEqual(['Faye','Reach','Sage','New channel']);
- await page.getByRole('menuitem',{name:'Reach @Reach'}).click();
- const box=page.getByRole('textbox',{name:'Write your message in the channel',exact:true});
- await expect(box).toHaveValue('@Reach ');
- await expect(box).toBeFocused();
+ expect(Object.keys(found)).toEqual(['Call an agent','Commands']);
+ expect([...found['Call an agent'],...found.Commands]).not.toContain('New channel');
+ await expect(page.getByRole('menuitem',{name:/New channel/})).toHaveCount(0);
 });

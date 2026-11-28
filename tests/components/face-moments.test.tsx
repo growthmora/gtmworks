@@ -157,15 +157,15 @@ test('with reduced motion a birth shows its still frames and nothing moves', asy
  expect(moves(faceOf('#card'))).toBe(false);
 });
 
-// --- Perk: in the @ list, each time an Agent's name is written after @, in a Conversation and in a channel.
+// --- Perk: in the @ list, each time an Agent's name is written after @.
 const agents: CallableAgent[] = [{ id: 'p1', connection_id: 'p1', name: 'Reach', speciality: 'Runs Meta ads' }, { id: 'p2', connection_id: 'p2', name: 'Meta Ads', speciality: 'Ads' }];
 const rowFace = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(row => row.textContent?.includes(name))?.querySelector<HTMLElement>('.face--live') ?? null;
-const composer = (channel: boolean) => render(<Company><CallableAgentsProvider agents={agents}>
- <MessageBox placeholder="Write" send={async () => null} call={channel ? { people: [], agents } : undefined}/>
+const composer = () => render(<Company><CallableAgentsProvider agents={agents}>
+ <MessageBox placeholder="Write" send={async () => null}/>
 </CallableAgentsProvider></Company>);
 
-for (const channel of [false, true]) test(`an Agent perks up in the @ list each time its name is written after @ (${channel ? 'a channel' : 'a Conversation'})`, async () => {
- const screen = await composer(channel);
+test('an Agent perks up in the @ list each time its name is written after @', async () => {
+ const screen = await composer();
  const field = screen.getByRole('textbox');
  await userEvent.type(field, '@Rea');
  await untilDrawn(() => !!rowFace('Reach'), 'the list');
@@ -186,7 +186,7 @@ for (const channel of [false, true]) test(`an Agent perks up in the @ list each 
 });
 
 test('the @ list tells a screen reader the Agent it points at', async () => {
- const screen = await composer(false);
+ const screen = await composer();
  const field = screen.getByRole('textbox');
  await userEvent.type(field, '@');
  await untilDrawn(() => !!field.element().getAttribute('aria-activedescendant'), 'the list');
