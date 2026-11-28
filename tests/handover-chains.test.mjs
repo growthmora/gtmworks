@@ -5,7 +5,7 @@ import { drive, engines, handOn, others, record } from './handover-record.mjs';
 // #477 on the fake engine: an asked Agent hands the job on, and gtmworks moves every Run of the chain itself, on the
 // database stand-in of tests/handover-record.mjs (supabase/tests/handover_chains.sql proves the real functions).
 
-for(const place of /** @type {const} */(['conversation','channel'])) {
+for(const place of /** @type {const} */(['conversation'])) {
  test(`a chain of three Agents in a ${place}: each Run on its own profile and session, the answer climbs back a step at a time, and the Agent the person talks to replies last`,async()=>{
   const {rows,replies,service,session,where}=record(place,{from:'Writer',to:'Ads',goal:'Last campaign\'s numbers'});
   const {fakes,started,engineFor}=engines();
@@ -44,7 +44,7 @@ for(const place of /** @type {const} */(['conversation','channel'])) {
  });
 }
 
-for(const place of /** @type {const} */(['conversation','channel'])) test(`a loop (Writer to Ads to Writer) completes in a ${place}, the Writer asked back working in its own handover session, never the chat's`,async()=>{
+for(const place of /** @type {const} */(['conversation'])) test(`a loop (Writer to Ads to Writer) completes in a ${place}, the Writer asked back working in its own handover session, never the chat's`,async()=>{
  const {rows,replies,service,session,where}=record(place,{from:'Writer',to:'Ads',goal:'Last campaign\'s numbers'});
  const {fakes,started,engineFor}=engines();
  fakes.Ads.settings.toolCalls=input=>input.startsWith('Writer asks you')?handOn('Writer','Say which month the post is for'):[];
@@ -53,11 +53,20 @@ for(const place of /** @type {const} */(['conversation','channel'])) test(`a loo
  await drive(service,engineFor,rows);
  assert.deepEqual(rows.map(row=>`${row.from}>${row.to}:${row.state}`),['Writer>Ads:done','Ads>Writer:done']);
  const writerRuns=started.filter(run=>run.agent==='Writer');
- // In a channel an Agent has one session there (#150), its follow-up's too; in a Conversation the follow-up is the chat's.
+ // In a Conversation the follow-up is the chat's.
  assert.deepEqual(writerRuns.map(run=>`${run.key}:${run.session}`),[`handover:2:target:${session('Writer')}`,`handover:1:return:${place==='conversation'?where:session('Writer')}`],
   'the Writer asked back works in its own handover session, then replies');
  assert.match(started.find(run=>run.key==='handover:1:answer')?.input??'',/Writer answered: February\./);
  assert.deepEqual(replies.map(reply=>reply.body),['The post leads with February\'s 120 leads.']);
+});
+
+// #923 (spec #921): Channels are switched off. A handover kept in a Channel (#150), the one kind with no Conversation,
+// is not moved: no Run starts for it and its row stays as it was.
+test('a handover kept in a Channel is not moved',async()=>{
+ const {rows,replies,service}=record('channel',{from:'Writer',to:'Ads',goal:'Last campaign\'s numbers'});
+ const {started,engineFor}=engines();
+ await drive(service,engineFor,rows,{most:3});
+ assert.deepEqual([rows.map(row=>row.state),started,replies],[['waiting'],[],[]]);
 });
 
 test('a child that fails brings each level\'s Run back with "did not finish", up to the Agent the person talks to',async()=>{

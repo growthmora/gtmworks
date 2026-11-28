@@ -6,7 +6,7 @@ import { ShellIcon } from '@/components/shell-icon';
 
 type Face={id:string,name:string};
 
-// A job one Agent handed another (#317 in a Conversation, #150 in a channel; design-reference: the handoff row,
+// A job one Agent handed another (#317 in a Conversation; design-reference: the handoff row,
 // `.handoff`): a quiet line with both faces and an arrow pointing the way the interface reads, "Handed to {Agent}", and
 // the job. A handover whose target's leg or Lead's follow-up ran out of time ends failed (#375), and the row then says
 // the job did not finish, so the person is never left waiting on a reply that will not come. It is drawn from

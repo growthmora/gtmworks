@@ -24,7 +24,7 @@ const frameAfter=100;
 
 export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,children:ReactNode}) {
  const {t}=useI18n();
- // A chat page (a chat, a Conversation, a channel) lays the frame out for its thread; the place says which page is shown.
+ // A chat page (a chat, a Conversation) lays the frame out for its thread; the place says which page is shown.
  const place=useShellPlace(); const isChat=chat??place.chat;
  const [open,setOpen]=useState(false);
  const menu=useRef<HTMLButtonElement>(null);

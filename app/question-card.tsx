@@ -7,9 +7,8 @@
 //
 // A question where several may be picked (#648) draws the same lettered rows, each a toggle (aria-pressed) whose letter
 // fills and whose check shows once picked, and a Send that sends the picks as one answer, in the order they were offered;
-// it can still be answered in words, except in a channel (`team`, #651), where typed words are not taken. Answered,
-// every pick stays, each with its check. The main Agent asks it on this card too, since a chip is one pick, and while it
-// waits for the Member it was asked of, its wait line names them.
+// it can still be answered in words. Answered, every pick stays, each with its check. The main Agent asks it on this card
+// too, since a chip is one pick.
 // Every word on it but the hint, the letters and "Answered" is the Engine's, so it is laid out in its own direction.
 // The reference's description under each choice and its cost chip have no source in the Engine and are not drawn.
 //
@@ -19,11 +18,8 @@
 // reference's grey "why" line has no source in the Engine (it goes into the question's own words), and its offer card
 // is drawn with the "or type" line too, since the Engine always allows a free answer.
 //
-// In a channel (#149) the card is the team's: a Member who may not answer it (a Viewer, or anyone else when the main
-// Agent asked the Member whose message it answers) sees its options as plain rows under "Waiting for someone on the
-// team to pick", or the main Agent's card as its wait line "Waiting for <first name>". `waitingFor` names that Member.
-// A team channel (`team`) takes no typed answer, so its chip card draws the reference's offer card with the empty
-// "or type" line; a question with no choices has no chip to press and waits on the team instead.
+// A reader who may not answer it sees its options as plain rows under "Waiting for someone on the team to pick", or the
+// main Agent's card as that wait line. A Channel's card, the team's own (#149), left with Channels (#923).
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
@@ -37,7 +33,7 @@ export type AnswerQuestion=(card:number,choice:number|number[],answerKey:string)
 // design-reference: justCls. The answered card settles only on the page where it was answered, within this long.
 const settling=900;
 
-export function QuestionCard({card,fresh,answer,chips=false,waitingFor=null,team=false}:{card:Question,fresh:boolean,answer?:AnswerQuestion,chips?:boolean,waitingFor?:string|null,team?:boolean}) {
+export function QuestionCard({card,fresh,answer,chips=false}:{card:Question,fresh:boolean,answer?:AnswerQuestion,chips?:boolean}) {
  const {t}=useI18n();
  const several=card.choices.length>0&&card.multiple;
  // A chip is one pick, so a several-pick question keeps the lettered card even for the main Agent.
@@ -74,7 +70,7 @@ export function QuestionCard({card,fresh,answer,chips=false,waitingFor=null,team
  // line has no source here.
  const ask1Head=<div className="ask1__head"><span className="ask1__q">{card.question}</span></div>;
  const frame=`reply-card reply-card--question${chipCard?' reply-card--ask1':''}${fresh?' card-in':''}`;
- // The card's place in the channel, so "Waiting on you" opens it (#149).
+ // The card's place in its chat, so an address can open it.
  const place={id:`question-${card.id}`,tabIndex:-1};
  if(state==='closed') return <div className={frame} {...place} role="group" aria-label={card.question} dir="auto">{chipCard
   ?<div className="ask1__head"><span className="ask1__q">{card.question}</span><span className="qcard__hint">{t('questionClosed')}</span></div>
@@ -93,11 +89,10 @@ export function QuestionCard({card,fresh,answer,chips=false,waitingFor=null,team
    <div className="qcard__opts">{typeof said==='string'?row(said,at(said)):said.map(text=>row(text,at(text)))}</div>
   </div>;
  }
- // The card is someone else's to answer (#149): the main Agent's waits for the Member it was asked of, and any other
- // Agent's shows the team's wait line over its options as plain rows (design-reference: ask1HTML's wait line,
- // cardHTML's `.opt--static`).
+ // The card is someone else's to answer: the main Agent's shows the team's wait line, and any other Agent's the same
+ // line over its options as plain rows (design-reference: ask1HTML's wait line, cardHTML's `.opt--static`).
  if(!answer) {
-  const wait=waitingFor?t('questionWaitFor',waitingFor):t('questionWaitTeam');
+  const wait=t('questionWaitTeam');
   if(chipCard) return <div className={frame} {...place} role="group" aria-label={card.question} dir="auto">
    {ask1Head}
    <div className="card__outcome"><ShellIcon name="clock"/><span>{wait}</span></div>
@@ -112,12 +107,11 @@ export function QuestionCard({card,fresh,answer,chips=false,waitingFor=null,team
  if(chipCard) return <div className={frame} {...place} role="group" aria-label={card.question} dir="auto">
   {ask1Head}
   {lettered&&<div className="ask1__opts">{card.choices.map((choice,index)=><button key={index} type="button" className="chip" onClick={()=>void pick(index)}>{choice}</button>)}</div>}
-  {team&&!lettered?<div className="card__outcome"><ShellIcon name="clock"/><span>{t('questionWaitTeam')}</span></div>
-   :<p className="ask1__or">{team?'':t(lettered?'questionOrType':'questionHintWords')}</p>}
+  <p className="ask1__or">{t(lettered?'questionOrType':'questionHintWords')}</p>
   {error&&<p className="qcard__error" role="alert">{t(error)}</p>}
  </div>;
  if(several) return <div className={frame} {...place} role="group" aria-label={card.question} dir="auto">
-  {head(t(team?'questionHintPicksTeam':'questionHintPicks'))}
+  {head(t('questionHintPicks'))}
   <div className="qcard__opts">{card.choices.map((choice,index)=><button key={index} type="button" className="opt" aria-pressed={toggled.includes(index)} disabled={picked!==null} onClick={()=>toggle(index)}>
    <span className="opt__key" aria-hidden="true">{keys[index]}</span><span className="opt__t">{choice}</span>{toggled.includes(index)&&<ShellIcon name="check" className="opt__check"/>}
   </button>)}</div>

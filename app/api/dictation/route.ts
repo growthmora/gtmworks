@@ -2,30 +2,23 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { agentEngine, seenAgents } from '@/lib/engine/handle.mjs';
+import { agentEngine } from '@/lib/engine/handle.mjs';
 import { bodyLengthRefused } from '@/lib/attachments.mjs';
 
 // Voice dictation (#160): one recording becomes text on the Engine, for the Agent the Member is writing to, on that
-// Agent's own profile. In a channel it is the Company's main Agent. The recording is the only thing this route receives
+// Agent's own profile. The recording is the only thing this route receives
 // and nothing keeps it: no row, no file and no log line names it, and the answer is its words or why there are none.
 // A Member may dictate only for an Agent they see in their own Company (the row-level policies decide, as on every read);
-// a hidden Agent, another Company's Agent or a channel they cannot see is not found.
+// a hidden Agent or another Company's Agent is not found, and so is any place that is not an Agent: a Channel left with
+// Channels (#923).
 const file = 'app/api/dictation/route.ts';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const maxBody=Math.ceil(25*1024*1024/3)*4+2048;
 
-// The Agent whose profile transcribes: the one named, or the Company's main Agent for a channel. Both are read under the
-// caller's own session, so an Agent or channel they cannot see reads as absent.
-// The Agent whose profile listens: the one named, or in a channel the main Agent, as the reader sees it (the Engine handle).
-async function spokenFor(db:Awaited<ReturnType<typeof supabase>>,company:string,body:{agent?:unknown,channel?:unknown}) {
- let agent=body.agent;
- if(body.channel!==undefined) {
-  if(typeof body.channel!=='string'||!uuid.test(body.channel)) return null;
-  const {data:channel}=await db.from('channels').select('id').eq('id',body.channel).eq('company_id',company).maybeSingle();
-  if(!channel) return null;
-  agent=(await seenAgents(db,company))?.find(row=>row.main===true)?.agent;
- }
+// The Agent whose profile listens: the one named, as the reader sees it under their own session (the Engine handle), so
+// an Agent they cannot see reads as absent.
+async function spokenFor(db:Awaited<ReturnType<typeof supabase>>,company:string,{agent}:{agent?:unknown}) {
  if(typeof agent!=='string'||!uuid.test(agent)) return null;
  return agentEngine(db,{company,agent});
 }

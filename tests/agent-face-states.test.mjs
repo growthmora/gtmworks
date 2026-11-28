@@ -13,14 +13,14 @@ const row = (/** @type {Record<string, unknown>} */ over) => ({ agent: 'a1', sta
 
 test('each Agent the reader sees carries its one state and where it failed; one the read left out is idle', async () => {
  const db = database({ agent_face_states: { error: null, data: [
-  row({ agent: 'a1', state: 'stuck', failed_at: '2026-11-24T10:00:00Z', failed_channel: 'ch-1', last_work_at: '2026-11-24T09:58:00Z' }),
+  row({ agent: 'a1', state: 'stuck', failed_at: '2026-11-24T10:00:00Z', failed_conversation: 'cv-1', last_work_at: '2026-11-24T09:58:00Z' }),
   row({ agent: 'a2', state: 'waiting', working: true, waiting: true }),
   row({ agent: 'a3', state: 'asleep' }),
  ] } });
  const faces = await agentFaceStates(/** @type {any} */ (db), 'co-1');
  assert.deepEqual(db.calls, [{ name: 'agent_face_states', args: { c: 'co-1' } }]);
  assert.equal(faces.available, true);
- assert.deepEqual(faces.of('a1'), { state: 'stuck', working: false, waiting: false, failedAt: '2026-11-24T10:00:00Z', failedIn: { channel: 'ch-1' },
+ assert.deepEqual(faces.of('a1'), { state: 'stuck', working: false, waiting: false, failedAt: '2026-11-24T10:00:00Z', failedIn: { conversation: 'cv-1' },
   lastWorkAt: '2026-11-24T09:58:00Z', createdAt: '2026-10-01T00:00:00Z', wokenAt: null });
  assert.equal(faces.of('a2').state, 'waiting');
  assert.equal(faces.of('a2').working, true);
@@ -36,20 +36,21 @@ test('a read that fails says so, and every face is idle rather than a guess', as
  assert.deepEqual(faces.states, {});
 });
 
-test('a failure in a Conversation or a channel names that place', async () => {
+// #923: Channels are switched off, so a failure the database still places in a Channel names no place to open.
+test('a failure in a Conversation names that place, and one in a Channel names none', async () => {
  const faces = await agentFaceStates(/** @type {any} */ (database({ agent_face_states: { error: null, data: [
   row({ agent: 'a1', state: 'stuck', failed_at: '2026-11-24T10:00:00Z', failed_conversation: 'cv-1' }),
   row({ agent: 'a2', state: 'stuck', failed_at: '2026-11-24T10:00:00Z', failed_channel: 'ch-1' }),
  ] } })), 'co-1');
  assert.deepEqual(faces.of('a1').failedIn, { conversation: 'cv-1' });
- assert.deepEqual(faces.of('a2').failedIn, { channel: 'ch-1' });
+ assert.deepEqual(faces.of('a2').failedIn, null);
 });
 
 test('opening a place marks what failed there seen, for the reader, and says how many it cleared', async () => {
  const db = database({ see_agent_failure: { data: 1, error: null } });
- assert.equal(await seeAgentFailure(/** @type {any} */ (db), 'co-1', { channel: 'ch-1' }), 1);
+ assert.equal(await seeAgentFailure(/** @type {any} */ (db), 'co-1', { conversation: 'cv-1' }), 1);
  assert.equal(await seeAgentFailure(/** @type {any} */ (db), 'co-1', { card: 7 }), 1);
- assert.deepEqual(db.calls, [{ name: 'see_agent_failure', args: { c: 'co-1', channel: 'ch-1' } }, { name: 'see_agent_failure', args: { c: 'co-1', card: 7 } }]);
+ assert.deepEqual(db.calls, [{ name: 'see_agent_failure', args: { c: 'co-1', conversation: 'cv-1' } }, { name: 'see_agent_failure', args: { c: 'co-1', card: 7 } }]);
  assert.equal(await seeAgentFailure(/** @type {any} */ (database({})), 'co-1', { conversation: 'cv-1' }), null, 'a call that failed clears nothing it can name');
 });
 

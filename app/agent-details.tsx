@@ -35,7 +35,7 @@ export function useDetailsPanel():DetailsPanel {
  return {overlay,expanded:overlay?over:beside,toggle:()=>(overlay?setOver:setBeside)(value=>!value),open,close};
 }
 
-// The chat's floating title (design-reference: .head-pill). With an Agent, or a channel's `details` label, it is the
+// The chat's floating title (design-reference: .head-pill). With an Agent, or a `details` label, it is the
 // button that shows the details. `corner` sits in the bar's end corner (design-reference: .chat__corner).
 export function HeadPill({panel,agent,details,face,title,titleDir,corner}:{panel?:DetailsPanel,agent?:string,details?:string,face:ReactNode,title:string,titleDir?:'auto',corner?:ReactNode}) {
  const {t}=useI18n();

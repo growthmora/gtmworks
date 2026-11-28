@@ -11,7 +11,7 @@ import Link from '@/lib/link';
 // recClock, WAVE_N, phFor, syncMic, waveTick, startMic, stopMic, composerHTML 1350-1356, the mic press and click, Escape
 // and insertAtCaret). The recording is made by the browser and sent once to the Engine, which turns it into text for the
 // Agent's own profile; nothing keeps it here, and the Engine's answer is only its words.
-export type DictationTarget={company:string,agent?:string,channel?:string};
+export type DictationTarget={company:string,agent:string};
 const WAVE_N=28;
 const HOLD_MS=400;
 const LIMIT_S=60;
@@ -48,7 +48,7 @@ export function useComposerDictation({target,insert,field,onStart}:{target?:Dict
  // the Owner sets it. The route says which, with the Company's address.
  const [noProvider,setNoProvider]=useState<{owner:boolean,slug:string}|null>(null);
  // The language read with the Agent it was read for, so another Agent's language never shows here.
- const placeKeyOf=(place?:DictationTarget)=>place?`${place.company}:${place.agent??''}:${place.channel??''}`:'';
+ const placeKeyOf=(place?:DictationTarget)=>place?`${place.company}:${place.agent}`:'';
  const placeKey=placeKeyOf(target);
  const [spoken,setSpoken]=useState<{key:string,language:string}|null>(null);
  const listening=spoken?.key===placeKey?spoken.language:null;
@@ -116,7 +116,7 @@ export function useComposerDictation({target,insert,field,onStart}:{target?:Dict
   const key=placeKeyOf(place);
   if(askedFor.current===key) return;
   askedFor.current=key;
-  const query=new URLSearchParams({company:place.company,...(place.agent?{agent:place.agent}:{}),...(place.channel?{channel:place.channel}:{})});
+  const query=new URLSearchParams({company:place.company,agent:place.agent});
   void fetch(`/api/dictation?${query}`,{cache:'no-store'}).then(response=>response.ok?response.json():null)
    .then(body=>{ if(mounted.current&&typeof body?.language==='string'&&body.language) setSpoken({key,language:body.language}); }).catch(()=>{});
  }

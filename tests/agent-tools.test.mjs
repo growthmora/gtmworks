@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { channelToolSpecTexts, engineReady, runToolCall, toolSpecTexts } from '../lib/agent-tools.mjs';
+import { engineReady, runToolCall, toolSpecTexts } from '../lib/agent-tools.mjs';
 import { fakeEngine } from './fake-engine.mjs';
 
 const profile='co-10000000000000000000000000000001';
@@ -26,14 +26,12 @@ test('an unknown tool is ignored, and nothing is asked of the Engine or the data
 // and no change proposal, and neither the Engine nor the database is asked.
 test('no Run is offered a tool that makes, asks for or opens an Agent or proposes a change, and a call to one makes nothing',async()=>{
  const gone=['create_agent','request_agent','ask_to_open_agent','propose_change'];
- const offered=[toolSpecTexts(),channelToolSpecTexts([{name:'Writer',job:'Writes.'}])];
+ const offered=[toolSpecTexts()];
  for(const texts of offered) for(const name of gone) assert.ok(!Object.hasOwn(texts,name),`${name} is offered to no Run`);
  for(const texts of offered) for(const text of Object.values(texts)) for(const name of gone) assert.ok(!text.includes(name),`no tool text names ${name}`);
  const {fake,rpcs,call}=harness({},{state:'shown',card:9});
  for(const name of gone) for(const args of [asked,{template:'writer'},{job:'Campaigns and ads'},{change:'model',value:'anthropic/claude-sonnet-5-5',reason:'Faster.'}])
   assert.deepEqual(await call(name,args),{state:'ignored'},`${name} ${JSON.stringify(args)}`);
- const channel=await runToolCall({db:{rpc:async(/** @type {string} */ name,/** @type {object} */ args)=>{ rpcs.push([name,args]); return {data:null,error:null}; }},engine:fake.engineFor({}),profile,channel:{message:17},run:'char:17'},{id:'call_1',name:'create_agent',arguments:asked});
- assert.deepEqual(channel,{state:'ignored'},'nor in a channel Run');
  assert.deepEqual([fake.agentReads,fake.appReads.count,rpcs],[[],0,[]]);
 });
 
@@ -129,9 +127,8 @@ test('hand_over asks the database to show the handed step as the model wrote it,
 });
 
 // #714: a step the Agent stopped at on its own Screen is handed over with `screen` true, which the card keeps, so its
-// second button opens that Screen. Only the model's true sets it. A channel has no one person to open a Screen for: its
-// tool has no such flag, and a call that sends one anyway keeps none.
-test('hand_over keeps "on my screen" only for the model\'s true, and a channel\'s handed step never keeps it',async()=>{
+// second button opens that Screen. Only the model's true sets it.
+test('hand_over keeps "on my screen" only for the model\'s true',async()=>{
  const {rpcs,call}=harness({},{state:'shown',card:44});
  await call('hand_over',{title:'Publish the campaign',line:'Ready in Meta Ads Manager',app:'Meta Ads',screen:true});
  await call('hand_over',{title:'Publish',line:'Ready',app:'WordPress',screen:false});
@@ -142,17 +139,10 @@ test('hand_over keeps "on my screen" only for the model\'s true, and a channel\'
  const spec=JSON.parse(toolSpecTexts().hand_over);
  assert.equal(spec.parameters.properties.screen.type,'boolean');
  assert.match(spec.parameters.properties.screen.description,/your own screen/);
- const channel=JSON.parse(channelToolSpecTexts([]).hand_over);
- assert.equal(channel.parameters.properties.screen,undefined);
- assert.doesNotMatch(channel.description,/screen/i);
- const posted=/** @type {[string,object][]} */([]);
- const db={rpc:async(/** @type {string} */ name,/** @type {object} */ args)=>{ posted.push([name,args]); return {data:{state:'shown',card:12},error:null}; }};
- await runToolCall({db,engine:fakeEngine().engineFor({}),profile,channel:{message:17},run:'char:17'},{id:'call_1',name:'hand_over',arguments:{title:'Publish',line:'Ready',app:'WordPress',screen:true}});
- assert.deepEqual(posted,[['channel_show_card',{message:17,run:'char:17',call:'call_1',kind:'hand',title:'Publish',content:{app:'WordPress',line:'Ready',rows:[]}}]]);
 });
 
 // #714: the step on the Screen is the button the Agent stopped at, such as "Publish", which the card keeps beside its
-// title for the Screen's line, banner and toast. It is kept only with "on my screen", and a channel keeps neither.
+// title for the Screen's line, banner and toast. It is kept only with "on my screen".
 test('hand_over keeps the button the Agent stopped at on its screen, and only with "on my screen"',async()=>{
  const {rpcs,call}=harness({},{state:'shown',card:45});
  await call('hand_over',{title:'Publish the campaign',line:'Ready',app:'Meta Ads',screen:true,step:'Publish'});
@@ -168,12 +158,6 @@ test('hand_over keeps the button the Agent stopped at on its screen, and only wi
  assert.match(spec.parameters.properties.step.description,/button/);
  // gtmworks does not hold the Agent still: the description promises nothing of the kind.
  assert.doesNotMatch(spec.parameters.properties.screen.description,/hold still/);
- const channel=JSON.parse(channelToolSpecTexts([]).hand_over);
- assert.equal(channel.parameters.properties.step,undefined);
- const posted=/** @type {[string,object][]} */([]);
- const db={rpc:async(/** @type {string} */ name,/** @type {object} */ args)=>{ posted.push([name,args]); return {data:{state:'shown',card:12},error:null}; }};
- await runToolCall({db,engine:fakeEngine().engineFor({}),profile,channel:{message:17},run:'char:17'},{id:'call_1',name:'hand_over',arguments:{title:'Publish',line:'Ready',app:'WordPress',screen:true,step:'Publish'}});
- assert.deepEqual(posted,[['channel_show_card',{message:17,run:'char:17',call:'call_1',kind:'hand',title:'Publish',content:{app:'WordPress',line:'Ready',rows:[]}}]]);
 });
 
 // #203: an Agent asks its person for an app on gtmworks's list that its own profile does not have connected. The Engine is
@@ -227,20 +211,4 @@ test('the tool texts a run may already be pinned with stay byte for byte as they
  // #714 gave it the optional "on my screen" with the button it stopped at, and the step the Agent wants its person to
  // do (ADR 0020): a Run pinned before keeps the earlier text in the database (pin_run) and resends that.
  assert.equal(sha(specs.hand_over),'956edb77ac1606c8255785557f3533e6cb386a9bd7012ba5de70e42eb7d34f4d','hand_over (#139, #714)');
-});
-
-// #148: a channel Run's card calls are kept against its channel message, not a Conversation, so the channel reads them
-// under the Agent's reply.
-test('a channel Run\'s draft and review calls are shown to the database for its message, and the Engine is not asked',async()=>{
- const fake=fakeEngine(); const rpcs=/** @type {[string,object][]} */([]);
- const db={rpc:async(/** @type {string} */ name,/** @type {object} */ args)=>{ rpcs.push([name,args]); return {data:{state:'shown',card:12},error:null}; }};
- const call=(/** @type {string} */ name,/** @type {unknown} */ args,/** @type {string} */ id='call_1')=>runToolCall({db,engine:fake.engineFor({}),profile:'profile-a',channel:{message:17},run:'char:17'},
-  {id,name,arguments:args});
- assert.deepEqual(await call('show_draft',{title:'Plan',line:'Draft · Meta Ads',rows:[{label:'Goal',value:'Leads'}]}),{state:'shown',card:12});
- assert.deepEqual(await call('show_review',{title:'Review',line:'3 texts',items:[{text:'A',fine:true,note:'Fine'}],decision:'Ready'},'call_2'),{state:'shown',card:12});
- assert.deepEqual(rpcs,[
-  ['channel_show_card',{message:17,run:'char:17',call:'call_1',kind:'draft',title:'Plan',content:{line:'Draft · Meta Ads',rows:[{label:'Goal',value:'Leads'}]}}],
-  ['channel_show_card',{message:17,run:'char:17',call:'call_2',kind:'review',title:'Review',content:{line:'3 texts',items:[{text:'A',fine:true,note:'Fine'}],decision:'Ready'}}],
- ]);
- assert.deepEqual(fake.agentReads,[]);
 });

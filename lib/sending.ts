@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { reportWait } from './waits';
 
 // A message drawn the moment its person sends it (#756), before the send is answered: the place it is sent to (a
-// Conversation or a channel) draws it from here, with the text and the names of the files it carries, until its own record
+// Conversation) draws it from here, with the text and the names of the files it carries, until its own record
 // holds it. The send is answered only once the message is stored, so a read of the record begun after that answer holds
 // it, and that read, once drawn, takes the drawn message's place (`reading`); a read begun before may not, and leaves it.
 // While the send is on its way the message is `posting`; refused, it goes, and the composer takes its words back.

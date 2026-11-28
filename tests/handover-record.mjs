@@ -7,7 +7,7 @@ import { engineRecord } from './engine-records.mjs';
 // and 20270415995000 define them (supabase/tests/handover_chains.sql and handover_stop.sql prove the real ones). A call
 // in an asked Agent's Run is kept under the handover it serves, that leg waits until every child ended, then the asked
 // Agent answers in its own handover session, and only the top handover's follow-up replies in the chat. Stop ends every
-// open handover of the chat, or of one channel message, as stopped and answers each one's Run to stop on its Engine (none
+// open handover of the chat as stopped and answers each one's Run to stop on its Engine (none
 // for a leg with no Run going). Each
 // Agent runs on a profile of its own, routed by profile as the install's Hermes is.
 export const hermes={address:'http://hermes:8642',key:'test-only-key'};
@@ -22,8 +22,8 @@ export const team=/** @type {Record<string,{profile:string,job:string}>} */({
 });
 export const others=(/** @type {string} */ agent)=>Object.entries(team).filter(([name])=>name!==agent).map(([name,{job}])=>({name,job})).sort((a,b)=>a.name.localeCompare(b.name));
 
-/** The handovers of one chat or channel, as the database keeps them, starting with the ones its own Agents made: in a
- * channel each top handover comes from a message of its own (1, 2, ...), in a Conversation all from the chat.
+/** The handovers of one chat, as the database keeps them, starting with the ones its own Agents made, all from the chat.
+ * A `channel` place keeps them as a Channel did (#150), with no Conversation: the driver leaves those unmoved (#923).
  * @param {'conversation'|'channel'} place @param {...{from:string,to:string,goal:string}} tops */
 export function record(place,...tops) {
  const where=place==='conversation'?'c4770000-0000-0000-0000-000000000001':'d4770000-0000-0000-0000-000000000001';
@@ -111,10 +111,9 @@ export function record(place,...tops) {
    if(args.reply) replies.push({agent:row.from,body:args.reply});
    Object.assign(row,{state:'done',follow_up_outcome:args.run_outcome}); return ok(true);
   }
-  // The person's side (#478): the Conversation's Stop, and a channel message's.
+  // The person's side (#478): the Conversation's Stop.
   if(name==='stop_conversation_handovers') { if(chat.run) chat.stopped=true; return ok(place==='conversation'&&args.conversation===where?stop(null):[]); }
   if(name==='conversation_stop_target') return chat.run?ok([{run:chat.run,profile:team[chat.agent].profile}]):{data:null,error:{code:'P0002',message:'conversationNothingToStop'}};
-  if(name==='stop_channel_message') return ok(place==='channel'?stop(args.message):[]);
   return {data:null,error:{message:`unexpected ${name}`}};
  }};
  return {rows,replies,pins,service,session,where,chat};

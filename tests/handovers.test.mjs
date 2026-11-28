@@ -240,6 +240,11 @@ test('hand_to_agent reads the Agent, the job and the context, asks the database 
   ['handover_hand_to_agent',{h:7,run:'run-1',call:'call-1',agent_name:'Ads',goal:'Plan the Meta ads',context:null}],
   ['handover_hand_to_agent',{h:7,run:'run-1',call:'call-1',agent_name:'Ads',goal:'Plan the Meta ads',context:`${'x'.repeat(1999)}…`}]]);
  assert.deepEqual(fake.runs,[],'the Target runs later, never during Lead\'s Run');
+ // A Conversation's own Run serves no handover: its call is ignored and puts no Card on the old board (#846); a
+ // Channel's Run left with Channels (#923).
+ calls.length=0;
+ const own=await runToolCall({db,engine:fake.engineFor({}),profile:leadProfile,conversation:'c-1',run:'run-1'},{id:'call-1',name:'hand_to_agent',arguments:{agent:'Ads',goal:'Plan the Meta ads'}});
+ assert.deepEqual([own,calls],[{state:'ignored'},[]]);
 });
 
 // #514: a leg's start that never reached its Engine (nothing could connect: the Engine is not running), or that found no
