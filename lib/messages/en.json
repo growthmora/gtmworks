@@ -850,6 +850,8 @@
   "logActAgentOwnProfile": "moved to the company’s own space in the agent engine",
   "logActAgentOwnSpace": "got its own space in the agent engine",
   "logActAgentRequested": "asked the main agent for a new agent",
+  "logActAgentMadeByMain": "made the agent through the main agent",
+  "logActAgentFound": "added the agent the main agent made",
   "logActRuleSaved": "saved a new rule for {0}",
   "logActRuleRemoved": "removed a rule from {0}",
   "logActSkillWritten": "wrote a skill for {0}",

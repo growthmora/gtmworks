@@ -36,6 +36,7 @@ insert into decisions
  union all select 'public.stop_named_channel_run(public.channel_runs,text)','exempt','callable inside the database only, by the worker''s answer_channel_start: it reads the channel''s Card only to ask whether it is archived, and answers nothing'
  union all select fn,'exempt','the worker''s, callable by the service role only: it answers the worker, never a Member, and reads a Card only to ask whether it is archived (#671)' from unnest(array[
   'public.stopped_runs_open()']) fn
+ union all select 'public.adopt_engine_agents(uuid,jsonb,uuid)','exempt','the server''s, callable by the service role only (#885): it reads the Activity log only to ask whether an Agent was removed, and answers the ids of the Agents it added, never a row of a Card'
  union all select 'public.channel_board_card(uuid)','exempt','a channel member reads the one Card their channel put on the board only while they see its Agent (can_see_agent), as the board shows it (#151); anyone else reads nothing'
  union all select 'public.can_see_card_file(text)','checks','a stored file follows each Card it belongs to'
  union all select 'public.conversation_stamp(uuid)','exempt','the stamp of what changed in the one Conversation its own person names (#767): it reads the Card tied to it only to count its rows and answers a digest, so it shows nothing of a Card'

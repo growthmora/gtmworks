@@ -512,6 +512,15 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // and answers 404 Plugin not found on a profile that holds no plugin, as the dashboard does.
   gatewayBusy:false,restarts:0,pluginsLoaded:/** @type {Map<string,string>} */(new Map()),
   ownerSessions:/** @type {Map<string,Map<string,{person:string,until:number}>>} */(new Map()),
+  // #885: the Agent a Run asks the plugin's tool to make, chosen from the Run's input: only on a profile whose plugin is
+  // loaded (`pluginsLoaded`), the Run calls gtmworks_make_agent inside its turn, after its live steps. As the plugin does
+  // (lib/engine/gtmworks-plugin/__init__.py), the tool makes a profile `ag-<hex>` with the given name as its display
+  // name, the speciality as its description and the instructions as its SOUL.md, starting from the calling profile's
+  // model and tools, in a session marked as an Owner's (`ownerSessions`, a mark within its life) and with a name no
+  // profile holds; any other call is refused with the plugin's reason. The Run's events report the call and its session
+  // keeps the call and its answer. `agentsMade` lists each profile the tool made.
+  agentAsks:/** @type {(input:string)=>{name:string,speciality:string,instructions:string}|null} */(()=>null),
+  agentsMade:/** @type {string[]} */([]),
   // The default profile's config and model sign-ins (a profile made through the listener keeps its own), and the
   // sign-in sessions Hermes runs: approve(session) finishes one as the person would in their browser. The Engine's own
   // config defaults and schema are what its config routes serve (#125); configWriteFail is a profile whose next config
@@ -766,6 +775,30 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    {role:'tool',tool_call_id:call,tool_name:'kanban_create',content:JSON.stringify({ok:true,task_id:task.id,status:task.status,workspace_kind:'scratch',workspace_path:null,project_id:null,gated:false,subscribed:!!run.session}),timestamp:at+1},
    {role:'assistant',content:settings.reply(inputText(run.input),[],[]),timestamp:at+1.5});
  };
+ // The plugin's tool, called inside a Run's turn (#885, `agentAsks`): the answer is the plugin's own JSON.
+ const madeAgent=(run,turn)=>{
+  const asked=run.agent; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
+  push(run.id,{event:'tool.started',tool:'gtmworks_make_agent',tool_call_id:call,preview:asked.name});
+  const mark=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
+  const name=String(asked.name||'').trim(); const wanted=name.toLowerCase();
+  const taken=[...settings.profiles].some(([profile,held])=>profile.toLowerCase()===wanted||String(held.display_name??'').trim().toLowerCase()===wanted);
+  let answer;
+  if(!mark||mark.until<=Date.now()/1000) answer={success:false,error:'Only an Administrator of this Company can make an Agent. Ask an Administrator to make it.'};
+  else if(!name||!String(asked.speciality||'').trim()) answer={success:false,error:'Give the new Agent a name.'};
+  else if(taken) answer={success:false,error:`An Agent named ${name} already exists. Choose another name.`};
+  else {
+   const profile=`ag-${randomUUID().replaceAll('-','')}`; const main=profileOf(run.profile)??{};
+   const listed=main.config?.platform_toolsets?.api_server;
+   const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(main.config?.agent?{agent:{...main.config.agent}}:{}),terminal:{cwd:`/work/${profile}`}};
+   settings.profiles.set(profile,{soul:String(asked.instructions||'').trim(),provider:main.provider||'auto',model:main.model||'',key:settings.key,config,credentials:{},
+    display_name:name,description:String(asked.speciality).split(/\s+/).filter(Boolean).join(' '),description_auto:true,bot_title:null,env:{API_SERVER_KEY:settings.key}});
+   settings.agentsMade.push(profile);
+   answer={success:true,profile,name,speciality:settings.profiles.get(profile).description};
+  }
+  push(run.id,{event:'tool.completed',tool:'gtmworks_make_agent',tool_call_id:call,error:answer.success!==true});
+  turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'gtmworks_make_agent',arguments:JSON.stringify(asked)}}],finish_reason:'tool_calls',timestamp:at},
+   {role:'tool',tool_call_id:call,tool_name:'gtmworks_make_agent',content:JSON.stringify(answer),timestamp:at});
+ };
  // A Run on a session gtmworks chose (#876; body `session_id`, docs/engine-probes/conversation-read.md answer 1) plays on
  // its own, as the pinned release's does: the person's message is in the session at once, then each tool call
  // `liveSteps` gives for its input starts and ends, then its reply is written a word at a time (message.delta), and
@@ -820,6 +853,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"success": true}',timestamp:at()});
   }
   if(run.card&&!run.stopped) madeCard(run,found);
+  if(run.agent&&!run.stopped) madeAgent(run,found);
   // A Run whose model call fails (#879; `ending` failed, `failure` its words) writes no reply: the session holds the
   // person's message and the calls made, and the Run's record names the failure.
   // So does a Run every account of whose ran out (#622, `outOfQuota`): its record names the Engine's own usage words.
@@ -962,6 +996,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
       told:(settings.sessions.get(typeof sent.session_id==='string'?sent.session_id:request.headers['x-hermes-session-key'])?.messages??[]).filter(message=>message.role==='user'&&String(message.content).startsWith('[kanban]')).map(message=>message.content)}; settings.runs.push(run);
      const card=enabledToolsets(profileOf(runProfile)?.config).includes('kanban')?settings.kanbanAsks(inputText(sent.input),String(sent.instructions??'')):null;
      if(card) run.card=card;
+     const agent=settings.pluginsLoaded.has(runProfile)&&typeof sent.session_id==='string'?settings.agentAsks(inputText(sent.input)):null;
+     if(agent) run.agent=agent;
      const runProvider=sent.provider??profileOf(runProfile)?.provider;
      const runModel=sent.model??profileOf(runProfile)?.model;
      const accounts=(settings.defaultPool[runProvider]||[]).filter(row=>row.auth_type==='oauth');

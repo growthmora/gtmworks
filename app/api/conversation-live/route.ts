@@ -11,7 +11,9 @@ import { conversationLines, type LiveAskingLine } from '@/lib/conversation-live.
 import { logFallbackMove } from '@/lib/fallback-model.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from '@/lib/supabase-config';
+import { logActionFailure } from '@/lib/diagnostics.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
+import { adoptMadeAgents, madeAgentTool, type LiveMade } from '@/lib/made-agents.mjs';
 
 // The open Run of a Conversation whose messages are the Engine's, as it happens (#876): gtmworks's web server follows the
 // Run's event stream on the Engine and relays it to the Conversation's own person, one JSON line each, as it carries the
@@ -22,7 +24,7 @@ import type { PermissionChoice } from '@/lib/engine.mjs';
 // Between them (#878), what the Run waits on its person for, a question or a request to act, with the choices of the
 // request this person's Role may send (permission_choices: "Always allow" for an Owner and a Manager only), and how it
 // settled (lib/conversation-live.mjs).
-type Line=LiveLine|LiveDelta|LiveAskingLine;
+type Line=LiveLine|LiveDelta|LiveAskingLine|LiveMade;
 // no-transform: the server's compression would hold the lines back until enough of them came.
 const headers={'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'};
 const refuse=(error:string,status:number)=>NextResponse.json({error},{status,headers:{'Cache-Control':'no-store'}});
@@ -77,11 +79,27 @@ export async function GET(request:NextRequest) {
   await logFallbackMove(createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}}),{company,run,result:read,engine:{models:()=>engine.models.read()}});
  };
  const told=async()=>{ try { const read=await engine.runs.read(run); const end=runEnd(read); if(end) await logged(read); return await named(end,read.chosen); } catch { return null; } };
+  // The main Agent's tool made an Agent (#885): the Agents the Engine holds that the Company's list lacks are added,
+  // naming this reader as the Owner whose ask it was (the database names them only while the reader is an active
+  // Owner), when the tool's call ends in the Run's events and again when a Run of the main Agent ends, since a Run that
+  // ended before this read began is never followed. A `{made}` line tells the page, which draws itself again so the
+  // sidebar and the Agents list show the new Agent (lib/made-agents.mjs).
+  const service=createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+  const adopted=async():Promise<LiveMade|null>=>{
+   const made=await adoptMadeAgents(service,{company,owner:user.id}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; });
+   return made.length?{made}:null;
+  };
+  const main=target.agent.main===true;
   const settled=await told();
-  if(settled) { await db.rpc('end_conversation_run',{conversation,run}); return only(settled); }
+  if(settled) {
+   await db.rpc('end_conversation_run',{conversation,run});
+   const made=main?await adopted():null;
+   return made?new Response(new Blob([line(made),line(settled)]),{headers}):only(settled);
+  }
   const stopped=new AbortController();
   request.signal.addEventListener('abort',()=>stopped.abort(),{once:true});
   const {data:may}=await db.rpc('permission_choices',{c:company});
+  let doneCalls=0;
   const lines=conversationLines(run,liveLines(run,engine.sessions.follow(run,{signal:stopped.signal}),{reply:true}),{read:()=>engine.runs.read(run),may:(may as PermissionChoice[]|null)??[],held})[Symbol.asyncIterator]();
   return new Response(new ReadableStream({
    async pull(controller) {
@@ -98,7 +116,16 @@ export async function GET(request:NextRequest) {
       for(let tries=0;!read&&tries<3;tries++) { await new Promise(resolve=>setTimeout(resolve,300)); read=await told(); }
       value=read??value;
      }
-     if('end' in value&&(value.end==='ended'||value.end==='gone')) await db.rpc('end_conversation_run',{conversation,run});
+     if('end' in value&&(value.end==='ended'||value.end==='gone')) {
+      await db.rpc('end_conversation_run',{conversation,run});
+      const made=main?await adopted():null;
+      if(made) controller.enqueue(line(made));
+     }
+     // A call of the tool that ended done since the last view: what it made is added before the view is told.
+     if('steps' in value) {
+      const done=value.steps.filter(step=>step.tool===madeAgentTool&&step.state==='done').length;
+      if(done>doneCalls) { doneCalls=done; const made=await adopted(); if(made) controller.enqueue(line(made)); }
+     }
      controller.enqueue(line(value));
     } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); }
    },
