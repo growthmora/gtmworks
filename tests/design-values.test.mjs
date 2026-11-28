@@ -415,7 +415,6 @@ function rawValueExceptions() {
     ['app/board.css', '.gw .kcard__agent .avatar', 'font-size', '10px'],
     ['app/board.css', '.gw .kcard.is-landing', 'box-shadow', '0 0 0 2px var(--gw-text-1)'],
     ['app/board.css', '@media (hover: hover) .gw .board-view .mcard:hover', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px, var(--gw-shadow-popover)'],
-    ['app/board.css', '.gw .board-view .mcard__top .mcard__av', 'font-size', '10px'],
     ['app/board.css', '.gw .card-detail .lg-edit__t:focus', 'box-shadow', '0 0 0 3px var(--gw-bg-active)'],
     ['app/board.css', '.gw .card-detail .lg-edit .btn--secondary', 'box-shadow', 'var(--gw-btn2-ring) 0 0 0 1px inset'],
     ['app/board.css', '.gw .bt-search input:focus', 'box-shadow', '0 0 0 3px var(--gw-bg-active)'],

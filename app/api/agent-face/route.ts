@@ -6,7 +6,7 @@ import { uuid } from '@/lib/conversations';
 import { seeAgentFailure, wakeAgent, type FailurePlace } from '@/lib/agent-face-states';
 
 // The reader opened a place or an Agent's chat (#699; app/sidebar-live OpenedHere): a failure of an Agent in that
-// Conversation or channel is seen by them (see_agent_failure), and the Agent whose chat they opened wakes for them
+// Conversation is seen by them (see_agent_failure), and the Agent whose chat they opened wakes for them
 // (wake_agent). The page tells it once it has mounted; server rendering and link prefetch never call this. Both
 // functions run as the reader and answer only for what they see. `changed` says whether a face may look different now.
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -15,7 +15,6 @@ const placeOf=(value:unknown):FailurePlace|null|undefined=>{
  const place=value as Record<string,unknown>|null;
  if(!place||typeof place!=='object'||Object.keys(place).length!==1) return undefined;
  if(typeof place.conversation==='string'&&uuid.test(place.conversation)) return {conversation:place.conversation};
- if(typeof place.channel==='string'&&uuid.test(place.channel)) return {channel:place.channel};
  return undefined;
 };
 export async function POST(request:NextRequest) {

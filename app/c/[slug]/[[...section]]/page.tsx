@@ -63,10 +63,9 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
   // A decided learning suggestion comes back with its outcome and its Agent's name (#169): the address names the waiting
   // item, never the Agent, and the page reads its name here as the person reading the list.
   const decidedItem=(query.decided==='approve'||query.decided==='reject')&&/^[1-9]\d{0,17}$/.test(query.item||'')?Number(query.item):null;
-  const [{items},{data:agentRows},{data:me},{data:decided}]=await Promise.all([
+  const [{items},{data:agentRows},{data:decided}]=await Promise.all([
    approvalQueue(db,company.id,user.id,role),
    db.from('hermes_agents').select('id,connection_id,name,speciality,is_default').eq('company_id',company.id).order('name'),
-   db.from('people').select('name').eq('id',user.id).maybeSingle(),
    decidedItem!=null?db.from('waiting_items').select('body,agent_rules(hermes_agents(name))').eq('company_id',company.id).eq('id',decidedItem).maybeSingle():Promise.resolve({data:null}),
   ]);
   // The suggestion's Agent, through its rule; the item's own line only when the rule names none (as #169 read it).
@@ -74,9 +73,8 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
   const ruleDecision=decidedItem!=null?{approve:query.decided==='approve',agent:decidedRow?.agent_rules?.hermes_agents?.name||String(decidedRow?.body||'')}:undefined;
   // The Company's main Agent comes first in the sidebar's order; a Member's Agent request names it (#17).
   const lead=orderAgents((agentRows||[]) as {id:string,connection_id:string,name:string,speciality:string,is_default:boolean}[])[0]?.name||'Lead';
-  const mine=((me as {name?:string}|null)?.name||'').trim();
   return <Page title={title}><main className="content"><Waiting key={`${company.id}:waiting`} company={company.id} writer={canCreate} reviewer={manage} me={user.id} items={items} message={waitingFailure} ruleDecision={ruleDecision}
-   people={{slug,company:company.id,lead,alone:company.work_mode==='alone',myNames:mine?[mine,mine.split(/\s+/)[0]]:[]}}/></main></Page>;
+   people={{slug,company:company.id,lead,alone:company.work_mode==='alone'}}/></main></Page>;
  }
  const {data:projects}=section==='projects'?await db.from('work_projects').select('id,name,goal,status').eq('company_id',company.id).order('id'):{data:[]};
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({rows,available})=>available?rows:null):null;

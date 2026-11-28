@@ -2,8 +2,8 @@
 // The tool calls the Engine reported for a reply's Run (#141; design-reference: stepsHTML, toggle-steps): how many and
 // how long, on a button that opens and closes their list, one line per call with the tool's name, the Engine's preview
 // of it and whether it ended ("Done") or failed ("Skipped", the reference's other state). Opened, the lines rise one
-// after another and each check draws itself, only for a moment after opening (`is-just`). Drawn by a Conversation and a
-// channel alike (#148); each supplies the words of its own catalogue.
+// after another and each check draws itself, only for a moment after opening (`is-just`). Drawn by a Conversation, which
+// supplies the words of its own catalogue.
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
