@@ -31,7 +31,7 @@ const backup = (language: Language = 'en') => render(<LanguageProvider language=
 const overlay = (role: string) => {
   const section = pickSection('backup', role);
   return render(<LanguageProvider language="en">
-    <OverlayChrome t={i18n('en').t} slug="rs-learning" companyName="RS Learning" role={role} readOnly={role !== 'owner'} section={section} learningWaiting={0}>
+    <OverlayChrome t={i18n('en').t} slug="rs-learning" companyName="RS Learning" role={role} readOnly={role !== 'owner'} section={section}>
       {section === 'backup' ? <BackupSection t={i18n('en').t}/> : <p>{section}</p>}
     </OverlayChrome>
   </LanguageProvider>);

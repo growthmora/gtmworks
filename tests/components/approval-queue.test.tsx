@@ -42,3 +42,18 @@ test('an item a Channel left, of each kind, is no row of Waiting on you and read
  expect(available).toBe(true);
  expect(read).toEqual([]);
 });
+
+// #929 (spec #926): the approval of a lesson is gone, and waiting_list still returns a learning suggestion left from
+// before. It is left out of the list and its count, and no table is read for it.
+test('a learning suggestion left from before is no row of Waiting on you and reads no table',async()=>{
+ const listed=[
+  {kind:'rule_suggestion',id:40,title:'Every Saudi ad in a light dialect',body:'Ads',asked_by:'مراجع',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
+  {kind:'test_kind',id:41,title:'Another kind',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
+ ];
+ const read:string[]=[];
+ const {items,rows,available}=await approvalQueue(fakeDb(listed,read),'company','person','owner');
+ expect(items.map(item=>item.kind)).toEqual(['test_kind']);
+ expect(rows).toBe(1);
+ expect(available).toBe(true);
+ expect(read).toEqual([]);
+});

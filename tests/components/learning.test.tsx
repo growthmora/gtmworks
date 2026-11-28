@@ -20,20 +20,12 @@ afterEach(() => { fetchMock.mockReset(); fetchMock.mockImplementation(async () =
 
 const lead = '3a000000-0000-0000-0000-000000000011';
 const writer = '3a000000-0000-0000-0000-000000000021';
-const rule = 'من دلوقتي ما تبعتش حاجة للعميل من غير ما أشوفها';
-const active = 'c0000000-0000-0000-0000-000000000001';
-const forgotten = 'c0000000-0000-0000-0000-000000000002';
 const data: CompanyLearning = {
  state: 'found',
  agents: [
   { id: lead, name: 'Lead', own: true, shared: false, follow: true, mode: 'ask', learned: [{ name: 'weekly-recap', description: 'Writes the Friday recap.' }] },
   { id: writer, name: 'Writer', own: true, shared: false, follow: false, mode: 'auto', learned: null },
  ],
- rules: [
-  { id: active, agent: lead, body: rule, saidBy: null, saidByName: 'Omar', saidAt: '2026-11-18T10:00:00Z', removed: false, shared: false },
-  { id: forgotten, agent: writer, body: 'No emojis', saidBy: null, saidByName: 'Omar', saidAt: '2026-11-17T10:00:00Z', removed: true, shared: true },
- ],
- lessons: [],
 };
 // Each screen is its own Company, so a mode one test saved is never held over another's page (app/settings-saved.ts).
 let companies = 0;
@@ -48,14 +40,11 @@ const screen = (language:'en'|'ar' = 'en', { canManage = true, owner = true, val
 // Two rendering updates: long enough for the browser to drop the focus from a button that can no longer take it.
 const twoFrames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 const bodyOf = async (call:number) => JSON.parse((fetchMock.mock.calls[call][1] as RequestInit).body as string);
-const button = (view:Awaited<ReturnType<typeof screen>>, name:RegExp) => view.getByRole('button', { name }).elements();
 const companyModes = (view:Awaited<ReturnType<typeof screen>>) => view.getByRole('radiogroup', { name: 'For the whole company' });
-const forget = (view:Awaited<ReturnType<typeof screen>>) => view.getByRole('button', { name: /^Forget the rule:/ });
-const bringBack = (view:Awaited<ReturnType<typeof screen>>) => view.getByRole('button', { name: /^Bring back the rule:/ });
 
 test('a Skill an Agent learned shows no restore and no forget: the pinned Engine has no route for either', async () => {
  const view = await screen();
- await expect.element(forget(view)).toBeVisible();
+ await expect.element(view.getByText('weekly-recap', { exact: true })).toBeVisible();
  const skill = view.getByText('weekly-recap', { exact: true }).element().closest('li')!;
  expect(skill.textContent).toContain('A skill it learned');
  expect(skill.textContent).toContain('Learned on its own');
@@ -64,24 +53,23 @@ test('a Skill an Agent learned shows no restore and no forget: the pinned Engine
  const see = skill.querySelector('a')!;
  expect(see.textContent).toBe('See the steps');
  expect(see.getAttribute('href')).toBe(`/c/rs-learning/settings?section=learning&agent=${lead}&skill=weekly-recap`);
- // Only the two rule rows carry a control: one to forget and one to bring back.
- expect(button(view, /^(Forget the rule:|Bring back the rule:)/).map(control => control.getAttribute('aria-label'))).toEqual([`Forget the rule: ${rule.length>40?`${rule.slice(0,40)}…`:rule}`, 'Bring back the rule: No emojis']);
 });
 
-test('a rule can be forgotten and a forgotten one brought back, each through its own method and then the page is read again', async () => {
- const view = await screen();
- await expect.element(forget(view)).toBeVisible();
- await forget(view).click();
- await expect.poll(() => fetchMock.mock.calls.length).toBe(1);
- expect(fetchMock.mock.calls[0][0]).toBe('/api/agent-rules');
- expect(fetchMock.mock.calls[0][1]).toEqual(expect.objectContaining({ method: 'POST' }));
- expect(await bodyOf(0)).toEqual({ company, rule: active });
- await expect.poll(() => refresh.mock.calls.length).toBe(1);
- await bringBack(view).click();
- await expect.poll(() => fetchMock.mock.calls.length).toBe(2);
- expect(fetchMock.mock.calls[1][0]).toBe('/api/agent-rules');
- expect(fetchMock.mock.calls[1][1]).toEqual(expect.objectContaining({ method: 'PUT' }));
- expect(await bodyOf(1)).toEqual({ company, rule: forgotten });
+// #929: the rule record is gone. The section keeps the learning mode and the Skills an Agent learned, and draws no rule
+// an Agent was told, no shared lesson and no forget or restore, in either language, whatever the reader's Role.
+test('the Learning section shows the learning mode and nothing about rules or lessons', async () => {
+ for(const language of ['en','ar'] as const) {
+  const view = await screen(language);
+  await expect.element(view.getByRole('radiogroup', { name: language==='en'?'For the whole company':'للشركة كلها' })).toBeVisible();
+  const text = document.body.textContent ?? '';
+  const t = i18n(language).t;
+  for(const gone of ['A rule it was told','Lessons for the whole company','No lesson is shared with every agent yet.','Forget this','Bring it back','Forgotten'])
+   expect(text).not.toContain(gone);
+  expect(text).not.toContain(language==='en'?'rule it was told':'قاعدة');
+  expect(document.querySelectorAll('#ln-h-lessons, .ln-rule-act')).toHaveLength(0);
+  expect(text).toContain(t('settingsLearnOnItsOwn'));
+  await view.unmount();
+ }
 });
 
 test('the Owner picks the Company mode and one Agent\'s, each written through the settings route', async () => {

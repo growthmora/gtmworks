@@ -76,7 +76,7 @@ test('the row ends with "Proposal waiting" and the waiting dot, in the wait colo
 
 test('"Agents" carries the number of waiting proposals, read out as waiting for the Owner\'s OK, and none when there are none', async () => {
  const chrome = (agentsWaiting: number, language: Language = 'en') => render(<LanguageProvider language={language}>
-  <OverlayChrome t={i18n(language).t} slug="rs" companyName="RS Learning" role="owner" readOnly={false} section="agents" learningWaiting={0} agentsWaiting={agentsWaiting}><p>page</p></OverlayChrome></LanguageProvider>);
+  <OverlayChrome t={i18n(language).t} slug="rs" companyName="RS Learning" role="owner" readOnly={false} section="agents" agentsWaiting={agentsWaiting}><p>page</p></OverlayChrome></LanguageProvider>);
  const two = await chrome(2);
  const agents = two.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: /^Agents/ });
  await expect.element(agents).toHaveAccessibleName('Agents 2 waiting for your OK');

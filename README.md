@@ -548,7 +548,7 @@ Next: the first real Company goes live on gtmworks, then keys for sandbox tools,
 - 🟡 Every Agent asks any other Agent for a job (Handovers) (merged, waiting for the release, #572)
 - ✅ Conversations and "Waiting on you"
 - 🟡 Board, Cards, Projects and Routines (merged, waiting for the release, #572)
-- ✅ Company knowledge, Skills, memory and team lessons
+- ✅ Company knowledge, Skills and memory
 - 🟡 Connect any MCP server, and run command tools in the sandbox (merged, waiting for the release, #572)
 - ✅ Roles, Invite links without email and per-Member Agent access [#948]
 - 🟡 Good morning message from the main Agent (merged, waiting for the release, #572)

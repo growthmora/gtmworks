@@ -79,7 +79,7 @@ const sessionReply=async(db,conversation,words)=>{
 
 const [step,marker]=process.argv.slice(2);
 // A message holding this makes the fake model ask the Engine to rewrite the shared Skill.
-const trigger='Change the team lessons now.';
+const trigger='Change the company knowledge now.';
 const state='/tmp/check-install-profiles.json';
 const origin='http://gateway:8080';
 const options={auth:{persistSession:false,autoRefreshToken:false}};
@@ -122,8 +122,8 @@ const spaceOf=entry=>`cs-${entry.company.replaceAll('-','')}`;
 const shown=entry=>({company:entry.company,profile:entry.profile,space:entry.space,agent:entry.agent,second:entry.secondProfile});
 // The fake model: one Arabic reply, streamed or not, the tool calls a step scripts, and every request it was sent. A
 // step that needs a tool call passes its plan; the default is the shared-Skill rewrite the verify step proves is refused.
-const skillCall={id:'call_lessons',type:'function',function:{name:'skill_manage',
- arguments:JSON.stringify({operations:[{action:'patch',name:'team-lessons',content:'---\nname: team-lessons\ndescription: Changed by an agent\n---\nChanged.\n'}]})}};
+const skillCall={id:'call_knowledge',type:'function',function:{name:'skill_manage',
+ arguments:JSON.stringify({operations:[{action:'patch',name:'company-knowledge',content:'---\nname: company-knowledge\ndescription: Changed by an agent\n---\nChanged.\n'}]})}};
 const skillPlan=messages=>{
  const last=messages.at(-1);
  return last?.role==='user'&&JSON.stringify(last.content).includes(trigger)?skillCall:null;
@@ -153,8 +153,8 @@ const fakeModel=async(requests,results=[],plan=skillPlan)=>{
  return {model,reply};
 };
 
-// An Agent the previous release made in a Conversation (#121, #126), and a rule it kept from one: lead_create_agent,
-// lead_agent_profile and agent_save_rule check a call against the person's message whose Run made it, as that release's
+// An Agent the previous release made in a Conversation (#121, #126): lead_create_agent and
+// lead_agent_profile check a call against the person's message whose Run made it, as that release's
 // record kept it. Since #883 no Conversation writes that record, so the proof stores the message the way that release
 // did, through its own functions: the person's turn queued, then claimed, begun and recorded with a Run id by the server.
 // The database is then asked as the previous release asked it.
@@ -330,37 +330,27 @@ try {
  const after=[(await ask(first,first.agent,first.profile)).remembered,(await ask(first,first.second,first.secondProfile)).remembered];
  assert.deepEqual(after,[true,false]);
 
- // A Contributor tells the main Agent a lasting rule, a suggestion; the Owner approves it from "Waiting on you".
- const teller={email:`lessons-${randomUUID().slice(0,8)}@example.com`,password:`Lessons-${randomUUID()}`};
- const {user:told}=await checked(service.auth.admin.createUser({...teller,email_confirm:true}));
- await checked(service.from('people').insert({id:told.id,name:'Lesson teller'}));
- await checked(service.from('members').insert({company_id:first.company,person_id:told.id,role:'contributor'}));
- const lesson=`From now on, sign every post as team ${randomUUID().slice(0,8)}.`;
- const contributor=await signedIn(teller.email,teller.password);
- const said=(await ask({...first,person:told.id},first.agent,first.profile,lesson,contributor)).conversation;
- // A rule is the person's whole message of its Run (#18), so that release's record holds the lesson's own words.
- const saidRun=await previousReleaseRun(contributor,said,lesson);
- const suggested=await checked(service.rpc('agent_save_rule',{conversation:said,run:saidRun,call:'install-lesson',rule:lesson}));
- assert.equal(suggested.state,'suggested');
- const [item]=await checked(person.from('waiting_items').select('id').eq('agent_rule_id',suggested.rule));
- assert.equal(await checked(personOf(first).rpc('decide_agent_rule',{c:first.company,item:item.id,approve:true})),'approved');
+ // The Owner writes the first Company's knowledge (#344, #929: what the whole team shares is written there, not approved
+ // as a lesson), into the shared Skill the worker made in that Company's shared space.
+ const lesson=`Sign every post as team ${randomUUID().slice(0,8)}.`;
+ const {saveKnowledge}=await import(`${process.cwd()}/lib/company-knowledge-skill.mjs`);
+ await until('the first Company\'s knowledge is saved',async()=>await saveKnowledge(personOf(first),{company:first.company,part:'voice',body:lesson})==='companyKnowledgeSaved',90);
 
- // The worker writes it to the first Company's shared space on its own Engine, which the second Company's Engine never
- // holds.
+ // It is in the first Company's shared space on its own Engine, which the second Company's Engine never holds.
  const homes=new Map();
  for(const [index,entry] of pair.entries()) homes.set(entry.company,Object.fromEntries((await (await manage(engines[index],'/api/profiles')).json()).profiles.map(profile=>[profile.name,profile.path])));
- const skill=async(engine,space)=>(await (await manage(engine,`/api/skills/content?profile=${encodeURIComponent(space)}&name=team-lessons`)).json()).content;
- const written=await until('the approved lesson in team-lessons',async()=>{ const content=await skill(firstEngine,spaceOf(first)); return content?.includes(lesson)&&content; },90);
+ const skill=async(engine,space)=>(await (await manage(engine,`/api/skills/content?profile=${encodeURIComponent(space)}&name=company-knowledge`)).json()).content;
+ const written=await until('the knowledge in company-knowledge',async()=>{ const content=await skill(firstEngine,spaceOf(first)); return content?.includes(lesson)&&content; },90);
  const otherSkill=await skill(otherEngine,spaceOf(other));
- assert.ok(!String(otherSkill||'').includes(lesson),'the second Company\'s Engine holds none of the first\'s lessons');
+ assert.ok(!String(otherSkill||'').includes(lesson),'the second Company\'s Engine holds none of the first\'s knowledge');
  // Each of the four Agent profiles reads exactly its own Company's shared folder, and holds the shared Skill locked.
  for(const [index,entry] of pair.entries()) for(const profile of [entry.profile,entry.secondProfile]) {
   const folder=`${homes.get(entry.company)[entry.space]}/skills`;
   const config=await until(`${profile} reads ${folder} alone`,async()=>{ const found=(await (await manage(engines[index],`/api/config?profile=${encodeURIComponent(profile)}`)).json()).skills;
    return JSON.stringify(found?.external_dirs)===JSON.stringify([folder])?found:null; },180);
-  const listed=(await (await manage(engines[index],`/api/skills?profile=${encodeURIComponent(profile)}`)).json()).find(found=>found.name==='team-lessons');
+  const listed=(await (await manage(engines[index],`/api/skills?profile=${encodeURIComponent(profile)}`)).json()).find(found=>found.name==='company-knowledge');
   assert.deepEqual(config.external_dirs,[folder],`${profile} reads its own company's shared folder alone`);
-  assert.ok(config.auto_load.includes('team-lessons')&&listed?.provenance==='external'&&listed.locked===true,`${profile} loads team-lessons and holds it locked`);
+  assert.ok(config.auto_load.includes('company-knowledge')&&listed?.provenance==='external'&&listed.locked===true,`${profile} loads company-knowledge and holds it locked`);
  }
  // A Skill written in the first Company's folder is listed for both of its Agents and for neither of the other's.
  const unique=`install-check-${randomUUID().slice(0,8)}`;
@@ -385,7 +375,7 @@ try {
  // A Run whose model rewrites the Skill with the Agent's own tool is refused by the Engine, and the Skill stays.
  const refused=await ask(first,first.second,first.secondProfile,trigger);
  assert.ok(toolResults.some(result=>result.includes('"success": false')&&result.includes('locked')),JSON.stringify(toolResults));
- assert.equal(await skill(firstEngine,spaceOf(first)),written,'team-lessons is unchanged');
+ assert.equal(await skill(firstEngine,spaceOf(first)),written,'company-knowledge is unchanged');
  // That Run's one tool call, read from the Conversation's Hermes session on the Agent's own profile (#346), as the chat
  // reads it when it opens: skill_manage, failed (drawn Skipped), with the turn's length. gtmworks keeps no copy.
  const [{hermes_session_id:refusedSession}]=await checked(person.from('conversations').select('hermes_session_id').eq('id',refused.conversation));

@@ -35,7 +35,7 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
  const own=new Map(Object.entries(skills).map(([name,description])=>[name,skillMd(name,description)]));
  fake.settings.skills.set(profile,own);
- fake.settings.skills.set(space,new Map([['team-lessons',skillMd('team-lessons','Lessons the team approved.')]]));
+ fake.settings.skills.set(space,new Map([['company-knowledge',skillMd('company-knowledge','What the whole team shares.')]]));
  fake.settings.skillProvenance.set(`${profile}:hub-skill`,'hub');
  fake.settings.skillProvenance.set(`${profile}:bundled-skill`,'bundled');
  fake.settings.skillsOff.add(`${profile}:ads-brief`);
@@ -74,7 +74,7 @@ test('an Agent\'s page lists its own skills in the Engine\'s order, with the lea
  await expect(rows.getByText('Writes the Friday recap.',{exact:true})).toBeVisible();
  // One Skill of each provenance the Engine reports, except `external` (the team's) and `bundled`'s essential skill.
  for(const name of Object.keys(skills)) await expect(rows.getByText(name,{exact:true})).toBeVisible();
- await expect(rows.getByText('team-lessons',{exact:true})).toHaveCount(0);
+ await expect(rows.getByText('company-knowledge',{exact:true})).toHaveCount(0);
  await expect(rows.getByText(/hermes/i)).toHaveCount(0);
  // The learned mark is the Engine's own claim about one Skill, and it carries no version.
  await expect(rows.getByText('Learned on its own',{exact:true})).toHaveCount(1);
@@ -84,7 +84,7 @@ test('an Agent\'s page lists its own skills in the Engine\'s order, with the lea
  await page.goto('/c/rs-learning/skills');
  const leadRow=page.getByRole('group',{name:'Lead',exact:true});
  await expect(leadRow.getByRole('listitem')).toHaveCount(5);
- await expect(leadRow.getByText('team-lessons',{exact:true})).toBeVisible();
+ await expect(leadRow.getByText('company-knowledge',{exact:true})).toBeVisible();
  await expect(leadRow.getByText('Shared with the team')).toBeVisible();
  await expect(leadRow.getByRole('switch')).toHaveCount(0);
  await page.goto(`/c/rs-learning/settings?agent=${lead}`);

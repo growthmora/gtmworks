@@ -55,25 +55,18 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  const usageRows=section==='usage'?await managedUsage(user.id,30):[];
  const query=await searchParams; const message=pageAlert(query.message,t);
  if(section==='approvals') {
-  const waitingFailures:Record<string,string>={rule:'waitingRuleFailed',access:'waitingAccessFailed','request-engineNotReady':'waitingRequestNotReady','request-engineUnreachable':'waitingRequestUnreachable',
+  const waitingFailures:Record<string,string>={access:'waitingAccessFailed','request-engineNotReady':'waitingRequestNotReady','request-engineUnreachable':'waitingRequestUnreachable',
    'request-notMade':'waitingRequestNotMade','request-answered':'waitingRequestAnswered','request-notFound':'waitingRequestAnswered','request-reasonMissing':'waitingRequestReasonMissing',
    'change-notApplied':'waitingChangeNotApplied','change-answered':'waitingChangeAnswered','change-notFound':'waitingChangeAnswered','change-reasonLong':'waitingChangeReasonLong',
    'change-cannotApply':'waitingChangeCannotApply','change-applying':'waitingChangeApplying','change-busy':'waitingChangeBusy','change-writtenLate':'waitingChangeWrittenLate','change-reasonMissing':'waitingChangeReasonMissing','change-editInvalid':'waitingChangeEditInvalid'};
   const failed=query.failed||''; const waitingFailure=Object.hasOwn(waitingFailures,failed)?t(waitingFailures[failed]):failed.startsWith('request-')?t('waitingRequestFailed'):failed.startsWith('change-')?t('waitingChangeFailed'):message;
-  // A decided learning suggestion comes back with its outcome and its Agent's name (#169): the address names the waiting
-  // item, never the Agent, and the page reads its name here as the person reading the list.
-  const decidedItem=(query.decided==='approve'||query.decided==='reject')&&/^[1-9]\d{0,17}$/.test(query.item||'')?Number(query.item):null;
-  const [{items},{data:agentRows},{data:decided}]=await Promise.all([
+  const [{items},{data:agentRows}]=await Promise.all([
    approvalQueue(db,company.id,user.id,role),
    db.from('hermes_agents').select('id,connection_id,name,speciality,is_default').eq('company_id',company.id).order('name'),
-   decidedItem!=null?db.from('waiting_items').select('body,agent_rules(hermes_agents(name))').eq('company_id',company.id).eq('id',decidedItem).maybeSingle():Promise.resolve({data:null}),
   ]);
-  // The suggestion's Agent, through its rule; the item's own line only when the rule names none (as #169 read it).
-  const decidedRow=decided as {body?:string|null,agent_rules:{hermes_agents:{name:string}|null}|null}|null;
-  const ruleDecision=decidedItem!=null?{approve:query.decided==='approve',agent:decidedRow?.agent_rules?.hermes_agents?.name||String(decidedRow?.body||'')}:undefined;
   // The Company's main Agent comes first in the sidebar's order; a Member's Agent request names it (#17).
   const lead=orderAgents((agentRows||[]) as {id:string,connection_id:string,name:string,speciality:string,is_default:boolean}[])[0]?.name||'Lead';
-  return <Page title={title}><main className="content"><Waiting key={`${company.id}:waiting`} company={company.id} writer={canCreate} reviewer={manage} me={user.id} items={items} message={waitingFailure} ruleDecision={ruleDecision}
+  return <Page title={title}><main className="content"><Waiting key={`${company.id}:waiting`} company={company.id} writer={canCreate} reviewer={manage} me={user.id} items={items} message={waitingFailure}
    people={{slug,company:company.id,lead,alone:company.work_mode==='alone'}}/></main></Page>;
  }
  const {data:projects}=section==='projects'?await db.from('work_projects').select('id,name,goal,status').eq('company_id',company.id).order('id'):{data:[]};

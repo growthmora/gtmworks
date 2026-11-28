@@ -15,7 +15,7 @@ const editable = (target: EventTarget | null) => target instanceof HTMLElement &
 // a section only to someone who may open it. `/` anywhere in Settings outside a field takes the person to the search;
 // Enter opens the first section found, Escape empties the search before it closes Settings, and a section opened (from the search or any other way) starts with an empty search, whichever of the
 // layer's routes (#612) draws it.
-export function SettingsNav({slug,role,installOwner=false,section,learningWaiting,agentsWaiting}:{slug:string,role:string,installOwner?:boolean,section:OverlaySection,learningWaiting:number,agentsWaiting:number}) {
+export function SettingsNav({slug,role,installOwner=false,section,agentsWaiting}:{slug:string,role:string,installOwner?:boolean,section:OverlaySection,agentsWaiting:number}) {
  const {t}=useI18n();
  const [query,setQuery]=useState('');
  const search=useRef<HTMLInputElement>(null);
@@ -39,14 +39,14 @@ export function SettingsNav({slug,role,installOwner=false,section,learningWaitin
  const found=groups.flatMap(group=>group.sections);
  const wanted=query.trim();
  const clear=()=>{ setQuery(''); search.current?.focus(); };
- // The number beside a section: learning suggestions for an Owner or a Manager (#25), and the Agents' proposed changes
- // for an Owner (#178; design-reference: sovNavHTML's cnt), each read out as waiting for the reader's OK.
+ // The number beside a section: the Agents' proposed changes for an Owner (#178; design-reference: sovNavHTML's cnt), read
+ // out as waiting for the reader's OK. Learning has none since lessons left with the rule record (#929).
  const count=(n:number,said:string)=>n>0&&<span className="sov-count"><span aria-hidden="true">{n}</span><span className="sr-only">{t(said,n)}</span></span>;
  // A row that leaves Settings (the Company's Hermes dashboard, #869) is a plain link: the page it opens is not one of the
  // app's, so it loads in this tab as a whole page, held like every other way out while an Agent's draft differs.
  const item=([key,label,icon]:OverlaySectionEntry)=>leavingSections.has(key)
   ?<a key={key} className="sb-item sov-nav__i" id={`sov-nav-${key}`} href={overlayHref(slug,key)} onClick={event=>{ if(holdLeave(t('settingsSaveFirst'))) event.preventDefault(); }}><SettingsIcon name={icon}/><span className="od-fill">{t(label)}</span></a>
-  :<GuardedSectionLink key={key} className="sb-item sov-nav__i" id={`sov-nav-${key}`} href={overlayHref(slug,key)} current={key===section}><SettingsIcon name={icon}/><span className="od-fill">{t(label)}</span>{key==='learning'?count(learningWaiting,'settingsLearningWaiting'):key==='agents'?count(agentsWaiting,'settingsAgentsWaiting'):null}</GuardedSectionLink>;
+  :<GuardedSectionLink key={key} className="sb-item sov-nav__i" id={`sov-nav-${key}`} href={overlayHref(slug,key)} current={key===section}><SettingsIcon name={icon}/><span className="od-fill">{t(label)}</span>{key==='agents'?count(agentsWaiting,'settingsAgentsWaiting'):null}</GuardedSectionLink>;
  return <div className="sov-side">
   <div className="sov-find" role="search">
    <label className="tpl-search"><ShellIcon name="search"/><span className="sr-only">{t('settingsFind')}</span>

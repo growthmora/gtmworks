@@ -1,17 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readAgentInstructions, writeAgentInstructions, writeSoulRules } from '../lib/engine/souls.mjs';
+import { readAgentInstructions, writeAgentInstructions, keepSoulSection } from '../lib/engine/souls.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
 
-// #176: an Agent's standing instructions are the text of its own profile's SOUL.md outside the gtmworks rules section
-// (#345). The Owner's save replaces only that text, keeps the section as it is when the write lands, and counts the
+// #176: an Agent's standing instructions are the text of its own profile's SOUL.md outside gtmworks's section (#345,
+// the money rule since #929). The Owner's save replaces only that text, keeps the section as it is when the write lands, and counts the
 // section against the size the Engine loads (context_file_max_chars when the profile sets a positive one, else 20,000).
 const ads='ag-a0000000000000000000000000000001';
 const connection=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:ads,key:fake.settings.key});
 const profileOn=(fake,meta={})=>fake.settings.profiles.set(ads,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},...meta});
-const section='<!-- gtmworks:rules -->\n## Rules the team gave you\n- Be brief\n<!-- /gtmworks:rules -->';
+const section='<!-- gtmworks:rules -->\n## Publishing and spending\nPublish or spend only when asked.\n<!-- /gtmworks:rules -->';
 
-test('the instructions read the text outside the rules section, with the section size and the limit the Engine loads',async()=>{
+test('the instructions read the text outside gtmworks\'s section, with the section size and the limit the Engine loads',async()=>{
  const fake=await fakeHermes();
  try {
   profileOn(fake,{soul:`You are Ads.\nWrite short copy.\n\n${section}\n`,config:{context_file_max_chars:5000}});
@@ -54,20 +54,20 @@ test('a save replaces only the text outside the section and keeps the section as
  } finally { await fake.close(); }
 });
 
-test('the rules the worker writes between the page load and the save are kept',async()=>{
+test('the section the worker writes between the page load and the save is kept',async()=>{
  const fake=await fakeHermes();
  try {
   profileOn(fake,{soul:'The words the page read.\n'});
   assert.equal((await readAgentInstructions(connection(fake),ads)).instructions,'The words the page read.');
-  // The worker writes the team's rules while the Owner has the page open.
-  assert.equal((await writeSoulRules(connection(fake),{profile:ads,rules:['Answer every question within a day']})).state,'written');
-  assert.match(fake.settings.profiles.get(ads).soul,/Answer every question within a day/);
-  // The Owner's save re-reads just before writing: the new rules section is kept, the owner's text replaces the old.
+  // The worker writes its section, the money rule, while the Owner has the page open.
+  assert.equal((await keepSoulSection(connection(fake),{profile:ads})).state,'written');
+  assert.match(fake.settings.profiles.get(ads).soul,/## Publishing and spending/);
+  // The Owner's save re-reads just before writing: the new section is kept, the owner's text replaces the old.
   const written=await writeAgentInstructions(connection(fake),{profile:ads,instructions:'The words the Owner saved.'});
   assert.equal(written.state,'written');
   const soul=fake.settings.profiles.get(ads).soul;
   assert.equal(soul,`The words the Owner saved.\n${soul.match(/<!-- gtmworks:rules -->[\s\S]*<!-- \/gtmworks:rules -->/)[0]}\n`,'the section written meanwhile is the one kept');
-  assert.match(soul,/Answer every question within a day/);
+  assert.match(soul,/## Publishing and spending/);
   assert.ok(!soul.includes('The words the page read.'),'the old text is gone');
  } finally { await fake.close(); }
 });

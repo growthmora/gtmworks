@@ -1,0 +1,20 @@
+{
+ "rules": {
+  "issue": 929,
+  "tables": ["agent_rules"],
+  "functions": [
+   "agent_rules_in_force",
+   "agent_save_rule",
+   "agent_soul_rules_all",
+   "agent_soul_rules_work",
+   "can_decide_waiting_rule",
+   "decide_agent_rule",
+   "may_suggest_agent_rules",
+   "may_tell_agent_rules",
+   "remove_agent_rule",
+   "restore_agent_rule",
+   "rule_suggestions_sent_to",
+   "rule_words"
+  ]
+ }
+}

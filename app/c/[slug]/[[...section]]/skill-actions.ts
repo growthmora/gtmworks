@@ -22,18 +22,6 @@ export const writeSkill=withActionLog('writeSkill',async function writeSkill(for
  const {state}=!await actionAllowed(db,'writeSkill',company)?{state:'notAllowed'}:await changeCompanySkill(db,{company,agent:form.get('agent'),content});
  skillsScreen('writeSkill',path,state,'written');
 });
-// Only an Owner or a Manager decides a learning suggestion (#25), from their own item in "Waiting on you"; the database
-// checks again, and an agent has no way to reach this action.
-export const decideAgentRule=withActionLog('decideAgentRule',async function decideAgentRule(form:FormData) {
- const db=await supabase(); const path=`/c/${String(form.get('slug'))}/approvals`;
- const company=String(form.get('company')); const item=Number(form.get('item')); const approve=form.get('intent')==='approve';
- // The board's toast after the item leaves the list names its Agent (#169): the address carries the item's id, never the
- // Agent's name, and the board reads that name itself.
- const {error}=!await actionAllowed(db,'decideAgentRule',company)?{error:{message:'not permitted'}}:await db.rpc('decide_agent_rule',{c:company,item,approve});
- revalidatePath(path);
- if(error) logActionFailure('decideAgentRule',error,{form});
- redirect(error?`${path}?failed=rule`:`${path}?decided=${approve?'approve':'reject'}&item=${item}`);
-});
 // The reason is never logged: a failure line names only the action, the Company and the answer's state.
 export const answerAgentRequest=withActionLog('answerAgentRequest',async function answerAgentRequest(form:FormData) {
  const db=await supabase(); const company=String(form.get('company')); const slug=String(form.get('slug')); const path=`/c/${slug}/approvals`;

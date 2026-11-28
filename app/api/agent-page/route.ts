@@ -14,7 +14,7 @@ import { changeCompanySkillEnabled } from '@/lib/company-skills.mjs';
 // profile. The request runs as the signed-in person; the route accepts an Owner or a Manager, and each field is checked
 // again by the database before the Engine is written, then logged. `changes` holds a key per field: `about` is the
 // profile's description (check_agent_setting / log_agent_setting); `instructions` is the profile's SOUL.md outside the
-// team's rules section, written by the Owner alone (check_agent_owner_setting); `voice` is the Voice section's values,
+// section gtmworks keeps, written by the Owner alone (check_agent_owner_setting); `voice` is the Voice section's values,
 // its speaking language, speed and voice (check_agent_setting / log_agent_setting); `effort` is the thinking level, the
 // Owner's alone (check_agent_owner_setting / log_engine_setting, with old and new); and `skill:<name>` is one Skill's
 // switch, "on" or "off" (hold_agent_change, one row per Skill); `morning` is the main Agent's daily message (#182),

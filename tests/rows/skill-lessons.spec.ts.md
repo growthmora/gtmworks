@@ -1,5 +1,3 @@
-| `skill-lessons.spec.ts` | An approved lesson reaches the shared skill team-lessons in Hermes; a waiting one does not (#343). The suggestions stand on the record a previous release's Conversation Run left (#883). | 37.5 s | shared-skills.test.mjs (the worker) | keep (#218, case by case above) |
-
 ## Cases
 
-| `skill-lessons.spec.ts` "an approved lesson reaches the shared skill team-lessons in Hermes" | stays | A journey through the server (#343): the Owner makes a Contributor's suggestion team-wide from "Waiting on you", and the worker's pass writes it into the shared skill `team-lessons` in a fake Engine, read by the Company's profile; a suggestion still waiting is not written. The suggestions are made on the previous release's record, which no Run writes since #883. |
+| `skill-lessons.spec.ts` "an approved lesson reaches the shared skill team-lessons in Hermes" | removed | #929: the approval of a lesson is gone and the worker no longer writes the team's lessons; `shared-skills.test.mjs` proves the Skill an install holds keeps its last text and is let go of its lock. |

@@ -68,7 +68,8 @@ test('the Owner finds every control in its group, changes one of each, saves onc
  const how=view.locator('section.set-group[aria-labelledby="set-h-how"]');
  await expect(how.locator('#set-checkin .panel-row')).toHaveCount(1);
  await expect(view.getByText('Good morning',{exact:true})).toHaveCount(1);
- await expect(how.locator('#rl-h')).toBeVisible();
+ // The rules it was told left with the rule record (#929): How it works lists none.
+ await expect(how.locator('#rl-h, .sov-rules')).toHaveCount(0);
  // Advanced is closed: the speed, Pause and Delete are there but not shown until it is opened.
  await expect(view.locator('#set-advanced')).not.toHaveAttribute('open');
  await expect(view.locator('#danger-pause')).toBeHidden();

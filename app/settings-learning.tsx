@@ -4,13 +4,14 @@ import Link from '@/lib/link';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { Head, Label } from './settings-overlay-parts';
 import { FocusReturn } from './settings-overlay-frame';
-import { LearningModes, RuleActions } from './settings-lazy';
+import { LearningModes } from './settings-lazy';
 import { SettingsIcon } from './settings-icons';
 
-// Settings › Learning (#28; design-reference: sovLearnHTML, lnRowHTML): the Company's mode and each Agent's, what each
-// Agent learned (its rules, with Forget this and Bring it back, and the Skills the Engine says it learned on its own),
-// the Company's shared lessons, and the two lists of what an Agent changes by itself and only with the Owner's OK. The
-// Owner changes the mode; the Owner and Managers forget and restore a rule; everyone who may open the section reads it.
+// Settings › Learning (#28; design-reference: sovLearnHTML, lnRowHTML): the Company's mode and each Agent's, the Skills
+// the Engine says each Agent learned on its own, and the two lists of what an Agent changes by itself and only with the
+// Owner's OK. The Owner changes the mode; everyone who may open the section reads it. The rules an Agent was told and the
+// Company's shared lessons left with the rule record (#929): an Agent keeps what it is told in its own memory, and what
+// the whole team shares is written in Company knowledge.
 // A learned Skill's row opens its own page (#181); it shows no restore, because the pinned Engine has no management route
 // over its Skill ledger (the PR names the gap).
 type T=ReturnType<typeof i18n>['t'];
@@ -19,11 +20,8 @@ type T=ReturnType<typeof i18n>['t'];
 export function LearningSection({t,slug,company,canManage,owner,data,readAt,reading=false}:{t:T,slug:string,company:string,canManage:boolean,owner:boolean,data:CompanyLearning|null,readAt:number,reading?:boolean}) {
  const found=data?.state==='found'?data:null;
  const agents=found?.agents??null;
- const rules=found?.rules??[];
- const lessons=found?.lessons??[];
  const learned=agents?.flatMap(agent=>(agent.learned??[]).map(skill=>({agent,skill})))??[];
- const total=rules.length+learned.length;
- const agentName=(id:string)=>agents?.find(agent=>agent.id===id)?.name||null;
+ const total=learned.length;
  return <>
   <Head title={t('settingsLearning')} info={t('settingsLearningSub')}/>
   {!canManage&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('settingsRO')}</span></p>}
@@ -38,15 +36,6 @@ export function LearningSection({t,slug,company,canManage,owner,data,readAt,read
    {!found?<div className="panel-card"><p className="panel-empty">{t(reading?'settingsPartReading':'settingsLearnUnread')}</p></div>
     :total===0?<div className="panel-card"><p className="panel-empty">{t('settingsLearnNone')}</p></div>
     :<ol className="panel-card ln-list">
-     {rules.map(rule=><li key={rule.id} className={`ln-row${rule.removed?' is-off':''}`}>
-      <span className="ln-ic" aria-hidden="true"><SettingsIcon name="bulb"/></span>
-      <div className="ln-body"><p className="ln-t" dir="auto">{rule.body}</p>
-       <p className="ln-meta"><span>{t('settingsLearnKindRule')}</span><span aria-hidden="true">·</span>
-        <span className="ln-who"><bdi>{agentName(rule.agent)||t('member')}</bdi></span><span aria-hidden="true">·</span>
-        <span><bdi>{rule.saidByName||t('member')}</bdi></span>
-        {rule.removed&&<><span aria-hidden="true">·</span><span className="badge"><SettingsIcon name="x"/>{t('settingsLearnForgotten')}</span></>}</p>
-       {canManage&&<RuleActions company={company} rule={rule.id} body={rule.body} removed={rule.removed}/>}
-      </div></li>)}
      {learned.map(({agent,skill})=><li key={`${agent.id}:${skill.name}`} className="ln-row">
       <span className="ln-ic" aria-hidden="true"><SettingsIcon name="spark"/></span>
       <div className="ln-body"><p className="ln-t" dir="ltr">{skill.name}</p>
@@ -57,14 +46,6 @@ export function LearningSection({t,slug,company,canManage,owner,data,readAt,read
        <div className="ln-acts"><Link className="link-btn" id={`ln-see-${agent.id}:${skill.name}`} href={overlayHref(slug,'learning',{agent:agent.id,skill:skill.name})}>{t('settingsSkillSeeSteps')}</Link></div>
       </div></li>)}
     </ol>}</section>
-  <section className="dp-sec" aria-labelledby="ln-h-lessons"><Label id="ln-h-lessons">{t('settingsLearnLessons')}{lessons.length>0&&<> <span className="muted num">{lessons.length}</span></>}</Label>
-   {!found?<div className="panel-card"><p className="panel-empty">{t(reading?'settingsPartReading':'settingsLearnUnread')}</p></div>
-    :lessons.length===0?<div className="panel-card"><p className="panel-empty">{t('settingsLearnNoLessons')}</p></div>
-    :<ul className="panel-card ln-list">{lessons.map(lesson=><li key={lesson.id} className="ln-row">
-      <span className="ln-ic" aria-hidden="true"><SettingsIcon name="check"/></span>
-      <div className="ln-body"><p className="ln-t" dir="auto">{lesson.body}</p>
-       <p className="ln-meta"><span>{t('settingsLearnKindRule')}</span><span aria-hidden="true">·</span><span><bdi>{lesson.saidByName||t('member')}</bdi></span></p>
-      </div></li>)}</ul>}</section>
   <section className="dp-sec" aria-labelledby="ln-h-rules"><Label id="ln-h-rules" info={<><span className="info__p">{t('settingsLearnAskHint')}</span><span className="info__p">{t('settingsLearnOwnerHint')}</span></>}>{t('settingsLearnRules')}</Label>
    <div className="ln-rules">
     <div className="panel-card ln-rule"><b><SettingsIcon name="bulb"/>{t('settingsLearnChangesAuto')}</b>

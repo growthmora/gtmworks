@@ -761,10 +761,11 @@ test('the install job proves profiles per company on the pinned release, after t
  // #121: an Agent made on the company profile as the previous version made one moves out, and the memory stays with the main Agent.
  assert.match(script,/service\.rpc\('lead_create_agent',\{conversation:first\.conversation,run,call:'install-check',agent_name:'Install writer',job:'Writes the install check\.',apps:\[\]\}\)/);
  assert.match(script,/assert\.deepEqual\(after,\[true,false\]\)/);
- // #122: the Owner approves a Contributor's suggestion; it reaches the first company's Agents only, locked against their edits.
- assert.match(script,/personOf\(first\)\.rpc\('decide_agent_rule',\{c:first\.company,item:item\.id,approve:true\}\)/);
+ // #122, #344, #929: the Owner writes the first company's knowledge; it reaches the first company's Agents only, locked
+ // against their edits.
+ assert.match(script,/saveKnowledge\(personOf\(first\),\{company:first\.company,part:'voice',body:lesson\}\)/);
  assert.match(script,/assert\.deepEqual\(lessons,\[true,true,false,false\]\)/);
- assert.match(script,/assert\.equal\(await skill\(firstEngine,spaceOf\(first\)\),written,'team-lessons is unchanged'\)/);
+ assert.match(script,/assert\.equal\(await skill\(firstEngine,spaceOf\(first\)\),written,'company-knowledge is unchanged'\)/);
  // #126: four Agents in two Companies, each on its own profile, and the marker reaches only the first Company's main Agent.
  assert.match(script,/assert\.equal\(new Set\(profiles\)\.size,4,'each of the four Agents has a profile of its own'\)/);
  assert.match(script,/assert\.deepEqual\(memory,\[true,false,false,false\]\)/);

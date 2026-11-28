@@ -45,11 +45,6 @@ export const fixture = {
   conversation: '62000000-0000-0000-0000-000000000001',
   // Omar's Conversation in which Lead made Ads (#13), as the reference's thread th-made-ads.
   madeConversation: '62000000-0000-0000-0000-000000000002',
-  // Omar's Conversation in which he told Ads a lasting rule (#18), as the reference's thread th-rule-ads.
-  ruleConversation: '62000000-0000-0000-0000-000000000003',
-  // The first Contributor's Conversation in which they told Ads a rule for the team (#25), as the reference's th-yo-ads;
-  // the rule waits on Omar and the Manager as a learning suggestion.
-  suggestionConversation: '62000000-0000-0000-0000-000000000004',
   // Omar's Conversation in which Ads waits on his answer to its question (#138), as the reference's th-meta (message m3).
   questionConversation: '62000000-0000-0000-0000-000000000005',
   // Omar's Conversation in which Ads hands him the article to publish (#139), as the reference's th-team (message t10).
@@ -182,18 +177,14 @@ export const screens = {
   // skipped. Built: the fixture's stepsConversation (pass --built-path), its steps pressed open the same way.
   'run-steps': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-meta"]' }, { click: '[data-action="toggle-steps"][data-msg="m3"]' }, { waitFor: '#st-th-meta-m3:not([hidden])' }, { scrollTo: '#st-th-meta-m3' }] },
    builtPath: null, builtSteps: [{ click: '.steps__toggle' }, { waitFor: '.steps__list:not([hidden])' }, { scrollTo: '.steps' }] },
-  // #18. The Conversation in which Omar told Ads a lasting rule, with the saved line under Ads's reply. Built: the
-  // fixture's ruleConversation (pass --built-path).
-  'rule-saved': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-rule-ads"]' }, { waitFor: '.note--saved' }] }, builtPath: null },
   // #144. A chat with Ads whose Card is on the board (`th-meta`), with the corner pill "On the board". Built: a
   // Conversation with an Agent other than the main one whose first reply put its Card In progress (pass --built-path).
   'chat-on-board': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-meta"]' }, { waitFor: '.corner-pill' }] }, builtPath: null },
-  // #25. The reference decides a learning suggestion in Settings, Learning ("Learning suggestions": Youssef's rule for
-  // Ads, with Decline and Make it team-wide); the product decides it where it waits, in "Waiting on you". Built: the
-  // fixture's suggestion.
-  learning: { reference: { steps: [...settingsSection('learning'), { waitFor: '.ln-sugg .ln-row' }] }, builtPath: '/c/rs-learning/approvals' },
-  // Ads's page in Settings, saying when it was made and at whose request, and listing the rule it was told (#18).
-  // Built: the fixture's Ads, which Lead made and Omar told the rule.
+  // Settings, Learning: the learning mode (#28). The reference also lists Youssef's rule for Ads as a learning suggestion;
+  // the rule record and the approval of a lesson are gone (#929), so the built page has neither.
+  learning: { reference: { steps: [...settingsSection('learning'), { waitFor: '.ln-sugg' }] }, builtPath: '/c/rs-learning/settings?section=learning' },
+  // Ads's page in Settings, saying when it was made and at whose request (#13). The reference also lists the rule it was
+  // told; the built page has no Rules list (#929). Built: the fixture's Ads, which Lead made.
   'made-agent': { reference: { steps: [...settingsSection('agents'), { click: '#sov-ag-ads' }, { waitFor: '#sov-tab-settings' }] }, builtPath: `/c/rs-learning/settings?agent=${fixture.agent}` },
   // The reference shows the request Omar answers in his chat with Lead; the product, where it waits.
   'ask-agent': { reference: { steps: [...asYoussef, { click: '#sb-agents [data-action="new-agent"]' }, { waitFor: '.new-hint' }] }, builtPath: '/c/rs-learning/chat?new=agent' },

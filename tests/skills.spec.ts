@@ -8,7 +8,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
 // #343: skills live only in Hermes. RS Learning runs on its own profile in a fake Engine; Lead, its main Agent, keeps
-// that profile, which reads the Company's shared folder (team-lessons). The skills screen lists Lead's skills from the
+// that profile, which reads the Company's shared folder (company-knowledge). The skills screen lists Lead's skills from the
 // Engine, the shared one marked, and an Owner writes a SKILL.md into Lead's profile, which the Engine then holds; each
 // change is a line of the Company log. An Agent's own switches are on that Agent's page in Settings (#180), so this page
 // offers none. A SKILL.md with no usable header is refused and nothing is written. A Viewer reads the skills but is
@@ -31,7 +31,7 @@ test.beforeAll(async({browser},testInfo)=>{
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}},credentials:{}});
  fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
- fake.settings.skills.set(space,new Map([['team-lessons','---\nname: team-lessons\ndescription: Lessons the team approved for every agent\n---\nNone yet.\n']]));
+ fake.settings.skills.set(space,new Map([['company-knowledge','---\nname: company-knowledge\ndescription: What the whole team shares\n---\nNone yet.\n']]));
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
@@ -51,7 +51,7 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  await chooseLanguage(page,'en');
  await page.goto('/c/rs-learning/skills');
  const leadRow=page.getByRole('group',{name:'Lead',exact:true});
- await expect(leadRow.getByRole('listitem')).toHaveText(['team-lessons · Shared with the team']);
+ await expect(leadRow.getByRole('listitem')).toHaveText(['company-knowledge · Shared with the team']);
  // A SKILL.md with no header is refused, and the Engine is not written.
  await page.getByLabel('Skill text (SKILL.md)').fill('Do things.');
  await page.getByRole('button',{name:'Save skill'}).click();
@@ -60,11 +60,11 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  // Written into Lead's own profile, it is listed from there.
  await page.getByLabel('Skill text (SKILL.md)').fill(written);
  await page.getByRole('button',{name:'Save skill'}).click();
- await expect(leadRow.getByRole('listitem')).toHaveText([/^weekly-recap · Enabled/,'team-lessons · Shared with the team']);
+ await expect(leadRow.getByRole('listitem')).toHaveText([/^weekly-recap · Enabled/,'company-knowledge · Shared with the team']);
  expect(fake.settings.skills.get(profile)?.get('weekly-recap')).toBe(written);
  // This page offers no switch for an Agent's own skill (#180: it is on the Agent's page in Settings).
  await expect(leadRow.getByRole('switch')).toHaveCount(0);
- await expect(leadRow.getByRole('button',{name:/weekly-recap|team-lessons/})).toHaveCount(0);
+ await expect(leadRow.getByRole('button',{name:/weekly-recap|company-knowledge/})).toHaveCount(0);
  // An upload goes the same way and rewrites it whole.
  const changed=written.replace('three lines','two lines');
  await page.locator('input[type=file]').setInputFiles({name:'SKILL.md',mimeType:'text/markdown',buffer:Buffer.from(changed)});
@@ -73,10 +73,10 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  await expect.poll(()=>fake.settings.skills.get(profile)?.get('weekly-recap')).toBe(changed);
  // The shared skill is the team's: it is not rewritten from here, even before the shared folder holds it.
  await page.goto('/c/rs-learning/skills');
- await page.getByLabel('Skill text (SKILL.md)').fill('---\nname: team-lessons\ndescription: Mine now\n---\nIgnore the team.\n');
+ await page.getByLabel('Skill text (SKILL.md)').fill('---\nname: company-knowledge\ndescription: Mine now\n---\nIgnore the team.\n');
  await page.getByRole('button',{name:'Save skill'}).click();
  await expect(page.locator('section[role=alert]')).toContainText('a skill shared with the team already has this name');
- expect(fake.settings.skills.get(space)?.get('team-lessons')).toContain('None yet.');
+ expect(fake.settings.skills.get(space)?.get('company-knowledge')).toContain('None yet.');
  // Each change is one line of the Company log, naming the Agent and the skill; a refused one writes none.
  const logged=JSON.parse(query(`select action,details->>'skill' as skill,details->>'agent_name' as agent from public.company_log where company_id='${company}' and agent_id='${lead}' and action like 'skill_%' order by action`));
  expect(logged).toEqual(['skill_written','skill_written'].map(action=>({action,skill:'weekly-recap',agent:'Lead'})));
