@@ -2,9 +2,11 @@
 -- else), and beside it the button it stopped at. The Conversation's person alone finds it open on the Agent's Screen (screen_hands); another Member who sees the
 -- Agent, a Viewer and another Company's Member find nothing. "Done it" from the view and from the chat card are the one
 -- mark_hand_done: two presses change one record, write one log row and queue one turn, and the step then leaves the Screen.
+-- #883: such a step was a card of a Run on the old Conversation record, which no Run starts or closes any more, so a step
+-- left open waits on nobody: screen_hands lists none, for anyone. The card itself and its "Done it" are kept as they are.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(13);
 
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('e1000000-0000-0000-0000-000000000714','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000714','Ads','Ads',false,'ag-ads-714');
@@ -41,12 +43,9 @@ update public.reply_cards set content=content-'screen' where conversation_id='e9
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select results_eq($$select conversation,agent,agent_name,title,app,step from public.screen_hands('10000000-0000-0000-0000-000000000001')$$,
- $$values ('e9000000-0000-0000-0000-000000000001'::uuid,'e1000000-0000-0000-0000-000000000714'::uuid,'Ads','Publish the campaign','Meta Ads','Publish')$$,
- 'the Owner finds the step of their own Conversation on the Agent''s Screen, and no other Member''s');
+select is_empty($$select * from public.screen_hands('10000000-0000-0000-0000-000000000001')$$,'the Owner finds no step of the old record''s Runs on the Agent''s Screen, their own included');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
-select results_eq($$select title from public.screen_hands('10000000-0000-0000-0000-000000000001')$$,$$values ('Publish the post')$$,'the Contributor finds only theirs');
-select results_eq($$select step from public.screen_hands('10000000-0000-0000-0000-000000000001')$$,$$values (null::text)$$,'a step handed with no button names none');
+select is_empty($$select * from public.screen_hands('10000000-0000-0000-0000-000000000001')$$,'nor does the Contributor');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
 select is_empty($$select * from public.screen_hands('10000000-0000-0000-0000-000000000001')$$,'a Viewer who sees the Agent finds none');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);

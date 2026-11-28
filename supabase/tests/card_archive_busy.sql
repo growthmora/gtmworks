@@ -7,6 +7,8 @@ select plan(43);
 -- asks a question, a permission and hands a step. "Busy note" has two notes that called Busy: one Run not started yet,
 -- one running. "Busy approval" waits on the Manager's approval. "Busy room" is the "busy room" team channel's Card: one
 -- Run running there, with a question and a permission, and one not started. "Busy idle" has nothing going on.
+-- The chat's open Run is the one its row holds; since the old Conversation record was switched off (#883) its question,
+-- permission and handed step are no one's work, so what archiving stops names the chat's Run alone.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('a6710000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c6710000-0000-0000-0000-000000000001','Busy','Writes the posts.',false,'archive-busy');
 insert into public.member_agent_access(company_id,person_id,agent_id)
@@ -16,6 +18,7 @@ insert into public.conversations(id,company_id,person_id,agent_id,agent_name) va
  ('e6710000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a6710000-0000-0000-0000-000000000001','Busy');
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id) values
  ('10000000-0000-0000-0000-000000000001','e6710000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000003','مراجع','Write the June post',gen_random_uuid(),'busy-chat-run');
+update public.conversations set open_runs=array['busy-chat-run'] where id='e6710000-0000-0000-0000-000000000001';
 insert into public.conversation_queued_turns(conversation_id,send_key,company_id,person_id,agent_id,message) values
  ('e6710000-0000-0000-0000-000000000001','e6711000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a6710000-0000-0000-0000-000000000001','And the July one');
 insert into public.reply_cards(company_id,conversation_id,run_id,call_id,kind,title,content,state) values
@@ -105,8 +108,8 @@ select is(pg_temp.waits(),'channel_permission,channel_question,hand,permission,q
 
 -- What would stop: one line per thing, only for the Cards where something stops.
 select is(pg_temp.stops(pg_temp.cards()),
- 'Busy approval approval , Busy chat hand Busy, Busy chat permission Busy, Busy chat question Busy, Busy chat run Busy, Busy note run Busy, Busy room permission Busy, Busy room question Busy, Busy room run Busy',
- 'archiving names each Run, question, permission, handed step and approval that stops, with its Agent');
+ 'Busy approval approval , Busy chat run Busy, Busy note run Busy, Busy room permission Busy, Busy room question Busy, Busy room run Busy',
+ 'archiving names each Run, the room''s question and permission, and the approval that stops, with its Agent');
 select is(pg_temp.stops(array[pg_temp.card('Busy idle')]),'','a Card with nothing going on stops nothing, so nothing is asked');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select is(pg_temp.stops(array[pg_temp.card('Busy room')]),'','a Member outside the team channel is told nothing of the work in it, though the Card is theirs to see');

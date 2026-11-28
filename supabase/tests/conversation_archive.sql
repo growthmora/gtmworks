@@ -4,7 +4,9 @@ select plan(64);
 -- #674 (spec #667). A person archives and restores their own Conversations. RS Learning's Ari is shown to the Manager
 -- (…02), a Contributor (…03) and the Viewer (…04). The Manager has "Plans" (tied to the "Plans card" Card, its session
 -- named in the Engine), "Busy" (its Run is open, a turn waits behind it, and the Run asks a question, a permission and
--- hands a step), "Quiet" and "Later"; the Contributor has "Theirs"; the Viewer has "Seen".
+-- hands a step), "Quiet" and "Later"; the Contributor has "Theirs"; the Viewer has "Seen". Busy's open Run is the one its
+-- row holds; since the old Conversation record was switched off (#883) its question, permission and handed step, and the
+-- turn behind its Run, are no one's work, so what archiving stops names the Run alone.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('a6740000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c6740000-0000-0000-0000-000000000001','Ari','Writes the posts.',false,'archive-chat');
 insert into public.member_agent_access(company_id,person_id,agent_id)
@@ -27,6 +29,7 @@ insert into public.conversation_messages(company_id,conversation_id,author,perso
  ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000004','agent',null,'Ari','a6740000-0000-0000-0000-000000000001','Sure',null,'later-run','2026-11-04 09:01Z'),
  ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000005','person','20000000-0000-0000-0000-000000000003','مراجع',null,'Theirs','e6741000-0000-0000-0000-000000000005','theirs-run','2026-11-05 09:00Z'),
  ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000006','person','20000000-0000-0000-0000-000000000004','مشاهد',null,'Seen','e6741000-0000-0000-0000-000000000006','seen-run','2026-11-06 09:00Z');
+update public.conversations set open_runs=array['busy-run'] where id='e6740000-0000-0000-0000-000000000002';
 insert into public.conversation_queued_turns(conversation_id,send_key,company_id,person_id,agent_id,message) values
  ('e6740000-0000-0000-0000-000000000002','e6742000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a6740000-0000-0000-0000-000000000001','And the next one');
 insert into public.reply_cards(company_id,conversation_id,run_id,call_id,kind,title,content,state) values
@@ -70,7 +73,7 @@ select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 
 -- What stops: only a Conversation with something going on names anything, one line per thing.
-select is(pg_temp.stops(array[pg_temp.chat(2),pg_temp.chat(3)]),'2 hand Ari, 2 permission Ari, 2 question Ari, 2 run Ari','the busy Conversation names its Run, its question, its permission and its handed step; the quiet one nothing');
+select is(pg_temp.stops(array[pg_temp.chat(2),pg_temp.chat(3)]),'2 run Ari','the busy Conversation names the Run its row holds, and nothing the old record holds of it; the quiet one nothing');
 select is(pg_temp.stops(array[pg_temp.chat(5)]),'','another person''s Conversation names nothing');
 select is(pg_temp.waits(),'hand,permission,question','its question, its permission request and its handed step wait on its person');
 

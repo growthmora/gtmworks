@@ -13,7 +13,7 @@ select json_build_object(
  'archive_stops_open_runs',position('open_runs' in pg_get_functiondef('public.conversation_work_stops(uuid)'::regprocedure))>0
   and position('conversation_queued_turns' in pg_get_functiondef('public.conversation_work_stops(uuid)'::regprocedure))=0,
  'no_screen_hands',position('where false' in pg_get_functiondef('public.screen_hands(uuid)'::regprocedure))>0,
- 'face_leaves_out_old_cards',position('''question'',''hand'',''permission''' in pg_get_functiondef('public.agent_face_states(uuid)'::regprocedure))>0,
+ 'face_leaves_out_old_cards',position('w.conversation_id is not null' in pg_get_functiondef('public.agent_face_states(uuid)'::regprocedure))>0,
  'old_record_kept',to_regclass('public.conversation_messages') is not null and to_regclass('public.conversation_run_resets') is not null
   and to_regclass('public.conversation_run_ran_out') is not null and to_regclass('public.conversation_notes') is not null
 );

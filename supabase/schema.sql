@@ -355,7 +355,8 @@ begin
    union all select unnest(array[p.agent_id, p.proposed_by]) from public.agent_change_proposals p
     where w.kind='agent_change' and p.id=w.id and p.company_id=c
    union all select r.agent_id from public.agent_access_requests r where w.kind='agent_access' and r.id=w.id and r.company_id=c
-  ) x where x.agent is not null and w.kind not in ('approval','mention','question','hand','permission'));
+  ) x where x.agent is not null and w.kind not in ('approval','mention')
+   and not (w.kind in ('question','hand','permission') and w.conversation_id is not null));
  return query
  select a.agent,
   case when s.waiting then 'waiting' when a.working then 'working' when f.failed_at is not null then 'stuck'
@@ -567,7 +568,8 @@ CREATE FUNCTION public.agent_open_run(c uuid, agent uuid) RETURNS TABLE(started_
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select cv.last_message_at,case when cv.person_id=auth.uid() then cv.id end
+ -- A row whose last message is not stamped (its default, -infinity) began when the row was made.
+ select case when isfinite(cv.last_message_at) then cv.last_message_at else cv.created_at end,case when cv.person_id=auth.uid() then cv.id end
  from public.conversations cv
  where cv.company_id=c and cv.agent_id=agent and cardinality(cv.open_runs)>0 and public.can_see_agent(c,agent)
  order by cv.last_message_at desc,cv.id desc limit 1;
@@ -1042,7 +1044,7 @@ begin
  facts as (
   -- A Conversation's row holds the Run it works on until that Run's end is seen, and its last message is when that work
   -- began (#882).
-  select cv.agent_id, true open, cv.last_message_at began, null::timestamptz ended from chats cv where cardinality(cv.open_runs)>0
+  select cv.agent_id, true open, case when isfinite(cv.last_message_at) then cv.last_message_at end began, null::timestamptz ended from chats cv where cardinality(cv.open_runs)>0
   union all select w.agent_id, w.outcome is null
     and not exists(select 1 from public.channel_runs q where q.message_id=w.message_id and q.outcome is null and q.ordinal<w.ordinal),
    w.created_at, w.closed_at from channel_work w
@@ -4986,14 +4988,8 @@ CREATE FUNCTION public.conversation_work_stops(conversation uuid) RETURNS TABLE(
     SET search_path TO ''
     AS $$
  select 'run'::text, v.agent_id, v.agent_name from public.conversations v
- where v.id=conversation and (exists(select 1 from public.conversation_open_run(v.id))
-  or exists(select 1 from public.conversation_queued_turns q where q.conversation_id=v.id and q.started_at is null and q.failed_at is null)
-  or exists(select 1 from public.agent_handovers h where h.conversation_id=v.id and h.state not in ('done','failed')))
- union all
- select distinct r.kind, v.agent_id, v.agent_name from public.conversations v
-  join public.reply_cards r on r.conversation_id=v.id and r.company_id=v.company_id and r.kind in ('question','permission','hand') and r.state='open'
- where v.id=conversation
-  and (r.kind='hand' or not exists(select 1 from public.conversation_run_ends u where u.conversation_id=r.conversation_id and u.run_id=r.run_id));
+ where v.id=conversation and (cardinality(v.open_runs)>0
+  or exists(select 1 from public.agent_handovers h where h.conversation_id=v.id and h.state not in ('done','failed')));
 $$;
 
 ALTER FUNCTION public.conversation_work_stops(conversation uuid) OWNER TO postgres;
@@ -8496,44 +8492,9 @@ ALTER FUNCTION public.open_conversation_runs(just uuid, owner uuid, after bigint
 --
 
 CREATE FUNCTION public.open_engine_conversation(c uuid, conversation uuid, agent uuid, message text) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
+    LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
-    AS $$
-declare existing public.conversations; chosen public.hermes_agents; held text;
-begin
- if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
- if conversation is null or message is null then raise exception 'conversationNotFound' using errcode='22023'; end if;
- perform pg_advisory_xact_lock(hashtextextended('conversation_turn:'||conversation::text,0));
- select * into existing from public.conversations where id=conversation;
- if found then
-  if existing.person_id<>auth.uid() or existing.company_id<>c or existing.agent_id is null then raise exception 'conversationNotFound' using errcode='P0002'; end if;
-  agent := existing.agent_id;
- end if;
- select * into chosen from public.hermes_agents where id=agent and company_id=c;
- if not found or not public.agent_visible_to(c,auth.uid(),agent) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
- if (select a.person from public.conversation_addressee(c,message) a limit 1) is not null then
-  raise exception 'conversationAddressedOnEngine' using errcode='22023';
- end if;
- if existing.id is null then
-  insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,last_message_at)
-   values(conversation,c,auth.uid(),agent,chosen.name,'gtmworks-'||gen_random_uuid()::text,now())
-   returning * into existing;
-  held := existing.hermes_session_id;
- else
-  -- Writing in an archived Conversation brings it back, logged as the person's.
-  update public.conversations set hermes_session_id=coalesce(hermes_session_id,'gtmworks-'||gen_random_uuid()::text),
-   last_message_at=greatest(last_message_at,now()),archived_at=null,archived_by=null
-   where id=conversation returning hermes_session_id into held;
-  if existing.archived_at is not null then perform public.log_conversation_archive(conversation,false,auth.uid()); end if;
- end if;
- return jsonb_build_object('state','engine','agent',agent,'session',held,
-  'note',(select n.note from public.member_notes n where n.company_id=c and n.person_id=auth.uid()),
-  'model',existing.model,'model_before',existing.model_before)
-  || case when existing.lead_opening then jsonb_build_object('opening',jsonb_build_object(
-   'owner',(select split_part(p.name,' ',1) from public.people p where p.id=auth.uid()),
-   'language',(select p.language from public.people p where p.id=auth.uid()),
-   'lead',chosen.name,'company',(select o.name from public.companies o where o.id=c))) else '{}'::jsonb end;
-end $$;
+    AS $$ select public.start_engine_conversation(c,conversation,agent,message) $$;
 
 ALTER FUNCTION public.open_engine_conversation(c uuid, conversation uuid, agent uuid, message text) OWNER TO postgres;
 
@@ -8542,6 +8503,32 @@ ALTER FUNCTION public.open_engine_conversation(c uuid, conversation uuid, agent 
 --
 
 CREATE FUNCTION public.open_first_conversation(c uuid, person uuid, conversation uuid, body text) RETURNS uuid
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$ select public.open_lead_conversation(c,person,conversation,body) $$;
+
+ALTER FUNCTION public.open_first_conversation(c uuid, person uuid, conversation uuid, body text) OWNER TO postgres;
+
+--
+-- Name: open_hermes_agent(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.open_hermes_agent(agent uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ update public.hermes_agents set requester_opened_at=now() where id=agent and requested_by=auth.uid() and requester_opened_at is null and public.is_member(company_id);
+ return found;
+end $$;
+
+ALTER FUNCTION public.open_hermes_agent(agent uuid) OWNER TO postgres;
+
+--
+-- Name: open_lead_conversation(uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.open_lead_conversation(c uuid, person uuid, conversation uuid, body text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -8568,22 +8555,7 @@ begin
  return target;
 end $$;
 
-ALTER FUNCTION public.open_first_conversation(c uuid, person uuid, conversation uuid, body text) OWNER TO postgres;
-
---
--- Name: open_hermes_agent(uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.open_hermes_agent(agent uuid) RETURNS boolean
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- update public.hermes_agents set requester_opened_at=now() where id=agent and requested_by=auth.uid() and requester_opened_at is null and public.is_member(company_id);
- return found;
-end $$;
-
-ALTER FUNCTION public.open_hermes_agent(agent uuid) OWNER TO postgres;
+ALTER FUNCTION public.open_lead_conversation(c uuid, person uuid, conversation uuid, body text) OWNER TO postgres;
 
 --
 -- Name: order_providers(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
@@ -11827,6 +11799,52 @@ begin
 end $$;
 
 ALTER FUNCTION public.start_card_conversation(c uuid, card bigint, conversation uuid) OWNER TO postgres;
+
+--
+-- Name: start_engine_conversation(uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent uuid, message text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare existing public.conversations; chosen public.hermes_agents; held text;
+begin
+ if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
+ if conversation is null or message is null then raise exception 'conversationNotFound' using errcode='22023'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('conversation_turn:'||conversation::text,0));
+ select * into existing from public.conversations where id=conversation;
+ if found then
+  if existing.person_id<>auth.uid() or existing.company_id<>c or existing.agent_id is null then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+  agent := existing.agent_id;
+ end if;
+ select * into chosen from public.hermes_agents where id=agent and company_id=c;
+ if not found or not public.agent_visible_to(c,auth.uid(),agent) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ if (select a.person from public.conversation_addressee(c,message) a limit 1) is not null then
+  raise exception 'conversationAddressedOnEngine' using errcode='22023';
+ end if;
+ if existing.id is null then
+  insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,last_message_at)
+   values(conversation,c,auth.uid(),agent,chosen.name,'gtmworks-'||gen_random_uuid()::text,now())
+   returning * into existing;
+  held := existing.hermes_session_id;
+ else
+  -- Writing in an archived Conversation brings it back, logged as the person's.
+  update public.conversations set hermes_session_id=coalesce(hermes_session_id,'gtmworks-'||gen_random_uuid()::text),
+   last_message_at=greatest(last_message_at,now()),archived_at=null,archived_by=null
+   where id=conversation returning hermes_session_id into held;
+  if existing.archived_at is not null then perform public.log_conversation_archive(conversation,false,auth.uid()); end if;
+ end if;
+ return jsonb_build_object('state','engine','agent',agent,'session',held,
+  'note',(select n.note from public.member_notes n where n.company_id=c and n.person_id=auth.uid()),
+  'model',existing.model,'model_before',existing.model_before)
+  || case when existing.lead_opening then jsonb_build_object('opening',jsonb_build_object(
+   'owner',(select split_part(p.name,' ',1) from public.people p where p.id=auth.uid()),
+   'language',(select p.language from public.people p where p.id=auth.uid()),
+   'lead',chosen.name,'company',(select o.name from public.companies o where o.id=c))) else '{}'::jsonb end;
+end $$;
+
+ALTER FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent uuid, message text) OWNER TO postgres;
 
 --
 -- Name: start_general_read(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -22032,6 +22050,13 @@ REVOKE ALL ON FUNCTION public.open_hermes_agent(agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.open_hermes_agent(agent uuid) TO authenticated;
 
 --
+-- Name: FUNCTION open_lead_conversation(c uuid, person uuid, conversation uuid, body text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.open_lead_conversation(c uuid, person uuid, conversation uuid, body text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.open_lead_conversation(c uuid, person uuid, conversation uuid, body text) TO service_role;
+
+--
 -- Name: FUNCTION order_providers(c uuid, entries jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22989,6 +23014,13 @@ GRANT ALL ON FUNCTION public.start_app_sign_in(c uuid, app_key text, flow text, 
 
 REVOKE ALL ON FUNCTION public.start_card_conversation(c uuid, card bigint, conversation uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.start_card_conversation(c uuid, card bigint, conversation uuid) TO authenticated;
+
+--
+-- Name: FUNCTION start_engine_conversation(c uuid, conversation uuid, agent uuid, message text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent uuid, message text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent uuid, message text) TO authenticated;
 
 --
 -- Name: FUNCTION start_general_read(); Type: ACL; Schema: public; Owner: postgres

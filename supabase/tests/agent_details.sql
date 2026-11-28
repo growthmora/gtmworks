@@ -6,14 +6,12 @@ insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_
  ('a2000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f2000000-0000-0000-0000-000000000002','Ads','Ads',false,'default'),
  ('a2000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','f2000000-0000-0000-0000-000000000003','Lead','General',true,'default');
 insert into public.member_agent_access(company_id,person_id,agent_id) values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a2000000-0000-0000-0000-000000000002');
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
- ('c2000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a2000000-0000-0000-0000-000000000002','Ads'),
- ('c2000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a2000000-0000-0000-0000-000000000002','Ads'),
- ('c2000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000005','a2000000-0000-0000-0000-000000000003','Lead');
-insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id,created_at) values
- ('10000000-0000-0000-0000-000000000001','c2000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','عمر','Plan the week',gen_random_uuid(),'details-run-1','2026-06-12T09:00:00Z'),
- ('10000000-0000-0000-0000-000000000001','c2000000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000003','مراجع','A private question',gen_random_uuid(),'details-run-2','2026-06-12T10:00:00Z'),
- ('10000000-0000-0000-0000-000000000003','c2000000-0000-0000-0000-000000000003','person','20000000-0000-0000-0000-000000000005','عضو','Hello',gen_random_uuid(),'details-run-3','2026-06-12T11:00:00Z');
+-- #883: a Conversation's open Run is the one its row holds, begun with its last message; Aleem's Lead's row has no
+-- message stamped, so its Run began when the row was made.
+insert into public.conversations(id,company_id,person_id,agent_id,agent_name,open_runs,last_message_at) values
+ ('c2000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a2000000-0000-0000-0000-000000000002','Ads',array['details-run-1'],'2026-06-12T09:00:00Z'),
+ ('c2000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a2000000-0000-0000-0000-000000000002','Ads',array['details-run-2'],'2026-06-12T10:00:00Z'),
+ ('c2000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000005','a2000000-0000-0000-0000-000000000003','Lead',array['details-run-3'],'-infinity');
 insert into public.work_cards(company_id,stage_id,title,agent_id)
  select company_id,id,'Ads card','a2000000-0000-0000-0000-000000000002' from public.work_stages where company_id='10000000-0000-0000-0000-000000000001' order by position limit 1;
 set local role authenticated;
@@ -32,19 +30,19 @@ select is_empty($$select * from public.agent_open_run('10000000-0000-0000-0000-0
 select is_empty($$select * from public.agent_open_run('10000000-0000-0000-0000-000000000001','a2000000-0000-0000-0000-000000000001')$$,'the main Agent with no open run is not working');
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
-select is((select count(*)::int from public.agent_open_run('10000000-0000-0000-0000-000000000003','a2000000-0000-0000-0000-000000000003')),1,'Aleem''s Lead works for its Member');
+select results_eq($$select started_at from public.agent_open_run('10000000-0000-0000-0000-000000000003','a2000000-0000-0000-0000-000000000003')$$,$$values (now())$$,
+ 'Aleem''s Lead works for its Member, since its row was made when no message is stamped');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select is_empty($$select * from public.agent_open_run('10000000-0000-0000-0000-000000000003','a2000000-0000-0000-0000-000000000003')$$,'someone outside the Company learns nothing');
 select set_config('request.jwt.claim.sub','',true);
 select is_empty($$select * from public.agent_open_run('10000000-0000-0000-0000-000000000001','a2000000-0000-0000-0000-000000000002')$$,'nor does a caller with no session');
 
 reset role;
-insert into public.conversation_messages(company_id,conversation_id,author,agent_id,author_name,body,run_id) values
- ('10000000-0000-0000-0000-000000000001','c2000000-0000-0000-0000-000000000002','agent','a2000000-0000-0000-0000-000000000002','Ads','Answered','details-run-2');
+update public.conversations set open_runs='{}' where id='c2000000-0000-0000-0000-000000000002';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select results_eq($$select started_at,my_conversation from public.agent_open_run('10000000-0000-0000-0000-000000000001','a2000000-0000-0000-0000-000000000002')$$,
- $$values ('2026-06-12T09:00:00Z'::timestamptz,'c2000000-0000-0000-0000-000000000001'::uuid)$$,'an answered run is no longer open');
+ $$values ('2026-06-12T09:00:00Z'::timestamptz,'c2000000-0000-0000-0000-000000000001'::uuid)$$,'a Run whose end its row has seen is no longer open');
 
 reset role;
 select throws_ok($$insert into public.work_cards(company_id,stage_id,title,agent_id) select company_id,id,'Elsewhere','a2000000-0000-0000-0000-000000000003' from public.work_stages where company_id='10000000-0000-0000-0000-000000000001' order by position limit 1$$,
