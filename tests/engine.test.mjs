@@ -74,13 +74,13 @@ test('the Hermes driver offers tools in the run\'s instructions and reads the ca
 
 test('the Hermes driver reads at most four calls, each a small JSON object',async()=>{
  const fake=await fakeHermes();
- const call=n=>block(JSON.stringify({name:'show_draft',arguments:{name:`Agent ${n}`}}));
- fake.settings.reply=()=>[block(JSON.stringify({name:'show_draft',arguments:{name:'x'.repeat(4000)}})),...[1,2,3,4,5].map(call),'Done.'].join('\n');
+ const call=n=>block(JSON.stringify({name:'show_draft',arguments:{title:`Plan ${n}`}}));
+ fake.settings.reply=()=>[block(JSON.stringify({name:'show_draft',arguments:{title:'x'.repeat(4000)}})),...[1,2,3,4,5].map(call),'Done.'].join('\n');
  try {
   const engine=engineFor(connection(fake));
   const {reply,toolCalls}=await engine.read(/** @type {string} */(await engine.start(message)));
   assert.equal(reply,'Done.');
-  assert.deepEqual(toolCalls.map(({id,arguments:args})=>[id,/** @type {any} */(args).name]),[['call-0','Agent 1'],['call-1','Agent 2'],['call-2','Agent 3'],['call-3','Agent 4']]);
+  assert.deepEqual(toolCalls.map(({id,arguments:args})=>[id,/** @type {any} */(args).title]),[['call-0','Plan 1'],['call-1','Plan 2'],['call-2','Plan 3'],['call-3','Plan 4']]);
  } finally { await fake.close(); }
 });
 
