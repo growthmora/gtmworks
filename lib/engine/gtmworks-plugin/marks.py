@@ -1,7 +1,7 @@
 """Which sessions are an Owner's (#884), kept in the plugin's own data of the main Agent's profile
 (plugins/plugin_storage.py: <profile>/plugin-data/gtmworks/data.db), never in the plugin's folder, which a release
 replaces. The plugin's route writes a mark (dashboard/plugin_api.py) and the tool reads it, both inside the Engine.
-Taking a mark off before its life ends is #886's.
+When a person stops being an Owner, gtmworks takes every mark of theirs off through the same route (#886).
 
 A mark has a short life: gtmworks marks a session again before each Run it starts, so a mark that was never taken off
 (a missed removal) ends by itself."""
@@ -54,6 +54,16 @@ def read(session_id: str) -> dict | None:
     if not row or row[1] <= time.time():
         return None
     return {"person": row[0], "until": row[1]}
+
+
+def forget(person: str) -> int:
+    """Every mark of a person taken off, so their sessions' next call of the tool is refused; answers how many."""
+    db = _db()
+    try:
+        with db:
+            return db.execute("DELETE FROM owner_sessions WHERE person = ?", (person,)).rowcount
+    finally:
+        db.close()
 
 
 def listed() -> list[dict]:

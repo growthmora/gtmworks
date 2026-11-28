@@ -1,13 +1,13 @@
 """The plugin's own route on the Engine's management listener (#884), mounted at /api/plugins/gtmworks/ behind the
-Engine's key: gtmworks says, for the main Agent's profile (?profile=), which session is an Owner's, and takes the mark
-off again. Nothing here opens a connection out of the Engine."""
+Engine's key: gtmworks says, for the main Agent's profile (?profile=), which session is an Owner's, and takes a person's
+marks off again when they stop being an Owner (#886). Nothing here opens a connection out of the Engine."""
 from __future__ import annotations
 
 import importlib.util
 import pathlib
 from typing import Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
 # The dashboard imports this file on its own; the marks module sits beside the plugin's __init__.py.
@@ -33,3 +33,8 @@ def listed():
 def mark(body: Mark):
     until = marks.mark(body.session_id, body.person, body.seconds)
     return {"ok": True, "session_id": body.session_id, "until": until}
+
+
+@router.delete("/owner-sessions")
+def forget(person: str = Query(min_length=1, max_length=200)):
+    return {"ok": True, "person": person, "removed": marks.forget(person)}

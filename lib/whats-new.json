@@ -1,5 +1,11 @@
 [
  {
+  "issue": 886,
+  "date": "2026-11-28",
+  "en": { "title": "Only an Administrator makes agents", "body": "When a Manager or a Contributor asks the main agent for a new agent, it makes none and says plainly that only an Administrator makes agents, with nothing left waiting on anyone; a person who stops being an Administrator is refused on their next ask, in a Conversation already open too." },
+  "ar": { "title": "الأدمن بس هو اللي بيعمل وكلاء", "body": "لما مدير أو مساهم يطلب من الوكيل الرئيسي وكيل جديد، مش بيعمل حاجة وبيقول بوضوح إن الأدمن بس هو اللي بيعمل وكلاء، ومن غير ما حاجة تستنى حد؛ واللي يبطّل يبقى أدمن بيترفض طلبه الجاي، حتى في محادثة مفتوحة." }
+ },
+ {
   "issue": 885,
   "date": "2026-11-28",
   "en": { "title": "The main agent makes the agent you ask for", "body": "When an Administrator asks the main agent in a Conversation for a new agent, it makes it on the agent engine with its own tool: the new agent shows in the sidebar and the agents list as soon as it is made, with its face, ready to answer, and the Activity log says who asked." },

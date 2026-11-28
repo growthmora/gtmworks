@@ -17,7 +17,7 @@ import { createServer } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile,forbiddenOf,fixedToolsets}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
-const {releasePlugin,markOwnerSession,readOwnerSessions,readMainAgentPlugin,readOfferedPlugin}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
+const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readMainAgentPlugin,readOfferedPlugin}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
 
 const [step,marker]=process.argv.slice(2);
 const service=createClient('http://gateway:8080',process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -177,7 +177,15 @@ if(step==='make') {
   assert.match(refused.error,/Only an Administrator of this Company can make an Agent/);
   assert.equal((await profiles()).length,count,'a refused call makes no profile');
   assert.deepEqual((await profiles()).map(one=>one.name).filter(one=>!before.includes(one)),[made.profile]);
-  console.log(`main Agent plugin: an Owner's session made ${made.profile}, which answered; another session was refused`);
+  // The Owner stops being one (#886): their marks are taken off, and their next call in the same session is refused.
+  const forgotten=await forgetOwnerSessions(connection,{person:`owner-${marker}`});
+  assert.equal(forgotten.state,'forgotten',JSON.stringify(forgotten));
+  assert.ok(!(await readOwnerSessions(connection)).sessions.some(one=>one.session===owner),'the mark is taken off');
+  const after=await asked(owner,{name:`After ${marker.slice(-6)}`,speciality:'Should not be made.',instructions:''});
+  assert.equal(after.success,false);
+  assert.match(after.error,/Only an Administrator of this Company can make an Agent/);
+  assert.equal((await profiles()).length,count,'a refused call makes no profile');
+  console.log(`main Agent plugin: an Owner's session made ${made.profile}, which answered; another session was refused, and so was the Owner's once their mark was taken off`);
  } finally { await new Promise(resolve=>model.close(resolve)); }
 }
 
