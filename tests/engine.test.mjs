@@ -48,22 +48,23 @@ test('the Hermes driver reads failed, lost and unreachable runs in the contract 
  } finally { await fake.close(); }
 });
 
-const createAgent={name:'create_agent',description:'Add an Agent to the team.',parameters:{type:/** @type {const} */('object'),properties:{name:{type:'string'}},required:['name']}};
+// The card tools' way of being offered (#887: no tool that makes an Agent is offered or read this way any more).
+const showDraft={name:'show_draft',description:'Show the person a draft.',parameters:{type:/** @type {const} */('object'),properties:{title:{type:'string'}},required:['title']}};
 const block=body=>`\`\`\`gtmworks-tool\n${body}\n\`\`\``;
 test('the Hermes driver offers tools in the run\'s instructions and reads the calls out of the reply',async()=>{
  const fake=await fakeHermes();
- fake.settings.reply=()=>`Meta Ads is on the team now.\n\n${block('{"name":"create_agent","arguments":{"name":"Meta Ads"}}')}\n${block('not a call')}\n`;
+ fake.settings.reply=()=>`The plan is below.\n\n${block('{"name":"show_draft","arguments":{"title":"Plan"}}')}\n${block('not a call')}\n`;
  try {
   const engine=engineFor(connection(fake));
-  const offered={...message,instructions:'Answer in short points.',tools:[createAgent]};
+  const offered={...message,instructions:'Answer in short points.',tools:[showDraft]};
   const run=await engine.start(offered);
   const sent=fake.settings.runs[0].instructions;
   assert.ok(sent.startsWith('Answer in short points.\n\n'));
   assert.ok(sent.includes('```gtmworks-tool\n{"name":"<tool name>"'));
-  assert.ok(sent.includes(`- create_agent: Add an Agent to the team. Its arguments, as JSON Schema: ${JSON.stringify(createAgent.parameters)}`));
+  assert.ok(sent.includes(`- show_draft: Show the person a draft. Its arguments, as JSON Schema: ${JSON.stringify(showDraft.parameters)}`));
   assert.equal(await engine.start({...offered,retry:true}),run);
-  assert.deepEqual(await engine.read(run),{state:'completed',reply:'Meta Ads is on the team now.',session:'conversation-1',usage:{input:14000,output:12},
-   toolCalls:[{id:'call-0',name:'create_agent',arguments:{name:'Meta Ads'}}]});
+  assert.deepEqual(await engine.read(run),{state:'completed',reply:'The plan is below.',session:'conversation-1',usage:{input:14000,output:12},
+   toolCalls:[{id:'call-0',name:'show_draft',arguments:{title:'Plan'}}]});
   // #708: a Run with no tools and no words of its own still carries how the Agent hands a file in its reply.
   await engine.start({...message,idempotencyKey:'no-tools'});
   assert.equal(fake.settings.runs[1].instructions,`To give the person a file you made (a PDF, an image, a spreadsheet, a page, any kind of file), save it in your work folder (/work/writer) and put its full path on a line of its own in your reply, as MEDIA:/work/writer/<path to the file>. gtmworks attaches that file to your reply for the person to open and download, whatever its kind, up to 25 MB; this replaces any other note you have on which files come through. Never convert a file into images to send it, and write no other path to it in your reply. Only files inside your own work folder can be attached.`);
@@ -73,8 +74,8 @@ test('the Hermes driver offers tools in the run\'s instructions and reads the ca
 
 test('the Hermes driver reads at most four calls, each a small JSON object',async()=>{
  const fake=await fakeHermes();
- const call=n=>block(JSON.stringify({name:'create_agent',arguments:{name:`Agent ${n}`}}));
- fake.settings.reply=()=>[block(JSON.stringify({name:'create_agent',arguments:{name:'x'.repeat(4000)}})),...[1,2,3,4,5].map(call),'Done.'].join('\n');
+ const call=n=>block(JSON.stringify({name:'show_draft',arguments:{name:`Agent ${n}`}}));
+ fake.settings.reply=()=>[block(JSON.stringify({name:'show_draft',arguments:{name:'x'.repeat(4000)}})),...[1,2,3,4,5].map(call),'Done.'].join('\n');
  try {
   const engine=engineFor(connection(fake));
   const {reply,toolCalls}=await engine.read(/** @type {string} */(await engine.start(message)));

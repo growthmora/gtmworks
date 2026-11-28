@@ -22,6 +22,16 @@ test('the glossary says what the Engine\'s board is and holds none of the old bo
  assert.match(entry('Archived'),/stops its open Run/);
  assert.match(entry('Assignee'),/at most one/);
 });
+// Spec #865 (#887): the main Agent makes an Agent with the Engine plugin's tool. Its entry says how, and the terms of the
+// old way leave: no Agent request, no Request to open an Agent and no Change proposal.
+test('the glossary says how the main Agent makes an Agent and holds none of the old way\'s terms', () => {
+ const glossary=readFileSync('GLOSSARY.md','utf8');
+ const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
+ for(const gone of ['Agent request','Request to open an Agent','Change proposal']) assert.ok(!glossary.includes(`**${gone} /`),`${gone} has left the glossary`);
+ assert.match(entry('Main Agent'),/one tool that gtmworks's plugin gives it inside the Company's Engine, which the Engine calls natively/);
+ assert.match(entry('Main Agent'),/Anyone else who asks is refused/);
+ assert.match(entry('Main Agent'),/nothing waits on anyone/);
+});
 test('UI source uses the glossary term for cards', () => {
  for(const directory of ['app','lib','components','src','worker','supabase/migrations'].filter(existsSync)) {
   for(const file of readdirSync(directory,{recursive:true}).filter(file=>/\.(?:[cm]?[jt]sx?|css|html|json|sql)$/.test(file))) {

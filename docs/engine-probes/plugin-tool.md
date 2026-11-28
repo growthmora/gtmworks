@@ -200,3 +200,28 @@ Engine of `engine-stack/`:
 
 The install proof repeats it on a real install (`scripts/check-install-main-agent.mjs`): after the install and after
 `gtmworks update` in the agents area, and across a backup and a restore in the backup area.
+
+# 10. The check at each Engine pin bump (#887)
+
+**Run this probe again at each Engine pin bump**, before the release that carries the new pin: `sh
+docs/engine-probes/plugin-tool/run.sh`, then the install proof's agents and backup areas (`./ci.sh install agents`,
+`./ci.sh install backup`), which place the product's plugin (`lib/engine/gtmworks-plugin/`) on the new image. A step that
+answers otherwise than sections 1 to 9 blocks the bump until the plugin follows the Engine. The main Agent makes an Agent
+only through this plugin since #887 (no tool is described in a Run's instructions for it and no reply is read for one),
+so a broken plugin means no Agent can be made from a Conversation.
+
+The plugin leans on these, on `v0.23.0`. The session it reads is the documented field (section 6); the profile, the
+platform and making a profile are Engine internals, and every row is behaviour a pin bump may move. The run above is what
+says it did not:
+
+| What the plugin uses (as `lib/engine/gtmworks-plugin/` names it) | For |
+| --- | --- |
+| `ctx.register_tool(name, toolset, schema, handler, description)`, and the `session_id` keyword the dispatcher passes the handler (section 1) | registering `gtmworks_make_agent` in toolset `gtmworks`, and knowing the Run's session |
+| A `dashboard/plugin_api.py` beside a `dashboard/manifest.json`, whose FastAPI `router` the management listener mounts at `/api/plugins/gtmworks/` behind the Engine's key | the marks route (`owner-sessions`: `POST`, `GET`, `DELETE ?person=`) |
+| `plugins.plugin_storage.plugin_db(name)` | the marks, in `<profile>/plugin-data/gtmworks/data.db` |
+| `hermes_cli.profiles`: `list_profiles()` (each with `name` and `display_name`), `create_profile(name, soul, description)`, `seed_profile_skills(path, quiet)`, `set_profile_display_name(name, display)` and `delete_profile(name, yes)` | a taken name, making the profile, its Skills, the name people call it, and removing a half-made one |
+| `hermes_cli.config.read_user_config_raw(path)`, `utils.atomic_yaml_write(path, data, sort_keys)` and `hermes_constants.get_hermes_home()` | reading the main Agent's `config.yaml` and writing the new profile's `platform_toolsets.api_server`, `approvals`, `bot_desktop`, `agent.disabled_toolsets` and `terminal.cwd` |
+| `API_SERVER_KEY` in the Engine's environment, read by the Run API from a profile's `.env` | the new profile taking Runs on the Engine's key |
+| A plugin in `<profile>/plugins/<name>/` loaded at the next gateway start (`POST /api/gateway/restart`) when the profile's `plugins.enabled` names it | the release placing the plugin (section 9) |
+| A Run's `tool.started` and `tool.completed` events naming the tool | gtmworks seeing the tool's call end and adding the Agent it made |
+| The tool deferred behind `tool_search` and called through `tool_call` | the main Agent finding the tool its standing instructions name |

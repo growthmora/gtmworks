@@ -23,7 +23,7 @@ export function readyRoles(language:Language,alone:boolean,looks:Partial<Record<
   const role=text[`role.${id}`], english=en[`role.${id}`];
   const words=Object.values(catalogues).flatMap(other=>[`role.${id}`,`line.${id}`,`category.${category}`,`hand.${id}`,`handAlone.${id}`].map(key=>other[key]));
   return {id,category,name,role,line:text[`line.${id}`],handoff:(alone&&text[`handAlone.${id}`])||text[`hand.${id}`]||null,apps,
-   // Lead hears the role in the reader's words and, when those are not English, also as create_agent's template names it.
+   // Lead hears the role in the reader's words and, when those are not English, also by its English name.
    ask:role===english?fill(text.ask,role):`${fill(text.ask,role)} (${english})`,
    search:[...words,name,...apps.map(app=>app.name)].filter(Boolean).join(' ').toLowerCase(),look:looks[id]??plainLook};
  });
