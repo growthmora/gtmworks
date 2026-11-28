@@ -50,7 +50,8 @@ select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 select public.record_company_profile('10000000-0000-0000-0000-000000000002','co-10000000000000000000000000000002');
 
--- 4. An active reservation holds the move; after ten minutes the worker abandons it, without Hermes.
+-- 4. An active reservation, the old Conversation record's, no longer holds the move; after ten minutes the worker
+-- abandons it, without Hermes.
 -- The previous version's provider put each Company with no Agent on the shared `default` profile (#342 dropped it).
 reset role;
 insert into public.hermes_agents(company_id,name,speciality,is_default,profile) select c.id,'Lead','General',true,'default' from public.companies c
@@ -67,10 +68,8 @@ select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 select is(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003',(select agent from aleem),'c5000000-0000-0000-0000-000000000003','Hello'),(select connection_id from aleem),'the run is reserved on the shared Connection');
 reset role;
+select ok(not public.agent_move_blocked((select agent from aleem)),'an active reservation holds no move now');
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
-set local role service_role;
-select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),0,'an active reservation holds the move');
-reset role;
 set local role service_role;
 select is(public.abandon_conversation_reservations(),0,'a young reservation is not abandoned');
 reset role;
@@ -93,10 +92,8 @@ insert into public.conversation_messages(company_id,conversation_id,author,agent
 set local role service_role;
 select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),0,'no move right after a message, though no run is open');
 reset role;
--- Messages are append-only; the test moves their time back with the triggers off.
-set local session_replication_role=replica;
-update public.conversation_messages set created_at=now()-interval '6 minutes' where company_id='10000000-0000-0000-0000-000000000003';
-set local session_replication_role=origin;
+-- Five quiet minutes pass: the Conversation's newest message is six minutes old.
+update public.conversations set last_message_at=now()-interval '6 minutes' where company_id='10000000-0000-0000-0000-000000000003';
 set local role service_role;
 select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),1,'after five quiet minutes the company moves past the abandoned reservation');
 reset role;

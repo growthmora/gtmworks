@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(72);
+select plan(70);
 -- An install from before #120: RS Learning (1) has Lead, its main Agent, on the Company's own profile, and Aleem (3) has
 -- its Lead and Copy on Aleem's. Aleem's profile is not ready yet. Every message so far is an hour old.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
@@ -53,15 +53,19 @@ reset role;
 update public.agent_profiles set skills_shared=true where agent_id=(select agent from named where name='writer');
 
 -- Each blocker alone, with nothing else in flight: the move is refused and the Agent is off the worker's list; once it
--- ends, or the clock passes its window, the Agent is back on the list.
+-- ends, or the clock passes its window, the Agent is back on the list. A Conversation's work is the Engine Run its row
+-- holds or a message of the last five minutes; the old Conversation record's rows hold nothing.
 create function pg_temp.listed() returns boolean language sql as $$ select exists(select 1 from public.agent_move_work() where agent_id=(select agent from named where name='writer')) $$;
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) select 'b1200000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',agent,'Writer' from named where name='writer';
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id,created_at) values
  ('10000000-0000-0000-0000-000000000001','b1200000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000001','Omar','Write the first post',gen_random_uuid(),'w-1',now()-interval '10 minutes');
+update public.conversations set open_runs=array['w-1'] where id='b1200000-0000-0000-0000-000000000002';
 select is(public.move_agent_profile((select agent from named where name='writer')),false,'an open Run in one of its Conversations holds the move, ten minutes after its message');
 select ok(not pg_temp.listed(),'and keeps it off the list');
-insert into public.conversation_run_ends(company_id,conversation_id,run_id,outcome) values ('10000000-0000-0000-0000-000000000001','b1200000-0000-0000-0000-000000000002','w-1','failed');
+update public.conversations set open_runs='{}' where id='b1200000-0000-0000-0000-000000000002';
 select ok(pg_temp.listed(),'once that Run has ended it may move');
+-- The old record's end of it, which frees no move now, keeps the Conversation idle for the reservations further down.
+insert into public.conversation_run_ends(company_id,conversation_id,run_id,outcome) values ('10000000-0000-0000-0000-000000000001','b1200000-0000-0000-0000-000000000002','w-1','failed');
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id,created_at) values
  ('10000000-0000-0000-0000-000000000001','b1200000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000001','Omar','Shorter, please',gen_random_uuid(),'w-2',now()-interval '4 minutes'),
  ('10000000-0000-0000-0000-000000000001','b1200000-0000-0000-0000-000000000002','agent',null,'Writer','Here it is, shorter.',null,'w-2',now()-interval '4 minutes');
@@ -70,14 +74,15 @@ select ok(not pg_temp.listed(),'and keeps it off the list');
 set local session_replication_role=replica;
 update public.conversation_messages set created_at=now()-interval '6 minutes' where conversation_id='b1200000-0000-0000-0000-000000000002' and run_id='w-2';
 set local session_replication_role=origin;
+update public.conversations set last_message_at=now()-interval '6 minutes' where id='b1200000-0000-0000-0000-000000000002';
 select ok(pg_temp.listed(),'five minutes after it, it may move');
 insert into public.conversation_run_reservations(conversation_id,send_key,company_id,connection_id,person_id,agent_id,message,profile,created_at)
  select 'b1200000-0000-0000-0000-000000000002','b1300000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',a.connection_id,'20000000-0000-0000-0000-000000000001',n.agent,'Another one',a.profile,now()-interval '20 minutes'
  from named n join public.hermes_agents a on a.id=n.agent where n.name='writer';
-select is(public.move_agent_profile((select agent from named where name='writer')),false,'a Run reserved for it holds the move');
-select ok(not pg_temp.listed(),'and keeps it off the list');
+-- A reservation is the old record's: open or abandoned, it holds nothing now. (The cases that it held the move and that
+-- abandoning it freed the move are gone with the record.) It is abandoned so the later reservations start clean.
+select ok(pg_temp.listed(),'a Run the old record reserved for it holds nothing');
 update public.conversation_run_reservations set abandoned_at=now() where send_key='b1300000-0000-0000-0000-000000000001';
-select ok(pg_temp.listed(),'an abandoned reservation holds nothing');
 set local session_replication_role=replica;
 insert into public.channel_messages(id,company_id,channel_id,author,person_id,author_name,body,send_key) overriding system value values
  (-11,'10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','@Writer hello',gen_random_uuid());
