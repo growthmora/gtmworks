@@ -11,17 +11,17 @@ const oldConversationTables = ['conversation_messages', 'conversation_attachment
  'conversation_notes', 'conversation_run_notes', 'conversation_run_reservations', 'conversation_run_resets',
  'conversation_run_ran_out', 'conversation_run_ends'];
 
-/** Every place a text names an old Conversation table, as `table` and its line. @param {string} text */
-const namedTables = text => namedIn(oldConversationTables, text).map(({ name, line }) => ({ table: name, line }));
+/** @param {string} text */
+const namedTables = text => namedIn(oldConversationTables, text);
 
 test('the check finds an old Conversation table named in code, and passes code that names none', () => {
- assert.deepEqual(namedTables("const {data}=await db.from('conversation_messages').select('id');"), [{ table: 'conversation_messages', line: 1 }]);
- assert.deepEqual(namedTables("a\ndb.from('conversations').select('conversation_run_ends(run_id)')"), [{ table: 'conversation_run_ends', line: 2 }]);
+ assert.deepEqual(namedTables("const {data}=await db.from('conversation_messages').select('id');"), [{ name: 'conversation_messages', line: 1 }]);
+ assert.deepEqual(namedTables("a\ndb.from('conversations').select('conversation_run_ends(run_id)')"), [{ name: 'conversation_run_ends', line: 2 }]);
  assert.deepEqual(namedTables("db.from('conversations').select('open_runs'); db.from('my_conversation_messages'); // conversation_messagesX"), []);
 });
 
 test('no product code names an old Conversation table (#883)', () => {
- const found = productFiles(productCode).flatMap(file => namedTables(readFileSync(file, 'utf8')).map(({ table, line }) => `${file}:${line} ${table}`));
+ const found = productFiles(productCode).flatMap(file => namedTables(readFileSync(file, 'utf8')).map(({ name, line }) => `${file}:${line} ${name}`));
  assert.deepEqual(found, []);
 });
 

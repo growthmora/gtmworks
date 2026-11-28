@@ -79,6 +79,8 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ✅ **Dictation in Egyptian Arabic.** The Administrator picks a speech-to-text provider; Deepgram Nova-3 first. [#160, #430, #435]
 - ✅ **An Agent's voice settings.** Voice, speed and "Listen". [#162]
 - ✅ **Voice settings for the whole Company.** The Administrator sets Hermes's own speech-to-text options once: provider, model, language (Automatic included), vocabulary and silence trim, for every Agent. [#863]
+- ✅ **Channels.** A general channel and team channels with chosen Members and Agents, with unread counts, where an Agent answered only when called by name. Ended by #922 and #923 (spec #921, ADR 0036 item 5): Channels were removed, and the team talks in a Card's comments on the board and each person in their own Conversation; the Channel tables are kept, unread, until the removal spec drops them. [#23, #24, #109, #118, #152, #921, #922, #923, #924]
+- ✅ **Channel replies carried cards and steps; mentions reached the right person.** Ended with Channels by #922 and #923; calling a Member by "@" left with them. [#148, #149, #150, #151, #200, #921]
 - ✅ **An Agent sends a file in its reply.** Any file it made in its own work folder (a PDF, a spreadsheet, an image) comes as a file to open and download, images as thumbnails, in a Conversation; one it cannot send is named, never shown as a path. [#708, ADR 0028]
 - ✅ **Team-work rules.** The author comes from the session, a busy Agent queues the next Member's message, a message to a person does not wake the Agent, and a Member keeps a private note. [#65, ADR 0015, FEATURES.md rules a to g]
 - 🟡 **Errors that say why.** No model connected, a model error that cannot pass (in a Conversation, a handover or a Card note), a missing image, and a stopped Engine that waits up to ten minutes. Merged; waiting for the release (#572). [#368, #413, #422, #428, #457, #530, #602]
@@ -226,4 +228,3 @@ Last on the roadmap, after everything is stable [rs 0082 Q19].
 - The assistant a customer talks to lives in the platform, never in gtmworks. [rs 0082 Q8]
 - No second task engine: Hermes owns agent work. [PRODUCT.md, ADR 0017]
 - An outside-agent API and "connect a Hermes you already have" were removed. [#341, #342]
-- Channels were removed: the general channel and team channels where Members and Agents wrote together, with their unread counts, their cards and steps in replies, and calling a Member by "@". The team talks in a Card's comments on the board, and each person in their own Conversation; the Channel tables are kept, unread, until the removal spec drops them. [#23, #24, #109, #118, #148, #152, #200, #921, #922, #923, #924, ADR 0036]

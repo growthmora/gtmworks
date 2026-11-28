@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { namedIn, productCode, productFiles } from './switched-off.mjs';
+import { namedIn, productAndScripts } from './switched-off.mjs';
 
 // Spec #921, #924: Channels are switched off. No product code (the app, its libraries, the worker, the scripts) names
 // one of the Channel tables or a Channel database function; the tables, their functions and their rows stay, unread,
@@ -12,9 +12,6 @@ const { tables, functions } = JSON.parse(readFileSync('tests/channel-names.json'
 const names = [...tables, ...functions];
 /** @param {string} text */
 const channelNames = text => namedIn(names, text, { word: ['channels'] });
-
-// The product's code, and every file of the scripts: the install proof and the design comparison tool are scripts too.
-const product = [...productFiles(productCode.filter(root => !root.startsWith('scripts/'))), ...productFiles(['scripts'], { all: true })];
 
 test('the list holds the 11 Channel tables and every database function with a Channel in its name', () => {
  assert.deepEqual([...tables].sort(), ['channel_agents', 'channel_archives', 'channel_attachments', 'channel_invitees', 'channel_messages',
@@ -33,6 +30,10 @@ test('the check finds a Channel table or function named in code, and passes the 
  assert.deepEqual(channelNames("insert into public.channels(id) values (1);"), [{ name: 'channels', line: 1 }]);
  assert.deepEqual(channelNames("db.from('companies').select('id,channels(name)')"), [{ name: 'channels', line: 1 }]);
  assert.deepEqual(channelNames("update channels set archived_at=now()"), [{ name: 'channels', line: 1 }]);
+ assert.deepEqual(channelNames("db.channel('x').on('postgres_changes',{schema:'public',table:'channels'},go)"), [{ name: 'channels', line: 1 }]);
+ assert.deepEqual(channelNames("db.from('people').select('id,ch:channels(name)')"), [{ name: 'channels', line: 1 }]);
+ assert.deepEqual(channelNames("db.from('people').select(`id,\n channels!inner(name)`)"), [{ name: 'channels', line: 2 }]);
+ assert.deepEqual(channelNames("channel_id uuid references channels(id)"), [{ name: 'channels', line: 1 }]);
  // A release channel, a Card's marketing channel, the Engine's messaging channels and a socket's channel are not Channels.
  assert.deepEqual(channelNames([
   'curl -fsSL https://example.com/get.sh | bash -s -- --channel stable',
@@ -40,12 +41,13 @@ test('the check finds a Channel table or function named in code, and passes the 
   "const card={title:'Launch',channel:'Instagram'}; // a Card's marketing channel",
   "Compare cost per lead across our channels over the last 30 days",
   "export const dashboardPages=['keys','channels','webhooks'];",
+  "t('Channels (beta)'); // a word in a sentence, not a table",
   'const channels = new Map(); channels.get(company);',
   "db.from('channel_messages_seen'); my_channel_messages(); // channel_runsX",
  ].join('\n')), []);
 });
 
 test('no product code names a Channel table or a Channel database function (#924)', () => {
- const found = product.flatMap(file => channelNames(readFileSync(file, 'utf8')).map(({ name, line }) => `${file}:${line} ${name}`));
+ const found = productAndScripts().flatMap(file => channelNames(readFileSync(file, 'utf8')).map(({ name, line }) => `${file}:${line} ${name}`));
  assert.deepEqual(found, []);
 });

@@ -9,17 +9,17 @@ const oldCardTables = ['work_cards', 'work_stages', 'work_labels', 'work_card_la
  'work_creatives', 'work_versions', 'work_comments', 'work_attachments', 'work_assignees', 'work_card_moves', 'work_card_visits',
  'approval_steps'];
 
-/** Every place a text names an old Card table, as `table` and its line. @param {string} text */
-const namedTables = text => namedIn(oldCardTables, text).map(({ name, line }) => ({ table: name, line }));
+/** @param {string} text */
+const namedTables = text => namedIn(oldCardTables, text);
 
 test('the check finds an old Card table named in code, and passes code that names none', () => {
- assert.deepEqual(namedTables("const {data}=await db.from('work_cards').select('id');"), [{ table: 'work_cards', line: 1 }]);
- assert.deepEqual(namedTables("a\ndb.rpc('x').select('approval_steps(id)')"), [{ table: 'approval_steps', line: 2 }]);
+ assert.deepEqual(namedTables("const {data}=await db.from('work_cards').select('id');"), [{ name: 'work_cards', line: 1 }]);
+ assert.deepEqual(namedTables("a\ndb.rpc('x').select('approval_steps(id)')"), [{ name: 'approval_steps', line: 2 }]);
  assert.deepEqual(namedTables("db.from('kanban_cards').select('task_id'); // a work_card's id"), []);
 });
 
 test('no product code names an old Card table (#846)', () => {
- const found = productFiles(productCode).flatMap(file => namedTables(readFileSync(file, 'utf8')).map(({ table, line }) => `${file}:${line} ${table}`));
+ const found = productFiles(productCode).flatMap(file => namedTables(readFileSync(file, 'utf8')).map(({ name, line }) => `${file}:${line} ${name}`));
  assert.deepEqual(found, []);
 });
 
