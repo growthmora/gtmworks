@@ -57,7 +57,10 @@ test('A person archives their Conversation from its head while its Agent replies
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect.poll(()=>fake.settings.runs.length).toBe(2);
   const recent=page.locator('#sb-recent .thread-row').filter({hasText:title});
-  await expect(recent).toHaveCount(1);
+  // A sidebar poll that read the Agent's sessions before the Engine held the new one draws it from its row, by its
+  // Agent's name, until the list's next read: a read is fresh for 15 s and the poll asks every 5 s
+  // (lib/conversation-list.ts, app/sidebar-live.tsx). On a loaded runner that read can land in that gap.
+  await expect(recent).toHaveCount(1,{timeout:25000});
 
   // The archive is the session's own archived mark (#881): while the Engine cannot take it, nothing is archived.
   fake.settings.sessionMarkStatus=503;
