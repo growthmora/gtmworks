@@ -65,6 +65,17 @@ const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
 const {writeProof,writeName,stepClock}=await import(`${process.cwd()}/lib/install-proof.mjs`);
 const {kanbanPlan,reviewRequested,passedAfterReview}=await import(`${process.cwd()}/lib/install-kanban.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
+// A reply is read from the Conversation's Engine session through the Engine handle, as the Conversation reads it: nothing
+// of a Conversation is stored in gtmworks (#876, #883).
+const sessionReply=async(db,conversation,words)=>{
+ const {data:row}=await db.from('conversations').select('company_id,agent_id,hermes_session_id').eq('id',conversation).maybeSingle();
+ if(!row?.hermes_session_id) return null;
+ const target=await agentEngine(db,{company:row.company_id,agent:row.agent_id});
+ const page=target.state==='found'?await target.engine.sessions.messages(row.hermes_session_id,{offset:0,limit:50}):null;
+ const said=message=>message?.role==='assistant'?(typeof message.content==='string'?message.content:JSON.stringify(message.content??'')):'';
+ const body=page?.state==='found'?page.messages.map(said).find(text=>text.includes(words)):undefined;
+ return body?{body}:null;
+};
 
 const [step,marker]=process.argv.slice(2);
 // A message holding this makes the fake model ask the Engine to rewrite the shared Skill.
@@ -144,12 +155,17 @@ const fakeModel=async(requests,results=[],plan=skillPlan)=>{
 
 // An Agent the previous release made in a Conversation (#121, #126), and a rule it kept from one: lead_create_agent,
 // lead_agent_profile and agent_save_rule check a call against the person's message whose Run made it, as that release's
-// record kept it. Since #883 no Conversation writes that record, so the proof writes the row for the Conversation it just
-// had answered on the Engine, and asks the database as the previous release asked it.
-const previousReleaseRun=async conversation=>{
- const row=await checked(service.from('conversations').select('company_id,person_id').eq('id',conversation).single());
- const run=`install-${randomUUID()}`;
- await checked(service.from('conversation_messages').insert({company_id:row.company_id,conversation_id:conversation,author:'person',person_id:row.person_id,author_name:'Install check',body:'Install check',send_key:randomUUID(),run_id:run}));
+// record kept it. Since #883 no Conversation writes that record, so the proof stores the message the way that release
+// did, through its own functions: the person's turn queued, then claimed, begun and recorded with a Run id by the server.
+// The database is then asked as the previous release asked it.
+const previousReleaseRun=async(client,conversation)=>{
+ const row=await checked(client.from('conversations').select('company_id,agent_id').eq('id',conversation).single());
+ const key=randomUUID(); const run=`install-${randomUUID()}`;
+ await checked(client.rpc('queue_conversation_turn',{conversation,c:row.company_id,agent:row.agent_id,message_key:key,message:'Install check',open_only:false}));
+ const [turn]=await checked(service.rpc('claim_conversation_turn',{conversation}));
+ assert.ok(turn,'the previous release\'s turn is claimed');
+ await checked(service.rpc('begin_turn_start',{conversation,message_key:key}));
+ assert.equal(await checked(service.rpc('record_conversation_turn',{conversation,message_key:key,run,started_on:turn.connection})),true,'the previous release\'s message is recorded with its Run');
  return run;
 };
 // A message from the Owner to an Agent of the Company in a new Conversation, answered: whether the marker reached the
@@ -172,7 +188,7 @@ const askerFor=({asked,reply,person})=>async(entry,agent,label,message='مرحب
 // the second step makes it alone, for the sandbox steps of the agents-sandbox area (#553).
 const makeFirstSecondAgent=async(ask,person,first,firstEngine)=>{
  first.conversation=(await ask(first,first.agent,first.profile)).conversation;
- const run=await previousReleaseRun(first.conversation);
+ const run=await previousReleaseRun(person,first.conversation);
  const made=await checked(service.rpc('lead_create_agent',{conversation:first.conversation,run,call:'install-check',agent_name:'Install writer',job:'Writes the install check.',apps:[]}));
  assert.equal(made.state,'created');
  assert.equal(await profileOf(person,made.agent),first.profile,'the previous version makes the Agent on the company profile');
@@ -271,7 +287,7 @@ try {
  // The second Company's second Agent, on its own profile at creation, on the second Company's own Engine: the Engine
  // provides the profile it will be named for, and the database attaches the Agent to it (#126, #120).
  other.conversation=(await ask(other,other.agent,other.profile)).conversation;
- const secondRun=await previousReleaseRun(other.conversation);
+ const secondRun=await previousReleaseRun(person,other.conversation);
  const call='install-second';
  const plan=await checked(service.rpc('lead_agent_profile',{conversation:other.conversation,run:secondRun,call,instructions:null}));
  assert.ok(plan?.profile,JSON.stringify(plan));
@@ -322,7 +338,7 @@ try {
  const lesson=`From now on, sign every post as team ${randomUUID().slice(0,8)}.`;
  const contributor=await signedIn(teller.email,teller.password);
  const said=(await ask({...first,person:told.id},first.agent,first.profile,lesson,contributor)).conversation;
- const saidRun=await previousReleaseRun(said);
+ const saidRun=await previousReleaseRun(contributor,said);
  const suggested=await checked(service.rpc('agent_save_rule',{conversation:said,run:saidRun,call:'install-lesson',rule:lesson}));
  assert.equal(suggested.state,'suggested');
  const [item]=await checked(person.from('waiting_items').select('id').eq('agent_rule_id',suggested.rule));
@@ -966,17 +982,6 @@ try {
 // Engine's container, which must fail.
 assert.match(marker||'',/^[a-z0-9-]{8,64}$/);
 const {agentLibrary,agentFilePreview,agentFileDownload}=await import(`${process.cwd()}/lib/agent-files.mjs`);
-// A reply is read from the Conversation's Engine session through the Engine handle, as the Conversation reads it: nothing
-// of a Conversation is stored in gtmworks (#876, #883).
-const sessionReply=async(db,conversation,words)=>{
- const {data:row}=await db.from('conversations').select('company_id,agent_id,hermes_session_id').eq('id',conversation).maybeSingle();
- if(!row?.hermes_session_id) return null;
- const target=await agentEngine(db,{company:row.company_id,agent:row.agent_id});
- const page=target.state==='found'?await target.engine.sessions.messages(row.hermes_session_id,{offset:0,limit:50}):null;
- const said=message=>message?.role==='assistant'?(typeof message.content==='string'?message.content:JSON.stringify(message.content??'')):'';
- const body=page?.state==='found'?page.messages.map(said).find(text=>text.includes(words)):undefined;
- return body?{body}:null;
-};
 const first=JSON.parse(readFileSync(state,'utf8'))[0];
 const firstEngine=await engineFor(first.company);
 await pointAtFakeModel(firstEngine,first.profile);

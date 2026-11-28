@@ -89,7 +89,7 @@ try {
  },180);
  assert.ok(answer.includes(reply),answer);
  // Nothing of the Conversation is stored in gtmworks: no message, no reply.
- assert.equal((await checked(service.from('conversation_messages').select('id').eq('conversation_id',conversation))).length,0,'the old record holds nothing of it');
+ assert.equal((await checked(person.from('conversation_messages').select('id').eq('conversation_id',conversation))).length,0,'the old record holds nothing of it');
  assert.ok(asked.length>0,'the Engine asked the fake model');
  assert.ok(asked.some(body=>JSON.stringify(body.messages).includes('مرحباً')),'the Arabic message reached the model');
  console.log(JSON.stringify({company,agent:agent.id,conversation}));
