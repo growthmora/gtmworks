@@ -58,9 +58,17 @@ test('an Owner\'s marked session makes the Agent on the Engine, and gtmworks add
   // The profile holds the given instructions as its soul, and the Engine lists it with its name and speciality.
   assert.equal(fake.settings.profiles.get(profile)?.soul,asked.instructions);
   assert.deepEqual(await on?.plugin.madeAgents(),{state:'found',agents:[{profile,name:'SEO',speciality:'Writes the blog for search.'}]});
+  assert.ok(on);
+  // Another profile the Engine holds that this session did not make (another Owner's ask, not yet added) is not this
+  // Owner's: only the profile this session's own call made is added, naming them.
+  fake.settings.profiles.set('ag-b8850000000000000000000000000007',{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{},display_name:'Ads',description:'Runs the ads.'});
   const db=adopting();
-  assert.equal((await adoptMadeAgents(db,{company,owner})).length,1);
+  assert.equal((await adoptMadeAgents(db,{company,owner,from:{on,session}})).length,1);
   assert.deepEqual(db.calls,[{name:'adopt_engine_agents',args:{c:company,profiles:[{profile,name:'SEO',speciality:'Writes the blog for search.'}],owner}}]);
+  // A session whose calls made nothing asks nothing.
+  db.calls.length=0;
+  assert.deepEqual(await adoptMadeAgents(db,{company,owner,from:{on,session:`gtmworks-${crypto.randomUUID()}`}}),[]);
+  assert.deepEqual(db.calls,[]);
  } finally { await fake.close(); }
 });
 
@@ -73,10 +81,10 @@ test('an unmarked session is refused by the tool and makes nothing, and an Engin
   assert.deepEqual(lines.filter(line=>'steps' in line).at(-1)?.steps,[{tool:madeAgentTool,preview:'SEO',state:'failed'}]);
   assert.deepEqual(fake.settings.agentsMade,[]);
   const db=adopting();
-  assert.deepEqual(await adoptMadeAgents(db,{company,owner}),[]);
+  assert.deepEqual(await adoptMadeAgents(db,{company}),[]);
   assert.deepEqual(db.calls,[],'no Agent profile listed, nothing asked');
   fake.settings.profilesListStatus=503;
-  assert.deepEqual(await adoptMadeAgents(db,{company,owner}),[]);
+  assert.deepEqual(await adoptMadeAgents(db,{company}),[]);
   assert.deepEqual(db.calls,[]);
  } finally { await fake.close(); }
 });

@@ -31,6 +31,8 @@ const refuse=(error:string,status:number)=>NextResponse.json({error},{status,hea
 const encoder=new TextEncoder();
 const line=(value:Line)=>encoder.encode(`${JSON.stringify(value)}\n`);
 const only=(value:Line)=>new Response(line(value),{headers});
+// The server's own client, for what only the server writes: the Fallback model's log line and the Agents the main Agent made.
+const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
 
 export async function GET(request:NextRequest) {
  try {
@@ -44,7 +46,7 @@ export async function GET(request:NextRequest) {
   if(!company||!uuid.test(company)||!conversation||!uuid.test(conversation)) return refuse('conversationFailed',400);
   if(!await routeAllowed(db,'app/api/conversation-live/route.ts','GET',company,user.id)) return refuse('conversationNotAllowed',403);
   // Only the Conversation's own person: the row is read with their session and named as theirs.
-  const {data:found}=await db.from('conversations').select('id,agent_id,open_runs,unseen_run').eq('id',conversation).eq('company_id',company).eq('person_id',user.id).maybeSingle<{id:string,agent_id:string|null,open_runs:string[]|null,unseen_run:string|null}>();
+  const {data:found}=await db.from('conversations').select('id,agent_id,open_runs,unseen_run,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',user.id).maybeSingle<{id:string,agent_id:string|null,open_runs:string[]|null,unseen_run:string|null,hermes_session_id:string|null}>();
   if(!found) return refuse('conversationNotFound',404);
   if(!found.agent_id) return only({end:'none'});
   const target=await agentEngine(db,{company,agent:found.agent_id});
@@ -76,17 +78,18 @@ export async function GET(request:NextRequest) {
  // the worker's pass over held Runs logs one nobody watched, and the database keeps the first.
  const logged=async(read:Awaited<ReturnType<typeof engine.runs.read>>)=>{
   if(read.state!=='completed') return;
-  await logFallbackMove(createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}}),{company,run,result:read,engine:{models:()=>engine.models.read()}});
+  await logFallbackMove(service(),{company,run,result:read,engine:{models:()=>engine.models.read()}});
  };
  const told=async()=>{ try { const read=await engine.runs.read(run); const end=runEnd(read); if(end) await logged(read); return await named(end,read.chosen); } catch { return null; } };
-  // The main Agent's tool made an Agent (#885): the Agents the Engine holds that the Company's list lacks are added,
-  // naming this reader as the Owner whose ask it was (the database names them only while the reader is an active
-  // Owner), when the tool's call ends in the Run's events and again when a Run of the main Agent ends, since a Run that
-  // ended before this read began is never followed. A `{made}` line tells the page, which draws itself again so the
+  // The main Agent's tool made an Agent (#885): the profiles this Conversation's own calls of the tool made, which the
+  // Company's list lacks, are added naming this reader as the Owner whose ask it was (the database names them only while
+  // the reader is an active Owner), when the tool's call ends in the Run's events and again when a Run of the main Agent
+  // ends, since a Run that ended before this read began is never followed. A `{made}` line tells the page, which draws itself again so the
   // sidebar and the Agents list show the new Agent (lib/made-agents.mjs).
-  const service=createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+  const session=found.hermes_session_id;
   const adopted=async():Promise<LiveMade|null>=>{
-   const made=await adoptMadeAgents(service,{company,owner:user.id}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; });
+   if(!session) return null;
+   const made=await adoptMadeAgents(service(),{company,owner:user.id,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; });
    return made.length?{made}:null;
   };
   const main=target.agent.main===true;

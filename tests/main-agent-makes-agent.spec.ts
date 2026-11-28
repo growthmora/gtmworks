@@ -50,10 +50,10 @@ let made='';
 test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents list with its Look, with no reload, and answers its first message',async({page})=>{
  test.setTimeout(180000);
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
- let reloaded=false;
- page.on('framenavigated',frame=>{ if(frame===page.mainFrame()&&/\/conversations\//.test(frame.url())&&made) reloaded=true; });
  await send(page,'Make me an agent for the blog');
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
+ // A mark on the page's own window, which a reload would take away.
+ await page.evaluate(()=>{ (window as unknown as {kept?:boolean}).kept=true; });
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Make me an agent for the blog',{timeout:30000});
  expect(fake.settings.agentsMade).toHaveLength(1);
  made=fake.settings.agentsMade[0];
@@ -63,7 +63,7 @@ test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents 
  await openNavigation(page);
  await expect(tile(page,'SEO')).toHaveAccessibleName(/^SEO · (New · )?Writes the blog for search\. · /);
  await expect(page.locator(`.sidebar .agent-tile[data-agent="${agent}"] .face`)).toBeVisible();
- expect(reloaded,'the page was never loaded again').toBe(false);
+ expect(await page.evaluate(()=>(window as unknown as {kept?:boolean}).kept),'the page was never loaded again').toBe(true);
  expect(rows(`select row(a.name,a.speciality,a.requested_by,(select count(*) from public.agent_looks l where l.agent_id=a.id))::text as made from public.hermes_agents a where a.id='${agent}'`)[0]?.made)
   .toBe(`(SEO,"Writes the blog for search.",${omar},1)`);
 
