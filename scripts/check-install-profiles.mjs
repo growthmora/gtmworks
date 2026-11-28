@@ -158,10 +158,10 @@ const fakeModel=async(requests,results=[],plan=skillPlan)=>{
 // record kept it. Since #883 no Conversation writes that record, so the proof stores the message the way that release
 // did, through its own functions: the person's turn queued, then claimed, begun and recorded with a Run id by the server.
 // The database is then asked as the previous release asked it.
-const previousReleaseRun=async(client,conversation)=>{
+const previousReleaseRun=async(client,conversation,message='Install check')=>{
  const row=await checked(client.from('conversations').select('company_id,agent_id').eq('id',conversation).single());
  const key=randomUUID(); const run=`install-${randomUUID()}`;
- await checked(client.rpc('queue_conversation_turn',{conversation,c:row.company_id,agent:row.agent_id,message_key:key,message:'Install check',open_only:false}));
+ await checked(client.rpc('queue_conversation_turn',{conversation,c:row.company_id,agent:row.agent_id,message_key:key,message,open_only:false}));
  const [turn]=await checked(service.rpc('claim_conversation_turn',{conversation}));
  assert.ok(turn,'the previous release\'s turn is claimed');
  await checked(service.rpc('begin_turn_start',{conversation,message_key:key}));
@@ -338,7 +338,8 @@ try {
  const lesson=`From now on, sign every post as team ${randomUUID().slice(0,8)}.`;
  const contributor=await signedIn(teller.email,teller.password);
  const said=(await ask({...first,person:told.id},first.agent,first.profile,lesson,contributor)).conversation;
- const saidRun=await previousReleaseRun(contributor,said);
+ // A rule is the person's whole message of its Run (#18), so that release's record holds the lesson's own words.
+ const saidRun=await previousReleaseRun(contributor,said,lesson);
  const suggested=await checked(service.rpc('agent_save_rule',{conversation:said,run:saidRun,call:'install-lesson',rule:lesson}));
  assert.equal(suggested.state,'suggested');
  const [item]=await checked(person.from('waiting_items').select('id').eq('agent_rule_id',suggested.rule));
