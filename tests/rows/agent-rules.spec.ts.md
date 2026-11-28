@@ -1,0 +1,10 @@
+| `agent-rules.spec.ts` | The Agent's page lists each rule with who said it; the Activity log names each save and removal; an Owner or a Manager removes a rule, and a Contributor or a Viewer sees no Remove. (#18) The rules stand on the record a previous release's Conversation Run left; the saved line each drew in its Conversation left with that record (#883). | — | agent_rules.sql (the same rules per Role in the database), engine-conversation.spec.ts (the call that saves the rule) | keep (#218, case by case above) |
+
+## Cases
+
+| `agent-rules.spec.ts` "the Conversation shows the saved line under the reply, and alone after a reply that was only the call" | removed | #883: a Conversation draws only its Engine session, so the saved line under the reply left with the old Conversation record; the Agent's page it led to is the next case. |
+| `agent-rules.spec.ts` "the Agent's page lists both rules with who said them" | stays | Through the server: the Agent's page in Settings lists both rules `agent_save_rule` saved, newest first, with who said them and when, and the rules' help behind their "i". |
+| `agent-rules.spec.ts` "the Activity log says who told Ads each rule" | stays | A report through the server and the database: each rule `agent_save_rule` saved is a log row the Activity log page draws with who told it and that it is in effect now. `supabase/tests/agent_rules.sql` checks the row and `activity-log.test.mjs` the wording, neither on the page. |
+| `agent-rules.spec.ts` "a Contributor and a Viewer read the rules with no Remove" | stays | Permissions: a signed-in Contributor and Viewer read the rules with no Remove. |
+| `agent-rules.spec.ts` "an Owner removes a rule and a Manager the other; both removals are logged and the saved lines stay" | removed | #883: the saved lines it read back in the Conversation left with the old Conversation record; the removals are the next case. |
+| `agent-rules.spec.ts` "an Owner removes a rule and a Manager the other, and both removals are logged" | stays | Permissions and a real save: an Owner removes one rule and a Manager the other, and both are logged. |

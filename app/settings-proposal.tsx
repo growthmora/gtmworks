@@ -21,8 +21,8 @@ function What({change}:{change:Pick<WaitingChange,'change'|'setting'|'value'>}) 
 
 // Under an Agent's tabs while a change it was proposed waits (#178; design-reference: sovAgentHTML's .sov-pend): who
 // proposed what, and for whom it waits: "your OK" for an Owner, the Owners by name for the person whose Conversation it
-// came from. "Open the proposal" leaves Settings for that Conversation's card, or the Owner's item in "Waiting on you",
-// held like every way out while the Agent's draft differs.
+// came from. "Open the proposal" leaves Settings for the Owner's item in "Waiting on you", held like every way out while
+// the Agent's draft differs; with no Conversation card since #883, nobody else has a link.
 export function ProposalNote({change,owner,owners,href}:{change:WaitingChange,owner:boolean,owners:string[],href:string|null}) {
  const {t,language}=useI18n();
  const names=new Intl.ListFormat(localeFor(language),{type:'disjunction'}).format(owners);
