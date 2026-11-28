@@ -983,7 +983,6 @@
   "newAgentReadyMade": "or pick a ready-made one",
   "sidebarNotRead": "Your chats couldn’t be read just now.",
   "logActNoteReply": "replied in the log",
-  "waitingMentions": "Mentions of you",
   "newAgentHintMember": "Tell {0} what you need an agent for, and it prepares the request for {1}.",
   "newAgentHintMemberAnyOwner": "Tell {0} what you need an agent for, and it prepares the request for an Administrator.",
   "waitingRequestNotReady": "The agent engine isn’t ready for this company yet, so nothing was made. The request still waits.",

@@ -2,7 +2,6 @@
 import type { ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
-import { BoardIcon } from '@/components/board-icon';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { workDate as date } from '@/lib/work-date.mjs';
@@ -15,23 +14,18 @@ import { OwnerRequestCard } from './agent-request-card';
 import { ChangeBoardCard } from './agent-change-card';
 import { AgentKeyWaitCard } from './agent-key-wait-card';
 
-// The reader's own Waiting on you (ADR 0013, spec #831, #846): the column the Inbox opens the Engine's board on. Every
-// mention of the reader first, under "Mentions of you" with its count; then what needs their reply: the Cards of the
-// Company's Engine board that wait on them (worked out from the board read in the browser, #841), each opening over the
+// The reader's own Waiting on you (ADR 0013, spec #831, #846): the column the Inbox opens the Engine's board on. What
+// needs the reader's reply: the Cards of the Company's Engine board that wait on them (worked out from the board read in the browser, #841), each opening over the
 // board, then their other rows, newest first, as waiting_list returns them. A row that is decided where it waits (a
 // lesson, an Agent request, a key, a request to open an Agent, a change proposal) carries its own buttons; any other opens
 // its chat. An item a Channel left never reaches it (#923, lib/approval-queue.ts).
 export type WaitingPeople={slug:string,company:string,lead:string,alone:boolean};
 
 export function WaitingRows({items,cards,columnName,people}:{items:WaitingItem[],cards:BoardCard[],columnName:(column:string)=>string,people:WaitingPeople}) {
- const {t}=useI18n();
  const row=useRowView(people);
- const mentions=items.filter(item=>item.kind==='mention');
- const replies=items.filter(item=>!mentions.includes(item));
  return <>
-  {mentions.length>0&&<div className="mn-group" role="group" aria-labelledby="mn-h-own"><h3 className="mn-h" id="mn-h-own"><BoardIcon name="at"/><span>{t('waitingMentions')}</span> <span className="num">{mentions.length}</span></h3>{mentions.map(row)}{replies.length+cards.length>0&&<div className="mn-sep" role="separator"/>}</div>}
   {cards.map(card=><BoardCardTile key={`card:${card.id}`} card={card} href={cardAddress(people.slug,card.id)} columnName={columnName}/>)}
-  {replies.map(row)}
+  {items.map(row)}
  </>;
 }
 

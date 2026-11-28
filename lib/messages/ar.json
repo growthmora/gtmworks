@@ -983,7 +983,6 @@
   "newAgentReadyMade": "أو اختار من الجاهزين",
   "sidebarNotRead": "محادثاتك ماتقريتش دلوقتي.",
   "logActNoteReply": "ردّ في السجل",
-  "waitingMentions": "اتذكرت فيها",
   "newAgentHintMember": "قول لـ {0} محتاج وكيل يعمل إيه، وهو يجهّز الطلب ويبعته لـ{1}.",
   "newAgentHintMemberAnyOwner": "قول لـ {0} محتاج وكيل يعمل إيه، وهو يجهّز الطلب ويبعته للأدمن.",
   "waitingRequestNotReady": "محرك الوكلاء لسه مش جاهز للشركة دي، فمفيش حاجة اتعملت. الطلب لسه مستني.",

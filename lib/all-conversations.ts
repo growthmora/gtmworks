@@ -17,7 +17,7 @@ const conversationPageSize=50;
 
 const oneLine=(text:string|null|undefined)=>(text||'').replace(/\s+/g,' ').trim();
 const listedOf=(chat:PersonConversation):ListedChat=>({id:chat.id,title:chat.title,line:oneLine(chat.line),at:chat.at,face:{id:chat.agent,name:chat.agentName}});
-const newestFirst=(a:{at:string,id:string},b:{at:string,id:string})=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id);
+const newestFirst=(a:ConversationCursor,b:ConversationCursor)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id);
 
 // The whole of one list: the person's Conversations from their rows and their sessions in the Engine
 // (lib/conversation-list.ts), narrowed by a search of titles and previews in the reader's own folding
