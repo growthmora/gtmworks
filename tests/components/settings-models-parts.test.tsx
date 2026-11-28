@@ -31,7 +31,7 @@ const stub = (answer: (part: string) => object | 'fail' | 'never') => vi.stubGlo
   return Promise.resolve(new Response(JSON.stringify({ data: given, readAt: Date.now() }), { status: 200 }));
 });
 const draw = (company: string, language: 'en' | 'ar' = 'en', asked = 1) => render(<LanguageProvider language={language}>
-  <ModelsParts company={company} companyName="RS Learning" owner names={{}} order={{}} fallback={null} asked={asked}/>
+  <ModelsParts company={company} companyName="RS Learning" owner names={{}} order={{}} asked={asked}/>
 </LanguageProvider>);
 
 for (const [language, words] of [['en', en], ['ar', ar]] as const) test(`a part on its first read says so while the others fill in (${language})`, async () => {

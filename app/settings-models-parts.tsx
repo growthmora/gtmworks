@@ -26,11 +26,11 @@ const usePart=<P extends Part>(company:string,part:P,asked:number):Read<Parts[P]
 
 const Line=({children}:{children:ReactNode})=><div className="panel-card"><p className="panel-empty">{children}</p></div>;
 
-// Settings → Models (#791, ADR 0030): drawn at once with what gtmworks stores (the Providers' names and order, the
-// Fallback model), and each part the Engine backs filled in by its own read. A part still on its first read says so; one
-// whose read fails keeps its last good read and says it is being read again, or with none shows its own line, and the
+// Settings → Models (#791, ADR 0030): drawn at once with what gtmworks stores (the Providers' names and order), and
+// each part the Engine backs filled in by its own read, the Fallback model each Agent holds among them (#937). A part still on its first read says so;
+// one whose read fails keeps its last good read and says it is being read again, or with none shows its own line, and the
 // other parts stay as they are.
-export function ModelsParts({company,companyName,owner,names,order,fallback,asked}:{company:string,companyName:string,owner:boolean,names:Record<string,string>,order:ComponentProps<typeof CompanyProviders>['order'],fallback:string|null|undefined,asked:number}) {
+export function ModelsParts({company,companyName,owner,names,order,asked}:{company:string,companyName:string,owner:boolean,names:Record<string,string>,order:ComponentProps<typeof CompanyProviders>['order'],asked:number}) {
  const {t}=useI18n();
  const signIns=usePart(company,'signIns',asked);
  const keys=usePart(company,'keys',asked);
@@ -48,7 +48,7 @@ export function ModelsParts({company,companyName,owner,names,order,fallback,aske
   {list}{again(signIns)??again(keys)??again(providers)}
   {choices?<DefaultModel company={company} owner={owner} models={choices.default} readAt={models.readAt}/>:<Line>{t(models.state==='reading'?'settingsPartReading':'settingsModelsUnread')}</Line>}
   {again(models)}
-  {choices&&fallback!==undefined?<FallbackModel company={company} owner={owner} model={fallback} options={choices.default.options} readAt={models.readAt}/>:null}
+  {choices?<FallbackModel company={company} owner={owner} agents={choices.agents} options={choices.default.options} readAt={models.readAt}/>:null}
   <DefaultEffort/>
   {choices?<EachAgent company={company} owner={owner} models={choices} readAt={models.readAt}/>:null}
   {speech.data!==undefined||speech.state==='failed'?<SpeechToText company={company} owner={owner} data={speech.data??{provider:null,keys:null,missing:null}} readAt={speech.readAt}/>:<Line>{t('settingsPartReading')}</Line>}

@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
@@ -17,14 +17,16 @@ const itemSentences:Record<ArchiveStopKind,string>={run:'archiveStopRun',questio
 // quoted: "… on “title”". Cancel has the keyboard
 // first, as in the reference; Cancel, Escape or a press outside archives nothing, and "Archive and stop" archives. The
 // dialog is the reference's native one, over the Card's sheet when that is open, and the keyboard goes back where it was
-// when it closes.
-export function ArchiveConfirm({stops,heading,confirm,cancel}:{stops:ArchiveStop[],heading:string,confirm:()=>void,cancel:()=>void}) {
+// when it closes. The Fallback model's apply (#937) asks with the same dialog: `lead` says what happens above the list,
+// `sentence` gives each line its own words (there, the Agent's name alone) and `confirmLabel` names its own action.
+export function ArchiveConfirm({stops,heading,sentence,lead,confirmLabel,confirm,cancel}:{stops:ArchiveStop[],heading:string,sentence?:(stop:ArchiveStop,agent:string)=>string,lead?:ReactNode,confirmLabel?:string,confirm:()=>void,cancel:()=>void}) {
  const {t,language}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const chosen=useRef(false); const pressed=useRef(false);
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
  const close=(go:boolean)=>{ chosen.current=go; box.current?.close(); };
  const quoted=(title:string)=>language==='ar'?<>«<bdi>{title}</bdi>»</>:<>“<bdi>{title}</bdi>”</>;
- const line=(stop:ArchiveStop)=>{ const [before,after]=t(itemSentences[stop.kind],stop.agent||t('archiveStopAnAgent'),'{1}').split('{1}');
+ const words=sentence??((stop:ArchiveStop,agent:string)=>t(itemSentences[stop.kind],agent,'{1}'));
+ const line=(stop:ArchiveStop)=>{ const [before,after]=words(stop,stop.agent||t('archiveStopAnAgent')).split('{1}');
   return after===undefined?<>{before}</>:<>{before}{quoted(stop.title)}{after}</>; };
  return <dialog ref={box} className="gw modal modal--sm cf-dlg" aria-labelledby="cf-title"
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
@@ -32,12 +34,12 @@ export function ArchiveConfirm({stops,heading,confirm,cancel}:{stops:ArchiveStop
   onClose={()=>chosen.current?confirm():cancel()}>
   <div className="modal__inner">
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="cf-title">{heading}</h2></div></header>
-   <div className="modal__body"><ul className="cf-list">{stops.map((stop,index)=><li key={`${stop.about}:${stop.kind}:${stop.agent_id??''}:${index}`} className="cf-row">
+   <div className="modal__body">{lead}<ul className="cf-list">{stops.map((stop,index)=><li key={`${stop.about}:${stop.kind}:${stop.agent_id??''}:${index}`} className="cf-row">
     <span className="cf-face" aria-hidden="true">{stop.kind==='approval'?<span className="cf-mark"><ShellIcon name="review"/></span>:stop.agent_id||stop.agent?<AgentFace agent={stop.agent_id} name={stop.agent??undefined} size={24}/>:<span className="cf-mark"><ShellIcon name="spark"/></span>}</span>
     <span className="cf-t">{line(stop)}</span></li>)}</ul></div>
    <footer className="modal__foot modal__foot--end">
     <button type="button" className="btn btn--secondary" autoFocus onClick={()=>close(false)}>{t('cancel')}</button>
-    <button type="button" className="btn btn--primary" onClick={()=>close(true)}>{t('archiveAndStop')}</button></footer>
+    <button type="button" className="btn btn--primary" onClick={()=>close(true)}>{confirmLabel??t('archiveAndStop')}</button></footer>
   </div>
  </dialog>;
 }

@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import { SpeechToText, FallbackModel, DefaultModel, EachAgent, AgentModel, DefaultEffort, type AgentModels, type ModelOption } from '@/app/settings-models';
+import { SpeechToText, FallbackModel, AgentFallbackModel, DefaultModel, EachAgent, AgentModel, DefaultEffort, type AgentModels, type ModelOption } from '@/app/settings-models';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
 import en from '@/lib/messages/en.json';
@@ -466,29 +466,95 @@ test('a failed speech-to-text key leaves another provider\'s form, opened while 
   expect(engine.sent[1].body).toEqual({ company: speech, provider: 'groq', intent: 'set', value: 'gsk-groq-component-key-0123' });
 });
 
-test('a Fallback model is marked with "Saving" at once, kept with no read of the page, and goes back when the save fails', async () => {
+// #937: the Fallback model is applied to every Agent, never stored. The section reads what each Agent's profile holds:
+// one value for all, or how many hold another; the Administrator picks one and applies it, a confirmation names each
+// Agent whose value is written over, and an Agent not written is named after the apply.
+const opus = 'anthropic/claude-opus-4-6';
+const heldLine = () => document.querySelector('#md-fallback-held')?.textContent;
+const team = (held: ({ model: string | null } | null)[]) => held.map((fallback, at) => agent({ id: `fb-${at}`, name: ['Lead', 'Writer', 'Ads', 'Notes'][at], fallback }));
+test('the section says every Agent holds one Fallback model, or how many hold another, for every Role', async () => {
+  const one = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000937" owner={false} agents={team([{ model: opus }, { model: opus }])} options={options}/>);
+  await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', opus));
+  expect(document.querySelectorAll('[role=radio]')).toHaveLength(0);
+  expect(document.querySelector('#md-fallback-apply')).toBeNull();
+  await expect.element(one.getByText(en.settingsModelsOwnerOnly)).toBeVisible();
+  await one.unmount();
+  const differ = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000938" owner={false} agents={team([{ model: opus }, { model: null }, { model: opus }, null])} options={options}/>, 'ar');
+  await expect.poll(heldLine).toBe(ar.settingsFallbackDiffer.replace('{0}', '1').replace('{1}', '3').replace('{2}', opus));
+  await expect.element(differ.getByText(ar.settingsFallbackUnread.replace('{0}', 'Notes'))).toBeVisible();
+});
+
+test('an Administrator applies a Fallback model after a confirmation that names each Agent written over, and is told who was not written', async () => {
   const engine = heldAnswer();
-  const fallback = '20000000-0000-0000-0000-000000000664';
-  const screen = await renderNode(<><ToastHost/><FallbackModel readAt={Date.now()} company={fallback} owner model={null} options={options}/></>);
-  const none = screen.getByRole('radio', { name: new RegExp(en.settingsFallbackNone) });
-  const picked = screen.getByRole('radio', { name: /claude-opus-4-6/ });
-  await expect.element(none).toHaveAttribute('aria-checked', 'true');
-  await picked.click();
-  await expect.element(picked).toHaveAttribute('aria-checked', 'true');
-  await expect.element(screen.getByText(en.settingsSaving)).toBeVisible();
-  expect(document.querySelectorAll('[role=radio]:disabled')).toHaveLength(0);
-  expect(engine.sent[0]).toEqual({ url: '/api/fallback-model', method: 'POST', body: { company: fallback, value: 'anthropic/claude-opus-4-6' } });
-  engine.answer(200, { model: 'anthropic/claude-opus-4-6', failed: [], savedAt: Date.now() });
-  await expect.element(screen.getByText(en.settingsFallbackSaved)).toBeVisible();
-  await expect.element(screen.getByText(en.settingsSaving)).not.toBeInTheDocument();
-  await expect.element(picked).toHaveAttribute('aria-checked', 'true');
+  const fallback = '20000000-0000-0000-0000-000000000939';
+  const screen = await renderNode(<><ToastHost/><FallbackModel readAt={Date.now()} company={fallback} owner agents={team([{ model: null }, { model: null }, { model: opus }])} options={options}/></>);
+  // The picker starts on what most Agents hold.
+  await expect.element(screen.getByRole('radio', { name: new RegExp(en.settingsFallbackNone) })).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(heldLine).toBe(en.settingsFallbackDiffer.replace('{0}', '1').replace('{1}', '3').replace('{2}', en.settingsFallbackNone));
+  // Picking sends nothing; the apply does, once confirmed.
+  await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
+  expect(engine.sent).toEqual([]);
+  await screen.getByRole('button', { name: en.settingsFallbackApply }).click();
+  const dialog = screen.getByRole('dialog', { name: en.settingsFallbackConfirm.replace('{0}', opus) });
+  await expect.element(dialog).toBeVisible();
+  await expect.element(dialog.getByText(en.settingsFallbackConfirmOver.replace('{0}', '2'))).toBeVisible();
+  expect([...document.querySelectorAll('dialog .cf-row')].map(row => row.textContent)).toEqual(['Lead', 'Writer']);
+  // Cancel writes nothing.
+  await dialog.getByRole('button', { name: en.cancel }).click();
+  expect(engine.sent).toEqual([]);
+  await screen.getByRole('button', { name: en.settingsFallbackApply }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsFallbackApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(1);
+  expect(engine.sent[0]).toEqual({ url: '/api/fallback-model', method: 'POST', body: { company: fallback, value: opus } });
+  engine.answer(200, { model: opus, savedAt: Date.now(), agents: [{ agent: 'fb-0', name: 'Lead', outcome: 'written' }, { agent: 'fb-1', name: 'Writer', outcome: 'unreachable' }, { agent: 'fb-2', name: 'Ads', outcome: 'unchanged' }] });
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsFallbackNotWritten.replace('{0}', 'Writer'));
+  // The Agents written hold it now; the one not written still holds its own, so one differs.
+  await expect.poll(heldLine).toBe(en.settingsFallbackDiffer.replace('{0}', '1').replace('{1}', '3').replace('{2}', opus));
+  // Applying again asks first, naming the one Agent that still holds another.
+  await screen.getByRole('button', { name: en.settingsFallbackApply }).click();
+  await expect.element(screen.getByRole('dialog').getByText('Writer')).toBeVisible();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsFallbackApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(2);
+  engine.answer(200, { model: opus, savedAt: Date.now(), agents: [{ agent: 'fb-0', name: 'Lead', outcome: 'unchanged' }, { agent: 'fb-1', name: 'Writer', outcome: 'written' }, { agent: 'fb-2', name: 'Ads', outcome: 'unchanged' }] });
+  await expect.element(screen.getByText(en.settingsFallbackApplied)).toBeVisible();
+  await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', opus));
+  // A refusal says why and keeps what the Agents hold.
   await screen.getByRole('radio', { name: /gpt-5.5/ }).click();
+  await screen.getByRole('button', { name: en.settingsFallbackApply }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsFallbackApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(3);
   engine.answer(400, { error: 'settingModelNotEnabled' });
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsModelsNotEnabled);
-  await expect.element(picked).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', opus));
   expect(refresh).not.toHaveBeenCalled();
-  // A page the router kept from before the save still shows the kept choice.
-  await screen.unmount();
-  await renderNode(<FallbackModel readAt={Date.now() - 60000} company={fallback} owner model={null} options={options}/>);
-  await expect.element(page.getByRole('radio', { name: /claude-opus-4-6/ })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('after an apply most Agents did not take, the picker keeps the value applied, so applying again retries it', async () => {
+  const engine = heldAnswer();
+  const screen = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000940" owner agents={team([{ model: null }, { model: null }, { model: null }])} options={options}/>);
+  await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
+  await screen.getByRole('button', { name: en.settingsFallbackApply }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsFallbackApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(1);
+  engine.answer(200, { model: opus, savedAt: Date.now(), agents: [{ agent: 'fb-0', name: 'Lead', outcome: 'written' }, { agent: 'fb-1', name: 'Writer', outcome: 'unreachable' }, { agent: 'fb-2', name: 'Ads', outcome: 'refused' }] });
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsFallbackNotWritten.replace('{0}', 'Writer, Ads'));
+  // Most Agents still hold None, yet the picker stays on the value applied, and applying again sends it.
+  await expect.element(screen.getByRole('radio', { name: /claude-opus-4-6/ })).toHaveAttribute('aria-checked', 'true');
+  await screen.getByRole('button', { name: en.settingsFallbackApply }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsFallbackApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(2);
+  expect(engine.sent[1].body).toEqual({ company: '20000000-0000-0000-0000-000000000940', value: opus });
+});
+
+test('an Agent\'s page shows the Fallback model its profile holds as a fact, None and unread too', async () => {
+  const held = await renderNode(<AgentFallbackModel company={company} agent="fb-page" fallback={{ model: opus }} readAt={Date.now()}/>);
+  await expect.element(held.getByText(opus)).toBeVisible();
+  await expect.element(held.getByText(en.settingsAgentFallbackHint)).toBeVisible();
+  expect(document.querySelectorAll('button,[role=radio]')).toHaveLength(0);
+  await held.unmount();
+  const none = await renderNode(<AgentFallbackModel company={company} agent="fb-none" fallback={{ model: null }} readAt={Date.now()}/>, 'ar');
+  await expect.element(none.getByText(ar.settingsFallbackNone)).toBeVisible();
+  await none.unmount();
+  const unread = await renderNode(<AgentFallbackModel company={company} agent="fb-unread" fallback={null} readAt={Date.now()}/>);
+  await expect.element(unread.getByText(en.settingsAgentFallbackUnread)).toBeVisible();
 });

@@ -7,7 +7,7 @@ import type { MorningRead } from '@/lib/agent-morning.mjs';
 import type { StandingPermission } from '@/lib/standing-permissions.mjs';
 import type { AgentSkillRow } from './settings-agent-form';
 import { StandingPermissions } from './standing-permissions';
-import { AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentMorning, AgentVoiceSpeed, AgentModel } from './settings-lazy';
+import { AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentMorning, AgentVoiceSpeed, AgentModel, AgentFallbackModel } from './settings-lazy';
 import { focusWhenDrawn } from './settings-overlay-frame';
 import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, PartReading, type PartRead } from './settings-part-read';
 
@@ -19,7 +19,7 @@ import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, 
 type How={state:string,own:boolean,instructions:string,sectionChars:number,limit:number}|null;
 type Skills={state:string,own:boolean,skills:AgentSkillRow[]|null}|null;
 type Permissions={state:string,permissions:StandingPermission[]|null};
-export type AgentModelRead={models:{agents:{model:string|null,choice:string|null,own:boolean,choosable:boolean,effort:string|null,options:{provider:string,providerName:string,model:string}[]}[]}|null};
+export type AgentModelRead={models:{agents:{model:string|null,choice:string|null,own:boolean,choosable:boolean,effort:string|null,fallback?:{model:string|null}|null,options:{provider:string,providerName:string,model:string}[]}[]}|null};
 const useAgentPart=<T,>(company:string,agent:string,part:string,asked:number,good:(data:T)=>boolean=found as (data:T)=>boolean):PartRead<T>=>useSettingsPart<T>(partUrl(company,part,{agent}),asked,good);
 // One empty list for every draw: StandingPermissions treats a new list as the server's list drawn again.
 const none:StandingPermission[]=[];
@@ -62,7 +62,8 @@ export function MorningPart({company,agent,canManage,focus,asked}:{company:strin
  return <AgentMorning agent={agent} editable={canManage&&!!morning} morning={morning?{made:!!morning.routine,on:morning.routine?.on===true,time:morning.routine?.time??null,expr:morning.routine?.schedule.expr??null,display:morning.routine?.schedule.display??null,timezone:morning.routine?.timezone??null,quietYesterday:morning.quietYesterday}:null}/>;
 }
 
-// Thinking: the Agent's own model (#29), then its thinking level (#179), the Owner's alone on its own profile once read.
+// Thinking: the Agent's own model (#29), then its thinking level (#179), the Owner's alone on its own profile once read,
+// then the Fallback model its profile holds (#937), a fact for every Role.
 export function ThinkingPart({company,agent,name,owner,asked}:{company:string,agent:string,name:string,owner:boolean,asked:number}) {
  const {t}=useI18n();
  const read=useAgentPart<AgentModelRead>(company,agent,'agentModel',asked,data=>data?.models!=null);
@@ -72,6 +73,7 @@ export function ThinkingPart({company,agent,name,owner,asked}:{company:string,ag
  return <>
   <AgentModel key={agent} company={company} agent={agent} name={name} model={mine.model} choice={mine.choice} options={mine.options} choosable={mine.choosable} owner={owner} readAt={read.readAt}/>
   <AgentEffort agent={agent} effort={mine.effort} editable={owner&&mine.own===true&&mine.effort!==null}/>
+  <AgentFallbackModel company={company} agent={agent} fallback={mine.fallback??null} readAt={read.readAt}/>
  </>;
 }
 

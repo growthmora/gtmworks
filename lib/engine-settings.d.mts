@@ -15,8 +15,9 @@ export function settingsSchemaProblems(list:EngineSetting[],schema:{fields?:Reco
 export function readSettings(connection:{address:string,profile:string,key:string,managementAddress?:string},request?:{list?:EngineSetting[],installProfile?:string}):Promise<SettingsRead>;
 export function writeSetting(connection:{address:string,profile:string,key:string,managementAddress?:string},request:{setting:unknown,value:unknown,list?:EngineSetting[]}):Promise<SettingWrite>;
 export type ModelOption={provider:string,providerName:string,model:string};
-export type CompanyModelAgent={id:string,name:string,own:boolean,choosable:boolean,model:string|null,choice:string|null,subagents:boolean,options:ModelOption[],effort:string|null,settings:ListedSetting[]};
+export type CompanyModelAgent={id:string,name:string,own:boolean,choosable:boolean,model:string|null,choice:string|null,subagents:boolean,options:ModelOption[],effort:string|null,settings:ListedSetting[],fallback:{model:string|null}|null};
 export type CompanyModels={default:{model:string|null,options:ModelOption[]},agents:CompanyModelAgent[]};
+export function withCompanySettings<T>(company:unknown,work:()=>Promise<T>):Promise<T>;
 export function readCompanyModels(db:SupabaseClient,request:{company:string,agent?:string|null,owner?:boolean}):Promise<{models:CompanyModels|null}>;
 export function readAgentSettings(db:SupabaseClient,request:{company:string,agent?:string|null,list?:EngineSetting[]}):Promise<{agents:AgentSettings[]|null}>;
 // The steps one save marks for its agent_setting_saved line (#661).

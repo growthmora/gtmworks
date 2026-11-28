@@ -552,6 +552,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   noAccountText:usageLimitFirstError,
   configDefaults:/** @type {any} */({}),configSchema:/** @type {{fields:Record<string,any>,category_order:string[]}} */({fields:{},category_order:[]}),
   configWriteFail:/** @type {Set<string>} */(new Set()),
+  // A profile whose every management request is answered with this status (#937): 403 refuses it, 503 does not answer.
+  profileStatus:/** @type {Map<string,number>} */(new Map()),
   // Audio (#162; hermes_cli/web_routers/audio.py 223-352): the sound the speak route answers with, the provider's refusal
   // text as a 400, an audio body past the driver's 4 MB cap (speakLarge), and the ElevenLabs list a profile's own key
   // unlocks. `speakRefusal` is what the shipped image answers with no speech package installed.
@@ -793,7 +795,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   else {
    const profile=`ag-${randomUUID().replaceAll('-','')}`; const main=profileOf(run.profile)??{};
    const listed=main.config?.platform_toolsets?.api_server;
-   const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(main.config?.agent?{agent:{...main.config.agent}}:{}),terminal:{cwd:`/work/${profile}`}};
+   // As the plugin's _same_tools: the main Agent's tools and its Fallback model (#937).
+   const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(main.config?.agent?{agent:{...main.config.agent}}:{}),terminal:{cwd:`/work/${profile}`},
+    ...Object.fromEntries(['fallback_providers','fallback_model'].filter(key=>main.config?.[key]&&typeof main.config[key]==='object').map(key=>[key,structuredClone(main.config[key])]))};
    settings.profiles.set(profile,{soul:String(asked.instructions||'').trim(),provider:main.provider||'auto',model:main.model||'',key:settings.key,config,credentials:{},
     display_name:name,description:String(asked.speciality).split(/\s+/).filter(Boolean).join(' '),description_auto:true,bot_title:null,env:{API_SERVER_KEY:settings.key}});
    settings.agentsMade.push(profile);
@@ -1161,6 +1165,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    }
    if(request.headers.authorization!==`Bearer ${settings.key}`) return send(response,401,{error:'session_expired',message:request.headers.authorization});
    if(settings.managementStatus!==200) return send(response,settings.managementStatus,{detail:request.headers.authorization});
+   const answeredFor=url.searchParams.get('profile')??(typeof body?.profile==='string'?body.profile:'');
+   if(settings.profileStatus.has(answeredFor)) return send(response,settings.profileStatus.get(answeredFor),{detail:'Profile unavailable'});
    // An Agent's Library (#194, #395). `/api/files?path=` lists a folder under the managed root with each entry's size,
    // time and resolved path (hermes_cli/web_routers/files.py 616, web_server_files.py _managed_file_entry), refusing a
    // path outside it (403), and `/api/files/download?path=` serves one file of it (files.py 813). `/api/fs/read-text` and

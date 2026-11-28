@@ -20,7 +20,6 @@ import { InfoTip } from './settings-info';
 import PasswordSettings from './password-settings';
 import { readProviderNames } from '@/lib/provider-names.mjs';
 import { readProviderOrder } from '@/lib/provider-order.mjs';
-import { readFallbackModel } from '@/lib/fallback-model.mjs';
 import { ModelsParts } from './settings-models-parts';
 import { MemberNote, AgentSaveBar, VoiceSettings } from './settings-lazy';
 import { AboutPart, HowPart, MorningPart, ThinkingPart, VoicePart, VoiceSpeedPart, PermissionsPart, SkillsPart } from './settings-agent-parts';
@@ -79,8 +78,6 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  const links:InviteLink[]=section==='members'&&owner?(((await db.rpc('pending_invite_links',{c:company.id})).data||[]) as unknown as InviteLink[]):[];
  // Settings → Models draws what gtmworks stores here and reads each part the Engine backs from the browser (#791, ADR
  // 0030; app/settings-models-parts.tsx): the sign-ins, the model choices, the keys, each Provider's models and speech.
- // The Company's Fallback model (#622), read for every Member; undefined when unread.
- const fallback=section==='models'?await readFallbackModel(db,company.id).catch(()=>undefined):undefined;
  const names=section==='models'?await readProviderNames(db,company.id):{};
  // The Owner's order of the Providers and which are switched off (#619), read for every Member; null when unread.
  const order=section==='models'?await readProviderOrder(db,company.id):null;
@@ -137,7 +134,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
   :section==='backup'&&owner?<BackupSection t={t}/>
   // About (#616) is every Role's: the version this image was built as, and the notes and licenses it ships.
   :section==='about'?<AboutSection t={t} language={language} locale={locale} version={process.env.GTMWORKS_VERSION}/>
-  :<SoonSection t={t} section={section} ro={ro} models={<ModelsParts company={company.id} companyName={company.name} owner={owner} names={names} order={order} fallback={fallback} asked={readAt}/>}/>;
+  :<SoonSection t={t} section={section} ro={ro} models={<ModelsParts company={company.id} companyName={company.name} owner={owner} names={names} order={order} asked={readAt}/>}/>;
  // Nothing is left to wait for: the page's first bytes leave next.
  markSettingsOpen('firstByte');
  return <OverlayChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} learningWaiting={learningWaiting} agentsWaiting={agentsWaiting} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/>{page}</OverlayChrome>;

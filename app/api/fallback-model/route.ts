@@ -2,13 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { changeFallbackModel } from '@/lib/fallback-model.mjs';
+import { applyCompanySetting } from '@/lib/company-apply.mjs';
 import { uuid } from '@/lib/conversations';
 
-// The Company's Fallback model, or None (#622): only an Owner, which set_company_fallback_model checks again in the
-// database. Every Member reads it on Settings, server side. The kept choice goes to every profile the Company's Agents
-// run on at once (lib/fallback-model.mjs); one the Engine did not take now is named, and the worker gives it later.
+// An Administrator applies a Fallback model, or None, to every Agent of the Company (#937, spec #935): it is written into
+// each Agent's profile in the Engine and read back, and nothing is stored (lib/company-apply.mjs). The answer names each
+// Agent's outcome, so the page says which were not written; a person applies again for those. Only an Administrator,
+// which is_company_owner checks again on the server.
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
+const refused:Record<string,[string,number]>={invalid:['fallbackInvalid',400],notAllowed:['fallbackNotAllowed',403],notEnabled:['settingModelNotEnabled',400],
+ noEngine:['fallbackFailed',502],failed:['fallbackFailed',502],unknown:['fallbackInvalid',400]};
 export async function POST(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
@@ -18,9 +21,10 @@ export async function POST(request:NextRequest) {
   const body=JSON.parse(raw);
   if(typeof body?.company!=='string'||!uuid.test(body.company)||!(body.value===null||typeof body.value==='string')) return reply({error:'fallbackInvalid'},400);
   if(!await routeAllowed(db,'app/api/fallback-model/route.ts','POST',body.company,user.id)) return reply({error:'fallbackNotAllowed'},403);
-  const result=await changeFallbackModel(db,{company:body.company,value:body.value});
-  // `savedAt` is when the server finished the save: the page holds the choice until it reads itself again after that
-  // time (app/settings-saved.ts, #663).
-  return reply(result.status===200?{...result.body,savedAt:Date.now()}:result.body,result.status);
+  const result=await applyCompanySetting(db,{company:body.company,setting:'fallbackModel',value:body.value});
+  if(result.state!=='applied') { const [error,status]=refused[result.state]??['fallbackFailed',502]; return reply({error},status); }
+  // `savedAt` is when the server finished the apply: the page holds each Agent's value until it reads itself again
+  // after that time (app/settings-saved.ts, #663).
+  return reply({model:result.value,agents:result.agents,savedAt:Date.now()});
  } catch { return reply({error:'fallbackInvalid'},400); }
 }

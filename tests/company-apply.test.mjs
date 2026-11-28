@@ -1,0 +1,124 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { engineServing, withNoEngine } from './engine-records.mjs';
+import { applyCompanySetting } from '../lib/company-apply.mjs';
+
+// Spec #935, #937: a Company-wide setting is applied, not stored. An Administrator applies the Fallback model and it is
+// written into every Agent profile of the Company through the Engine handle and read back; each profile's outcome is
+// answered (written, unchanged, refused, unreachable), each Agent written is one Activity log row, and nothing else is
+// written to the database. The Engine is the fake; the database is the Administrator's session, a stub that answers the
+// reads and keeps every call.
+const company='10000000-0000-0000-0000-00000000a937';
+const hex=company.replaceAll('-','');
+const co=`co-${hex}`;
+const writer='ag-0000000000000000000000000000a001'; const ads='ag-0000000000000000000000000000a002'; const notes='ag-0000000000000000000000000000a003';
+const sonnet={provider:'anthropic',model:'claude-sonnet-4-6'};
+const gpt={provider:'openai-codex',model:'gpt-5.5'};
+const agents=[{agent:'a0',name:'Lead',profile:co,main:true},{agent:'a1',name:'Writer',profile:writer},{agent:'a2',name:'Ads',profile:ads},{agent:'a3',name:'Notes',profile:notes}];
+
+/** The Administrator's session (owner false: a Manager's). Every rpc is kept in `asked`. */
+function session({owner=true,listed=agents}={}) {
+ const asked=[];
+ return {asked,
+  from:name=>{ asked.push({from:name}); throw new Error(`the apply reads no table: ${name}`); },
+  rpc:async(name,args)=>{
+   asked.push({name,args});
+   if(name==='is_company_owner') return {data:owner,error:null};
+   if(name==='company_app_agents') return listed?{data:listed,error:null}:{data:null,error:{code:'XX000'}};
+   if(name==='company_engine_target') return {data:[{profile:co,profiles:listed?.map(row=>row.profile)??[]}],error:null};
+   if(name==='log_engine_setting') return {data:null,error:null};
+   return {data:null,error:{code:'P0001',message:`unexpected ${name}`}};
+  }};
+}
+// Every model of the Company's Providers is offered; the Fallback model takes any of them (#620 until its own ticket).
+const offered=async()=>({entries:[{id:'sub-anthropic',provider:'anthropic',models:['claude-sonnet-4-6']},{id:'sub-codex',provider:'openai-codex',models:['gpt-5.5']}],off:new Set()});
+const profileOf=chain=>({soul:'',provider:'openai-codex',model:'gpt-5.5',key:null,config:{fallback_providers:chain},credentials:{}});
+async function serving(chains) {
+ const fake=await engineServing(company);
+ for(const [profile,chain] of Object.entries(chains)) fake.settings.profiles.set(profile,profileOf(chain));
+ return fake;
+}
+const chainAt=(fake,profile)=>fake.settings.profiles.get(profile)?.config?.fallback_providers;
+const logged=db=>db.asked.filter(call=>call.name==='log_engine_setting').map(call=>call.args);
+const writes=db=>db.asked.filter(call=>call.from||!['is_company_owner','company_app_agents','company_engine_target','log_engine_setting'].includes(call.name));
+const apply=(db,value)=>applyCompanySetting(db,{company,setting:'fallbackModel',value,access:offered});
+
+test('the Fallback model is written into every Agent profile and read back, and each Agent written is one Activity row', async () => {
+ const fake=await serving({[co]:[],[writer]:[],[ads]:[gpt],[notes]:[]});
+ try {
+  const db=session();
+  const answer=await apply(db,'anthropic/claude-sonnet-4-6');
+  assert.deepEqual(answer,{state:'applied',value:'anthropic/claude-sonnet-4-6',agents:[
+   {agent:'a0',name:'Lead',outcome:'written'},{agent:'a1',name:'Writer',outcome:'written'},{agent:'a2',name:'Ads',outcome:'written'},{agent:'a3',name:'Notes',outcome:'written'}]});
+  for(const profile of [co,writer,ads,notes]) assert.deepEqual(chainAt(fake,profile),[sonnet],profile);
+  assert.deepEqual(logged(db),[
+   {c:company,agent:'a0',setting:'fallback_model',old_value:null,new_value:'anthropic/claude-sonnet-4-6'},
+   {c:company,agent:'a1',setting:'fallback_model',old_value:null,new_value:'anthropic/claude-sonnet-4-6'},
+   {c:company,agent:'a2',setting:'fallback_model',old_value:'openai-codex/gpt-5.5',new_value:'anthropic/claude-sonnet-4-6'},
+   {c:company,agent:'a3',setting:'fallback_model',old_value:null,new_value:'anthropic/claude-sonnet-4-6'}]);
+  assert.deepEqual(writes(db),[],'nothing is written to the database but the log rows');
+  // A second apply writes only what differs: one Agent changed straight in the Engine is written over, the others are unchanged.
+  fake.settings.profiles.get(ads).config.fallback_providers=[gpt];
+  const again=session();
+  const second=await apply(again,'anthropic/claude-sonnet-4-6');
+  assert.deepEqual(second.agents.map(row=>row.outcome),['unchanged','unchanged','written','unchanged']);
+  assert.deepEqual(chainAt(fake,ads),[sonnet]);
+  assert.deepEqual(logged(again).map(row=>row.agent),['a2']);
+  // None empties every chain.
+  const none=await apply(session(),null);
+  assert.equal(none.state,'applied');
+  for(const profile of [co,writer,ads,notes]) assert.deepEqual(chainAt(fake,profile),[],profile);
+ } finally { await fake.close(); }
+});
+
+test('a profile the Engine refuses or does not answer for is named, and the others are still written', async () => {
+ const fake=await serving({[co]:[],[writer]:[],[ads]:[],[notes]:[]});
+ try {
+  fake.settings.profileStatus.set(writer,403);
+  fake.settings.profileStatus.set(ads,503);
+  fake.settings.configWriteFail.add(notes);
+  const db=session();
+  const answer=await apply(db,'anthropic/claude-sonnet-4-6');
+  assert.deepEqual(answer.agents,[{agent:'a0',name:'Lead',outcome:'written'},{agent:'a1',name:'Writer',outcome:'refused'},
+   {agent:'a2',name:'Ads',outcome:'unreachable'},{agent:'a3',name:'Notes',outcome:'unreachable'}]);
+  assert.deepEqual(chainAt(fake,co),[sonnet]);
+  assert.deepEqual(logged(db).map(row=>row.agent),['a0'],'only an Agent written is logged');
+  // A person applies again once the Engine answers, and only those left behind are written.
+  fake.settings.profileStatus.clear(); fake.settings.configWriteFail.clear();
+  const again=await apply(session(),'anthropic/claude-sonnet-4-6');
+  assert.deepEqual(again.agents.map(row=>row.outcome),['unchanged','written','written','written']);
+ } finally { await fake.close(); }
+});
+
+test('two Agents on one profile are written once and each is logged; nothing else is ever touched', async () => {
+ const fake=await serving({[co]:[],[writer]:[]});
+ try {
+  const db=session({listed:[{agent:'a0',name:'Lead',profile:co},{agent:'a1',name:'Writer',profile:writer},{agent:'a9',name:'Moving',profile:writer}]});
+  const answer=await apply(db,'openai-codex/gpt-5.5');
+  assert.deepEqual(answer.agents.map(row=>row.outcome),['written','written','written']);
+  assert.deepEqual(logged(db).map(row=>row.agent),['a0','a1','a9']);
+  assert.equal(fake.settings.managementRequests.filter(request=>request.method==='PUT'&&String(request.path).startsWith('/api/config')&&String(request.path).includes(writer)).length,1);
+  // An Agent with no profile to ask is named as not reached, never left out.
+  const lost=await apply(session({listed:[{agent:'a0',name:'Lead',profile:co},{agent:'a8',name:'Lost',profile:null}]}),'openai-codex/gpt-5.5');
+  assert.deepEqual(lost.agents,[{agent:'a0',name:'Lead',outcome:'unchanged'},{agent:'a8',name:'Lost',outcome:'unreachable'}]);
+ } finally { await fake.close(); }
+});
+
+test('a Manager, a malformed value, a model no Provider offers, no Engine and an unread Agent list write nothing', async () => {
+ const fake=await serving({[co]:[]});
+ try {
+  const cases=[
+   ['a Manager',session({owner:false}),'anthropic/claude-sonnet-4-6',{state:'notAllowed'}],
+   ['a malformed value',session(),'claude-sonnet-4-6',{state:'invalid'}],
+   ['not a value',session(),7,{state:'invalid'}],
+   ['a model no Provider offers',session(),'openrouter/x',{state:'notEnabled'}],
+   ['an unread Agent list',session({listed:null}),null,{state:'failed'}]];
+  for(const [why,db,value,answer] of cases) {
+   assert.deepEqual(await apply(db,value),answer,why);
+   assert.deepEqual(logged(db),[],why);
+   assert.deepEqual(chainAt(fake,co),[],why);
+  }
+  assert.deepEqual(await applyCompanySetting(session(),{company,setting:'somethingElse',value:null,access:offered}),{state:'unknown'});
+  assert.deepEqual(await withNoEngine(company,()=>apply(session(),null)),{state:'noEngine'});
+ } finally { await fake.close(); }
+});

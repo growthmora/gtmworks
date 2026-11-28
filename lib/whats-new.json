@@ -1,5 +1,11 @@
 [
  {
+  "issue": 937,
+  "date": "2026-11-28",
+  "en": { "title": "The fallback model is applied to every agent", "body": "In Providers you pick a fallback model and press Apply to every agent: it is written into every agent at once, after a confirmation that names each agent holding another one, and anyone it did not reach is named so you can apply again; the section says whether every agent holds the same one, each agent's page shows its own, and a new agent starts with the main agent's." },
+  "ar": { "title": "الموديل البديل بيتطبّق على كل الوكلاء", "body": "من المزوّدين بتختار موديل بديل وتدوس «طبّق على كل الوكلاء»: بيتكتب عند كل الوكلاء مرة واحدة، بعد تأكيد بيسمّي كل وكيل عنده موديل تاني، وأي وكيل موصلوش بيتسمّى عشان تطبّق تاني؛ والقسم بيقول هل كل الوكلاء عندهم نفس الموديل، وصفحة كل وكيل بتبيّن الموديل البديل بتاعه، والوكيل الجديد بيبدأ بموديل الوكيل الرئيسي." }
+ },
+ {
   "issue": 922,
   "date": "2026-11-28",
   "en": { "title": "Channels were removed", "body": "The sidebar no longer has Channels and the “+” menu no longer has New channel, and an old link to a channel opens your Conversations. Your team now talks in a Card’s comments on the board, and each person talks to the agents in their own Conversations." },
