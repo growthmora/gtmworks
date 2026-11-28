@@ -529,6 +529,23 @@ test('an Administrator applies a Fallback model after a confirmation that names 
   expect(refresh).not.toHaveBeenCalled();
 });
 
+test('after an apply most Agents did not take, the picker keeps the value applied, so applying again retries it', async () => {
+  const engine = heldAnswer();
+  const screen = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000940" owner agents={team([{ model: null }, { model: null }, { model: null }])} options={options}/>);
+  await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
+  await screen.getByRole('button', { name: en.settingsFallbackApply }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsFallbackApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(1);
+  engine.answer(200, { model: opus, savedAt: Date.now(), agents: [{ agent: 'fb-0', name: 'Lead', outcome: 'written' }, { agent: 'fb-1', name: 'Writer', outcome: 'unreachable' }, { agent: 'fb-2', name: 'Ads', outcome: 'refused' }] });
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsFallbackNotWritten.replace('{0}', 'Writer, Ads'));
+  // Most Agents still hold None, yet the picker stays on the value applied, and applying again sends it.
+  await expect.element(screen.getByRole('radio', { name: /claude-opus-4-6/ })).toHaveAttribute('aria-checked', 'true');
+  await screen.getByRole('button', { name: en.settingsFallbackApply }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsFallbackApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(2);
+  expect(engine.sent[1].body).toEqual({ company: '20000000-0000-0000-0000-000000000940', value: opus });
+});
+
 test('an Agent\'s page shows the Fallback model its profile holds as a fact, None and unread too', async () => {
   const held = await renderNode(<AgentFallbackModel company={company} agent="fb-page" fallback={{ model: opus }} readAt={Date.now()}/>);
   await expect.element(held.getByText(opus)).toBeVisible();

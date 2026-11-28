@@ -207,7 +207,9 @@ export function FallbackModel({company,owner,agents,options,readAt}:{company:str
   const at=savedAt(answer);
   for(const row of outcomes) if((row.outcome==='written'||row.outcome==='unchanged')&&typeof row.agent==='string') holdSaved(fallbackKey(company,row.agent),{model},at);
   const left=outcomes.filter(row=>row.outcome!=='written'&&row.outcome!=='unchanged').map(row=>String(row.name||'')).filter(Boolean);
-  setMissed(left); setPicked(undefined);
+  // While an Agent is left unwritten the picker keeps the value applied, so applying again retries that same value;
+  // once every Agent holds it, the picker follows what the Agents hold again.
+  setMissed(left); setPicked(left.length?model:undefined);
   if(!left.length) toast(t('settingsFallbackApplied'));
  };
  const offered=model&&model.includes('/')&&!options.some(option=>modelOf(option)===model)?(()=>{ const at=model.indexOf('/'); return {provider:model.slice(0,at),providerName:model.slice(0,at),model:model.slice(at+1)}; })():null;
