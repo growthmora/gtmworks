@@ -8,6 +8,7 @@ import { selfHosted as isSelfHosted, enginePass } from '../lib/company-engine.mj
 import { keepCompanyProfiles, keepAgentProfiles, moveAgentProfiles, releaseKeyWaits, checkAgentTools, keepLeadSouls } from '../lib/company-profiles.mjs';
 import { keepSharedSkills } from '../lib/shared-skills.mjs';
 import { keepMainAgentPlugins } from '../lib/main-agent-plugin.mjs';
+import { keepMadeAgents } from '../lib/made-agents.mjs';
 import { keepAgentRules } from '../lib/agent-rules.mjs';
 import { keepKanbanCards } from '../lib/kanban-card-rows.mjs';
 import { keepConversationRows } from '../lib/conversation-drift.mjs';
@@ -66,6 +67,9 @@ await Promise.all([loop('Handovers',()=>driveHandovers(db,{})),
  // gtmworks's plugin of each main Agent's profile, whose tool makes an Agent (#884): written when the profile lacks this
  // release's, and its Engine restarted once to load it (lib/main-agent-plugin.mjs).
  selfHosted&&loop('Main Agent plugin',()=>keepMainAgentPlugins(db,{kept:mainAgentPlugins}),15000),
+ // An Agent the main Agent made with that tool and the Conversation did not see made is added to the Company's list by
+ // the slow check for drift, every five minutes (#885, lib/made-agents.mjs).
+ selfHosted&&loop('Made Agents',()=>keepMadeAgents(db,{}),60000),
  // Each Company's Engine takes its subscription accounts in the Owner's order, and each move it made from one account to
  // the next is logged once (#621).
  loop('Provider accounts',()=>keepProviderAccounts(db,{memory:providerAccounts}),10000),

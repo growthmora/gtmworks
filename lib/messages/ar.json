@@ -846,6 +846,8 @@
   "logActAgentOwnProfile": "اتنقل لمساحة الشركة الخاصة في محرك الوكلاء",
   "logActAgentOwnSpace": "خد مساحته الخاصة في محرك الوكلاء",
   "logActAgentRequested": "طلب من الوكيل الرئيسي وكيل جديد",
+  "logActAgentMadeByMain": "عمل الوكيل عن طريق الوكيل الرئيسي",
+  "logActAgentFound": "ضاف الوكيل اللي عمله الوكيل الرئيسي",
   "logActRuleSaved": "حفظ قاعدة جديدة عند {0}",
   "logActRuleRemoved": "شال قاعدة من عند {0}",
   "logActSkillWritten": "كتب مهارة لـ{0}",

@@ -6,6 +6,12 @@
   "ar": { "title": "القنوات اتشالت", "body": "السايدبار مبقاش فيه القنوات، وقايمة «+» مبقاش فيها «قناة جديدة»، وأي لينك قديم لقناة بيفتحلك محادثاتك. التيم دلوقتي بيتكلم في تعليقات البطاقة على اللوحة، وكل واحد بيكلم الوكلاء في محادثاته هو." }
  },
  {
+  "issue": 885,
+  "date": "2026-11-28",
+  "en": { "title": "The main agent makes the agent you ask for", "body": "When an Administrator asks the main agent in a Conversation for a new agent, it makes it on the agent engine with its own tool: the new agent shows in the sidebar and the agents list as soon as it is made, with its face, ready to answer, and the Activity log says who asked." },
+  "ar": { "title": "الوكيل الرئيسي بيعمل الوكيل اللي بتطلبه", "body": "لما أدمن يطلب من الوكيل الرئيسي في محادثة وكيل جديد، بيعمله على محرك الوكلاء بأداة خاصة بيه: الوكيل الجديد بيظهر في الشريط الجانبي وفي قايمة الوكلاء أول ما يتعمل، بوشه، وجاهز يرد، وسجل النشاط بيقول مين اللي طلبه." }
+ },
+ {
   "issue": 883,
   "date": "2026-11-28",
   "en": { "title": "Every Conversation is kept on the agent engine", "body": "Every Conversation, a new one and one you had before, now opens from the agent engine and sends each message to it, so it opens faster on a busy server; nothing of what you and the agent wrote is copied into gtmworks, and the messages of an older Conversation that were only kept here are not shown any more." },
