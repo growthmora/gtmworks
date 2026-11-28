@@ -55,14 +55,16 @@ export async function GET(request:NextRequest) {
   const engine=target.engine;
   // How the Run ended is the Run's own record (#879). A person who comes back after it ended is told so at once, and
   // its reply is the session's, read next; a Run the Engine no longer knows is let go the same way.
-  // A Run that ran out of every account it could use names the accounts of its Agent's own provider that ran out (#731),
+ // A Run that ran out of every account it could use names the accounts that ran out of its provider (#731): the one the
+ // Run named (the model chosen for the Conversation, #158), else its Agent's own,
  // as Settings › Providers names them, read from the Engine's credential pool now; one that cannot be read names none.
- const named=async(end:RunEnd|null):Promise<RunEnd|null>=>{
+ const named=async(end:RunEnd|null,chosen?:{provider:string}|null):Promise<RunEnd|null>=>{
   if(!end||end.end!=='ended'||end.cause!=='access') return end;
   try {
    const whole=await companyEngine(company); if(!whole) return end;
    const out=await ranOutAccounts(whole,target.agent.profile);
-   const rows=out.accounts.filter(row=>!out.ownProvider||row.provider===out.ownProvider).sort((a,b)=>a.provider.localeCompare(b.provider)||a.place-b.place);
+   const provider=chosen?.provider??out.ownProvider;
+   const rows=out.accounts.filter(row=>!provider||row.provider===provider).sort((a,b)=>a.provider.localeCompare(b.provider)||a.place-b.place);
    if(!rows.length) return end;
    const names=await readProviderNames(db,company);
    return {...end,ranOut:rows.map(row=>placedName(names,row.provider,row.account,row.place))};
@@ -74,7 +76,7 @@ export async function GET(request:NextRequest) {
   if(read.state!=='completed') return;
   await logFallbackMove(createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}}),{company,run,result:read,engine:{models:()=>engine.models.read()}});
  };
- const told=async()=>{ try { const read=await engine.runs.read(run); const end=runEnd(read); if(end) await logged(read); return await named(end); } catch { return null; } };
+ const told=async()=>{ try { const read=await engine.runs.read(run); const end=runEnd(read); if(end) await logged(read); return await named(end,read.chosen); } catch { return null; } };
   const settled=await told();
   if(settled) { await db.rpc('end_conversation_run',{conversation,run}); return only(settled); }
   const stopped=new AbortController();
