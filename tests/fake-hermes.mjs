@@ -472,7 +472,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,patternKeys:string[],kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,runsAtOnce:0,sessionQueueLimit:32,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),managedFail:/** @type {((method:string,path:string)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
   cronRunsAtMost:100,startDelay:0,stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean}[]} */(()=>[]),livePace:10,liveHold:false,
-  release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },reply:/** @type {(input:string,answers:(string|null)[],choices:(string|null)[])=>string} */(input=>`Reply to: ${input}`),
+  release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },reply:/** @type {(input:string,answers:(string|null)[],choices:(string|null)[],told:{success:boolean,error?:string,name?:string,profile?:string}[])=>string} */(input=>`Reply to: ${input}`),
   // How a finished run ends and the usage it reports; a run cleared from runs is one Hermes lost (404).
   // A run first asks the questions `questions` gives for its input (clarify, #138), one at a time, as the pinned release
   // does: it stays running with the question in pending_controls until it is answered on the run's clarify route,
@@ -521,6 +521,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // keeps the call and its answer. `agentsMade` lists each profile the tool made.
   agentAsks:/** @type {(input:string)=>{name:string,speciality:string,instructions:string}|null} */(()=>null),
   agentsMade:/** @type {string[]} */([]),
+  // #886: an Engine that cannot make the profile (the plugin's own words after "could not make the Agent: "), or null.
+  // Each answer of the tool in a Run is given to `reply` as its fourth argument, so a test's main Agent can say it.
+  agentMakeFails:/** @type {string|null} */(null),
   // The default profile's config and model sign-ins (a profile made through the listener keeps its own), and the
   // sign-in sessions Hermes runs: approve(session) finishes one as the person would in their browser. The Engine's own
   // config defaults and schema are what its config routes serve (#125); configWriteFail is a profile whose next config
@@ -786,6 +789,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   if(!mark||mark.until<=Date.now()/1000) answer={success:false,error:'Only an Administrator of this Company can make an Agent. Ask an Administrator to make it.'};
   else if(!name||!String(asked.speciality||'').trim()) answer={success:false,error:'Give the new Agent a name.'};
   else if(taken) answer={success:false,error:`An Agent named ${name} already exists. Choose another name.`};
+  else if(settings.agentMakeFails) answer={success:false,error:`The Engine could not make the Agent: ${settings.agentMakeFails}.`};
   else {
    const profile=`ag-${randomUUID().replaceAll('-','')}`; const main=profileOf(run.profile)??{};
    const listed=main.config?.platform_toolsets?.api_server;
@@ -795,6 +799,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    settings.agentsMade.push(profile);
    answer={success:true,profile,name,speciality:settings.profiles.get(profile).description};
   }
+  run.told=[...(run.told??[]),answer];
   push(run.id,{event:'tool.completed',tool:'gtmworks_make_agent',tool_call_id:call,error:answer.success!==true});
   turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'gtmworks_make_agent',arguments:JSON.stringify(asked)}}],finish_reason:'tool_calls',timestamp:at},
    {role:'tool',tool_call_id:call,tool_name:'gtmworks_make_agent',content:JSON.stringify(answer),timestamp:at});
@@ -858,7 +863,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // person's message and the calls made, and the Run's record names the failure.
   // So does a Run every account of whose ran out (#622, `outOfQuota`): its record names the Engine's own usage words.
   if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed'); return; }
-  const reply=settings.reply(inputText(run.input),run.asked.map(asked=>asked.answer??null),run.approvals.map(asking=>asking.choice??null));
+  const reply=settings.reply(inputText(run.input),run.asked.map(asked=>asked.answer??null),run.approvals.map(asking=>asking.choice??null),run.told??[]);
   run.output=reply;
   for(const piece of run.stopped?[]:reply.match(/\S+\s*/g)??[]) {
    if(run.stopped) break;
@@ -1202,6 +1207,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const until=now+Math.min(Math.max(Number.isInteger(body.seconds)?body.seconds:900,1),3600);
      held.set(body.session_id,{person:body.person,until});
      return send(response,200,{ok:true,session_id:body.session_id,until});
+    }
+    // #886: a person's every mark taken off, as the plugin's DELETE route does.
+    if(request.method==='DELETE') {
+     const person=url.searchParams.get('person')||'';
+     if(!person) return send(response,422,{detail:'person'});
+     let removed=0; for(const [session_id,mark] of held) if(mark.person===person) { held.delete(session_id); removed++; }
+     return send(response,200,{ok:true,person,removed});
     }
     return send(response,405,{detail:'Method Not Allowed'});
    }
