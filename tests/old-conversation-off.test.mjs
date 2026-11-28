@@ -1,37 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { namedIn, productCode, productFiles } from './switched-off.mjs';
 
 // Spec #864, #883: a Conversation's messages are kept in the Engine only, and the old Conversation record is switched
 // off. No product code reads or writes its stored messages and files, its queued turns, its Run notes, reservations and
-// resets, or its Run ends; the tables stay, untouched, until Omar removes them himself (ADR 0033 item 9). Channels keep
-// their own record (channel_*), which this list does not name.
+// resets, or its Run ends; the tables stay, untouched, until Omar removes them himself (ADR 0033 item 9). Channels are
+// switched off too (spec #921), and tests/channels-off.test.mjs keeps their tables out of the product.
 const oldConversationTables = ['conversation_messages', 'conversation_attachments', 'conversation_queued_turns',
  'conversation_notes', 'conversation_run_notes', 'conversation_run_reservations', 'conversation_run_resets',
  'conversation_run_ran_out', 'conversation_run_ends'];
 
-// The product: what the install runs for a person or an Agent. Tests, fixtures, the install proof and migrations are not.
-const product = ['app', 'components', 'lib', 'worker', 'middleware.ts', 'instrumentation.ts', 'server.js', 'scripts/web-server.mjs'];
-const code = /\.(?:[cm]?[jt]sx?)$/;
-function* files(path) {
- if (!existsSync(path)) return;
- if (!statSync(path).isDirectory()) { if (code.test(path)) yield path; return; }
- for (const name of readdirSync(path)) yield* files(join(path, name));
-}
-
-/** Every place a text names an old Conversation table, as `table` and its line. @param {string} text */
-const namedTables = text => text.split('\n').flatMap((line, at) =>
- oldConversationTables.filter(table => new RegExp(`\\b${table}\\b`).test(line)).map(table => ({ table, line: at + 1 })));
+/** @param {string} text */
+const namedTables = text => namedIn(oldConversationTables, text);
 
 test('the check finds an old Conversation table named in code, and passes code that names none', () => {
- assert.deepEqual(namedTables("const {data}=await db.from('conversation_messages').select('id');"), [{ table: 'conversation_messages', line: 1 }]);
- assert.deepEqual(namedTables("a\ndb.from('conversations').select('conversation_run_ends(run_id)')"), [{ table: 'conversation_run_ends', line: 2 }]);
- assert.deepEqual(namedTables("db.from('conversations').select('open_runs'); db.from('channel_messages'); // conversation_messagesX"), []);
+ assert.deepEqual(namedTables("const {data}=await db.from('conversation_messages').select('id');"), [{ name: 'conversation_messages', line: 1 }]);
+ assert.deepEqual(namedTables("a\ndb.from('conversations').select('conversation_run_ends(run_id)')"), [{ name: 'conversation_run_ends', line: 2 }]);
+ assert.deepEqual(namedTables("db.from('conversations').select('open_runs'); db.from('my_conversation_messages'); // conversation_messagesX"), []);
 });
 
 test('no product code names an old Conversation table (#883)', () => {
- const found = product.flatMap(root => [...files(root)].flatMap(file => namedTables(readFileSync(file, 'utf8')).map(({ table, line }) => `${file}:${line} ${table}`)));
+ const found = productFiles(productCode).flatMap(file => namedTables(readFileSync(file, 'utf8')).map(({ name, line }) => `${file}:${line} ${name}`));
  assert.deepEqual(found, []);
 });
 
