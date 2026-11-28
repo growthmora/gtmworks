@@ -35,32 +35,19 @@ test('a file\'s size reads as the reference writes it, in Latin digits', () => {
  assert.equal(fileSize(1536), '2 KB', 'kilobytes are whole, as the reference writes them');
 });
 
-test('a file the Agent handed over in a channel is listed by its channel, beside the Conversation\'s (#715)', () => {
+// A Conversation's files are its Engine session's, shown where it opens (#880, #883): the Agent's files are the ones it
+// handed over in a channel the reader is in, newest first, each named for its channel.
+test('an Agent\'s files are those it handed over in a channel, newest first, each named by its channel (#715, #883)', () => {
  const files = agentFiles({
   slug: 'rs-learning',
-  conversationFiles: [{ id: 5, name: 'audiences.csv', size: 18000, created_at: '2026-06-12T09:00:00Z', conversation_id: 'c-1', agent_name: 'Meta Ads' }],
-  titles: new Map(),
-  channelFiles: [{ id: 5, name: 'report.pdf', size: 4000, created_at: '2026-06-13T09:00:00Z', channel: 'launch' }],
+  channelFiles: [
+   { id: 4, name: 'old.png', size: 90, created_at: '2026-06-01T09:00:00Z', channel: 'general' },
+   { id: 5, name: 'report.pdf', size: 4000, created_at: '2026-06-13T09:00:00Z', channel: 'launch' },
+  ],
  });
  assert.deepEqual(files.map(file => [file.key, file.name, file.source, file.href]), [
   ['channel-5', 'report.pdf', '#launch', '/c/rs-learning/files/channel/5'],
-  ['conversation-5', 'audiences.csv', 'Meta Ads', '/c/rs-learning/files/conversation/5'],
- ]);
-});
-
-test('an Agent\'s files are the reader\'s own Conversations\' with it, newest first, each named for where it came from, and none of the old board\'s Cards (#846)', () => {
- const files = agentFiles({
-  slug: 'rs-learning',
-  conversationFiles: [
-   { id: 3, name: 'audiences.csv', size: 18000, created_at: '2026-06-12T09:00:00Z', conversation_id: 'c-1', agent_name: 'Meta Ads' },
-   { id: 4, name: 'old.png', size: 90, created_at: '2026-06-01T09:00:00Z', conversation_id: 'c-2', agent_name: 'Meta Ads' },
-  ],
-  titles: new Map([['c-1', 'Plan the June campaign']]),
-  channelFiles: [],
- });
- assert.deepEqual(files.map(file => [file.name, file.source, file.href]), [
-  ['audiences.csv', 'Plan the June campaign', '/c/rs-learning/files/conversation/3'],
-  ['old.png', 'Meta Ads', '/c/rs-learning/files/conversation/4'],
+  ['channel-4', 'old.png', '#general', '/c/rs-learning/files/channel/4'],
  ]);
 });
 
