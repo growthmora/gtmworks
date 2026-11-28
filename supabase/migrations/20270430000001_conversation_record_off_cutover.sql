@@ -192,3 +192,43 @@ language sql stable set search_path='' as $$
  where v.id=conversation and (cardinality(v.open_runs)>0
   or exists(select 1 from public.agent_handovers h where h.conversation_id=v.id and h.state not in ('done','failed')));
 $$;
+
+-- An Agent moves to a profile of its own (#121), or a Company's Agents onto the Company's profile, only while none of its
+-- work is under way. A Conversation's work is the Run its row holds, or a message written in the last five minutes; a
+-- Run or reservation the old record left open is closed by nobody now (no closer reads it), so it no longer holds a move
+-- back for good. A channel's, a note's and a Handover's work hold it as before.
+create or replace function public.agent_move_blocked(agent uuid) RETURNS boolean
+language sql stable security definer set search_path='' as $$
+ select exists(select 1 from public.conversations cv where cv.agent_id=agent
+   and (cardinality(cv.open_runs)>0 or cv.last_message_at>now()-interval '5 minutes'))
+  or exists(select 1 from public.channel_runs r where r.agent_id=agent and r.outcome is null)
+  or exists(select 1 from public.note_runs r where r.agent_id=agent and r.outcome is null)
+  or exists(select 1 from public.agent_handovers h where h.state not in ('done','failed')
+   and ((h.to_agent=agent and (h.state in ('target','answering') or h.state='waiting' and h.target_attempts>0 or h.state='handing' and h.answer_attempts>0))
+    or (h.from_agent=agent and (h.state='follow_up' or h.state='returning' and h.return_attempts>0))));
+$$;
+
+create or replace function public.move_company_profile(c uuid) RETURNS integer
+language plpgsql security definer set search_path='' as $$
+declare first_owner uuid; movers uuid[]; agent uuid; moved integer:=0;
+begin
+ perform pg_advisory_xact_lock(hashtextextended('hermes_agents',0));
+ if not public.company_profile_ready(c) then return 0; end if;
+ select m.person_id into first_owner from public.members m where m.company_id=c and m.role='owner' and m.removed_at is null order by m.person_id limit 1;
+ if first_owner is null then return 0; end if;
+ movers:=array(select a.id from public.hermes_agents a where a.company_id=c and a.profile<>public.company_engine_profile(c) and a.profile !~ '^ag-[0-9a-f]{32}$');
+ if exists(select 1 from public.conversations cv where cv.company_id=c and cv.agent_id=any(movers)
+   and (cardinality(cv.open_runs)>0 or cv.last_message_at>now()-interval '5 minutes'))
+  or exists(select 1 from public.channel_runs r where r.agent_id=any(movers) and r.outcome is null)
+  or exists(select 1 from public.note_runs r where r.agent_id=any(movers) and r.outcome is null)
+  or exists(select 1 from public.agent_handovers h where h.state not in ('done','failed')
+   and ((h.to_agent=any(movers) and (h.state in ('target','answering') or h.state='waiting' and h.target_attempts>0 or h.state='handing' and h.answer_attempts>0))
+    or (h.from_agent=any(movers) and (h.state='follow_up' or h.state='returning' and h.return_attempts>0)))) then
+  return 0;
+ end if;
+ for agent in update public.hermes_agents set profile=public.company_engine_profile(c),connection_id=gen_random_uuid() where id=any(movers) returning id loop
+  perform public.log_agent_event(c,first_owner,null,agent,'MOVE_COMPANY_PROFILE','{}');
+  moved:=moved+1;
+ end loop;
+ return moved;
+end $$;

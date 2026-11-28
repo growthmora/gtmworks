@@ -524,16 +524,10 @@ CREATE FUNCTION public.agent_move_blocked(agent uuid) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select exists(select 1 from public.conversation_messages m join public.conversations cv on cv.id=m.conversation_id
-   where cv.agent_id=agent and m.author='person'
-    and not exists(select 1 from public.conversation_messages r where r.conversation_id=m.conversation_id and r.author='agent' and r.run_id=m.run_id)
-    and not exists(select 1 from public.conversation_run_ends u where u.conversation_id=m.conversation_id and u.run_id=m.run_id)
-    and not exists(select 1 from public.agent_handovers h where h.conversation_id=m.conversation_id and h.run_id=m.run_id and h.answers_person))
-  or exists(select 1 from public.conversation_run_reservations r where r.agent_id=agent and r.abandoned_at is null)
+ select exists(select 1 from public.conversations cv where cv.agent_id=agent
+   and (cardinality(cv.open_runs)>0 or cv.last_message_at>now()-interval '5 minutes'))
   or exists(select 1 from public.channel_runs r where r.agent_id=agent and r.outcome is null)
   or exists(select 1 from public.note_runs r where r.agent_id=agent and r.outcome is null)
-  or exists(select 1 from public.conversation_messages m join public.conversations cv on cv.id=m.conversation_id
-   where cv.agent_id=agent and m.created_at>now()-interval '5 minutes')
   or exists(select 1 from public.agent_handovers h where h.state not in ('done','failed')
    and ((h.to_agent=agent and (h.state in ('target','answering') or h.state='waiting' and h.target_attempts>0 or h.state='handing' and h.answer_attempts>0))
     or (h.from_agent=agent and (h.state='follow_up' or h.state='returning' and h.return_attempts>0))));
@@ -8324,16 +8318,10 @@ begin
  select m.person_id into first_owner from public.members m where m.company_id=c and m.role='owner' and m.removed_at is null order by m.person_id limit 1;
  if first_owner is null then return 0; end if;
  movers:=array(select a.id from public.hermes_agents a where a.company_id=c and a.profile<>public.company_engine_profile(c) and a.profile !~ '^ag-[0-9a-f]{32}$');
- if exists(select 1 from public.conversation_run_reservations r where r.agent_id=any(movers) and r.abandoned_at is null)
+ if exists(select 1 from public.conversations cv where cv.company_id=c and cv.agent_id=any(movers)
+   and (cardinality(cv.open_runs)>0 or cv.last_message_at>now()-interval '5 minutes'))
   or exists(select 1 from public.channel_runs r where r.agent_id=any(movers) and r.outcome is null)
   or exists(select 1 from public.note_runs r where r.agent_id=any(movers) and r.outcome is null)
-  or exists(select 1 from public.conversation_messages m join public.conversations cv on cv.id=m.conversation_id
-   where cv.company_id=c and cv.agent_id=any(movers) and m.created_at>now()-interval '5 minutes')
-  or exists(select 1 from public.conversation_messages m join public.conversations cv on cv.id=m.conversation_id
-   where cv.company_id=c and cv.agent_id=any(movers) and m.author='person'
-    and not exists(select 1 from public.conversation_messages r where r.conversation_id=m.conversation_id and r.author='agent' and r.run_id=m.run_id)
-    and not exists(select 1 from public.conversation_run_ends u where u.conversation_id=m.conversation_id and u.run_id=m.run_id)
-    and not exists(select 1 from public.agent_handovers h where h.conversation_id=m.conversation_id and h.run_id=m.run_id and h.answers_person))
   or exists(select 1 from public.agent_handovers h where h.state not in ('done','failed')
    and ((h.to_agent=any(movers) and (h.state in ('target','answering') or h.state='waiting' and h.target_attempts>0 or h.state='handing' and h.answer_attempts>0))
     or (h.from_agent=any(movers) and (h.state='follow_up' or h.state='returning' and h.return_attempts>0)))) then

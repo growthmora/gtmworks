@@ -12,6 +12,10 @@ select json_build_object(
   and position('conversation_messages' in pg_get_functiondef('public.agent_open_run(uuid,uuid)'::regprocedure))=0,
  'archive_stops_open_runs',position('open_runs' in pg_get_functiondef('public.conversation_work_stops(uuid)'::regprocedure))>0
   and position('conversation_queued_turns' in pg_get_functiondef('public.conversation_work_stops(uuid)'::regprocedure))=0,
+ 'moves_read_no_old_record',position('conversation_messages' in pg_get_functiondef('public.agent_move_blocked(uuid)'::regprocedure))=0
+  and position('conversation_run_reservations' in pg_get_functiondef('public.agent_move_blocked(uuid)'::regprocedure))=0
+  and position('open_runs' in pg_get_functiondef('public.agent_move_blocked(uuid)'::regprocedure))>0
+  and position('conversation_messages' in pg_get_functiondef('public.move_company_profile(uuid)'::regprocedure))=0,
  'no_screen_hands',position('where false' in pg_get_functiondef('public.screen_hands(uuid)'::regprocedure))>0,
  'face_leaves_out_old_cards',position('w.conversation_id is not null' in pg_get_functiondef('public.agent_face_states(uuid)'::regprocedure))>0,
  'old_record_kept',to_regclass('public.conversation_messages') is not null and to_regclass('public.conversation_run_resets') is not null
