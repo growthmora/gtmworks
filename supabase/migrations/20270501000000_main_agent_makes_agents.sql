@@ -75,7 +75,10 @@ begin
  if c is null or jsonb_typeof(profiles)<>'array' then return added; end if;
  perform pg_advisory_xact_lock(hashtextextended('hermes_agents',0));
  select m.person_id into asker from public.members m where m.company_id=c and m.person_id=owner and m.role='owner' and m.removed_at is null;
- for entry in select value from jsonb_array_elements(profiles) limit 100 loop
+ -- At most 100 are added in one call; the rest are left for the next. Every profile is looked at, so an Agent already
+ -- listed never holds back one that is not.
+ for entry in select value from jsonb_array_elements(profiles) loop
+  exit when coalesce(array_length(added,1),0)>=100;
   continue when jsonb_typeof(entry)<>'object' or coalesce(entry->>'profile','') !~ '^ag-[0-9a-f]{32}$';
   agent:=substring(entry->>'profile' from 4)::uuid;
   agent_name:=left(btrim(coalesce(entry->>'name','')),100);
