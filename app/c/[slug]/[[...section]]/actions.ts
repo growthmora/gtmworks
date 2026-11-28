@@ -23,7 +23,7 @@ export const changeMember=withActionLog('changeMember',async function changeMemb
  // An Owner who is one no more: the main Agent's plugin forgets their sessions, so their next ask to make an Agent is
  // refused, in a Conversation already open too (lib/owner-marks.mjs). A mark not taken off now ends after its short life.
  else if(before?.role==='owner'&&(op==='remove'||values.role!=='owner')) {
-  const forgotten=await forgetOwnerMarks(db,{company,person}).catch(()=>({state:'unreachable'}));
+  const forgotten=await forgetOwnerMarks(db,{company,person});
   if(forgotten.state!=='forgotten') logActionFailure('changeMember',new Error(`Owner marks not taken off the main Agent's plugin: ${forgotten.state}`));
  }
  revalidatePath(`/c/${slug}/settings/members`);
