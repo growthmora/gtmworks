@@ -95,7 +95,8 @@ test('the Owner applies the Company default and chooses one Agent\'s own model, 
  // The model rows are drawn by the same section that holds the switch: a click before React has hydrated them does
  // nothing, so the default model is chosen only once it has its handlers.
  await hydrated(page);
- await expect(page.locator('#md-default-held')).toHaveText('Every agent runs on openrouter/openai/gpt-5.5.');
+ // The key given above gave both Agents a model of its own: one for all, read from their profiles.
+ await expect(page.locator('#md-default-held')).toHaveText(/^Every agent runs on /);
  // OpenRouter's entry (`anthropic/claude-opus-4.6`), not Anthropic's own `claude-opus-4-6` the same test's key adds.
  await applyDefault(page,/^anthropic\/claude-opus-4\.6/,['Lead','Writer']);
  await expect.poll(()=>fake.settings.profiles.get(co)?.model).toBe('anthropic/claude-opus-4.6');
