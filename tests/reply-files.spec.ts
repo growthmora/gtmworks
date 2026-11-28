@@ -7,7 +7,8 @@ import { signIn } from './sign-in';
 // #708, ADR 0028: an Agent hands a file it made in its own work folder in its reply, by a `MEDIA:` line. The reply shows
 // it as the file chip a person's message shows, an image as a thumbnail, and the chip downloads the same bytes; a tag
 // outside the Agent's folder shows no path, only a line saying that file could not be attached. The Agent's details list
-// the file with the Conversation's other files.
+// the folder that holds it in its work folder. The Conversation is its Agent's Engine session (#883): the reply and its
+// files are read from there and from the work sandbox each time, with no copy in gtmworks.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const companyProfile=`co-${company.replaceAll('-','')}`;
@@ -44,11 +45,10 @@ test('an Agent\'s reply hands over a PDF and an image from its work folder, and 
   await page.getByLabel('Message',{exact:true}).fill('Send me the report as a file');
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
-  // Every Run is told how a file is handed over, in the Agent's own folder.
-  expect(fake.settings.runs.at(-1)?.instructions).toContain(`MEDIA:/work/${profile}/<path to the file>`);
-
-  const reply=page.locator('.msg[data-author=agent]').last();
-  await expect(reply.locator('.bubble--agent')).toHaveText('The report is ready.');
+  const conversation=page.url().split('/').pop()!;
+  // The reply as the Conversation's Engine session holds it (#883), not its live turn.
+  const reply=page.locator('.msg[data-author=agent]:not([data-live])').last();
+  await expect(reply.locator('.bubble--agent')).toHaveText('The report is ready.',{timeout:30000});
   const chip=reply.locator('.msg-files a.file-chip',{hasText:'market-vs-platform-report.pdf'});
   await expect(chip).toBeVisible();
   await expect(reply.locator('.msg-files a.file-thumb img')).toBeVisible();
@@ -60,7 +60,7 @@ test('an Agent\'s reply hands over a PDF and an image from its work folder, and 
 
   // The chip downloads the very bytes the Agent made; the image opens inline.
   const pdfHref=await chip.getAttribute('href');
-  expect(pdfHref).toMatch(/^\/c\/rs-learning\/files\/conversation\/\d+$/);
+  expect(pdfHref).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
   const download=await page.request.get(pdfHref!);
   expect(download.status()).toBe(200);
   expect(Buffer.from(await download.body()).equals(pdf)).toBe(true);
@@ -70,10 +70,11 @@ test('an Agent\'s reply hands over a PDF and an image from its work folder, and 
   expect(Buffer.from(await image.body()).equals(png)).toBe(true);
   expect(image.headers()['content-type']).toBe('image/png');
 
-  // The Agent's details list the delivered files with the Conversation's other files.
+  // The Agent's details list the folder that holds the delivered files, read from its work folder: gtmworks keeps no
+  // copy of a Conversation's files since #883, so they are not among the files its chats left.
   await page.goto(`/c/rs-learning/chat/${id}`);
   const details=page.getByRole('complementary',{name:'Details: Trainer',exact:true});
   await details.getByRole('tab',{name:'Files',exact:true}).click();
-  await expect(details.getByRole('tabpanel')).toContainText('market-vs-platform-report.pdf');
+  await expect(details.getByRole('tabpanel')).toContainText(/report\s*2 files/);
  } finally { await fake.close(); }
 });

@@ -5,12 +5,15 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
 // #178, on the app: while a change an Agent proposed for its own settings (#19) waits for the Owner, Settings says so.
-// The Agent's page shows the note under its tabs, naming who proposed what, with "Open the proposal"; the Owner's
-// Agents list ends that Agent's row with "Proposal waiting" and the "Agents" entry carries the number of waiting
-// proposals. A Manager whose chat the proposal came from reads the note waiting for the Owner by name, and no mark or
-// number; a Contributor who sees the Agent but not that chat gets nothing. Each answer removes its note. The proposals
-// are kept by calling agent_propose_change directly, as the run's close does (tests/agent-changes.test.mjs proves the
-// tool's call), and answered from "Waiting on you" through the fake Engine, as tests/agent-changes.spec.ts does.
+// The Agent's page shows the note under its tabs, naming who proposed what; the Owner's note has "Open the proposal",
+// which opens the proposal in "Waiting on you", the Owner's Agents list ends that Agent's row with "Proposal waiting"
+// and the "Agents" entry carries the number of waiting proposals. A Manager whose chat the proposal came from reads the
+// note waiting for the Owner by name, with no link, mark or number: since #883 a Conversation draws no proposal card,
+// so there is nowhere else to open it. A Contributor who sees the Agent but not that chat gets nothing. Each answer
+// removes its note. The proposals are kept by calling agent_propose_change directly, on the record a previous
+// release's Conversation Run left (no Run writes conversation_messages since #883), as rows that release left
+// (tests/agent-changes.test.mjs proves the tool's call), and answered from "Waiting on you" through the fake Engine, as
+// tests/agent-changes.spec.ts does. No Conversation is opened.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -48,12 +51,6 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
  query(`select public.agent_propose_change('${managerTalk}','pw-1','call-0',null,'model',null,'"anthropic/claude-sonnet-5-5"','The weekly report keeps running late.')`);
  query(`select public.agent_propose_change('${ownerTalk}','pw-2','call-0','Analyst','instructions',null,'"You answer in three lines."','Its answers run long.')`);
- // The Owner's chat goes on long after the proposal, so its card is far above the newest message.
- query(`insert into public.conversation_messages(company_id,conversation_id,author,person_id,agent_id,author_name,body,send_key,run_id,created_at)
-  select '${company}','${ownerTalk}',x.author,case when x.author='person' then '${omar}'::uuid end,case when x.author='agent' then '${lead}'::uuid end,
-   case when x.author='person' then 'عمر' else 'Lead' end,repeat('A later line about the weekly report. ',12),case when x.author='person' then gen_random_uuid() end,
-   'pw-later-'||n,now()+make_interval(secs=>n*2+case when x.author='agent' then 1 else 0 end)
-  from generate_series(1,15) n cross join (values ('person'),('agent')) x(author)`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -90,18 +87,15 @@ test('the Owner sees each waiting proposal on its Agent\'s row, its number on Ag
  await expect(page.locator('.sov')).toHaveCount(0);
  await expect(page.getByRole('dialog').locator(`#change-${proposalId(writer)}`)).toContainText('New model: claude-sonnet-5-5');
 
- // Analyst's was proposed by Lead in the Owner's own chat: it opens there, on its card.
+ // Analyst's was proposed by Lead in the Owner's own chat; that Conversation draws no card since #883, so it opens
+ // in Waiting on you too.
  await page.goto(settings(analyst));
  await expect(note(page).locator(':scope > span')).toHaveText('Lead proposed New core instructions · waiting for your OK. Nothing changes here before that.');
- // The chat lands on the card, then its address is the chat's own again, so a reload opens on the newest message.
- await expect(note(page).getByRole('link',{name:'Open the proposal'})).toHaveAttribute('href',`/c/rs-learning/conversations/${ownerTalk}#change-${proposalId(analyst)}`);
+ await expect(note(page).getByRole('link',{name:'Open the proposal'})).toHaveAttribute('href',`/c/rs-learning/approvals#change-${proposalId(analyst)}`);
  await note(page).getByRole('link',{name:'Open the proposal'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/conversations/${ownerTalk}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/approvals#change-${proposalId(analyst)}$`));
  await expect(page.locator('.sov')).toHaveCount(0);
- // The card is brought into view and focused, not the newest message.
- const card=page.getByRole('group',{name:'Proposed change: Analyst'});
- await expect(card).toBeInViewport();
- await expect(card).toBeFocused();
+ await expect(page.getByRole('dialog').locator(`#change-${proposalId(analyst)}`)).toContainText('New core instructions');
 });
 
 test('the Manager whose chat it came from reads the note waiting for the Owner, with the Agent\'s state on its row and no number',async({page})=>{
@@ -113,10 +107,8 @@ test('the Manager whose chat it came from reads the note waiting for the Owner, 
  await expect(agentsEntry(page)).toHaveAccessibleName('Agents');
  await page.goto(settings(writer));
  await expect(note(page).locator(':scope > span')).toHaveText('Writer proposed New model: claude-sonnet-5-5 · waiting for عمر. Nothing changes here before that.');
- await expect(note(page).getByRole('link',{name:'Open the proposal'})).toHaveAttribute('href',`/c/rs-learning/conversations/${managerTalk}#change-${proposalId(writer)}`);
- await note(page).getByRole('link',{name:'Open the proposal'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/conversations/${managerTalk}$`));
- await expect(page.getByRole('group',{name:'Proposed change: Writer'})).toBeVisible();
+ // Only an Owner answers it, in Waiting on you, and no Conversation draws it since #883: the note has no link.
+ await expect(note(page).getByRole('link')).toHaveCount(0);
 });
 
 test('a Contributor who sees the Agent but may not open the chat gets no note, no mark and no number',async({page})=>{

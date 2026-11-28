@@ -149,7 +149,7 @@ test('a Routine asked for in the main Agent\'s chat is made in its own profile a
  await page.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
  await page.getByLabel('Message',{exact:true}).fill(text);
  await page.getByLabel('Message',{exact:true}).press('Enter');
- await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`,{timeout:30000});
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText(`Reply to: ${text}`,{timeout:30000});
  // The Run was offered the Engine's scheduling tool, and the job is in Lead's own profile alone.
  expect(fake.settings.cron.get(profile)!.map(each=>each.name)).toEqual(['Morning brief','Lead summary']);
  expect(fake.settings.cron.get(own(ads))!.map(each=>each.name)).not.toContain('Lead summary');

@@ -23,38 +23,39 @@ export type WaitingItem={kind:string,id:number,title:string,body:string,asked_by
 // "Waiting on you" is one list (#16), read once per request from waiting_list(company) as the signed-in person, newest
 // first. The Cards that wait are the Engine's board's, worked out from the board read in the browser (spec #831, #841,
 // useWaitingCards in app/board-read.ts). The old board is switched off (#846): its approvals and the mentions in its
-// Cards' notes are no part of the list, and a chat's question, hand or permission request is a row of its own.
+// Cards' notes are no part of the list, and a chat's question, hand or permission request is a row of its own. A
+// Conversation's question, handed step and request to act were cards of its Runs on the old record, which no Run
+// answers since #883: they wait on nobody, so they are no part of it either.
 // The role is no part of the read's key: the database reads it from the session, so a page may start the read before it
 // knows the role (the chat does) and its parts find the same read.
 const oldBoard=new Set(['approval','mention']);
+const oldConversationCards=new Set(['question','hand','permission']);
+const switchedOff=(item:WaitingItem)=>oldBoard.has(item.kind)||oldConversationCards.has(item.kind)&&!!item.conversation_id;
 export const approvalQueue=(db:Awaited<ReturnType<typeof supabase>>,company:string,person:string,role?:string)=>{ void role; return queue(db,company,person); };
 const queue=cache(async(db:Awaited<ReturnType<typeof supabase>>,company:string,person:string)=>{
  void person; // the database reads it from the session
  const listResult=await db.rpc('waiting_list',{c:company});
- const listed=((listResult.data || []) as WaitingItem[]).filter(item=>!oldBoard.has(item.kind));
+ const listed=((listResult.data || []) as WaitingItem[]).filter(item=>!switchedOff(item));
  const ruleIds=listed.filter(item=>item.kind==='rule_suggestion').map(item=>item.id);
  const requestIds=listed.filter(item=>item.kind==='agent_request').map(item=>item.id);
  const changeIds=listed.filter(item=>item.kind==='agent_change').map(item=>item.id);
  const accessIds=listed.filter(item=>item.kind==='agent_access').map(item=>item.id);
- const chats=[...new Set(listed.filter(item=>item.kind==='permission'&&item.conversation_id).map(item=>item.conversation_id!))];
  const channelIds=listed.filter(item=>item.kind==='channel_permission').map(item=>item.id);
   // A channel's question or handed step (#149) is one item per Member who may write; it opens its channel at the card.
   const channelCardIds=listed.filter(item=>item.kind==='channel_question'||item.kind==='channel_hand').map(item=>item.id);
   // A mention in a channel (#200) carries the message it points at; its channel and name are read from it below.
   const channelMentionIds=listed.filter(item=>item.kind==='channel_mention').map(item=>item.id);
-  const [ruleResult,requestResult,chatResult,channelResult,channelCardResult,channelMentionResult,changeResult,accessResult]=await Promise.all([
+  const [ruleResult,requestResult,channelResult,channelCardResult,channelMentionResult,changeResult,accessResult]=await Promise.all([
   ruleIds.length?db.from('waiting_items').select('id,agent_rules(body,hermes_agents(id,name))').in('id',ruleIds):{data:[],error:null},
   requestIds.length?db.from('lead_agent_requests').select('id,apps,asked_with').eq('company_id',company).in('id',requestIds):{data:[],error:null},
-  chats.length?db.from('conversations').select('id,agent_id').eq('company_id',company).in('id',chats):{data:[],error:null},
   channelIds.length?db.from('channel_permissions').select('id,channel_id,message_id,ordinal').eq('company_id',company).in('id',channelIds):{data:[],error:null},
   channelCardIds.length?db.from('reply_cards').select('id,channel_message_id,channel_ordinal,channel_messages(channel_id)').eq('company_id',company).in('id',channelCardIds):{data:[],error:null},
   channelMentionIds.length?db.from('waiting_items').select('id,channel_message_id').in('id',channelMentionIds):{data:[],error:null},
   changeIds.length?db.from('agent_change_proposals').select('id,setting,value,approved_value,reason,agent:hermes_agents!agent_id(id,connection_id,name),by:hermes_agents!proposed_by(id,connection_id,name)').eq('company_id',company).in('id',changeIds):{data:[],error:null},
   accessIds.length?db.from('agent_access_requests').select('id,agent:hermes_agents!agent_id(id,name)').eq('company_id',company).in('id',accessIds):{data:[],error:null},
  ]);
- type ChatRow={id:string,agent_id:string}; type ChannelRow={id:number,channel_id:string,message_id:number,ordinal:number|null};
+type ChannelRow={id:number,channel_id:string,message_id:number,ordinal:number|null};
  type ChannelCardRow={id:number,channel_message_id:number,channel_ordinal:number|null,channel_messages:{channel_id:string}|null};
- const chatAgents=new Map(((chatResult.data || []) as ChatRow[]).map(row=>[row.id,row.agent_id]));
  const channelRows=new Map(((channelResult.data || []) as unknown as ChannelRow[]).map(row=>[row.id,row]));
  const channelCards=new Map(((channelCardResult.data || []) as unknown as ChannelCardRow[]).map(row=>[row.id,row]));
  const cardMessageIds=[...new Set([...channelCards.values()].map(row=>row.channel_message_id))];
@@ -68,7 +69,7 @@ const queue=cache(async(db:Awaited<ReturnType<typeof supabase>>,company:string,p
  const {data:permissionRuns,error:permissionRunError}=permissionMessages.length?await db.from('channel_runs').select('message_id,ordinal,agent_id').eq('company_id',company).in('message_id',permissionMessages):{data:[],error:null};
  const permissionAgents=new Map(((permissionRuns || []) as {message_id:number,ordinal:number|null,agent_id:string|null}[]).map(row=>[`${row.message_id}:${row.ordinal??1}`,row.agent_id]));
  const channelAgentOf=(row:ChannelRow|undefined)=>row?permissionAgents.get(`${row.message_id}:${row.ordinal??1}`)??null:null;
- const askingIds=[...new Set([...chatAgents.values(),...[...channelRows.values()].flatMap(channelAgentOf).flatMap(agent=>agent??[]),...[...cardAgents.values()].flatMap(agent=>agent??[])])];
+ const askingIds=[...new Set([...[...channelRows.values()].flatMap(channelAgentOf).flatMap(agent=>agent??[]),...[...cardAgents.values()].flatMap(agent=>agent??[])])];
  const {data:faces,error:faceError}=askingIds.length?await db.from('hermes_agents').select('id,connection_id,name').eq('company_id',company).in('id',askingIds):{data:[],error:null};
  const faceOf=(agent:string|null|undefined)=>((faces || []) as {id:string,connection_id:string,name:string}[]).find(row=>row.id===agent) ?? null;
  type RuleRow={id:number,agent_rules:{body:string,hermes_agents:{id:string,name:string}|null}|null};
@@ -92,7 +93,6 @@ const queue=cache(async(db:Awaited<ReturnType<typeof supabase>>,company:string,p
   if(item.kind==='agent_request') return {...item,request:requests.get(item.id)??null};
   if(item.kind==='agent_change') return {...item,change:changes.get(item.id)??null};
   if(item.kind==='agent_access') return {...item,agent:accessFaces.get(item.id)??null};
-  if(item.kind==='permission') { const face=faceOf(chatAgents.get(item.conversation_id!)); return {...item,agent:face&&{id:face.id,name:face.name}}; }
   if(item.kind==='channel_permission') { const row=channelRows.get(item.id); const face=faceOf(channelAgentOf(row)); return {...item,channel_id:row?.channel_id??null,agent:face&&{id:face.id,name:face.name}}; }
   if(item.kind==='channel_question'||item.kind==='channel_hand') { const row=channelCards.get(item.id); const face=faceOf(row?cardAgents.get(`${row.channel_message_id}:${row.channel_ordinal??1}`):null); return {...item,channel_id:row?.channel_messages?.channel_id??null,agent:face&&{id:face.id,name:face.name}}; }
   if(item.kind==='channel_mention') { const message=mentioned.get(item.id)??null; const channel=message!==null?messageChannel.get(message)??null:null;
@@ -100,5 +100,5 @@ const queue=cache(async(db:Awaited<ReturnType<typeof supabase>>,company:string,p
   const rule=item.kind==='rule_suggestion'&&rules.get(item.id);
   return rule?{...item,suggestion:{rule:rule.body,agent:rule.hermes_agents}}:item;
  });
- return {items,rows:items.length,available:!listResult.error&&!ruleResult.error&&!requestResult.error&&!chatResult.error&&!channelResult.error&&!channelCardResult.error&&!channelMentionResult.error&&!changeResult.error&&!accessResult.error&&!cardRunError&&!permissionRunError&&!faceError&&!mentionedMessageResult.error&&!channelNameResult.error};
+ return {items,rows:items.length,available:!listResult.error&&!ruleResult.error&&!requestResult.error&&!channelResult.error&&!channelCardResult.error&&!channelMentionResult.error&&!changeResult.error&&!accessResult.error&&!cardRunError&&!permissionRunError&&!faceError&&!mentionedMessageResult.error&&!channelNameResult.error};
 });

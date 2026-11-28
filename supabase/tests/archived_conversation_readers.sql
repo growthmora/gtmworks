@@ -16,8 +16,7 @@ insert into decisions
  select fn,'asks','lists current Conversations only or archived ones only, archives, restores or brings one back, or keeps the Engine''s mark of it, by archived_at' from unnest(array[
   'public.conversation_list(uuid,text,boolean,timestamptz,uuid,integer,text,text)','public.conversation_counts(uuid)','public.conversation_archive_stops(uuid,uuid[])',
   'public.archive_conversations(uuid,uuid[])','public.restore_conversations(uuid,uuid[])','public.restore_written_conversation()',
-  'public.conversation_sessions_to_mark()','public.conversation_session_marked(uuid,boolean)','public.conversation_session_missing(uuid,boolean)',
-  'public.screen_hands(uuid)']) fn
+  'public.conversation_sessions_to_mark()','public.conversation_session_marked(uuid,boolean)','public.conversation_session_missing(uuid,boolean)']) fn
  union all select 'public.log_conversations_archived(uuid,uuid[],boolean)','asks','logs an archive or a restore its person made on the session (#881) and clears the old record''s mark by archived_at, so the worker never writes the session''s mark back'
  union all select fn,'exempt','the worker''s slow drift check (#881): it lists and forgets the rows whose sessions are gone from the Engine, archived or not, and lists none to a person' from unnest(array['public.conversation_drift()','public.forget_conversations(uuid,text[])']) fn
  union all select 'public.conversation_sessions_later(uuid[])','exempt','the worker''s: it puts off the Engine marks of the Conversations the worker names, whichever way they go, and lists none'
@@ -31,7 +30,8 @@ insert into decisions
   'public.stop_conversation_handovers(uuid,uuid)','public.can_see_conversation_agent(uuid,uuid)','public.lead_key_settle(uuid)','public.conversation_agent_access(uuid)',
   'public.pin_run_model(uuid,uuid)','public.refuse_run_model(uuid,uuid)','public.refuse_conversation_model(uuid,uuid,jsonb)','public.answer_agent_request(uuid,bigint,boolean,text)',
   'public.card_chat_person(uuid,bigint)','public.card_wait(public.work_cards)','public.reply_card_waits(public.reply_cards)']) fn
- union all select 'public.open_engine_conversation(uuid,uuid,uuid,text)','asks','a send on the Engine (#876) brings an archived Conversation back, by archived_at, as a message on the old record does'
+ union all select 'public.start_engine_conversation(uuid,uuid,uuid,text)','asks','a send on the Engine (#876, #883) brings an archived Conversation back, by archived_at'
+ union all select 'public.record_permission_allowed(uuid,uuid,text[])','exempt','who allowed a command for good on the one Conversation its caller names (#883): it reads that row for its Agent, archived or not, and lists no Conversations'
  union all select fn,'exempt','the open Run of the one Conversation its caller names (#876), held and let go on its row: archived or not, it lists no Conversations' from unnest(array[
   'public.hold_conversation_run(uuid,uuid,text)','public.end_conversation_run(uuid,text)']) fn
  union all select fn,'exempt','the worker''s (#882): it lists the Runs the rows hold, archived or not, and lets go of one the Engine says ended; it lists no Conversations to a person' from unnest(array[
@@ -49,7 +49,7 @@ insert into decisions
   'public.agent_move_blocked(uuid)','public.move_company_profile(uuid)','public.agent_open_run(uuid,uuid)','public.agent_run_facts(uuid,uuid)','public.agent_work(uuid)','public.agent_permission_grants(uuid,uuid)',
   'public.agent_permission_inflight(uuid,uuid)','public.agent_permission_sending(uuid,uuid)','public.rule_suggestions_sent_to(uuid)']) fn
  union all select fn,'exempt','makes a Conversation, which is current, or finds the one it made before' from unnest(array[
-  'public.choose_work_mode(uuid,text)','public.open_first_conversation(uuid,uuid,uuid,text)',
+  'public.choose_work_mode(uuid,text)','public.open_lead_conversation(uuid,uuid,uuid,text)',
   'public.record_good_morning(uuid,uuid,text,date,timestamptz,text,jsonb)','public.start_card_conversation(uuid,bigint,uuid)']) fn
  union all select fn,'exempt','asks whether a Card is archived, not its Conversation: archiving a Conversation leaves its Card''s work and waits as they are' from unnest(array[
   'public.add_waiting_item(uuid,uuid,text,text,text,bigint,uuid,text)','public.card_archive_stops(uuid,bigint[])']) fn

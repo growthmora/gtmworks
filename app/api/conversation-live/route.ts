@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { agentEngine } from '@/lib/engine/handle.mjs';
+import { agentEngine, companyEngine } from '@/lib/engine/handle.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { liveLines, type LiveDelta, type LiveLine } from '@/lib/live-steps.mjs';
 import { uuid } from '@/lib/conversations';
-import { runEnd } from '@/lib/run-outcome.mjs';
+import { runEnd, type RunEnd } from '@/lib/run-outcome.mjs';
+import { ranOutAccounts } from '@/lib/ran-out-accounts.mjs';
+import { placedName, readProviderNames } from '@/lib/provider-names.mjs';
 import { conversationLines, type LiveAskingLine } from '@/lib/conversation-live.mjs';
+import { logFallbackMove } from '@/lib/fallback-model.mjs';
+import { createClient } from '@supabase/supabase-js';
+import { supabaseConfig } from '@/lib/supabase-config';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 
 // The open Run of a Conversation whose messages are the Engine's, as it happens (#876): gtmworks's web server follows the
@@ -50,7 +55,28 @@ export async function GET(request:NextRequest) {
   const engine=target.engine;
   // How the Run ended is the Run's own record (#879). A person who comes back after it ended is told so at once, and
   // its reply is the session's, read next; a Run the Engine no longer knows is let go the same way.
-  const told=async()=>{ try { return runEnd(await engine.runs.read(run)); } catch { return null; } };
+ // A Run that ran out of every account it could use names the accounts that ran out of its provider (#731): the one the
+ // Run named (the model chosen for the Conversation, #158), else its Agent's own,
+ // as Settings › Providers names them, read from the Engine's credential pool now; one that cannot be read names none.
+ const named=async(end:RunEnd|null,chosen?:{provider:string}|null):Promise<RunEnd|null>=>{
+  if(!end||end.end!=='ended'||end.cause!=='access') return end;
+  try {
+   const whole=await companyEngine(company); if(!whole) return end;
+   const out=await ranOutAccounts(whole,target.agent.profile);
+   const provider=chosen?.provider??out.ownProvider;
+   const rows=out.accounts.filter(row=>!provider||row.provider===provider).sort((a,b)=>a.provider.localeCompare(b.provider)||a.place-b.place);
+   if(!rows.length) return end;
+   const names=await readProviderNames(db,company);
+   return {...end,ranOut:rows.map(row=>placedName(names,row.provider,row.account,row.place))};
+  } catch { return end; }
+ };
+ // A Run the Company's Fallback model answered is logged in Activity once (#644), as the server, which alone writes it;
+ // the worker's pass over held Runs logs one nobody watched, and the database keeps the first.
+ const logged=async(read:Awaited<ReturnType<typeof engine.runs.read>>)=>{
+  if(read.state!=='completed') return;
+  await logFallbackMove(createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}}),{company,run,result:read,engine:{models:()=>engine.models.read()}});
+ };
+ const told=async()=>{ try { const read=await engine.runs.read(run); const end=runEnd(read); if(end) await logged(read); return await named(end,read.chosen); } catch { return null; } };
   const settled=await told();
   if(settled) { await db.rpc('end_conversation_run',{conversation,run}); return only(settled); }
   const stopped=new AbortController();

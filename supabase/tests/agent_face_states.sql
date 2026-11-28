@@ -5,17 +5,21 @@ select plan(29);
 -- RS Learning's Agents, each set up for one case. The Contributor (…03) and the Viewer (…04) are shown Ads, Reach,
 -- Writer and Critic; SEO is hidden from them. Aleem's Lead is another Company's.
 --  Lead   main, made a month ago, no work since: asleep
---  Ads    a Run open in the Owner's private Conversation: working, to every reader who sees it, and nothing more
+--  Ads    a Run open in the Owner's private Conversation (its row holds it): working, to every reader who sees it, and
+--         nothing more
 --  SEO    a Run open in the general channel, hidden from the Contributor and the Viewer
---  Reach  a Card of it waits on the Owner, and a note Run of it is open on that Card
---  Hook   a question waits on the Owner in their Conversation with it; a Routine of it ended two days ago
+--  Reach  its open Run in the team channel asks the Owner a question, and a note Run of it is open on its Card
+--  Hook   a question of the old Conversation record waits in the Owner's Conversation with it, which the record's
+--         switch-off (#883) leaves out; a Routine of it ended two days ago: Hook is idle
 --  Writer its last Run failed in a team channel the Owner is in and the Contributor is not
 --  Coder  the Owner stopped its last Run; its turn waits behind SEO's; a mention of the Owner in a note on an old
 --         board's Card of it waits too, which the old board's switch-off (#846) leaves out: Coder stays idle
 --  Numbers its last Run failed in the general channel and a person wrote there after it
---  Critic  its Run failed in the Owner's Conversation, then it worked in the general channel
+--  Critic  its Run failed in the team channel, then it worked in the general channel
 --  Old    its Run failed a day and a half ago; then its note Run on an old board's Card failed an hour ago, which no
 --         one can open since the switch-off (#846), so it is stuck for no one
+-- No stored message, Run end or queued turn of the old Conversation record counts since #883: a Conversation's work is
+-- the Run its row holds, and its failures are no one's.
 --  New    made today, no work at all
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile,created_at)
  select ('a6990000-0000-0000-0000-0000000000'||lpad(n::text,2,'0'))::uuid,'10000000-0000-0000-0000-000000000001',
@@ -48,14 +52,9 @@ insert into public.work_cards(id,company_id,stage_id,title,agent_id) overriding 
  from named where name='Reach';
 
 set local session_replication_role=replica;
--- A person's message that starts a Run, in a chat, at a time.
+-- A Run a Conversation's row holds, begun with its last message at a time.
 create function pg_temp.ask(who text, run text, at timestamptz) returns void language sql as $$
- insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id,created_at)
-  select '10000000-0000-0000-0000-000000000001',id,'person','20000000-0000-0000-0000-000000000001','عمر','Go',gen_random_uuid(),run,at from chat where name=who;
-$$;
-create function pg_temp.ended(who text, run text, how text, at timestamptz) returns void language sql as $$
- insert into public.conversation_run_ends(company_id,conversation_id,run_id,outcome,recorded_at)
-  select '10000000-0000-0000-0000-000000000001',id,run,how,at from chat where name=who;
+ update public.conversations set open_runs=array[run],last_message_at=at where id=(select id from chat where name=who);
 $$;
 -- A channel message calling an Agent, and its Run, ended as told (or open).
 create function pg_temp.called(id bigint, ch uuid, who text, how text, at timestamptz) returns void language sql as $$
@@ -69,7 +68,12 @@ select pg_temp.called(-6991,'69000000-0000-0000-0000-000000000001','SEO',null,no
 -- The same message called Coder after SEO: its turn waits for SEO's (#152), so Coder is not working yet.
 insert into public.channel_runs(message_id,ordinal,company_id,channel_id,agent_id,agent_name,session,input,created_at)
  select -6991,2,'10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001',agent,'Coder',gen_random_uuid(),'go',now()-interval '1 minute' from named where name='Coder';
--- A question on Reach's Card waits on the Owner, and a note Run is open on that Card.
+-- Reach's open Run in the team channel, called before Writer's failure there, asks the Owner a question, and a note Run is open on its Card. A question kept
+-- for the Owner on that Card (waiting_items) is one the face leaves out since #883; the previous release's agent_states
+-- still reads it (the last case).
+select pg_temp.called(-6987,'c6990000-0000-0000-0000-000000000001','Reach',null,now()-interval '150 minutes');
+insert into public.reply_cards(company_id,channel_message_id,channel_ordinal,run_id,call_id,kind,title,content,state) values
+ ('10000000-0000-0000-0000-000000000001',-6987,1,'reach-room-run','q1','question','Which audience?','{"question":"Which audience?","choices":["New","Old"],"multiple":false}','open');
 insert into public.waiting_items(company_id,person_id,kind,title,card_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','question','Which audience?',-6991);
 insert into public.work_comments(id,company_id,card_id,body,author_id,created_at) overriding system value values
@@ -90,22 +94,19 @@ insert into public.work_comments(id,company_id,card_id,body,author_id,created_at
 insert into public.note_runs(note_id,company_id,card_id,agent_id,agent_name,session,input,created_at,outcome,closed_at)
  select -6992,'10000000-0000-0000-0000-000000000001',-6992,agent,'Old',gen_random_uuid(),'go',now()-interval '60 minutes','failed',now()-interval '59 minutes'
  from named where name='Old';
--- Hook's question in the Owner's own Conversation, and its Routine's last result.
+-- Hook's old-record question in the Owner's own Conversation, which waits on nobody now, and its Routine's last result.
 insert into public.waiting_items(company_id,person_id,kind,title,conversation_id)
  select '10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','question','Which day?',id from chat where name='Hook';
 insert into public.routine_results(company_id,agent_id,profile,routine_id,session_id,ended_at)
  select '10000000-0000-0000-0000-000000000001',agent,'ag-'||md5('hook'),'abcdef','s-hook',now()-interval '2 days' from named where name='Hook';
 select pg_temp.called(-6992,'c6990000-0000-0000-0000-000000000001','Writer','failed',now()-interval '2 hours');
-select pg_temp.ask('Coder','coder-1',now()-interval '2 hours');
-select pg_temp.ended('Coder','coder-1','stopped',now()-interval '119 minutes');
+select pg_temp.called(-6988,'69000000-0000-0000-0000-000000000001','Coder','stopped',now()-interval '2 hours');
 select pg_temp.called(-6993,'69000000-0000-0000-0000-000000000001','Numbers','failed',now()-interval '2 hours');
 insert into public.channel_messages(id,company_id,channel_id,author,person_id,author_name,body,send_key,created_at) overriding system value values
  (-6994,'10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000002','مدير','Never mind',gen_random_uuid(),now()-interval '1 hour');
-select pg_temp.ask('Critic','critic-1',now()-interval '3 hours');
-select pg_temp.ended('Critic','critic-1','failed',now()-interval '179 minutes');
+select pg_temp.called(-6989,'c6990000-0000-0000-0000-000000000001','Critic','failed',now()-interval '3 hours');
 select pg_temp.called(-6995,'69000000-0000-0000-0000-000000000001','Critic','completed',now()-interval '1 hour');
-select pg_temp.ask('Old','old-1',now()-interval '36 hours');
-select pg_temp.ended('Old','old-1','failed',now()-interval '36 hours');
+select pg_temp.called(-6990,'c6990000-0000-0000-0000-000000000001','Old','failed',now()-interval '36 hours');
 set local session_replication_role=origin;
 
 create function pg_temp.states() returns table(name text, state text) language sql as $$
@@ -117,7 +118,7 @@ select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select results_eq($$select * from pg_temp.states()$$,
- $$values ('Ads','working'),('Coder','idle'),('Critic','idle'),('Hook','waiting'),('Lead','asleep'),('New','idle'),('Numbers','idle'),('Old','idle'),
+ $$values ('Ads','working'),('Coder','idle'),('Critic','idle'),('Hook','idle'),('Lead','asleep'),('New','idle'),('Numbers','idle'),('Old','idle'),
   ('Reach','waiting'),('SEO','working'),('Writer','stuck')$$,
  'the Owner reads each Agent''s one state: waiting before working, a stopped Run and a followed failure are no failure, a failure ends after a day, a new Agent never sleeps');
 select results_eq($$select failed_channel,failed_conversation,failed_card from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Writer')$$,

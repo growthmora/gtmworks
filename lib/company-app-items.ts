@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { supabase } from './supabase';
-import { readAgentApps, readAgentTools, readChannelAgentSession, readCompanyApps, readCompanyUsage, testAgentTool, testCompanyApp, type AgentTool, type AgentsUsage } from './company-apps.mjs';
+import { readAgentTools, readChannelAgentSession, readCompanyApps, readCompanyUsage, testAgentTool, testCompanyApp, type AgentTool, type AgentsUsage } from './company-apps.mjs';
 import { appsUnreadLine } from './diagnostics.mjs';
 import { presetOf } from './app-catalogue.mjs';
 import type { Language } from './i18n.mjs';
@@ -9,7 +9,6 @@ import en from './messages/apps.en.json';
 import ar from './messages/apps.ar.json';
 import type { AppItem } from '@/app/settings-apps-client';
 import type { AgentToolItem } from '@/app/connected-tools';
-import type { AppStates } from './conversations';
 
 type Text=Record<string,string>;
 const catalogues:Text[]=[en,ar];
@@ -43,11 +42,6 @@ export const companyAppItems=cache(async(company:string,language:Language):Promi
 // One of the Company's apps tested on its own (#898): its state and each Agent's; null when it cannot be tested.
 export const companyAppTest=cache(async(company:string,app:string)=>{
  try { return await testCompanyApp(await supabase(),{company,app}); } catch { return null; }
-});
-
-// One Agent's apps now, by key, for the connect cards of its Conversations (#203); null when they cannot be read.
-export const agentAppStates=cache(async(company:string,agent:string):Promise<AppStates>=>{
- try { return await readAgentApps(await supabase(),{company,agent}); } catch { return null; }
 });
 
 // One channel reply's Hermes session on the profile its Run was pinned to, for the channel's steps (#148); null when it

@@ -12,12 +12,10 @@ insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_
 insert into public.member_agent_access(company_id,person_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a1840000-0000-0000-0000-000000000002'),
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004','a1840000-0000-0000-0000-000000000002');
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
- ('c1840000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a1840000-0000-0000-0000-000000000002','Ads'),
- ('c1840000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a1840000-0000-0000-0000-000000000003','SEO');
-insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id)
- select '10000000-0000-0000-0000-000000000001',('c1840000-0000-0000-0000-00000000000'||n)::uuid,'person','20000000-0000-0000-0000-000000000001','عمر','Plan the week',gen_random_uuid(),'states-run-'||n
- from generate_series(2,3) n;
+-- Each open Run is the one its Conversation's row holds (#883).
+insert into public.conversations(id,company_id,person_id,agent_id,agent_name,open_runs,last_message_at) values
+ ('c1840000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a1840000-0000-0000-0000-000000000002','Ads',array['states-run-2'],now()),
+ ('c1840000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a1840000-0000-0000-0000-000000000003','SEO',array['states-run-3'],now());
 insert into public.work_cards(company_id,stage_id,title,agent_id)
  select s.company_id,s.id,a.name||' card',a.id from public.hermes_agents a
  cross join lateral (select company_id,id from public.work_stages where company_id=a.company_id order by position limit 1) s
@@ -55,11 +53,10 @@ select set_config('request.jwt.claim.sub','',true);
 select is_empty($$select * from public.agent_states('10000000-0000-0000-0000-000000000001')$$,'nor does a caller with no session');
 
 reset role;
-insert into public.conversation_messages(company_id,conversation_id,author,agent_id,author_name,body,run_id) values
- ('10000000-0000-0000-0000-000000000001','c1840000-0000-0000-0000-000000000002','agent','a1840000-0000-0000-0000-000000000002','Ads','Answered','states-run-2');
+update public.conversations set open_runs='{}' where id='c1840000-0000-0000-0000-000000000002';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select results_eq($$select agent,running,waiting_mine from public.agent_states('10000000-0000-0000-0000-000000000001') where agent='a1840000-0000-0000-0000-000000000002'$$,
- $$values ('a1840000-0000-0000-0000-000000000002'::uuid,false,false)$$,'an answered Run leaves Ads idle');
+ $$values ('a1840000-0000-0000-0000-000000000002'::uuid,false,false)$$,'a Run whose end its row has seen leaves Ads idle');
 select * from finish();
 rollback;

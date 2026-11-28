@@ -5,8 +5,10 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { openNavigation, signIn } from './sign-in';
 
-// The requests are kept by calling lead_request_agent directly; the engine side is proven in
-// tests/engine-conversation.spec.ts.
+// A Member's request for an Agent and the Owner's answer in "Waiting on you". The requests are kept by calling
+// lead_request_agent directly, on the record a request of the previous release's Conversations was made from: no
+// Conversation writes that record since #883, so the card a request drew in its Conversation, and the Owner's answer
+// there, left with it (spec #926 takes requests out).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const [omar,manager,reviewer]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003'];
@@ -51,7 +53,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 const requestCard=(page:Page,name:string)=>page.getByRole('group',{name:`Agent request: ${name}`});
 const requests=()=>JSON.parse(query(`select agent_name,state,answered_by,reason from public.lead_agent_requests order by id`));
 
-test('a Member\'s request waits in the Owner\'s "Waiting on you" only, and in their own Conversation as not made yet',async({page,browser})=>{
+test('a Member\'s request waits in the Owner\'s "Waiting on you" only',async({page,browser})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
  const asked=requestCard(page,'WhatsApp Leads');
  await expect(asked.locator('.badge--req')).toHaveText('Agent request from مدير');
@@ -68,12 +70,6 @@ test('a Member\'s request waits in the Owner\'s "Waiting on you" only, and in th
   } finally { await context.close(); }
  }
 
- await page.context().clearCookies();
- await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${managerTalk}`);
- const mine=requestCard(page,'WhatsApp Leads');
- await expect(mine.locator('.badge--req')).toHaveText('Request · not made yet');
- await expect(mine.locator('.card__outcome')).toHaveText('Not made yet. When عمر says yes it shows in your agents, and I’ll tell you here.');
- await expect(mine.getByRole('button')).toHaveCount(0);
 });
 
 test('the Owner makes one, and says no to the other only with a reason',async({page})=>{
@@ -102,26 +98,6 @@ test('the Owner makes one, and says no to the other only with a reason',async({p
  await refused.getByRole('button',{name:'Send the no'}).click();
  await expect(requestCard(page,'Blog Writer')).toHaveCount(0);
  expect(requests()).toEqual([{agent_name:'WhatsApp Leads',state:'made',answered_by:omar,reason:null},{agent_name:'Blog Writer',state:'declined',answered_by:omar,reason}]);
-});
-
-test('each Member reads the Owner\'s answer in their Conversation with Lead',async({page})=>{
- await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${managerTalk}`);
- const made=page.getByRole('group',{name:'Agent request: WhatsApp Leads'});
- await expect(made.locator('.badge--made')).toHaveText('Made after عمر said yes');
- await expect(made.locator('.card__outcome span').first()).toContainText('now shows for مدير.');
- await expect(page.locator('[data-kind="decided"][data-decision="made"] .bubble')).toHaveText('عمر said yes to your request, and WhatsApp Leads was made. You’ll find it in your agents: open it and give it its first job.');
- await openNavigation(page);
- await expect(page.locator('.sidebar .agent-tile').filter({hasText:'WhatsApp Leads'})).toHaveCount(1);
- await made.getByRole('link',{name:'Open WhatsApp Leads'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
- await expect(page.locator('.chat #btn-details')).toHaveAccessibleName(/WhatsApp Leads/);
- await page.context().clearCookies();
-
- await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${reviewerTalk}`);
- const declined=page.getByRole('group',{name:'Agent request: Blog Writer'});
- await expect(declined.locator('.hcard__top .badge')).toHaveText('عمر said no');
- await expect(declined.locator('.card__outcome')).toContainText(`Reason: «${reason}»`);
- await expect(page.locator('[data-kind="decided"][data-decision="declined"] .bubble')).toHaveText(`عمر said no to Blog Writer for now. Reason: «${reason}» If you want to change the request and send it again, tell me here.`);
 });
 
 test('a Manager and a Contributor ask for an agent from the sidebar; a Viewer has no button and is told they cannot ask',async({page})=>{

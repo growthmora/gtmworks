@@ -2,10 +2,12 @@ import { test, expect, freshSeed } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { signIn } from './sign-in';
 
-// #18, what people see when an Owner tells an Agent a lasting rule: the saved line in the Conversation, the rule on the
-// Agent's page, its line in the Activity log, and its removal by an Owner or a Manager only. The rules are saved through
-// agent_save_rule, as closing the run does (the engine side is proven in tests/engine-conversation.spec.ts): one under
-// Ads's reply, and one from a run whose reply was nothing but the call, so it closed failed.
+// #18, what people see when an Owner tells an Agent a lasting rule: the rule on the Agent's page, its line in the
+// Activity log, and its removal by an Owner or a Manager only. The rules are saved through agent_save_rule on the
+// record a previous release's Conversation Run left (no Run writes conversation_messages since #883), as rows that
+// release left: one under Ads's reply, and one from a run whose reply was nothing but the call, so it closed failed.
+// The saved line each drew in its Conversation left with that record (spec #926 takes rules on), so no Conversation
+// is opened here.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
@@ -37,18 +39,8 @@ test.beforeAll(({},testInfo)=>{
 const agentPage=`/c/rs-learning/settings?agent=${ads}`;
 const rows=(page:import('@playwright/test').Page)=>page.locator('.rl-row');
 
-test('the Conversation shows the saved line under the reply, and alone after a reply that was only the call',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
- const turns=page.locator('.turns > li');
- await expect(turns).toHaveCount(5);
- await expect(turns.nth(1)).toHaveAttribute('data-author','agent');
- for(const n of [2,4]) {
-  await expect(turns.nth(n)).toHaveAttribute('data-kind','saved');
-  await expect(turns.nth(n).locator('.note__saved')).toHaveText('Saved');
-  await expect(turns.nth(n)).toContainText('A rule for Ads · written in the log');
- }
- await turns.nth(2).getByRole('link',{name:'See it'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${ads}$`));
+test('the Agent\'s page lists both rules with who said them',async({page})=>{
+ await signIn(page,'omar@example.com',agentPage);
  await expect(page.locator('#rl-h-t')).toHaveText('Rules it was told 2');
  await expect(rows(page).locator('.panel-row__t')).toHaveText([later,rule]);
  await expect(rows(page).last().locator('.panel-row__t')).toHaveAttribute('dir','auto');
@@ -76,7 +68,7 @@ test('a Contributor and a Viewer read the rules with no Remove',async({page})=>{
  }
 });
 
-test('an Owner removes a rule and a Manager the other; both removals are logged and the saved lines stay',async({page})=>{
+test('an Owner removes a rule and a Manager the other, and both removals are logged',async({page})=>{
  await signIn(page,'omar@example.com',agentPage);
  await page.getByRole('button',{name:label(later)}).click();
  await expect(rows(page).locator('.panel-row__t')).toHaveText([rule]);
@@ -90,9 +82,4 @@ test('an Owner removes a rule and a Manager the other; both removals are logged 
  await expect(page.locator('#rl-h')).toBeFocused();
  await page.goto('/c/rs-learning/log');
  await expect(page.locator('.lg-body').filter({hasText:'removed a rule from Ads'})).toHaveCount(2);
- await page.context().clearCookies();
-
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
- await expect(page.locator('.turns > li[data-kind="saved"]')).toHaveCount(2);
- await expect(page.locator('.note__link')).toHaveCount(0);
 });

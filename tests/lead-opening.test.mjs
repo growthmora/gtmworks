@@ -19,7 +19,7 @@ test('with a model, Lead\'s opening in the Owner\'s language is written, greetin
  const db=service({data:visit.conversation,error:null});
  assert.equal(await openOnVisit(db,{...visit,model:Promise.resolve(true),language:'en'}),visit.conversation);
  const [[name,args]]=db.calls;
- assert.equal(name,'open_first_conversation');
+ assert.equal(name,'open_lead_conversation');
  assert.deepEqual({c:args.c,person:args.person,conversation:args.conversation},{c:visit.company,person:visit.person,conversation:visit.conversation});
  assert.match(args.body,/^Hi Omar, I’m Lead, and I manage RS Learning’s team of agents\./);
  assert.match(args.body,/1\. What does RS Learning sell\?\n2\. Who buys it\?\n3\. What’s the goal right now\?$/);

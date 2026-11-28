@@ -9,5 +9,6 @@ select json_build_object(
  'only_people',has_function_privilege('authenticated','public.screen_hands(uuid)','execute')
   and not has_function_privilege('anon','public.screen_hands(uuid)','execute')
   and not has_function_privilege('service_role','public.screen_hands(uuid)','execute'),
- 'own_conversation',position('v.person_id=auth.uid()' in pg_get_functiondef('public.screen_hands(uuid)'::regprocedure))>0
+ -- Since #883 no step handed over in a Conversation waits on anyone (20270430000001): the Screen lists none.
+ 'own_conversation',position('where false' in pg_get_functiondef('public.screen_hands(uuid)'::regprocedure))>0
 );

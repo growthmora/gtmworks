@@ -9,9 +9,11 @@ import { keepSharedSkills } from '../lib/shared-skills.mjs';
 test.beforeAll(()=>laneEngineRecords());
 
 // #343: a lesson an Agent learned reaches every Agent as the Company's shared skill team-lessons in Hermes, never a
-// skill row in gtmworks. A Contributor's lasting rule is sent to the Owner as a suggestion (agent_save_rule, as closing
-// the run does); the Owner makes it team-wide from "Waiting on you", and the worker's pass writes it into the shared
-// skill in a fake Engine, read by the Company's own profile. A suggestion still waiting is not written.
+// skill row in gtmworks. A Contributor's lasting rule is sent to the Owner as a suggestion; the Owner makes it
+// team-wide from "Waiting on you", and the worker's pass writes it into the shared skill in a fake Engine, read by the
+// Company's own profile. A suggestion still waiting is not written. The suggestions are saved through agent_save_rule
+// on the record a previous release's Conversation Run left (no Run writes conversation_messages since #883), as rows
+// that release left; spec #926 takes rules on. No Conversation is opened.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const status=()=>{ const env=execFileSync('npx',['--no-install','supabase','status','-o','env'],{encoding:'utf8'}); return (name:string)=>env.match(new RegExp(`^${name}="(.*)"$`,'m'))![1]; };
 const company='10000000-0000-0000-0000-000000000001';

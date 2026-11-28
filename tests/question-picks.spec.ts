@@ -7,7 +7,8 @@ import { laneHermes } from './lane-hermes';
 // #648, on the app with the lane's fake Hermes: an Agent asks with clarify a question where several may be picked (Omar's
 // "Which of them do we make now?", four choices, multi_select). The card draws every choice; the person picks two of the
 // four and sends them, which reaches Hermes as the one JSON array it decodes for multi_select, and the card then shows both
-// picks, each with its check. A second such question is answered in words, which reach Hermes as written.
+// picks, each with its check. A second such question is answered in words, which reach Hermes as written. The Conversation
+// is its Agent's Engine session (#883): the card is the live Run's, and nothing of it is kept in gtmworks.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001', omar='20000000-0000-0000-0000-000000000001';
 const formats=['Reel','Carousel','Story','Post'];
@@ -18,8 +19,17 @@ test('a several-pick question draws its choices: two of four picked are sent as 
  try {
   fake.settings.questions=input=>input.includes(stamp.toString())?[{question:`Which of them do we make now ${stamp}?`,choices:formats,multi_select:true}]:[];
   fake.settings.reply=(input:string,answers:(string|null)[]=[])=>`Reply to: ${input}${answers.length?` (${answers.join(', ')})`:''}`;
-  query(`insert into public.hermes_agents(id,company_id,name,speciality,profile,is_default) values ('${agent}','${rs}','Ads ${stamp}','Ads','picks-${stamp}',false)`);
-  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${rs}','${omar}','${agent}','Ads ${stamp}')`);
+  // The Agent on its own confirmed profile, which the lane's Engine serves, and the Conversation on its Engine session (#883).
+  const profile=`ag-${agent.replaceAll('-','')}`, session=`gtmworks-${conversation}`;
+  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  query(`do $$ begin
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','co-${rs.replaceAll('-','')}',true)
+    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
+   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent}','${rs}',true);
+   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,is_default) values ('${agent}','${rs}','${randomUUID()}','Ads ${stamp}','Ads','${profile}',false);
+  end $$;`);
+  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${rs}','${omar}','${agent}','Ads ${stamp}','${session}')`);
+  fake.settings.sessions.set(session,{profile,messages:[]});
   await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
   const ask=async(message:string)=>{
    await page.getByLabel('Message',{exact:true}).fill(message);
@@ -42,20 +52,19 @@ test('a several-pick question draws its choices: two of four picked are sent as 
   const answered=page.getByRole('group',{name:`Which of them do we make now ${stamp}?: Answered`,exact:true});
   await expect(answered.locator('.opt.is-chosen .opt__t')).toHaveText(['Reel','Story']);
   await expect(answered.locator('.opt.is-chosen .opt__check')).toHaveCount(2);
-  await expect(page.locator('.msg[data-author=agent]').filter({hasText:`Plan the December posts ${stamp} (["Reel","Story"])`})).toBeVisible({timeout:30000});
+  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:`Plan the December posts ${stamp} (["Reel","Story"])`})).toBeVisible({timeout:30000});
   expect(fake.settings.answers.map(answer=>[answer.status,answer.body.answer])).toEqual([[200,JSON.stringify(['Reel','Story'])]]);
-  // The record keeps both: after a reload the card still shows the two picks, each with its check.
-  await page.reload();
-  await expect(answered.locator('.opt.is-chosen .opt__t')).toHaveText(['Reel','Story']);
-  await expect(answered.locator('.opt.is-chosen .opt__check')).toHaveCount(2);
+  // gtmworks keeps nothing of a Conversation's question (#883): the settled card is the live one's, so no reload is read here.
 
   // Typed words answer the next several-pick question as written.
   await ask(`Plan the January posts ${stamp}`);
   await expect(page.getByRole('group',{name:`Which of them do we make now ${stamp}?`,exact:true})).toBeVisible();
-  await ask('Only the reel, this week');
+  // The words answer the Run's question: they are shown on its settled card, not as a message of the person's.
+  await page.getByLabel('Message',{exact:true}).fill('Only the reel, this week');
+  await page.getByRole('button',{name:'Send',exact:true}).click();
   // Answered in words, the card shows the words as written, with no letter.
   await expect(answered.last().locator('.opt.is-chosen.opt--typed .opt__t')).toHaveText('Only the reel, this week');
-  await expect(page.locator('.msg[data-author=agent]').filter({hasText:`Plan the January posts ${stamp} (Only the reel, this week)`})).toBeVisible({timeout:30000});
+  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:`Plan the January posts ${stamp} (Only the reel, this week)`})).toBeVisible({timeout:30000});
   expect(fake.settings.answers.map(answer=>answer.body.answer)).toEqual([JSON.stringify(['Reel','Story']),'Only the reel, this week']);
  } finally {
   query(`delete from public.hermes_agents where id='${agent}'`);

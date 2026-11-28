@@ -65,13 +65,14 @@ test('the first step of the levels removal keeps the level, and the cutover remo
 // The installer applies a cutover by its name, after every other migration, wherever its name sorts; the Supabase CLI
 // and the local database apply it in the order the names sort. So a migration whose name sorts after the cutover (once
 // no version is left before it) is applied after the cutover there and before it on an install: the same only when it
-// makes nothing the cutover makes and reads nothing the cutover takes away.
+// makes nothing the cutover makes and reads nothing the cutover takes away. A later cutover is the exception: the
+// installer applies every cutover in the order its name sorts, so it follows this one on an install too (#883).
 test('a migration sorting after the cutover makes nothing the cutover makes and reads nothing it takes away', () => {
  const last=read(cutover);
  const made=new Set([...last.matchAll(/create (?:or replace )?(?:function|view|trigger|policy) (?:public\.)?"?(\w+)/gi)].map(([,name])=>name));
  const removed=new Set([...last.matchAll(/drop (?:function|table|column|policy|view|trigger)(?: if exists)? (?:public\.)?"?(\w+)/gi)].map(([,name])=>name));
  assert.ok(made.size&&removed.size,'the cutover makes and removes what it names');
- for(const name of migrations.slice(migrations.indexOf(cutover)+1)) {
+ for(const name of migrations.slice(migrations.indexOf(cutover)+1).filter(name=>!name.endsWith('_cutover.sql'))) {
   const sql=read(name);
   for(const word of [...made,...removed]) assert.doesNotMatch(sql,new RegExp(`\\b${word}\\b`),`${name} names ${word}, which the cutover makes or takes away`);
  }

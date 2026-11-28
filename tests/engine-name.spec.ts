@@ -46,8 +46,8 @@ test('page titles, the sidebar, Agent pages and the settings overlay never name 
     expect(await page.content(),`${language} ${path}`).not.toMatch(spaceName);
    }
   }
-  // What the Conversation reads: the composer's Agents and the Conversation's record.
-  for(const read of [`/api/conversations?company=${company}`,`/api/conversations?company=${company}&conversation=${conversation}`]) {
+  // What the Conversation reads: the composer's Agents and the Conversation's messages, read from its Engine session (#883).
+  for(const read of [`/api/conversations?company=${company}`,`/api/conversations?company=${company}&conversation=${conversation}&intent=read`]) {
    const answer=await page.request.get(read);
    expect(answer.status(),read).toBe(200);
    expect(await answer.text(),read).not.toMatch(spaceName);

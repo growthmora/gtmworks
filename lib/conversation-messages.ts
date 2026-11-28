@@ -17,6 +17,10 @@ type ConversationMessagesPage={state:'found',messages:ConversationMessage[],next
 type PageStep=import('./engine.mjs').RunStep;
 type PageMessage=Omit<ConversationMessage,'steps'>&{steps?:{list:PageStep[],seconds:number|null}};
 const summary=/^\s*\[CONTEXT COMPACTION/i;
+// The Engine's Kanban notifier wakes the session a Card was made from with a user turn of its own (#844: "[kanban] Task
+// <id> completed. Title: … Assignee: @<profile> Result: …"). It is the Engine's, never the person's words, and it names a
+// profile: no row of the transcript, while the Agent's answer to it stays the Agent's.
+const kanbanNotice=/^\s*\[kanban\] Task \S+ /;
 /** @param {unknown} content */
 function textOf(content:unknown) {
  if(typeof content==='string') return content.toWellFormed();
@@ -113,7 +117,7 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
   const body=replyText(message);
   if(message?.role==='user') {
    if(summary.test(body)) { shown.push({id:idOf(message),author:'engine',author_name:'',body:summaryText(textOf(message.content)),created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); continue; }
-   if(message.display_kind==='hidden') continue;
+   if(message.display_kind==='hidden'||kanbanNotice.test(body)) continue;
    const {files}=namedFiles(message,idOf(message),profile);
    if(body.trim()||files.length) { const run=runOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{})}); }
    continue;

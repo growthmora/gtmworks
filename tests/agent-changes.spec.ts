@@ -6,9 +6,10 @@ import { signIn } from './sign-in';
 
 // #19, on the app: an Agent's proposed change to its own model, and Lead's to another Agent's instructions, wait in the
 // Owner's "Waiting on you" and nowhere else; nothing changes in the Engine until the Owner approves one, which writes
-// that Agent's own profile and reads it back; the Owner declines the other with a reason; the person whose chat it was
-// proposed in reads both outcomes there, and the Activity log names each step. A proposal that is not on the list waits
-// on nobody. The proposals are kept by calling agent_propose_change directly, as the run's close does
+// that Agent's own profile and reads it back; the Owner declines the other with a reason; and the Activity log names
+// each step. A proposal that is not on the list waits on nobody. The proposals are kept by calling agent_propose_change
+// directly on the record a proposal of the previous release's Conversations was made from: no Conversation writes it
+// since #883, so the card it drew there, and its outcome there, left with it (spec #926 takes proposals out). As the run's close did
 // (tests/agent-changes.test.mjs proves the tool's call). #484: "Waiting on you" draws each as a board card that opens
 // the whole proposal, which shows the Agent's model now as its profile reads it; the Owner edits the model among the
 // ones the profile's Engine lists before approving, and the Engine then holds the Owner's choice.
@@ -58,7 +59,6 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const proposal=(page:Page,agent='Writer')=>page.getByRole('group',{name:`Proposed change: ${agent}`});
 const proposals=()=>JSON.parse(query(`select change,setting,state,answered_by,answer from public.agent_change_proposals where company_id='${company}' order by id`));
 const engineWrites=()=>fake.settings.managementRequests.filter(request=>request.method==='PUT').map(request=>request.path);
 
@@ -98,12 +98,6 @@ test('the proposals wait in the Owner\'s "Waiting on you" only, change nothing, 
   await signIn(other,'manager@example.com','/c/rs-learning/approvals');
   await expect(other.locator('.approvals')).toBeVisible();
   await expect(other.locator('.chg-kcard')).toHaveCount(0);
-  await other.goto(`/c/rs-learning/conversations/${managerTalk}`);
-  const mine=proposal(other);
-  await expect(mine.locator('.hcard__top .badge')).toHaveText('Waiting for عمر’s OK');
-  await expect(mine.locator('.card__outcome')).toHaveText('Waiting for عمر’s OK. Until then, the agent’s settings stay as they are.');
-  await expect(mine.locator('[data-row="now"]')).toHaveText('Nowopenai/gpt-5.5');
-  await expect(mine.getByRole('button')).toHaveCount(0);
  } finally { await context.close(); }
 });
 
@@ -141,22 +135,9 @@ test('the Owner edits the model among the Engine\'s, approves it, which the Engi
  ]);
 });
 
-test('each chat reads its answer, and the Activity log names every step',async({page})=>{
- await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${managerTalk}`);
- const approved=proposal(page);
- await expect(approved.locator('.hcard__top .badge')).toHaveText('Approved');
- await expect(approved.locator('.card__outcome')).toContainText('عمر approved with changes');
- await expect(approved.locator('.card__outcome')).toContainText('Writer now thinks with anthropic/claude-opus-4.6.');
- await expect(approved.locator('[data-row="proposed"]')).toHaveText('Proposedclaude-sonnet-5-5');
- await page.context().clearCookies();
-
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${ownerTalk}`);
- const declined=page.locator('.chg-card').filter({hasText:'New core instructions'});
- await expect(declined.locator('.hcard__top .badge')).toHaveText('Declined');
- await expect(declined.locator('.card__outcome')).toContainText(`Nothing changed. Reason: «${reason}»`);
- await expect(page.locator('.chg-card').filter({hasText:'terminal'}).locator('.card__outcome')).toHaveText('This isn’t a setting an agent can propose, so nothing changed and it waits on nobody.');
-
- await page.goto('/c/rs-learning/log');
+// The answer a proposal's Conversation drew under it was a card of the old Conversation record, which left with it (#883).
+test('the Activity log names every step',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/log');
  const log=page.locator('.log-page');
  for(const line of ['proposed a change to main model in the settings of Writer','proposed a change to the instructions in the settings of Writer',
   'approved a change to main model in the settings of Writer','declined a change to the instructions in the settings of Writer',reason]) await expect(log).toContainText(line);

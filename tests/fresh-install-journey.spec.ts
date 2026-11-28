@@ -12,11 +12,6 @@ import { agency, engineName } from './ui-words.mjs';
 // gives the new Company its profile and Lead is done through the same database function (attach_company_profile).
 const code=process.env.SETUP_CODE!;
 const owner={name:'Journey owner',email:'journey-owner@example.test',company:'Journey Company',password:'journey-owner-password'};
-const reason='Without it I can’t tell which leads bought. Connected, I can work out the return.';
-const asks:Record<string,string>={
- 'Clean up the exports':'',
- 'Write the weekly report':`I wrote it without the sales.\n\n\`\`\`gtmworks-tool\n${JSON.stringify({name:'ask_for_app',arguments:{app:'amplitude',reason}})}\n\`\`\``,
-};
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 
 test.use({actionTimeout:15000});
@@ -24,7 +19,6 @@ test.beforeAll(async({baseURL})=>{
  resetFirstRun(baseURL);
  fake=await laneHermes();
  fake.settings.approvals=input=>input==='Clean up the exports'?[{description:'delete the old exports',command:'rm -r /srv/exports'}]:[];
- fake.settings.reply=input=>asks[input]||`Reply to: ${input}`;
 });
 test.afterAll(async({baseURL})=>{ await fake?.close(); resetFirstRun(baseURL,true); });
 
@@ -41,11 +35,6 @@ async function wordsAreOwn(page:Page,language:'en'|'ar',path:string) {
 }
 const field=(page:Page)=>page.locator('.composer__input');
 const plus=(page:Page)=>page.locator('.composer .composer__btn[aria-haspopup="menu"]');
-const counts=(page:Page)=>({
- sidebar:page.locator('.sidebar .sb-count[href$="/approvals"] .sb-count__n'),
- column:page.locator('.col[data-column="waiting"] .col__count'),
- numbers:page.locator('.panel--wait .panel__h .num'),
-});
 
 test('a fresh install walks from the setup link to sign-in, Lead, the board, Agents, a decided permission request and a connected app, never naming the Engine or an agency',async({page,baseURL})=>{
  test.setTimeout(300000);
@@ -122,65 +111,32 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await expect(details.locator('.dp-label')).toContainText(['Latest activity']);
  await expect(details.locator('.dp-tools').getByRole('heading',{name:'Connected tools'})).toBeVisible();
 
- // 5. A permission request is one item in "Waiting on you", counted in the sidebar, on the board and on Numbers.
+ // 5. Lead asks before an action, and the Owner decides it from its card in the Conversation, which is Lead's Engine
+ // session (#878, #883): Allow once reaches the Run, which goes on. The request is the Run's own, kept nowhere in
+ // gtmworks, so it is not an item of "Waiting on you"; that page and Numbers are on the path all the same.
  await page.goto(conversation);
  await field(page).fill('Clean up the exports');
  await field(page).press('Enter');
  const request=page.locator('[id^="permission-"]');
- await expect(request.getByRole('button')).toHaveText(['Don’t allow','Allow once'],{timeout:20000});
- const {sidebar,column,numbers}=counts(page);
+ await expect(request.getByRole('button')).toHaveText(['Don’t allow','Always allow','Allow once'],{timeout:20000});
+ await expect(request).toContainText('delete the old exports');
+ await request.getByRole('button',{name:'Allow once'}).click();
+ await expect(request.locator('.card__outcome')).toContainText('Allowed once');
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'Reply to: Clean up the exports'})).toBeVisible({timeout:20000});
  await page.locator('.sidebar .sb-count[href$="/approvals"]').click();
  await expect(page).toHaveURL(`/c/${slug}/approvals`);
  seen();
- const item=page.locator('.col[data-column="waiting"] a.mcard[data-kind="permission"]');
- await expect(item).toHaveCount(1);
- await expect(item.locator('.mcard__who')).toHaveText('Lead');
- await expect(item.locator('.mcard__q')).toHaveText('delete the old exports');
- await expect(sidebar).toHaveText('1');
- await expect(column).toHaveText('1');
  await page.locator('.sidebar').getByRole('link',{name:'Numbers',exact:true}).click();
  await expect(page).toHaveURL(`/c/${slug}/numbers`);
  seen();
- await expect(numbers).toHaveText('1');
- await expect(page.locator('.panel--wait .panel-row').filter({hasText:'delete the old exports'})).toHaveCount(1);
- // Opened from the item, the card is in view; Allow once removes the item and the counts drop back.
- await page.goto(`/c/${slug}/approvals`);
- await item.click();
- await expect(request).toBeInViewport();
- await expect(page).toHaveURL(conversation);
- await request.getByRole('button',{name:'Allow once'}).click();
- await expect(request.locator('.card__outcome')).toHaveText(/^Allowed once · /);
- await expect(page.locator('.msg').filter({hasText:'Reply to: Clean up the exports'})).toBeVisible({timeout:20000});
- await page.goto(`/c/${slug}/approvals`);
- await expect(item).toHaveCount(0);
- await expect(sidebar).toHaveText('0');
- await expect(column).toHaveText('0');
- await page.goto(`/c/${slug}/numbers`);
- await expect(numbers).toHaveText('0');
 
- // 6. Lead asks for an app it does not have: the Owner connects it from the card.
+ // 6. The Owner connects an app from "Connect apps" in the "+" menu, which opens the sheet over the chat with the typed
+ // message kept; Lead's "Connected tools" lists it as Connected, and the log has one row for it. (Lead asking for an app
+ // in its reply was the old Conversation record's ask_for_app, gone with #883.)
  await page.context().route(/^https:\/\/auth\.[a-z-]+\.example\//,route=>{
   const asking=new URL(route.request().url());
   return route.fulfill({status:302,headers:{location:`${asking.searchParams.get('redirect_uri')}?code=vendor-code&state=${asking.searchParams.get('state')}&scope=all`}});
  });
- await page.goto(conversation);
- await field(page).fill('Write the weekly report');
- await field(page).press('Enter');
- await expect(page.locator('.msg').filter({hasText:'I wrote it without the sales.'})).toBeVisible({timeout:20000});
- const card=page.getByRole('group',{name:'Connect Amplitude',exact:true});
- await expect(card.locator('.card__sub')).toHaveText(reason,{timeout:20000});
- const [vendor]=await Promise.all([page.waitForEvent('popup'),card.getByRole('button',{name:'Connect',exact:true}).click()]);
- await expect(page.getByRole('group',{name:'Amplitude connected',exact:true}).locator('.card__outcome')).toHaveText('Amplitude connected',{timeout:20000});
- await vendor.close();
- // Lead's "Connected tools" lists it as Connected, and the log has one row for it.
- await page.locator('.sidebar .agent-tile:not(.agent-tile--new)').click();
- await expect(details.locator('.dp-tools .panel-row').filter({hasText:'Amplitude'}).locator('.panel-row__meta')).toHaveText('Connected');
- await page.locator('.sidebar').getByRole('link',{name:'Activity log',exact:true}).click();
- await expect(page).toHaveURL(`/c/${slug}/log`);
- seen();
- await expect(page.locator('.lgp-body .lg-row').filter({hasText:'Amplitude'})).toHaveCount(1);
-
- // "Connect apps" in the "+" menu opens the sheet over the chat with the typed message kept, and focus returns to "+".
  await page.goto(conversation);
  await field(page).fill('Half a thought');
  await plus(page).click();
@@ -189,10 +145,30 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await expect(sheet).toBeVisible();
  await expect(page).toHaveURL(conversation);
  await expect(page.locator('#apps-q')).toBeFocused();
+ await sheet.getByRole('button',{name:'Connect Amplitude'}).click();
+ const [vendor]=await Promise.all([page.waitForEvent('popup'),sheet.getByRole('button',{name:'Connect',exact:true}).click()]);
+ // The vendor's window comes back to gtmworks once it has signed in, and the sheet reads the app connected.
+ await expect(vendor).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=apps&app=amplitude$`),{timeout:20000});
+ await vendor.close();
+ await expect(sheet.locator('.sheet__meta .badge')).toHaveText('Connected',{timeout:20000});
+ await page.keyboard.press('Escape');
+ await expect(sheet).toHaveCount(0);
+ await expect(page).toHaveURL(conversation);
+ await expect(field(page)).toHaveValue('Half a thought');
+ await page.locator('.sidebar .agent-tile:not(.agent-tile--new)').click();
+ await expect(details.locator('.dp-tools .panel-row').filter({hasText:'Amplitude'}).locator('.panel-row__meta')).toHaveText('Connected');
+ await page.locator('.sidebar').getByRole('link',{name:'Activity log',exact:true}).click();
+ await expect(page).toHaveURL(`/c/${slug}/log`);
+ seen();
+ await expect(page.locator('.lgp-body .lg-row').filter({hasText:'Amplitude'})).toHaveCount(1);
+ // Escape from the sheet, opened from "+", gives the focus back to "+".
+ await page.goto(conversation);
+ await plus(page).click();
+ await page.getByRole('menu').getByRole('menuitem',{name:/^Connect apps/}).click();
+ await expect(sheet).toBeVisible();
  await page.keyboard.press('Escape');
  await expect(sheet).toHaveCount(0);
  await expect(plus(page)).toBeFocused();
- await expect(field(page)).toHaveValue('Half a thought');
 
  // 7. No page on the path names the Engine or an agency, in English or in Arabic.
  for(const language of ['en','ar'] as const) {

@@ -21,6 +21,7 @@ select json_build_object(
  'record_and_abandon_take_the_move_lock',(select bool_and(position('hashtextextended(''hermes_agents'',0)' in pg_get_functiondef(f::regprocedure))>0)
   from unnest(array['public.send_conversation_message(uuid,uuid,uuid,text,uuid,text,uuid)','public.abandon_conversation_reservations()','public.move_company_profile(uuid)']) f),
  'record_by_sender',has_function_privilege('authenticated','public.send_conversation_message(uuid,uuid,uuid,text,uuid,text,uuid)','execute') and not has_function_privilege('anon','public.send_conversation_message(uuid,uuid,uuid,text,uuid,text,uuid)','execute'),
- 'abandoned_hold_nothing',position('abandoned_at is null' in pg_get_functiondef('public.move_company_profile(uuid)'::regprocedure))>0,
+ -- Since #883 no reservation of the old record holds a move at all (20270430000001).
+ 'abandoned_hold_nothing',position('conversation_run_reservations' in pg_get_functiondef('public.move_company_profile(uuid)'::regprocedure))=0,
  'move_waits_quietly',position('interval ''5 minutes''' in pg_get_functiondef('public.move_company_profile(uuid)'::regprocedure))>0
 );

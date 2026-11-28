@@ -42,20 +42,16 @@ select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),0,
 select lives_ok($$select public.record_company_profile('10000000-0000-0000-0000-000000000003','co-10000000000000000000000000000003')$$,'Aleem''s profile is recorded');
 reset role;
 update public.company_profiles set skills_shared=true where company_id='10000000-0000-0000-0000-000000000003';
--- An open Run of Aleem's Lead holds the move.
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name) select 'c0000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000001',id,name
+-- An open Run of Aleem's Lead holds the move: its Conversation's row holds the Engine Run, its last message ten minutes
+-- old, so only the Run holds it.
+insert into public.conversations(id,company_id,person_id,agent_id,agent_name,open_runs,last_message_at) select 'c0000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000001',id,name,
+ array['run_open'],now()-interval '10 minutes'
  from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000003';
-insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id)
- values ('10000000-0000-0000-0000-000000000003','c0000000-0000-0000-0000-000000000003','person','20000000-0000-0000-0000-000000000001','Omar','Hello','c1000000-0000-0000-0000-000000000003','run_open');
 set local role service_role;
 select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),0,'an open run holds the move');
 reset role;
-insert into public.conversation_messages(company_id,conversation_id,author,agent_id,author_name,body,run_id)
- select '10000000-0000-0000-0000-000000000003','c0000000-0000-0000-0000-000000000003','agent',id,name,'Hi','run_open' from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000003';
--- Five quiet minutes pass (messages are append-only, so their time is moved back with the triggers off).
-set local session_replication_role=replica;
-update public.conversation_messages set created_at=now()-interval '6 minutes' where company_id='10000000-0000-0000-0000-000000000003';
-set local session_replication_role=origin;
+-- The Run ends with its reply, and five quiet minutes pass.
+update public.conversations set open_runs='{}',last_message_at=now()-interval '6 minutes' where id='c0000000-0000-0000-0000-000000000003';
 set local role service_role;
 select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),1,'once the run ended, Aleem''s Lead moves');
 reset role;

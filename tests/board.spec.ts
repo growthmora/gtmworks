@@ -56,7 +56,7 @@ test('Waiting on you shows exactly the reader\'s own list, items newest first, n
  }
 });
 
-test('Waiting on you lists an Agent question and an item of a new kind, each leaves when acted on, and nothing is sent out',async({page})=>{
+test('Waiting on you lists an item of a new kind, which leaves when acted on, the Agent\'s question is answered in its Conversation, and nothing is sent out',async({page})=>{
  // The Manager: their own Conversation, a question in it, an item of a kind the list has never seen, and an item for
  // someone else that the Manager never sees.
  const manager='20000000-0000-0000-0000-000000000002', omar='20000000-0000-0000-0000-000000000001';
@@ -68,28 +68,30 @@ test('Waiting on you lists an Agent question and an item of a new kind, each lea
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   attachedAgent.id=randomUUID();
   // As an Owner's attachment made it: the Company's first Agent is its main one (New card's own Agent is a plain one).
-  query(`insert into public.hermes_agents(id,company_id,name,speciality,profile,is_default) select '${attachedAgent.id}','${rs}','Lead ${stamp}','Marketing','board-${stamp}',not exists(select 1 from public.hermes_agents where company_id='${rs}' and is_default)`);
+  // On its own profile of the lane's Engine, confirmed, so a message to it is a Run there (#883).
+  const own=`ag-${attachedAgent.id.replaceAll('-','')}`;
+  fake.settings.profiles.set(own,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  query(`do $$ begin
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','co-${rs.replaceAll('-','')}',true)
+    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
+   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${attachedAgent.id}','${rs}',true);
+   insert into public.hermes_agents(id,company_id,name,speciality,profile,is_default) select '${attachedAgent.id}','${rs}','Lead ${stamp}','Marketing','${own}',not exists(select 1 from public.hermes_agents where company_id='${rs}' and is_default);
+  end $$;`);
   await page.context().clearCookies();
   await signIn(page,'manager@example.com','/c/rs-learning/approvals');
   // Mail sent by earlier tests (an invite) may already be in the local mailbox; only a change counts.
   const mailCount=async()=>{const mail=await (await page.request.get(inbox)).json(); return Number(mail.total ?? mail.messages?.length ?? 0);};
   const mailBefore=await mailCount();
   query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${rs}','${manager}','${attachedAgent.id}','Lead')`);
-  query(`select public.add_waiting_item('${rs}','${manager}','question','Which offer goes first ${stamp}?','',null,'${conversation}','Lead')`);
   query(`select public.add_waiting_item('${rs}','${manager}','test_kind','A new kind ${stamp}','Seeded by the test',1)`);
   query(`select public.add_waiting_item('${rs}','${omar}','test_kind','For Omar only ${stamp}','',1)`);
   // Nothing leaves gtmworks: no mail (there are no webhooks since #341).
   expect(await mailCount()).toBe(mailBefore);
   await page.goto('/c/rs-learning/approvals');
   const waiting=page.locator('.col[data-column="waiting"]');
-  const question=waiting.locator('.mcard').filter({hasText:`Which offer goes first ${stamp}?`});
   const other=waiting.locator('.mcard').filter({hasText:`A new kind ${stamp}`});
-  await expect(question).toBeVisible();
-  await expect(question).toContainText('Question from Lead');
   await expect(other).toBeVisible();
   await expect(waiting.getByText(`For Omar only ${stamp}`)).toHaveCount(0);
-  // Newest first: the item of the new kind came last, so it is listed first.
-  expect(await waiting.locator('.mcard').evaluateAll(cards=>cards.map(card=>card.textContent))).toEqual([expect.stringContaining(`A new kind ${stamp}`),expect.stringContaining(`Which offer goes first ${stamp}?`)]);
   await counted(page);
   const count=Number(await waiting.locator('.col__count').textContent());
   // The item of the new kind names no chat, so it opens nothing (the old board's Card it names is switched off, #846);
@@ -99,22 +101,16 @@ test('Waiting on you lists an Agent question and an item of a new kind, each lea
   await page.goto('/c/rs-learning/approvals');
   await expect(other).toHaveCount(0);
   await expect(waiting.locator('.col__count')).toHaveText(String(count-1));
-  // The question opens its Conversation; the Manager's reply, sent from the composer, clears it.
-  await question.click();
-  await expect(page).toHaveURL(new RegExp(`/conversations/${conversation}$`));
+  // The Manager's message in their Conversation reaches the Engine as a Run on its session.
+  await page.goto(`/c/rs-learning/conversations/${conversation}`);
   await page.getByLabel('Message',{exact:true}).fill(`The early price ${stamp}`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
-  // Sending waits for the engine to accept the run, so it is given longer than a page change.
   await expect(page.locator('.msg[data-author=person]').filter({hasText:`The early price ${stamp}`})).toBeVisible({timeout:30000});
-  // The reply reached the engine as a run of this Conversation.
   await expect.poll(()=>fake.settings.runs.some(run=>run.input.includes(`The early price ${stamp}`))).toBe(true);
-  await page.goto('/c/rs-learning/approvals');
-  await expect(question).toHaveCount(0);
-  await expect(waiting.locator('.col__count')).toHaveText(String(count-2));
 
-  // #138: the Agent asks with the Engine's own clarify tool. The question waits in the list and the sidebar's count
-  // while the Run waits. This Agent is the main one, so its question is drawn as the reference's chip card (#143): the
-  // person presses a chip, the same Run replies, and the question leaves both.
+  // #138: the Agent asks with the Engine's own clarify tool. This Agent is the main one, so its question is drawn as the
+  // reference's chip card (#143): the person presses a chip and the same Run replies. On the Engine the question is the
+  // open Run's own, drawn from its live read; it is not an item of Waiting on you (#883).
   fake.settings.questions=input=>input.includes(`angle ${stamp}`)?[{question:`Which angle first ${stamp}?`,choices:['Graduates','Excel and Odoo']}]:[];
   fake.settings.reply=(input,answers=[])=>`Reply to: ${input}${answers.length?` (${answers.join(', ')})`:''}`;
   const sidebar=page.locator('a[href="/c/rs-learning/approvals"]').first();
@@ -130,22 +126,14 @@ test('Waiting on you lists an Agent question and an item of a new kind, each lea
   await expect(card).toContainText('or type the answer below');
   // The card is the Agent's turn, and its words are the card's own: no plain bubble repeats the question (#143).
  await expect(page.locator('.msg[data-author=agent] .bubble--agent').filter({hasText:`Which angle first ${stamp}?`}),'the main Agent asks with its card, not plain words').toHaveCount(0);
-  await page.goto('/c/rs-learning/approvals');
-  const asked=waiting.locator('.mcard').filter({hasText:`Which angle first ${stamp}?`});
-  await expect(asked).toContainText('Question from Lead');
-  await expect(waiting.locator('.col__count')).toHaveText(String(count-1));
-  await expect(sidebar).toContainText(String(count-1));
-  await asked.click();
-  await expect(page).toHaveURL(new RegExp(`/conversations/${conversation}$`));
   await card.getByRole('button',{name:'Excel and Odoo'}).click();
-  await expect(page.locator('.msg[data-author=person][data-kind=answer]').filter({hasText:'Excel and Odoo'})).toBeVisible();
   await expect(page.locator('.msg[data-author=agent]').filter({hasText:`which angle ${stamp} (Excel and Odoo)`})).toBeVisible();
   expect(fake.settings.runs.filter(run=>run.input.includes(`angle ${stamp}`))).toHaveLength(1);
   expect(fake.settings.answers.map(answer=>[answer.status,answer.body.answer])).toEqual([[200,'Excel and Odoo']]);
   await page.goto('/c/rs-learning/approvals');
-  await expect(asked).toHaveCount(0);
-  await expect(waiting.locator('.col__count')).toHaveText(String(count-2));
-  await expect(sidebar).toContainText(String(count-2));
+  await expect(waiting.getByText(`Which angle first ${stamp}?`)).toHaveCount(0);
+  await expect(waiting.locator('.col__count')).toHaveText(String(count-1));
+  await expect(sidebar).toContainText(String(count-1));
  } finally {
   query(`update public.waiting_items set resolved_at=now() where resolved_at is null and title like '%${stamp}%'`);
   if(attachedAgent.id) query(`delete from public.hermes_agents where id='${attachedAgent.id}'`);

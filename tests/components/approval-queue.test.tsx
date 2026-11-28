@@ -11,11 +11,15 @@ function fakeDb(listed:unknown[],read:string[]) {
  return {from:table,rpc:async()=>({data:listed,error:null})} as unknown as Parameters<typeof approvalQueue>[0];
 }
 
-test('the old board\'s approvals and note mentions are no rows of Waiting on you, and the other kinds are',async()=>{
+test('the old board\'s approvals and note mentions and the old Conversation record\'s cards are no rows of Waiting on you, and the other kinds are',async()=>{
  const listed=[
   {kind:'approval',id:7,title:'Launch post',body:'Owner review',asked_by:'',card_id:7,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
   {kind:'mention',id:7,title:'Launch post',body:'Note as first written',asked_by:'مدير',card_id:7,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
   {kind:'test_kind',id:8,title:'Another kind',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
+  // A Conversation's question, handed step and request to act were cards of its old-record Runs: nobody answers them (#883).
+  {kind:'question',id:9,title:'Which tone?',body:'',asked_by:'',card_id:null,conversation_id:'c',created_at:'2026-06-01T00:00:00Z'},
+  {kind:'hand',id:10,title:'Publish it',body:'',asked_by:'',card_id:null,conversation_id:'c',created_at:'2026-06-01T00:00:00Z'},
+  {kind:'permission',id:11,title:'Run rm',body:'',asked_by:'',card_id:null,conversation_id:'c',created_at:'2026-06-01T00:00:00Z'},
  ];
  const read:string[]=[];
  const {items,rows,available}=await approvalQueue(fakeDb(listed,read),'company','person','manager');
@@ -23,19 +27,6 @@ test('the old board\'s approvals and note mentions are no rows of Waiting on you
  expect(rows).toBe(1);
  expect(available).toBe(true);
  expect(read).toEqual([]);
-});
-
-// A permission item names its Conversation; that read is kept to the caller's Company, as the reads beside it are.
-test('a permission item\'s Conversation is read within the caller\'s Company only',async()=>{
- const filters:string[][]=[];
- const db={rpc:async()=>({data:[{kind:'permission',id:3,title:'',body:'',asked_by:'',card_id:null,conversation_id:'c1',created_at:'2026-06-01T00:00:00Z'}],error:null}),
-  from:(name:string)=>{ const seen:string[]=[]; if(name==='conversations') filters.push(seen);
-   const query:Record<string,unknown>={then:(resolve:(value:unknown)=>unknown)=>resolve({data:[],error:null})};
-   for(const method of ['select','is','order']) query[method]=()=>query;
-   for(const method of ['eq','in']) query[method]=(column:string,value:unknown)=>{ seen.push(`${method} ${column} ${JSON.stringify(value)}`); return query; };
-   return query; }} as unknown as Parameters<typeof approvalQueue>[0];
- await approvalQueue(db,'company-a','person','owner');
- expect(filters).toEqual([['eq company_id "company-a"','in id ["c1"]']]);
 });
 
 // #200: a mention in a channel is read from its message, which carries the channel it opens at, and the channel names

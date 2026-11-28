@@ -6,11 +6,11 @@ import { readWaitingChange, readWaitingAgents, countWaitingChanges, waitingChang
 // chgPendingFor and the handler sov-thread).
 const change = (id, askedBy) => ({ id, conversation: `talk-${id}`, askedBy });
 
-test('"Open the proposal" opens the Conversation that holds the card for its own person, and the Owner\'s item in Waiting on you otherwise', () => {
- assert.equal(waitingChangeHref('rs', change(3, 'omar'), { person: 'omar', owner: true }), '/c/rs/conversations/talk-3#change-3');
+test('"Open the proposal" opens the Owner\'s item in Waiting on you, and nobody else gets a link (#883)', () => {
+ // Since #883 a Conversation draws no proposal card, so the item in "Waiting on you" is the one place it opens.
+ assert.equal(waitingChangeHref('rs', change(3, 'omar'), { person: 'omar', owner: true }), '/c/rs/approvals#change-3');
  assert.equal(waitingChangeHref('rs', change(5, 'sara'), { person: 'omar', owner: true }), '/c/rs/approvals#change-5');
- assert.equal(waitingChangeHref('rs', change(5, 'sara'), { person: 'sara', owner: false }), '/c/rs/conversations/talk-5#change-5');
- // Nobody else is ever given a proposal by the database, and would get no link to one.
+ assert.equal(waitingChangeHref('rs', change(5, 'sara'), { person: 'sara', owner: false }), null);
  assert.equal(waitingChangeHref('rs', change(5, 'sara'), { person: 'mona', owner: false }), null);
 });
 
