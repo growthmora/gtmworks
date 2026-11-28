@@ -7,8 +7,8 @@ import { Advanced } from './settings-info';
 import { Label } from './settings-overlay-parts';
 import { AppTile } from '@/components/app-tile';
 import { markOf, modelMarkOf } from '@/lib/app-mark.mjs';
-import { holdSaved, savedAt, send, useSave, useSaved, useSavedEach, type Answer } from './settings-saved';
-import { ArchiveConfirm } from './archive-confirm';
+import { send, useSave, useSaved, type Answer } from './settings-saved';
+import { ApplyBar, useCompanyApply } from './company-apply';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
 
 // The "Subscription and models" section's defaults and speech-to-text (#29; its Providers are settings-providers.tsx) and an Agent's "Thinks with" rows: the Engine's model options for the
@@ -18,8 +18,8 @@ import { settingsReads } from '@/lib/settings-part-queue.mjs';
 
 export type ModelOption={provider:string,providerName:string,model:string};
 type ModelSetting={key:string,type:'string'|'number'|'boolean'|'select',choices:string[]|null,default:unknown,value:unknown,limits:{min?:number,max?:number,integer?:boolean}|null,label:string};
-export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,choice:string|null,subagents:boolean,options:ModelOption[],effort:string|null,settings:ModelSetting[],fallback?:{model:string|null}|null};
-export type ModelsData={default:{model:string|null,options:ModelOption[]},agents:AgentModels[]};
+export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,subagents:boolean,options:ModelOption[],effort:string|null,learning?:'auto'|'ask'|'mixed'|null,settings:ModelSetting[],fallback?:{model:string|null}|null};
+export type ModelsData={default:{options:ModelOption[]},agents:AgentModels[]};
 import type { Named } from './settings-providers';
 
 const modelOf=(option:ModelOption)=>`${option.provider}/${option.model}`;
@@ -40,7 +40,7 @@ function moveChoice(event:KeyboardEvent<HTMLButtonElement>,rtl:boolean) {
 function reasonKey(code:string) {
  if(code==='settingNotAllowed') return 'settingsModelsOwnerOnly';
  if(code==='settingAgentShared'||code==='settingSubagentsOff') return 'settingsModelsShared';
- if(code==='settingNoDefault'||code==='settingNoEngine') return 'settingsModelsNoChoice';
+ if(code==='settingNoEngine') return 'settingsModelsNoChoice';
  if(code==='settingModelNotEnabled') return 'settingsModelsNotEnabled';
  return 'settingsModelsError';
 }
@@ -112,145 +112,77 @@ export function SpeechToText({company,owner,data,readAt}:{company:string,owner:b
  </section>;
 }
 
-// The Company's default model: the Engine's list for the Company's shared space. The Owner chooses one; every other
-// member reads the choice with the default marked. The choice is marked at once and says "Saving" until the Engine has
-// it (#661); every Agent the default reached then shows it too, with no read of the page.
-export function DefaultModel({company,owner,models,readAt}:{company:string,owner:boolean,models:ModelsData['default'],readAt:number}) {
+// A model choice as the Company sections draw it: its provider's logo, the model and the provider's name.
+function ModelRows({idOf,options,value,disabled,pick,extra,none}:{idOf:(option:ModelOption|null)=>string,options:(ModelOption|null)[],value:string|null,disabled:boolean,
+ pick:(value:string|null)=>void,extra?:ModelOption|null,none?:{title:string,hint:string}}) {
  const {t,language}=useI18n(); const rtl=language==='ar';
- const saved=useSave<string|null>(defaultKey(company),models.model,readAt);
- // The Agents a default did not reach, and the value to send them again: the shared space takes it but an Agent's profile
- // can refuse, so the Owner sees which Agents stayed on the old model and can retry the same default.
- const [missed,setMissed]=useState<string[]>([]); const [retry,setRetry]=useState('');
- // Every Agent the default reached now runs on it, and its row says so with no read of the page.
- const holdFollowers=(answer:Answer,value:string)=>{
-  const at=savedAt(answer);
-  for(const entry of Array.isArray(answer.data?.agents)?answer.data.agents as {agent?:unknown,written?:unknown}[]:[]) {
-   if(entry?.written===true&&typeof entry.agent==='string') holdSaved(agentModelKey(company,entry.agent),{model:value,choice:null},at);
-  }
- };
- const choose=async(value:string)=>{
-  const answer=await saved.save(value,()=>send('/api/agent-settings',{company,setting:'model',value}));
-  if(!answer.ok) return;
-  holdFollowers(answer,value);
-  // Every answer that saved names the Agents it missed, so a newer choice that then fails still leaves the Retry for them.
-  const failed=Array.isArray(answer.data?.failed)?(answer.data.failed as {name?:unknown}[]).map(entry=>String(entry?.name||'')).filter(Boolean):[];
-  if(failed.length) { setMissed(failed); setRetry(value); return; }
-  setMissed([]); setRetry('');
-  if(answer.newest) toast(t('settingsModelsSaved'));
- };
- const current=saved.value;
- const idOf=(option:ModelOption)=>`mdl-def-${option.provider}-${option.model}`;
- const chosenIndex=owner?models.options.findIndex(option=>modelOf(option)===current):-1;
+ const valueOf=(option:ModelOption|null)=>option?modelOf(option):null;
+ const chosenIndex=options.findIndex(option=>valueOf(option)===value);
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
   const step=moveChoice(event,rtl); if(step===null) return;
-  const next=chosenIndex<0?index:Math.max(0,Math.min(models.options.length-1,index+step));
-  if(next!==chosenIndex) choose(modelOf(models.options[next]));
-  document.getElementById(idOf(models.options[next]))?.focus();
+  const next=chosenIndex<0?index:Math.max(0,Math.min(options.length-1,chosenIndex+step));
+  pick(valueOf(options[next]));
+  document.getElementById(idOf(options[next]))?.focus();
  };
- const row=(option:ModelOption,index:number)=>{
-  const choice=modelOf(option); const on=choice===current; const text=<><ProviderLogo provider={option.provider} name={option.providerName}/><span className="panel-row__text"><span className="panel-row__t"><bdi>{option.model}</bdi></span><span className="panel-row__d"><bdi>{option.providerName}</bdi></span></span></>;
-  const meta=on?(saved.saving?<Saving/>:<span className="panel-row__meta"><span aria-hidden="true">✓</span>{t('settingsModelsDefaultMark')}</span>):null;
-  return owner
-   ? <button type="button" className="panel-row" role="radio" id={idOf(option)} key={choice} aria-checked={on} tabIndex={on||(chosenIndex<0&&index===0)?0:-1} onClick={()=>{ if(!on) choose(choice); }} onKeyDown={event=>move(event,index)}>{text}{meta}</button>
-   : <div className="panel-row" key={choice} aria-current={on?'true':undefined}>{text}{meta}</div>;
- };
- return <section className="dp-sec" aria-labelledby="md-h-default"><Label id="md-h-default" info={t('settingsModelsDefaultHint')}>{t('settingsModelsDefault')}</Label>
-  {models.options.length?<div className="panel-card" role={owner?'radiogroup':undefined} aria-labelledby="md-h-default" aria-busy={saved.saving||undefined}>{models.options.map(row)}</div>
-   :<div className="panel-card"><p className="panel-empty">{t('settingsModelsNoChoice')}</p></div>}
-  {saved.error&&<p className="set-err" role="alert">{t(reasonKey(saved.error))}</p>}
-  {missed.length>0&&<div className="set-err" role="alert">
-   <p>{t('settingsModelsNotReached',missed.join(', '))}</p>
-   <button type="button" className="btn btn--secondary btn--sm" disabled={saved.saving} onClick={()=>choose(retry)}>{t('settingsModelsRetry')}</button>
-  </div>}
-  {!owner&&<p className="set-hint">{t('settingsModelsOwnerOnly')}</p>}
+ return <>{options.map((option,index)=>{
+  const choice=valueOf(option); const on=choice===value;
+  const text=option
+   ?<><ProviderLogo provider={option.provider} name={option.providerName}/><span className="panel-row__text"><span className="panel-row__t"><bdi>{option.model}</bdi></span>
+     <span className="panel-row__d">{option===extra?t('settingsFallbackOff'):<bdi>{option.providerName}</bdi>}</span></span></>
+   :<span className="panel-row__text"><span className="panel-row__t">{none?.title}</span><span className="panel-row__d">{none?.hint}</span></span>;
+  return <button type="button" className="panel-row" role="radio" id={idOf(option)} key={choice??'none'} aria-checked={on} tabIndex={on||(chosenIndex<0&&index===0)?0:-1} disabled={disabled}
+   onClick={()=>pick(choice)} onKeyDown={event=>move(event,index)}>{text}{on&&<span className="panel-row__meta" aria-hidden="true">✓</span>}</button>;
+ })}</>;
+}
+// A value no option lists any more, drawn as a row of its own so the picker still shows what the Agents hold.
+const unlisted=(value:string|null,options:ModelOption[]):ModelOption|null=>{
+ if(!value||!value.includes('/')||options.some(option=>modelOf(option)===value)) return null;
+ const at=value.indexOf('/'); return {provider:value.slice(0,at),providerName:value.slice(0,at),model:value.slice(at+1)};
+};
+const modelName=(value:string|null)=>value?<bdi dir="ltr">{value}</bdi>:null;
+
+// The Company's default model (#29, #938; GLOSSARY: Default model): applied to every Agent, never stored, and no Agent follows it.
+// Each Agent's profile holds its own model, read from the Engine; the section says whether they all run on one, or how
+// many run on another, and an Administrator picks one of the models the Company's shared space lists and applies it
+// (app/company-apply.tsx). An Agent changed on its own page keeps its model until the next apply.
+export function DefaultModel({company,owner,agents,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],options:ModelOption[],readAt:number}) {
+ const {t}=useI18n();
+ const apply=useCompanyApply<HeldModel>({agents,readAt,applied:t('settingsDefaultApplied'),
+  entries:agents.map(agent=>({key:agentModelKey(company,agent.id),server:{model:agent.model}})),valueOf:held=>held.model,heldFor:model=>({model}),
+  request:value=>send('/api/agent-settings',{company,setting:'model',value})});
+ const extra=unlisted(apply.value,options);
+ const rows=[...options,...(extra?[extra]:[])];
+ return <section className="dp-sec" aria-labelledby="md-h-default" id="md-default"><Label id="md-h-default" info={t('settingsModelsDefaultHint')}>{t('settingsModelsDefault')}</Label>
+  <ApplyBar apply={apply} id="md-default" owner={owner} blocked={!rows.length} ownerOnly={t('settingsModelsOwnerOnly')} nameOf={value=>modelName(value)??t('settingsModelsNoModel')} textOf={value=>value??''}
+   words={{all:t('settingsDefaultAll','{0}'),differ:t('settingsDefaultDiffer','{0}','{1}','{2}'),unread:t('settingsDefaultUnread','{0}'),confirm:t('settingsDefaultConfirm','{0}'),
+    confirmOver:t('settingsDefaultConfirmOver','{0}'),error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsModelsOwnerOnly':'settingsDefaultError')}}>
+   {rows.length?<div className="panel-card" role="radiogroup" aria-labelledby="md-h-default" aria-busy={apply.applying||undefined}>
+    <ModelRows idOf={option=>option?`mdl-def-${option.provider}-${option.model}`:'mdl-def-none'} options={rows} value={apply.value} disabled={apply.applying} pick={apply.pick} extra={extra}/></div>
+    :<div className="panel-card"><p className="panel-empty">{t('settingsModelsNoChoice')}</p></div>}
+  </ApplyBar>
  </section>;
 }
 
-// The Company's Fallback model (#622, #937; GLOSSARY: Fallback model): applied to every Agent, never stored. Each Agent's
-// profile holds its own, read from the Engine; the section says whether they all hold one, or how many hold another. An
-// Administrator picks None (the default) or one of the default model's choices, the models some Provider has switched on,
-// and presses "Apply to every agent": when some Agent holds another value, a confirmation names them and says they will be
-// written over. After the apply, each Agent that was not written is named, and applying again tries it again. The picker
-// starts on the value most Agents hold. A value no Provider offers any more stays drawn, saying Agents cannot move to it.
-// The look has no approved design (#937): the section's own rows, its primary button and the archive's confirmation.
-type HeldFallback={model:string|null}|null;
+// The Company's Fallback model (#622, #937; GLOSSARY: Fallback model): applied to every Agent, never stored
+// (app/company-apply.tsx). An Administrator picks None (the default) or one of the default model's choices, the models
+// some Provider has switched on. A value no Provider offers any more stays drawn, saying Agents cannot move to it.
+type HeldFallback={model:string|null};
 const fallbackKey=(company:string,agent:string)=>`fallback:${company}:${agent}`;
-// The value most of the Agents read hold, the main Agent's first among equals (it is listed first); undefined when none was read.
-function mostHeld(values:HeldFallback[]):string|null|undefined {
- const counts=new Map<string|null,number>();
- for(const value of values) if(value) counts.set(value.model,(counts.get(value.model)??0)+1);
- let best:string|null|undefined; let most=0;
- for(const [model,count] of counts) if(count>most) { best=model; most=count; }
- return best;
-}
 export function FallbackModel({company,owner,agents,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],options:ModelOption[],readAt:number}) {
- const {t,language}=useI18n(); const rtl=language==='ar';
- const held=useSavedEach(agents.map(agent=>({key:fallbackKey(company,agent.id),server:agent.fallback??null})),readAt);
- const common=mostHeld(held);
- const [picked,setPicked]=useState<string|null|undefined>(undefined);
- const model=picked===undefined?common??null:picked;
- const [confirming,setConfirming]=useState(false); const [applying,setApplying]=useState(false);
- const [error,setError]=useState(''); const [missed,setMissed]=useState<string[]>([]);
- const nameOf=(value:string|null)=>value?<bdi dir="ltr">{value}</bdi>:t('settingsFallbackNone');
- const textOf=(value:string|null)=>value??t('settingsFallbackNone');
- // The Agents read that hold another value than `value`; an Agent not read holds none known.
- const holdingOther=(value:string|null|undefined)=>agents.filter((_,index)=>{ const one=held[index]; return !!one&&one.model!==value; });
- const unread=agents.filter((_,index)=>!held[index]).map(agent=>agent.name);
- const another=holdingOther(model);
- const differ=holdingOther(common).length;
- const apply=async()=>{
-  setConfirming(false); setApplying(true); setError(''); setMissed([]);
-  const answer=await send('/api/fallback-model',{company,value:model});
-  setApplying(false);
-  if(!answer.ok) { setError(answer.error||'fallbackFailed'); return; }
-  const outcomes=Array.isArray(answer.data?.agents)?answer.data.agents as {agent?:unknown,name?:unknown,outcome?:unknown}[]:[];
-  const at=savedAt(answer);
-  for(const row of outcomes) if((row.outcome==='written'||row.outcome==='unchanged')&&typeof row.agent==='string') holdSaved(fallbackKey(company,row.agent),{model},at);
-  const left=outcomes.filter(row=>row.outcome!=='written'&&row.outcome!=='unchanged').map(row=>String(row.name||'')).filter(Boolean);
-  // While an Agent is left unwritten the picker keeps the value applied, so applying again retries that same value;
-  // once every Agent holds it, the picker follows what the Agents hold again.
-  setMissed(left); setPicked(left.length?model:undefined);
-  if(!left.length) toast(t('settingsFallbackApplied'));
- };
- const offered=model&&model.includes('/')&&!options.some(option=>modelOf(option)===model)?(()=>{ const at=model.indexOf('/'); return {provider:model.slice(0,at),providerName:model.slice(0,at),model:model.slice(at+1)}; })():null;
- const rows:(ModelOption|null)[]=[null,...options,...(offered?[offered]:[])];
- const valueOf=(option:ModelOption|null)=>option?modelOf(option):null;
- const idOf=(option:ModelOption|null)=>option?`mdl-fb-${option.provider}-${option.model}`:'mdl-fb-none';
- const chosenIndex=rows.findIndex(option=>valueOf(option)===model);
- const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
-  const step=moveChoice(event,rtl); if(step===null) return;
-  const next=Math.max(0,Math.min(rows.length-1,(chosenIndex<0?index:chosenIndex)+step));
-  setPicked(valueOf(rows[next]));
-  document.getElementById(idOf(rows[next]))?.focus();
- };
- const row=(option:ModelOption|null,index:number)=>{
-  const value=valueOf(option); const on=value===model;
-  const text=option
-   ?<><ProviderLogo provider={option.provider} name={option.providerName}/><span className="panel-row__text"><span className="panel-row__t"><bdi>{option.model}</bdi></span>
-     <span className="panel-row__d">{option===offered?t('settingsFallbackOff'):<bdi>{option.providerName}</bdi>}</span></span></>
-   :<span className="panel-row__text"><span className="panel-row__t">{t('settingsFallbackNone')}</span><span className="panel-row__d">{t('settingsFallbackNoneHint')}</span></span>;
-  return <button type="button" className="panel-row" role="radio" id={idOf(option)} key={value??'none'} aria-checked={on} tabIndex={on?0:-1} disabled={applying}
-   onClick={()=>setPicked(value)} onKeyDown={event=>move(event,index)}>{text}{on&&<span className="panel-row__meta" aria-hidden="true">✓</span>}</button>;
- };
- // What the Agents hold now: one value for all, or how many hold another than most of them.
- const status=common===undefined?null:differ===0?t('settingsFallbackAll','{0}'):t('settingsFallbackDiffer',String(differ),String(agents.length-unread.length),'{0}');
- const [before,after]=(status??'').split('{0}');
+ const {t}=useI18n();
+ const apply=useCompanyApply<HeldFallback>({agents,readAt,applied:t('settingsFallbackApplied'),
+  entries:agents.map(agent=>({key:fallbackKey(company,agent.id),server:agent.fallback??null})),valueOf:held=>held.model,heldFor:model=>({model}),
+  request:value=>send('/api/fallback-model',{company,value})});
+ const extra=unlisted(apply.value,options);
+ const rows:(ModelOption|null)[]=[null,...options,...(extra?[extra]:[])];
  return <section className="dp-sec" aria-labelledby="md-h-fallback" id="md-fallback"><Label id="md-h-fallback" info={t('settingsFallbackHint')}>{t('settingsFallback')}</Label>
-  {status!==null&&<p className="set-hint" id="md-fallback-held" role="status">{before}{nameOf(common??null)}{after}</p>}
-  {unread.length>0&&<p className="set-hint">{t('settingsFallbackUnread',unread.join(', '))}</p>}
-  {owner&&<>
-   <div className="panel-card" role="radiogroup" aria-labelledby="md-h-fallback" aria-busy={applying||undefined}>{rows.map(row)}</div>
-   <div className="set-actions"><button type="button" className="btn btn--primary btn--sm" id="md-fallback-apply" disabled={applying}
-    onClick={()=>{ if(another.length||unread.length) setConfirming(true); else apply(); }}>{applying?t('settingsFallbackApplying'):t('settingsFallbackApply')}</button></div>
-  </>}
-  {error&&<p className="set-err" role="alert">{t(error==='settingModelNotEnabled'?'settingsModelsNotEnabled':error==='fallbackNotAllowed'?'settingsModelsOwnerOnly':'settingsFallbackError')}</p>}
-  {missed.length>0&&<p className="set-err" role="alert">{t('settingsFallbackNotWritten',missed.join(', '))}</p>}
-  {!owner&&<p className="set-hint">{t('settingsModelsOwnerOnly')}</p>}
-  {/* The archive's one confirmation (app/archive-confirm.tsx), naming each Agent the apply writes over with its face. */}
-  {confirming&&<ArchiveConfirm heading={t('settingsFallbackConfirm',textOf(model))} confirmLabel={t('settingsFallbackApply')}
-   stops={another.map(agent=>({about:agent.id,kind:'run',title:'',agent:agent.name,agent_id:agent.id}))} sentence={(_,name)=>name}
-   lead={<>{another.length>0&&<p>{t('settingsFallbackConfirmOver',String(another.length))}</p>}{unread.length>0&&<p>{t('settingsFallbackConfirmUnread',unread.join(', '))}</p>}</>}
-   confirm={apply} cancel={()=>setConfirming(false)}/>}
+  <ApplyBar apply={apply} id="md-fallback" owner={owner} ownerOnly={t('settingsModelsOwnerOnly')} nameOf={value=>modelName(value)??t('settingsFallbackNone')} textOf={value=>value??t('settingsFallbackNone')}
+   words={{all:t('settingsFallbackAll','{0}'),differ:t('settingsFallbackDiffer','{0}','{1}','{2}'),unread:t('settingsFallbackUnread','{0}'),confirm:t('settingsFallbackConfirm','{0}'),
+    confirmOver:t('settingsFallbackConfirmOver','{0}'),error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='fallbackNotAllowed'?'settingsModelsOwnerOnly':'settingsFallbackError')}}>
+   <div className="panel-card" role="radiogroup" aria-labelledby="md-h-fallback" aria-busy={apply.applying||undefined}>
+    <ModelRows idOf={option=>option?`mdl-fb-${option.provider}-${option.model}`:'mdl-fb-none'} options={rows} value={apply.value} disabled={apply.applying} pick={apply.pick} extra={extra}
+     none={{title:t('settingsFallbackNone'),hint:t('settingsFallbackNoneHint')}}/></div>
+  </ApplyBar>
  </section>;
 }
 
@@ -258,10 +190,23 @@ export function FallbackModel({company,owner,agents,options,readAt}:{company:str
 // apply changes it, so it has no control here; a value the apply wrote since the page was read is held.
 export function AgentFallbackModel({company,agent,fallback,readAt}:{company:string,agent:string,fallback:{model:string|null}|null,readAt:number}) {
  const {t}=useI18n();
- const held=useSaved<HeldFallback>(fallbackKey(company,agent),fallback,readAt);
+ const held=useSaved<HeldFallback|null>(fallbackKey(company,agent),fallback,readAt);
  return <ul className="panel-card"><li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsFallback')}</span>
   <span className="panel-row__d ro-val" id="set-fallback-val">{held?held.model?<bdi dir="ltr">{held.model}</bdi>:t('settingsFallbackNone'):t('settingsAgentFallbackUnread')}</span>
   <span className="panel-row__d">{t('settingsAgentFallbackHint')}</span></span></li></ul>;
+}
+
+// One Agent's learning mode, as its profile holds it (#938): a fact on its page, for every Role, held under the key the
+// Learning section's saves and applies use, so a mode saved there since the page was read is shown. It is changed in
+// Learning, for this Agent or applied to every Agent.
+type HeldLearning={mode:'auto'|'ask'|'mixed'|null};
+const learningKeys={auto:'settingsLearnOnItsOwn',ask:'settingsLearnAsks',mixed:'settingsLearnMixedName'} as const;
+export function AgentLearningFact({company,agent,mode,readAt}:{company:string,agent:string,mode:HeldLearning['mode'],readAt:number}) {
+ const {t}=useI18n();
+ const held=useSaved<HeldLearning>(`learning:${company}:${agent}`,{mode},readAt).mode;
+ return <ul className="panel-card"><li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsAgentLearning')}</span>
+  <span className="panel-row__d ro-val" id="set-learning-val">{held?t(learningKeys[held]):t('settingsAgentFallbackUnread')}</span>
+  <span className="panel-row__d">{t('settingsAgentLearningHint')}</span></span></li></ul>;
 }
 
 // The thinking level every new Agent starts with (#179): the Engine has no setting that gives a new profile a level, so a
@@ -277,24 +222,26 @@ export function DefaultEffort() {
   </div></div></section>;
 }
 
-// What one Agent's save confirmed, held under these keys until the page is read again (app/settings-saved.ts, #661): its
-// model with its own choice, the Company default, its sub-agents switch and each sub-agent setting.
-type HeldModel={model:string|null,choice:string|null};
+// What one Agent's save confirmed, held under these keys until the page is read again (app/settings-saved.ts, #661): the
+// model its profile holds (an apply of the default model holds it too), its sub-agents switch and each sub-agent setting.
+type HeldModel={model:string|null};
 const agentModelKey=(company:string,agent:string)=>`model:${company}:${agent}`;
-const defaultKey=(company:string)=>`model:${company}:default`;
 const settingKey=(company:string,agent:string,setting:string)=>`setting:${company}:${agent}:${setting}`;
-// The model a save leaves the Agent on, from the route's answer: its own choice, or the default it follows.
-const heldModelOf=(answer:Answer,fallback:HeldModel):HeldModel=>({model:typeof answer.data?.running==='string'?answer.data.running:fallback.model,choice:typeof answer.data?.model==='string'?answer.data.model:null});
+// The model a save leaves the Agent on, from the route's answer.
+const heldModelOf=(answer:Answer,fallback:HeldModel):HeldModel=>({model:typeof answer.data?.running==='string'?answer.data.running:fallback.model});
+// An Agent's choices with the model it holds, when no choice lists it any more, so the picker still shows it.
+const withHeld=(options:ModelOption[],held:string|null)=>{ const extra=unlisted(held,options); return extra?[...options,extra]:options; };
 // The "Saving" mark a control shows on its row while the Engine writes and reads the value back (#661).
 function Saving({id}:{id?:string}) { const {t}=useI18n(); return <span className="panel-row__meta is-saving" id={id} role="status">{t('settingsSaving')}</span>; }
 
 // One Agent's model rows, for its "Thinks with" section (#29): the Engine's choices for that Agent's own profile, the main
 // Agent's `co-` one included (#425). An Agent that shares a profile it does not keep has no model of its own and says so.
-export function AgentModel({company,agent,name,model,choice,options,choosable,owner,readAt}:{company:string,agent:string,name:string,model:string|null,choice:string|null,options:ModelOption[],choosable:boolean,owner:boolean,readAt:number}) {
+export function AgentModel({company,agent,name,model,options:listed,choosable,owner,readAt}:{company:string,agent:string,name:string,model:string|null,options:ModelOption[],choosable:boolean,owner:boolean,readAt:number}) {
  const {t,language}=useI18n(); const rtl=language==='ar';
- const saved=useSave<HeldModel>(agentModelKey(company,agent),{model,choice},readAt);
+ const saved=useSave<HeldModel>(agentModelKey(company,agent),{model},readAt);
+ const options=withHeld(listed,saved.value.model);
  const choose=async(value:string)=>{
-  const answer=await saved.save({model:value,choice:value},()=>send('/api/agent-settings',{company,agent,setting:'model',value}),found=>heldModelOf(found,{model:value,choice:value}));
+  const answer=await saved.save({model:value},()=>send('/api/agent-settings',{company,agent,setting:'model',value}),found=>heldModelOf(found,{model:value}));
   if(answer.ok&&answer.newest) toast(t('settingsModelsSaved'));
  };
  const current=saved.value.model;
@@ -322,9 +269,8 @@ export function AgentModel({company,agent,name,model,choice,options,choosable,ow
 // below Owner reads the value and no control.
 export function EachAgent({company,owner,models,readAt}:{company:string,owner:boolean,models:ModelsData,readAt:number}) {
  const {t}=useI18n();
- const defaultModel=useSaved(defaultKey(company),models.default.model,readAt);
  return <section className="dp-sec" aria-labelledby="md-h-each"><Label id="md-h-each" info={t('settingsModelsEachHint')}>{t('settingsModelsEach')}</Label>
-  <div className="panel-card md-agents">{models.agents.map(agent=><AgentRow key={agent.id} company={company} owner={owner} agent={agent} defaultModel={defaultModel} readAt={readAt}/>)}</div>
+  <div className="panel-card md-agents">{models.agents.map(agent=><AgentRow key={agent.id} company={company} owner={owner} agent={agent} readAt={readAt}/>)}</div>
   {!owner&&<p className="set-hint">{t('settingsModelsOwnerOnly')}</p>}
  </section>;
 }
@@ -340,13 +286,13 @@ async function subagentSettings(company:string,agent:string):Promise<{settings:M
  } catch { return null; }
 }
 
-function AgentRow({company,owner,agent,defaultModel,readAt}:{company:string,owner:boolean,agent:AgentModels,defaultModel:string|null,readAt:number}) {
+function AgentRow({company,owner,agent,readAt}:{company:string,owner:boolean,agent:AgentModels,readAt:number}) {
  const {t}=useI18n();
- const model=useSave<HeldModel>(agentModelKey(company,agent.id),{model:agent.model,choice:agent.choice},readAt);
+ const model=useSave<HeldModel>(agentModelKey(company,agent.id),{model:agent.model},readAt);
  // Turning sub-agents on reads that Agent's sub-agent settings alone, which a profile without them never read (#661).
  const sub=useSave<{on:boolean,settings:ModelSetting[],readAt:number}>(`subagents:${company}:${agent.id}`,{on:agent.subagents,settings:agent.settings,readAt},readAt);
- const chooseModel=async(value:string|null)=>{
-  const optimistic={model:value??defaultModel,choice:value};
+ const chooseModel=async(value:string)=>{
+  const optimistic={model:value};
   const answer=await model.save(optimistic,()=>send('/api/agent-settings',{company,agent:agent.id,setting:'model',value}),found=>heldModelOf(found,optimistic));
   if(answer.ok&&answer.newest) toast(t('settingsModelsSaved'));
  };
@@ -361,19 +307,19 @@ function AgentRow({company,owner,agent,defaultModel,readAt}:{company:string,owne
   if(answer.ok&&answer.newest) toast(t('settingsSubagentsSaved'));
  };
  const held=model.value;
- const label=held.model||(held.choice?held.choice:defaultModel)||t('settingsModelsNoModel');
+ const choices=withHeld(agent.options,held.model);
  const subagents=sub.value.on;
  const error=model.error||sub.error;
  return <div className="md-agent" id={`mdl-agent-${agent.id}`}>
   <div className="panel-row">
    <span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi></span>
-    <span className="panel-row__d" id={`mdl-agent-${agent.id}-model`}>{held.choice?<>{t('settingsModelsOwn')} · <bdi dir="ltr">{held.model}</bdi></>:<>{t('settingsModelsFollows')} · <bdi dir="ltr">{label}</bdi></>}{agent.effort&&<> · {t(effortLabelKey(agent.effort))}</>}</span></span>
+    <span className="panel-row__d" id={`mdl-agent-${agent.id}-model`}>{held.model?<bdi dir="ltr">{held.model}</bdi>:t('settingsModelsNoModel')}{agent.effort&&<> · {t(effortLabelKey(agent.effort))}</>}</span></span>
    {model.saving&&<Saving id={`mdl-agent-${agent.id}-saving`}/>}
    {owner&&agent.choosable?<label className="md-agent__pick"><span className="set-label">{t('settingsModelsModelField',agent.name)}</span>
-    <select className="set-input" value={held.choice??''} aria-busy={model.saving||undefined} aria-label={t('settingsModelsModelField',agent.name)}
-     onChange={event=>chooseModel(event.target.value||null)}>
-     <option value="">{t('settingsModelsFollows')}</option>
-     {agent.options.map(option=><option key={modelOf(option)} value={modelOf(option)}>{option.model}</option>)}
+    <select className="set-input" value={held.model??''} aria-busy={model.saving||undefined} aria-label={t('settingsModelsModelField',agent.name)}
+     onChange={event=>{ if(event.target.value) chooseModel(event.target.value); }}>
+     {!held.model&&<option value="">{t('settingsModelsNoModel')}</option>}
+     {choices.map(option=><option key={modelOf(option)} value={modelOf(option)}>{option.model}</option>)}
     </select></label>
    :<span className="panel-row__meta"><bdi dir="ltr">{held.model||t('settingsModelsNoModel')}</bdi></span>}
   </div>
@@ -422,14 +368,14 @@ function SubagentFields({company,owner,agent,settings,readAt}:{company:string,ow
  return <div className="sub-step md-subagent" id={`mdl-sub-${agent.id}-settings`}>
   <div className="set-field"><label className="set-label" htmlFor={`mdl-sub-${agent.id}-model`}>{t('settingSubagentModel')}</label>
    {owner?<select className="set-input" id={`mdl-sub-${agent.id}-model`} value={heldChoice?modelOf(heldChoice):heldModel?`${heldProvider}/${heldModel}`:''} aria-busy={pair.saving||undefined} onChange={event=>writeModel(event.target.value)}>
-    <option value="">{t('settingsModelsFollows')}</option>
+    <option value="">{t('settingsSubagentSameModel')}</option>
     {modelChoices.map(choice=><option key={modelOf(choice)} value={modelOf(choice)}>{choice.model}</option>)}
-   </select>:<p className="ro-text">{(heldModel?`${heldProvider}${heldProvider?'/':''}${heldModel}`:'')||t('settingsModelsFollows')}</p>}
+   </select>:<p className="ro-text">{(heldModel?`${heldProvider}${heldProvider?'/':''}${heldModel}`:'')||t('settingsSubagentSameModel')}</p>}
    <FieldSaving on={pair.saving}/>
   </div>
   <div className="set-field"><label className="set-label" htmlFor={`mdl-sub-${agent.id}-provider`}>{t('settingSubagentProvider')}</label>
    {owner?<select className="set-input" id={`mdl-sub-${agent.id}-provider`} value={heldProvider} aria-busy={pair.saving||undefined} onChange={event=>{ const next=event.target.value; writePair(next?{provider:next,model:heldModel}:{provider:'',model:''}); }}>
-    <option value="">{t('settingsModelsFollows')}</option>
+    <option value="">{t('settingsSubagentSameModel')}</option>
     {providerNames.map(([slug,name])=><option key={slug} value={slug}>{name}</option>)}
    </select>:<p className="ro-text">{heldProvider||'—'}</p>}
   </div>

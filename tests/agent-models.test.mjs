@@ -6,15 +6,17 @@ import { readProfileModels, writeProfileModel, readModels } from '../lib/engine/
 import { readConfig, readSavedConfig, readConfigSchema, readConfigDefaults, writeConfig } from '../lib/engine/config.mjs';
 import { readSettings, writeSetting, readCompanyModels, changeCompanySetting, changeCompanySettings } from '../lib/engine-settings.mjs';
 import { readCompanyKeys } from '../lib/provider-keys.mjs';
+import { applyCompanySetting } from '../lib/company-apply.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 // A profile's handle on the Company's Engine, as the settings reader and writer take it.
 const profileOf=async(/** @type {string} */ profile)=>/** @type {any} */(await companyEngine(company))?.on(profile);
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'config':'config.read','saved':'config.readSaved','schema':'config.schema','defaults':'config.defaults','write':'config.write','profileModels':'models.ofProfiles','options':'models.read','writeModel':'models.write','voices':'speech.voices','speak':'speech.speak','read':'skills.read','learned':'skills.learned'};
 
-// #29: the Company's default model and each Agent's own, written to its own Engine profile (ADR 0016, the profile is the
-// Agent). gtmworks keeps only which Agents chose a model of their own; a model is never written through PUT /api/config,
-// whose value for it is a dict (hermes_cli/web_routers/config_env.py 122-161, profiles.py 1056-1068).
+// #29: each Agent's own model, written to its own Engine profile (ADR 0016, the profile is the Agent). gtmworks keeps none
+// of it (#938): the Company's default model is applied to every Agent (tests/company-apply.test.mjs), no Agent follows it,
+// and no choice is remembered; a model is never written through PUT /api/config, whose value for it is a dict
+// (hermes_cli/web_routers/config_env.py 122-161, profiles.py 1056-1068).
 const company='10000000-0000-0000-0000-000000000001';
 const [lead,writer,critic]=['3a000000-0000-0000-0000-000000000011','3a000000-0000-0000-0000-000000000021','3a000000-0000-0000-0000-000000000031'];
 const hex=id=>id.replaceAll('-','');
@@ -31,11 +33,12 @@ const seed=fake=>{
  Object.assign(fake.settings.profiles.get(own(critic)),{provider:'anthropic',model:'claude-opus-4-6'});
 };
 // The rows the database answers with (company_agent_models): the main Agent keeps the Company profile, which is still its
-// own and choosable (#425, ADR 0016), the writer and the critic their own; only the critic chose a model of its own.
-const rows=({choices={[critic]:'anthropic/claude-opus-4-6'}}={})=>[
- {agent:lead,name:'Lead',profile:companyProfileName,own:true,choosable:true,model_choice:choices[lead]??null,subagents:false},
+// own and choosable (#425, ADR 0016), the writer and the critic their own. The function still answers each Agent's old
+// stored choice, which gtmworks no longer reads (#938): the critic's says another model than its profile holds.
+const rows=()=>[
+ {agent:lead,name:'Lead',profile:companyProfileName,own:true,choosable:true,model_choice:null,subagents:false},
  {agent:writer,name:'Writer',profile:own(writer),own:true,choosable:true,model_choice:null,subagents:false},
- {agent:critic,name:'Critic',profile:own(critic),own:true,choosable:true,model_choice:choices[critic]??null,subagents:false},
+ {agent:critic,name:'Critic',profile:own(critic),own:true,choosable:true,model_choice:'openrouter/openai/gpt-5.5',subagents:false},
 ];
 function database({owner=true,rowsFor=rows(),refuse={}}={}) {
  const calls=[];
@@ -50,7 +53,7 @@ function database({owner=true,rowsFor=rows(),refuse={}}={}) {
    ...rowsFor.filter(row=>row.choosable).map(row=>({profile:row.profile,kind:'agent',agent:row.agent,name:row.name}))],error:null};
   if(name==='settle_provider_key_holds'||name==='forget_agent_profile_leftovers') return {data:null,error:null};
   if(name==='company_key_unfinished_profiles') return {data:[],error:null};
-  if(name==='log_engine_setting'||name==='set_agent_model'||name==='set_agent_subagents') return {data:null,error:null};
+  if(name==='log_engine_setting'||name==='set_agent_subagents') return {data:null,error:null};
   return {data:null,error:{message:`unexpected ${name}`}};
  }};
  // No Provider has a model switched off (#620, company_provider_models), and none is switched off (#619, provider_order).
@@ -118,18 +121,19 @@ test('the model is not a config setting: a write there is refused, and the reade
  } finally { await fake.close(); }
 });
 
-test('a Company reads its default model and each Agent\'s own, with the Engine\'s choices for each profile', async () => {
+test('a Company reads each Agent\'s model as its profile holds it, with the Engine\'s choices for each profile', async () => {
  const fake=await engineServing(company);
  try {
   seed(fake); schema(fake);
   const {db,calls}=database();
   const read=await withDriver(DRIVER,driver(fake),()=>readCompanyModels(db,{company,owner:true}));
-  assert.equal(read.models.default.model,'openrouter/openai/gpt-5.5');
+  assert.deepEqual(Object.keys(read.models.default),['options'],'no Company model is read for Agents to follow');
   assert.deepEqual(read.models.default.options.map(option=>`${option.provider}/${option.model}`),['openrouter/anthropic/claude-opus-4.6','openrouter/openai/gpt-5.5']);
-  assert.deepEqual(read.models.agents.map(agent=>({name:agent.name,model:agent.model,choice:agent.choice,choosable:agent.choosable})),[
-   {name:'Lead',model:'openrouter/openai/gpt-5.5',choice:null,choosable:true},
-   {name:'Writer',model:'openrouter/openai/gpt-5.5',choice:null,choosable:true},
-   {name:'Critic',model:'anthropic/claude-opus-4-6',choice:'anthropic/claude-opus-4-6',choosable:true},
+  // Each model is the one its profile holds, whatever the database's old stored choice says.
+  assert.deepEqual(read.models.agents.map(agent=>({name:agent.name,model:agent.model,choosable:agent.choosable,choice:'choice' in agent})),[
+   {name:'Lead',model:'openrouter/openai/gpt-5.5',choosable:true,choice:false},
+   {name:'Writer',model:'openrouter/openai/gpt-5.5',choosable:true,choice:false},
+   {name:'Critic',model:'anthropic/claude-opus-4-6',choosable:true,choice:false},
   ]);
   assert.ok(read.models.agents.filter(agent=>agent.choosable).every(agent=>agent.options.length>0),'each Agent that can choose gets the choices its own profile lists');
   // The main Agent's `co-` profile is its own (#425): its Owner gets the choices that profile lists.
@@ -155,119 +159,44 @@ test('a Company reads its default model and each Agent\'s own, with the Engine\'
  } finally { await fake.close(); }
 });
 
-test('the Company default reaches the shared space and every Agent without its own choice, and nothing else', async () => {
+// #938: the setting writer no longer writes a Company-wide model; the default model is applied to every Agent instead.
+test('a Company-wide model is not a setting write: it writes nothing, and the shared space is never written', async () => {
  const fake=await engineServing(company);
  try {
   seed(fake); schema(fake);
   const {db,logged}=database();
   const result=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,setting:'model',value:'openrouter/anthropic/claude-opus-4.6'}));
-  assert.equal(result.state,'written',JSON.stringify(result));
-  assert.equal(result.space,true);
-  assert.deepEqual(result.agents.map(agent=>[agent.name,agent.written]),[['Lead',true],['Writer',true],['Critic',false]]);
-  const writes=requestsTo(fake,'/model').map(request=>({path:request.path,body:request.body}));
-  assert.deepEqual(writes,[
-   {path:`/api/profiles/${space}/model`,body:{provider:'openrouter',model:'anthropic/claude-opus-4.6'}},
-   {path:`/api/profiles/${companyProfileName}/model`,body:{provider:'openrouter',model:'anthropic/claude-opus-4.6'}},
-   {path:`/api/profiles/${own(writer)}/model`,body:{provider:'openrouter',model:'anthropic/claude-opus-4.6'}},
-  ]);
-  // Every write is read back and logged with the Agent it changed; the critic that chose its own keeps it.
-  assert.deepEqual(logged().map(row=>[row.agent,row.setting,row.old_value,row.new_value]),[
-   [lead,'model','openrouter/openai/gpt-5.5','openrouter/anthropic/claude-opus-4.6'],
-   [writer,'model','openrouter/openai/gpt-5.5','openrouter/anthropic/claude-opus-4.6'],
-  ]);
-  assert.equal(fake.settings.profiles.get(own(critic)).model,'claude-opus-4-6');
+  assert.equal(result.state,'invalid');
+  assert.deepEqual(requestsTo(fake,'/model'),[]);
+  assert.deepEqual(logged(),[]);
  } finally { await fake.close(); }
 });
 
-test('a Company default leaves a main Agent that chose its own model on its choice, though another Agent still shares its profile', async () => {
- const fake=await engineServing(company);
- try {
-  seed(fake); schema(fake);
-  Object.assign(fake.settings.profiles.get(companyProfileName),{provider:'anthropic',model:'claude-fable-5-1'});
-  // Lead chose its own model; Mover still runs on Lead's `co-` profile while the worker moves it, and follows the default.
-  const mover='3a000000-0000-0000-0000-000000000041';
-  const {db,logged}=database({rowsFor:[...rows({choices:{[lead]:'anthropic/claude-fable-5-1',[critic]:'anthropic/claude-opus-4-6'}}),
-   {agent:mover,name:'Mover',profile:companyProfileName,own:false,choosable:false,model_choice:null,subagents:false}]});
-  const result=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,setting:'model',value:'openrouter/anthropic/claude-opus-4.6'}));
-  assert.equal(result.state,'written',JSON.stringify(result));
-  assert.deepEqual(requestsTo(fake,'/model').map(request=>request.path),[`/api/profiles/${space}/model`,`/api/profiles/${own(writer)}/model`]);
-  assert.equal(fake.settings.profiles.get(companyProfileName).model,'claude-fable-5-1','the main Agent keeps its own choice');
-  assert.deepEqual(result.agents.map(agent=>[agent.name,agent.written]),[['Lead',false],['Writer',true],['Critic',false],['Mover',false]]);
-  assert.deepEqual(result.failed,[],'a profile left alone for its chooser is no failure');
-  assert.deepEqual(logged().map(row=>row.agent),[writer]);
- } finally { await fake.close(); }
-});
-
-test('the default model is written to the shared space before any Agent, so a space the Engine refuses changes none', async () => {
- const fake=await engineServing(company);
- try {
-  seed(fake); schema(fake);
-  // The Engine serves the profile list but refuses the shared space's model write.
-  fake.settings.profiles.delete(space);
-  const {db,logged}=database();
-  const before=requestsTo(fake,'/model').length;
-  const result=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,setting:'model',value:'openrouter/anthropic/claude-opus-4.6'}));
-  assert.notEqual(result.state,'written',JSON.stringify(result));
-  assert.deepEqual(requestsTo(fake,'/model').slice(before).map(request=>request.path),[`/api/profiles/${space}/model`],'the shared space is the only write sent');
-  assert.equal(fake.settings.profiles.get(companyProfileName).model,'openai/gpt-5.5','no follower took the new default');
-  assert.equal(fake.settings.profiles.get(own(writer)).model,'openai/gpt-5.5');
-  assert.deepEqual(logged(),[],'nothing changed, so nothing is logged');
- } finally { await fake.close(); }
-});
-
-test('a default that reaches the Company but not an Agent names it, and sending it again lands on that Agent', async () => {
- const fake=await engineServing(company);
- try {
-  seed(fake); schema(fake);
-  // The Engine no longer serves Writer's own profile, so its write fails after the shared space and Lead took the model.
-  fake.settings.profiles.delete(own(writer));
-  const {db,logged}=database();
-  const partial=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,setting:'model',value:'openrouter/anthropic/claude-opus-4.6'}));
-  assert.equal(partial.state,'written',JSON.stringify(partial));
-  assert.equal(partial.space,true);
-  assert.deepEqual(partial.failed,[{agent:writer,name:'Writer'}],'the Agent the default did not reach is named');
-  assert.deepEqual(partial.agents.map(agent=>[agent.name,agent.written]),[['Lead',true],['Writer',false],['Critic',false]]);
-  assert.equal(fake.settings.profiles.get(companyProfileName).model,'anthropic/claude-opus-4.6');
-  assert.deepEqual(logged().map(row=>row.agent),[lead],'only the Agent that changed is logged');
-  // The Owner sends the same default again once the profile is back: it reaches Writer and names no failure.
-  profileOn(fake,own(writer),{provider:'openrouter',model:'openai/gpt-5.5'});
-  const retried=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,setting:'model',value:'openrouter/anthropic/claude-opus-4.6'}));
-  assert.equal(retried.state,'written',JSON.stringify(retried));
-  assert.deepEqual(retried.failed,[]);
-  assert.equal(fake.settings.profiles.get(own(writer)).model,'anthropic/claude-opus-4.6');
-  assert.deepEqual(logged().map(row=>row.agent),[lead,writer]);
- } finally { await fake.close(); }
-});
-
-test('one Agent\'s model is written to its own profile and remembered as its choice; following the default clears it', async () => {
+test('one Agent\'s model is written to its own profile alone and logged, and nothing remembers it; there is no following the default', async () => {
  const fake=await engineServing(company);
  try {
   seed(fake); schema(fake);
   const {db,calls,logged}=database();
-  const chosen=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:writer,setting:'model',value:'openrouter/anthropic/claude-opus-4.6'}));
+  const marks=[]; const timing={mark:step=>marks.push(step)};
+  const chosen=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:writer,setting:'model',value:'openrouter/anthropic/claude-opus-4.6',timing}));
   assert.equal(chosen.state,'written',JSON.stringify(chosen));
   assert.deepEqual(requestsTo(fake,'/model').map(request=>request.path),['/api/profiles/'+own(writer)+'/model']);
-  assert.deepEqual(calls.filter(call=>call.name==='set_agent_model').map(call=>call.args),[{
-   agent:writer,model:'openrouter/anthropic/claude-opus-4.6',
-  }]);
-  assert.deepEqual(logged().map(row=>[row.agent,row.new_value]),[[writer,'openrouter/anthropic/claude-opus-4.6']]);
+  assert.deepEqual(calls.filter(call=>!['is_company_owner','company_engine_target','company_agent_models','company_key_profiles','company_key_unfinished_profiles','log_engine_setting'].includes(call.name)).map(call=>call.name),[],'no choice is remembered');
+  assert.deepEqual(logged().map(row=>[row.agent,row.old_value,row.new_value]),[[writer,'openrouter/openai/gpt-5.5','openrouter/anthropic/claude-opus-4.6']]);
   // The answer names the model the profile now runs on, so the page shows it with no read of itself (#661).
   assert.equal(chosen.running,'openrouter/anthropic/claude-opus-4.6');
-  // Following the default again writes the default to that profile and forgets the choice.
-  const marks=[]; const timing={mark:step=>marks.push(step)};
-  const follow=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:writer,setting:'model',value:null,timing}));
-  assert.equal(follow.state,'written',JSON.stringify(follow));
-  assert.deepEqual([follow.model,follow.running],[null,'openrouter/openai/gpt-5.5'],'it follows the default, and runs on it');
   // Each step of the save is marked for the agent_setting_saved line, in the order it ran.
   assert.deepEqual(marks,['queue','owner','reads','engineWrite','record']);
-  assert.equal(fake.settings.profiles.get(own(writer)).model,'openai/gpt-5.5');
-  assert.deepEqual(calls.filter(call=>call.name==='set_agent_model').at(-1).args,{agent:writer,model:null});
+  // "Follows the default" is gone: no model is no value, and nothing is written.
+  const follow=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:writer,setting:'model',value:null}));
+  assert.equal(follow.state,'invalid');
+  assert.equal(requestsTo(fake,'/model').length,1);
+  assert.equal(fake.settings.profiles.get(own(writer)).model,'anthropic/claude-opus-4.6');
   // The main Agent on the Company profile chooses its own as well (#425): written to `co-` and remembered as its choice.
   const main=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:lead,setting:'model',value:'openrouter/anthropic/claude-opus-4.6'}));
   assert.equal(main.state,'written',JSON.stringify(main));
   assert.equal(requestsTo(fake,'/model').at(-1).path,`/api/profiles/${companyProfileName}/model`);
   assert.equal(fake.settings.profiles.get(companyProfileName).model,'anthropic/claude-opus-4.6');
-  assert.deepEqual(calls.filter(call=>call.name==='set_agent_model').at(-1).args,{agent:lead,model:'openrouter/anthropic/claude-opus-4.6'});
   // An Agent the worker is still moving holds a record but runs on the Company profile: it is not choosable either.
   const moving=rows(); moving[1]={...moving[1],own:false};
   const mid=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(database({rowsFor:moving}).db,{company,agent:writer,setting:'model',value:'openrouter/openai/gpt-5.5'}));
@@ -333,7 +262,7 @@ test('no key, its preview or a token reaches the models page payload or a log li
   const keys=await readCompanyKeys(db,db,{company});
   const answer=JSON.stringify({models:read,keys});
   for(const value of [secret,`${secret.slice(0,4)}...${secret.slice(-4)}`,secret.slice(-6),'OPENROUTER_API_KEY']) assert.ok(!answer.includes(value),value);
-  await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,setting:'model',value:'openrouter/openai/gpt-5.5'}));
+  await withDriver(DRIVER,driver(fake),()=>applyCompanySetting(db,{company,setting:'defaultModel',value:'openrouter/anthropic/claude-opus-4.6'}));
   const loggedValues=JSON.stringify([...logged(),...requestsTo(fake,'/model').map(request=>request.body)]);
   for(const value of [secret,secret.slice(-6)]) assert.ok(!loggedValues.includes(value),value);
  } finally { await fake.close(); }
@@ -371,44 +300,36 @@ test('a sub-agent\'s model is one save of the provider and the bare model id the
  } finally { await fake.close(); }
 });
 
-// #436: a Company default reads which Agents chose a model, then writes every other profile. One Agent's own model chosen
-// while that write waits on the Engine used to be overwritten there while the database kept the choice; the two writes now
-// run one after the other for the Company, so after both the Engine holds what the record says.
-test('an Agent\'s own model chosen during a Company default ends with the Engine holding that Agent\'s choice', async () => {
+// #436, #938: an apply of the default model reads every Agent's profile and then writes those that differ. One Agent's own
+// model chosen while that apply waits on the Engine runs after it for the Company, so the Engine ends on that choice.
+test('an Agent\'s own model chosen during an apply of the default model ends with the Engine holding that Agent\'s choice', async () => {
  const fake=await engineServing(company);
  try {
   seed(fake); schema(fake);
   // The Company's Claude subscription is a Provider of the Writer's Anthropic model (#620).
   fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
-  // The record is the database's: a choice remembered by set_agent_model is what the next read answers.
-  const state=rows();
-  const {db}=database({rowsFor:state});
-  const answer=db.rpc;
-  db.rpc=async(name,args)=>{
-   if(name==='set_agent_model') { const row=state.find(found=>found.agent===args.agent); row.model_choice=args.model; }
-   return answer(name,args);
-  };
+  const {db}=database();
   // Settled once the Agent's own choice has ended; made before the Company-wide write starts, so the hold below waits on it.
   let agentFinished=()=>{};
   const agentEnded=new Promise(resolve=>{ agentFinished=resolve; });
   let released=null;
-  // The default's Engine writes wait until the Agent's own choice has finished, or a while when that choice waits on the
-  // default itself.
+  // The apply's Engine writes wait until the Agent's own choice has finished, or a while when that choice waits on the
+  // apply itself.
   const held={...driver(fake),writeModel:async(target,change)=>{
    released??=Promise.race([agentEnded,new Promise(resolve=>setTimeout(resolve,300))]);
    await released;
    return driver(fake).writeModel(target,change);
   }};
-  const companyDefault=withDriver(DRIVER,held,()=>changeCompanySetting(db,{company,setting:'model',value:'openrouter/openai/gpt-5.4'}));
-  // The Agent's choice starts once the default has read which Agents chose their own.
+  const companyDefault=withDriver(DRIVER,held,()=>applyCompanySetting(db,{company,setting:'defaultModel',value:'openrouter/openai/gpt-5.4'}));
+  // The Agent's choice starts once the apply has read what every Agent holds.
   while(!released) await new Promise(resolve=>setTimeout(resolve,5));
   const agentDone=withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:writer,setting:'model',value:'anthropic/claude-opus-4-6'})).finally(agentFinished);
   const [wide,chosen]=await Promise.all([companyDefault,agentDone]);
-  assert.equal(wide.state,'written',JSON.stringify(wide));
+  assert.equal(wide.state,'applied',JSON.stringify(wide));
   assert.equal(chosen.state,'written',JSON.stringify(chosen));
-  assert.equal(state.find(row=>row.agent===writer).model_choice,'anthropic/claude-opus-4-6','the database keeps the Writer\'s choice');
   const engine=fake.settings.profiles.get(own(writer));
-  assert.deepEqual([engine.provider,engine.model],['anthropic','claude-opus-4-6'],'the Engine holds the Writer\'s choice too');
-  for(const name of [space,companyProfileName]) assert.equal(fake.settings.profiles.get(name).model,'openai/gpt-5.4',`${name} takes the default`);
+  assert.deepEqual([engine.provider,engine.model],['anthropic','claude-opus-4-6'],'the Engine holds the Writer\'s own choice');
+  assert.equal(fake.settings.profiles.get(own(critic)).model,'openai/gpt-5.4','the Critic took the default');
+  assert.equal(fake.settings.profiles.get(space).model,'openai/gpt-5.5','the shared space is never written');
  } finally { await fake.close(); }
 });

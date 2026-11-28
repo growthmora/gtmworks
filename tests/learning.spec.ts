@@ -7,8 +7,8 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
 // #28: Settings › Learning reads how each Agent learns from its own Engine profile (memory.write_approval and
-// skills.write_approval), writes the Company's mode to every Agent profile and the shared space, and writes one Agent's
-// override to its profile alone. What an Agent learned is its rules and the Skills the Engine's learning graph marks;
+// skills.write_approval), applies the Company's mode to every Agent profile and never the shared space (#938), and writes
+// one Agent's own mode to its profile alone, which stays until the Company's mode is applied again; nothing is stored. What an Agent learned is its rules and the Skills the Engine's learning graph marks;
 // the Owner and a Manager forget and bring back a rule, a Contributor reads with no control, and no Skill is offered a
 // restore (the pinned Engine has no management route over its Skill ledger).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -90,7 +90,16 @@ const saving=async(page:import('@playwright/test').Page,click:()=>Promise<void>)
  } finally { page.off('request',read); }
  expect(reads,'a mode save reads no page again').toEqual([]);
 };
-const choice=(agent:string)=>JSON.parse(query(`select learning_mode_choice as choice from public.agent_profiles where agent_id='${agent}'`))[0].choice;
+// The Administrator applies the Company's mode: picks it, presses Apply and confirms over the Agents named (#938).
+const applyMode=async(page:import('@playwright/test').Page,name:RegExp,over:string[])=>{
+ await group(page,'For the whole company').getByRole('radio',{name}).click();
+ await page.getByRole('button',{name:'Apply to every agent'}).click();
+ const dialog=page.locator('dialog.cf-dlg');
+ await expect(dialog).toBeVisible();
+ expect(await dialog.locator('.cf-row').allTextContents()).toEqual(over);
+ await saving(page,()=>dialog.getByRole('button',{name:'Apply to every agent'}).click());
+};
+const unwritten=(name:string)=>{ const config=fake.settings.profiles.get(name)!.config; return [config.memory?.write_approval,config.skills?.write_approval]; };
 
 // A rule's button does nothing until React hydrated it: wait for the first one's handlers.
 const hydrated=(page:import('@playwright/test').Page)=>page.waitForFunction(()=>{
@@ -98,60 +107,48 @@ const hydrated=(page:import('@playwright/test').Page)=>page.waitForFunction(()=>
  return !!button&&Object.getOwnPropertyNames(button).some(name=>name.startsWith('__reactFiber$')||name.startsWith('__reactProps$'));
 });
 
-test('the Owner switches the Company\'s mode and one Agent\'s, and each profile reads back its two values', async ({page}) => {
+test('the Owner applies the Company\'s mode and changes one Agent\'s, and each profile reads back its two values', async ({page}) => {
  await learning('omar@example.com',page);
  const overlay=page.getByRole('dialog',{name:'Settings'});
  await expect(overlay.getByRole('heading',{name:'Learning',exact:true})).toBeVisible();
  // Every Agent reads "Learns on its own" from its own profile.
  await expect(group(page,'For the whole company').getByRole('radio',{name:/^Learns on its own/})).toHaveAttribute('aria-checked','true');
+ await expect(page.locator('#ln-co-held')).toHaveText('Every agent: Learns on its own.');
  await expect(overlay.locator('.ln-ag').filter({hasText:'Lead'})).toContainText('Learns on its own');
- // The Owner gives the whole Company "Asks first": both write approvals, on every Agent profile and the shared space.
+ // No Agent's control offers to follow the Company.
+ await expect(group(page,'Writer').getByRole('radio')).toHaveCount(2);
+ await expect(overlay).not.toContainText('Follow the company');
+ // The Owner applies "Asks first" to every Agent: both write approvals, on every Agent profile, never the shared space.
  // A radio does nothing until React hydrated it: wait for its handlers, as for the rules below.
  await page.waitForFunction(()=>{
   const radio=document.getElementById('ln-co-ask');
   return !!radio&&Object.getOwnPropertyNames(radio).some(name=>name.startsWith('__reactProps$'));
  });
- await saving(page,()=>group(page,'For the whole company').getByRole('radio',{name:/^Asks first/}).click());
- for(const name of [profile,writerProfile,space]) await wrote(name,true);
- await expect(group(page,'For the whole company').getByRole('radio',{name:/^Asks first/})).toHaveAttribute('aria-checked','true');
- for(const name of [profile,writerProfile,space]) {
-  const kept=fake.settings.profiles.get(name)!.config;
-  expect(kept.memory?.write_approval).toBe(true);
-  expect(kept.skills?.write_approval).toBe(true);
- }
- // The Writer's own mode is its profile alone: the Company and the Lead keep asking first.
+ await applyMode(page,/^Asks first/,['Lead','Writer']);
+ for(const name of [profile,writerProfile]) await wrote(name,true);
+ expect(unwritten(space),'the shared space holds no Company mode').toEqual([undefined,undefined]);
+ await expect(page.locator('#ln-co-held')).toHaveText('Every agent: Asks first.');
+ await expect(overlay.locator('.ln-ag').filter({hasText:'Lead'})).toContainText('Asks first');
+ // The Writer's own mode is its profile alone: the Lead keeps asking first, and the section counts the Writer as differing.
  const writerModes=group(page,'Writer');
  await saving(page,()=>writerModes.getByRole('radio',{name:'Learns on its own',exact:true}).click());
  await wrote(writerProfile,false);
  await expect(writerModes.getByRole('radio',{name:'Learns on its own',exact:true})).toHaveAttribute('aria-checked','true');
- expect(fake.settings.profiles.get(writerProfile)!.config.memory?.write_approval).toBe(false);
- expect(fake.settings.profiles.get(writerProfile)!.config.skills?.write_approval).toBe(false);
- expect(fake.settings.profiles.get(profile)!.config.memory?.write_approval).toBe(true);
- expect(fake.settings.profiles.get(profile)!.config.skills?.write_approval).toBe(true);
+ expect(unwritten(profile)).toEqual([true,true]);
  await expect(overlay.locator('.ln-ag').filter({hasText:'Writer'})).toContainText('Learns on its own');
- await expect(overlay.locator('.ln-ag').filter({hasText:'Lead'})).toContainText('Asks first');
- await expect.poll(()=>choice(writer),reread).toBe('auto');
- // The Writer pins "Asks first", then the Company turns by itself: the Writer's own choice stands. The group reads
- // mixed from the Agents' held modes once the Company's save is answered, with no read of the page.
- await saving(page,()=>writerModes.getByRole('radio',{name:'Asks first',exact:true}).click());
+ await expect(page.locator('#ln-co-held')).toHaveText('1 of 2 agents learn another way than Asks first.');
+ // It keeps its mode across a read of the page, until the Company's mode is applied again, which writes over it after
+ // the confirmation names it.
+ await page.reload();
+ await expect(group(page,'Writer').getByRole('radio',{name:'Learns on its own',exact:true})).toHaveAttribute('aria-checked','true',{timeout:30000});
+ await page.waitForFunction(()=>{
+  const radio=document.getElementById('ln-co-ask');
+  return !!radio&&Object.getOwnPropertyNames(radio).some(name=>name.startsWith('__reactProps$'));
+ });
+ await applyMode(page,/^Asks first/,['Writer']);
  await wrote(writerProfile,true);
- await expect(writerModes.getByRole('radio',{name:'Asks first',exact:true})).toHaveAttribute('aria-checked','true');
- await saving(page,()=>group(page,'For the whole company').getByRole('radio',{name:/^Learns on its own/}).click());
- await wrote(profile,false); await wrote(space,false); await wrote(writerProfile,true);
- await expect(group(page,'For the whole company').getByRole('radio',{name:/^Asks first/})).toHaveAttribute('aria-checked','false');
- await expect(overlay.locator('.ln-ag').filter({hasText:'Lead'})).toContainText('Learns on its own');
- await expect(overlay.locator('.ln-ag').filter({hasText:'Writer'})).toContainText('Asks first');
- expect(fake.settings.profiles.get(writerProfile)!.config.memory?.write_approval).toBe(true);
- expect(fake.settings.profiles.get(profile)!.config.memory?.write_approval).toBe(false);
- expect(fake.settings.profiles.get(space)!.config.memory?.write_approval).toBe(false);
- // "Follow the company" gives the Writer back: the Company's mode is written to its profile and its choice forgotten.
- const following=group(page,'Writer');
- await saving(page,()=>following.getByRole('radio',{name:'Follow the company'}).click());
- await wrote(writerProfile,false);
- await expect(following.getByRole('radio',{name:'Follow the company'})).toHaveAttribute('aria-checked','true');
- expect(fake.settings.profiles.get(writerProfile)!.config.memory?.write_approval).toBe(false);
- expect(fake.settings.profiles.get(writerProfile)!.config.skills?.write_approval).toBe(false);
- await expect.poll(()=>choice(writer),reread).toBe(null);
+ await expect(page.locator('#ln-co-held')).toHaveText('Every agent: Asks first.');
+ expect(unwritten(space)).toEqual([undefined,undefined]);
 });
 
 test('the Owner forgets a rule and brings it back, both written in the log, and a learned Skill has no restore', async ({page}) => {
@@ -183,6 +180,11 @@ test('a Manager reads the mode and forgets a rule; a Contributor reads both with
  // The Owner's Company mode stands: a Manager reads it and cannot change it, and has no per-Agent switch.
  await expect(group(page,'For the whole company').getByRole('radio',{name:/^Asks first/})).toHaveAttribute('aria-disabled','true');
  await expect(group(page,'Writer')).toHaveCount(0);
+ // A Manager cannot apply a mode: no button, and the server refuses one sent anyway (#938).
+ await expect(page.getByRole('button',{name:'Apply to every agent'})).toHaveCount(0);
+ const refused=await page.evaluate(async company=>(await fetch('/api/agent-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,mode:'auto'})})).status,company);
+ expect(refused).toBe(403);
+ expect(fake.settings.profiles.get(profile)!.config.memory?.write_approval).toBe(true);
  await expect(ruleRow(page,otherRule).getByRole('button',{name:/^Forget the rule:/})).toBeVisible();
  await page.context().clearCookies();
  await learning('reviewer@example.com',page);

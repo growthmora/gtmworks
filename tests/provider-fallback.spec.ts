@@ -97,7 +97,8 @@ async function apply(page:Page,id:string,over:string[]) {
  await page.waitForFunction(id=>{ const radio=document.getElementById(id); return !!radio&&Object.getOwnPropertyNames(radio).some(name=>name.startsWith('__reactProps$')); },id);
  await choice.click();
  await expect(choice).toHaveAttribute('aria-checked','true');
- await page.getByRole('button',{name:'Apply to every agent'}).click();
+ // The Providers page has an apply of the default model too: this is the Fallback model's own (#938).
+ await page.locator('#md-fallback-apply').click();
  const dialog=page.locator('dialog.cf-dlg');
  await expect(dialog).toBeVisible();
  await expect(dialog).toContainText(`${over.length} agents hold another fallback model. Applying writes over it:`);

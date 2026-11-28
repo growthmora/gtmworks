@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import { SpeechToText, FallbackModel, AgentFallbackModel, DefaultModel, EachAgent, AgentModel, DefaultEffort, type AgentModels, type ModelOption } from '@/app/settings-models';
+import { SpeechToText, FallbackModel, AgentFallbackModel, AgentLearningFact, DefaultModel, EachAgent, AgentModel, DefaultEffort, type AgentModels, type ModelOption } from '@/app/settings-models';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
 import en from '@/lib/messages/en.json';
@@ -24,7 +24,7 @@ const options: ModelOption[] = [
   { provider: 'anthropic', providerName: 'Anthropic', model: 'claude-opus-4-6' },
 ];
 const agent = (extra: Partial<AgentModels> = {}): AgentModels => ({
-  id: 'a-1', name: 'Writer', own: true, choosable: true, model: 'openrouter/openai/gpt-5.5', choice: null,
+  id: 'a-1', name: 'Writer', own: true, choosable: true, model: 'openrouter/openai/gpt-5.5',
   subagents: false, options, effort: 'medium', settings: [], ...extra,
 });
 const stub = (body: object = { ok: true }) => {
@@ -32,6 +32,7 @@ const stub = (body: object = { ok: true }) => {
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => { sent.push({ url, body: JSON.parse(String(init.body)) as object }); return Promise.resolve(new Response(JSON.stringify(body), { status: 200 })); });
   return sent;
 };
+const opus = 'anthropic/claude-opus-4-6';
 const renderNode = (node: React.ReactNode, language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}>{node}</LanguageProvider>);
 
 // #430: the Company's speech-to-text provider. Deepgram is first; the Owner picks one and pastes its key, which is sent
@@ -102,36 +103,69 @@ test('a speech-to-text change that misses an Agent names it and says to try agai
   expect(screen.container.textContent).not.toContain(en.settingsModelsKeyRemoved);
 });
 
-test('the Company default is the Engine\'s list for its space: the Owner picks one, every other member reads it', async () => {
-  const sent = stub();
-  const models = { model: 'openrouter/openai/gpt-5.5', options };
-  const screen = await renderNode(<DefaultModel readAt={Date.now()} company={company} owner models={models}/>);
-  const chosen = screen.getByRole('radio', { name: /claude-opus-4-6/ });
-  await chosen.click();
-  await expect.poll(() => sent.length).toBe(1);
-  expect(sent[0]).toEqual({ url: '/api/agent-settings', body: { company, setting: 'model', value: 'anthropic/claude-opus-4-6' } });
-  await screen.unmount();
-  await renderNode(<DefaultModel readAt={Date.now()} company={company} owner={false} models={models}/>);
+// #938: the default model is applied to every Agent like the Fallback model, and no Agent follows the Company.
+const defaultLine = () => document.querySelector('#md-default-held')?.textContent;
+const gpt = 'openrouter/openai/gpt-5.5';
+const crew = (models: (string | null)[]) => models.map((model, at) => agent({ id: `dm-${at}`, name: ['Lead', 'Writer', 'Ads'][at], model }));
+test('the default model says what every Agent runs on, and a member reads it with no control', async () => {
+  const screen = await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000941" owner={false} agents={crew([gpt, gpt])} options={options}/>);
+  await expect.poll(defaultLine).toBe(en.settingsDefaultAll.replace('{0}', gpt));
   expect(document.querySelectorAll('[role=radio]')).toHaveLength(0);
-  expect(document.querySelector('[aria-current=true]')?.textContent).toContain('gpt-5.5');
-  await expect.element(page.getByText(en.settingsModelsOwnerOnly)).toBeVisible();
+  expect(document.querySelector('#md-default-apply')).toBeNull();
+  await expect.element(screen.getByText(en.settingsModelsOwnerOnly)).toBeVisible();
+  await screen.unmount();
+  await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000942" owner={false} agents={crew([gpt, opus, gpt])} options={options}/>, 'ar');
+  await expect.poll(defaultLine).toBe(ar.settingsDefaultDiffer.replace('{0}', '1').replace('{1}', '3').replace('{2}', gpt));
+  expect(document.body.textContent).not.toContain('Follows');
 });
 
-test('each Agent\'s model is chosen from its own profile\'s list, and following the default again is a choice too', async () => {
+test('an Administrator applies a default model after a confirmation naming the Agent set alone, and each Agent then holds it', async () => {
+  const engine = heldAnswer();
+  const applied = '20000000-0000-0000-0000-000000000943';
+  const agents = crew([gpt, gpt, opus]);
+  const screen = await renderNode(<><ToastHost/><DefaultModel readAt={Date.now()} company={applied} owner agents={agents} options={options}/><EachAgent readAt={Date.now()} company={applied} owner models={{ default: { options }, agents }}/></>);
+  await expect.element(screen.getByRole('radio', { name: /gpt-5.5/ })).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(defaultLine).toBe(en.settingsDefaultDiffer.replace('{0}', '1').replace('{1}', '3').replace('{2}', gpt));
+  // Picking sends nothing; the apply does, after a confirmation that names the Agent that runs on another model.
+  await screen.getByRole('button', { name: en.settingsApply }).click();
+  const dialog = screen.getByRole('dialog', { name: en.settingsDefaultConfirm.replace('{0}', gpt) });
+  await expect.element(dialog.getByText(en.settingsDefaultConfirmOver.replace('{0}', '1'))).toBeVisible();
+  expect([...document.querySelectorAll('dialog .cf-row')].map(row => row.textContent)).toEqual(['Ads']);
+  expect(engine.sent).toEqual([]);
+  await dialog.getByRole('button', { name: en.settingsApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(1);
+  expect(engine.sent[0]).toEqual({ url: '/api/agent-settings', method: 'POST', body: { company: applied, setting: 'model', value: gpt } });
+  engine.answer(200, { value: gpt, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'unchanged' }, { agent: 'dm-1', name: 'Writer', outcome: 'unchanged' }, { agent: 'dm-2', name: 'Ads', outcome: 'written' }] });
+  await expect.element(screen.getByText(en.settingsDefaultApplied)).toBeVisible();
+  await expect.poll(defaultLine).toBe(en.settingsDefaultAll.replace('{0}', gpt));
+  // The Agent written over shows the model on its own row too, with no read of the page.
+  await expect.poll(() => document.getElementById('mdl-agent-dm-2-model')?.textContent).toBe(`${gpt} · ${en.settingsEffortMedium}`);
+  // An Agent not written is named, and the picker keeps the value so applying again retries it.
+  await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
+  await screen.getByRole('button', { name: en.settingsApply }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(2);
+  engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }, { agent: 'dm-1', name: 'Writer', outcome: 'refused' }, { agent: 'dm-2', name: 'Ads', outcome: 'written' }] });
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
+  await expect.element(screen.getByRole('radio', { name: /claude-opus-4-6/ })).toHaveAttribute('aria-checked', 'true');
+  expect(refresh).not.toHaveBeenCalled();
+});
+
+test('each Agent\'s model is chosen from its own profile\'s list, and there is no choice of following the Company', async () => {
   const sent = stub();
-  const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { model: 'openrouter/openai/gpt-5.5', options }, agents: [agent()] }}/>);
-  await screen.getByRole('combobox', { name: en.settingsModelsModelField.replace('{0}', 'Writer') }).selectOptions('anthropic/claude-opus-4-6');
+  const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent()] }}/>);
+  const field = screen.getByRole('combobox', { name: en.settingsModelsModelField.replace('{0}', 'Writer') });
+  expect([...(field.element() as HTMLSelectElement).options].map(option => option.value)).toEqual(['openrouter/openai/gpt-5.5', 'anthropic/claude-opus-4-6']);
+  await field.selectOptions('anthropic/claude-opus-4-6');
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toEqual({ url: '/api/agent-settings', body: { company, agent: 'a-1', setting: 'model', value: 'anthropic/claude-opus-4-6' } });
-  await screen.getByRole('combobox', { name: en.settingsModelsModelField.replace('{0}', 'Writer') }).selectOptions('');
-  await expect.poll(() => sent.length).toBe(2);
-  expect(sent[1].body).toEqual({ company, agent: 'a-1', setting: 'model', value: null });
   await expect.element(page.getByText(new RegExp(en.settingsModelsShared))).not.toBeInTheDocument();
+  expect(document.body.textContent).not.toContain('Follows');
 });
 
 test('sub-agents are off until the Owner turns them on: the switch is sent, and then the Engine\'s settings show', async () => {
   const sent = stub();
-  const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { model: 'openrouter/openai/gpt-5.5', options }, agents: [agent()] }}/>);
+  const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent()] }}/>);
   const toggle = screen.getByRole('switch', { name: en.settingsSubagents });
   await expect.element(toggle).toHaveAttribute('aria-checked', 'false');
   expect(document.getElementById('mdl-sub-a-1-settings')).toBeNull();
@@ -146,7 +180,7 @@ test('sub-agents are off until the Owner turns them on: the switch is sent, and 
     { key: 'delegation.reasoning_effort', type: 'select' as const, choices: ['', 'low', 'high'], default: '', value: 'high', limits: null, label: 'settingSubagentEffort' },
     { key: 'delegation.max_spawn_depth', type: 'number' as const, choices: null, default: 1, value: 1, limits: { min: 1, integer: true }, label: 'settingSubagentDepth' },
   ];
-  const on = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { model: 'openrouter/openai/gpt-5.5', options }, agents: [agent({ subagents: true, settings })] }}/>, 'ar');
+  const on = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent({ subagents: true, settings })] }}/>, 'ar');
   // The Engine's sub-agent settings are rarely changed: under Advanced, closed until opened (#614).
   expect((document.getElementById('mdl-sub-a-1-advanced') as HTMLDetailsElement).open).toBe(false);
   await on.getByText(ar.settingsAdvanced, { exact: true }).click();
@@ -158,48 +192,30 @@ test('sub-agents are off until the Owner turns them on: the switch is sent, and 
 
 test('a member below Owner reads every model and the sub-agents state with no control', async () => {
   const settings = [{ key: 'delegation.max_concurrent_children', type: 'number' as const, choices: null, default: 10, value: 4, limits: { min: 1, integer: true }, label: 'settingSubagentLimit' }];
-  await renderNode(<EachAgent readAt={Date.now()} company={company} owner={false} models={{ default: { model: 'openrouter/openai/gpt-5.5', options }, agents: [agent({ subagents: true, settings })] }}/>);
+  await renderNode(<EachAgent readAt={Date.now()} company={company} owner={false} models={{ default: { options }, agents: [agent({ subagents: true, settings })] }}/>);
   expect(document.querySelectorAll('[role=switch]')).toHaveLength(0);
   expect(document.querySelectorAll('select')).toHaveLength(0);
   expect(document.querySelector('#mdl-sub-a-1-state')?.textContent).toBe(en.settingsSubagentsOn);
-  await expect.element(page.getByText(en.settingsModelsOwn)).not.toBeInTheDocument();
+  expect(document.body.textContent).not.toContain('Follows');
   expect(document.body.textContent).toContain('4');
   expect(document.body.textContent).not.toContain(key);
 });
 
-test('the default names the Agents it did not reach and the Owner can send it again, with no success toast until it lands', async () => {
- const bodies: object[] = [];
- vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
-  bodies.push(JSON.parse(String(init.body)) as object);
-  const failed = bodies.length === 1 ? [{ agent: 'a-2', name: 'Critic' }] : [];
-  return Promise.resolve(new Response(JSON.stringify({ agents: [{ agent: 'a-1', name: 'Writer', written: failed.length === 0 }], failed }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
- });
- const screen = await renderNode(<><ToastHost/><DefaultModel readAt={Date.now()} company={company} owner models={{ model: 'openrouter/openai/gpt-5.5', options }}/></>);
- await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
- await expect.element(screen.getByText(en.settingsModelsNotReached.replace('{0}', 'Critic'))).toBeVisible();
- expect(document.querySelector('.toast')?.textContent ?? '').not.toContain(en.settingsModelsSaved);
- await screen.getByRole('button', { name: en.settingsModelsRetry }).click();
- await expect.poll(() => bodies.length).toBe(2);
- expect(bodies[1]).toEqual(bodies[0]);
- await expect.poll(() => document.querySelector('.toast')?.textContent ?? '').toContain(en.settingsModelsSaved);
- await expect.element(screen.getByText(en.settingsModelsNotReached.replace('{0}', 'Critic'))).not.toBeInTheDocument();
-});
-
 test('an Agent\'s "Thinks with" rows change its own profile\'s model, and an Agent on the Company profile only reads', async () => {
   const sent = stub();
-  const screen = await renderNode(<AgentModel readAt={Date.now()} choice={null} company={company} agent="a-1" name="Writer" model="openrouter/openai/gpt-5.5" options={options} choosable owner/>);
+  const screen = await renderNode(<AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model="openrouter/openai/gpt-5.5" options={options} choosable owner/>);
   await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toEqual({ url: '/api/agent-settings', body: { company, agent: 'a-1', setting: 'model', value: 'anthropic/claude-opus-4-6' } });
   await screen.unmount();
-  await renderNode(<AgentModel readAt={Date.now()} choice={null} company={company} agent="lead" name="Lead" model="openrouter/openai/gpt-5.5" options={[]} choosable={false} owner/>);
+  await renderNode(<AgentModel readAt={Date.now()} company={company} agent="lead" name="Lead" model="openrouter/openai/gpt-5.5" options={[]} choosable={false} owner/>);
   expect(document.querySelectorAll('[role=radio]')).toHaveLength(0);
   expect(document.getElementById('set-model')?.textContent).toContain('gpt-5.5');
 });
 
 test('the model choices are one Tab stop and the arrow keys move and select them, left in Arabic', async () => {
  const sent = stub();
- const screen = await renderNode(<DefaultModel readAt={Date.now()} company={company} owner models={{ model: 'openrouter/openai/gpt-5.5', options }}/>);
+ const screen = await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000944" owner agents={crew([gpt])} options={options}/>);
  const first = screen.getByRole('radio', { name: /gpt-5.5/ });
  const second = screen.getByRole('radio', { name: /claude-opus-4-6/ });
  await expect.element(first).toHaveAttribute('aria-checked', 'true');
@@ -207,53 +223,52 @@ test('the model choices are one Tab stop and the arrow keys move and select them
  expect(second.element().tabIndex).toBe(-1);
  first.element().focus();
  await userEvent.keyboard('{ArrowDown}');
- await expect.poll(() => sent.length).toBe(1);
- expect(sent[0]).toEqual({ url: '/api/agent-settings', body: { company, setting: 'model', value: 'anthropic/claude-opus-4-6' } });
+ // The Company's picker only picks; the apply sends.
+ await expect.element(second).toHaveAttribute('aria-checked', 'true');
  expect(document.activeElement?.textContent).toContain('claude-opus-4-6');
  await screen.unmount();
- const arabic = await renderNode(<DefaultModel readAt={Date.now()} company={company} owner models={{ model: 'openrouter/openai/gpt-5.5', options }}/>, 'ar');
+ const arabic = await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000945" owner agents={crew([gpt])} options={options}/>, 'ar');
  arabic.getByRole('radio', { name: /gpt-5.5/ }).element().focus();
  await userEvent.keyboard('{ArrowLeft}');
- await expect.poll(() => sent.length).toBe(2);
- expect(sent[1].body).toEqual({ company, setting: 'model', value: 'anthropic/claude-opus-4-6' });
+ await expect.element(arabic.getByRole('radio', { name: /claude-opus-4-6/ })).toHaveAttribute('aria-checked', 'true');
+ expect(sent).toHaveLength(0);
  await arabic.unmount();
- const agent = await renderNode(<AgentModel readAt={Date.now()} choice={null} company={company} agent="a-1" name="Writer" model="openrouter/openai/gpt-5.5" options={options} choosable owner/>);
+ const agent = await renderNode(<AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model="openrouter/openai/gpt-5.5" options={options} choosable owner/>);
  const agentFirst = agent.getByRole('radio', { name: /gpt-5.5/ });
  const agentSecond = agent.getByRole('radio', { name: /claude-opus-4-6/ });
  expect(agentFirst.element().tabIndex).toBe(0);
  expect(agentSecond.element().tabIndex).toBe(-1);
  agentFirst.element().focus();
  await userEvent.keyboard('{ArrowRight}');
- await expect.poll(() => sent.length).toBe(3);
- expect(sent[2].body).toEqual({ company, agent: 'a-1', setting: 'model', value: 'anthropic/claude-opus-4-6' });
+ await expect.poll(() => sent.length).toBe(1);
+ expect(sent[0].body).toEqual({ company, agent: 'a-1', setting: 'model', value: 'anthropic/claude-opus-4-6' });
  expect(document.activeElement?.textContent).toContain('claude-opus-4-6');
 });
 
 test('a group with no model marked still gives its first choice the Tab stop and the keyboard can pick it', async () => {
  const sent = stub();
- const screen = await renderNode(<DefaultModel readAt={Date.now()} company={company} owner models={{ model: null, options }}/>);
+ const screen = await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000946" owner agents={crew([null])} options={options}/>);
  const first = screen.getByRole('radio', { name: /gpt-5.5/ });
  expect(first.element().tabIndex).toBe(0);
  expect(screen.getByRole('radio', { name: /claude-opus-4-6/ }).element().tabIndex).toBe(-1);
  first.element().focus();
  await userEvent.keyboard('{ArrowDown}');
- await expect.poll(() => sent.length).toBe(1);
- expect(sent[0].body).toEqual({ company, setting: 'model', value: 'openrouter/openai/gpt-5.5' });
+ await expect.element(first).toHaveAttribute('aria-checked', 'true');
  await screen.unmount();
- const agent = await renderNode(<AgentModel readAt={Date.now()} choice={null} company={company} agent="a-1" name="Writer" model={null} options={options} choosable owner/>);
+ const agent = await renderNode(<AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model={null} options={options} choosable owner/>);
  const agentFirst = agent.getByRole('radio', { name: /gpt-5.5/ });
  expect(agentFirst.element().tabIndex).toBe(0);
  agentFirst.element().focus();
  await userEvent.keyboard('{ArrowDown}');
- await expect.poll(() => sent.length).toBe(2);
- expect(sent[1].body).toEqual({ company, agent: 'a-1', setting: 'model', value: 'openrouter/openai/gpt-5.5' });
+ await expect.poll(() => sent.length).toBe(1);
+ expect(sent[0].body).toEqual({ company, agent: 'a-1', setting: 'model', value: 'openrouter/openai/gpt-5.5' });
 });
 
-test('each Agent in "Each agent" reads its model and its own thinking level', async () => {
+test('each Agent in "Each agent" reads the model its profile holds and its own thinking level', async () => {
  const agents = [agent({ effort: 'high' }), agent({ id: 'a-2', name: 'Critic', model: 'anthropic/claude-opus-4-6', effort: 'low' })];
- await renderNode(<EachAgent readAt={Date.now()} company={company} owner={false} models={{ default: { model: 'openrouter/openai/gpt-5.5', options }, agents }}/>);
- expect(document.getElementById('mdl-agent-a-1-model')?.textContent).toBe(`${en.settingsModelsFollows} · openrouter/openai/gpt-5.5 · ${en.settingsEffortHigh}`);
- expect(document.getElementById('mdl-agent-a-2-model')?.textContent).toBe(`${en.settingsModelsFollows} · anthropic/claude-opus-4-6 · ${en.settingsEffortLow}`);
+ await renderNode(<EachAgent readAt={Date.now()} company={company} owner={false} models={{ default: { options }, agents }}/>);
+ expect(document.getElementById('mdl-agent-a-1-model')?.textContent).toBe(`openrouter/openai/gpt-5.5 · ${en.settingsEffortHigh}`);
+ expect(document.getElementById('mdl-agent-a-2-model')?.textContent).toBe(`anthropic/claude-opus-4-6 · ${en.settingsEffortLow}`);
 });
 
 test('the default thinking level is the reference\'s read-only Medium with its line, for every Role', async () => {
@@ -273,7 +288,7 @@ test('a sub-agent model is one choice that saves the provider and the bare model
   { key: 'delegation.model', type: 'string' as const, choices: null, default: '', value: 'openai/gpt-5.5', limits: null, label: 'settingSubagentModel' },
   { key: 'delegation.provider', type: 'string' as const, choices: null, default: '', value: '', limits: null, label: 'settingSubagentProvider' },
  ];
- const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { model: 'openrouter/openai/gpt-5.5', options }, agents: [agent({ subagents: true, settings })] }}/>);
+ const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent({ subagents: true, settings })] }}/>);
  await screen.getByText(en.settingsAdvanced, { exact: true }).click();
  await screen.getByRole('combobox', { name: en.settingSubagentModel }).selectOptions('openrouter/openai/gpt-5.5');
  await expect.poll(() => sent.length).toBe(1);
@@ -296,7 +311,7 @@ const tileOf = (row: Element | null) => {
 };
 test('every default model row shows its provider\'s logo out of the radio\'s name', async () => {
   // A model choice shows its provider's logo too, out of the radio's name, which says the provider in words already.
-  const screen = await renderNode(<DefaultModel readAt={Date.now()} company={company} owner models={{ model: null, options }}/>);
+  const screen = await renderNode(<DefaultModel readAt={Date.now()} company={company} owner agents={crew([null])} options={options}/>);
   expect(options.map(option => tileOf(document.getElementById(`mdl-def-${option.provider}-${option.model}`)))).toEqual([
     [null, '/logos/lobe/openrouter-color.svg'], [null, '/logos/lobe/anthropic.svg']]);
   await expect.element(screen.getByRole('radio', { name: /^openai\/gpt-5\.5/ })).toBeVisible();
@@ -318,7 +333,7 @@ const heldAnswer = () => {
 };
 test('a model choice is marked with "Saving" at once, nothing greyed, and is confirmed with no read of the page', async () => {
   const engine = heldAnswer();
-  const screen = await renderNode(<AgentModel readAt={Date.now()} choice={null} company={company} agent="a-saving" name="Writer" model="openrouter/openai/gpt-5.5" options={options} choosable owner/>);
+  const screen = await renderNode(<AgentModel readAt={Date.now()} company={company} agent="a-saving" name="Writer" model="openrouter/openai/gpt-5.5" options={options} choosable owner/>);
   const picked = screen.getByRole('radio', { name: /claude-opus-4-6/ });
   const clicked = performance.now();
   await picked.click();
@@ -333,30 +348,19 @@ test('a model choice is marked with "Saving" at once, nothing greyed, and is con
   expect(refresh).not.toHaveBeenCalled();
   // A page the router kept from before the save still shows what was saved; a page read after it shows the server's.
   await screen.unmount();
-  await renderNode(<AgentModel readAt={Date.now() - 60000} choice={null} company={company} agent="a-saving" name="Writer" model="openrouter/openai/gpt-5.5" options={options} choosable owner/>);
+  await renderNode(<AgentModel readAt={Date.now() - 60000} company={company} agent="a-saving" name="Writer" model="openrouter/openai/gpt-5.5" options={options} choosable owner/>);
   await expect.element(page.getByRole('radio', { name: /claude-opus-4-6/ })).toHaveAttribute('aria-checked', 'true');
 });
 
 test('a model save that fails puts the row back on the old model and says why', async () => {
   const engine = heldAnswer();
-  const screen = await renderNode(<AgentModel readAt={Date.now()} choice={null} company={company} agent="a-failing" name="Writer" model="openrouter/openai/gpt-5.5" options={options} choosable owner/>);
+  const screen = await renderNode(<AgentModel readAt={Date.now()} company={company} agent="a-failing" name="Writer" model="openrouter/openai/gpt-5.5" options={options} choosable owner/>);
   await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
   await expect.element(screen.getByText(en.settingsSaving)).toBeVisible();
   engine.answer(502, { error: 'settingMismatch' });
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsModelsError);
   await expect.element(screen.getByRole('radio', { name: /gpt-5.5/ })).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByRole('radio', { name: /claude-opus-4-6/ }).element().getAttribute('aria-checked')).toBe('false');
-  expect(refresh).not.toHaveBeenCalled();
-});
-
-test('a new Company default shows on every Agent it reached, with no read of the page', async () => {
-  const engine = heldAnswer();
-  const models = { default: { model: 'openrouter/openai/gpt-5.5', options }, agents: [agent({ id: 'a-follows' })] };
-  const screen = await renderNode(<><DefaultModel readAt={Date.now()} company={company} owner models={models.default}/><EachAgent readAt={Date.now()} company={company} owner models={models}/></>);
-  await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
-  await expect.element(screen.getByText(en.settingsSaving)).toBeVisible();
-  engine.answer(200, { setting: 'model', value: 'anthropic/claude-opus-4-6', space: true, agents: [{ agent: 'a-follows', name: 'Writer', written: true }], failed: [], savedAt: Date.now() });
-  await expect.poll(() => document.getElementById('mdl-agent-a-follows-model')?.textContent).toBe(`${en.settingsModelsFollows} · anthropic/claude-opus-4-6 · ${en.settingsEffortMedium}`);
   expect(refresh).not.toHaveBeenCalled();
 });
 
@@ -369,7 +373,7 @@ test('turning sub-agents on reads that Agent\'s sub-agent settings alone, and a 
     if (init?.method === 'POST') return Promise.resolve(new Response(JSON.stringify(fail ? { error: 'settingFailed' } : { setting: 'subagents', savedAt: Date.now() }), { status: fail ? 502 : 200 }));
     return Promise.resolve(new Response(JSON.stringify({ agents: [{ id: 'a-sub', settings }], readAt: Date.now() }), { status: 200 }));
   });
-  const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { model: 'openrouter/openai/gpt-5.5', options }, agents: [agent({ id: 'a-sub' })] }}/>);
+  const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent({ id: 'a-sub' })] }}/>);
   const toggle = screen.getByRole('switch', { name: en.settingsSubagents });
   await toggle.click();
   await expect.element(toggle).toHaveAttribute('aria-checked', 'true');
@@ -393,7 +397,7 @@ test('a second model choice made while the first is saving is sent after it, and
     return new Promise<Response>(resolve => { answers.push((status, body) => resolve(new Response(JSON.stringify(body), { status }))); });
   });
   const three = [...options, { provider: 'openrouter', providerName: 'OpenRouter', model: 'google/gemini-3' }];
-  const screen = await renderNode(<AgentModel readAt={Date.now()} choice={null} company={company} agent="a-twice" name="Writer" model="openrouter/openai/gpt-5.5" options={three} choosable owner/>);
+  const screen = await renderNode(<AgentModel readAt={Date.now()} company={company} agent="a-twice" name="Writer" model="openrouter/openai/gpt-5.5" options={three} choosable owner/>);
   await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
   await screen.getByRole('radio', { name: /gemini-3/ }).click();
   await expect.element(screen.getByRole('radio', { name: /gemini-3/ })).toHaveAttribute('aria-checked', 'true');
@@ -404,20 +408,6 @@ test('a second model choice made while the first is saving is sent after it, and
   answers[1](200, { model: 'openrouter/google/gemini-3', running: 'openrouter/google/gemini-3', savedAt: Date.now() + 1 });
   await expect.element(screen.getByText(en.settingsSaving)).not.toBeInTheDocument();
   await expect.element(screen.getByRole('radio', { name: /gemini-3/ })).toHaveAttribute('aria-checked', 'true');
-});
-
-test('a default that missed an Agent keeps its Retry when a newer choice then fails', async () => {
-  const answers: ((status: number, body: object) => void)[] = [];
-  vi.stubGlobal('fetch', () => new Promise<Response>(resolve => { answers.push((status, body) => resolve(new Response(JSON.stringify(body), { status }))); }));
-  const screen = await renderNode(<DefaultModel readAt={Date.now()} company={company} owner models={{ model: 'openrouter/openai/gpt-5.5', options: [...options, { provider: 'openrouter', providerName: 'OpenRouter', model: 'google/gemini-3' }] }}/>);
-  await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
-  await screen.getByRole('radio', { name: /gemini-3/ }).click();
-  answers[0](200, { agents: [], failed: [{ agent: 'a-2', name: 'Critic' }], savedAt: Date.now() });
-  await expect.poll(() => answers.length).toBe(2);
-  answers[1](502, { error: 'settingFailed' });
-  await expect.element(screen.getByText(en.settingsModelsNotReached.replace('{0}', 'Critic'))).toBeVisible();
-  await expect.element(screen.getByRole('radio', { name: /claude-opus-4-6/ })).toHaveAttribute('aria-checked', 'true');
-  await expect.element(screen.getByRole('button', { name: en.settingsModelsRetry })).toBeVisible();
 });
 
 // #663: speech-to-text and the Fallback model are marked at once with "Saving", held on the page, and go back on a failure.
@@ -469,7 +459,6 @@ test('a failed speech-to-text key leaves another provider\'s form, opened while 
 // #937: the Fallback model is applied to every Agent, never stored. The section reads what each Agent's profile holds:
 // one value for all, or how many hold another; the Administrator picks one and applies it, a confirmation names each
 // Agent whose value is written over, and an Agent not written is named after the apply.
-const opus = 'anthropic/claude-opus-4-6';
 const heldLine = () => document.querySelector('#md-fallback-held')?.textContent;
 const team = (held: ({ model: string | null } | null)[]) => held.map((fallback, at) => agent({ id: `fb-${at}`, name: ['Lead', 'Writer', 'Ads', 'Notes'][at], fallback }));
 test('the section says every Agent holds one Fallback model, or how many hold another, for every Role', async () => {
@@ -494,7 +483,7 @@ test('an Administrator applies a Fallback model after a confirmation that names 
   // Picking sends nothing; the apply does, once confirmed.
   await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
   expect(engine.sent).toEqual([]);
-  await screen.getByRole('button', { name: en.settingsFallbackApply }).click();
+  await screen.getByRole('button', { name: en.settingsApply }).click();
   const dialog = screen.getByRole('dialog', { name: en.settingsFallbackConfirm.replace('{0}', opus) });
   await expect.element(dialog).toBeVisible();
   await expect.element(dialog.getByText(en.settingsFallbackConfirmOver.replace('{0}', '2'))).toBeVisible();
@@ -502,26 +491,26 @@ test('an Administrator applies a Fallback model after a confirmation that names 
   // Cancel writes nothing.
   await dialog.getByRole('button', { name: en.cancel }).click();
   expect(engine.sent).toEqual([]);
-  await screen.getByRole('button', { name: en.settingsFallbackApply }).click();
-  await screen.getByRole('dialog').getByRole('button', { name: en.settingsFallbackApply }).click();
+  await screen.getByRole('button', { name: en.settingsApply }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
   await expect.poll(() => engine.sent.length).toBe(1);
   expect(engine.sent[0]).toEqual({ url: '/api/fallback-model', method: 'POST', body: { company: fallback, value: opus } });
   engine.answer(200, { model: opus, savedAt: Date.now(), agents: [{ agent: 'fb-0', name: 'Lead', outcome: 'written' }, { agent: 'fb-1', name: 'Writer', outcome: 'unreachable' }, { agent: 'fb-2', name: 'Ads', outcome: 'unchanged' }] });
-  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsFallbackNotWritten.replace('{0}', 'Writer'));
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
   // The Agents written hold it now; the one not written still holds its own, so one differs.
   await expect.poll(heldLine).toBe(en.settingsFallbackDiffer.replace('{0}', '1').replace('{1}', '3').replace('{2}', opus));
   // Applying again asks first, naming the one Agent that still holds another.
-  await screen.getByRole('button', { name: en.settingsFallbackApply }).click();
+  await screen.getByRole('button', { name: en.settingsApply }).click();
   await expect.element(screen.getByRole('dialog').getByText('Writer')).toBeVisible();
-  await screen.getByRole('dialog').getByRole('button', { name: en.settingsFallbackApply }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
   await expect.poll(() => engine.sent.length).toBe(2);
   engine.answer(200, { model: opus, savedAt: Date.now(), agents: [{ agent: 'fb-0', name: 'Lead', outcome: 'unchanged' }, { agent: 'fb-1', name: 'Writer', outcome: 'written' }, { agent: 'fb-2', name: 'Ads', outcome: 'unchanged' }] });
   await expect.element(screen.getByText(en.settingsFallbackApplied)).toBeVisible();
   await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', opus));
   // A refusal says why and keeps what the Agents hold.
   await screen.getByRole('radio', { name: /gpt-5.5/ }).click();
-  await screen.getByRole('button', { name: en.settingsFallbackApply }).click();
-  await screen.getByRole('dialog').getByRole('button', { name: en.settingsFallbackApply }).click();
+  await screen.getByRole('button', { name: en.settingsApply }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
   await expect.poll(() => engine.sent.length).toBe(3);
   engine.answer(400, { error: 'settingModelNotEnabled' });
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsModelsNotEnabled);
@@ -533,15 +522,15 @@ test('after an apply most Agents did not take, the picker keeps the value applie
   const engine = heldAnswer();
   const screen = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000940" owner agents={team([{ model: null }, { model: null }, { model: null }])} options={options}/>);
   await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
-  await screen.getByRole('button', { name: en.settingsFallbackApply }).click();
-  await screen.getByRole('dialog').getByRole('button', { name: en.settingsFallbackApply }).click();
+  await screen.getByRole('button', { name: en.settingsApply }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
   await expect.poll(() => engine.sent.length).toBe(1);
   engine.answer(200, { model: opus, savedAt: Date.now(), agents: [{ agent: 'fb-0', name: 'Lead', outcome: 'written' }, { agent: 'fb-1', name: 'Writer', outcome: 'unreachable' }, { agent: 'fb-2', name: 'Ads', outcome: 'refused' }] });
-  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsFallbackNotWritten.replace('{0}', 'Writer, Ads'));
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer, Ads'));
   // Most Agents still hold None, yet the picker stays on the value applied, and applying again sends it.
   await expect.element(screen.getByRole('radio', { name: /claude-opus-4-6/ })).toHaveAttribute('aria-checked', 'true');
-  await screen.getByRole('button', { name: en.settingsFallbackApply }).click();
-  await screen.getByRole('dialog').getByRole('button', { name: en.settingsFallbackApply }).click();
+  await screen.getByRole('button', { name: en.settingsApply }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
   await expect.poll(() => engine.sent.length).toBe(2);
   expect(engine.sent[1].body).toEqual({ company: '20000000-0000-0000-0000-000000000940', value: opus });
 });
@@ -556,5 +545,19 @@ test('an Agent\'s page shows the Fallback model its profile holds as a fact, Non
   await expect.element(none.getByText(ar.settingsFallbackNone)).toBeVisible();
   await none.unmount();
   const unread = await renderNode(<AgentFallbackModel company={company} agent="fb-unread" fallback={null} readAt={Date.now()}/>);
+  await expect.element(unread.getByText(en.settingsAgentFallbackUnread)).toBeVisible();
+});
+
+// #938: an Agent's page shows the learning mode its profile holds, as a fact, with no control.
+test('an Agent\'s page shows the learning mode its profile holds as a fact, mixed and unread too', async () => {
+  const ask = await renderNode(<AgentLearningFact company={company} agent="ln-page" mode="ask" readAt={Date.now()}/>);
+  await expect.element(ask.getByText(en.settingsLearnAsks)).toBeVisible();
+  await expect.element(ask.getByText(en.settingsAgentLearningHint)).toBeVisible();
+  expect(document.querySelectorAll('button,[role=radio]')).toHaveLength(0);
+  await ask.unmount();
+  const mixed = await renderNode(<AgentLearningFact company={company} agent="ln-mixed" mode="mixed" readAt={Date.now()}/>, 'ar');
+  await expect.element(mixed.getByText(ar.settingsLearnMixedName)).toBeVisible();
+  await mixed.unmount();
+  const unread = await renderNode(<AgentLearningFact company={company} agent="ln-unread" mode={null} readAt={Date.now()}/>);
   await expect.element(unread.getByText(en.settingsAgentFallbackUnread)).toBeVisible();
 });

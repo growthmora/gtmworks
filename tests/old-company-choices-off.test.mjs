@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-// Spec #935, #937: a Company-wide setting is applied, not stored. The Fallback model lives only in each Agent's profile
-// in the Engine: no product code reads or writes the Company's stored choice, the function that kept it, or the
-// worker's list that copied it into every profile. The table, its rows and the two functions stay, untouched, until
-// Omar removes them himself in the removal spec (ADR 0036 item 6); this list is the one that spec reads.
-const oldFallbackModelNames = ['company_fallback_models', 'set_company_fallback_model', 'fallback_model_work'];
+// Spec #935: a Company-wide setting is applied, not stored, and this list is the one the removal spec reads (ADR 0036
+// item 6). Each name stays in the database, untouched, with its rows, until Omar removes it himself there.
+// - #937: the Fallback model lives only in each Agent's profile in the Engine: no product code reads or writes the
+//   Company's stored choice, the function that kept it, or the worker's list that copied it into every profile.
+// - #938: no Agent follows the Company for its default model or its learning mode: no product code reads or writes each
+//   Agent's two stored choices (the columns on agent_profiles and company_profiles), the two functions that wrote them or
+//   the one that listed the learning choices. company_agent_models still answers a model_choice column, unread.
+const storedChoiceNames = ['company_fallback_models', 'set_company_fallback_model', 'fallback_model_work',
+ 'model_choice', 'learning_mode_choice', 'set_agent_model', 'set_agent_learning_mode', 'company_learning_modes'];
 
 // The product: what the install runs for a person or an Agent. Tests, fixtures, the install proof and migrations are not.
 const product = ['app', 'components', 'lib', 'worker', 'middleware.ts', 'instrumentation.ts', 'server.js', 'scripts/web-server.mjs'];
@@ -20,7 +24,7 @@ function* files(path) {
 
 /** Every place a text names the stored Fallback model, as `name` and its line. @param {string} text */
 const namedOld = text => text.split('\n').flatMap((line, at) =>
- oldFallbackModelNames.filter(name => new RegExp(`\\b${name}\\b`).test(line)).map(name => ({ name, line: at + 1 })));
+ storedChoiceNames.filter(name => new RegExp(`\\b${name}\\b`).test(line)).map(name => ({ name, line: at + 1 })));
 /** @param {string[]} roots */
 const foundIn = roots => roots.flatMap(root => [...files(root)].flatMap(file => namedOld(readFileSync(file, 'utf8')).map(({ name, line }) => `${file}:${line} ${name}`)));
 
@@ -31,7 +35,14 @@ test('the check finds the stored Fallback model named in code, and passes code t
  assert.deepEqual(namedOld("db.rpc('record_fallback_move'); writeFallbackChain(); // company_fallback_modelsX"), []);
 });
 
-test('no product code names the stored Fallback model (#937)', () => {
+test('the check finds an Agent\'s stored model or learning choice named in code (#938)', () => {
+ assert.deepEqual(namedOld("await db.rpc('set_agent_model',{agent,model});\nrow.learning_mode_choice"), [{ name: 'set_agent_model', line: 1 }, { name: 'learning_mode_choice', line: 2 }]);
+ assert.deepEqual(namedOld("db.rpc('company_learning_modes'); row.model_choice; db.rpc('set_agent_learning_mode')"), [{ name: 'model_choice', line: 1 }, { name: 'set_agent_learning_mode', line: 1 }, { name: 'company_learning_modes', line: 1 }]);
+ // A conversation's own model choice is another thing, and its check function is not named here.
+ assert.deepEqual(namedOld("public.model_choice_valid(choice); db.rpc('company_agent_models')"), []);
+});
+
+test('no product code names a stored Company-wide choice (#937, #938)', () => {
  assert.deepEqual(foundIn(product), []);
 });
 

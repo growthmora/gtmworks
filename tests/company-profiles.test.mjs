@@ -888,7 +888,7 @@ test('a lost Agent profile is made again first, empty, with the Agent\'s instruc
  assert.deepEqual(db.log.map(({name})=>name),['agent_profile_work','provide','record_agent_profile','begin_agent_tools','configure','record_agent_profile']);
  const made=db.log.find(({name})=>name==='provide').args;
  // It starts with the main Agent's Fallback model, the Company profile's (#937).
- assert.deepEqual(made,{name:`ag-${critic.replaceAll('-','')}`,config:toolConfig({profile:made.name}),forbidden:toolConfig().agent.disabled_toolsets,soul:made.soul,fallbackFrom:companyProfile(two)});
+ assert.deepEqual(made,{name:`ag-${critic.replaceAll('-','')}`,config:toolConfig({profile:made.name}),forbidden:toolConfig().agent.disabled_toolsets,soul:made.soul,mainAgent:companyProfile(two)});
  assert.match(made.soul,/^You are a marketing agent working for one company in gtmworks\./);
  db.rows[1].tools_confirmed=false; db.rows[1].tools_pending=false; db.rows[1].instructions='You are the ad critic.'; db.log.length=0;
  await withDriver(DRIVER,recordingDriver(db.log),()=>keepAgentProfiles(db,{}));
@@ -927,10 +927,30 @@ test('a new Agent profile starts with the main Agent\'s Fallback model, and wait
   fake.settings.profiles.set(main,{soul:'',provider:'openai-codex',model:'gpt-5.5',key:'test-only-key',config:{fallback_providers:chain},credentials:{}});
   // The main Agent's profile does not answer: the new profile is not confirmed, so the worker makes it again later.
   fake.settings.profileStatus.set(main,503);
-  assert.equal((await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets,fallbackFrom:main})).state,'unreachable');
+  assert.equal((await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets,mainAgent:main})).state,'unreachable');
   fake.settings.profileStatus.clear();
-  assert.equal((await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets,fallbackFrom:main})).state,'configured');
+  assert.equal((await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets,mainAgent:main})).state,'configured');
   assert.deepEqual(fake.settings.profiles.get(name).config.fallback_providers,chain);
   assert.deepEqual(fake.settings.profiles.get(main).config,{fallback_providers:chain},'the main Agent\'s profile is only read');
+ } finally { await fake.close(); }
+});
+
+// #938: a new Agent's profile starts with the main Agent's default model and learning mode too, read from its profile;
+// nothing stored gives them, and the main Agent's profile is only read.
+test('a new Agent profile starts with the main Agent\'s model and learning mode', async () => {
+ const fake=await bothServing();
+ try {
+  const main=companyProfile(two); const name=`ag-${'c'.repeat(32)}`; const config=toolConfig({profile:name});
+  fake.settings.profiles.set(main,{soul:'',provider:'anthropic',model:'claude-sonnet-4-6',key:'test-only-key',config:{memory:{write_approval:true},skills:{write_approval:true}},credentials:{}});
+  assert.equal((await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets,mainAgent:main})).state,'configured');
+  const made=fake.settings.profiles.get(name);
+  assert.deepEqual([made.provider,made.model],['anthropic','claude-sonnet-4-6']);
+  assert.deepEqual([made.config.memory?.write_approval,made.config.skills?.write_approval],[true,true]);
+  assert.deepEqual(fake.settings.profiles.get(main).config,{memory:{write_approval:true},skills:{write_approval:true}},'the main Agent\'s profile is only read');
+  // A main Agent that learns by itself (both approvals off) gives that mode as it holds it.
+  fake.settings.profiles.get(main).config={memory:{write_approval:false},skills:{write_approval:false}};
+  const other=`ag-${'d'.repeat(32)}`;
+  assert.equal((await provideProfile(install(fake),{name:other,soul:'',config:toolConfig({profile:other}),forbidden:config.agent.disabled_toolsets,mainAgent:main})).state,'configured');
+  assert.deepEqual([fake.settings.profiles.get(other).config.memory?.write_approval,fake.settings.profiles.get(other).config.skills?.write_approval],[false,false]);
  } finally { await fake.close(); }
 });

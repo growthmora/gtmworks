@@ -46,7 +46,7 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const choices=models.kept?models.data?.models??null:null;
  return <>
   {list}{again(signIns)??again(keys)??again(providers)}
-  {choices?<DefaultModel company={company} owner={owner} models={choices.default} readAt={models.readAt}/>:<Line>{t(models.state==='reading'?'settingsPartReading':'settingsModelsUnread')}</Line>}
+  {choices?<DefaultModel company={company} owner={owner} agents={choices.agents} options={choices.default.options} readAt={models.readAt}/>:<Line>{t(models.state==='reading'?'settingsPartReading':'settingsModelsUnread')}</Line>}
   {again(models)}
   {choices?<FallbackModel company={company} owner={owner} agents={choices.agents} options={choices.default.options} readAt={models.readAt}/>:null}
   <DefaultEffort/>

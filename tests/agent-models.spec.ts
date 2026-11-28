@@ -5,8 +5,9 @@ import { signIn } from './sign-in';
 import { readFile } from 'node:fs/promises';
 import { serverLogOf } from './lane.mjs';
 
-// #29, on the app: the Owner gives a provider key, chooses the Company's default model and one Agent's own, and turns
-// sub-agents on for that Agent; each Engine write names the profile it belongs to and is logged. A Manager and a
+// #29, on the app: the Owner gives a provider key, applies the Company's default model to every Agent (#938: written to
+// each Agent's profile, never the shared space, nothing stored) and chooses one Agent's own, and turns sub-agents on for
+// that Agent; each Engine write names the profile it belongs to and is logged. A Manager and a
 // Contributor read every value with no control, and the server refuses them too.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
@@ -76,28 +77,44 @@ test('the Owner gives a provider key and the Engine holds it; the page never dra
  expect(await page.content()).not.toContain(key.slice(-6));
 });
 
-test('the Owner chooses the Company default and one Agent\'s own model, each read back and logged', async({page})=>{
+// The Administrator picks a default model and applies it; the confirmation names the Agents it writes over (#938).
+async function applyDefault(page:Page,name:RegExp,over:string[]) {
+ await page.getByRole('radiogroup',{name:/default/i}).getByRole('radio',{name}).click();
+ await page.locator('#md-default-apply').click();
+ const dialog=page.locator('dialog.cf-dlg');
+ await expect(dialog).toBeVisible();
+ expect(await dialog.locator('.cf-row').allTextContents()).toEqual(over);
+ await dialog.getByRole('button',{name:'Apply to every agent'}).click();
+ await expect(dialog).toHaveCount(0);
+}
+const storedChoices=()=>JSON.parse(query(`select coalesce((select model_choice from public.agent_profiles where agent_id='${writer}'),'-') as writer,coalesce((select model_choice from public.company_profiles where company_id='${company}'),'-') as lead`))[0];
+
+test('the Owner applies the Company default and chooses one Agent\'s own model, each read back and logged', async({page})=>{
  language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  await openModels(page,'omar@example.com');
  // The model rows are drawn by the same section that holds the switch: a click before React has hydrated them does
  // nothing, so the default model is chosen only once it has its handlers.
  await hydrated(page);
+ await expect(page.locator('#md-default-held')).toHaveText('Every agent runs on openrouter/openai/gpt-5.5.');
  // OpenRouter's entry (`anthropic/claude-opus-4.6`), not Anthropic's own `claude-opus-4-6` the same test's key adds.
- await page.getByRole('radiogroup',{name:/default/i}).getByRole('radio',{name:/^anthropic\/claude-opus-4\.6/}).click();
- await expect.poll(()=>fake.settings.profiles.get(space)?.model).toBe('anthropic/claude-opus-4.6');
- // The Company's own profile is written after its shared space, so it is waited for as the space is.
+ await applyDefault(page,/^anthropic\/claude-opus-4\.6/,['Lead','Writer']);
  await expect.poll(()=>fake.settings.profiles.get(co)?.model).toBe('anthropic/claude-opus-4.6');
- await page.getByRole('combobox',{name:'Model for Writer'}).selectOption({label:'anthropic/claude-opus-4.6'});
  await expect.poll(()=>fake.settings.profiles.get(writerProfile)?.model).toBe('anthropic/claude-opus-4.6');
- // The page shows the Agent's own choice at once (#661), and the record and the log row are there once its "Saving" goes.
- await expect(page.locator(`#mdl-agent-${writer}-model`)).toContainText('Its own choice');
+ expect(fake.settings.profiles.get(space)?.model,'the shared space holds no model for Agents to follow').toBe('openai/gpt-5.5');
+ await expect(page.locator('#md-default-held')).toHaveText('Every agent runs on openrouter/anthropic/claude-opus-4.6.');
+ await page.getByRole('combobox',{name:'Model for Writer'}).selectOption({label:'openai/gpt-5.5'});
+ await expect.poll(()=>fake.settings.profiles.get(writerProfile)?.model).toBe('openai/gpt-5.5');
+ // The page shows the model the Agent's profile holds at once (#661), and the log row is there once its "Saving" goes.
+ await expect(page.locator(`#mdl-agent-${writer}-model`)).toContainText('openrouter/openai/gpt-5.5');
  await expect(page.locator(`#mdl-agent-${writer}-saving`)).toHaveCount(0);
- expect(JSON.parse(query(`select coalesce(model_choice,'-') as choice from public.agent_profiles where agent_id='${writer}'`))[0].choice).toBe('openrouter/anthropic/claude-opus-4.6');
+ await expect(page.locator('#md-default-held')).toHaveText('1 of 2 agents run on a different model from openrouter/anthropic/claude-opus-4.6.');
+ expect(storedChoices(),'no choice is stored').toEqual({writer:'-',lead:'-'});
  const rows=JSON.parse(query(`select details->>'setting' as setting from public.company_log where source='hermes_agent_audit' and action='agent_setting_changed' order by id`)) as {setting:string}[];
- expect(rows.map(row=>row.setting)).toContain('model');
+ expect(rows.filter(row=>row.setting==='model').length).toBeGreaterThanOrEqual(3);
+ await expect(page.getByRole('dialog',{name:'Settings'})).not.toContainText('Follows the default');
 });
 
-test('the Owner changes the main Agent\'s model from its own page; the Engine holds it on `co-` and a new default leaves it', async({page})=>{
+test('the Owner changes the main Agent\'s model from its own page; it stays until the default is applied again', async({page})=>{
  language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  // #425: Lead keeps the Company's `co-` profile, and that profile is its own (ADR 0016).
  await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${lead}`);
@@ -107,14 +124,15 @@ test('the Owner changes the main Agent\'s model from its own page; the Engine ho
   await models.getByRole('radio',{name:/^openai\/gpt-5\.5/}).click();
   await expect.poll(()=>fake.settings.profiles.get(co)?.model,{timeout:3000}).toBe('openai/gpt-5.5');
  }).toPass({timeout:30000});
- await expect.poll(()=>JSON.parse(query(`select coalesce(model_choice,'-') as choice from public.company_profiles where company_id='${company}'`))[0].choice).toBe('openrouter/openai/gpt-5.5');
- // A new Company default reaches the shared space and leaves Lead on its own choice.
+ expect(storedChoices()).toEqual({writer:'-',lead:'-'});
+ // Lead now runs on what the Writer runs on; the default applied again writes over both, naming them first.
  await page.goto('/c/rs-learning/settings?section=models');
  await hydrated(page);
- await page.getByRole('radiogroup',{name:/default/i}).getByRole('radio',{name:/^anthropic\/claude-opus-4\.6/}).click();
- await expect(page.locator(`#mdl-agent-${lead}-model`)).toContainText('Its own choice');
- await expect.poll(()=>fake.settings.profiles.get(space)?.model).toBe('anthropic/claude-opus-4.6');
- expect(fake.settings.profiles.get(co)?.model).toBe('openai/gpt-5.5');
+ await expect(page.locator(`#mdl-agent-${lead}-model`)).toContainText('openrouter/openai/gpt-5.5');
+ await applyDefault(page,/^anthropic\/claude-opus-4\.6/,['Lead','Writer']);
+ await expect.poll(()=>fake.settings.profiles.get(co)?.model).toBe('anthropic/claude-opus-4.6');
+ await expect(page.locator(`#mdl-agent-${lead}-model`)).toContainText('openrouter/anthropic/claude-opus-4.6');
+ expect(fake.settings.profiles.get(space)?.model).toBe('openai/gpt-5.5');
 });
 
 test('the Owner turns sub-agents on for one Agent; the profile waits for the toolset and a member reads the switch', async({page,browser})=>{
@@ -152,7 +170,7 @@ test('the Owner turns sub-agents on for one Agent; the profile waits for the too
  await expect(see.locator('#mdl-key-anthropic-state')).toHaveText('A key is set');
  await expect(see.getByRole('button',{name:'Save key'})).toHaveCount(0);
  await expect(see.getByRole('combobox',{name:'Model for Writer'})).toHaveCount(0);
- await expect(see.locator('#mdl-agent-'+writer+'-model')).toContainText('Its own choice');
+ await expect(see.locator('#mdl-agent-'+writer+'-model')).toContainText('openrouter/anthropic/claude-opus-4.6');
  await contributor.close();
 });
 
