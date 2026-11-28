@@ -6,6 +6,12 @@
   "ar": { "title": "القنوات اتشالت", "body": "السايدبار مبقاش فيه القنوات، وقايمة «+» مبقاش فيها «قناة جديدة»، وأي لينك قديم لقناة بيفتحلك محادثاتك. التيم دلوقتي بيتكلم في تعليقات البطاقة على اللوحة، وكل واحد بيكلم الوكلاء في محادثاته هو." }
  },
  {
+  "issue": 887,
+  "date": "2026-11-28",
+  "en": { "title": "Agents send no requests or proposals any more", "body": "The main agent makes an agent only with its own tool on the agent engine, so no agent sends an Administrator a request for a new agent, a request to open an agent or a proposal to change its settings any more; you change an agent's settings yourself in Settings, and what was already waiting for you still shows in Waiting on you." },
+  "ar": { "title": "الوكلاء مبقوش يبعتوا طلبات أو اقتراحات", "body": "الوكيل الرئيسي بقى بيعمل الوكيل بأداته الخاصة على محرك الوكلاء بس، فمفيش وكيل بقى بيبعت للأدمن طلب وكيل جديد أو طلب فتح وكيل أو اقتراح يغيّر إعداداته؛ إنت بتغيّر إعدادات الوكيل بنفسك من الإعدادات، واللي كان مستنيك قبل كده لسه ظاهر في «مستنيك»." }
+ },
+ {
   "issue": 886,
   "date": "2026-11-28",
   "en": { "title": "Only an Administrator makes agents", "body": "When a Manager or a Contributor asks the main agent for a new agent, it makes none and says plainly that only an Administrator makes agents, with nothing left waiting on anyone; a person who stops being an Administrator is refused on their next ask, in a Conversation already open too." },

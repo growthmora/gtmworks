@@ -5,71 +5,18 @@ import { readFileSync } from 'node:fs';
 import { readProfileModels, writeProfileModel, readModels } from '../lib/engine/models.mjs';
 import { readConfig, readSavedConfig, readConfigSchema, readConfigDefaults, writeConfig } from '../lib/engine/config.mjs';
 import { readAgentInstructions as readInstructions, writeAgentInstructions as writeInstructions } from '../lib/engine/souls.mjs';
-import { runToolCall, toolSpecTexts } from '../lib/agent-tools.mjs';
 import { answerChange, readChangeContext } from '../lib/agent-changes.mjs';
 import { engineSettings, changeCompanySetting } from '../lib/engine-settings.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
-import { fakeEngine } from './fake-engine.mjs';
 
-// #19: an Agent proposes a change to its own Engine profile, or Lead to another Agent's, and nothing changes until the
-// Owner approves it. The propose tool reaches the database alone; approving writes the change through #125's writer to
-// that Agent's own profile, reads it back, and only then marks the proposal approved.
+// #19: a change proposal waits for the Owner, and nothing changes until the Owner approves it: approving writes the change
+// through #125's writer to that Agent's own profile, reads it back, and only then marks the proposal approved. Since #887
+// no Agent makes a proposal (its propose_change tool is gone, agent-tools.test.mjs); the Owner still answers the ones a
+// previous release kept, until the removals spec takes them out.
 const company='10000000-0000-0000-0000-000000000001';
 const [lead,ads,writer]=['3c000000-0000-0000-0000-000000000011','3c000000-0000-0000-0000-000000000021','3c000000-0000-0000-0000-000000000031'];
 const own=id=>`ag-${id.replaceAll('-','')}`;
 const section='<!-- gtmworks:rules -->\n- Be brief\n<!-- /gtmworks:rules -->';
-
-// The propose tool: what the model sends, as the database is asked to keep it.
-function proposer(/** @type {unknown} */ answer={state:'proposed',proposal:7}) {
- const fake=fakeEngine(); const rpcs=/** @type {[string,object][]} */([]); const engineCalls=/** @type {string[]} */([]);
- const engine=new Proxy(fake.engineFor({}),{get:(target,key)=>{ engineCalls.push(String(key)); return Reflect.get(target,key); }});
- const db={rpc:async(/** @type {string} */ name,/** @type {object} */ args)=>{ rpcs.push([name,args]); return {data:answer,error:null}; },
-  from:()=>{ throw new Error('no table is read when a change is proposed'); }};
- const call=(/** @type {unknown} */ args)=>runToolCall({db,engine,profile:own(ads),conversation:'conversation-1',run:'run-1'},{id:'call-0',name:'propose_change',arguments:args});
- return {rpcs,engineCalls,call};
-}
-const kept=(/** @type {object} */ args)=>['agent_propose_change',{conversation:'conversation-1',run:'run-1',call:'call-0',agent_name:null,setting:null,...args}];
-
-test('a proposed change is kept by the database with its reason, and the Engine is not called',async()=>{
- const {rpcs,engineCalls,call}=proposer();
- assert.deepEqual(await call({change:'model',value:' anthropic/claude-sonnet-5-5 ',reason:' Faster on big numbers. '}),{state:'proposed',proposal:7});
- assert.deepEqual(await call({agent:'Ads',change:'instructions',value:'You write short ad copy.\n',reason:'Its copy runs long.'}),{state:'proposed',proposal:7});
- assert.deepEqual(await call({change:'toolset',setting:'delegation',value:'on',reason:'To split the report.'}),{state:'proposed',proposal:7});
- assert.deepEqual(await call({change:'setting',setting:'memory.memory_char_limit',value:'4000',reason:'It forgets.'}),{state:'proposed',proposal:7});
- assert.deepEqual(await call({change:'setting',setting:'memory.memory_enabled',value:'false',reason:'It remembers too much.'}),{state:'proposed',proposal:7});
- // A model may leave the instructions-only parameters blank, as it often sends "" for an optional field.
- assert.deepEqual(await call({agent:'',change:'model',setting:'',value:'openai/gpt-5',reason:'Cheaper.'}),{state:'proposed',proposal:7});
- assert.deepEqual(rpcs,[
-  kept({change:'model',value:'anthropic/claude-sonnet-5-5',reason:'Faster on big numbers.'}),
-  kept({agent_name:'Ads',change:'instructions',value:'You write short ad copy.\n',reason:'Its copy runs long.'}),
-  kept({change:'toolset',setting:'delegation',value:true,reason:'To split the report.'}),
-  kept({change:'setting',setting:'memory.memory_char_limit',value:4000,reason:'It forgets.'}),
-  kept({change:'setting',setting:'memory.memory_enabled',value:false,reason:'It remembers too much.'}),
-  kept({change:'model',value:'openai/gpt-5',reason:'Cheaper.'}),
- ]);
- assert.deepEqual(engineCalls,[],'nothing of the Engine is touched while the proposal waits');
-});
-
-test('an unlisted setting and a toolset other than the Owner\'s sub-agents switch reach the database, which keeps them as refused, and the Engine is not called',async()=>{
- const {rpcs,engineCalls,call}=proposer({state:'refused',proposal:8});
- assert.deepEqual(await call({change:'setting',setting:'terminal.backend',value:'local',reason:'I need a shell.'}),{state:'refused',proposal:8});
- assert.deepEqual(await call({change:'toolset',setting:'terminal',value:'on',reason:'I need a shell.'}),{state:'refused',proposal:8});
- assert.deepEqual(rpcs,[kept({change:'setting',setting:'terminal.backend',value:'local',reason:'I need a shell.'}),kept({change:'toolset',setting:'terminal',value:true,reason:'I need a shell.'})]);
- assert.deepEqual(engineCalls,[]);
-});
-
-test('arguments that do not read are ignored, and nothing is asked of the database or the Engine',async()=>{
- const {rpcs,engineCalls,call}=proposer();
- for(const args of /** @type {unknown[]} */([null,{},{change:'app',value:'canva',reason:'x'},{change:'model',value:'openai/gpt-5'},{change:'model',value:'openai/gpt-5',reason:' '},
-  {change:'model',value:'openai/gpt-5',reason:'x'.repeat(501)},{change:'model',value:'',reason:'x'},{change:'instructions',value:'a\u0000b',reason:'x'},
-  {change:'instructions',value:'x'.repeat(20001),reason:'x'},{change:'model',value:'openai/gpt-5',reason:'x',agent:'x'.repeat(101)},{change:'setting',setting:'x'.repeat(121),value:'1',reason:'x'}]))
-  assert.deepEqual(await call(args),{state:'ignored'},JSON.stringify(args)?.slice(0,60));
- assert.deepEqual([rpcs,engineCalls],[[],[]]);
- const {description,parameters}=JSON.parse(toolSpecTexts().propose_change);
- assert.match(description,/Nothing changes until an Administrator approves it/);
- assert.match(description,/ask_for_app/,'an app is asked for with its own tool');
- assert.deepEqual(parameters.properties.change.enum,['model','instructions','toolset','setting']);
-});
 
 test('the database\'s list of settings is #125\'s list, so nothing outside it can wait for an Owner',()=>{
  const migration=readFileSync(new URL('../supabase/migrations/20270415000000_agent_change_proposals.sql',import.meta.url),'utf8');
