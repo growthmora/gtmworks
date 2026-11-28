@@ -52,9 +52,6 @@ export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:
  // Its Cards on the Company's Engine board (spec #831, #846), read in the browser after the panel is drawn (ADR 0030).
  const tasksTab=<AgentBoardTasks key={`tasks-${agent}`} company={company} slug={slug} agent={agent} writer={writer}/>;
 
- // The files it handed over in a channel left with Channels (#922); a Conversation's are its Engine session's, opened
- // there (#880), so the Files tab holds the Agent's Library over an empty list.
-
  const log=rows.length?<div className="lg-wrap"><LogDays items={rows.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row} people={people} me={me} t={t} language={language} faceSize={24}/>}))}/></div>:undefined;
 
  // The Agent's Library (#194): the Owner and Managers open it, and the route refuses anyone below them. Its folder is
@@ -69,6 +66,9 @@ export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:
    // Its standing permissions (#166) and its memory (#350) are its own Engine profile's: each is read from the browser
    // when shown (#769, ADR 0030), so the details never wait on the Engine and no part holds another.
    permissions:<AgentPermissionsPart key={`standing-${agent}`} company={company} agent={agent} canRevoke={role==='owner'||role==='manager'}/>,tasks:tasksTab,library,
+   // The files it handed over in a channel left with Channels (#922), and a Conversation's open in the Conversation
+   // (#880): the list holds none, and #923 decides what it lists.
+   fileCount:0,
    memory:<AgentMemoryPart key={agent} company={company} agent={{id:agent,name}} canReset={role==='owner'} canEdit={role==='owner'||role==='manager'} canForget={role==='owner'} knowledgeHref={companyKnowledgeHref(slug,role)}/>,
    log,logCount:count??rows.length})};
 }

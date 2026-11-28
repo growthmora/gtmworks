@@ -1,0 +1,8 @@
+
+## Cases
+
+| `team-channels.spec.ts` "the Manager makes a channel with chosen Members and Agents and changes its Members; a Contributor has no "+"" | removed | Channels are switched off (#922): the Channel page, its routes and its run layer are gone; the Channel tables and their database tests stay until the removal spec. |
+| `team-channels.spec.ts` "the unread count rises on a new message and clears when the Member opens the channel" | removed | Channels are switched off (#922): the Channel page, its routes and its run layer are gone; the Channel tables and their database tests stay until the removal spec. |
+| `team-channels.spec.ts` "a Member calls the channel's Agent hidden from them elsewhere, sees its mark, and still cannot open a direct Conversation with it" | removed | Channels are switched off (#922): the Channel page, its routes and its run layer are gone; the Channel tables and their database tests stay until the removal spec. |
+| `team-channels.spec.ts` "a Member not in the channel cannot see that it exists" | moved | Server only (#338): the page, the API and the channel list read the channel through the Member's own session, and the database hides it. `supabase/tests/team_channels.sql` "a Member outside a channel does not find it", "nor its messages, Runs, people or Agents" and "their channel list has the general channel only"; the page and the API answering not found stay in "a Member not in the channel gets not found from its page and its API". |
+| `team-channels.spec.ts` "a Member not in the channel gets not found from its page and its API" | removed | Channels are switched off (#922): the Channel page, its routes and its run layer are gone; the Channel tables and their database tests stay until the removal spec. |

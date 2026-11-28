@@ -18,26 +18,26 @@ const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'
 export async function GET(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
-  if(!user) return reply({error:'sidebarNotFound'},401);
+  if(!user) return reply({error:'sidebarRefused'},401);
   const company=request.nextUrl.searchParams.get('company');
-  if(!company||!uuid.test(company)) return reply({error:'sidebarFailed'},400);
+  if(!company||!uuid.test(company)) return reply({error:'sidebarInvalid'},400);
   // A poll for another reader than the one signed in now (another tab changed the account) gets nothing: their page
   // keeps what it shows until it is drawn again for the reader who is signed in.
   const person=request.nextUrl.searchParams.get('person');
   if(person!==null&&person!==user.id) return reply({error:'readerChanged'},409);
   // A membership read that failed is an error, not "not found" (#776, #777).
   const allowed=await routePermission(db,'app/api/sidebar/route.ts','GET',company,user.id);
-  if(allowed==='failed') return reply({error:'sidebarNotRead'},503);
-  if(allowed==='refused') return reply({error:'sidebarNotFound'},404);
+  if(allowed==='failed') return reply({error:'sidebarUnavailable'},503);
+  if(allowed==='refused') return reply({error:'sidebarRefused'},404);
   const [faces,handed,chats,waiting]=await Promise.all([agentFaceStates(db,company),readScreenHands(db,company),
    recentChats(db,company),approvalQueue(db,company,user.id).then(({rows})=>rows,()=>undefined)]);
   // Either of the two that could not be read is an error: the sidebar keeps what it shows, never idle faces or no steps.
   // Chats or a count that could not be read are left out, and the sidebar keeps the ones it shows.
-  if(!faces.available||!handed) return reply({error:'sidebarNotRead'},503);
+  if(!faces.available||!handed) return reply({error:'sidebarUnavailable'},503);
   return reply({agents:faces.states,handed,chats,approvals:waiting} satisfies SidebarNow);
  } catch(error) {
   // A read that failed answers an error (#776): the sidebar keeps the Conversations it shows.
-  if(error instanceof ReadFailed) return reply({error:'sidebarNotRead'},503);
-  logActionFailure('sidebar',new Error('Sidebar request failed')); return reply({error:'sidebarFailed'},400);
+  if(error instanceof ReadFailed) return reply({error:'sidebarUnavailable'},503);
+  logActionFailure('sidebar',new Error('Sidebar request failed')); return reply({error:'sidebarInvalid'},400);
  }
 }

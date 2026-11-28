@@ -10,7 +10,7 @@ const Empty=({text}:{text:string})=><div className="panel-card"><p className="pa
 // The details panel's tabs around the lists the server read (agent-details-server.tsx): a list left out is empty and
 // shows the reference's empty line. The Agent's standing permissions (#166) close the Activity tab, as activityHTML ends
 // with permsHTML. It imports no server code, so a component test draws the tabs as the server does.
-export function detailsTabs({t,slug,agent,screen:live,activity,tools,routines,permissions,tasks,files,fileCount,library,memory,log,logCount}:{t:I18n['t'],slug:string,agent:string,screen?:ReactNode,activity?:ReactNode,tools?:ReactNode,routines?:ReactNode,permissions?:ReactNode,tasks?:ReactNode,files?:ReactNode,fileCount?:number,library?:ReactNode,memory?:ReactNode,log?:ReactNode,logCount:number}):Record<DetailsTab,ReactNode> {
+export function detailsTabs({t,slug,agent,screen:live,activity,tools,routines,permissions,tasks,files,fileCount,library,memory,log,logCount}:{t:I18n['t'],slug:string,agent:string,screen?:ReactNode,activity?:ReactNode,tools?:ReactNode,routines?:ReactNode,permissions?:ReactNode,tasks?:ReactNode,files?:ReactNode,fileCount:number,library?:ReactNode,memory?:ReactNode,log?:ReactNode,logCount:number}):Record<DetailsTab,ReactNode> {
  // design-reference: screenSecHTML. The Agent's Screen (#712) is read in the browser (app/agent-screen.tsx); until a
  // page gives it, the screen is the reference's asleep frame: not a button.
  const screen=live??<section className="dp-sec" aria-labelledby="scr-h"><h3 className="dp-label"><span id="scr-h">{t('agentScreen')}</span></h3>
@@ -23,7 +23,7 @@ export function detailsTabs({t,slug,agent,screen:live,activity,tools,routines,pe
   tasks:tasks??<section className="dp-sec"><Empty text={t('agentTasksEmpty')}/></section>,
   // design-reference: filesTabHTML, without its Add button, which is not built: the Agent's Library (#194) above the
   // files of its Cards and of the reader's own Conversations with it.
-  files:<>{library}<section className="dp-sec" aria-labelledby="dp-files-h"><h3 className="dp-label" id="dp-files-h"><span>{t('agentFiles')} <span className="muted num">{fileCount??0}</span></span></h3>
+  files:<>{library}<section className="dp-sec" aria-labelledby="dp-files-h"><h3 className="dp-label" id="dp-files-h"><span>{t('agentFiles')} <span className="muted num">{fileCount}</span></span></h3>
    {files??<Empty text={t('agentFilesEmpty')}/>}</section></>,
   // design-reference: memoryHTML, without its Add button, which is not built: the notes, the search (#192), the edit
   // and the forget controls (#191).

@@ -334,7 +334,7 @@ assertions to `work.sql` ("a card is made from the reel template in Ideas" and "
 Script Ready", its plan from 46 to 48), and `tests/db.sh` is unchanged. After #218 these promises are guarded by the same
 tests as before. #338 moved four of the cases that stayed, each checking only the server, to the database tests
 (`tests/moved-tests.json` names each one and its new homes): one Company isolation case and three permissions cases, so
-the browser suite keeps permissions 73 and Company isolation 21.
+the browser suite keeps permissions 73 and Company isolation 21. #922 removed the Channel cases among them with the feature they guarded (Channels are switched off, spec #921): who reads and writes a Channel's rows, which stay until the removal spec, is still guarded in the database by `supabase/tests/channels.sql`, `team_channels.sql` and the other Channel tests there.
 
 ## Every file
 

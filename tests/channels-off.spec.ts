@@ -34,7 +34,7 @@ test('a team\'s sidebar has no Channels group and no New channel button, and the
   await expect(sidebar.getByRole('link',{name:'All conversations'})).toBeVisible();
   await expect(sidebar.getByRole('heading',{name:'Channels',exact:true})).toHaveCount(0);
   await expect(sidebar.getByRole('button',{name:'New channel'})).toHaveCount(0);
-  await expect(sidebar.getByRole('link',{name:'general'})).toHaveCount(0);
+  await expect(sidebar.getByRole('link',{name:'general',exact:true})).toHaveCount(0);
   await expect(page.locator('a[href*="/channels/"]')).toHaveCount(0);
   const plus=page.getByRole('button',{name:/^More:/});
   await expect(plus).not.toHaveAttribute('aria-label',/new channel/);
