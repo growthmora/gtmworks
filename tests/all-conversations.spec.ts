@@ -27,8 +27,8 @@ async function sixtyConversations() {
   fake.settings.sessions.set(`session-${id(g)}`,{profile,messages:[{role:'user',content:words,timestamp:at},...(g===1?[{role:'assistant',content:'The answer to the oldest',timestamp:now-60}]:[])]});
  }
  fake.settings.sessions.set(`session-${id('ff')}`,{profile,messages:[{role:'user',content:'The Manager\'s own plan',timestamp:now-60}]});
- // The general channel, with no message yet, sorts by the time it was made: set from the test's own clock, between
- // the oldest's answer and Conversation 60, however old the lane's seed is.
+ // The seed's general channel stays in the database (spec #921) and is no row of the list (#923): made 20 hours ago,
+ // between the oldest's answer and Conversation 60, it would sort between them were it listed.
  query(`update public.channels set created_at=now()-interval '20 hours' where company_id='${company}' and kind='general'`);
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','f6730000-0000-0000-0000-000000000001','Lead','General',true,'${profile}');
@@ -57,17 +57,16 @@ test('A person reaches every Conversation of theirs from the sidebar, newest mes
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations$/);
  await expect(page.getByRole('heading',{name:'All conversations'})).toBeAttached();
  const rows=page.locator('.cv-list .cv-row');
- // A page of fifty, then the rest: the sixty and the general channel the Owner is in; never the Manager's.
+ // A page of fifty, then the rest: the sixty, never the Manager's, and no Channel (#923).
  await expect(rows).toHaveCount(50);
  await expect(rows.first()).toContainText('Plan number 01');
- // The general channel, with no message yet, by the time it was made (20 hours ago).
- await expect(rows.nth(1)).toContainText('#general');
- await expect(rows.nth(2)).toContainText('Plan number 60');
- await expect(page.getByRole('button',{name:'Current 61'})).toHaveAttribute('aria-pressed','true');
+ await expect(rows.nth(1)).toContainText('Plan number 60');
+ await expect(page.getByRole('button',{name:'Current 60'})).toHaveAttribute('aria-pressed','true');
  await page.getByRole('button',{name:'Show more'}).click();
- await expect(rows).toHaveCount(61);
+ await expect(rows).toHaveCount(60);
  await expect(page.getByRole('button',{name:'Show more'})).toHaveCount(0);
- await expect(rows.filter({hasText:'#general'})).toHaveCount(1);
+ await expect(rows.filter({hasText:'general'})).toHaveCount(0);
+ await expect(page.locator('.cv-list a[href*="/channels/"]')).toHaveCount(0);
  await expect(page.locator('.cv-list')).not.toContainText('The Manager');
  // The search reads every title, not only the rows shown, as the product's search reads Arabic.
  await page.getByRole('button',{name:'Search conversations'}).click();

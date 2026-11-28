@@ -2,18 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inEdgeBand, scrollAxes, chatPlace, placeOrder, placeChanges, cardColumns, columnOfStatus, cardSymbol, orderCards, statusOfColumn, moveTarget, waitsOn, waitsOnReader } from '../lib/board-columns.mjs';
 
-test('a waiting row opens its chat at its card: a handed step and a permission request by their anchor, a channel\'s request in its channel', () => {
+test('a waiting row opens its chat at its card: a handed step and a permission request by their anchor', () => {
  assert.equal(chatPlace('rs', { kind: 'permission', id: 9, conversation_id: 'c-1' }), '/c/rs/conversations/c-1#permission-9');
  assert.equal(chatPlace('rs', { kind: 'hand', id: 4, conversation_id: 'c-1' }), '/c/rs/conversations/c-1#hand-4');
  assert.equal(chatPlace('rs', { kind: 'question', id: 3, conversation_id: 'c-1' }), '/c/rs/conversations/c-1');
- assert.equal(chatPlace('rs', { kind: 'channel_permission', id: 7, conversation_id: null, channel_id: 'ch-1' }), '/c/rs/channels/ch-1#permission-7');
  assert.equal(chatPlace('rs', { kind: 'approval', id: 2, conversation_id: null }), null);
-});
-
-// #200: a Member mentioned in a channel opens that channel at the message.
-test('a channel mention opens its channel at the message', () => {
- assert.equal(chatPlace('rs', { kind: 'channel_mention', id: 11, conversation_id: null, channel_id: 'ch-1', channel_message_id: 42 }), '/c/rs/channels/ch-1#mention-42');
- assert.equal(chatPlace('rs', { kind: 'channel_mention', id: 11, conversation_id: null }), null);
 });
 
 test('a place before a Card or at the column\'s end gives the column\'s new order, and a drop on its own place changes nothing', () => {

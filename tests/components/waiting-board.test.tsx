@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 const show = (own: boolean) => render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, requests: {}, removed: {} }}><main className="content">
- <Board company={company} slug="rs-learning" writer reviewer me="p-1" own={own ? { items: [item], people: { slug: 'rs-learning', company, lead: 'Lead', alone: false, myNames: ['Omar'] } } : undefined}/>
+ <Board company={company} slug="rs-learning" writer reviewer me="p-1" own={own ? { items: [item], people: { slug: 'rs-learning', company, lead: 'Lead', alone: false } } : undefined}/>
 </main></LooksProvider></LanguageProvider>);
 const waiting = () => document.querySelector('.col[data-column="waiting"]')!;
 

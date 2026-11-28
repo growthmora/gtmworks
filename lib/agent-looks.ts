@@ -3,7 +3,7 @@ import type { KeptLook } from './agent-look-saves';
 
 // Every look of a Company (public.agent_looks, ADR 0027), read once per page and given to every face under it
 // (lib/agent-looks-client: LooksProvider). Every Member reads every look, a hidden or removed Agent's included, so a
-// record that outlived its Agent and a shared channel show the face everyone sees. A request's card asks by the id its
+// record that outlived its Agent shows the face everyone sees. A request's card asks by the id its
 // Agent will have. `removed` names each removed Agent by the name kept beside its look (#702), so a record that keeps
 // only its id names it too; a living Agent is never named here. `kept` holds what the database keeps of each (the look
 // given, the picks, when it changed), so the Owner's window knows what is automatic (#698); a page of sample faces (the

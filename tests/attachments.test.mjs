@@ -68,8 +68,8 @@ test('a message carries only the image kinds the Agent reads, at most five, of a
  assert.equal(conversationFilesProblem([image(maxBytes+1)]),'size','a file past the per-file size');
 });
 
-// #155, #156: the one line a Conversation's route and a channel's answer says the same words for the same problem.
-test('each file problem has one catalogue line, shared by a Conversation and a channel', () => {
+// #155, #156: a Conversation's composer and its route say the same words for the same problem.
+test('each file problem has one catalogue line, shared by a Conversation\'s composer and its route', () => {
  assert.deepEqual(['type','count','size','request'].map(fileRefusal),['attachTypeRefused','attachCountRefused','attachSizeRefused','attachRequestRefused']);
 });
 

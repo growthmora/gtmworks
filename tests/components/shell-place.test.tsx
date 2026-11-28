@@ -21,7 +21,8 @@ test('a page\'s place is read from its segments, an optional catch-all whole or 
  expect(placeOf(['chat', 'a1'])).toEqual({ section: 'chat', agent: 'a1' });
  expect(placeOf(['conversations'])).toEqual({ section: 'all-conversations' });
  expect(placeOf(['conversations', 'c1'])).toEqual({ section: 'conversations', conversation: 'c1' });
- expect(placeOf(['channels', 'h1'])).toEqual({ section: 'channels', channel: 'h1' });
+ // A Channel is no place since Channels left (#923): its old address is one more section, and no chat.
+ expect(placeOf(['channels', 'h1'])).toEqual({ section: 'channels/h1' });
  expect(placeOf(['log', '__PAGE__?{"who":"s"}'])).toEqual({ section: 'log' });
  expect(placeOf(['__DEFAULT__'])).toEqual({ section: 'settings' });
 });

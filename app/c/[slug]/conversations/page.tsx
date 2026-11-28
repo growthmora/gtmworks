@@ -9,7 +9,7 @@ import { conversationCounts, conversationPage, type ConversationTab } from '@/li
 import AllConversations from './all-conversations';
 
 // All conversations (#673; design-reference-card: renderConvos): every Conversation of the signed-in person in this
-// Company and the channels they are in, newest message first, Current or Archived (?tab=archived), a page at a time.
+// Company, newest message first, Current or Archived (?tab=archived), a page at a time.
 export default async function AllConversationsPage({params,searchParams}:{params:Promise<{slug:string}>,searchParams:Promise<{tab?:string}>}) {
  const {slug}=await params; const {tab:asked}=await searchParams;
  const tab:ConversationTab=asked==='archived'?'archived':'current';

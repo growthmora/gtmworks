@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 // What arrives while a chat is open, for the reference's rise (design-reference: msgHTML's `fresh`, which renderThread
 // clears after one draw). Each item is what a message is known by (`key`) and the element it is drawn as (`element`,
-// its key in the list). The keys of the first draw are the baseline, and `settled` adds to it (a channel's own first
+// its key in the list). The keys of the first draw are the baseline, and `settled` adds to it (a page's own first
 // read, which replaces a prefetched page). A key first drawn later has arrived as that element, which keeps its class:
 // the animation runs once, when the element is put in the page, and drawing it again (the record asked for again) does
 // not restart it. Drawn later as another element (a waiting turn that started), it stays still. Decided while drawing,

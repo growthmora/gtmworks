@@ -5,47 +5,45 @@ import { drive, engines, handOn, others, record } from './handover-record.mjs';
 // #477 on the fake engine: an asked Agent hands the job on, and gtmworks moves every Run of the chain itself, on the
 // database stand-in of tests/handover-record.mjs (supabase/tests/handover_chains.sql proves the real functions).
 
-for(const place of /** @type {const} */(['conversation','channel'])) {
- test(`a chain of three Agents in a ${place}: each Run on its own profile and session, the answer climbs back a step at a time, and the Agent the person talks to replies last`,async()=>{
-  const {rows,replies,service,session,where}=record(place,{from:'Writer',to:'Ads',goal:'Last campaign\'s numbers'});
-  const {fakes,started,engineFor}=engines();
-  fakes.Ads.settings.toolCalls=input=>input.startsWith('Writer asks you')?handOn('Critic','Check the figures'):[];
-  fakes.Ads.settings.reply=input=>input.startsWith('Answers')?'February: 120 leads, checked by Critic.':'I asked Critic to check the figures.';
-  fakes.Critic.settings.reply=()=>'The figures check out: 120 leads.';
-  fakes.Writer.settings.reply=input=>`Writer's reply with ${input}`;
-  // Nobody reads an asked Agent's chat: its question is answered empty and its request to act is denied.
-  fakes.Critic.settings.questions=()=>[{text:'Which month?',choices:['January','February']}];
-  fakes.Critic.settings.permissions=()=>[{description:'Read the report',command:'cat report.csv'}];
-  await drive(service,engineFor,rows);
+test(`a chain of three Agents in a conversation: each Run on its own profile and session, the answer climbs back a step at a time, and the Agent the person talks to replies last`,async()=>{
+ const {rows,replies,service,session,where}=record('conversation',{from:'Writer',to:'Ads',goal:'Last campaign\'s numbers'});
+ const {fakes,started,engineFor}=engines();
+ fakes.Ads.settings.toolCalls=input=>input.startsWith('Writer asks you')?handOn('Critic','Check the figures'):[];
+ fakes.Ads.settings.reply=input=>input.startsWith('Answers')?'February: 120 leads, checked by Critic.':'I asked Critic to check the figures.';
+ fakes.Critic.settings.reply=()=>'The figures check out: 120 leads.';
+ fakes.Writer.settings.reply=input=>`Writer's reply with ${input}`;
+ // Nobody reads an asked Agent's chat: its question is answered empty and its request to act is denied.
+ fakes.Critic.settings.questions=()=>[{text:'Which month?',choices:['January','February']}];
+ fakes.Critic.settings.permissions=()=>[{description:'Read the report',command:'cat report.csv'}];
+ await drive(service,engineFor,rows);
 
-  assert.deepEqual(rows.map(row=>`${row.from}>${row.to}:${row.state}`),['Writer>Ads:done','Ads>Critic:done'],'Ads\'s call to Critic is kept under the Writer\'s handover');
-  assert.equal(rows[1].parent,1);
-  assert.deepEqual(started.map(run=>`${run.agent}:${run.key}:${run.session}`),[
-   `Ads:handover:1:target:${session('Ads')}`,
-   `Critic:handover:2:target:${session('Critic')}`,
-   `Ads:handover:1:answer:${session('Ads')}`,
-   `Writer:handover:1:return:${place==='conversation'?where:session('Writer')}`],
-  'Ads, then Critic, then Ads again with Critic\'s answer, each in its own session, then the Writer');
-  assert.match(started[2].input,/Critic answered: The figures check out: 120 leads\./,'Critic\'s answer goes to Ads');
-  assert.match(started[3].input,/Ads reported: February: 120 leads, checked by Critic\./,'and Ads\'s answer to the Writer');
-  assert.deepEqual(replies,[{agent:'Writer',body:'Writer\'s reply with Ads reported: February: 120 leads, checked by Critic.'}],'only the Writer replies in the chat, last');
-  assert.equal(rows[1].summary,'The figures check out: 120 leads.','Critic\'s answer is its leg\'s, for the chat to draw');
-  assert.deepEqual(fakes.Critic.answers.map(answer=>answer.text),['']);
-  assert.deepEqual(fakes.Critic.permits.map(permit=>permit.choice),['deny']);
+ assert.deepEqual(rows.map(row=>`${row.from}>${row.to}:${row.state}`),['Writer>Ads:done','Ads>Critic:done'],'Ads\'s call to Critic is kept under the Writer\'s handover');
+ assert.equal(rows[1].parent,1);
+ assert.deepEqual(started.map(run=>`${run.agent}:${run.key}:${run.session}`),[
+  `Ads:handover:1:target:${session('Ads')}`,
+  `Critic:handover:2:target:${session('Critic')}`,
+  `Ads:handover:1:answer:${session('Ads')}`,
+  `Writer:handover:1:return:${where}`],
+ 'Ads, then Critic, then Ads again with Critic\'s answer, each in its own session, then the Writer');
+ assert.match(started[2].input,/Critic answered: The figures check out: 120 leads\./,'Critic\'s answer goes to Ads');
+ assert.match(started[3].input,/Ads reported: February: 120 leads, checked by Critic\./,'and Ads\'s answer to the Writer');
+ assert.deepEqual(replies,[{agent:'Writer',body:'Writer\'s reply with Ads reported: February: 120 leads, checked by Critic.'}],'only the Writer replies in the chat, last');
+ assert.equal(rows[1].summary,'The figures check out: 120 leads.','Critic\'s answer is its leg\'s, for the chat to draw');
+ assert.deepEqual(fakes.Critic.answers.map(answer=>answer.text),['']);
+ assert.deepEqual(fakes.Critic.permits.map(permit=>permit.choice),['deny']);
 
-  // Every asked Agent is offered hand_to_agent, naming the Company's other Agents, and nothing else; its answer and the
-  // follow-up are offered nothing.
-  for(const [at,agent] of /** @type {const} */([[0,'Ads'],[1,'Critic']])) {
-   assert.deepEqual(started[at].tools.map(tool=>tool.name),['hand_to_agent'],`${agent} is offered hand_to_agent alone among gtmworks tools`);
-   assert.deepEqual(started[at].tools[0].parameters.properties.agent.enum,others(agent).map(other=>other.name),`naming every other Agent, the Writer included`);
-   assert.match(started[at].tools[0].description,/answer the agent that gave you the job/);
-  }
-  assert.deepEqual([started[2].tools,started[3].tools],[[],[]],'the answer and the follow-up write their words and hand nothing on');
- });
-}
+ // Every asked Agent is offered hand_to_agent, naming the Company's other Agents, and nothing else; its answer and the
+ // follow-up are offered nothing.
+ for(const [at,agent] of /** @type {const} */([[0,'Ads'],[1,'Critic']])) {
+  assert.deepEqual(started[at].tools.map(tool=>tool.name),['hand_to_agent'],`${agent} is offered hand_to_agent alone among gtmworks tools`);
+  assert.deepEqual(started[at].tools[0].parameters.properties.agent.enum,others(agent).map(other=>other.name),`naming every other Agent, the Writer included`);
+  assert.match(started[at].tools[0].description,/answer the agent that gave you the job/);
+ }
+ assert.deepEqual([started[2].tools,started[3].tools],[[],[]],'the answer and the follow-up write their words and hand nothing on');
+});
 
-for(const place of /** @type {const} */(['conversation','channel'])) test(`a loop (Writer to Ads to Writer) completes in a ${place}, the Writer asked back working in its own handover session, never the chat's`,async()=>{
- const {rows,replies,service,session,where}=record(place,{from:'Writer',to:'Ads',goal:'Last campaign\'s numbers'});
+test(`a loop (Writer to Ads to Writer) completes in a conversation, the Writer asked back working in its own handover session, never the chat's`,async()=>{
+ const {rows,replies,service,session,where}=record('conversation',{from:'Writer',to:'Ads',goal:'Last campaign\'s numbers'});
  const {fakes,started,engineFor}=engines();
  fakes.Ads.settings.toolCalls=input=>input.startsWith('Writer asks you')?handOn('Writer','Say which month the post is for'):[];
  fakes.Ads.settings.reply=input=>input.startsWith('Answers')?'February: 120 leads.':'I asked the Writer which month.';
@@ -53,11 +51,20 @@ for(const place of /** @type {const} */(['conversation','channel'])) test(`a loo
  await drive(service,engineFor,rows);
  assert.deepEqual(rows.map(row=>`${row.from}>${row.to}:${row.state}`),['Writer>Ads:done','Ads>Writer:done']);
  const writerRuns=started.filter(run=>run.agent==='Writer');
- // In a channel an Agent has one session there (#150), its follow-up's too; in a Conversation the follow-up is the chat's.
- assert.deepEqual(writerRuns.map(run=>`${run.key}:${run.session}`),[`handover:2:target:${session('Writer')}`,`handover:1:return:${place==='conversation'?where:session('Writer')}`],
+ // In a Conversation the follow-up is the chat's.
+ assert.deepEqual(writerRuns.map(run=>`${run.key}:${run.session}`),[`handover:2:target:${session('Writer')}`,`handover:1:return:${where}`],
   'the Writer asked back works in its own handover session, then replies');
  assert.match(started.find(run=>run.key==='handover:1:answer')?.input??'',/Writer answered: February\./);
  assert.deepEqual(replies.map(reply=>reply.body),['The post leads with February\'s 120 leads.']);
+});
+
+// #923 (spec #921): Channels are switched off. A handover kept in a Channel (#150), the one kind with no Conversation,
+// is not moved: no Run starts for it and its row stays as it was.
+test('a handover kept in a Channel is not moved',async()=>{
+ const {rows,replies,service}=record('channel',{from:'Writer',to:'Ads',goal:'Last campaign\'s numbers'});
+ const {started,engineFor}=engines();
+ await drive(service,engineFor,rows,{most:3});
+ assert.deepEqual([rows.map(row=>row.state),started,replies],[['waiting'],[],[]]);
 });
 
 test('a child that fails brings each level\'s Run back with "did not finish", up to the Agent the person talks to',async()=>{
