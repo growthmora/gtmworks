@@ -1,0 +1,1 @@
+| `switched-off.mjs` | helper: the product's code roots, its files, and the whole-name match the checks of a switched-off feature share (#846, #883, #924); a name that is also a plain word (`channels`) counts only as a database name. | — | old-board-off.test.mjs, old-conversation-off.test.mjs, channels-off.test.mjs | helper, new |

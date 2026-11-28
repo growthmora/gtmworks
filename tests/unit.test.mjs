@@ -32,6 +32,16 @@ test('the glossary says how the main Agent makes an Agent and holds none of the 
  assert.match(entry('Main Agent'),/Anyone else who asks is refused/);
  assert.match(entry('Main Agent'),/nothing waits on anyone/);
 });
+// Spec #921 (#924): Channels leave the product. The glossary holds no Channel term, and no other term names a channel:
+// a Run is a Conversation's or a Card's, and Archived is said of a Card or a Conversation.
+test('the glossary holds no Channel, and no term names a channel', () => {
+ const glossary=readFileSync('GLOSSARY.md','utf8');
+ const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
+ assert.ok(!glossary.includes('**Channel /'),'Channel has left the glossary');
+ assert.doesNotMatch(glossary,/channel|قناة|قنوات/i);
+ assert.match(entry('Run'),/a Card's work is a Run on that Card\./);
+ assert.match(entry('Archived'),/Said of a Card \(the Engine's own archived status, which stops its open Run first, after one confirmation\) or a Conversation; neither is deleted\./);
+});
 test('UI source uses the glossary term for cards', () => {
  for(const directory of ['app','lib','components','src','worker','supabase/migrations'].filter(existsSync)) {
   for(const file of readdirSync(directory,{recursive:true}).filter(file=>/\.(?:[cm]?[jt]sx?|css|html|json|sql)$/.test(file))) {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { namedIn, productCode, productFiles } from './switched-off.mjs';
 
 // Spec #831, #846: the board is the Engine's own Kanban board, and the old board is switched off. No product code reads
 // or writes the old Card tables; the tables stay, untouched, until Omar removes them himself (ADR 0033 item 9).
@@ -9,18 +9,8 @@ const oldCardTables = ['work_cards', 'work_stages', 'work_labels', 'work_card_la
  'work_creatives', 'work_versions', 'work_comments', 'work_attachments', 'work_assignees', 'work_card_moves', 'work_card_visits',
  'approval_steps'];
 
-// The product: what the install runs for a person or an Agent. Tests, fixtures, the install proof and migrations are not.
-const product = ['app', 'components', 'lib', 'worker', 'middleware.ts', 'instrumentation.ts', 'server.js', 'scripts/web-server.mjs'];
-const code = /\.(?:[cm]?[jt]sx?)$/;
-function* files(path) {
- if (!existsSync(path)) return;
- if (!statSync(path).isDirectory()) { if (code.test(path)) yield path; return; }
- for (const name of readdirSync(path)) yield* files(join(path, name));
-}
-
 /** Every place a text names an old Card table, as `table` and its line. @param {string} text */
-const namedTables = text => text.split('\n').flatMap((line, at) =>
- oldCardTables.filter(table => new RegExp(`\\b${table}\\b`).test(line)).map(table => ({ table, line: at + 1 })));
+const namedTables = text => namedIn(oldCardTables, text).map(({ name, line }) => ({ table: name, line }));
 
 test('the check finds an old Card table named in code, and passes code that names none', () => {
  assert.deepEqual(namedTables("const {data}=await db.from('work_cards').select('id');"), [{ table: 'work_cards', line: 1 }]);
@@ -29,7 +19,7 @@ test('the check finds an old Card table named in code, and passes code that name
 });
 
 test('no product code names an old Card table (#846)', () => {
- const found = product.flatMap(root => [...files(root)].flatMap(file => namedTables(readFileSync(file, 'utf8')).map(({ table, line }) => `${file}:${line} ${table}`)));
+ const found = productFiles(productCode).flatMap(file => namedTables(readFileSync(file, 'utf8')).map(({ table, line }) => `${file}:${line} ${table}`));
  assert.deepEqual(found, []);
 });
 

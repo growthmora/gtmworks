@@ -546,7 +546,7 @@ Next: the first real Company goes live on gtmworks, then keys for sandbox tools,
 - 🟡 Hermes inside, one Engine and one work sandbox per Company (merged, waiting for the release, #572)
 - ✅ Lead, the main Agent, runs the team and makes new Agents
 - 🟡 Every Agent asks any other Agent for a job (Handovers) (merged, waiting for the release, #572)
-- ✅ Conversations, channels and "Waiting on you"
+- ✅ Conversations and "Waiting on you"
 - 🟡 Board, Cards, Projects and Routines (merged, waiting for the release, #572)
 - ✅ Company knowledge, Skills, memory and team lessons
 - 🟡 Connect any MCP server, and run command tools in the sandbox (merged, waiting for the release, #572)

@@ -44,7 +44,7 @@ What an Agent's face shows of its state, as far as the reader may know it: idle,
 _Avoid_: emotion, mood, status icon
 
 **Run / تشغيل**:
-One attempt by an Agent to do a piece of work, started on and kept by its Company's Engine: a message in a Conversation is one Run on that Conversation's session, a Card's work is a Run on that Card, and a Channel message's call is a Run in that Channel. While a Conversation's Run works, its row holds the Run's id until its end is seen; a message sent meanwhile is a Run of its own that waits in the Engine's queue for the session. A Run can stop, ask its person a question or wait on them to allow an action, and each is answered through the Run itself. Execution happens outside gtmworks.
+One attempt by an Agent to do a piece of work, started on and kept by its Company's Engine: a message in a Conversation is one Run on that Conversation's session, a Card's work is a Run on that Card. While a Conversation's Run works, its row holds the Run's id until its end is seen; a message sent meanwhile is a Run of its own that waits in the Engine's queue for the session. A Run can stop, ask its person a question or wait on them to allow an action, and each is answered through the Run itself. Execution happens outside gtmworks.
 
 **Conversation / محادثة**:
 One person's exchange with one Agent, started from New. It stays with that Agent for its whole life and is one session in the Agent's Engine (a Hermes session today), and that session is its only record: its messages, the Agent's replies, their Steps and the files either side sent are read from the Engine each time it is opened, fifty messages at a time. gtmworks keeps one row for it: whose it is, in which Company, with which Agent, the session's id, and the Run it has open. Its title is the session's title and its archived mark the session's own. A conversation is private to the person who started it. Any Member except a Viewer may start or write in one, with an Agent they may talk to. The record gtmworks kept of a Conversation before this (its stored messages, waiting turns and Run notes) is not read any more and is not carried over.
@@ -53,10 +53,6 @@ _Avoid_: chat, thread, session
 **Step / خطوة**:
 One tool call an Agent's Run made, listed under the sender line of the reply it belongs to: the tool's name, the Engine's own preview of the call (left out when it holds a path, a key or the Engine's name), and whether the call ended ("Done") or failed ("Skipped"). While the Run works its Steps arrive live from the Run's own events; afterwards they are the tool calls the session holds beside that reply. gtmworks writes no step of its own and stores none (ADR 0017, ADR 0030).
 _Avoid_: action, task, activity
-
-**Channel / قناة**:
-A conversation that a Company's Members and Agents share, where an Agent reads and replies only when a message calls it by name. A Company that works as a team has its general channel («عام»), which holds every Member; an Administrator or a Manager makes a team channel, for a campaign or a department, with the Members and Agents they choose, and changes both later. A Member outside a team channel does not see that it exists, the Administrators included. Inside a channel its Members see and call its Agents, even one hidden from them elsewhere; outside it nothing changes, and a direct Conversation with that Agent stays impossible. Each Member's unread count is the messages others wrote since they last opened it.
-_Avoid_: room, group chat, thread
 
 **Engine / المحرك**:
 The agent program that runs a Conversation's replies, today the Hermes that ships inside the install (ADR 0010). gtmworks reaches a Company's Engine through one handle (`lib/engine/handle.mjs`, ADR 0031), by capability: Runs through the engine contract (start a run with an idempotency key, read its state, usage and steps, stop it), and the Agent's profile, skills, memory, apps, providers and the rest each as their own capability; a driver is the code that speaks to one engine behind it. gtmworks writes no model loop of its own. Each Company has its own Engine, kept apart from every other Company's.
@@ -144,7 +140,7 @@ The one Agent or Member whose job a Card is. A Card has at most one: given to an
 _Avoid_: next actor, owner, assigned to several
 
 **Archived / مؤرشف**:
-Out of the board, the lists and the counts, with everything in it kept, until a person restores it. Said of a Card (the Engine's own archived status, which stops its open Run first, after one confirmation), a Conversation or a team channel; none of them is deleted.
+Out of the board, the lists and the counts, with everything in it kept, until a person restores it. Said of a Card (the Engine's own archived status, which stops its open Run first, after one confirmation) or a Conversation; neither is deleted.
 _Avoid_: deleted, removed, hidden, closed
 
 **Attachment / مرفق**:
