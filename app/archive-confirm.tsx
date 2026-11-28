@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
@@ -17,8 +17,9 @@ const itemSentences:Record<ArchiveStopKind,string>={run:'archiveStopRun',questio
 // quoted; a Card's or a Conversation's lines read "… on “title”", a channel passes its own. Cancel has the keyboard
 // first, as in the reference; Cancel, Escape or a press outside archives nothing, and "Archive and stop" archives. The
 // dialog is the reference's native one, over the Card's sheet when that is open, and the keyboard goes back where it was
-// when it closes.
-export function ArchiveConfirm({stops,heading,sentence,confirm,cancel}:{stops:ArchiveStop[],heading:string,sentence?:(stop:ArchiveStop,agent:string)=>string,confirm:()=>void,cancel:()=>void}) {
+// when it closes. The Fallback model's apply (#937) asks with the same dialog: `lead` says what happens above the list,
+// `confirmLabel` names its own action.
+export function ArchiveConfirm({stops,heading,sentence,lead,confirmLabel,confirm,cancel}:{stops:ArchiveStop[],heading:string,sentence?:(stop:ArchiveStop,agent:string)=>string,lead?:ReactNode,confirmLabel?:string,confirm:()=>void,cancel:()=>void}) {
  const {t,language}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const chosen=useRef(false); const pressed=useRef(false);
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
@@ -33,12 +34,12 @@ export function ArchiveConfirm({stops,heading,sentence,confirm,cancel}:{stops:Ar
   onClose={()=>chosen.current?confirm():cancel()}>
   <div className="modal__inner">
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="cf-title">{heading}</h2></div></header>
-   <div className="modal__body"><ul className="cf-list">{stops.map((stop,index)=><li key={`${stop.about}:${stop.kind}:${stop.agent_id??''}:${index}`} className="cf-row">
+   <div className="modal__body">{lead}<ul className="cf-list">{stops.map((stop,index)=><li key={`${stop.about}:${stop.kind}:${stop.agent_id??''}:${index}`} className="cf-row">
     <span className="cf-face" aria-hidden="true">{stop.kind==='approval'?<span className="cf-mark"><ShellIcon name="review"/></span>:stop.agent_id||stop.agent?<AgentFace agent={stop.agent_id} name={stop.agent??undefined} size={24}/>:<span className="cf-mark"><ShellIcon name="spark"/></span>}</span>
     <span className="cf-t">{line(stop)}</span></li>)}</ul></div>
    <footer className="modal__foot modal__foot--end">
     <button type="button" className="btn btn--secondary" autoFocus onClick={()=>close(false)}>{t('cancel')}</button>
-    <button type="button" className="btn btn--primary" onClick={()=>close(true)}>{t('archiveAndStop')}</button></footer>
+    <button type="button" className="btn btn--primary" onClick={()=>close(true)}>{confirmLabel??t('archiveAndStop')}</button></footer>
   </div>
  </dialog>;
 }

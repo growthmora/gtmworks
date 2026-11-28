@@ -98,6 +98,9 @@ test('two Agents on one profile are written once and each is logged; nothing els
   assert.deepEqual(answer.agents.map(row=>row.outcome),['written','written','written']);
   assert.deepEqual(logged(db).map(row=>row.agent),['a0','a1','a9']);
   assert.equal(fake.settings.managementRequests.filter(request=>request.method==='PUT'&&String(request.path).startsWith('/api/config')&&String(request.path).includes(writer)).length,1);
+  // An Agent with no profile to ask is named as not reached, never left out.
+  const lost=await apply(session({listed:[{agent:'a0',name:'Lead',profile:co},{agent:'a8',name:'Lost',profile:null}]}),'openai-codex/gpt-5.5');
+  assert.deepEqual(lost.agents,[{agent:'a0',name:'Lead',outcome:'unchanged'},{agent:'a8',name:'Lost',outcome:'unreachable'}]);
  } finally { await fake.close(); }
 });
 

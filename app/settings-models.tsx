@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { effortDefault, effortHintKey, effortLabelKey } from '@/lib/engine-effort.mjs';
 import { toast } from './toast';
@@ -8,8 +8,7 @@ import { Label } from './settings-overlay-parts';
 import { AppTile } from '@/components/app-tile';
 import { markOf, modelMarkOf } from '@/lib/app-mark.mjs';
 import { holdSaved, savedAt, send, useSave, useSaved, useSavedEach, type Answer } from './settings-saved';
-import { AgentFace } from '@/components/agent-face';
-import './archive-confirm.css';
+import { ArchiveConfirm } from './archive-confirm';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
 
 // The "Subscription and models" section's defaults and speech-to-text (#29; its Providers are settings-providers.tsx) and an Agent's "Thinks with" rows: the Engine's model options for the
@@ -194,9 +193,11 @@ export function FallbackModel({company,owner,agents,options,readAt}:{company:str
  const [error,setError]=useState(''); const [missed,setMissed]=useState<string[]>([]);
  const nameOf=(value:string|null)=>value?<bdi dir="ltr">{value}</bdi>:t('settingsFallbackNone');
  const textOf=(value:string|null)=>value??t('settingsFallbackNone');
+ // The Agents read that hold another value than `value`; an Agent not read holds none known.
+ const holdingOther=(value:string|null|undefined)=>agents.filter((_,index)=>{ const one=held[index]; return !!one&&one.model!==value; });
  const unread=agents.filter((_,index)=>!held[index]).map(agent=>agent.name);
- const another=agents.filter((_,index)=>held[index]&&held[index]!.model!==model);
- const differ=agents.filter((_,index)=>held[index]&&held[index]!.model!==common).length;
+ const another=holdingOther(model);
+ const differ=holdingOther(common).length;
  const apply=async()=>{
   setConfirming(false); setApplying(true); setError(''); setMissed([]);
   const answer=await send('/api/fallback-model',{company,value:model});
@@ -243,7 +244,11 @@ export function FallbackModel({company,owner,agents,options,readAt}:{company:str
   {error&&<p className="set-err" role="alert">{t(error==='settingModelNotEnabled'?'settingsModelsNotEnabled':error==='fallbackNotAllowed'?'settingsModelsOwnerOnly':'settingsFallbackError')}</p>}
   {missed.length>0&&<p className="set-err" role="alert">{t('settingsFallbackNotWritten',missed.join(', '))}</p>}
   {!owner&&<p className="set-hint">{t('settingsModelsOwnerOnly')}</p>}
-  {confirming&&<FallbackConfirm heading={t('settingsFallbackConfirm',textOf(model))} over={another.map(agent=>({id:agent.id,name:agent.name}))} unread={unread} apply={apply} cancel={()=>setConfirming(false)}/>}
+  {/* The archive's one confirmation (app/archive-confirm.tsx), naming each Agent the apply writes over with its face. */}
+  {confirming&&<ArchiveConfirm heading={t('settingsFallbackConfirm',textOf(model))} confirmLabel={t('settingsFallbackApply')}
+   stops={another.map(agent=>({about:agent.id,kind:'run',title:'',agent:agent.name,agent_id:agent.id}))} sentence={(_,name)=>name}
+   lead={<>{another.length>0&&<p>{t('settingsFallbackConfirmOver',String(another.length))}</p>}{unread.length>0&&<p>{t('settingsFallbackConfirmUnread',unread.join(', '))}</p>}</>}
+   confirm={apply} cancel={()=>setConfirming(false)}/>}
  </section>;
 }
 
@@ -255,32 +260,6 @@ export function AgentFallbackModel({company,agent,fallback,readAt}:{company:stri
  return <ul className="panel-card"><li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsFallback')}</span>
   <span className="panel-row__d ro-val" id="set-fallback-val">{held?held.model?<bdi dir="ltr">{held.model}</bdi>:t('settingsFallbackNone'):t('settingsAgentFallbackUnread')}</span>
   <span className="panel-row__d">{t('settingsAgentFallbackHint')}</span></span></li></ul>;
-}
-
-// The confirmation before an apply writes over what some Agents hold: the archive's dialog (app/archive-confirm.tsx,
-// .cf-list, .cf-row), naming each of those Agents with its face. Cancel has the keyboard first; Cancel, Escape or a press
-// outside writes nothing.
-function FallbackConfirm({heading,over,unread,apply,cancel}:{heading:string,over:{id:string,name:string}[],unread:string[],apply:()=>void,cancel:()=>void}) {
- const {t}=useI18n();
- const box=useRef<HTMLDialogElement>(null); const chosen=useRef(false); const pressed=useRef(false);
- useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
- const close=(go:boolean)=>{ chosen.current=go; box.current?.close(); };
- return <dialog ref={box} className="gw modal modal--sm cf-dlg" aria-labelledby="md-fallback-confirm"
-  onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
-  onMouseUp={event=>{ const onSurface=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(onSurface) close(false); }}
-  onClose={()=>chosen.current?apply():cancel()}>
-  <div className="modal__inner">
-   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="md-fallback-confirm">{heading}</h2></div></header>
-   <div className="modal__body">
-    {over.length>0&&<><p>{t('settingsFallbackConfirmOver',String(over.length))}</p>
-     <ul className="cf-list">{over.map(agent=><li key={agent.id} className="cf-row"><span className="cf-face" aria-hidden="true"><AgentFace agent={agent.id} name={agent.name} size={24}/></span><span className="cf-t"><bdi>{agent.name}</bdi></span></li>)}</ul></>}
-    {unread.length>0&&<p>{t('settingsFallbackConfirmUnread',unread.join(', '))}</p>}
-   </div>
-   <footer className="modal__foot modal__foot--end">
-    <button type="button" className="btn btn--secondary" autoFocus onClick={()=>close(false)}>{t('cancel')}</button>
-    <button type="button" className="btn btn--primary" onClick={()=>close(true)}>{t('settingsFallbackApply')}</button></footer>
-  </div>
- </dialog>;
 }
 
 // The thinking level every new Agent starts with (#179): the Engine has no setting that gives a new profile a level, so a

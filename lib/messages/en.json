@@ -1626,7 +1626,7 @@
   "settingsFallbackApply": "Apply to every agent",
   "settingsFallbackApplying": "Applying…",
   "settingsFallbackAll": "Every agent holds {0}.",
-  "settingsFallbackDiffer": "{0} of {1} agents hold another fallback model than {2}.",
+  "settingsFallbackDiffer": "{0} of {1} agents hold a different fallback model from {2}.",
   "settingsFallbackUnread": "Couldn’t read the fallback model of {0} now.",
   "settingsFallbackConfirm": "Apply {0} to every agent?",
   "settingsFallbackConfirmOver": "{0} agents hold another fallback model. Applying writes over it:",
