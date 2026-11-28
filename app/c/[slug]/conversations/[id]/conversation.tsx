@@ -13,6 +13,7 @@ import { conversationTitle } from '@/lib/conversation-title.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { takeSent, type Send } from '@/lib/sending';
 import type { LiveRun } from '@/app/run-activity';
+import type { LiveMade } from '@/lib/made-agents.mjs';
 import type { LiveDelta, LiveLine } from '@/lib/live-steps.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
 import type { RunEnd } from '@/lib/run-outcome.mjs';
@@ -288,6 +289,9 @@ type Asking={card:LiveAsking,settled:LiveSettled|null,at:string|null};
 // A stopped one (#878) says whether it had begun its reply (`said`).
 type Unfinished=Extract<RunEnd,{end:'ended'}>&{outcome:'failed'|'stopped',said?:boolean};
 function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>Promise<Refreshed>) {
+ // The main Agent's tool made an Agent (#885): the server added it to the Company's list and says so (`{made}`), so the
+ // page is drawn again and the sidebar and the Agents list show it with no reload.
+ const router=useRouter(); const routerRef=useRef(router); useEffect(()=>{ routerRef.current=router; });
  const [view,setView]=useState<LiveRun|null>(null);
  const [reply,setReply]=useState('');
  const [working,setWorking]=useState(open);
@@ -328,11 +332,12 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
       if(done) break;
       buffer+=value;
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
-       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveAskingLine; buffer=buffer.slice(at+1);
+       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveAskingLine|LiveMade; buffer=buffer.slice(at+1);
        if('end' in line) { end=line.end; told='outcome' in line&&line.outcome?line as Unfinished:null; }
        else if('delta' in line) { said+=line.delta; setReply(said); setWorking(true); }
        else if('asking' in line) { const card=line.asking; setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null}); }
        else if('settled' in line) settle(line.settled);
+       else if('made' in line) routerRef.current.refresh();
        else { setView(line); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run])); }
       }
      }

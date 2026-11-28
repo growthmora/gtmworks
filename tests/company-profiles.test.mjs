@@ -178,6 +178,14 @@ test('the old default soul of a main Agent becomes the manager identity, an edit
   assert.deepEqual(calls.filter(([name])=>name==='record_lead_soul').map(([,args])=>args),companies.slice(0,3).map(company=>({c:company,engine_profile:companyProfile(company)})));
   assert.notEqual(leadSoul,baselineSoul);
   assert.match(leadSoul,/manage/); assert.match(leadSoul,/hand_to_agent/);
+  // #885: the main Agent's standing instructions name its plugin's tool, and one still holding the soul before it is
+  // given this one, its rules kept.
+  assert.match(leadSoul,/gtmworks_make_agent/);
+  const before='You are the main agent of one company in gtmworks, and you manage its team of agents. When a job belongs to an agent on the team, hand it to that agent with hand_to_agent. When recurring or specialist work comes up that no agent on the team does, offer to make an agent for it. Do small one-off jobs yourself: you read, research and draft. Nothing is published or spent without a person\'s approval.';
+  fake.settings.profiles.set(current,profile(`${before}\n${rules}`));
+  const again={rpc:async(name,args)=>name==='lead_soul_work'?{data:[{company_id:companies[2],profile:current}],error:null}:db.rpc(name,args)};
+  assert.deepEqual(await keepLeadSouls(again,{}),{upgraded:1,checked:1});
+  assert.equal(fake.settings.profiles.get(current).soul,`${leadSoul}\n${rules}`);
   for(const company of companies) engineRecord(company,null);
   assert.deepEqual(await keepLeadSouls(db),{upgraded:0,checked:0},'with no Engine, nothing is checked');
  } finally { await fake.close(); }

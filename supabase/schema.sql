@@ -180,6 +180,42 @@ end $$;
 ALTER FUNCTION public.adopt_engine(address text, key_encrypted text) OWNER TO postgres;
 
 --
+-- Name: adopt_engine_agents(uuid, jsonb, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.adopt_engine_agents(c uuid, profiles jsonb, owner uuid DEFAULT NULL::uuid) RETURNS uuid[]
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare entry jsonb; agent uuid; agent_name text; job text; added uuid[]:='{}'; asker uuid;
+begin
+ if c is null or jsonb_typeof(profiles)<>'array' then return added; end if;
+ perform pg_advisory_xact_lock(hashtextextended('hermes_agents',0));
+ select m.person_id into asker from public.members m where m.company_id=c and m.person_id=owner and m.role='owner' and m.removed_at is null;
+ -- At most 100 are added in one call; the rest are left for the next. Every profile is looked at, so an Agent already
+ -- listed never holds back one that is not.
+ for entry in select value from jsonb_array_elements(profiles) loop
+  exit when coalesce(array_length(added,1),0)>=100;
+  continue when jsonb_typeof(entry)<>'object' or coalesce(entry->>'profile','') !~ '^ag-[0-9a-f]{32}$';
+  agent:=substring(entry->>'profile' from 4)::uuid;
+  agent_name:=left(btrim(coalesce(entry->>'name','')),100);
+  job:=left(btrim(coalesce(nullif(btrim(coalesce(entry->>'speciality','')),''),agent_name)),200);
+  continue when agent_name='' or exists(select 1 from public.hermes_agents a where a.id=agent)
+   or exists(select 1 from public.agent_profile_leftovers l where l.profile=entry->>'profile')
+   or exists(select 1 from public.company_log g where g.company_id=c and g.agent_id=agent and g.action='agent_removed');
+  insert into public.agent_profiles(agent_id,company_id,tools_confirmed,tools_pending) values(agent,c,true,true);
+  insert into public.hermes_agents(id,company_id,profile,name,speciality,requested_by)
+   values(agent,c,public.agent_engine_profile(agent),agent_name,job,asker);
+  perform public.log_agent_event(c,asker,null,agent,case when asker is null then 'FOUND_HERMES_AGENT' else 'MAIN_MADE_HERMES_AGENT' end,
+   jsonb_build_object('job',job));
+  added:=added||agent;
+ end loop;
+ return added;
+end $_$;
+
+ALTER FUNCTION public.adopt_engine_agents(c uuid, profiles jsonb, owner uuid) OWNER TO postgres;
+
+--
 -- Name: agent_access_named(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -7225,7 +7261,8 @@ CREATE FUNCTION public.log_agent_action(action text) RETURNS text
  select case action when 'ATTACH_HERMES_AGENT' then 'agent_added' when 'DEFAULT_HERMES_AGENT' then 'agent_made_main'
   when 'REMOVE_HERMES_AGENT' then 'agent_removed' when 'PROVIDE_BUNDLED_HERMES_AGENT' then 'agent_provided'
   when 'MOVE_COMPANY_PROFILE' then 'agent_own_profile' when 'REQUEST_HERMES_AGENT' then 'agent_requested'
-  when 'MOVE_AGENT_PROFILE' then 'agent_own_space' else lower(action) end;
+  when 'MOVE_AGENT_PROFILE' then 'agent_own_space' when 'MAIN_MADE_HERMES_AGENT' then 'agent_made_by_main'
+  when 'FOUND_HERMES_AGENT' then 'agent_found' else lower(action) end;
 $$;
 
 ALTER FUNCTION public.log_agent_action(action text) OWNER TO postgres;
@@ -11848,7 +11885,8 @@ begin
  end if;
  return jsonb_build_object('state','engine','agent',agent,'session',held,
   'note',(select n.note from public.member_notes n where n.company_id=c and n.person_id=auth.uid()),
-  'model',existing.model,'model_before',existing.model_before)
+  'model',existing.model,'model_before',existing.model_before,
+  'owner',public.may_use_lead_tools(c,agent,auth.uid()))
   || case when existing.lead_opening then jsonb_build_object('opening',jsonb_build_object(
    'owner',(select split_part(p.name,' ',1) from public.people p where p.id=auth.uid()),
    'language',(select p.language from public.people p where p.id=auth.uid()),
@@ -19548,6 +19586,13 @@ GRANT ALL ON FUNCTION public.add_waiting_item(c uuid, person uuid, item_kind tex
 
 REVOKE ALL ON FUNCTION public.adopt_engine(address text, key_encrypted text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.adopt_engine(address text, key_encrypted text) TO service_role;
+
+--
+-- Name: FUNCTION adopt_engine_agents(c uuid, profiles jsonb, owner uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.adopt_engine_agents(c uuid, profiles jsonb, owner uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.adopt_engine_agents(c uuid, profiles jsonb, owner uuid) TO service_role;
 
 --
 -- Name: FUNCTION agent_access_named(c uuid, asker uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
