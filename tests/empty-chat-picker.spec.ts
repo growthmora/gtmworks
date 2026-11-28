@@ -20,6 +20,7 @@ const chat=(n:number)=>`63000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 // Lead is the main Agent; Meta Ads has a ready-made role, so its second suggestion starts from its own sentence. SEO is
 // hidden from the Member and the Viewer; Analyst has no Conversation with either yet.
 const [lead,ads,seo,copy,analyst]=[11,12,13,14,15].map(n=>id(n));
+const analystProfile=`ag-${analyst.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.beforeAll(async({},testInfo)=>{
@@ -27,12 +28,16 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  query(`do $$ begin
   update public.people set language='en' where id in ('${reviewer}','${viewer}');
+  -- Analyst is on its own confirmed profile, one the Engine handle serves, so a message to it is a Run there (#883).
+  insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${analyst}','${company}',true);
+  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
+   on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,template,profile) values
    ('${lead}','${company}','${connection(1)}','Lead','General',true,null,'pick-lead'),
    ('${ads}','${company}','${connection(2)}','Meta Ads','Runs the Meta ads.',false,'writer','pick-ads'),
    ('${seo}','${company}','${connection(3)}','SEO','Writes the blog.',false,null,'pick-seo'),
    ('${copy}','${company}','${connection(4)}','Copy','Writes the copy.',false,null,'pick-copy'),
-   ('${analyst}','${company}','${connection(5)}','Analyst','Reads the numbers.',false,null,'pick-analyst');
+   ('${analyst}','${company}','${connection(5)}','Analyst','Reads the numbers.',false,null,'${analystProfile}');
   insert into public.member_agent_access(company_id,person_id,agent_id) values
    ('${company}','${reviewer}','${ads}'),('${company}','${reviewer}','${copy}'),('${company}','${reviewer}','${analyst}'),
    ('${company}','${viewer}','${ads}'),('${company}','${viewer}','${copy}'),('${company}','${viewer}','${analyst}');
@@ -43,6 +48,7 @@ test.beforeAll(async({},testInfo)=>{
   ('${chat(2)}','${company}','${reviewer}','${copy}','Copy','2026-06-10T09:00:00Z'),
   ('${chat(3)}','${company}','${viewer}','${ads}','Meta Ads','2026-06-10T09:00:00Z')`);
  fake=await laneHermes();
+ fake.settings.profiles.set(analystProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
 });
 test.afterAll(async()=>{ await fake?.close(); });
 

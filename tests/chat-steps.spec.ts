@@ -54,9 +54,16 @@ test('a reply\'s steps on screen are its Hermes session\'s, and the chat shows t
  const toggle=page.locator('.steps__toggle');
  const opened=Date.now();
  // The clock stops when the steps are on screen, not at the page's load event (decision 0042, Omar 2026-11-18).
+ // The page itself notes the moment the steps are drawn, as the browser's clock reads it: a retrying expect checks only
+ // now and then (gaps of up to a second), which would stop the clock late, now that the messages are a request of their
+ // own read after the page hydrates (#875).
+ await page.addInitScript(()=>{
+  const seen=()=>{ if(document.querySelector('.steps__toggle')?.textContent==='Used 2 tools · 41 sec') { (window as unknown as {stepsAt?:number}).stepsAt??=performance.timeOrigin+performance.now(); return true; } return false; };
+  new MutationObserver((_,observer)=>{ if(seen()) observer.disconnect(); }).observe(document,{childList:true,subtree:true,characterData:true});
+ });
  await page.goto(`/c/rs-learning/conversations/${conversation}`,{waitUntil:'commit'});
  await expect(toggle).toHaveText('Used 2 tools · 41 sec');
- const took=Date.now()-opened;
+ const took=Math.round(await page.evaluate(()=>(window as unknown as {stepsAt:number}).stepsAt)-opened);
  console.log(`chat open to steps visible: ${took} ms`);
  // Where the time went, read after the clock stops: the browser's own timing of the page, and the server's chat_opened
  // line for this open (docs/production-logs.md), written once its response has gone.

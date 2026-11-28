@@ -81,7 +81,14 @@ export async function permitEngineRun(db:Database,steer:Steer&{permission:string
  if(!asked.choices.includes(steer.choice)) return {error:'conversationFailed',status:400};
  if(!claimAnswer(steer.run,steer.permission,{choice:steer.choice})) return lapsed();
  const delivered=await open.engine.runs.permit(steer.run,steer.permission,steer.choice);
- if(delivered==='answered') { confirmAnswer(steer.run,steer.permission); return {state:'decided',choice:steer.choice,at,first:true}; }
+ if(delivered==='answered') {
+  confirmAnswer(steer.run,steer.permission);
+  // Who allowed the command for good is the person's own record (#166, ADR 0033): kept once the Engine took it, as the
+  // entries the Engine named. One that cannot be written leaves the standing entry unnamed, and the choice stands.
+  const allows=(asked.allows??[]).filter(key=>!key.includes('\u0000')&&key.toWellFormed()===key);
+  if(steer.choice==='always'&&allows.length) await db.rpc('record_permission_allowed',{c:steer.company,conversation:steer.conversation,entries:allows}).then(()=>{},()=>{});
+  return {state:'decided',choice:steer.choice,at,first:true};
+ }
  forgetAnswer(steer.run,steer.permission);
  return delivered==='unreachable'?{error:'conversationEngineNotReached',status:502}:lapsed();
 }

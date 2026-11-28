@@ -743,14 +743,21 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   :(keys=>({description:each.description??'',command:each.command??'',patternKeys:keys,kept:keys}))(each.keys??[each.description||'recursive delete']);
  const credentialsOf=name=>profileOf(name)?.credentials||{};
  // A Run's kanban_create (#844): the Card made by the Run's profile, its session subscribed, the call in the Run's events
- // and its session.
- const madeCard=run=>{
+ // and its session. A Run on a session gtmworks chose (#876) makes it inside its own turn (`turn`, the session playTurn
+ // writes), between the person's message and the reply, as the pinned release stores a tool call of the turn.
+ const madeCard=(run,turn)=>{
   const task=settings.kanban.create({title:run.card.title,body:run.card.body??null,assignee:run.card.assignee});
   Object.assign(task,{created_by:run.profile,session_id:run.session??null});
   if(run.session) settings.kanban.subscribe(task.id,run.session);
   const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
   push(run.id,{event:'tool.started',tool:'kanban_create',tool_call_id:call,preview:run.card.title});
   push(run.id,{event:'tool.completed',tool:'kanban_create',tool_call_id:call,error:false});
+  const result=JSON.stringify({ok:true,task_id:task.id,status:task.status,workspace_kind:'scratch',workspace_path:null,project_id:null,gated:false,subscribed:!!run.session});
+  if(turn) {
+   turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'kanban_create',arguments:JSON.stringify(run.card)}}],finish_reason:'tool_calls',timestamp:at},
+    {role:'tool',tool_call_id:call,tool_name:'kanban_create',content:result,timestamp:at});
+   return;
+  }
   if(!run.session) return;
   const found=settings.sessions.get(run.session)??{profile:run.profile,messages:[]};
   settings.sessions.set(run.session,found);
@@ -812,6 +819,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    push(run.id,{event:'tool.completed',tool:step.tool,tool_call_id:call,error:step.failed===true});
    found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"success": true}',timestamp:at()});
   }
+  if(run.card&&!run.stopped) madeCard(run,found);
   // A Run whose model call fails (#879; `ending` failed, `failure` its words) writes no reply: the session holds the
   // person's message and the calls made, and the Run's record names the failure.
   // So does a Run every account of whose ran out (#622, `outOfQuota`): its record names the Engine's own usage words.
@@ -951,7 +959,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const asks=settings.routineAsks(inputText(sent.input));
      if(asks&&enabledToolsets(profileOf(runProfile)?.config).includes('cronjob')) cronStore(runProfile).push(cronJob({...asks,origin:{platform:'api_server'}}));
      run={id:`run_${instance}_${settings.runs.length+1}`,profile:runProfile,key,session:request.headers['x-hermes-session-key'],input:sent.input,instructions:sent.instructions,history:sent.conversation_history,body:raw,reads:0,asked,approvals,created:Date.now()/1000,
-      told:(settings.sessions.get(request.headers['x-hermes-session-key'])?.messages??[]).filter(message=>message.role==='user'&&String(message.content).startsWith('[kanban]')).map(message=>message.content)}; settings.runs.push(run);
+      told:(settings.sessions.get(typeof sent.session_id==='string'?sent.session_id:request.headers['x-hermes-session-key'])?.messages??[]).filter(message=>message.role==='user'&&String(message.content).startsWith('[kanban]')).map(message=>message.content)}; settings.runs.push(run);
      const card=enabledToolsets(profileOf(runProfile)?.config).includes('kanban')?settings.kanbanAsks(inputText(sent.input),String(sent.instructions??'')):null;
      if(card) run.card=card;
      const runProvider=sent.provider??profileOf(runProfile)?.provider;
@@ -983,7 +991,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
       if(!settings.answeredOn.has(run.id)) run.outOfAccounts=true;
      }
      streams.set(run.id,{backlog:[],next:0,ended:false,readers:new Set()});
-     if(run.card) madeCard(run);
+     if(run.card&&typeof sent.session_id!=='string') madeCard(run);
      if(typeof sent.session_id==='string') { run.sessionId=sent.session_id; run.session=sent.session_id; void play(run); }
     }
     // A start whose answer is lost: the run exists, but the connection closes before any answer (loseStarts of them).

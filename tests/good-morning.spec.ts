@@ -7,8 +7,9 @@ import { toolConfig } from '../lib/agent-toolsets.mjs';
 // #183: the morning message. The Owner switches the main Agent's daily message on at a time in Settings, which makes one
 // job on its own Engine profile (#182). Each run of the job is read
 // back by the worker: a Member with anything in a part of the card gets a new Conversation with the main Agent titled
-// "Good morning · {day}", holding the run's reply and the card; a Member with nothing gets none. The card is read from
-// gtmworks's records when the Conversation is read, as its reader. RS Learning: Lead, the main Agent, and Ads; 1 Owner,
+// "Good morning · {day}"; a Member with nothing gets none. Since #883 a Conversation is its Agent's Engine session, so the
+// greeting and the card the old Conversation record drew in it are no longer shown (spec #926 removes Good morning); the
+// cases that read them were removed (tests/rows/good-morning.spec.ts.md). RS Learning: Lead, the main Agent, and Ads; 1 Owner,
 // 2 Manager, 3 Contributor (works with Ads), 4 Viewer (works with Ads), 5 Contributor. The Engine is the fake.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
@@ -55,7 +56,6 @@ const hydrated=(page:Page)=>page.waitForFunction(()=>{
 const job=()=>fake.settings.cron.get(profile)?.[0];
 // The fake Engine's management listener, asked from the runner (the browser's own requests are held offline).
 const engine=(path:string,body?:object)=>fetch(`${fake.managementAddress}${path}`,{method:'POST',headers:{Authorization:`Bearer ${fake.settings.key}`,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
-const morningOf=(n:number)=>rows(`select id from public.conversations where person_id='${person(n)}' and good_morning is not null order by created_at desc limit 1`)[0]?.id as string|undefined;
 
 test('the Owner switches Good morning on at a time on the main Agent\'s page (#182): its one job is on the main Agent\'s profile',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${lead}`);
@@ -90,60 +90,9 @@ test('a run of the job opens one Conversation for each Member with anything in t
  // A run is read once: the worker's next passes open nothing more.
  await page.waitForTimeout(12000);
  expect(rows(`select count(*)::int as n from public.conversations where good_morning is not null`)[0].n).toBe(4);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${morningOf(1)}`);
- await expect(page.locator('.msg[data-author=agent] .bubble')).toHaveText('Good morning, team.');
- await expect(page.locator('.ckcard .card__title')).toHaveText(/^Good morning · \w{3}, \w{3} \d{1,2}$/);
- await expect(page.locator('.sidebar')).toContainText(/Good morning · /);
- // A reply starts the Agent's own session for this Conversation, which never held the greeting: the Run carries it.
- await page.getByLabel('Message',{exact:true}).fill('Explain the first point');
- await page.getByLabel('Message',{exact:true}).press('Enter');
- await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Explain the first point',{timeout:30000});
- const reply=fake.settings.runs.findLast(each=>JSON.stringify(each.input).includes('Explain the first point'));
- expect(reply?.history).toEqual([{role:'assistant',content:'Good morning, team.'}]);
 });
 
-test('Ran overnight lists only results of Agents the reader sees, and a row opens their chat with that Agent',async({page})=>{
- await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${morningOf(3)}`);
- const night=page.locator('.ck-sec').filter({hasText:'Ran overnight'});
- await expect(night.getByRole('link')).toHaveText([/Paused the Video 2 ad when cost per lead hit EGP 52\s*Ads · .* · Ad-pause routine/]);
- await night.getByRole('link').click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/chat/${ads}`));
- await page.context().clearCookies();
- await signIn(page,'multi@example.com',`/c/rs-learning/conversations/${morningOf(5)}`);
- await expect(page.locator('.ckcard')).toBeVisible();
- await expect(page.locator('.ck-sec').filter({hasText:'Ran overnight'})).toHaveCount(0);
-});
-
-test('Waiting on you lists the reader\'s own items, each opens its place, and a settled item leaves the card',async({page})=>{
- await signIn(page,'multi@example.com',`/c/rs-learning/conversations/${morningOf(5)}`);
- const waiting=page.locator('.ck-sec').filter({hasText:'Waiting on you'});
- await expect(waiting.locator('.ck-label')).toHaveText(/Waiting on you\s*1/);
- await expect(waiting.getByRole('link',{name:/Which offer goes first\?/})).toHaveAttribute('href','/c/rs-learning/conversations/c2000000-0000-0000-0000-000000000005');
- query(`update public.waiting_items set resolved_at=now() where conversation_id='c2000000-0000-0000-0000-000000000005'`);
- await page.reload();
- await expect(page.locator('.ck-empty')).toHaveText('Nothing waiting on you right now. All agents are running on their own.');
- await expect(page.locator('.ckcard .card__sub')).toHaveText(/^Nothing waiting on you · /);
-});
-
-test('each Role reads its card: a Viewer waits on the team, only the Owner and a Manager change the time, which opens Time',async({page})=>{
- // The Manager has something waiting now, so they get the next morning too.
- query(`do $$ begin insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('c2000000-0000-0000-0000-000000000002','${company}','${person(2)}','${lead}','Lead');
-  insert into public.waiting_items(company_id,person_id,kind,title,asked_by,conversation_id) values ('${company}','${person(2)}','question','Which audience next?','Lead','c2000000-0000-0000-0000-000000000002'); end $$;`);
- await engine(`/api/cron/jobs/${job()!.id}/trigger?profile=${profile}`);
- await expect.poll(()=>morningOf(2)??null,{timeout:60000}).not.toBeNull();
- for(const [email,n,label,changes] of [['viewer@example.com',4,'Waiting on the team',false],['reviewer@example.com',3,'Waiting on you',false],['manager@example.com',2,'Waiting on you',true],['omar@example.com',1,'Waiting on you',true]] as const) {
-  await page.context().clearCookies();
-  await signIn(page,email,`/c/rs-learning/conversations/${morningOf(n)}`);
-  await expect(page.locator('.ckcard .ck-label').first(),email).toContainText(label);
-  await expect(page.locator('.ck-foot'),email).toContainText('Arrives every day at 8:30 AM.');
-  await expect(page.getByRole('link',{name:'Change the time'}),email).toHaveCount(changes?1:0);
- }
- await page.getByRole('link',{name:'Change the time'}).click();
- await expect(page).toHaveURL(new RegExp(`/settings\\?agent=${lead}&focus=time`));
- await expect(settings(page).getByRole('combobox',{name:'Time'})).toBeFocused();
-});
-
-test('switched off, no morning is recorded, and the card says it will not arrive tomorrow',async({page})=>{
+test('switched off, no morning is recorded',async({page})=>{
  test.setTimeout(90000);
  await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${lead}`);
  await hydrated(page);
@@ -159,6 +108,4 @@ test('switched off, no morning is recorded, and the card says it will not arrive
  await page.waitForTimeout(15000);
  // It is kept as sent nothing: no greeting and no Conversation.
  expect(sent()).toEqual(before);
- await page.goto(`/c/rs-learning/conversations/${morningOf(1)}`);
- await expect(page.locator('.ck-foot')).toContainText('Good morning is off, so it won’t arrive tomorrow.');
 });

@@ -86,3 +86,56 @@ revoke all on function public.start_engine_conversation(uuid,uuid,uuid,text) fro
 grant all on function public.start_engine_conversation(uuid,uuid,uuid,text) to authenticated;
 revoke all on function public.open_lead_conversation(uuid,uuid,uuid,text) from public,anon,authenticated;
 grant execute on function public.open_lead_conversation(uuid,uuid,uuid,text) to service_role;
+
+-- Who allowed an Agent's command for good from a Conversation (#166): the person's choice is about a person, so gtmworks
+-- keeps it (ADR 0033), while the allowed entry itself is the Engine's. The old record kept it on the Run's card; a
+-- Conversation's request to act is the Engine Run's own now (#878), so the server writes it here once the Engine took
+-- the choice (lib/conversation-steer.ts). Read through agent_permission_grants only.
+create table public.agent_permission_allowed(
+ id bigint generated always as identity primary key,
+ company_id uuid not null references public.companies(id) on delete cascade,
+ agent_id uuid not null references public.hermes_agents(id) on delete cascade,
+ entry text not null check (length(entry) between 1 and 1000),
+ allowed_by uuid not null references public.people(id) on delete cascade,
+ allowed_at timestamptz not null default now()
+);
+create index agent_permission_allowed_agent on public.agent_permission_allowed(agent_id,entry,allowed_at desc);
+alter table public.agent_permission_allowed enable row level security;
+revoke all on public.agent_permission_allowed from public,anon,authenticated;
+
+-- The signed-in person allowed these entries for good on the Run of their own Conversation: only an active Member whose
+-- Role may send "Always allow" (permission_choices), for that Conversation's Agent. Answers how many were kept.
+create function public.record_permission_allowed(c uuid, conversation uuid, entries text[]) returns integer
+language plpgsql security definer set search_path='' as $$
+declare chat public.conversations; kept integer;
+begin
+ select * into chat from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid() and v.agent_id is not null;
+ if not found or not public.is_member(c) or not ('always'=any(public.permission_choices(c))) then return 0; end if;
+ if entries is null or cardinality(entries)>20 then return 0; end if;
+ insert into public.agent_permission_allowed(company_id,agent_id,entry,allowed_by)
+  select c,chat.agent_id,e,auth.uid() from unnest(entries) e where length(e) between 1 and 1000;
+ get diagnostics kept=row_count;
+ return kept;
+end $$;
+revoke all on function public.record_permission_allowed(uuid,uuid,text[]) from public,anon;
+grant execute on function public.record_permission_allowed(uuid,uuid,text[]) to authenticated;
+
+-- 20270416's standing permissions of an Agent with who allowed each, which now also reads those allowed from a
+-- Conversation on the Engine. The old record's cards and the channels' requests are read as before.
+create or replace function public.agent_permission_grants(c uuid, agent uuid) RETURNS TABLE(entry text, allowed_by text, allowed_at timestamp with time zone)
+language sql stable security definer set search_path='' as $$
+ select distinct on (g.entry) g.entry,p.name,g.at from (
+  select a entry,r.decided_by who,r.decided_at at from public.reply_cards r join public.conversations v on v.id=r.conversation_id and v.company_id=r.company_id
+   cross join unnest(r.allows) a
+   where r.company_id=c and v.agent_id=agent and r.kind='permission' and r.state='decided' and r.content->>'choice'='always'
+  union all
+  select a,q.decided_by,q.decided_at from public.channel_permissions q join public.channel_runs u on u.message_id=q.message_id and u.run_id=q.run_id
+   cross join unnest(q.allows) a
+   where q.company_id=c and u.agent_id=agent and q.state='decided' and q.content->>'choice'='always'
+  union all
+  select w.entry,w.allowed_by,w.allowed_at from public.agent_permission_allowed w where w.company_id=c and w.agent_id=agent
+ ) g join public.people p on p.id=g.who
+ where not exists(select 1 from public.agent_permission_revoked x where x.agent_id=agent and x.company_id=c and x.entry=g.entry and x.revoked_at>=g.at)
+  and public.is_member(c) and public.can_see_agent(c,agent) and exists(select 1 from public.hermes_agents h where h.id=agent and h.company_id=c)
+ order by g.entry,g.at desc;
+$$;

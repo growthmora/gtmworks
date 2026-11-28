@@ -1,24 +1,21 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { dialogExit, recordDialogExit, dialogRecords } from './dialog-exit';
-import { instructionsOf, roleAppNames, roleTemplates } from '../lib/role-templates.mjs';
 
-// #14, the ready-made gallery. Lead is RS Learning's main Agent on the Company's own profile in a fake Hermes, which
-// answers a message naming a ready-made role with create_agent for that role, as the model would. The Owner opens the
-// gallery from "New agent", finds roles, and adds one: Lead gets the message and makes the Agent, the same rows that
-// asking in words makes. Nobody but the Owner sees the link or the gallery, even at its address.
+// #14, the ready-made gallery. Lead is RS Learning's main Agent on the Company's own profile in a fake Hermes. The Owner
+// opens the gallery from "New agent", finds roles, and adds one: Lead gets the role's message as a Run on the new
+// Conversation's Engine session (#883). Making the Agent from that message is the Engine plugin's tool (#884), not
+// gtmworks's: the old Conversation record's closer that carried out create_agent and request_agent from a reply is gone,
+// so these cases stop at the message Lead gets. A Viewer sees neither the link nor the gallery, even at its address.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID();
-const roleNames:Record<string,string>=JSON.parse(readFileSync('lib/messages/ready-made.en.json','utf8'));
-const ids=Object.keys(roleTemplates) as (keyof typeof roleTemplates)[];
 // The driver reaches the management listener on port 9119 beside the Hermes address, as in the install; each lane's
 // fake takes a loopback address of its own, so lanes (and company-sign-in.spec.ts on 127.0.0.1) never share the port.
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
@@ -30,10 +27,6 @@ test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- fake.settings.reply=(input:string)=>{
-  const id=ids.find(role=>input.toLowerCase().includes(roleNames[`role.${role}`].toLowerCase()));
-  return id?`On it.\n\n\`\`\`gtmworks-tool\n${JSON.stringify({name:'create_agent',arguments:{template:id}})}\n\`\`\``:`Reply to: ${input}`;
- };
  query(`update public.people set language='en' where id='${omar}'`);
  const page=await browser.newPage();
  try {
@@ -49,18 +42,18 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-// The Agent a Conversation made, and its Activity log row, without what differs between any two (ids and times).
-const madeIn=(conversation:string)=>JSON.parse(query(`select a.template,a.name,a.speciality,array_to_string(a.apps,'|') as apps,a.instructions,a.requested_by,a.is_default,
- g.actor_id,g.action,g.details->>'agent_name' as logged_name,g.details->>'job' as logged_job
- from public.lead_made_agents l join public.hermes_agents a on a.id=l.agent_id join public.company_log g on g.agent_id=a.id and g.action='agent_requested'
- where l.conversation_id='${conversation}'`));
+// The words each Run of a Conversation's Engine session was sent (#883).
+const sentIn=(conversation:string)=>{
+ const session=JSON.parse(query(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id;
+ return fake.settings.runs.filter(run=>run.sessionId===session).map(run=>run.input);
+};
 // Signing in returns to the page without its query, so the page is opened after.
 async function open(page:Page,email:string,path:string) { await signIn(page,email,'/c/rs-learning/home'); await page.goto(path); }
 const conversationOf=(page:Page)=>new URL(page.url()).pathname.split('/').pop()!;
 const gallery=(page:Page)=>page.getByRole('dialog',{name:'Ready-made agents for RS Learning'});
 const roles=(page:Page)=>gallery(page).locator('.tpl__role');
 
-test('the Owner finds a ready-made role, adds it, and Lead makes the same Agent that asking in words makes',async({page})=>{
+test('the Owner finds a ready-made role and adds it: Lead gets the role\'s message',async({page})=>{
  test.setTimeout(120000);
  await open(page,'omar@example.com','/c/rs-learning/chat?new=agent');
  const link=page.locator('.new-hint').getByRole('link',{name:'or pick a ready-made one'});
@@ -107,22 +100,11 @@ test('the Owner finds a ready-made role, adds it, and Lead makes the same Agent 
  const picked=conversationOf(page);
  const asked='Make me a “SEO content writer” agent like the ready-made one';
  await expect(page.locator('.msg[data-author=person]')).toContainText(asked);
- await expect(page.getByRole('group',{name:'Agent made: Writer'})).toBeVisible({timeout:30000});
- expect(fake.settings.runs.filter(run=>run.session===picked).map(run=>run.input)).toEqual([asked]);
- const writer=roleTemplates.writer;
- expect(madeIn(picked)).toEqual([{template:'writer',name:writer.name,speciality:writer.job,apps:roleAppNames('writer').join('|'),instructions:instructionsOf('writer').replaceAll('{company}','RS Learning'),
-  requested_by:omar,is_default:false,actor_id:omar,action:'agent_requested',logged_name:writer.name,logged_job:writer.job}]);
-
- // Asking Lead in words, from the same chat, makes the same Agent and the same log row.
- await page.goto('/c/rs-learning/chat?new=agent');
- await page.getByRole('textbox',{name:'Message'}).fill('Can you add an SEO content writer for our blog?');
- await page.getByRole('button',{name:'Send',exact:true}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
- await expect(page.getByRole('group',{name:'Agent made: Writer'})).toBeVisible({timeout:30000});
- expect(madeIn(conversationOf(page))).toEqual(madeIn(picked));
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText(`Reply to: ${asked}`,{timeout:30000});
+ expect(sentIn(picked)).toEqual([asked]);
 });
 
-test('in Arabic the link and the gallery speak Arabic, and the pick names the role as create_agent knows it too',async({page})=>{
+test('in Arabic the link and the gallery speak Arabic, and the pick names the role in English too',async({page})=>{
  test.setTimeout(120000);
  query(`update public.people set language='ar' where id='${omar}'`);
  try {
@@ -132,9 +114,9 @@ test('in Arabic the link and the gallery speak Arabic, and the pick names the ro
   await expect(arabic.locator('.tpl__role').first()).toHaveText('مدير إعلانات Meta');
   await arabic.getByRole('button',{name:'ضيف مدير إعلانات Meta'}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
-  await expect(page.locator('.msg[data-author=person]')).toContainText('اعملي وكيل «مدير إعلانات Meta» زي اللي في الجاهزين (Meta ads manager)');
-  await expect(page.locator('.ac-card')).toHaveCount(1,{timeout:30000});
-  expect(madeIn(conversationOf(page))).toMatchObject([{template:'meta',name:roleTemplates.meta.name,instructions:instructionsOf('meta').replaceAll('{company}','RS Learning')}]);
+  const arabicAsk='اعملي وكيل «مدير إعلانات Meta» زي اللي في الجاهزين (Meta ads manager)';
+  await expect(page.locator('.msg[data-author=person]')).toContainText(arabicAsk);
+  await expect.poll(()=>sentIn(conversationOf(page)),{timeout:30000}).toEqual([arabicAsk]);
  } finally { query(`update public.people set language='en' where id='${omar}'`); }
 });
 
@@ -171,22 +153,17 @@ for(const [role,email] of [['Viewer','viewer@example.com']]) {
  });
 }
 
-// #189: a Manager or a Contributor opens the same gallery from the hint line and asks Lead for a role. Lead prepares
-// the request their Owner answers (#17): one request is kept, no Agent is made, and the item waits in the Owner's
-// "Waiting on you". The Owner alone still adds a role (the first test above).
-const numbersRole='Numbers analyst';
+// #189: a Manager or a Contributor opens the same gallery from the hint line and asks Lead for a role: the gallery says
+// "Ask for it" and names the Owner, and the pick sends Lead the role's message, making no Agent. The request Lead kept
+// for the Owner (#17) was the old Conversation record's request_agent, gone with it (#883; spec #926 removes requests).
 const asked='Make me a “Numbers analyst” agent like the ready-made one';
 const ownerName='عمر';
-const people:Record<string,string>={'manager@example.com':'20000000-0000-0000-0000-000000000002','reviewer@example.com':'20000000-0000-0000-0000-000000000003'};
 const agentsCount=()=>JSON.parse(query(`select count(*)::int as n from public.hermes_agents where company_id='${company}'`))[0].n;
-for(const [role,email,who] of [['Manager','manager@example.com','مدير'],['Contributor','reviewer@example.com','مراجع']]) {
- test(`a ${role} asks from the ready-made gallery: Lead's request waits for the Owner, and no Agent is made`,async({page})=>{
+for(const [role,email] of [['Manager','manager@example.com'],['Contributor','reviewer@example.com']]) {
+ test(`a ${role} asks from the ready-made gallery: Lead gets the role's message, and no Agent is made`,async({page})=>{
   test.setTimeout(120000);
   const before=agentsCount();
-  const answer=fake.settings.reply;
-  fake.settings.reply=(input:string)=>input.toLowerCase().includes(numbersRole.toLowerCase())
-   ?`On it.\n\n\`\`\`gtmworks-tool\n${JSON.stringify({name:'request_agent',arguments:{template:'numbers'}})}\n\`\`\``:`Reply to: ${input}`;
-  try {
+  {
    await signIn(page,email,'/c/rs-learning/home');
    await page.goto('/c/rs-learning/chat?new=agent');
    // Every Member who may write gets the hint line and its link; the Viewer above gets neither.
@@ -205,18 +182,10 @@ for(const [role,email,who] of [['Manager','manager@example.com','مدير'],['Co
    await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
    const talked=conversationOf(page);
    await expect(page.locator('.msg[data-author=person]')).toContainText(asked);
-   await expect(page.getByRole('group',{name:'Agent request: Numbers'})).toBeVisible({timeout:30000});
-   await expect(page.getByRole('group',{name:'Agent request: Numbers'}).locator('.badge--req')).toHaveText('Request · not made yet');
-   // One request, kept as Lead made it; no Agent was made.
-   expect(JSON.parse(query(`select asked_by,agent_name,template,state from public.lead_agent_requests where conversation_id='${talked}'`)))
-    .toEqual([{asked_by:people[email],agent_name:roleTemplates.numbers.name,template:'numbers',state:'waiting'}]);
+   await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText(`Reply to: ${asked}`,{timeout:30000});
+   expect(sentIn(talked)).toEqual([asked]);
    expect(agentsCount()).toBe(before);
-   expect(JSON.parse(query(`select count(*)::int as n from public.lead_made_agents where conversation_id='${talked}'`))[0].n).toBe(0);
-   // The item waits in the Owner's "Waiting on you", and not in another Member's.
-   await page.context().clearCookies();
-   await signIn(page,'omar@example.com','/c/rs-learning/approvals');
-   await expect(page.getByRole('group',{name:'Agent request: Numbers'}).filter({hasText:`Agent request from ${who}`})).toBeVisible();
-  } finally { fake.settings.reply=answer; }
+  }
  });
 }
 

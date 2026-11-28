@@ -593,6 +593,8 @@ CREATE FUNCTION public.agent_permission_grants(c uuid, agent uuid) RETURNS TABLE
   select a,q.decided_by,q.decided_at from public.channel_permissions q join public.channel_runs u on u.message_id=q.message_id and u.run_id=q.run_id
    cross join unnest(q.allows) a
    where q.company_id=c and u.agent_id=agent and q.state='decided' and q.content->>'choice'='always'
+  union all
+  select w.entry,w.allowed_by,w.allowed_at from public.agent_permission_allowed w where w.company_id=c and w.agent_id=agent
  ) g join public.people p on p.id=g.who
  where not exists(select 1 from public.agent_permission_revoked x where x.agent_id=agent and x.company_id=c and x.entry=g.entry and x.revoked_at>=g.at)
   and public.is_member(c) and public.can_see_agent(c,agent) and exists(select 1 from public.hermes_agents h where h.id=agent and h.company_id=c)
@@ -9570,6 +9572,27 @@ $$;
 ALTER FUNCTION public.record_lead_soul(c uuid, engine_profile text) OWNER TO postgres;
 
 --
+-- Name: record_permission_allowed(uuid, uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_permission_allowed(c uuid, conversation uuid, entries text[]) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare chat public.conversations; kept integer;
+begin
+ select * into chat from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid() and v.agent_id is not null;
+ if not found or not public.is_member(c) or not ('always'=any(public.permission_choices(c))) then return 0; end if;
+ if entries is null or cardinality(entries)>20 then return 0; end if;
+ insert into public.agent_permission_allowed(company_id,agent_id,entry,allowed_by)
+  select c,chat.agent_id,e,auth.uid() from unnest(entries) e where length(e) between 1 and 1000;
+ get diagnostics kept=row_count;
+ return kept;
+end $$;
+
+ALTER FUNCTION public.record_permission_allowed(c uuid, conversation uuid, entries text[]) OWNER TO postgres;
+
+--
 -- Name: record_profile_tools(text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12883,6 +12906,35 @@ CREATE TABLE public.agent_morning_leases (
 ALTER TABLE public.agent_morning_leases OWNER TO postgres;
 
 --
+-- Name: agent_permission_allowed; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.agent_permission_allowed (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    entry text NOT NULL,
+    allowed_by uuid NOT NULL,
+    allowed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT agent_permission_allowed_entry_check CHECK (((length(entry) >= 1) AND (length(entry) <= 1000)))
+);
+
+ALTER TABLE public.agent_permission_allowed OWNER TO postgres;
+
+--
+-- Name: agent_permission_allowed_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.agent_permission_allowed ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.agent_permission_allowed_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
 -- Name: agent_permission_revoked; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -14818,6 +14870,13 @@ ALTER TABLE ONLY public.agent_morning_leases
     ADD CONSTRAINT agent_morning_leases_pkey PRIMARY KEY (company_id);
 
 --
+-- Name: agent_permission_allowed agent_permission_allowed_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.agent_permission_allowed
+    ADD CONSTRAINT agent_permission_allowed_pkey PRIMARY KEY (id);
+
+--
 -- Name: agent_permission_revoked agent_permission_revoked_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -15780,6 +15839,12 @@ CREATE INDEX agent_handovers_to_agent ON public.agent_handovers USING btree (to_
 --
 
 CREATE INDEX agent_looks_company ON public.agent_looks USING btree (company_id);
+
+--
+-- Name: agent_permission_allowed_agent; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX agent_permission_allowed_agent ON public.agent_permission_allowed USING btree (agent_id, entry, allowed_at DESC);
 
 --
 -- Name: agent_reader_marks_agent; Type: INDEX; Schema: public; Owner: postgres
@@ -16785,6 +16850,27 @@ ALTER TABLE ONLY public.agent_looks
 
 ALTER TABLE ONLY public.agent_morning_leases
     ADD CONSTRAINT agent_morning_leases_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: agent_permission_allowed agent_permission_allowed_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.agent_permission_allowed
+    ADD CONSTRAINT agent_permission_allowed_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES public.hermes_agents(id) ON DELETE CASCADE;
+
+--
+-- Name: agent_permission_allowed agent_permission_allowed_allowed_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.agent_permission_allowed
+    ADD CONSTRAINT agent_permission_allowed_allowed_by_fkey FOREIGN KEY (allowed_by) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
+-- Name: agent_permission_allowed agent_permission_allowed_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.agent_permission_allowed
+    ADD CONSTRAINT agent_permission_allowed_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 --
 -- Name: agent_permission_revoked agent_permission_revoked_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -18217,6 +18303,12 @@ CREATE POLICY agent_looks_members_read ON public.agent_looks FOR SELECT TO authe
 --
 
 ALTER TABLE public.agent_morning_leases ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: agent_permission_allowed; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.agent_permission_allowed ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: agent_permission_revoked; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -22328,6 +22420,13 @@ GRANT ALL ON FUNCTION public.record_good_morning(c uuid, agent uuid, session tex
 
 REVOKE ALL ON FUNCTION public.record_lead_soul(c uuid, engine_profile text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.record_lead_soul(c uuid, engine_profile text) TO service_role;
+
+--
+-- Name: FUNCTION record_permission_allowed(c uuid, conversation uuid, entries text[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_permission_allowed(c uuid, conversation uuid, entries text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_permission_allowed(c uuid, conversation uuid, entries text[]) TO authenticated;
 
 --
 -- Name: FUNCTION record_profile_tools(profile text, subagents_written boolean); Type: ACL; Schema: public; Owner: postgres
