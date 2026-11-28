@@ -27,8 +27,8 @@ export type WaitingItem={kind:string,id:number,title:string,body:string,asked_by
 // knows the role (the chat does) and its parts find the same read.
 const oldBoard=new Set(['approval','mention']);
 const oldConversationCards=new Set(['question','hand','permission']);
-const removed=new Set(['rule_suggestion']);
-const switchedOff=(item:WaitingItem)=>oldBoard.has(item.kind)||removed.has(item.kind)||item.kind.startsWith('channel_')||oldConversationCards.has(item.kind)&&!!item.conversation_id;
+const ruleRecordKinds=new Set(['rule_suggestion']);
+const switchedOff=(item:WaitingItem)=>oldBoard.has(item.kind)||ruleRecordKinds.has(item.kind)||item.kind.startsWith('channel_')||oldConversationCards.has(item.kind)&&!!item.conversation_id;
 export const approvalQueue=(db:Awaited<ReturnType<typeof supabase>>,company:string,person:string,role?:string)=>{ void role; return queue(db,company,person); };
 const queue=cache(async(db:Awaited<ReturnType<typeof supabase>>,company:string,person:string)=>{
  void person; // the database reads it from the session
