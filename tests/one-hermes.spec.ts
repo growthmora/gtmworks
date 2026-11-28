@@ -4,15 +4,14 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
-// #342: the bundled Hermes is the only Hermes. A conversation and a channel message that call Lead each start their Run
-// on the Company's own profile of the Hermes the app and the worker are given (scripts/web.sh), with no Connection
-// anywhere. (A Card note's Run left with the old board, #846: a Card is worked by the Engine's own dispatcher.)
+// #342: the bundled Hermes is the only Hermes. A conversation with Lead starts its Run on the Company's own profile of
+// the Hermes the app is given (scripts/web.sh), with no Connection anywhere. (A Card note's Run left with the old board,
+// #846: a Card is worked by the Engine's own dispatcher; a channel message's left with Channels, #922.)
 const company='10000000-0000-0000-0000-000000000001';
-const channel='69000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 
-test('a conversation and a channel message each start their Run on the Company\'s own profile of the bundled Hermes',async({page})=>{
+test('a conversation starts its Run on the Company\'s own profile of the bundled Hermes',async({page})=>{
  test.setTimeout(120000);
  const fake=await laneHermes(); fake.settings.pendingReads=1e9;
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
@@ -26,13 +25,11 @@ test('a conversation and a channel message each start their Run on the Company\'
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   const talk=await page.request.post('/api/conversations',{data:{company,conversation:randomUUID(),sendKey:randomUUID(),agent:lead,message:'Plan the launch week'}});
   expect(talk.status()).toBe(200);
-  const said=await page.request.post('/api/channels',{data:{company,channel,sendKey:randomUUID(),message:'@Lead plan the teaser posts'}});
-  expect(said.status()).toBe(200);
   const runs=()=>fake.settings.requests.filter(request=>request.method==='POST'&&/\/v1\/runs$/.test(request.path??'')).map(request=>request.path);
-  await expect.poll(()=>runs().length,{timeout:30000}).toBe(2);
-  expect(runs()).toEqual(Array(2).fill(`/p/${profile}/v1/runs`));
+  await expect.poll(()=>runs().length,{timeout:30000}).toBe(1);
+  expect(runs()).toEqual([`/p/${profile}/v1/runs`]);
   const inputs=fake.settings.runs.map(run=>run.input);
-  for(const asked of ['Plan the launch week','@Lead plan the teaser posts']) expect(inputs.filter(input=>input.includes(asked)),asked).toHaveLength(1);
+  for(const asked of ['Plan the launch week']) expect(inputs.filter(input=>input.includes(asked)),asked).toHaveLength(1);
  } finally {
   query(`delete from public.hermes_agents where id='${lead}'`);
   await fake.close();

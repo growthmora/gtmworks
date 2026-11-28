@@ -169,7 +169,7 @@ test('a Company worked alone opens the narrower dialog with the Owner’s row, t
  await expect.element(dialog.getByText('(you)')).toBeVisible();
  await expect.element(dialog.getByText('Owner · You see every agent and approve everything')).toBeVisible();
  await expect.element(dialog.getByRole('button', { name: 'Make an invite link' })).toBeVisible();
- await expect.element(dialog.getByText('As soon as someone you invite joins, channels and per-member agents turn on by themselves.')).toBeVisible();
+ await expect.element(dialog.getByText('As soon as someone you invite joins, per-member agents turn on by themselves.')).toBeVisible();
  await expect.poll(() => document.activeElement === document.getElementById('lnk-toggle')).toBe(true);
  await dialog.getByRole('button', { name: 'Make an invite link' }).click();
  await expect.poll(() => document.activeElement === document.getElementById('lnk-label')).toBe(true);

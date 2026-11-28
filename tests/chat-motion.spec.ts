@@ -2,7 +2,6 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import type { Locator } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import type { Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { faceAnimations } from './navigation-measure';
@@ -10,13 +9,10 @@ import { faceAnimations } from './navigation-measure';
 // #132: the chat moves as the approved reference does, on the lane's fake Hermes holding a Run open. What arrives during
 // the visit (the person's own message once sent, the Agent's reply) rises once, and reading the Conversation's Engine
 // session again never replays it (#883); the live working line's words breathe (#646); what the chat held when it was
-// opened moves nothing. A Viewer of the general channel sees the same rise and breathing, and has no send arrow.
+// opened moves nothing (the general channel's case left with Channels, #922).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
-const channel='69000000-0000-0000-0000-000000000001';
-const general=`/c/rs-learning/channels/${channel}`;
 const profile=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID();
 let fake:Awaited<ReturnType<typeof laneHermes>>;
@@ -28,7 +24,7 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000005')`);
- // Lead, the channel's main Agent, on the Company's profile, shown to every Member.
+ // Lead, the main Agent, on the Company's profile, shown to every Member.
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${profile}');
   insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${lead}' from public.members where company_id='${company}' and removed_at is null and role<>'owner';
@@ -105,65 +101,6 @@ test('in a Conversation the sent message and the reply rise once, the working li
   expect(await reply.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
   expect(await running(page)).toEqual([]);
  } finally { fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); }
-});
-
-// A Member's own context, as tests/channels.spec.ts opens one.
-async function as(browser:Browser,email:string,path:string) {
- const context=await browser.newContext(); const opened=await context.newPage();
- await signIn(opened,email,path);
- return {page:opened,close:()=>context.close()};
-}
-
-test('in the general channel a Viewer sees the working line breathe and the reply rise once, and never a send arrow; the caller\'s message rises too',async({page,browser})=>{
- test.setTimeout(120000);
- fake.settings.pendingReads=1e9;
- await signIn(page,'viewer@example.com',general);
- await expect(page.locator('.ch-intro')).toBeVisible();
- await watchStarts(page);
- const caller=await as(browser,'reviewer@example.com',general);
- try {
-  await watchStarts(caller.page);
-  const text=`@Lead what is due today ${Date.now()}`;
-  const box=caller.page.getByRole('textbox',{name:'Write your message in the channel',exact:true});
-  await box.fill(text); await box.press('Enter');
-  const mine=caller.page.locator('.turn--user').filter({hasText:text.slice(6)});
-  await expect(mine).toBeVisible();
-  expect(await mine.evaluate(element=>getComputedStyle(element).animationName)).toBe('gw-rise');
-  await expect.poll(()=>caller.page.evaluate(()=>(window as unknown as {flew:string[]}).flew.length)).toBe(1);
-  // The Viewer: the message rises when it arrives, and the line breathes while Lead works.
-  const theirs=page.locator('.turn--peer').filter({hasText:text.slice(6)});
-  await expect(theirs).toBeVisible({timeout:20000});
-  expect(await theirs.evaluate(element=>getComputedStyle(element).animationName)).toBe('gw-rise');
-  await expect(page.locator('.activity .shimmer')).toHaveText('Thinking…',{timeout:20000});
-  await expect(page.locator('.activity .activity__who')).toHaveText('Lead');
-  expect(await motion(page,'.activity .shimmer')).toEqual(breathes);
-  fake.settings.pendingReads=0;
-  const reply=page.locator('.turn--agent').filter({hasText:'Reply to:'});
-  await expect(reply).toBeVisible({timeout:30000});
-  expect(await motionOf(reply)).toEqual(rises);
-  // Both pages have the reply and its rise. The caller then writes a plain message (no Agent called, so no Run): both
-  // pages drawing it, and its rise, prove each has read the channel again and drawn it; the reply still rose once.
-  await expect(caller.page.locator('.turn--agent').filter({hasText:'Reply to:'})).toBeVisible({timeout:30000});
-  await expect.poll(()=>starts(page,'gw-rise','Reply to:')).toBe(1);
-  await expect.poll(()=>starts(caller.page,'gw-rise','Reply to:')).toBe(1);
-  const after=`Thanks, team ${Date.now()}`;
-  await box.fill(after); await box.press('Enter');
-  for(const on of [page,caller.page]) {
-   await expect(on.locator('.turns > li').filter({hasText:after})).toBeVisible({timeout:20000});
-   await expect.poll(()=>starts(on,'gw-rise',after)).toBe(1);
-  }
-  expect(await starts(page,'gw-rise','Reply to:')).toBe(1);
-  expect(await starts(caller.page,'gw-rise','Reply to:')).toBe(1);
-  await expect(page.locator('.composer__send')).toHaveCount(0);
-  expect(await page.evaluate(()=>(window as unknown as {flew:string[]}).flew)).toEqual([]);
-  // The database holds the message and Lead's reply to it.
-  expect(rows(`select author,body from public.channel_messages where channel_id='${channel}' and (body='${text}' or body like 'Reply to:%') order by id`).map(row=>row.author)).toEqual(['person','agent']);
-  // Opened again, nothing moves.
-  await page.reload();
-  await expect(reply).toBeVisible();
-  expect(await reply.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
-  expect(await running(page)).toEqual([]);
- } finally { await caller.close(); }
 });
 
 test('with reduced motion the working line\'s words are still and fully drawn',async({browser})=>{

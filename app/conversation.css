@@ -1,0 +1,6 @@
+/* An archived Conversation's line above its composer (#675; design-reference-card/index.html: .arc-line). */
+.gw .arc-line {
+  display: flex; align-items: center; justify-content: center; gap: 6px; max-width: var(--gw-chat-col); margin: 0 auto 8px; padding: 12px 16px 0;
+  font-size: var(--gw-fs-xs); line-height: 1.6; color: var(--gw-text-2); text-align: center;
+}
+.gw .arc-line .gw-icon { flex: none; width: 14px; height: 14px; }

@@ -1,5 +1,11 @@
 [
  {
+  "issue": 922,
+  "date": "2026-11-28",
+  "en": { "title": "Channels were removed", "body": "The sidebar no longer has Channels and the “+” menu no longer has New channel, and an old link to a channel opens your Conversations. Your team now talks in a Card’s comments on the board, and each person talks to the agents in their own Conversations." },
+  "ar": { "title": "القنوات اتشالت", "body": "السايدبار مبقاش فيه القنوات، وقايمة «+» مبقاش فيها «قناة جديدة»، وأي لينك قديم لقناة بيفتحلك محادثاتك. التيم دلوقتي بيتكلم في تعليقات البطاقة على اللوحة، وكل واحد بيكلم الوكلاء في محادثاته هو." }
+ },
+ {
   "issue": 883,
   "date": "2026-11-28",
   "en": { "title": "Every Conversation is kept on the agent engine", "body": "Every Conversation, a new one and one you had before, now opens from the agent engine and sends each message to it, so it opens faster on a busy server; nothing of what you and the agent wrote is copied into gtmworks, and the messages of an older Conversation that were only kept here are not shown any more." },

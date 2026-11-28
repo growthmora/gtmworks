@@ -2,67 +2,21 @@
 // While an Agent works, its reader sees what it is doing, step by step (#646; design-reference: syncActivityKey, the live
 // activity line, and stepsHTML): the line under the transcript names the Agent and the step it is on now, and the steps
 // it finished in this Run fill the turn's steps list (app/run-steps.tsx) before the reply lands. Both come from the open
-// Run's tool calls as the Engine streams them: a channel's from app/api/run-steps, a Conversation's from its own live read (app/api/conversation-live). Both draw them alike, each
-// with the words of its own catalogue. Before the Run's first view the line reads "Thinking" (#756), and it never falls
+// Run's tool calls as the Engine streams them, a Conversation's from its own live read (app/api/conversation-live), with
+// the words of its own catalogue. Before the Run's first view the line reads "Thinking" (#756), and it never falls
 // back to another line (#763, vault decision 0071): a stream that ends, cannot be read or no longer knows the Run keeps
 // what the line shows until the reply is drawn.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { AgentFace } from '@/components/agent-face';
 import { useAgentState } from '@/app/sidebar-live';
 import { StepsList, type StepsBidiText, type StepsText } from '@/app/run-steps';
-import type { LiveLine, LiveView } from '@/lib/live-steps.mjs';
+import type { LiveView } from '@/lib/live-steps.mjs';
 import { takeFileTags } from '@/lib/media-tags.mjs';
 
-// Read again this long after a read ends while the Agent still works: the next Run of a queued turn, or a read cut short.
-const againAfter=1500;
-
-// The Run's view while the place it works in waits on it (`working`), null while there is none to draw: nothing works,
-// or no Run has reached the Engine yet, which the line reads as "Thinking" (#756). A view stays drawn once its Run's
-// events end (`ended`), and also when the stream is cut, refused or never answers, until the reply lands and the place
-// no longer waits (#763). When the Run's events end, `ended` is called, so the place reads its record at once instead of
-// waiting for its next tick, and the reply is drawn within a second of its Run's end.
+// The Run's view while the place it works in waits on it, null while there is none to draw: nothing works, or no Run has
+// reached the Engine yet, which the line reads as "Thinking" (#756). A view stays drawn once its Run's events end
+// (`ended`), and also when the stream is cut, refused or never answers, until the reply lands (#763).
 export type LiveRun=LiveView&{ended?:true};
-export function useLiveSteps(place:{company:string,channel:string},working:boolean,ended?:()=>void):{view:LiveRun|null} {
- const [view,setView]=useState<LiveRun|null>(null);
- const {company,channel}=place;
- const onEnd=useRef(ended); onEnd.current=ended;
- useEffect(()=>{
-  if(!working) return;
-  const stopped=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined; let failures=0;
-  const query=new URLSearchParams({company,channel});
-  const read=async()=>{
-   let end:string|null=null;
-   try {
-    const response=await fetch(`/api/run-steps?${query}`,{cache:'no-store',signal:stopped.signal});
-    // A signed-out reader reads nothing more here; the place's own read says so.
-    if(response.status===401) return;
-    if(!response.ok||!response.body) throw new Error('unread');
-    const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer='';
-    for(;;) {
-     const {done,value}=await reader.read();
-     if(done) break;
-     buffer+=value;
-     for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
-      const line=JSON.parse(buffer.slice(0,at)) as LiveLine; buffer=buffer.slice(at+1);
-      if('end' in line) end=line.end; else setView(line);
-     }
-    }
-   } catch { if(stopped.signal.aborted) return; end='unreachable'; }
-   if(stopped.signal.aborted) return;
-   // A Run that ended keeps its last view until the reply lands, and the place reads its record now. Any other end keeps
-   // the line as it is: "Thinking" before the first view, the last view after it.
-   if(end==='ended'||end==='gone') { setView(current=>current&&{...current,ended:true}); onEnd.current?.(); }
-   failures=end==='unreachable'?failures+1:0;
-   // A stream that cannot be read is asked again more slowly each time, up to fifteen seconds.
-   timer=setTimeout(read,Math.min(againAfter*2**failures,15000));
-  };
-  void read();
-  // Once the place no longer waits, the view goes with it.
-  return ()=>{ stopped.abort(); clearTimeout(timer); setView(null); };
- },[working,company,channel]);
- return {view};
-}
 
 // The reply that lands after live steps were drawn takes their place (#646): the turn it is drawn in does not rise in
 // again, and its list is drawn open if the person opened the live one. `newest` is the newest reply now. A Run whose

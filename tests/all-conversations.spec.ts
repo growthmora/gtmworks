@@ -49,7 +49,7 @@ test('A person reaches every Conversation of theirs from the sidebar, newest mes
  await sixtyConversations();
  await ownerSignIn(page,'/c/rs-learning/home');
  // The sidebar keeps its twenty, the newest message first: the oldest Conversation, answered a minute ago, leads.
- const recents=page.locator('#sb-recent .thread-item:not(.ch-item)');
+ const recents=page.locator('#sb-recent .thread-item');
  await expect(recents).toHaveCount(20);
  await expect(recents.first()).toHaveText(/Plan number 01/);
  await expect(recents.nth(1)).toHaveText(/Plan number 60/);

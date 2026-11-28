@@ -3,13 +3,11 @@ import type { ComponentProps, ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
-import ChannelView from '@/app/c/[slug]/channels/[id]/channel';
 import { SidebarLive, AgentTile } from '@/app/sidebar-live';
 import AgentChat from '@/app/c/[slug]/chat/[[...agent]]/agent-chat';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { AgentFaceState } from '@/lib/agent-face-states';
 import type { ConversationRecord } from '@/lib/conversation-frame';
-import type { ChannelMessage, ChannelRecord } from '@/lib/channels';
 import type { LiveLine } from '@/lib/live-steps.mjs';
 import type { LiveAskingLine } from '@/lib/conversation-live.mjs';
 import '@/app/tokens.css';
@@ -21,8 +19,6 @@ import '@/app/globals.css';
 // to it, thinks until its Run's first step, works after it, and is done only when a Run they watched ended well.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn() }));
-vi.mock('@/app/channel-actions', () => ({ changeChannel: vi.fn(), channelChoices: vi.fn() }));
-vi.mock('@/app/channel-archive-actions', () => ({ archiveChannels: vi.fn() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -34,29 +30,28 @@ type Messages = ConversationRecord['messages'];
 type Live = LiveLine | LiveAskingLine;
 
 // The server parts: the sidebar's poll answers `shared` for every Agent, a send is taken, each read of the Conversation's
-// Engine session answers the next of `reads` (the last one again), and the open Run's live read (#876) and a channel's
-// live steps are the fake Engine's lines; `end` closes the Conversation's live read.
-function server({ shared = { ads: 'idle' } as Record<string, AgentFaceState>, reads = [quiet.messages] as Messages[], channel = null as ChannelRecord[] | null } = {}) {
- const state = { shared, reads, channel };
+// Engine session answers the next of `reads` (the last one again), and the open Run's live read (#876) is the fake
+// Engine's lines; `end` closes the Conversation's live read.
+function server({ shared = { ads: 'idle' } as Record<string, AgentFaceState>, reads = [quiet.messages] as Messages[] } = {}) {
+ const state = { shared, reads };
  let line: (line: Live) => void = () => {}; let close: () => void = () => {};
  const stream = () => Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start(controller) {
   line = next => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(next)}\n`));
   close = () => controller.close();
  } }), { headers: { 'Content-Type': 'application/x-ndjson' } }));
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-  if (url.startsWith('/api/sidebar?')) return Promise.resolve(Response.json({ channels: [], agents: state.shared }));
-  if (url.startsWith('/api/run-steps?') || url.startsWith('/api/conversation-live?')) return stream();
+  if (url.startsWith('/api/sidebar?')) return Promise.resolve(Response.json({ agents: state.shared }));
+  if (url.startsWith('/api/conversation-live?')) return stream();
   if (init?.method === 'POST') return Promise.resolve(Response.json({ ok: true }));
   if (url.includes('&intent=read')) { const messages = state.reads.length > 1 ? state.reads.shift()! : state.reads[0]; return Promise.resolve(Response.json({ state: 'found', messages, nextOffset: messages.length, hasMore: false })); }
   if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
-  if (url.startsWith('/api/channels?') && state.channel) return Promise.resolve(Response.json(state.channel.length > 1 ? state.channel.shift() : state.channel[0]));
   return new Promise<Response>(() => {});
  });
  return { state, step: (next: Live) => line(next), end: (last?: Live) => { if (last) line(last); close(); } };
 }
 
 const Sidebar = ({ children, states = { ads: 'idle' } }: { children: ReactNode, states?: Record<string, AgentFaceState> }) => <LanguageProvider language="en"><div className="gw">
- <SidebarLive person="p-1" company="co-1" channels={[]} states={states}>
+ <SidebarLive person="p-1" company="co-1" states={states}>
   <ul>{Object.keys(states).map(agent => <li key={agent}><AgentTile agent={agent} href={`/c/rs/chat/${agent}`} named={[agent]} title={agent}><bdi>{agent}</bdi></AgentTile></li>)}</ul>
   {children}
  </SidebarLive>
@@ -153,38 +148,6 @@ test('a Run that failed, was stopped or paused for a question is never done: it 
   expect(both()).toEqual({ head: shared, tile: shared });
   await screen.unmount();
  }
-});
-
-test('in a channel, the Agent named after @ listens, and only it', async () => {
- const record: ChannelRecord = { channel: { id: 'ch-1', company: 'co-1', kind: 'general' }, members: [{ person: 'p-1', name: 'Omar', role: 'owner', invitation: null, email: null }],
-  agents: [{ id: 'ads', connection_id: 'c-ads', name: 'Ads', speciality: '', main: false, only: false, state: 'idle' }, { id: 'lead', connection_id: 'c-lead', name: 'Lead', speciality: '', main: true, only: false, state: 'idle' }],
-  writer: true, manage: false, managers: [], may: ['once', 'always', 'deny'], messages: [], handoffs: [], open: false, handover: false };
- server({ shared: { ads: 'idle', lead: 'idle' }, channel: [record] });
- await render(<Sidebar states={{ ads: 'idle', lead: 'idle' }}><ChannelView slug="rs" person="p-1" initial={record}/></Sidebar>);
- await userEvent.type(field(), 'Hi team');
- await new Promise(resolve => setTimeout(resolve, 50));
- expect([tile('ads'), tile('lead')]).toEqual(['idle', 'idle']);
- await userEvent.type(field(), ' @Lead ');
- await expect.poll(() => [tile('ads'), tile('lead')]).toEqual(['idle', 'listening']);
- await userEvent.clear(field());
- await expect.poll(() => tile('lead')).toBe('idle');
-});
-
-test('in a channel, a called Agent thinks, works, and is done when its reply lands', async () => {
- const message: ChannelMessage = { id: 2, author: 'person', mine: true, name: 'Omar', role: 'owner', body: 'Hey @Ads, plan it', at, files: [], mention: { agent: 'Ads', face: 'ads', state: 'open', permissions: [], questions: [] } };
- const open: ChannelRecord = { channel: { id: 'ch-1', company: 'co-1', kind: 'general' }, members: [{ person: 'p-1', name: 'Omar', role: 'owner', invitation: null, email: null }],
-  agents: [{ id: 'ads', connection_id: 'c-ads', name: 'Ads', speciality: '', main: false, only: false, state: 'working' }],
-  writer: true, manage: false, managers: [], may: ['once', 'always', 'deny'], messages: [message], handoffs: [], open: true, handover: false };
- const answered: ChannelRecord = { ...open, open: false, messages: [{ ...message, mention: { ...message.mention!, state: 'answered' } },
-  { id: 3, author: 'agent', name: 'Ads', face: 'ads', body: 'Planned.', at } as ChannelMessage] };
- const fake = server({ shared: { ads: 'working' }, channel: [open] });
- await render(<Sidebar states={{ ads: 'working' }}><ChannelView slug="rs" person="p-1" initial={open}/></Sidebar>);
- await expect.poll(() => tile()).toBe('thinking');
- fake.step({ run: 'run_9', steps: [], now: { tool: 'meta_ads', preview: null } });
- await expect.poll(() => tile()).toBe('working');
- fake.state.shared = { ads: 'idle' };
- fake.state.channel = [answered];
- await expect.poll(() => tile(), { timeout: 4000 }).toBe('done');
 });
 
 const big = () => document.querySelector<HTMLElement>('.empty-chat__faces .face')?.dataset.state;

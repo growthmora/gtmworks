@@ -155,7 +155,7 @@ test('a Company worked alone opens the narrower dialog: the Owner’s row, the I
  await expect(dialog.getByRole('button',{name:'Make an invite link'})).toBeFocused();
  await dialog.getByRole('button',{name:'Make an invite link'}).click();
  await expect(dialog.getByLabel('Person’s name')).toBeFocused();
- await expect(dialog.getByText('As soon as someone you invite joins, channels and per-member agents turn on by themselves.')).toBeVisible();
+ await expect(dialog.getByText('As soon as someone you invite joins, per-member agents turn on by themselves.')).toBeVisible();
  const box=await page.locator('dialog.team-dlg--solo').boundingBox();
  expect(box?.width).toBeLessThan(700);
  await dialog.getByRole('button',{name:'Done'}).click();

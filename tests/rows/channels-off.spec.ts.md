@@ -1,0 +1,7 @@
+| `channels-off.spec.ts` | Channels are switched off (#922, spec #921): in RS Learning, worked as a team, whose database still holds the general channel, the Owner's and a Manager's sidebar has no Channels group, no New channel button and no link to a channel, and the composer's "+" menu has no New channel; an old Channel address, with or without `?new=channel`, opens the Company's Conversations page with no error, and `?new=channel` elsewhere opens its page with no dialog; the former Channel API route and a Channel file's route answer 404 and write nothing. | — | components/plus-menu-items.test.tsx (no Role's menu has New channel), components/sidebar-live.test.tsx (the poll carries no channels) | new (#922) |
+
+## Cases
+
+| `channels-off.spec.ts` "a team's sidebar has no Channels group and no New channel button, and the "+" menu has no New channel" | stays | What two Roles of a team Company see through the server (#922): the sidebar the Shell draws from the database, and the "+" menu, with no Channel part for the Owner or a Manager. |
+| `channels-off.spec.ts` "an old Channel address opens the Conversations page, and the New channel address opens its page with no dialog" | stays | Navigation through the server (#922): the redirect of every old Channel address and a page opened with `?new=channel`. |
+| `channels-off.spec.ts` "the former Channel API route and a Channel file's route are not found" | stays | Routes through the server (#922): both answer 404, and nothing reaches the Channel tables, which stay. |

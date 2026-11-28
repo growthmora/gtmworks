@@ -45,7 +45,6 @@ export type ReplyCard={id:number,kind:'draft',title:string,line:string,rows:{lab
  |(Connect&{state:'open'|'connected'|'postponed'});
 // `screen`: the Agent stopped at this step on its own Screen (#714), so the card's second button opens that Screen.
 type Hand={id:number,kind:'hand',title:string,line:string,app:string,rows:{label:string,value:string}[],url:string|null,note:string|null,screen?:true};
-export const replyCardColumns='id,run_id,kind,title,content,state,answered_at,done_at,decided_at,created_at,said_before';
 // `said_before`: what the Agent wrote in the message that paused its Run on a question or a permission request (#647).
 export type ReplyCardRow={id:number,run_id:string,kind:string,title:string,content:unknown,state:string,answered_at:string|null,done_at:string|null,decided_at:string|null,created_at:string,said_before?:string|null};
 // The database keeps only rows each kind's reader can read (reply_card_valid); a kind with no reader fails the build.
@@ -86,15 +85,6 @@ type ChangeFace={id:string,connection_id:string,name:string};
 // waiting one, the value an approval whose Engine write was never confirmed is writing, which approving again finishes.
 export type ChangeProposalView={id:number,change:'model'|'instructions'|'toolset'|'setting',setting:string|null,value:unknown,approved?:unknown,reason:string,agent:ChangeFace,by:ChangeFace}
  &({state:'waiting',owners:string[]}|{state:'approved',answeredBy:string,at:string}|{state:'declined',answeredBy:string,at:string,answer:string|null,maybeApplied?:boolean}|{state:'refused'});
-// A handover did not finish (#375) when its target's leg ended without a report (failed, stopped or lost: it ran out of
-// time, could not start or was never answered), or when the handover itself ended failed (Lead's follow-up did). A
-// Conversation's "Handed to" row and a channel's handoff row both say so, from this one rule.
-const handoverUnfinished=(row:{state:string,target_outcome:string|null}):boolean=>
- row.state==='failed'||(row.target_outcome??'completed')!=='completed';
-// How a handover's row says it ended short (#375, #478): stopped by its person's Stop (or the Engine stopped the Run it
-// was on) says so in place of "the job didn't finish", in a Conversation and a channel alike.
-export const handoverEnding=(row:{state:string,target_outcome:string|null,stopped?:boolean|null}):{stopped?:true,failed?:true}=>
- row.stopped?{stopped:true}:handoverUnfinished(row)?{failed:true}:{};
 // #167: the main Agent asks whether to request an Agent hidden from its person, naming who opens Agents for them
 // (`named`: their first name, whole name and Role). Its Agent is never part of the card. Offered, the card has its two
 // buttons; once pressed, it says what was sent and when (`at`), whatever answer came later. One its person sees the Agent
@@ -150,7 +140,6 @@ export const conversationColumns='id,agent_id,kept_agent_id,agent_name,hermes_se
 // A question or a permission request also carries what its Agent wrote before it in the same message (#647), drawn as
 // that Agent's words above the card.
 export type PlacedCard={run_id:string,card:LeadCard,at:string,answer?:{body:string,at:string,delivered:boolean},said?:string};
-export const saidParts=(row:Pick<ReplyCardRow,'said_before'>):Pick<PlacedCard,'said'>=>row.said_before?{said:row.said_before}:{};
 // What a question adds to its place in the record (#138): the answer its person gave, at the time they gave it, and
 // whether it reached the Engine (one claimed after the Engine stopped waiting, or as its Run ended, did not: its card
 // closed).
@@ -173,7 +162,7 @@ const isAsked=(row:PlacedCard)=>row.card.kind==='reply'&&(row.card.card.kind==='
 // An Agent's reply names the files it could not hand over (#708, ADR 0028): kept with the message, and any `MEDIA:` tag
 // still in its text (a reply kept before) is taken out and named the same way, so no path is ever shown.
 export type StoredFile={id:number,name:string,message_id:number|null,send_key:string|null,position:number,content_type?:string};
-export const messageFiles=(rows:{id:number,name:string,content_type?:string}[]):MessageFile[]=>rows.map(({id,name,content_type})=>({id,name,...(content_type&&isThumbnail(content_type)?{image:true as const}:{})}));
+const messageFiles=(rows:{id:number,name:string,content_type?:string}[]):MessageFile[]=>rows.map(({id,name,content_type})=>({id,name,...(content_type&&isThumbnail(content_type)?{image:true as const}:{})}));
 export const shown=(messages:StoredMessage[],ends:RunEnd[]=[],leadCards:PlacedCard[]=[],agentName='',saved:{run_id:string,rule:SavedRule}[]=[],runSteps:RunStepsRow[]=[],files:StoredFile[]=[]):ConversationMessage[]=>messages.flatMap(message=>{
  const sent=messageFiles(files.filter(row=>row.message_id===message.id));
  const text=message.author==='agent'?replyShown(message.body,message.missed_files):{body:message.body};

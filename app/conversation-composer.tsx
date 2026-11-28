@@ -1,10 +1,10 @@
 'use client';
-import { createContext, lazy, Suspense, useContext, useEffect, useImperativeHandle, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { createContext, lazy, Suspense, useContext, useEffect, useImperativeHandle, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
 import { onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
-import { calledAgents, commandList, insertToken, tokenAtCaret } from '@/lib/composer-mentions.mjs';
+import { commandList, insertToken, tokenAtCaret } from '@/lib/composer-mentions.mjs';
 import { useReportTyping } from '@/lib/live-runs';
 import { useI18n } from '@/lib/i18n-client';
 import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
@@ -12,7 +12,6 @@ import { useAgentStates } from './sidebar-live';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { playMoment } from '@/components/face-life';
-import { firstName } from '@/lib/channels';
 import { AppTile } from '@/components/app-tile';
 import { markOf, modelMarkOf } from '@/lib/app-mark.mjs';
 import { conversationFilesProblem, imageTypes, maxFiles } from '@/lib/attachments.mjs';
@@ -21,7 +20,6 @@ import { toast } from './toast';
 import type { Accepted } from '@/lib/sending';
 
 // Loaded when drawn, so a composer outside a Company's pages loads neither.
-const NewChannel=lazy(()=>import('./new-channel-dialog'));
 const ConnectApps=lazy(()=>import('./plus-menu-apps'));
 // crypto.randomUUID needs a secure context; an install reached over plain http still gets a v4 id.
 export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;};
@@ -29,9 +27,8 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // The reference's composer (design-reference: composerHTML): one rounded box with the "+" button, the text, the
 // microphone and the send arrow. The microphone dictates (#160, app/composer-mic.tsx) for the Agent named by `voice`; a
 // box drawn without one (outside a Company) keeps the button, marked "Soon".
-// The "+" menu (#153; design-reference: plusMenuHTML): `call` names whom a channel's composer calls (its other Members,
-// then its Agents); every other composer calls the Agents this Member sees, as the sidebar lists them
-// (CallableAgentsProvider). New channel, Connect apps and Model (#158) read the page's Company and the reader's role
+// The "+" menu (#153; design-reference: plusMenuHTML) calls the Agents this Member sees, as the sidebar lists them
+// (CallableAgentsProvider). Connect apps and Model (#158) read the page's Company and the reader's role
 // (ComposerPlaceProvider, from the Shell); a composer drawn outside it has none of them. `model` names the Conversation
 // whose Runs the Owner's pick applies to.
 // Images go with a message (#155; design-reference: plusMenuHTML's attach, filesHTML, syncFiles): "Attach a file" in
@@ -47,8 +44,7 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // `ref` takes a sentence pressed in an empty chat (`insert`): it follows any text already typed, on its own line, and the
 // box is focused at its end. While a message is on its way the box keeps that message and takes no sentence.
 // Typing "@" or "/" at the start of the message or after a space opens the suggestion list (#154; design-reference:
-// updatePop, mentionMenu): the Agents this Member sees, and in a channel its other Members before them; "/" offers the
-// Commands. Its keys are the reference's: Arrow keys move and wrap, Enter or Tab picks in place of the token with one
+// updatePop, mentionMenu): the Agents this Member sees; "/" offers the Commands. Its keys are the reference's: Arrow keys move and wrap, Enter or Tab picks in place of the token with one
 // space after it, Escape closes and keeps the text, and Enter sends only when the list is closed. Opening the list
 // closes the "+" menu and the other way round.
 // `drawn`: the place draws a message the moment it is sent (#756), so the box lets it go then, and a refused send puts it
@@ -76,15 +72,13 @@ function useSendFlights() {
  const drawn=shown.map(({id,host,left,top,width,height})=>createPortal(<span key={id} className="gw send-fly" aria-hidden="true" style={{left,top,width,height}}><ShellIcon name="send"/></span>,host,String(id)));
  return {fly,drawn};
 }
-type CallablePerson={id:string,name:string,role?:'owner'|'manager'|'contributor'|'viewer'};
 export type CallableAgent={id:string,connection_id:string,name:string,speciality?:string|null,status?:AgentFaceState,role?:string|null};
-export type Callable={people:CallablePerson[],agents:CallableAgent[]};
 const CallableAgents=createContext<CallableAgent[]>([]);
 export function CallableAgentsProvider({agents,children}:{agents:CallableAgent[],children:ReactNode}) {
  return <CallableAgents value={agents}>{children}</CallableAgents>;
 }
-// Where the composer is: the Company, the reader, whether they are its Owner or may manage it, and whether it is worked alone.
-export type ComposerPlace={slug:string,company:string,person:string,owner:boolean,manage:boolean,alone:boolean};
+// Where the composer is: the Company, and whether the reader is its Owner.
+export type ComposerPlace={company:string,owner:boolean};
 const Place=createContext<ComposerPlace|null>(null);
 export function ComposerPlaceProvider({place,children}:{place:ComposerPlace|null,children:ReactNode}) {
  return <Place value={place}>{children}</Place>;
@@ -93,21 +87,18 @@ export function ComposerPlaceProvider({place,children}:{place:ComposerPlace|null
 // Member sees, naming it, then "/agent" (#159; lib/composer-mentions.mjs commandList).
 type Command={command:string,label:string,agent?:string};
 // `named`: the Agent's name is written after the @, whole or its first word (a token holds no space), so it perks up.
-export type Suggestion={kind:'people'|'agents'|'commands',insert:string,person?:CallablePerson,agent?:CallableAgent,command?:Command,named?:boolean};
-// design-reference: mentionMenu. A channel's "@" offers its other Members, then its Agents; a note's the same without
-// Commands; a Conversation's the Agents the Member sees. Each name and command is narrowed by what follows the token.
-function mentionSuggestions(callable:Callable,token:{type:string,q:string},withCommands:boolean):Suggestion[] {
- const people=token.type==='@'?callable.people.filter(person=>firstName(person.name).toLowerCase().includes(token.q)||person.name.toLowerCase().includes(token.q)):[];
- const agents=token.type==='@'?callable.agents.filter(agent=>agent.name.toLowerCase().includes(token.q)):[];
- const matches=token.type==='/'&&withCommands?commandList(callable.agents).filter(item=>item.command.slice(1).toLowerCase().startsWith(token.q)):[];
+export type Suggestion={kind:'agents'|'commands',insert:string,agent?:CallableAgent,command?:Command,named?:boolean};
+// design-reference: mentionMenu. A Conversation's "@" offers the Agents the Member sees, "/" their Commands. Each name
+// and command is narrowed by what follows the token.
+function mentionSuggestions(callable:CallableAgent[],token:{type:string,q:string}):Suggestion[] {
+ const agents=token.type==='@'?callable.filter(agent=>agent.name.toLowerCase().includes(token.q)):[];
+ const matches=token.type==='/'?commandList(callable).filter(item=>item.command.slice(1).toLowerCase().startsWith(token.q)):[];
  return [
-  ...people.map(person=>({kind:'people' as const,insert:`@${firstName(person.name)} `,person})),
   ...agents.map(agent=>({kind:'agents' as const,insert:`@${agent.name} `,agent,named:!!token.q&&[agent.name,agent.name.split(/\s/)[0]].some(name=>name.toLowerCase()===token.q)})),
   ...matches.map(command=>({kind:'commands' as const,insert:`${command.command} `,command})),
  ];
 }
-const sectionLabels={people:'mentionTeam',agents:'plusCallAgent',commands:'plusCommands'} as const;
-const roleLabels={owner:'owner',manager:'manager',contributor:'contributor',viewer:'viewer'} as const;
+const sectionLabels={agents:'plusCallAgent',commands:'plusCommands'} as const;
 // design-reference: updatePop's listbox. A label starts each section; the marked entry carries aria-selected, since the
 // field keeps the keyboard and points at it with aria-activedescendant.
 function MentionPop({listId,label,items,index,pick}:{listId:string,label:string,items:Suggestion[],index:number,pick:(at:number)=>void}) {
@@ -121,9 +112,6 @@ function MentionPop({listId,label,items,index,pick}:{listId:string,label:string,
   const status=item.agent&&(stateOf(item.agent.id)??item.agent.status);
   rows.push(<button key={`${item.kind}-${at}`} type="button" className="menu__item" role="option" id={`${listId}-${at}`} aria-selected={at===index} tabIndex={-1}
    onMouseDown={event=>event.preventDefault()} onClick={()=>pick(at)}>
-   {item.person&&<><span className="me__av lg-av" style={{'--av':'22px'} as CSSProperties} aria-hidden="true">{Array.from(item.person.name.trim())[0]||'?'}</span>
-    <span className="menu__t">{item.person.name}{item.person.role&&<span className="menu__d">{t(roleLabels[item.person.role])}{item.person.role==='viewer'&&` · ${t('mentionReadsOnly')}`}</span>}</span>
-    <bdi className="menu__hint" dir="auto">@{firstName(item.person.name)}</bdi></>}
    {item.agent&&<><PerkingFace agent={item.agent.id} state={status} named={!!item.named}/>
     <span className="menu__t"><bdi>{item.agent.name}</bdi>{(status||item.agent.speciality)&&<span className="menu__d">{status&&t(faceStateWords[status])}{status&&item.agent.speciality&&' · '}{item.agent.speciality&&<bdi>{item.agent.speciality}</bdi>}</span>}</span></>}
    {item.command&&<><ShellIcon name="slash"/><span className="menu__t">{t(item.command.label,item.command.agent)}</span><span className="menu__hint menu__code">{item.command.command}</span></>}
@@ -148,15 +136,12 @@ const refusalOf=(problem:'type'|'count'|'size'|'request')=>problem==='type'?'att
 // The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once, or
 // with its session's queue full. A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
 const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull']);
-export function MessageBox({placeholder,label,send,stop,focus=false,call,model,refused,attach=true,voice,to,drawn=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[])=>Promise<string|null>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,call?:Callable,model?:ModelTarget,refused?:{key:string,text:string},attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,ref?:Ref<MessageBoxHandle>}) {
+export function MessageBox({placeholder,label,send,stop,focus=false,model,refused,attach=true,voice,to,drawn=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[])=>Promise<string|null>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,model?:ModelTarget,refused?:{key:string,text:string},attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,ref?:Ref<MessageBoxHandle>}) {
  const {t}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [key,setKey]=useState(newId); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
- // The Agent being written to listens while the field holds words (#700, lib/live-runs): the chat's own Agent (`to`), or
- // in a channel each Agent the words name after "@". An empty field, or a sent one, stops it.
- useReportTyping(!text.trim()?[]:to?[to]:call?calledAgents(text,call.agents):[]);
- const seen=useContext(CallableAgents);
- // A channel's Agents carry no role of their own; the Agents this Member sees do, so each takes its role by id, and its
- // Commands are listed as in a Conversation.
- const callable=call?{people:call.people,agents:call.agents.map(agent=>({...agent,role:agent.role??seen.find(seenAgent=>seenAgent.id===agent.id)?.role??null}))}:{people:[],agents:seen};
+ // The Agent being written to listens while the field holds words (#700, lib/live-runs): the chat's own Agent (`to`).
+ // An empty field, or a sent one, stops it.
+ useReportTyping(!text.trim()||!to?[]:[to]);
+ const callable=useContext(CallableAgents);
  // The suggestion list's token, entries and marked entry (#154); the field keeps the keyboard and points at the entry.
  const [list,setList]=useState<SuggestionList|null>(null); const [listId]=useState(()=>`mention-${newId()}`); const [plusOpen,setPlusOpen]=useState(false);
  // Text typed into the server-drawn box before this code arrived is the person's own: it is kept, and Send sends it.
@@ -202,7 +187,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,call,model,r
  function updateList(value:string,at:number) {
   const token=tokenAtCaret(value,at);
   if(!token) { setList(null); return; }
-  const items=mentionSuggestions(callable,token,true);
+  const items=mentionSuggestions(callable,token);
   if(!items.length) { setList(null); return; }
   setPlusOpen(false); setList({token,items,index:0});
  }
@@ -268,7 +253,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,call,model,r
   <input ref={picker} type="file" className="composer__file-input" accept={imageTypes.join(',')} multiple hidden tabIndex={-1} aria-hidden="true" onChange={chose}/>
   {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry}/>}
   <div className="composer__row">
-   {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) setList(null); setPlusOpen(next); }} callable={callable} channel={!!call} model={model} attach={attach} pickFile={()=>picker.current?.click()} insert={insertAtCaret} field={()=>field.current?.focus()} fail={setError}/>}
+   {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) setList(null); setPlusOpen(next); }} callable={callable} model={model} attach={attach} pickFile={()=>picker.current?.click()} insert={insertAtCaret} field={()=>field.current?.focus()} fail={setError}/>}
    <textarea ref={field} className="composer__input" dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&!dictation.recording?`${listId}-${list.index}`:undefined}
     onChange={event=>{ const value=event.target.value; setText(value); setKey(newId()); updateList(value,event.target.selectionStart??value.length); }} onKeyDown={typeKeys}/>
    {dictation.recording&&dictation.wave}
@@ -290,11 +275,11 @@ export function MessageBox({placeholder,label,send,stop,focus=false,call,model,r
 // Escape and a second press give the focus back to "+"; Tab and a click outside only close it. The label names only
 // what the menu holds for this Member (design-reference: plusLabel). Its open state is the composer's, so opening the
 // suggestion list closes it (#154).
-function PlusMenu({open,setOpen,callable,channel,model,attach,pickFile,insert,field,fail}:{open:boolean,setOpen:(open:boolean)=>void,callable:Callable,channel:boolean,model?:ModelTarget,attach:boolean,pickFile:()=>void,insert:(text:string)=>void,field:()=>void,fail:(error:string)=>void}) {
+function PlusMenu({open,setOpen,callable:agents,model,attach,pickFile,insert,field,fail}:{open:boolean,setOpen:(open:boolean)=>void,callable:CallableAgent[],model?:ModelTarget,attach:boolean,pickFile:()=>void,insert:(text:string)=>void,field:()=>void,fail:(error:string)=>void}) {
  const {t}=useI18n();
- const place=useContext(Place); const [making,setMaking]=useState(false);
- // design-reference: plusMenuHTML's canManage() && !isSolo(), and the Model part for the Owner alone (#158's safe default).
- const team=!!place&&place.manage&&!place.alone; const picks=!!place?.owner&&!!model;
+ const place=useContext(Place);
+ // design-reference: plusMenuHTML's Model part, for the Owner alone (#158's safe default).
+ const picks=!!place?.owner&&!!model;
  const models=useModels(open&&picks?model:undefined);
  const button=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  const items=()=>[...menu.current?.querySelectorAll<HTMLButtonElement>('.menu__item')??[]];
@@ -317,11 +302,9 @@ function PlusMenu({open,setOpen,callable,channel,model,attach,pickFile,insert,fi
   else if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(true); }
   else if(event.key==='Tab') setOpen(false);
  };
- const {people,agents}=callable; const anyone=people.length>0||agents.length>0; const commands=commandList(agents);
+ const commands=commandList(agents);
  // design-reference: plusLabel. It names only what the menu holds for this Member.
- const label=`${t('chatMore')}: ${[anyone&&t('plusPartCall'),team&&!channel&&t('plusPartChannel'),t('plusPartCommands'),attach&&t('plusPartAttach'),picks&&t('plusPartModel')].filter(Boolean).join(t('plusPartsJoin'))}`;
- // design-reference: plus-team, openTeamCreate(opener): closing the dialog gives the focus back to "+".
- const newChannel=()=>{ setOpen(false); setMaking(true); };
+ const label=`${t('chatMore')}: ${[agents.length>0&&t('plusPartCall'),t('plusPartCommands'),attach&&t('plusPartAttach'),picks&&t('plusPartModel')].filter(Boolean).join(t('plusPartsJoin'))}`;
  // design-reference: pick-model. The choice is kept on the Conversation only; the Agent's own model is left as it is.
  async function pickModel(choice:{provider:string,model:string}) {
   if(!model) return;
@@ -333,14 +316,9 @@ function PlusMenu({open,setOpen,callable,channel,model,attach,pickFile,insert,fi
  }
  return <>
   {open&&<div className="menu" role="menu" aria-label={t('chatMore')} ref={menu} onKeyDown={keys}>
-   {people.length>0&&<><div className="menu__label">{t('plusCallPerson')}</div>
-    {people.map(person=>{ const handle=`@${firstName(person.name)}`; return <button key={person.id} type="button" className="menu__item" role="menuitem" onClick={()=>pick(`${handle} `)}>
-     <span className="me__av lg-av" style={{'--av':'20px'} as CSSProperties} aria-hidden="true">{Array.from(person.name.trim())[0]||'?'}</span><span className="menu__t">{person.name}</span><bdi className="menu__hint" dir="auto">{handle}</bdi></button>; })}</>}
    {agents.length>0&&<div className="menu__label">{t('plusCallAgent')}</div>}
    {agents.map(agent=><button key={agent.id} type="button" className="menu__item" role="menuitem" onClick={()=>pick(`@${agent.name} `)}>
     <span aria-hidden="true"><AgentFace agent={agent.id} size={20}/></span><bdi className="menu__t">{agent.name}</bdi><bdi className="menu__hint">@{agent.name}</bdi></button>)}
-   {team&&<button type="button" className="menu__item" role="menuitem" onClick={newChannel}>
-    <ShellIcon name="hash"/><span className="menu__t">{t('shellNewChannel')}<span className="menu__d">{t('plusNewChannelSub')}</span></span></button>}
    <div className="menu__sep" role="separator"/>
    <div className="menu__label">{t('plusCommands')}</div>
    {commands.map(command=><button key={command.command} type="button" className="menu__item" role="menuitem" onClick={()=>pick(`${command.command} `)}>
@@ -357,7 +335,6 @@ function PlusMenu({open,setOpen,callable,channel,model,attach,pickFile,insert,fi
       <AppTile app={{key:modelMarkOf(row),mark:markOf(row.providerName)}}/><span className="menu__t"><bdi>{row.model}</bdi><span className="menu__d"><bdi>{row.providerName}</bdi></span></span>
       {on&&<ShellIcon name="check" className="menu__check"/>}</button>; })}</>}
   </div>}
-  {making&&place&&<Suspense fallback={null}><NewChannel slug={place.slug} company={place.company} person={place.person} close={()=>setMaking(false)} opener={()=>button.current}/></Suspense>}
   <button type="button" ref={button} className="composer__btn" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={()=>open?close(true):setOpen(true)}><ShellIcon name="plus"/></button>
  </>;
 }

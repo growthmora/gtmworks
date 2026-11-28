@@ -45,7 +45,6 @@ export const fixture = {
   conversation: '62000000-0000-0000-0000-000000000001',
   // Omar's Conversation in which Lead made Ads (#13), as the reference's thread th-made-ads.
   madeConversation: '62000000-0000-0000-0000-000000000002',
-  channel: '69000000-0000-0000-0000-000000000001',
   // Omar's Conversation in which he told Ads a lasting rule (#18), as the reference's thread th-rule-ads.
   ruleConversation: '62000000-0000-0000-0000-000000000003',
   // The first Contributor's Conversation in which they told Ads a rule for the team (#25), as the reference's th-yo-ads;
@@ -167,10 +166,6 @@ export const screens = {
   // publish the SEO article (c-seo); built, Approvals with the fixture's permissionConversation's request as its item.
   'permission-waiting': { reference: { steps: [...board, { waitFor: '.kcard[data-card="c-seo"]' }, { scrollTo: '.kcard[data-card="c-seo"]' }] }, builtPath: '/c/rs-learning/approvals',
    builtSteps: [{ waitFor: 'a.mcard[data-kind="permission"]' }, { scrollTo: 'a.mcard[data-kind="permission"]' }] },
-  // #165. A request in a channel, under the Agent's turn. The reference draws a request only in a chat, so it is the
-  // th-seo card as permission-card's. Built: a channel whose Agent's Run waits on the signed-in Member (pass --built-path).
-  'permission-channel': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-seo"]' }, { waitFor: '[data-action="approve"]' }, { scrollTo: '.card__actions' }] }, builtPath: null,
-   builtSteps: [{ waitFor: '[id^="permission-"] .card__actions' }, { scrollTo: '[id^="permission-"] .card__actions' }] },
   // #166. An Agent's standing permissions: on the reference, Always allow on the SEO article chat's approval (th-seo)
   // gives SEO its one standing permission, then SEO's details on Activity end with it, and its settings page shows it
   // after Tools. Built: an Agent whose own profile keeps an entry an Always allow put there (pass --built-path).
@@ -200,7 +195,6 @@ export const screens = {
   // Ads's page in Settings, saying when it was made and at whose request, and listing the rule it was told (#18).
   // Built: the fixture's Ads, which Lead made and Omar told the rule.
   'made-agent': { reference: { steps: [...settingsSection('agents'), { click: '#sov-ag-ads' }, { waitFor: '#sov-tab-settings' }] }, builtPath: `/c/rs-learning/settings?agent=${fixture.agent}` },
-  channel: { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="ch-general"]' }, { waitFor: '.ch-intro' }] }, builtPath: `/c/rs-learning/channels/${fixture.channel}` },
   // The reference shows the request Omar answers in his chat with Lead; the product, where it waits.
   'ask-agent': { reference: { steps: [...asYoussef, { click: '#sb-agents [data-action="new-agent"]' }, { waitFor: '.new-hint' }] }, builtPath: '/c/rs-learning/chat?new=agent' },
   'request-sent': { reference: { steps: [...asYoussef, ...youssefRequest] }, builtPath: '/c/rs-learning/conversations/6b000000-0000-0000-0000-000000000003' },
@@ -222,11 +216,9 @@ export const screens = {
   'access-no': { reference: { steps: [...asYoussef, ...askForHidden, { click: '[data-action="ask-mgr"][data-answer="no"]' }, { waitFor: '.card.is-resolved .card__outcome' }, { waitGone: '#toast-host .toast' }] }, builtPath: '/c/rs-learning/conversations/62000000-0000-0000-0000-000000000022' },
   'request-waiting': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-wa-req"]' }, { waitFor: '.ac-card--req' }] }, builtPath: '/c/rs-learning/approvals' },
   'request-made': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-wa-req"]' }, { click: '#ac-yes-rq-seed' }, { waitFor: '.ac-card:not(.ac-card--req)' }, ...asYoussef, ...youssefRequest] }, builtPath: '/c/rs-learning/conversations/6b000000-0000-0000-0000-000000000003' },
-  // #153. The composer's "+" menu, opened: in the Conversation with Lead, and in the general channel.
+  // #153. The composer's "+" menu, opened in the Conversation with Lead.
   'plus-menu': { reference: { steps: [{ click: '.composer [data-action="plus-menu"]:visible' }, { waitFor: '[data-plus-menu]:not([hidden])' }, { finish: '[data-plus-menu]:not([hidden])' }] }, builtPath: '/c/rs-learning/chat',
    builtSteps: [{ click: '.composer__btn[aria-haspopup="menu"]' }, { waitFor: '.composer .menu' }, { finish: '.composer .menu' }] },
-  'plus-menu-channel': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="ch-general"]' }, { waitFor: '.ch-intro' }, { click: '.composer [data-action="plus-menu"]:visible' }, { waitFor: '[data-plus-menu]:not([hidden])' }, { finish: '[data-plus-menu]:not([hidden])' }] },
-   builtPath: `/c/rs-learning/channels/${fixture.channel}`, builtSteps: [{ click: '.composer__btn[aria-haspopup="menu"]' }, { waitFor: '.composer .menu' }, { finish: '.composer .menu' }] },
   // #158. The same menu in a Conversation, scrolled to its end: Connect apps and the Owner's Model. Built: a Conversation's
   // own address (pass --built-path /c/rs-learning/conversations/<id>; its Model rows are the Agent's Engine's).
   'plus-menu-model': { reference: { steps: [{ click: '.composer [data-action="plus-menu"]:visible' }, { waitFor: '[data-plus-menu]:not([hidden])' }, { finish: '[data-plus-menu]:not([hidden])' }, { scrollTo: '[data-plus-menu]:not([hidden]) [data-action="pick-model"]:last-child' }] }, builtPath: null,
@@ -234,10 +226,6 @@ export const screens = {
   // #202. The composer's "+" menu, Connect apps: the apps sheet over the Conversation with Lead, the keyboard in its search.
   'plus-apps': { reference: { steps: [{ click: '.composer [data-action="plus-menu"]:visible' }, { waitFor: '[data-plus-menu]:not([hidden])' }, { click: '[data-plus-menu]:not([hidden]) [data-action="open-apps"]' }, { waitFor: '#apps[open] #apps-q' }, { finish: '#apps[open]' }] }, builtPath: '/c/rs-learning/chat',
    builtSteps: [{ click: '.composer__btn[aria-haspopup="menu"]' }, { waitFor: '.composer .menu' }, { click: '.composer .menu [aria-haspopup="dialog"]' }, { waitFor: 'dialog.apps-sheet[open] #apps-q' }, { finish: 'dialog.apps-sheet[open]' }] },
-  // #24. New channel, from the "+" beside Channels; built, ?new=channel opens it over any page.
-  'new-channel': { reference: { steps: [{ click: '#sb-threads [data-action="channel-new"]' }, { waitFor: '#modal[open] #tm-name' }] }, builtPath: `/c/rs-learning/channels/${fixture.channel}?new=channel` },
-  // #24. The team channel حملة ديسمبر (th-team) with its members and Agents. Built: a team channel's own address (pass
-  // --built-path) of a team channel set up by hand.
   // #145. A board Card's sheet on its Chat tab: the Card of Omar's own chat with Ads (th-meta), with that chat and its
   // composer; an idea with an Agent and no chat yet (c-idea2), with the way to start one; and the Card of another
   // Member's chat, the lock. The reference has no such Card until someone makes one, so Youssef starts a new chat to
@@ -254,7 +242,6 @@ export const screens = {
   // #173. "N" on the board opens the new chat with its composer focused. Built, the chat has a composer only when the
   // Company has an Agent (the comparison fixture's Lead).
   'new-chat-key': { reference: { steps: [...board, { press: 'n' }, { waitFor: '#ta-main:focus' }] }, builtPath: '/c/rs-learning/work/board', builtSteps: [{ press: 'KeyN' }, { waitFor: '.composer__input:focus' }] },
-  'team-channel': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-team"]' }, { waitFor: '.ch-intro' }] }, builtPath: null },
   // #172. The placeholders the reference shows while a chat or the dashboard loads, held on screen (`hold`: the
   // prototype's timers of 100ms or more never fire, so the content that replaces them never comes). Built: the same
   // page while the one table its waiting part reads is slow (above).

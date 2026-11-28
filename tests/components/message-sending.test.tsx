@@ -4,10 +4,8 @@ import { render } from 'vitest-browser-react';
 import { cdp } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
-import ChannelView from '@/app/c/[slug]/channels/[id]/channel';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
-import type { ChannelMessage, ChannelRecord } from '@/lib/channels';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
@@ -15,11 +13,9 @@ import '@/app/globals.css';
 // #756: a sent message is drawn in the transcript the moment its person presses Send, with its text and its files, before
 // the send is answered, and the line under the transcript reads "Thinking" from then; a refused send takes the message
 // back to the box with its error; the message the Engine's session holds, once read after its Run, takes the drawn
-// one's place, once and without rising in again. A channel's composer does the same.
+// one's place, once and without rising in again.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn() }));
-vi.mock('@/app/channel-actions', () => ({ changeChannel: vi.fn(), channelChoices: vi.fn() }));
-vi.mock('@/app/channel-archive-actions', () => ({ archiveChannels: vi.fn() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] });
 afterEach(async () => { vi.unstubAllGlobals(); await reducedMotion(false); });
@@ -27,11 +23,10 @@ afterEach(async () => { vi.unstubAllGlobals(); await reducedMotion(false); });
 const never = () => new Promise<Response>(() => {});
 const found = (messages: ConversationRecord['messages']) => Response.json({ state: 'found', messages, nextOffset: messages.length, hasMore: false });
 // The send (a POST) is answered by `post`, each read of the session's messages by `read`, and the open Run's live read
-// (#876) ends at once when `ends`, else it waits for ever, as the live steps' read of a channel (#646) does.
+// (#876) ends at once when `ends`, else it waits for ever.
 const routes = ({ post, read = never, ends = false }: { post: (init: RequestInit) => Promise<Response>, read?: () => Promise<Response>, ends?: boolean }) => {
  const posts: RequestInit[] = [];
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-  if (String(url).startsWith('/api/run-steps?')) return never();
   if (String(url).startsWith('/api/conversation-live?')) return ends ? Promise.resolve(new Response(`${JSON.stringify({ end: 'ended' })}\n`)) : never();
   if (init?.method === 'POST') { posts.push(init); return post(init); }
   if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
@@ -136,43 +131,4 @@ test('with reduced motion the drawn message keeps the rule every message has: no
  await expect.poll(() => turnOf('Plan the December campaign').length).toBe(1);
  // globals.css: under reduced motion every animation lasts no time.
  expect(getComputedStyle(turnOf('Plan the December campaign')[0]).animationDuration).toBe('0s');
-});
-
-// A channel: the reader's message calls Lead, which reads "Thinking" at once; a refused send gives the words back.
-const omar: ChannelMessage = { id: 1, author: 'person', mine: true, name: 'Omar', role: 'owner', body: 'Morning all', at, files: [], mention: null };
-const team = (messages: ChannelMessage[]): ChannelRecord => ({
- channel: { id: 'ch-1', company: 'co-1', kind: 'general' },
- members: [{ person: 'p-1', name: 'Omar', role: 'owner', invitation: null, email: null }],
- agents: [{ id: 'a-1', connection_id: 'c-1', name: 'Lead', speciality: 'General', main: true, only: false, state: 'idle' }],
- writer: true, manage: false, managers: [], may: ['once', 'always', 'deny'], messages, handoffs: [], open: false, handover: false,
-});
-const channel = (initial: ChannelRecord) => render(<div className="gw"><LanguageProvider language="en"><ChannelView slug="rs-learning" person="p-1" initial={initial}/></LanguageProvider></div>);
-
-test('in a channel, a message that calls an Agent is drawn at once with the Agent thinking, and a refused one goes back to the box', async () => {
- let answer: (response: Response) => void = () => {};
- routes({ post: () => new Promise<Response>(resolve => { answer = resolve; }), read: async () => Response.json(team([omar])) });
- const screen = await channel(team([omar]));
- const box = screen.getByRole('textbox', { name: 'Write your message in the channel' });
- await box.fill('Hey @Lead, what is due today?');
- await screen.getByRole('button', { name: 'Send', exact: true }).click();
- await expect.poll(() => turnOf('what is due today?').length).toBe(1);
- const [sent] = turnOf('what is due today?');
- expect(sent.getAttribute('aria-busy')).toBe('true');
- expect(sent.querySelector('.mention')?.textContent, 'the called Agent is marked as the stored message marks it').toBe('@Lead');
- await expect.element(screen.getByRole('status')).toHaveTextContent('LeadThinking…');
- await expect.element(box).toHaveValue('');
- answer(Response.json({ error: 'conversationFailed' }, { status: 502 }));
- await expect.element(screen.getByRole('alert')).toHaveTextContent('Could not send the message. Try again.');
- expect(turnOf('what is due today?')).toHaveLength(0);
- await expect.element(box).toHaveValue('Hey @Lead, what is due today?');
- expect(document.querySelector('[role="status"]')).toBeNull();
-});
-
-test('in a channel, ordinary talk that calls no Agent is drawn at once with no working line', async () => {
- routes({ post: never });
- const screen = await channel(team([omar]));
- await screen.getByRole('textbox', { name: 'Write your message in the channel' }).fill('Lunch at one?');
- await screen.getByRole('button', { name: 'Send', exact: true }).click();
- await expect.poll(() => turnOf('Lunch at one?').length).toBe(1);
- expect(document.querySelector('[role="status"]')).toBeNull();
 });

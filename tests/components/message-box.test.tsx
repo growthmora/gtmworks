@@ -6,7 +6,7 @@ import { render } from 'vitest-browser-react';
 import { cdp, page, userEvent } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
-import { CallableAgentsProvider, MessageBox, postMessage, type Callable, type CallableAgent, type MessageBoxHandle } from '@/app/conversation-composer';
+import { CallableAgentsProvider, MessageBox, postMessage, type CallableAgent, type MessageBoxHandle } from '@/app/conversation-composer';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
@@ -16,7 +16,7 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 type Send = (text: string, sendKey: string, files: File[]) => Promise<string | null>;
-const box = (props: { send: Send, stop?: { label: string, run: () => Promise<string | null> }, ref?: Ref<MessageBoxHandle>, call?: Callable, seen?: CallableAgent[] }, language: Language = 'en') =>
+const box = (props: { send: Send, stop?: { label: string, run: () => Promise<string | null> }, ref?: Ref<MessageBoxHandle>, seen?: CallableAgent[] }, language: Language = 'en') =>
  render(<LanguageProvider language={language}><CallableAgentsProvider agents={props.seen ?? []}><MessageBox placeholder="Write" {...props}/></CallableAgentsProvider></LanguageProvider>);
 
 // #154, the "@" and "/" suggestion list (design-reference: tokenAtCaret, updatePop, mentionMenu, the composer's keys).
@@ -311,15 +311,6 @@ test('"@" inside a word opens nothing, and an Arabic name narrows the list', asy
  expect(screen.getByRole('option').elements().map(option => option.textContent)).toEqual(['محتوىالكتابة']);
 });
 
-test('in a channel the list holds the other Members with their Role, a Viewer marked "reads only", before the channel\'s Agents', async () => {
- const screen = await box({ send: async () => null, call: { people: [{ id: 'p1', name: 'Sara Hassan', role: 'manager' }, { id: 'p2', name: 'Mona Ali', role: 'viewer' }], agents: [agents[1]] } });
- const field = screen.getByRole('textbox', { name: 'Message' });
- await userEvent.type(field, '@');
- const menu = list(screen).element();
- expect([...menu.querySelectorAll('.menu__label')].map(label => label.textContent)).toEqual(['Someone on the team', 'Call an agent']);
- expect(screen.getByRole('option').elements().map(option => option.textContent)).toEqual(['SSara HassanManager@Sara', 'MMona AliViewer · reads only@Mona', 'ReachWorking · Runs Meta ads']);
-});
-
 test('"/" offers the Commands, narrowed by what follows it', async () => {
  const screen = await box({ send: async () => null, seen: agents });
  const field = screen.getByRole('textbox', { name: 'Message' });
@@ -419,13 +410,13 @@ test('opening the list closes the "+" menu, and opening the "+" menu closes the 
 });
 
 test('in Arabic the list speaks the reference\'s words', async () => {
- const screen = await box({ send: async () => null, call: { people: [{ id: 'p1', name: 'سارة حسن', role: 'viewer' }], agents: [agents[1]] } }, 'ar');
+ const screen = await box({ send: async () => null, seen: [agents[1]] }, 'ar');
  const field = screen.getByRole('textbox', { name: 'الرسالة' });
  await userEvent.type(field, '@');
  await expect.element(screen.getByRole('listbox', { name: 'اقتراحات' })).toBeVisible();
  const menu = screen.getByRole('listbox').element();
- expect([...menu.querySelectorAll('.menu__label')].map(label => label.textContent)).toEqual(['حد من الفريق', 'نادي وكيل']);
- expect(screen.getByRole('option').elements().map(option => option.textContent)).toEqual(['سسارة حسنمشاهد · بتقرا بس@سارة', 'Reachشغال · Runs Meta ads']);
+ expect([...menu.querySelectorAll('.menu__label')].map(label => label.textContent)).toEqual(['نادي وكيل']);
+ expect(screen.getByRole('option').elements().map(option => option.textContent)).toEqual(['Reachشغال · Runs Meta ads']);
 });
 // #160: voice dictation. The browser records, the Engine turns one recording into text for the Agent's own profile, and
 // the words go in where the caret was (design-reference: the mic press and click, Escape, the cross, 60 seconds, send,
