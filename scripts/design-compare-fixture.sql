@@ -72,6 +72,31 @@ select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000
 from (values (2,2),(2,3),(2,4),(2,5),(3,2),(3,4),(4,3),(4,4),(4,5)) x(person,n)
 on conflict do nothing;
 
+-- Omar's Conversation with Ads and the first Contributor's, which the fixture's Cards and a file are tied to (#145). A
+-- rule told in either left with the rule record (#929): the fixture writes none.
+insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at)
+values ('62000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000002','Ads','2026-11-14T16:39:00Z')
+on conflict (id) do nothing;
+insert into public.conversation_messages(company_id,conversation_id,author,person_id,agent_id,author_name,body,send_key,run_id,created_at)
+select '10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000003',x.author,x.person_id,x.agent_id,x.author_name,x.body,x.send_key,'design-compare-fixture-rule',x.at
+from (values
+ (1,'person','20000000-0000-0000-0000-000000000001'::uuid,null::uuid,'عمر','من دلوقتي ما تبعتش حاجة للعميل من غير ما أشوفها','63000000-0000-0000-0000-000000000004'::uuid,'2026-11-14T16:39:00Z'::timestamptz),
+ (2,'agent',null,'61000000-0000-0000-0000-000000000002','Ads','تمام يا عمر. من دلوقتي أي حاجة رايحة لعميل، رسالة أو عرض أو رد على تعليق، هجهّزها وأستناك تشوفها الأول، وانت اللي تبعت.',null,'2026-11-14T16:40:00Z')
+) x(n,author,person_id,agent_id,author_name,body,send_key,at)
+where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000003')
+order by x.n;
+
+insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at)
+values ('62000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','61000000-0000-0000-0000-000000000002','Ads','2026-11-15T07:20:00Z')
+on conflict (id) do nothing;
+insert into public.conversation_messages(company_id,conversation_id,author,person_id,agent_id,author_name,body,send_key,run_id,created_at)
+select '10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000004',x.author,x.person_id,x.agent_id,x.author_name,x.body,x.send_key,'design-compare-fixture-suggestion',x.at
+from (values
+ (1,'person','20000000-0000-0000-0000-000000000003'::uuid,null::uuid,'مراجع','أي إعلان للسعودية يتكتب بلهجة سعودية خفيفة، مش مصري','63000000-0000-0000-0000-000000000005'::uuid,'2026-11-15T07:20:00Z'::timestamptz),
+ (2,'agent',null,'61000000-0000-0000-0000-000000000002','Ads','تمام، هشتغل كده في شغلي معاك من دلوقتي. وعشان دي حاجة هتمشي على الفريق كله، اقترحتها على عمر ومدير، ولما حد فيهم يوافق هتبقى للكل.',null,'2026-11-15T07:21:00Z')
+) x(n,author,person_id,agent_id,author_name,body,send_key,at)
+where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000004')
+order by x.n;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 insert into public.work_cards(id,company_id,stage_id,title,agent_id) overriding system value
 select 640001,'10000000-0000-0000-0000-000000000001',id,'حملة Meta للمحاسب الشامل','61000000-0000-0000-0000-000000000002'
