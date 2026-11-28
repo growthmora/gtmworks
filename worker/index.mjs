@@ -16,7 +16,6 @@ import { keepConversationRows } from '../lib/conversation-drift.mjs';
 import { keepHeldConversationRuns } from '../lib/conversation-held-runs.mjs';
 import { logHeldAgentChanges } from '../lib/agent-change-log.mjs';
 import { keepProviderAccounts } from '../lib/provider-switches.mjs';
-import { keepFallbackModels } from '../lib/fallback-model.mjs';
 checkSettings();
 // The worker's elevated database client; lib/channel-runs.mjs and the other loops use it.
 const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false}});
@@ -40,7 +39,7 @@ const loop=async(name,work,every=1000)=>{ while(!stopping) { try { await engineP
 // Company and Agent profile is read, so one the Engine lost is made again. Each call asks the one module for the Engine
 // of the Company it serves (lib/company-engine.mjs), and Runs go to that Engine on each Agent's profile (#342, ADR 0018).
 const selfHosted=isSelfHosted();
-const waiting=new Map(); const moving=new Map(); const keyWaits=new Map(); const providerAccounts=new Map(); const fallbackModels=new Map(); const mainAgentPlugins=new Map();
+const waiting=new Map(); const moving=new Map(); const keyWaits=new Map(); const providerAccounts=new Map(); const mainAgentPlugins=new Map();
 await Promise.all([loop('Channel runs',()=>driveChannelRuns(db,{})),
  // The old board's note Runs still open at an update are drained; no new one is made (#846).
  loop('Note runs',()=>driveNoteRuns(db,{})),
@@ -76,7 +75,5 @@ await Promise.all([loop('Channel runs',()=>driveChannelRuns(db,{})),
  // Each Company's Engine takes its subscription accounts in the Owner's order, and each move it made from one account to
  // the next is logged once (#621).
  loop('Provider accounts',()=>keepProviderAccounts(db,{memory:providerAccounts}),10000),
- // Every profile a Company's Agents run on holds the Company's Fallback model, or none (#622): an Agent made or moved later too.
- loop('Fallback model',()=>keepFallbackModels(db,{memory:fallbackModels}),10000),
  // A memory or skill change whose log the app could not write is logged once by this pass (#370).
  loop('Held changes',()=>logHeldAgentChanges(db),60000)]);

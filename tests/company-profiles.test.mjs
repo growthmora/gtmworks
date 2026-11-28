@@ -887,7 +887,8 @@ test('a lost Agent profile is made again first, empty, with the Agent\'s instruc
  assert.deepEqual(await withDriver(DRIVER,recordingDriver(db.log),()=>keepAgentProfiles(db,{})),{provided:1,configured:1});
  assert.deepEqual(db.log.map(({name})=>name),['agent_profile_work','provide','record_agent_profile','begin_agent_tools','configure','record_agent_profile']);
  const made=db.log.find(({name})=>name==='provide').args;
- assert.deepEqual(made,{name:`ag-${critic.replaceAll('-','')}`,config:toolConfig({profile:made.name}),forbidden:toolConfig().agent.disabled_toolsets,soul:made.soul});
+ // It starts with the main Agent's Fallback model, the Company profile's (#937).
+ assert.deepEqual(made,{name:`ag-${critic.replaceAll('-','')}`,config:toolConfig({profile:made.name}),forbidden:toolConfig().agent.disabled_toolsets,soul:made.soul,fallbackFrom:companyProfile(two)});
  assert.match(made.soul,/^You are a marketing agent working for one company in gtmworks\./);
  db.rows[1].tools_confirmed=false; db.rows[1].tools_pending=false; db.rows[1].instructions='You are the ad critic.'; db.log.length=0;
  await withDriver(DRIVER,recordingDriver(db.log),()=>keepAgentProfiles(db,{}));
@@ -898,6 +899,8 @@ test('an Agent profile the Engine no longer serves is forgotten by tool health a
  const fake=await bothServing();
  try {
   const name=`ag-${writer.replaceAll('-','')}`;
+  // The main Agent's profile, whose Fallback model a profile made again starts with (#937).
+  fake.settings.profiles.set(companyProfile(two),{soul:'',provider:'openai-codex',model:'gpt-5.5',key:'test-only-key',config:{fallback_providers:[{provider:'anthropic',model:'claude-sonnet-4-6'}]},credentials:{}});
   await provideProfile(install(fake),{name,soul:'You are the writer.',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
   fake.settings.profiles.get(name).credentials['openai-codex']='its-own-sign-in';
   assert.deepEqual(await engineFor(install(fake)).removeAgent(name),{state:'removed'});
@@ -910,7 +913,24 @@ test('an Agent profile the Engine no longer serves is forgotten by tool health a
   const created=fake.settings.managementRequests.find(request=>request.method==='POST'&&request.path==='/api/profiles');
   assert.deepEqual(created.body,{name,soul:'You are the writer.'},'made, never cloned from another profile');
   const profile=fake.settings.profiles.get(name);
-  assert.deepEqual([profile.key,profile.credentials,profile.config],['test-only-key',{},toolConfig({profile:name})]);
+  assert.deepEqual([profile.key,profile.credentials,profile.config],['test-only-key',{},{...toolConfig({profile:name}),fallback_providers:[{provider:'anthropic',model:'claude-sonnet-4-6'}]}]);
   assert.deepEqual(db.rows[0],{...agentRow(writer,{instructions:'You are the writer.'})});
+ } finally { await fake.close(); }
+});
+
+// #937: a new Agent's profile starts with the main Agent's Fallback model, read from the Engine; nothing stored gives it.
+test('a new Agent profile starts with the main Agent\'s Fallback model, and waits when the main Agent cannot be read', async () => {
+ const fake=await bothServing();
+ try {
+  const main=companyProfile(two); const name=`ag-${'b'.repeat(32)}`; const config=toolConfig({profile:name});
+  const chain=[{provider:'anthropic',model:'claude-sonnet-4-6'},{provider:'openrouter',model:'gpt-5.5'}];
+  fake.settings.profiles.set(main,{soul:'',provider:'openai-codex',model:'gpt-5.5',key:'test-only-key',config:{fallback_providers:chain},credentials:{}});
+  // The main Agent's profile does not answer: the new profile is not confirmed, so the worker makes it again later.
+  fake.settings.profileStatus.set(main,503);
+  assert.equal((await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets,fallbackFrom:main})).state,'unreachable');
+  fake.settings.profileStatus.clear();
+  assert.equal((await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets,fallbackFrom:main})).state,'configured');
+  assert.deepEqual(fake.settings.profiles.get(name).config.fallback_providers,chain);
+  assert.deepEqual(fake.settings.profiles.get(main).config,{fallback_providers:chain},'the main Agent\'s profile is only read');
  } finally { await fake.close(); }
 });

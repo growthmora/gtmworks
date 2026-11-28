@@ -1,5 +1,11 @@
 [
  {
+  "issue": 937,
+  "date": "2026-11-28",
+  "en": { "title": "The fallback model is applied to every agent", "body": "In Providers you pick a fallback model and press Apply to every agent: it is written into every agent at once, after a confirmation that names each agent holding another one, and anyone it did not reach is named so you can apply again; the section says whether every agent holds the same one, each agent's page shows its own, and a new agent starts with the main agent's." },
+  "ar": { "title": "الموديل البديل بيتطبّق على كل الوكلاء", "body": "من المزوّدين بتختار موديل بديل وتدوس «طبّق على كل الوكلاء»: بيتكتب عند كل الوكلاء مرة واحدة، بعد تأكيد بيسمّي كل وكيل عنده موديل تاني، وأي وكيل موصلوش بيتسمّى عشان تطبّق تاني؛ والقسم بيقول هل كل الوكلاء عندهم نفس الموديل، وصفحة كل وكيل بتبيّن الموديل البديل بتاعه، والوكيل الجديد بيبدأ بموديل الوكيل الرئيسي." }
+ },
+ {
   "issue": 887,
   "date": "2026-11-28",
   "en": { "title": "Agents send no requests or proposals any more", "body": "The main agent makes an agent only with its own tool on the agent engine, so no agent sends an Administrator a request for a new agent, a request to open an agent or a proposal to change its settings any more; you change an agent's settings yourself in Settings, and what was already waiting for you still shows in Waiting on you." },

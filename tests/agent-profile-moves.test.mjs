@@ -41,7 +41,8 @@ test('the worker begins, has the Agent\'s own profile provided, records its tool
  assert.deepEqual(db.log,['agent_move_work',
   `begin_agent_profile_move ${writer}`,`provideAgent ${own(writer)}`,`record_agent_profile ${writer}`,`move_agent_profile ${writer}`,
   `provideAgent ${own(critic)}`,`record_agent_profile ${critic}`,`move_agent_profile ${critic}`]);
- assert.deepEqual(asked[0],{name:own(writer),instructions:`You are ${writer}.`,subagents:false});
+ // It starts with the main Agent's Fallback model, the Company profile's (#937).
+ assert.deepEqual(asked[0],{name:own(writer),instructions:`You are ${writer}.`,subagents:false,fallbackFrom:companyProfile(company)});
  // An Agent whose Owner turned sub-agents on has its profile made with them, the switch recorded below (#29).
  assert.equal(asked[1].subagents,true);
  assert.match(asked[1].instructions,/^You are a marketing agent working for one company in gtmworks\./,'an Agent with no instructions gets the Company profile\'s soul');
@@ -84,7 +85,7 @@ test('one Agent that fails never holds back another',async()=>{
  assert.deepEqual(logged,[`Agent not moved: ${writer} record_agent_profile refused`]);
 });
 
-test('on the Engine server a move asks about the Agent\'s own profile only: nothing names the keeper\'s profile',async()=>{
+test('on the Engine server a move asks about the Agent\'s own profile only: the keeper\'s profile is read once and never written',async()=>{
  const fake=await engineServing(company);
  try {
   const kept=companyProfile(company);
@@ -95,7 +96,9 @@ test('on the Engine server a move asks about the Agent\'s own profile only: noth
   const db=moveDatabase([row(writer)]);
   assert.deepEqual(await moveAgentProfiles(db),{moved:1});
   const requests=[...fake.settings.managementRequests.map(request=>`${request.method} ${request.path}`),...fake.settings.requests.map(request=>`${request.method} ${request.path}`)];
-  assert.deepEqual(requests.filter(request=>request.includes(kept)),[],'no request names the keeper\'s profile');
+  // The one request that names the keeper's profile reads its saved Fallback model, which the Agent's own profile starts
+  // with (#937); nothing is written there.
+  assert.deepEqual(requests.filter(request=>request.includes(kept)),[`GET /api/config?profile=${kept}&include_defaults=false`],'the keeper\'s profile is only read');
   assert.deepEqual(fake.settings.managementRequests.filter(request=>request.method==='DELETE'),[]);
   assert.deepEqual(fake.settings.managementRequests.find(request=>request.method==='POST').body,{name:own(writer),soul:`You are ${writer}.`},'made, never cloned');
   assert.ok(requests.includes(`GET /api/model/options?profile=${own(writer)}`),'the Engine is asked whether the Agent\'s own profile can answer');

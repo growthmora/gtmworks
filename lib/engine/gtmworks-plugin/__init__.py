@@ -63,7 +63,8 @@ def _taken(profiles, name: str) -> bool:
 def _same_tools(path) -> None:
     """The new profile starts with the main Agent's own tools, which gtmworks keeps to the fixed set every Agent gets
     (lib/agent-toolsets.mjs toolConfig), never with the Engine's defaults: the main Agent's plugin toolset left out, and
-    its commands starting in its own folder of the Company's work folder."""
+    its commands starting in its own folder of the Company's work folder. It starts with the main Agent's Fallback model
+    too (#937): the fallback chain the main Agent's profile holds, in both of the Engine's keys for it."""
     from pathlib import Path
     from hermes_cli.config import read_user_config_raw
     from hermes_constants import get_hermes_home
@@ -78,6 +79,9 @@ def _same_tools(path) -> None:
     for key in ("approvals", "bot_desktop"):
         if isinstance(main.get(key), dict):
             config[key] = dict(main[key])
+    for key in ("fallback_providers", "fallback_model"):
+        if isinstance(main.get(key), (list, dict)):
+            config[key] = json.loads(json.dumps(main[key]))
     disabled = (main.get("agent") or {}).get("disabled_toolsets")
     if isinstance(disabled, list):
         config["agent"] = {**(config.get("agent") or {}), "disabled_toolsets": list(disabled)}

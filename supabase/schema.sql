@@ -9525,7 +9525,7 @@ CREATE FUNCTION public.record_fallback_move(c uuid, run text, from_provider text
     AS $$
 declare added integer;
 begin
- if c is null or not exists(select 1 from public.company_fallback_models f where f.company_id=c and f.provider=to_provider) then
+ if c is null or not exists(select 1 from public.companies co where co.id=c) then
   raise exception 'fallbackMoveInvalid' using errcode='22023';
  end if;
  insert into public.company_audit(company_id,actor_id,action,run_id,from_provider,from_model,to_provider,to_model)

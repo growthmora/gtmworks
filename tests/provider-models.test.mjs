@@ -5,7 +5,7 @@ import { readModelAccess, readProviderModels, changeProviderModel, offeredModels
 import { readCompanyModels, changeCompanySetting } from '../lib/engine-settings.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { setProviderKey } from '../lib/engine/providers.mjs';
-import { changeFallbackModel } from '../lib/fallback-model.mjs';
+import { applyCompanySetting } from '../lib/company-apply.mjs';
 
 // #620 (spec #611): each Provider's models are switched on or off by the Owner, and a model choice is offered once while
 // at least one eligible Provider of its provider has it on. Two Providers of one provider: the Company's Claude
@@ -183,7 +183,7 @@ test('a model switched off on the only Provider that lists it is offered nowhere
   const picks=await ownerPicks(db,fake);
   assert.ok(!picks.company.includes('anthropic/claude-sonnet-4-6')&&!picks.agent.includes('anthropic/claude-sonnet-4-6'),'nor on Agents');
   assert.deepEqual(await changeCompanySetting(db,{company,agent:'a1',setting:'model',value:'anthropic/claude-sonnet-4-6'}),{state:'notEnabled'});
-  assert.deepEqual(await changeFallbackModel(db,{company,value:'anthropic/claude-sonnet-4-6'}),{status:400,body:{error:'settingModelNotEnabled'}},'nor as the Fallback model');
+  assert.deepEqual(await applyCompanySetting(db,{company,setting:'fallbackModel',value:'anthropic/claude-sonnet-4-6'}),{state:'notEnabled'},'nor as the Fallback model');
   // Opus off on the key alone: the subscription lists it and has it on, so it stays offered.
   await changeProviderModel(db,{company,entry:'key-anthropic',model:'claude-opus-4-6',enabled:false});
   assert.equal(modelEnabled(await access(db,fake),{provider:'anthropic',model:'claude-opus-4-6'}),true,'a model two Providers list stays while either has it on');

@@ -24,6 +24,7 @@ const contributor='20000000-0000-0000-0000-000000000003';
 const profile=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID();
 const faye=randomUUID();
+const fallback={provider:'anthropic',model:'claude-sonnet-4-6'};
 const asked={name:'SEO',speciality:'Writes the blog for search.',instructions:'You write RS Learning\'s blog for search.'};
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const idOf=(made:string)=>made.slice(3).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5');
@@ -32,7 +33,8 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- fake.settings.profiles.set(profile,{soul:'Lead the team.',provider:'auto',model:'',key:fake.settings.key,config:toolConfig({profile}),credentials:{}});
+ // The main Agent's profile holds a Fallback model, which an Agent it makes starts with (#937).
+ fake.settings.profiles.set(profile,{soul:'Lead the team.',provider:'auto',model:'',key:fake.settings.key,config:{...toolConfig({profile}),fallback_providers:[fallback]},credentials:{}});
  // The main Agent's profile holds gtmworks's plugin, loaded (the worker places it on a self-hosted install, #884).
  fake.settings.fileBytes.set(`/opt/data/profiles/${profile}/plugins/gtmworks/dashboard/plugin_api.py`,{body:Buffer.from('# plugin route\n')});
  fake.settings.pluginsLoaded.set(profile,'gtmworks plugin.');
@@ -74,6 +76,10 @@ test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents 
 
  await page.goto('/c/rs-learning/settings?section=agents');
  await expect(page.locator(`#sov-ag-${agent}`)).toContainText('SEO');
+ // #937: it starts with the main Agent's Fallback model, which its page shows as its profile holds it.
+ expect(fake.settings.profiles.get(made)?.config?.fallback_providers).toEqual([fallback]);
+ await page.goto(`/c/rs-learning/settings?section=agents&agent=${agent}`);
+ await expect(page.locator('#set-fallback-val')).toHaveText('anthropic/claude-sonnet-4-6',{timeout:30000});
 
  // The new Agent answers at once.
  await page.goto(`/c/rs-learning/chat/${agent}`);

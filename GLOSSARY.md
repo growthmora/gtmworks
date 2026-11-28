@@ -67,7 +67,7 @@ One way a Company's Engine reaches models: a subscription the Company signed in 
 _Avoid_: account, subscription, key, connection
 
 **Fallback model / الموديل البديل**:
-The model a Company's Agents move to when every Provider of the model they chose has run out. There is none until an Administrator picks one, and with none an Agent never moves to another kind of Provider.
+The model an Agent moves to when every Provider of the model it chose has run out. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator applies one to every Agent of the Company at once, after a confirmation that names each Agent holding another, and an Agent changed alone stays as it is until the next apply. A new Agent starts with the main Agent's. There is none until one is applied, and with none an Agent never moves to another kind of Provider.
 _Avoid_: backup model, failover
 
 **Work sandbox / صندوق الشغل**:

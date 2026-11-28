@@ -78,7 +78,7 @@ export async function GET(request:NextRequest) {
  // the worker's pass over held Runs logs one nobody watched, and the database keeps the first.
  const logged=async(read:Awaited<ReturnType<typeof engine.runs.read>>)=>{
   if(read.state!=='completed') return;
-  await logFallbackMove(service(),{company,run,result:read,engine:{models:()=>engine.models.read()}});
+  await logFallbackMove(service(),{company,run,result:read,engine:{models:()=>engine.models.read(),fallbackChain:()=>engine.models.fallbackChain()}});
  };
  const told=async()=>{ try { const read=await engine.runs.read(run); const end=runEnd(read); if(end) await logged(read); return await named(end,read.chosen); } catch { return null; } };
   // The main Agent's tool made an Agent (#885): the profiles this Conversation's own calls of the tool made, which the
