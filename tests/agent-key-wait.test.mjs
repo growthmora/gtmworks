@@ -401,3 +401,24 @@ test('no key reaches an answer, a log line or a database call while a later Agen
   await fake.close();
  }
 });
+
+// #938: a new Agent starts on the main Agent's model. On a Company that runs on an API key, the Engine refuses that model
+// on a profile holding no key of its own yet (web_routers/profiles.py 124-150), so the refusal does not hold the profile
+// back: it is made, and the key wait gives it the Company's keys and then the main Agent's model.
+test('a new Agent on a Company with an API key is made though its model waits for the key, and the key wait gives it the main Agent\'s', async () => {
+ const fake=await engineServing(company);
+ try {
+  made(fake,space,main,writer);
+  await change(sessions(fake),fake,{intent:'set',value:known});
+  assert.deepEqual([fake.settings.profiles.get(main).provider,fake.settings.profiles.get(main).model],['openrouter','anthropic/claude-opus-4.6']);
+  fake.settings.modelNeedsKey=true;
+  const provided=await engineOn(fake,main).provideAgent({name:later,instructions:'You write for RS Learning.',mainAgent:main});
+  assert.notEqual(provided.state,'failed','the profile is made, not left unconfirmed');
+  assert.notEqual(provided.state,'refused');
+  assert.equal(envOf(fake,later).OPENROUTER_API_KEY,undefined,'it holds no key yet');
+  const given=await engineOn(fake,main).giveProviders({name:later,space,keeper:main});
+  assert.equal(given.state,'provided',JSON.stringify(given));
+  assert.equal(envOf(fake,later).OPENROUTER_API_KEY,known);
+  assert.deepEqual([fake.settings.profiles.get(later).provider,fake.settings.profiles.get(later).model],['openrouter','anthropic/claude-opus-4.6'],'the main Agent\'s model, once the key is in');
+ } finally { await fake.close(); }
+});
