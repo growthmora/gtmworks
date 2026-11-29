@@ -969,6 +969,11 @@ try {
   assert.match(String(lastRun(blocked).summary??blocked.task.latest_summary),new RegExp(`QUESTION-${marker}`));
   const ran=parsed(results.get('call_kanban_work'));
   assert.equal(ran?.exit_code,0,`the worker's command ran: ${results.get('call_kanban_work')}`);
+  // The board worker is offered the managed list, sub-agents included, whatever its profile's own cli list said: the
+  // tools its model was sent, the board's own (kanban_*) and the tool bridge's (tool_*) aside, are the fixed list's.
+  assert.ok(workerTools,'the board worker\'s model was sent its tools');
+  assert.deepEqual([...new Set(workerTools.filter(name=>!name.startsWith('kanban_')&&!name.startsWith('tool_')))].sort(),fixedRunTools,
+   'the board worker is offered exactly the fixed set, sub-agents included');
   const [host,pwd]=String(ran.output??'').trim().split('\n');
   const written=String(ran.output??'').trim().split('\n').at(-1);
   const dangerous=results.get('call_kanban_danger')??'';

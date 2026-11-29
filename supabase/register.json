@@ -469,7 +469,7 @@
   },
   "Hermes": {
    "kind": "pushes to the Engine",
-   "does": "Makes each Company's profile in its Engine, and keeps the main Agent's soul (#434). A profile the Engine lost is not made again: the read that draws its Agent shows it missing (#1058)."
+   "does": "Makes each Company's profile in its Engine, and keeps the main Agent's soul (#434). A profile the Engine lost is not made again; showing it as missing comes with #1058."
   },
   "Agent profiles": {
    "kind": "pushes to the Engine",
