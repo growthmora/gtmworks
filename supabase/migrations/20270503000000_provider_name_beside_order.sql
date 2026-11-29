@@ -12,8 +12,8 @@
 -- release still serves reads the same after the update. order_providers and switch_provider keep their arguments and
 -- meaning, and now also say the row was ordered; provider_accounts_work answers the same shape from this one row.
 
--- `ordered`: the Owner placed or switched this Provider at some time. A row made only to keep a name is not ordered, so a
--- Company whose Owner only named its Providers keeps the Engine's own order. Every row before this one was ordered.
+-- `ordered`: the Administrator placed or switched this Provider at some time. A row made only to keep a name is not ordered, so a
+-- Company whose Administrator only named its Providers keeps the Engine's own order. Every row before this one was ordered.
 alter table public.provider_order
  add column name text check (name is null or (name=btrim(name) and char_length(name) between 1 and 60 and name !~ '[[:cntrl:]]')),
  add column named_by uuid references public.people(id) on delete set null,
@@ -24,7 +24,7 @@ insert into public.provider_order(company_id,provider,account,ordered,name,named
  select n.company_id,n.provider,n.account,false,n.name,n.named_by,n.named_at from public.provider_names n
  on conflict on constraint provider_order_pkey do update set name=excluded.name,named_by=excluded.named_by,named_at=excluded.named_at;
 
--- The Owner names a Provider, or gives back its kind's name with an empty one. Checked here for every call: a Manager,
+-- The Administrator names a Provider, or gives back its kind's name with an empty one. Checked here for every call: a Manager,
 -- any other Member and a person outside the Company change nothing. A row kept only for a name goes with the name.
 create function public.name_provider(c uuid, provider text, account text, name text) returns void
 language plpgsql security definer set search_path='' as $$
@@ -102,8 +102,8 @@ begin
 end $$;
 
 -- 20270417100002's, read from the one row: every Company that has an Engine, with its Providers' places, switches and
--- names, so the Engine takes its accounts in the Owner's order and skips one switched off, and a move reads under the
--- names the Owner gave. No credential is here.
+-- names, so the Engine takes its accounts in the Administrator's order and skips one switched off, and a move reads under the
+-- names the Administrator gave. No credential is here.
 create or replace function public.provider_accounts_work() returns table(company_id uuid, accounts jsonb)
 language sql stable security definer set search_path='' as $$
  select c.id,coalesce((select jsonb_agg(jsonb_build_object('provider',o.provider,'account',o.account,'ordered',o.ordered,'place',o.place,'enabled',o.enabled,'name',o.name)

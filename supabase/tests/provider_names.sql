@@ -1,14 +1,14 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(25);
--- #618 (spec #611), #940 (spec #935). The Owner names each of the Company's Providers: two ChatGPT subscriptions apart by
+select plan(28);
+-- #618 (spec #611), #940 (spec #935). The Administrator names each of the Company's Providers: two ChatGPT subscriptions apart by
 -- the Engine's entry id, and a key by `key`. The name is kept in the Provider's one row, beside its place and its switch
--- (provider_order). Every Member reads the names, only the Owner writes one, and no other Company reads or changes them.
--- RS Learning (1): Omar is its Owner (…01), …02 a Manager, …03 a Contributor, …04 a Viewer; …02 is no Member of R&S
--- Consultations (2), whose Owner is …01 too.
+-- (provider_order). Every Member reads the names, only the Administrator writes one, and no other Company reads or changes them.
+-- RS Learning (1): Omar is its Administrator (…01), …02 a Manager, …03 a Contributor, …04 a Viewer; …02 is no Member of R&S
+-- Consultations (2), whose Administrator is …01 too.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select lives_ok($$select public.name_provider('10000000-0000-0000-0000-000000000001','openai-codex','86c091','ChatGPT · Said')$$,'the Owner names the first ChatGPT');
+select lives_ok($$select public.name_provider('10000000-0000-0000-0000-000000000001','openai-codex','86c091','ChatGPT · Said')$$,'the Administrator names the first ChatGPT');
 select lives_ok($$select public.name_provider('10000000-0000-0000-0000-000000000001','openai-codex','61b59d','  ChatGPT · Omar ')$$,'and the second, trimmed');
 select lives_ok($$select public.name_provider('10000000-0000-0000-0000-000000000001','anthropic','key','Anthropic key')$$,'and a key');
 select lives_ok($$select public.name_provider('10000000-0000-0000-0000-000000000001','openai-codex','86c091','ChatGPT · Said (work)')$$,'a rename replaces the name');
@@ -60,6 +60,9 @@ select is((select array[(select name from public.provider_names where company_id
   (select name from public.provider_order where company_id='10000000-0000-0000-0000-000000000001' and account='61b59d')]),
  array['Named by the previous release','Named by the previous release'],'and both releases read the name it gave');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select throws_ok($$insert into public.provider_names(company_id,provider,account,name) values ('10000000-0000-0000-0000-000000000001','anthropic','x1','By hand')$$,'42501',null,'nobody writes the old table by hand');
+select throws_ok($$update public.provider_names set name='By hand' where company_id='10000000-0000-0000-0000-000000000001'$$,'42501',null,'nor changes it by hand');
+select is((select count(*)::int from public.provider_names where company_id<>'10000000-0000-0000-0000-000000000001'),0,'a Manager reads the old table''s names of their own Company only');
 select throws_ok($$select public.rename_provider('10000000-0000-0000-0000-000000000001','openai-codex','61b59d','Manager''s')$$,'42501','providerNotAllowed','a Manager cannot rename through it either');
 reset role;
 select * from finish();

@@ -1,5 +1,5 @@
 -- #940: a Provider's name is kept beside its order and its switch, every Member reads it under the order's row-level
--- security, only the Owner names a Provider through name_provider, and the old names table and rename_provider stay for
+-- security, only the Administrator names a Provider through name_provider, and the old names table and rename_provider stay for
 -- the previous release.
 select json_build_object(
  'name_beside_order',exists(select 1 from information_schema.columns where table_schema='public' and table_name='provider_order' and column_name='name')

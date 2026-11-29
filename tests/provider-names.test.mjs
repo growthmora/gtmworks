@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readProviderNames, renameProvider, nameKey } from '../lib/provider-names.mjs';
 
-// #618, #940: the Owner names each Provider, kept beside its order and its switch; the module checks the input and passes the database's own refusal on as a code,
-// never as its text. supabase/tests/provider_names.sql proves the Owner check, the reads and the isolation in Postgres.
+// #618, #940: the Administrator names each Provider, kept beside its order and its switch; the module checks the input and passes the database's own refusal on as a code,
+// never as its text. supabase/tests/provider_names.sql proves the Administrator check, the reads and the isolation in Postgres.
 const company='10000000-0000-0000-0000-000000000001';
 function db({error=null,rows=[]}={}) {
  const asked=[];
@@ -27,7 +27,7 @@ test('a name past the limit, a control character or an id that is not the Engine
  assert.deepEqual(person.asked,[]);
 });
 
-test('the database\'s refusal is a code: a person who is not the Owner changes nothing', async () => {
+test('the database\'s refusal is a code: a person who is not the Administrator changes nothing', async () => {
  assert.deepEqual(await renameProvider(db({error:{code:'42501',message:'providerNotAllowed'}}),{company,provider:'openai-codex',account:'86c091',name:'Mine'}),{status:403,body:{error:'providerNotAllowed'}});
  assert.deepEqual(await renameProvider(db({error:{code:'XX000',message:'secret detail'}}),{company,provider:'openai-codex',account:'86c091',name:'Mine'}),{status:502,body:{error:'providerNameFailed'}});
 });
