@@ -40,7 +40,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `member_agent_access` | Which Agents beside the main one a Member is shown and may talk to (#15). |
 | `member_audit` | Each change to a Member (joined, Role changed, removed), kept as the source of its Activity log row. |
 | `member_invitations` | An invitation to a Company by email, with the Role the person will have. |
-| `member_notes` | The one note an Administrator keeps about a Member of the Company. |
+| `member_notes` | A Member's note to the Agents of a Company, how they like to work in their own words: only that Member reads or writes it. |
 | `members` | Who belongs to which Company, and with which Role. |
 | `people` | Each person who signs in: their name, their language and their account. |
 | `waiting_items` | "Waiting on you": what is addressed to one Member, by kind, until they act where it came from. |
@@ -61,7 +61,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 |---|---|---|
 | `agent_key_waits` | An Agent waiting for its own profile to receive the Company's Provider keys before it starts (#660). | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 | `agent_permission_revoked` | Each entry a revoke took out of an Agent's profile, and when, so a grant older than that revoke names no one and is never written back by a later one (#166). | When the Engine's settings route can remove one entry, or writes the list with a version. |
-| `agent_permission_revokes` | The hold a revoke of a standing permission takes on its Agent while it reads and writes the list, so no other revoke runs and no Always allow is handed to the Engine meanwhile (#166). | When the Engine's settings route can remove one entry, or writes the list with a version. |
+| `agent_permission_revokes` | The hold a revoke of a standing permission takes on its Agent while it reads and writes the list, so no other revoke runs and no Always allow gtmworks delivers is handed to the Engine meanwhile (#166). | When the Engine's settings route can remove one entry, or writes the list with a version. |
 | `company_key_holds` | Whether a Company holds a Provider's API key, and whether a copy of it into the profiles is changing or uncertain. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 | `company_key_unfinished` | The profiles a Provider key's copy has still to reach, so an interrupted copy is finished. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 | `held_agent_changes` | A memory or Skill change held until the Engine confirms it, so the Activity log gets its row (#370). | When the Engine logs a memory or Skill change itself, or gtmworks reads it from the Engine's own record. |
@@ -73,7 +73,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 |---|---|---|
 | `agent_access_requests` | The request queues, removed by ADR 0033 (#930). | `tests/removed-off.test.mjs` |
 | `agent_change_proposals` | The request queues, removed by ADR 0033 (#930). | `tests/removed-off.test.mjs` |
-| `agent_requests` | The old Agent API's record of each request by its key; nothing writes it since that API left. | `tests/removed-off.test.mjs` |
+| `agent_requests` | Stopped two clicks on the old board's «ask an Agent» from making two Cards (agent_write); nothing writes it since the old board was switched off (#846). | `tests/removed-off.test.mjs` |
 | `agent_rules` | The rule record, removed by ADR 0033 (#929). | `tests/removed-off.test.mjs` |
 | `approval_steps` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
 | `channel_agents` | Channels, switched off (#921, #922). | `tests/channels-off.test.mjs` |

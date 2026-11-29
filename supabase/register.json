@@ -59,7 +59,7 @@
   },
   "member_notes": {
    "group": "people",
-   "why": "The one note an Administrator keeps about a Member of the Company."
+   "why": "A Member's note to the Agents of a Company, how they like to work in their own words: only that Member reads or writes it."
   },
   "members": {
    "group": "people",
@@ -105,7 +105,7 @@
   },
   "agent_permission_revokes": {
    "group": "exception",
-   "why": "The hold a revoke of a standing permission takes on its Agent while it reads and writes the list, so no other revoke runs and no Always allow is handed to the Engine meanwhile (#166).",
+   "why": "The hold a revoke of a standing permission takes on its Agent while it reads and writes the list, so no other revoke runs and no Always allow gtmworks delivers is handed to the Engine meanwhile (#166).",
    "goes": "When the Engine's settings route can remove one entry, or writes the list with a version."
   },
   "company_key_holds": {
@@ -140,7 +140,7 @@
   },
   "agent_requests": {
    "group": "off",
-   "why": "The old Agent API's record of each request by its key; nothing writes it since that API left.",
+   "why": "Stopped two clicks on the old board's «ask an Agent» from making two Cards (agent_write); nothing writes it since the old board was switched off (#846).",
    "check": "tests/removed-off.test.mjs"
   },
   "agent_rules": {

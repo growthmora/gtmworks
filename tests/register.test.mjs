@@ -29,6 +29,9 @@ test('the register reads the worker\'s and the snapshot\'s own lists', () => {
  assert.ok(tables.includes('companies') && tables.includes('work_cards'), 'the snapshot\'s tables are read');
  assert.ok(loops.includes('Held changes') && loops.includes('Provider accounts'), 'the worker\'s loops are read');
  assert.deepEqual(workerLoops("await Promise.all([loop('A',()=>a(db)),\n selfHosted&&loop('B c',()=>b(db),2000)]);"), ['A', 'B c']);
+ // Any quote and any space before the call's parenthesis; a method or a name that only ends in loop is no loop.
+ assert.deepEqual(workerLoops("loop(\"Double\",go); loop ('Spaced',go); loop(\n `Template`,go)"), ['Double', 'Spaced', 'Template']);
+ assert.deepEqual(workerLoops("runLoop('No',go); event.loop('No',go)"), []);
  // The old stored choices' tables are exactly the names that check holds which the snapshot makes as tables.
  assert.deepEqual([...storedChoiceTables].sort(), storedChoiceNames.filter(name => tables.includes(name)).sort());
 });

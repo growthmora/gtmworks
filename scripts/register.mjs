@@ -31,8 +31,8 @@ export const kinds = ['pushes to the Engine', 'checks and corrects', 'serves the
 export const readRegister = (path = REGISTER) => JSON.parse(readFileSync(path, 'utf8'));
 /** Every table the schema snapshot makes, in its order. @param {string} schema */
 export const snapshotTables = schema => [...schema.matchAll(/^CREATE TABLE public\.(\w+) \(/gm)].map(match => match[1]);
-/** Every loop the worker starts, by the name it gives `loop(...)`. @param {string} worker */
-export const workerLoops = worker => [...worker.matchAll(/\bloop\(\s*'([^']+)'/g)].map(match => match[1]);
+/** Every loop the worker starts, by the name it gives `loop(...)`, in any quote. @param {string} worker */
+export const workerLoops = worker => [...worker.matchAll(/(?<![\w.$])loop\s*\(\s*(['"`])((?:(?!\1)[^\\]|\\.)+)\1/g)].map(match => match[2]);
 /**
  * JSON.parse keeps the last of two equal keys, so a name the register's text holds twice under `part` would hide one
  * entry: find it in the text itself, whatever its layout. @param {string} text @param {'tables'|'loops'} part
