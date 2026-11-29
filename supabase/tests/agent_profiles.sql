@@ -179,7 +179,10 @@ select is((select count(*)::int from public.begin_channel_start(-1)),0,'nor its 
 select is((select count(*)::int from public.begin_note_start(-1)),0,'nor its note Run');
 reset role;
 select ok((select failed_at is not null from public.conversation_queued_turns where send_key='a7300000-0000-0000-0000-000000000021'),'the turn is failed, as on another Company''s profile');
--- A retry whose first start's answer was lost waits for nothing of its profile's tools (#1057).
+set local role service_role;
+select public.begin_agent_tools((select agent from own));
+-- A retry whose first start's answer was lost waits for nothing of its profile's tools, marked as changing by the
+-- previous release (#1057).
 reset role;
 insert into public.conversation_run_reservations(conversation_id,send_key,company_id,connection_id,person_id,agent_id,message,profile,start_unknown_at)
  values ('a7200000-0000-0000-0000-000000000002','a7300000-0000-0000-0000-000000000022','10000000-0000-0000-0000-000000000001',(select connection from own),
@@ -188,10 +191,10 @@ set local role service_role;
 reset role;
 select ok((select failed_at is null from public.conversation_queued_turns where send_key='a7300000-0000-0000-0000-000000000022'),'its turn is not failed');
 set local role service_role;
-select public.record_agent_profile((select agent from own),(select profile from made where name='own'),false);
-select results_eq($$select connection from public.claim_conversation_turn('a7200000-0000-0000-0000-000000000002')$$,$$select connection from own$$,'then its turn starts on its own profile');
+select results_eq($$select connection from public.claim_conversation_turn('a7200000-0000-0000-0000-000000000002')$$,$$select connection from own$$,'its turn starts on its own profile while it is marked as changing');
 select results_eq($$select profile from public.begin_channel_start(-2)$$,$$select profile from made where name='own'$$,'and its channel Run');
 select results_eq($$select profile from public.begin_note_start(-2)$$,$$select profile from made where name='own'$$,'and its note Run');
+select public.record_agent_profile((select agent from own),(select profile from made where name='own'),false);
 
 select ok(public.forget_company_profile((select profile from made where name='own')),'tool health forgets the lost profile');
 reset role;

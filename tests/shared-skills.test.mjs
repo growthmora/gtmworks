@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineRecord, engineServing } from './engine-records.mjs';
-import { provideSharedSpace as provideCompanySharedSpace, sharedSpace } from '../lib/shared-skills.mjs';
+import { makeSharedSpace as provideCompanySharedSpace, sharedSpace } from '../lib/shared-skills.mjs';
 import { knowledgeSkill, readKnowledge, saveKnowledge } from '../lib/company-knowledge-skill.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { provideSharedSpace, provideCompanySpace, writeSharedSkill, releaseSharedSkill } from '../lib/engine/skills.mjs';

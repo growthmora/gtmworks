@@ -134,6 +134,9 @@ def _shared_skills(path) -> None:
     from utils import atomic_yaml_write
     home = Path(str(path))
     folder = home.parent / f"cs-{_profile()[3:]}" / "skills"
+    # The space is made with the Company's own profile, before any Agent: one missing leaves no Agent made pointing at nothing.
+    if not (folder / SHARED_SKILL).is_dir():
+        raise RuntimeError("the Company's shared Skills are not there yet")
     target = home / "config.yaml"
     config = read_user_config_raw(target)
     config["skills"] = {**(config.get("skills") or {}), "external_dirs": [str(folder)]}
