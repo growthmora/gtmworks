@@ -12,6 +12,7 @@ import { PrivateLine } from '@/app/private-line';
 import { conversationTitle } from '@/lib/conversation-title.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { takeSent, type Send } from '@/lib/sending';
+import { useReplyWait } from '@/lib/waits';
 import type { LiveRun } from '@/app/run-activity';
 import type { LiveMade } from '@/lib/made-agents.mjs';
 import type { LiveDelta, LiveLine } from '@/lib/live-steps.mjs';
@@ -288,7 +289,8 @@ type Asking={card:LiveAsking,settled:LiveSettled|null,at:string|null};
 // It stays until the next send, and is drawn under the person's message; a reload shows the session's "no reply" instead.
 // A stopped one (#878) says whether it had begun its reply (`said`).
 type Unfinished=Extract<RunEnd,{end:'ended'}>&{outcome:'failed'|'stopped',said?:boolean};
-function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>Promise<Refreshed>) {
+// `runEnded` (#1066): told the moment the live read says a Run it saw working ended, for the reply's wait (lib/waits).
+function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>Promise<Refreshed>,runEnded:()=>void) {
  // The main Agent's tool made an Agent (#885): the server added it to the Company's list and says so (`{made}`), so the
  // page is drawn again and the sidebar and the Agents list show it with no reload.
  const router=useRouter(); const routerRef=useRef(router); useEffect(()=>{ routerRef.current=router; });
@@ -304,6 +306,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
  const [following,setFollowing]=useState(open);
  const reading=useRef<AbortController|null>(null);
  const endedRef=useRef(ended); useEffect(()=>{ endedRef.current=ended; });
+ const runEndedRef=useRef(runEnded); useEffect(()=>{ runEndedRef.current=runEnded; });
  // A message sent while a Run is followed starts its own Run, which the row holds after it: once a Run ends the next one
  // the row holds is followed, in the order they were started, until the row holds none.
  const again=useRef(false);
@@ -315,6 +318,8 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
   const stopped=new AbortController(); reading.current=stopped;
   setFollowing(true);
   if(!next||again.current) { setWorking(true); setUnfinished(null); }
+  // Whether this read saw the Run working (a step or a word of its reply), across the reads a cut-short one repeats.
+  let seen=false;
   const read=async(failures:number):Promise<void>=>{
    let end:string|null=null; let said=''; let told:Unfinished|null=null;
    try {
@@ -334,17 +339,18 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
        const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveAskingLine|LiveMade; buffer=buffer.slice(at+1);
        if('end' in line) { end=line.end; told='outcome' in line&&line.outcome?line as Unfinished:null; }
-       else if('delta' in line) { said+=line.delta; setReply(said); setWorking(true); }
+       else if('delta' in line) { said+=line.delta; seen=true; setReply(said); setWorking(true); }
        else if('asking' in line) { const card=line.asking; setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null}); }
        else if('settled' in line) settle(line.settled);
        else if('made' in line) routerRef.current.refresh();
-       else { setView(line); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run])); }
+       else { seen=true; setView(line); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run])); }
       }
      }
     }
    } catch { if(stopped.signal.aborted) return; end='unreachable'; }
    if(stopped.signal.aborted) return;
    if(end==='ended'||end==='gone'||end==='none') {
+    if(end==='ended'&&seen) runEndedRef.current();
     // The live words stay until a read of the session holds the reply: a read that may answer later is asked again, one
     // that never will lets them go.
     let outcome=await endedRef.current();
@@ -419,7 +425,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const engine=useEnginePage(company,conversation.id);
  // A Run's end reads the session again; the messages sent before it then leave the drawn list, as the session holds them.
  // A Run's end reads the session again; a sent message leaves the drawn list only once a read holds it (below).
- const run=useEngineRun(company,conversation.id,open,engine.refresh);
+ // The reply's wait (#1066): from the live read's end of a Run it saw working until the reply is drawn (lib/waits).
+ const replyWait=useReplyWait({company,conversation:conversation.id});
+ const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.ended);
  // The first message of a new Conversation, sent from the Agent's empty chat, is drawn here at once (#876).
  useEffect(()=>{ const handed=takeSent(conversation.id); if(handed) sending(handed.key,handed.body,[])(null); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
  // What the transcript draws: the Engine's messages once they were read, with the messages sent here that the session
@@ -511,6 +519,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    }}:{}),
   };
  },[writer,followed,run.working,waiting,company,conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
+ const newestReply=shown.messages.findLast(message=>message.author==='agent')?.id??null;
+ useEffect(()=>{ replyWait.drawn(newestReply); },[newestReply]); // eslint-disable-line react-hooks/exhaustive-deps
  useLayoutEffect(()=>{ store.set({record:shown,asked:()=>run.follow(),sending,engine:true,steer}); },[shown,steer]); // eslint-disable-line react-hooks/exhaustive-deps
  // A message sent from the composer before this transcript was drawn has its Run followed once it is (#876), as the old
  // record's transcript asks for its reply.
