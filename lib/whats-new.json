@@ -6,6 +6,12 @@
   "ar": { "title": "صفحة المشاريع اتشالت", "body": "صفحة المشاريع اتشالت: المشروع بقى هو الاسم اللي شغل البطاقة ماشي تحته، وبتديه لما تعمل البطاقة أو تغيّرها، واللوحة والقايمة والتقويم لسه بيفلتروا بيه؛ وأي لينك قديم لصفحة المشاريع بيفتح اللوحة." }
  },
  {
+  "issue": 1038,
+  "date": "2026-11-29",
+  "en": { "title": "A Card's comments read their formatting", "body": "A comment in a Card window now shows bold, italic, code, links, lists, headings, quotes and tables as the description does, instead of raw stars and backticks, each line in its own direction; a to-do line in a comment is shown but is not ticked from there." },
+  "ar": { "title": "تعليقات البطاقة بقت بتظهر بتنسيقها", "body": "التعليق في شباك البطاقة بقى بيظهر فيه البولد والمائل والكود واللينكات والقوايم والعناوين والاقتباسات والجداول زي الوصف بالظبط، بدل النجوم والعلامات اللي كانت بتظهر زي ما هي، وكل سطر في اتجاهه؛ وسطر المهمة في التعليق بيظهر بس مبيتعلّمش من هناك." }
+ },
+ {
   "issue": 1025,
   "date": "2026-11-29",
   "en": { "title": "An app the Engine could not test no longer asks for a new sign-in", "body": "When the Engine did not answer an app's test, its card now says it could not check and offers Try again, instead of reading Needs attention with Reconnect; only a server that answered and refused still needs attention, and the Engine's own short reason for it is kept." },

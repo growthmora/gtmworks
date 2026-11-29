@@ -1,0 +1,6 @@
+name: gtmworks
+version: 0.0.1
+description: "The probe of #1039: gtmworks's plugin as a bundled plugin of the Engine, mounted read-only. Not part of the product."
+author: gtmworks
+provides_tools:
+  - gtmworks_make_agent
