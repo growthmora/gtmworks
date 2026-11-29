@@ -58,7 +58,7 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
   let live=true;
   for(const key of checking.split(',')) void fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&test=${encodeURIComponent(key)}`,{cache:'no-store'})
    .then(response=>response.ok?response.json():null).catch(()=>null)
-   .then(body=>{ if(live&&(body?.state==='connected'||body?.state==='attention')) setTested(now=>({...now,[key]:body.state})); });
+   .then(body=>{ if(live&&(body?.state==='connected'||body?.state==='attention'||body?.state==='unchecked')) setTested(now=>({...now,[key]:body.state})); });
   return ()=>{ live=false; };
  },[checking,company,agent]);
  // Read again only after a handoff to the sheet, once the sheet's store changes; a change made here keeps its own row.
@@ -98,6 +98,8 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
   if(state==='turnedOff') return <span className="panel-row__meta">{t('agentToolOff')}</span>;
   // A sign-in that stopped working, as Settings, Apps shows it (the reference has no such state).
   if(state==='attention') return <span className="panel-row__meta panel-row__meta--wait">{t('agentToolAttention')}</span>;
+  // The Engine gave no answer to this app's test, so the row says it was not checked, never that it needs a new sign-in (#1025).
+  if(state==='unchecked') return <span className="panel-row__meta panel-row__meta--wait">{t('agentToolUnchecked')}</span>;
   return <span className="panel-row__meta"><ShellIcon name="check"/>{t('agentToolConnected')}</span>;
  };
  const [before,after]=t('agentNoTools','{0}').split('{0}');

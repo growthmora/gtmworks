@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testServer } from '../lib/engine/apps.mjs';
+import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testApp, testServer } from '../lib/engine/apps.mjs';
 import { toolConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { apps, openDesignGuide } from '../lib/app-catalogue.mjs';
 import { sandboxCommandOf } from '../lib/sandbox-command.mjs';
@@ -145,6 +145,33 @@ test('Test answers the tools the server lists, by name only, and the Engine’s 
   fake.settings.appErrors['meta-ads']='Unsupported MCP-Protocol-Version: 2025-11-25';
   assert.deepEqual(await testServer(target,'meta-ads'),{state:'attention',tools:[],reason:'Unsupported MCP-Protocol-Version: 2025-11-25'});
   assert.deepEqual(await testServer(target,'not a key'),{state:'failed',tools:null});
+ } finally { await fake.close(); }
+});
+
+test('a test that never reached the Engine reads unchecked, while a server that answered and refused reads attention', async () => {
+ const {fake,target}=await companyEngine();
+ try {
+  fake.settings.appTools['klaviyo']=['get_campaigns'];
+  fake.settings.appTokens.add(`${target.profile}:klaviyo`);
+  await prepareApp(target,'klaviyo',back('klaviyo'));
+  // The Engine answered its own failure: that says nothing about the app, so it is unchecked (#1025).
+  fake.settings.managedFail=(method,path)=>method==='POST'&&path.startsWith('/api/mcp/servers/klaviyo/test')?500:null;
+  assert.deepEqual(await testApp(target,'klaviyo'),{state:'unchecked'});
+  assert.equal((await states(target)).klaviyo,'unchecked','the list reads it unchecked too');
+  fake.settings.managedFail=null;
+  // The Engine answered and the server refused the sign-in: attention with the Engine's own short reason (#947, #1025).
+  fake.settings.appErrors['klaviyo']='Invalid key';
+  assert.deepEqual(await testApp(target,'klaviyo'),{state:'attention',reason:'Invalid key'});
+  assert.equal((await states(target)).klaviyo,'attention');
+  fake.settings.appErrors={};
+  // An answer with no verdict says nothing of the app either: unchecked, never a new sign-in.
+  fake.settings.appVerdicts['klaviyo']={};
+  assert.deepEqual(await testServer(target,'klaviyo'),{state:'failed',tools:null});
+  assert.deepEqual(await testApp(target,'klaviyo'),{state:'unchecked'});
+  fake.settings.appVerdicts={};
+  // The management listener never answered within the test's deadline: still unchecked, never attention (#1025).
+  fake.settings.managedDelay=(method,path)=>method==='POST'&&path.startsWith('/api/mcp/servers/klaviyo/test')?10500:null;
+  assert.deepEqual(await testApp(target,'klaviyo'),{state:'unchecked'});
  } finally { await fake.close(); }
 });
 

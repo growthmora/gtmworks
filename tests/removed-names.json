@@ -49,5 +49,10 @@
    "member_invitations": ["grant_publishing", "grant_money_figures", "grant_customer_data"]
   },
   "functions": []
+ },
+ "dead": {
+  "issue": 1033,
+  "tables": ["agent_requests", "lead_agent_temperaments", "invitation_agent_access", "lead_made_agents"],
+  "functions": []
  }
 }

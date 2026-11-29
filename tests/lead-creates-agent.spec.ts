@@ -54,15 +54,17 @@ test('the list marks a made Agent new, and opening it takes the mark away',async
 test('the Agent\'s page and its details say when it was made and at whose request; only the requester sees it new',async({page,browser})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${seo}`);
  const made=page.getByRole('dialog',{name:'Settings'}).locator('.born--sov');
- await expect(made).toHaveText('Made on Jun 11 at your requestSee the ask');
- await expect(made.getByRole('link',{name:'See the ask'})).toHaveAttribute('href',`/c/rs-learning/conversations/${conversation}`);
+ // Made the old way, with a lead_made_agents row: the line is read from the Agent's own row and draws no link to the
+ // Conversation it was asked in (#1033).
+ await expect(made).toHaveText('Made on Jun 11 at your request');
+ await expect(made.getByRole('link')).toHaveCount(0);
  await page.goto(`/c/rs-learning/chat/${seo}`);
- await expect(page.locator('#details .born--panel')).toHaveText('Made on Jun 11 at your requestSee the ask');
+ await expect(page.locator('#details .born--panel')).toHaveText('Made on Jun 11 at your request');
+ await expect(page.locator('#details .born--panel a')).toHaveCount(0);
 
  const context=await browser.newContext({timezoneId:'UTC'}); const other=await context.newPage();
  try {
   await signIn(other,'manager@example.com',`/c/rs-learning/settings?agent=${ads}`);
-  // Only the person who asked reads the Conversation it was asked in.
   await expect(other.getByRole('dialog',{name:'Settings'}).locator('.born--sov')).toHaveText('Made on Jun 10 at the request of عمر');
   await other.goto(`/c/rs-learning/chat/${ads}`);
   await expect(other.locator('#details .born--panel')).toHaveText('Made on Jun 10 at the request of عمر');

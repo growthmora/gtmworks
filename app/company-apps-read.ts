@@ -55,7 +55,8 @@ export async function readApps(reader:Reader) {
  for(const app of apps??[]) if(app.state==='checking') void testApp(reader,key,app.key,asked,list);
 }
 
-type Tested={state:AppState,agents:{id:string,state:AppState|null}[]};
+type TestedAgent={id:string,state:AppState|null,reason?:string};
+type Tested={state:AppState,agents:TestedAgent[]};
 // A test that fails is asked again after a pause, longer each time, a few times, while the app still reads `checking`.
 const testAgain=[3000,10000,30000];
 async function testApp(reader:Reader,key:string,app:string,asked:number,list:number,tries=0) {
@@ -67,8 +68,9 @@ async function testApp(reader:Reader,key:string,app:string,asked:number,list:num
  if(entry?.list!==list||!entry.apps?.some(item=>item.key===app&&item.state==='checking')) return;
  const tested=answer&&typeof answer.state==='string'&&Array.isArray(answer.agents)?answer:null;
  if(!tested) { if(tries<5) setTimeout(()=>void testApp(reader,key,app,asked,list,tries+1),testAgain[Math.min(tries,testAgain.length-1)]); return; }
- const states=new Map(tested.agents.map(agent=>[agent.id,agent.state]));
- held.set(key,{...entry,apps:entry.apps.map(item=>item.key!==app?item:{...item,state:tested.state,agents:item.agents.map(agent=>states.has(agent.id)?{...agent,state:states.get(agent.id)??null}:agent)})});
+ const states=new Map(tested.agents.map(agent=>[agent.id,agent]));
+ // The Engine's own short reason goes with the Agent it refused, and is dropped when that Agent no longer has one (#947, #1025).
+ held.set(key,{...entry,apps:entry.apps.map(item=>item.key!==app?item:{...item,state:tested.state,agents:item.agents.map(agent=>{ const fresh=states.get(agent.id); return fresh?{...agent,state:fresh.state,reason:fresh.reason}:agent; })})});
  listeners.forEach(listener=>listener());
 }
 

@@ -9,10 +9,10 @@ export type AppAuth='oauth'|'header'|'none'|'command';
 export type AppOAuthClient={readonly id:string,readonly secret:string,readonly guide:string};
 export type App={readonly key:string,readonly name:string,readonly mark:string,readonly category:AppCategory,readonly source:AppSource,readonly url?:string,readonly docs?:string,readonly auth?:AppAuth,readonly care?:'customers'|'money',readonly preset?:AppPreset,readonly oauthClient?:AppOAuthClient};
 export type OAuthClient={id:string,secret?:string};
-export type AppState='connected'|'attention'|'off'|'checking';
+export type AppState='connected'|'attention'|'unchecked'|'off'|'checking';
 /** One visible Agent's view of one app. `state` null: its profile could not be read now. `own` false: the Agent still
  *  runs on the main Agent's profile, so nothing can be turned on for it alone. */
-export type AppAgent={id:string,name:string,connection:string,main:boolean,own:boolean,state:AppState|null};
+export type AppAgent={id:string,name:string,connection:string,main:boolean,own:boolean,state:AppState|null,reason?:string};
 /** A field the Engine's catalogue declares for an app, never a stored value. */
 export type AppEnv={name:string,prompt:string,required:boolean};
 /** `state` is mergedState(agents), never stored. `clientNeeded`: the vendor refuses dynamic registration and the install
@@ -27,7 +27,7 @@ export const customApp:(key:string,kind?:{command?:boolean})=>App;
 export const presetOf:(key:unknown)=>App|undefined;
 export const serverKeyOf:(name:unknown)=>string;
 export function knownApp(name:string):{key:string,name:string,mark:string}|undefined;
-export function appState(installed:boolean,reached:boolean):AppState;
+export function appState(installed:boolean,tested:'connected'|'attention'|'refused'|'failed'|'unreachable'):AppState;
 export function mergedState(agents:readonly {own:boolean,state:AppState|null}[]):AppState;
 export function oauthConfig(redirectUri:string|null,client?:OAuthClient|null):{oauth?:{redirect_uri:string,client_id?:string,client_secret?:string}};
 export function appConfig(app:App,redirectUri:string|null,client?:OAuthClient|null):{mcp_servers:Record<string,{enabled:true,oauth?:{redirect_uri:string,client_id?:string,client_secret?:string}}>};
