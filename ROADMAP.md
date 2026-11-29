@@ -11,7 +11,7 @@ Evidence in brackets: `#n` is an issue or pull request here, `ADR n` is in `docs
 
 The order Omar set on 2026-11-21 (rs 0082, rounds 3 and 4):
 
-1. **RS Academy goes live on gtmworks.** One Company with two business lines kept apart inside Company knowledge for now.
+1. **RS Academy goes live on gtmworks.** One Company with two Business lines, each Card under its line (ADR 0038).
    - Knowledge: deep, read from every source, one section per line [rs 0082 Q3, Q12].
    - First Agents: Lead, customer problems first, then training manager, leads and follow-up, content and ads as two Agents [rs 0082 round 2].
    - Connections: the platform's MCP server already works as a remote server (`rspaac.com/api/mcp`); Google Drive (one folder), GitHub and Odoo come next [rs 0082 Q11, Q13, Q14].
@@ -66,7 +66,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ✅ **The Agent's screen: take control.** Take control for one session, live through gtmworks's own stream, then "Done"; closing, leaving or losing the connection gives it back, and anyone else watching sees who has control. [#713, replaces #198, ADR 0029]
 - ✅ **A handed step opens the screen.** An Agent hands a step over "on my screen": its card's "Open the screen" opens the view on "Done it", the Screen waits on its person with a banner, and "Done it" there is the chat card's one record. [#714, replaces #199]
 - 🟡 **Pause and resume an Agent.** The Settings page has the button, but the pinned Engine cannot pause one Agent, so the issue is closed while the control stays "Soon" in the test (unclear). [#177, commit 4748aca4]
-- ⚪ **Business line inside a Company.** A line with its own voice, audience and look inside one Company, only if real mixing shows the need; until then lines are separated in Company knowledge. [rs 0082 Q3, decision of 2026-11-21]
+- ⚪ **Business line inside a Company.** A Company's lines (RS Academy: the platform and the offline and live courses), each written as a shared Skill and made by an Administrator in the Company's settings; every Card sits under its line or the whole Company, the board filters by line, and the Diagnosis gives every number by line. [ADR 0038, gtmworks 0092]
 - ⚪ **Repo manager Agent.** A specialist Agent that follows each repo; deferred until the other Agents prove efficient and stable. [rs 0082 Q14, Q18]
 
 ## 3. Conversations
