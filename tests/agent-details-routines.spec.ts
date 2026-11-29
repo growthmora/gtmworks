@@ -74,8 +74,8 @@ test('the Owner sees this Agent\'s Routines alone with #31\'s row, and switches 
  await expect(row(page,'Ads','Spend check').getByRole('button',{name:'Run “Spend check” now'})).toHaveCount(0);
 
  // Switch one on: the Engine's job in Ads' profile follows, and the change is one log row.
- await row(page,'Ads','Spend check').getByRole('switch',{name:'Spend check'}).click();
- await expect(row(page,'Ads','Spend check').getByRole('switch',{name:'Spend check'})).toHaveAttribute('aria-checked','true');
+ await row(page,'Ads','Spend check').getByRole('switch',{name:'Spend check',exact:true}).click();
+ await expect(row(page,'Ads','Spend check').getByRole('switch',{name:'Spend check',exact:true})).toHaveAttribute('aria-checked','true');
  await expect(row(page,'Ads','Spend check').locator('.rt-next')).toHaveText(/^Next run: /);
  expect(jobs(ads)[1].state).toBe('scheduled');
  // Run now: it runs once and its last run shows.
@@ -188,7 +188,8 @@ test('a Contributor and a Viewer read the rows On or Off, with nothing to change
   await expect(titles(page,'Ads')).toHaveText(['Ads summary','Spend check','Leads summary','Competitors’ new ads']);
   await expect(section.locator('.rt-row > .panel-row__meta')).toHaveText(['On','On','On','On']);
   await expect(section.getByRole('switch')).toHaveCount(0);
-  await expect(section.getByRole('button')).toHaveCount(0);
+  // Nothing to change: each row's one action is reading its last result (#1029).
+  await expect(section.getByRole('button')).toHaveText(['Last result','Last result','Last result','Last result']);
   const refused=await page.request.post('/api/agent-routines',{data:{company,agent:ads,action:'pause',routine:'bb00000000b1'}});
   expect(refused.status(),email).toBe(403);
   expect(jobs(ads)[0].state).toBe('scheduled');
@@ -223,7 +224,7 @@ test('under a reply in which the Agent made a Routine the Conversation says so, 
  await line.getByRole('button',{name:'See it in details'}).click();
  await expect(details(page,'Ads')).toBeVisible();
  await expect(page.getByRole('tab',{name:'Activity'})).toHaveAttribute('aria-selected','true');
- await expect(row(page,'Ads','Cost per lead').getByRole('switch',{name:'Cost per lead'})).toBeFocused();
+ await expect(row(page,'Ads','Cost per lead').getByRole('switch',{name:'Cost per lead',exact:true})).toBeFocused();
  await expect(routines(page,'Ads')).toBeInViewport();
  await page.screenshot({path:test.info().outputPath('routine-created-line.png')});
 });

@@ -188,9 +188,11 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   title={cb('handoverAsked',card.from.name,card.name)} goal={card.goal} ending={card} said={{stopped:c('handedStopped'),failed:c('handedFailed')}}/>;
  return <>
   <ol className="turns" aria-label={t('conversationMessages')}>{messages.map((message,index)=>
-   // A turn of a kind this screen does not draw yet (#1027: a Routine's result, another Agent's message, the Engine's own
-   // notice) is a plain line of the chat, never hidden.
+   // A turn of a kind this screen does not draw yet (#1027: another Agent's message, the Engine's own notice) is a plain
+   // line of the chat, never hidden.
    message.kind==='plain'?<li key={`plain${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="plain"><span dir="auto">{message.body}</span></li>
+   // A Routine that failed says so in the team chat (#1029), in plain words, under its name; the Engine's notice is not shown.
+   :message.kind==='routineFailed'?<li key={`routineFailed${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="routineFailed"><ShellIcon name="repeat" className="note__icon"/><span><bdi dir="auto">{t('teamChatRoutineFailed',message.to||'')}</bdi></span></li>
    // The Engine's own compaction summary (#875) is the Engine's, never a person's message: a quiet line between the
    // turns, marked as the Engine's, with the words it kept of the turns it compacted.
    :message.author==='engine'?<li key={`summary${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="summary"><ShellIcon name="spark" className="note__icon"/><span><b>{c('conversationEngineSummary')}</b>{!!message.body&&<> <bdi dir="auto">{message.body}</bdi></>}</span></li>
@@ -214,7 +216,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {message.kind==='note'&&<span className="queued" data-addressed>{c('conversationAddressed',message.to||'')}</span>}
    {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
   </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${rise(index)}`} data-author="agent" data-kind={message.kind}>
-   <div className="sender">{face(20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>{message.kind==='handed'&&message.to&&<span className="sender__to">{cb('handoverTo',message.to)}</span>}<ReaderTime at={message.created_at} className="sender__time"/></div>
+   <div className="sender">{face(20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>{message.kind==='handed'&&message.to&&<span className="sender__to">{cb('handoverTo',message.to)}</span>}
+    {/* A Routine's result in the team chat (#1029): the Agent's own output, named as that Routine's. */}
+    {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} className="sender__time"/></div>
    {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)}/>}
    {message.body&&<div className="bubble bubble--agent" dir="auto">{message.body}</div>}
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>

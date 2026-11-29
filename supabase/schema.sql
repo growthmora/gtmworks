@@ -3509,7 +3509,7 @@ CREATE FUNCTION public.check_routine_change(c uuid, agent uuid, act text, routin
 begin
  if not public.can_manage_company(c) or not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c)
   then raise exception 'routineNotAllowed' using errcode='42501'; end if;
- if act is null or act not in ('routine_created','routine_changed','routine_paused','routine_resumed','routine_run','routine_deleted')
+ if act is null or act not in ('routine_created','routine_changed','routine_paused','routine_resumed','routine_run','routine_deleted','routine_team_chat_on','routine_team_chat_off')
   or routine is null or length(routine)>200 or public.secret_like(routine)
   or (schedule is not null and schedule !~ '^[0-9*,/-]{1,20}( [0-9*,/-]{1,20}){4}$')
   or ((schedule is null) = (act in ('routine_created','routine_changed')))

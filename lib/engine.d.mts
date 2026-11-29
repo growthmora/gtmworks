@@ -87,7 +87,9 @@ export type StandingPermissions={state:'found',entries:string[]}|{state:'refused
 export type StandingRevoke={state:'revoked'|'gone'|'refused'|'unreachable'|'failed',removed?:'no'|'maybe'|'yes',unconfirmed?:true};
 // An Agent's Routine (#31): one cron job of its own Engine profile, as the contract reads it.
 export type RoutineSchedule={kind:string,expr:string|null,minutes:number|null,display:string|null};
-export type Routine={id:string,name:string,prompt:string,schedule:RoutineSchedule,timezone:string|null,on:boolean,state:'scheduled'|'paused'|'running'|'completed'|'error',nextRunAt:string|null,lastRunAt:string|null,lastStatus:'ok'|'failed'|null,lastError:string|null};
+export type Routine={id:string,name:string,prompt:string,schedule:RoutineSchedule,timezone:string|null,on:boolean,state:'scheduled'|'paused'|'running'|'completed'|'error',nextRunAt:string|null,lastRunAt:string|null,lastStatus:'ok'|'failed'|null,lastError:string|null,toTeamChat:boolean};
+// A Routine's last result (#1029), read from the Engine when a person asks for it: null when it has not run yet.
+export type RoutineLastResult={state:'found',result:{at:string|null,outcome:'text'|'silent'|'empty'|'failed'|'running',text:string|null}|null}|{state:'missing'|'refused'|'unreachable'|'failed'};
 export type RoutineList={state:'found',routines:Routine[]}|{state:'refused'|'unreachable'|'failed',routines:null};
 export type RoutineChange={state:'done',routine:Routine}|{state:'missing'|'refused'|'busy'|'unreachable'|'failed'};
 // How marking a conversation's session archived, or not, ended (#674).

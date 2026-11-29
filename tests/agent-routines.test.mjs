@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withNoEngine, engineServing } from './engine-records.mjs';
-import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine } from '../lib/engine/routines.mjs';
+import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult } from '../lib/engine/routines.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
 import { readToolsets } from '../lib/engine/agents.mjs';
-import { readCompanyRoutines, readAgentRoutines, changeAgentRoutine } from '../lib/agent-routines.mjs';
+import { readCompanyRoutines, readAgentRoutines, changeAgentRoutine, readRoutineLastResult } from '../lib/agent-routines.mjs';
 import { cronOf, formOf, scheduleLabel, whenOf } from '../lib/routine-schedule.mjs';
 import { profileConfig, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { i18n } from '../lib/i18n.mjs';
@@ -280,5 +280,93 @@ test('an Agent\'s details read its own Routines alone, and an Agent hidden from 
   assert.equal((await readAgentRoutines(session({agents:[{...rows[1],own:false}]}).db,{company,agent:seo})).state,'missing','an Agent still on the shared profile');
   assert.equal((await readAgentRoutines(db,{company,agent:'not-an-id'})).state,'invalid');
   assert.equal((await withNoEngine(company,()=>readAgentRoutines(db,{company,agent:seo}))).state,'noEngine');
+ } finally { await fake.close(); }
+});
+
+// #1029: "send the result to the team chat" is the job's own delivery setting in the Engine, read back from the job.
+test('the team chat switch writes the job\'s own delivery setting and reads it back, keeping any other target the job has', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Ads summary',prompt:'Send me a summary',schedule:'0 9 * * *'});
+  assert.equal(routine.toTeamChat,false,'off unless a person turns it on');
+  const job=()=>fake.settings.cron.get(adsProfile).find(each=>each.id===routine.id);
+  assert.equal(job().deliver,'local');
+  const on=await deliverRoutine(at(fake,adsProfile),{id:routine.id,toTeamChat:true});
+  assert.equal(on.state,'done');
+  assert.equal(on.routine.toTeamChat,true);
+  assert.equal(job().deliver,'bot-chat');
+  assert.equal((await readRoutines(at(fake,adsProfile))).routines[0].toTeamChat,true,'read back from the job');
+  assert.equal((await deliverRoutine(at(fake,adsProfile),{id:routine.id,toTeamChat:false})).routine.toTeamChat,false);
+  assert.equal(job().deliver,'local');
+  // A target someone set in the Engine itself stays either way; another profile's Bot Chat is not this team chat.
+  job().deliver='telegram,bot-chat:other';
+  assert.equal((await readRoutines(at(fake,adsProfile))).routines[0].toTeamChat,false);
+  await deliverRoutine(at(fake,adsProfile),{id:routine.id,toTeamChat:true});
+  assert.equal(job().deliver,'telegram,bot-chat:other,bot-chat');
+  await deliverRoutine(at(fake,adsProfile),{id:routine.id,toTeamChat:false});
+  assert.equal(job().deliver,'telegram,bot-chat:other');
+  // One Agent's job is never switched through another's profile.
+  assert.equal((await deliverRoutine(at(fake,seoProfile),{id:routine.id,toTeamChat:true})).state,'missing');
+  assert.equal(job().deliver,'telegram,bot-chat:other');
+ } finally { await fake.close(); }
+});
+
+test('a Routine\'s last result is read from its newest run: none yet, its text, silent, empty, or failed', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Ads summary',prompt:'Send me a summary',schedule:'0 9 * * *'});
+  const last=()=>readLastResult(at(fake,adsProfile),{id:routine.id});
+  assert.deepEqual(await last(),{state:'found',result:null});
+  fake.settings.cronReply='Spend 806 EGP, 22 leads.';
+  await triggerRoutine(at(fake,adsProfile),{id:routine.id});
+  const read=await last();
+  assert.equal(read.state,'found'); assert.equal(read.result.outcome,'text'); assert.equal(read.result.text,'Spend 806 EGP, 22 leads.'); assert.ok(read.result.at);
+  await new Promise(resolve=>setTimeout(resolve,5));
+  fake.settings.cronReply='[SILENT]';
+  await triggerRoutine(at(fake,adsProfile),{id:routine.id});
+  assert.deepEqual((await last()).result.outcome,'silent');
+  await new Promise(resolve=>setTimeout(resolve,5));
+  fake.settings.cronReply='   ';
+  await triggerRoutine(at(fake,adsProfile),{id:routine.id});
+  assert.deepEqual([(await last()).result.outcome,(await last()).result.text],['empty',null]);
+  await new Promise(resolve=>setTimeout(resolve,5));
+  fake.settings.cronOutcome='error';
+  await triggerRoutine(at(fake,adsProfile),{id:routine.id});
+  assert.equal((await last()).result.outcome,'failed');
+  assert.equal((await readLastResult(at(fake,seoProfile),{id:routine.id})).state,'missing','never through another Agent\'s profile');
+ } finally { await fake.close(); }
+});
+
+test('turning the switch on makes the team chat first, is checked and logged as a Routine change, and a Contributor changes nothing', async () => {
+ const fake=await twoAgents();
+ try {
+  const {db,logged,checked}=session({agents:rows});
+  const {routine}=await changeAgentRoutine(db,{company,agent:ads,action:'create',prompt:'Ads summary',schedule:'0 9 * * *'});
+  const job=()=>fake.settings.cron.get(adsProfile).find(each=>each.id===routine.id);
+  const opened=[];
+  const openTeamChat=async()=>{ opened.push(job().deliver); return 'found'; };
+  const on=await changeAgentRoutine(db,{company,agent:ads,action:'deliver',routine:routine.id,toTeamChat:true,openTeamChat});
+  assert.equal(on.state,'done');
+  assert.deepEqual(opened,['local'],'the chat is made before the job is told to deliver into it');
+  assert.equal(job().deliver,'bot-chat');
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_team_chat_on',routine:'Ads summary',schedule:null});
+  assert.deepEqual(checked.at(-1),plain(logged.at(-1)));
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'deliver',routine:routine.id,toTeamChat:false,openTeamChat})).state,'done');
+  assert.equal(opened.length,1,'turning it off makes no chat');
+  assert.equal(plain(logged.at(-1)).act,'routine_team_chat_off');
+  assert.equal(job().deliver,'local');
+  // A chat that cannot be made leaves the job as it was, and logs nothing.
+  const before=logged.length;
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'deliver',routine:routine.id,toTeamChat:true,openTeamChat:async()=>'unreachable'})).state,'unreachable');
+  assert.equal(job().deliver,'local'); assert.equal(logged.length,before);
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'deliver',routine:routine.id,toTeamChat:'yes',openTeamChat})).state,'invalid');
+  // A Contributor: refused by the database before any chat is made or the Engine is asked.
+  const contributor=session({agents:rows,refuse:'routineNotAllowed'});
+  assert.equal((await changeAgentRoutine(contributor.db,{company,agent:ads,action:'deliver',routine:routine.id,toTeamChat:true,openTeamChat})).state,'notAllowed');
+  assert.equal(opened.length,1); assert.equal(job().deliver,'local'); assert.deepEqual(contributor.logged,[]);
+  // Any Member shown the Agent reads the last result; one not shown it does not.
+  assert.deepEqual(await readRoutineLastResult(db,{company,agent:ads,routine:routine.id}),{state:'found',result:null});
+  assert.equal((await readRoutineLastResult(session({agents:[rows[1]]}).db,{company,agent:ads,routine:routine.id})).state,'missing');
+  assert.equal((await readRoutineLastResult(db,{company,agent:ads,routine:'../x'})).state,'invalid');
  } finally { await fake.close(); }
 });
