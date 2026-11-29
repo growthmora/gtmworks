@@ -178,11 +178,20 @@ export async function recordTeamChatWriter(db:Database,engine:{runs:{read:(run:s
  // A Run admitted at once answers its delivery in the first read; one queued behind another turn answers it when its turn
  // starts, so the wait falls back to a slower check rather than asking the Engine twice a second for minutes. A read that
  // could not reach the Engine proves nothing and is tried again until the deadline; only a Run that ended without a
- // delivery is let go.
- for(let read=0;;read++) {
-  const held=await engine.runs.read(run);
-  if(typeof held.delivery==='string') { await db.rpc('write_team_chat_writer',{c:company,agent,delivery:held.delivery}); return; }
-  if(held.state!=='running'&&held.state!=='unreachable'||Date.now()>end) return;
-  await new Promise(resolve=>setTimeout(resolve,read<20?500:5000));
+ // delivery is let go. Once the delivery is known, a write the database refused is tried again just the same: the row is
+ // the same and its insert is idempotent.
+ let delivery=null;
+ for(let attempt=0;;attempt++) {
+  if(!delivery) {
+   const held=await engine.runs.read(run);
+   if(typeof held.delivery==='string') delivery=held.delivery;
+   else if((held.state!=='running'&&held.state!=='unreachable')||Date.now()>end) return;
+  }
+  if(delivery) {
+   const {error}=await db.rpc('write_team_chat_writer',{c:company,agent,delivery});
+   if(!error) return;
+   if(Date.now()>end) return;
+  }
+  await new Promise(resolve=>setTimeout(resolve,attempt<20?500:5000));
  }
 }
