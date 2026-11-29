@@ -22,7 +22,7 @@ export default async function TeamChatPageView({params}:{params:Promise<{slug:st
   return <Page title={t('teamChat')}><main className="convo-page h-full"><div className="chat"><div className="transcript"><div className="transcript__col"><p className="note" role="alert">{t('teamChatUnread')}</p></div></div></div></main></Page>;
  return <Page title={t('teamChatWith',chat.agent.name)} agent={chat.agent.id}>
   <main className="convo-page h-full">
-   <TeamChat slug={slug} company={company.id} agent={{id:chat.agent.id,name:chat.agent.name}} personName={person?.name??''} record={chat.record} writer={chat.writer} writing={chat.writing}/>
+   <TeamChat slug={slug} company={company.id} agent={{id:chat.agent.id,name:chat.agent.name}} personName={person?.name??''} record={chat.record} writer={chat.writer} writing={chat.writing} more={chat.more} nextOffset={chat.nextOffset}/>
   </main>
  </Page>;
 }

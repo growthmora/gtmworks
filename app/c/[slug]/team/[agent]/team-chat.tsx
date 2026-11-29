@@ -16,17 +16,22 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 // the Agent is writing while a turn is open and reads the session when it ends; one line says there is no Stop here and
 // points to the person's own Conversation, which keeps live steps and Stop.
 const pollEvery=2000;
+const pollIdle=5000;
 const pollFor=5*60*1000;
 
 // The messages just sent, after the stored ones until the session holds them: a send is answered before its turn starts,
 // and the Engine queues it behind the turn already working the chat.
 const withSent=(record:ConversationRecord,sent:ConversationMessage[]):ConversationRecord=>!sent.length?record:{...record,messages:[...record.messages,...sent]};
 
-export default function TeamChat({slug,company,agent,personName,record:first,writer,writing:openAtFirst}:{slug:string,company:string,agent:{id:string,name:string},personName:string,record:ConversationRecord,writer:boolean,writing:boolean}) {
+export default function TeamChat({slug,company,agent,personName,record:first,writer,writing:openAtFirst,more:moreAtFirst,nextOffset:offsetAtFirst}:{slug:string,company:string,agent:{id:string,name:string},personName:string,record:ConversationRecord,writer:boolean,writing:boolean,more:boolean,nextOffset:number}) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const [record,setRecord]=useState(first);
  const [sent,setSent]=useState<ConversationMessage[]>([]);
  const [open,setOpen]=useState(openAtFirst);
+ const [more,setMore]=useState(moreAtFirst);
+ const [older,setOlder]=useState(false);
+ const [moreFailed,setMoreFailed]=useState(false);
+ const cursor=useRef(offsetAtFirst);
  const transcript=useRef<HTMLDivElement>(null);
  const sentRef=useRef<ConversationMessage[]>([]);
  useEffect(()=>{ sentRef.current=sent; },[sent]);
@@ -45,30 +50,59 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   });
  };
 
- // While a turn is open the session is read every couple of seconds: a Bot Chat turn sends only its end, so the reply is
- // read from the session once it lands. Reading stops when no turn is open and every sent message is stored.
+ // The session is read while the page is open: every couple of seconds while a turn is open (a Bot Chat turn sends only
+ // its end, so the reply is read from the session once it lands), and every five seconds otherwise, so another Member's
+ // message or a Routine's result shows without a reload. A page of history already loaded stays, and the newest page is
+ // laid over it.
+ // shortcut: a turn still open after five minutes stops being followed until the page is opened again; upgrade if a
+ // team chat turn is seen to run that long.
  useEffect(()=>{
-  if(!open) return;
   let gone=false; let timer:ReturnType<typeof setTimeout>;
   const started=Date.now();
   const read=async()=>{
    if(gone) return;
-   try {
-    const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}`,{cache:'no-store'});
-    if(response.ok) {
-     const body=await response.json() as {messages:ConversationMessage[],writing:boolean};
-     if(gone) return;
-     setRecord(current=>({...current,messages:body.messages}));
-     covered(body.messages);
-     if(!body.writing&&!sentRef.current.length) { setOpen(false); return; }
-     if(Date.now()-started>pollFor) { setOpen(false); return; }
-    }
-   } catch { /* The next read tries again. */ }
-   if(!gone) timer=setTimeout(read,pollEvery);
+   if(document.visibilityState==='visible') {
+    try {
+     const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}`,{cache:'no-store'});
+     if(response.ok) {
+      const body=await response.json() as {messages:ConversationMessage[],writing:boolean,more:boolean,nextOffset:number};
+      if(gone) return;
+      setRecord(current=>{
+       // The newest page over the history already read: a message of both is drawn once, and the older ones stay.
+       const known=new Set(body.messages.map(message=>message.id));
+       return {...current,messages:[...current.messages.filter(message=>!known.has(message.id)),...body.messages]};
+      });
+      covered(body.messages);
+      // A turn seen while idle is followed faster; a turn still open after five minutes falls back to the idle read, so
+      // a failed or stopped turn does not keep a page asking twice a second.
+      if(body.writing&&!open) { setOpen(true); return; }
+      if(open&&Date.now()-started>pollFor) { setOpen(false); return; }
+      if(!body.writing&&!sentRef.current.length&&open) { setOpen(false); return; }
+     }
+    } catch { /* The next read tries again. */ }
+   }
+   if(!gone) timer=setTimeout(read,open?pollEvery:pollIdle);
   };
-  timer=setTimeout(read,600);
+  timer=setTimeout(read,open?600:pollIdle);
   return ()=>{ gone=true; clearTimeout(timer); };
  },[open,company,agent.id]);
+
+ // One page of older messages, read when the Member asks for it; a failure says so and keeps the button.
+ const earlier=async()=>{
+  if(!more||older) return;
+  setOlder(true); setMoreFailed(false);
+  try {
+   const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}&offset=${cursor.current}`,{cache:'no-store'});
+   if(!response.ok) { setMoreFailed(true); return; }
+   const body=await response.json() as {messages:ConversationMessage[],more:boolean,nextOffset:number};
+   setRecord(current=>{
+    const known=new Set(current.messages.map(message=>message.id));
+    return {...current,messages:[...body.messages.filter(message=>!known.has(message.id)),...current.messages]};
+   });
+   cursor.current=body.nextOffset; setMore(body.more);
+  } catch { setMoreFailed(true); }
+  finally { setOlder(false); }
+ };
 
  // The transcript follows the newest message, as an open Conversation does.
  useEffect(()=>{ transcript.current?.scrollTo({top:transcript.current.scrollHeight}); },[record.messages.length,sent.length]);
@@ -96,6 +130,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    <div className="transcript" ref={transcript}>
     <div className="transcript__col">
      <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agent.name)}</span></p>
+     {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}
      <ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{view:null,reply:'',working:false}} names/>
     </div>
    </div>

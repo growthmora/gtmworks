@@ -43,9 +43,10 @@ const idOf=(message:{message_uid?:unknown,id?:unknown,role?:unknown,timestamp?:u
  return Number.parseInt(createHash('sha1').update(String(key)).digest('hex').slice(0,10),16);
 };
 
-// What a page draws: the Agent's frame, the chat's messages as the Conversation thread draws them, and whether a turn is
-// open (the last stored turn has no reply yet, so the Agent is writing it).
-export type TeamChatPage={state:'found',agent:{id:string,name:string},session:string,record:ConversationRecord,writing:boolean,writer:boolean}
+// What a page draws: the Agent's frame, the chat's messages as the Conversation thread draws them, whether a turn is
+// open (the last stored turn has no reply yet, so the Agent is writing it), and whether a page of older messages is
+// still to be read (`more`, from `nextOffset`).
+export type TeamChatPage={state:'found',agent:{id:string,name:string},session:string,record:ConversationRecord,writing:boolean,writer:boolean,more:boolean,nextOffset:number}
  |{state:'missing'}|{state:'unread',agent:{id:string,name:string}}|{state:'failed'};
 
 /** The name over each person's message, by the Engine's delivery id: the row gtmworks keeps. @param {Database} db */
@@ -113,9 +114,9 @@ async function lockCompanyKnowledge(engine:{skills:{lockSpace:(asked:{space:stri
 
 /** The team chat of an Agent the reader may see, made when it is first needed: a Member opening it. An Agent that is not
  * found for them is `missing`; an Engine that cannot answer is `unread`.
- * @param {Database} db @param {{company:string,agent:string,make?:boolean}} target @returns {Promise<TeamChatPage>} */
-export async function teamChatPage(db:Database,{company,agent,make=true}:{company:string,agent:string,make?:boolean}):Promise<TeamChatPage> {
- if(!uuid.test(company)||!uuid.test(agent)) return {state:'missing'};
+ * @param {Database} db @param {{company:string,agent:string,make?:boolean,offset?:number}} target @returns {Promise<TeamChatPage>} */
+export async function teamChatPage(db:Database,{company,agent,make=true,offset=0}:{company:string,agent:string,make?:boolean,offset?:number}):Promise<TeamChatPage> {
+ if(!uuid.test(company)||!uuid.test(agent)||!Number.isSafeInteger(offset)||offset<0) return {state:'missing'};
  const target=await agentEngine(db,{company,agent});
  if(target.state!=='found'&&target.state!=='noEngine') return {state:target.state==='failed'?'failed':'missing'};
  const row={id:target.agent.agent,name:target.agent.name};
@@ -127,10 +128,11 @@ export async function teamChatPage(db:Database,{company,agent,make=true}:{compan
  const opened=make?await target.engine.botChat.open({name:row.name,speciality}):await target.engine.botChat.find();
  if(opened.state!=='found') return opened.state==='missing'?{state:'missing'}:{state:'unread',agent:row};
  if(opened.created) await lockCompanyKnowledge(target.engine,{company});
- const read=await target.engine.botChat.read(opened.session,{limit:50});
+ const read=await target.engine.botChat.read(opened.session,{offset,limit:50});
  if(read.state!=='found') return {state:'unread',agent:row};
  const messages=drawn({messages:read.messages,names:await writerNames(db,{company,agent}),agentName:row.name});
- return {state:'found',agent:row,session:opened.session,writer:writable.data===true,writing:openTurn(messages),
+ // A page before the newest is history: the writing line belongs to the chat's newest turn only.
+ return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,writing:offset===0&&openTurn(messages),
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false}};
 }
 

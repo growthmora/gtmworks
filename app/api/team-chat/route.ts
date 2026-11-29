@@ -17,13 +17,14 @@ export async function GET(request:NextRequest) {
   if(!user) return refuse('teamChatNotFound',401);
   const params=request.nextUrl.searchParams;
   const company=params.get('company'); const agent=params.get('agent');
-  if(!company||!uuid.test(company)||!agent||!uuid.test(agent)) return refuse('teamChatFailed',400);
+  const offset=Number(params.get('offset')??0);
+  if(!company||!uuid.test(company)||!agent||!uuid.test(agent)||!Number.isSafeInteger(offset)||offset<0) return refuse('teamChatFailed',400);
   if(!await routeAllowed(db,'app/api/team-chat/route.ts','GET',company,user.id)) return refuse('teamChatNotAllowed',403);
-  const page=await teamChatPage(db,{company,agent,make:false});
+  const page=await teamChatPage(db,{company,agent,make:false,offset});
   if(page.state==='missing') return refuse('teamChatNotFound',404);
   if(page.state==='failed') return refuse('teamChatFailed',503);
   if(page.state==='unread') return refuse('teamChatUnread',503);
-  return reply({messages:page.record.messages,writing:page.writing});
+  return reply({messages:page.record.messages,writing:page.writing,more:page.more,nextOffset:page.nextOffset});
  } catch { return refuse('teamChatFailed',500); }
 }
 

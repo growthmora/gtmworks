@@ -89,8 +89,8 @@ test('two Members write in one team chat and each sees both messages with the ri
  await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
  await send(page,'From Omar');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar');
- await second.reload();
- await expect(second.locator('.msg[data-author=person]').filter({hasText:'From Omar'})).toBeVisible();
+ // The page was opened before the send: the idle read brings the other Member's message in without a reload.
+ await expect(second.locator('.msg[data-author=person]').filter({hasText:'From Omar'})).toBeVisible({timeout:15000});
  await expect(second.locator('.msg[data-author=person]').filter({hasText:'From Omar'}).locator('.sender--user')).toHaveText('Omar');
  await send(second,'From Nour');
  await expect(second.locator('.msg[data-author=person]').filter({hasText:'From Nour'}).locator('.sender--user')).toHaveText('Nour');
@@ -153,6 +153,21 @@ test('a turn of a kind this ticket does not draw yet is a plain line of the chat
  fake.settings.sessions.get(chatOf().id)!.messages.push({role:'user',content:'[Cronjob "brief" output — scheduled job, not the user. Review it, act on anything that needs action, and summarize for the chat.]\n\nToday: three leads came in.',timestamp:Date.now()/1000,display_kind:'internal_notification'});
  await page.reload();
  await expect(page.locator('.note[data-kind=plain]').last()).toContainText('Today: three leads came in.');
+});
+
+test('a chat longer than one page opens on its newest and reads earlier messages when asked',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const chat=chatOf();
+ const messages=fake.settings.sessions.get(chat.id)!.messages;
+ for(let n=1;n<=55;n++) messages.push({role:'user',content:`[Cronjob "old" output — scheduled job, not the user. Review it, act on anything that needs action, and summarize for the chat.]\n\nOld line ${n}.`,timestamp:Date.now()/1000-1000+n,display_kind:'internal_notification'});
+ await page.reload();
+ // The newest page is drawn, with the way back to the older messages, whose oldest line is not on it yet.
+ const earlier=page.getByRole('button',{name:'Load earlier messages'});
+ await expect(earlier).toBeVisible();
+ await expect(page.locator('.note[data-kind=plain]').filter({hasText:'Old line 1.'})).toHaveCount(0);
+ await earlier.click();
+ await expect(page.locator('.note[data-kind=plain]').filter({hasText:'Old line 1.'})).toBeVisible();
 });
 
 test('pressing an Agent opens the Member\'s private Conversation, which still has live steps and Stop',async({page})=>{
