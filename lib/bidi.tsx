@@ -1,7 +1,19 @@
+import { lineDirection } from '@/lib/card-description.mjs';
+
 // A line keeps the interface's direction and isolates the runs of the other script it quotes (design-reference: bx,
 // bxLtr): the Arabic example in English, an Agent's Latin name or an email in Arabic.
 export const isolate=(text:string,rtl:boolean)=>text.split(rtl?/([A-Za-z](?:[A-Za-z0-9 &.@_+-]*[A-Za-z0-9])?)/:/([\u0600-\u06FF](?:[^A-Za-z“”"]*[\u0600-\u06FF])?)/)
  .map((part,index)=>index%2?<bdi key={index} dir={rtl?'ltr':'rtl'}>{part}</bdi>:part);
+// An Agent's or a person's own words on a Card and on its question card (#1042): laid out in their main language by word
+// count (lineDirection), never by their first letter, so one English word at the start of an Arabic line does not turn
+// it round, and the other script's runs inside are isolated so each reads in place. Words with no word to count (a
+// number, an emoji) keep `auto`.
+export function OwnWords({text,as:Tag='span',className}:{text:string,as?:'span'|'p',className?:string}) {
+ const dir=lineDirection(text);
+ return <Tag className={className} dir={dir||'auto'}>{dir?isolate(text,dir==='rtl'):text}</Tag>;
+}
+// The direction a frame of an Agent's own words takes, by the same rule.
+export const ownDirection=(text:string):'rtl'|'ltr'|'auto'=>lineDirection(text)||'auto';
 // A sentence with names in it, each name isolated (and bold where the row's style says so, design-reference:
 // .handoff__t bdi). `say` fills a catalogue key's {0}, {1}… with the names in order.
 export const named=(say:(key:string,...values:unknown[])=>string,key:string,...names:string[])=>

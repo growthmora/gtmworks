@@ -2,6 +2,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
+import { OwnWords } from '@/lib/bidi';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { BoardAnswer } from './card-window';
 import './card-talk.css';
@@ -76,7 +77,7 @@ export function CardCallout({company,card,writer,c,sym,onDone}:{company:string,c
    void act(()=>post('/api/board/card/comments',{company,card:card.id,body:answer,answer:true}),{cardNotAsking:'cwNotAsking'},'cwAnswerFailed');
   };
   return <section className="cw-call cw-call--wait" aria-label={c('cwQuestion')}>
-   {head(<p className="cw-call__q" dir="auto">{card.question??''}</p>)}
+   {head(<OwnWords as="p" className="cw-call__q" text={card.question??''}/>)}
    {writer&&<>
     <div className="cw-ans"><label className="sr-only" htmlFor="cw-ans">{c('cwYourAnswer')}</label>
      <textarea className="set-input set-textarea" id="cw-ans" rows={2} dir="auto" placeholder={c('cwYourAnswer')} value={answer} disabled={busy}

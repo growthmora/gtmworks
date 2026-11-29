@@ -9,7 +9,8 @@
 // fills and whose check shows once picked, and a Send that sends the picks as one answer, in the order they were offered;
 // it can still be answered in words. Answered, every pick stays, each with its check. The main Agent asks it on this card
 // too, since a chip is one pick.
-// Every word on it but the hint, the letters and "Answered" is the Engine's, so it is laid out in its own direction.
+// Every word on it but the hint, the letters and "Answered" is the Engine's, so it is laid out in its question's main
+// language by word count, never its first letter, with the other script's runs isolated (#1042).
 // The reference's description under each choice and its cost chip have no source in the Engine and are not drawn.
 //
 // The main Agent's question is the same Engine question drawn in the reference's chip form (#143; design-reference:
@@ -22,6 +23,7 @@
 // main Agent's card as that wait line. A Channel's card, the team's own (#149), left with Channels (#923).
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
+import { OwnWords, ownDirection } from '@/lib/bidi';
 import { useI18n } from '@/lib/i18n-client';
 import { newId } from '@/app/conversation-composer';
 import type { ReplyCard } from '@/lib/conversations';
@@ -65,26 +67,28 @@ export function QuestionCard({card,fresh,answer,chips=false}:{card:Question,fres
  const pick=(index:number)=>claim(index);
  const toggle=(index:number)=>setToggled(now=>now.includes(index)?now.filter(each=>each!==index):[...now,index].sort((a,b)=>a-b));
  const send=()=>toggled.length?claim([...toggled]):Promise.resolve();
- const head=(hint:string)=><div className="qcard__head"><span className="qcard__q">{card.question}</span><span className="qcard__hint">{hint}</span></div>;
+ const head=(hint:string)=><div className="qcard__head"><OwnWords className="qcard__q" text={card.question}/><span className="qcard__hint">{hint}</span></div>;
  // The main Agent's card (design-reference: .ask1__head, .ask1__q): the question alone, since the Engine's grey "why"
  // line has no source here.
- const ask1Head=<div className="ask1__head"><span className="ask1__q">{card.question}</span></div>;
+ const ask1Head=<div className="ask1__head"><OwnWords className="ask1__q" text={card.question}/></div>;
+ // The card is laid out in its question's main language (#1042).
+ const dir=ownDirection(card.question);
  const frame=`reply-card reply-card--question${chipCard?' reply-card--ask1':''}${fresh?' card-in':''}`;
  // The card's place in its chat, so an address can open it.
  const place={id:`question-${card.id}`,tabIndex:-1};
- if(state==='closed') return <div className={frame} {...place} role="group" aria-label={card.question} dir="auto">{chipCard
-  ?<div className="ask1__head"><span className="ask1__q">{card.question}</span><span className="qcard__hint">{t('questionClosed')}</span></div>
+ if(state==='closed') return <div className={frame} {...place} role="group" aria-label={card.question} dir={dir}>{chipCard
+  ?<div className="ask1__head"><OwnWords className="ask1__q" text={card.question}/><span className="qcard__hint">{t('questionClosed')}</span></div>
   :head(t('questionClosed'))}</div>;
  if(said!==null) {
-  if(chipCard) return <div className={`${frame} is-resolved${just?' is-just':''}`} {...place} role="group" aria-label={`${card.question}: ${t('questionAnswered')}`} dir="auto">
+  if(chipCard) return <div className={`${frame} is-resolved${just?' is-just':''}`} {...place} role="group" aria-label={`${card.question}: ${t('questionAnswered')}`} dir={dir}>
    {ask1Head}
-   <div className="card__outcome"><ShellIcon name="check"/><span dir="auto">{typeof said==='string'?said:said.join('\n')}</span></div>
+   <div className="card__outcome"><ShellIcon name="check"/><OwnWords text={typeof said==='string'?said:said.join('\n')}/></div>
   </div>;
   const row=(text:string,at:number)=><div key={at} className={`opt is-chosen${at<0?' opt--typed':''}`}>
-   {at>=0&&<span className="opt__key" aria-hidden="true">{keys[at]}</span>}<span className="opt__t">{at>=0?card.choices[at]:text}</span><ShellIcon name="check" className="opt__check"/>
+   {at>=0&&<span className="opt__key" aria-hidden="true">{keys[at]}</span>}{at>=0?<span className="opt__t">{card.choices[at]}</span>:<OwnWords className="opt__t" text={text}/>}<ShellIcon name="check" className="opt__check"/>
   </div>;
   const at=(text:string)=>lettered?card.choices.findIndex(choice=>choice.trim()===text.trim()):-1;
-  return <div className={`${frame} is-resolved${just?' is-just':''}`} {...place} role="group" aria-label={`${card.question}: ${t('questionAnswered')}`} dir="auto">
+  return <div className={`${frame} is-resolved${just?' is-just':''}`} {...place} role="group" aria-label={`${card.question}: ${t('questionAnswered')}`} dir={dir}>
    {head(t('questionAnswered'))}
    <div className="qcard__opts">{typeof said==='string'?row(said,at(said)):said.map(text=>row(text,at(text)))}</div>
   </div>;
@@ -93,24 +97,24 @@ export function QuestionCard({card,fresh,answer,chips=false}:{card:Question,fres
  // line over its options as plain rows (design-reference: ask1HTML's wait line, cardHTML's `.opt--static`).
  if(!answer) {
   const wait=t('questionWaitTeam');
-  if(chipCard) return <div className={frame} {...place} role="group" aria-label={card.question} dir="auto">
+  if(chipCard) return <div className={frame} {...place} role="group" aria-label={card.question} dir={dir}>
    {ask1Head}
    <div className="card__outcome"><ShellIcon name="clock"/><span>{wait}</span></div>
   </div>;
-  return <div className={frame} {...place} role="group" aria-label={card.question} dir="auto">
+  return <div className={frame} {...place} role="group" aria-label={card.question} dir={dir}>
    {head(wait)}
    {lettered&&<div className="qcard__opts">{card.choices.map((choice,index)=><div key={index} className="opt opt--static">
     <span className="opt__key" aria-hidden="true">{keys[index]}</span><span className="opt__t">{choice}</span>
    </div>)}</div>}
   </div>;
  }
- if(chipCard) return <div className={frame} {...place} role="group" aria-label={card.question} dir="auto">
+ if(chipCard) return <div className={frame} {...place} role="group" aria-label={card.question} dir={dir}>
   {ask1Head}
   {lettered&&<div className="ask1__opts">{card.choices.map((choice,index)=><button key={index} type="button" className="chip" onClick={()=>void pick(index)}>{choice}</button>)}</div>}
   <p className="ask1__or">{t(lettered?'questionOrType':'questionHintWords')}</p>
   {error&&<p className="qcard__error" role="alert">{t(error)}</p>}
  </div>;
- if(several) return <div className={frame} {...place} role="group" aria-label={card.question} dir="auto">
+ if(several) return <div className={frame} {...place} role="group" aria-label={card.question} dir={dir}>
   {head(t('questionHintPicks'))}
   <div className="qcard__opts">{card.choices.map((choice,index)=><button key={index} type="button" className="opt" aria-pressed={toggled.includes(index)} disabled={picked!==null} onClick={()=>toggle(index)}>
    <span className="opt__key" aria-hidden="true">{keys[index]}</span><span className="opt__t">{choice}</span>{toggled.includes(index)&&<ShellIcon name="check" className="opt__check"/>}
@@ -118,7 +122,7 @@ export function QuestionCard({card,fresh,answer,chips=false}:{card:Question,fres
   {error&&<p className="qcard__error" role="alert">{t(error)}</p>}
   <div className="card__actions"><button type="button" className="btn btn--primary" disabled={!toggled.length||picked!==null} onClick={()=>void send()}>{t('questionSendPicks')}</button></div>
  </div>;
- return <div className={frame} {...place} role="group" aria-label={card.question} dir="auto">
+ return <div className={frame} {...place} role="group" aria-label={card.question} dir={dir}>
   {head(t(lettered?'questionHint':'questionHintWords'))}
   {lettered&&<div className="qcard__opts">{card.choices.map((choice,index)=><button key={index} type="button" className="opt" onClick={()=>void pick(index)}>
    <span className="opt__key" aria-hidden="true">{keys[index]}</span><span className="opt__t">{choice}</span>
