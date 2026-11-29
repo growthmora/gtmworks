@@ -8,8 +8,8 @@
  {
   "issue": 1022,
   "date": "2026-11-29",
-  "en": { "title": "A command tool’s key can be a file", "body": "A key of a command you add as a tool can now be switched to “As a file”: the tool gets the path of a file that holds the key, kept in the work sandbox’s memory only while it runs, for a tool such as Google Analytics that asks for a credentials file." },
-  "ar": { "title": "مفتاح أداة الأمر ممكن يبقى ملف", "body": "مفتاح الأمر اللي بتضيفه كأداة بقى ممكن تحوّله «كملف»: الأداة بتاخد مسار ملف فيه المفتاح، محفوظ في ذاكرة صندوق الشغل طول ما هي شغالة بس، لأداة زي Google Analytics بتطلب ملف بيانات الدخول." }
+  "en": { "title": "A command tool’s key can be a file", "body": "A key of a command you add as a tool can now be switched to “As a file”: the tool gets the path of a file that holds the key, kept in the work sandbox’s memory while it runs and removed when it ends (or, if that removal is cut short, when the sandbox restarts), for a tool such as Google Analytics that asks for a credentials file." },
+  "ar": { "title": "مفتاح أداة الأمر ممكن يبقى ملف", "body": "مفتاح الأمر اللي بتضيفه كأداة بقى ممكن تحوّله «كملف»: الأداة بتاخد مسار ملف فيه المفتاح، محفوظ في ذاكرة صندوق الشغل طول ما هي شغالة وبيتمسح لما تقفل (ولو المسح ده اتقطع، لما صندوق الشغل يشتغل من جديد)، لأداة زي Google Analytics بتطلب ملف بيانات الدخول." }
  },
  {
   "issue": 1042,
