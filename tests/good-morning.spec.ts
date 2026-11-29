@@ -2,7 +2,7 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { toolConfig } from '../lib/agent-toolsets.mjs';
+import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // #183: the morning message. The Owner switches the main Agent's daily message on at a time in Settings, which makes one
 // job on its own Engine profile (#182). Each run of the job is read
@@ -26,7 +26,7 @@ test.use({actionTimeout:15000,timezoneId:'Africa/Cairo'});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- for(const name of [profile,own(ads)]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:toolConfig({profile:name}),credentials:{}});
+ for(const name of [profile,own(ads)]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:profileConfig(name),credentials:{}});
  query(`update public.people set language='en' where id::text like '20000000%'`);
  const page=await browser.newPage();
  try {

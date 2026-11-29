@@ -8,7 +8,7 @@ import { withDriver, engineServing } from './engine-records.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { readApps, testApp, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp } from '../lib/engine/apps.mjs';
 import { readUsage } from '../lib/engine/sessions.mjs';
-import { toolConfig, companyProfile } from '../lib/agent-toolsets.mjs';
+import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, readAgentApps, readAgentSession, readAgentTools, readCompanyUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
 import { changeCompanyServer } from '../lib/company-servers.mjs';
 import { mergedState } from '../lib/app-catalogue.mjs';
@@ -80,7 +80,7 @@ test('only an Owner connects, follows or disconnects an app; a Member reads the 
  const fake=await engineServing(company);
  try {
   const install={address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'};
-  await provideProfile(install,{name:companyProfile(company),soul:'',config:toolConfig({profile:companyProfile(company)}),forbidden:toolConfig().agent.disabled_toolsets});
+  await provideProfile(install,{name:companyProfile(company),soul:'',config:profileConfig(companyProfile(company))});
   const driver=driverAt(fake);
   const signIns=[];
   const someone=sessions(fake,{person:member,isOwner:false,signIns});

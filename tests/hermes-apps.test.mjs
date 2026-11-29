@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testApp, testServer, replaceCommandKeys } from '../lib/engine/apps.mjs';
-import { toolConfig, companyProfile } from '../lib/agent-toolsets.mjs';
+import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { apps, openDesignGuide } from '../lib/app-catalogue.mjs';
 import { sandboxCommandOf, sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -19,7 +19,7 @@ async function companyEngine() {
  const fake=await fakeHermes();
  const name=companyProfile(company);
  const install={address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'};
- await provideProfile(install,{name,soul:'',config:toolConfig({profile:name}),forbidden:toolConfig().agent.disabled_toolsets});
+ await provideProfile(install,{name,soul:'',config:profileConfig(name)});
  return {fake,target:{...install,profile:name},servers:()=>fake.settings.profiles.get(name).config.mcp_servers||{}};
 }
 const states=async target=>Object.fromEntries((await readApps(target)).apps.map(app=>[app.key,app.state]));
@@ -635,7 +635,7 @@ test('turning a keyed server off for one Agent removes that Agent\'s keys only',
  const {fake,target,servers}=await companyEngine();
  try {
   const other={...target,profile:`${target.profile}-writer`};
-  await provideProfile({...target,profile:'default'},{name:other.profile,soul:'',config:toolConfig({profile:other.profile}),forbidden:toolConfig().agent.disabled_toolsets});
+  await provideProfile({...target,profile:'default'},{name:other.profile,soul:'',config:profileConfig(other.profile)});
   const mine=fake.settings.profiles.get(target.profile), theirs=fake.settings.profiles.get(other.profile);
   assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'lead-value'}]}),null);
   assert.equal(await prepareCommandServer(other,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'writer-value'}]}),null);

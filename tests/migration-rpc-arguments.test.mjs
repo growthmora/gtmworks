@@ -95,9 +95,9 @@ test('every rpc call names parameters the migrations create, so PostgREST finds 
  }
 });
 
-test('the worker records an Agent\'s tools with the sub-agents parameter the migration names', () => {
+test('the worker records a profile it made with no sub-agents parameter', () => {
  const worker=readFileSync(`${root}lib/company-profiles.mjs`,'utf8');
- assert.match(worker,/record:\['record_agent_profile',\{agent:row\.agent_id,engine_profile:row\.profile,subagents_written:row\.subagents===true\}\]/);
- const record=signatures().get('record_agent_profile').at(-1);
- assert.ok(record.includes('subagents_written'),'the migration keeps the optional sub-agents read-back named subagents_written');
+ assert.match(worker,/record:\['record_agent_profile_made',\{agent:row\.agent_id,engine_profile:row\.profile\}\]/);
+ const record=signatures().get('record_agent_profile_made').at(-1);
+ assert.deepEqual(record,['agent','engine_profile'],'the migration takes the Agent and its Engine profile only');
 });

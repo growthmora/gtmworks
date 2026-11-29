@@ -3,7 +3,7 @@ import { signIn, openNavigation } from './sign-in';
 import { idle } from './navigation-measure';
 import { asAdmin } from './slow-reads';
 import { laneHermes } from './lane-hermes';
-import { toolConfig } from '../lib/agent-toolsets.mjs';
+import { profileConfig } from '../lib/agent-toolsets.mjs';
 import { expectDarkContrast, expectQuietContrast, type QuietCheck } from './contrast';
 
 // Text contrast on the key screens, measured from the styles the browser draws with, never from a picture (#805): every
@@ -46,7 +46,7 @@ const screenStates: Record<string, { set: string, unset: string, engine?: (fake:
       delete from public.company_profile_keepers where agent_id='${routine(1)}';
       delete from public.hermes_agents where id in ('${routine(1)}','${routine(2)}');`,
     engine: fake => {
-      for (const name of [companyProfile, ownProfile(routine(2))]) fake.settings.profiles.set(name, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: toolConfig({ profile: name }), credentials: {} });
+      for (const name of [companyProfile, ownProfile(routine(2))]) fake.settings.profiles.set(name, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: profileConfig(name), credentials: {} });
       fake.settings.cron.set(companyProfile, [routineJob('aa00000000a1', 'ملخص الصبح للفريق', '0 8 * * *', { last_run_at: day(-1, 8), last_status: 'ok' })]);
       fake.settings.cron.set(ownProfile(routine(2)), [routineJob('bb00000000b1', 'ابعتلي ملخص الإعلانات', '0 9 * * *', { last_run_at: day(-1, 9), last_status: 'ok' }),
         routineJob('bb00000000b2', 'وقّف أي إعلان تكلفة الليد فيه عدّت 45 ج', '0 16 * * 4', { enabled: false, state: 'paused', next_run_at: null })]);

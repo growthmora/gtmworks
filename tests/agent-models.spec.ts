@@ -6,9 +6,9 @@ import { readFile } from 'node:fs/promises';
 import { serverLogOf } from './lane.mjs';
 
 // #29, on the app: the Owner gives a provider key, applies the Company's default model to every Agent (#938: written to
-// each Agent's profile, never the shared space, nothing stored) and chooses one Agent's own, and turns sub-agents on for
-// that Agent; each Engine write names the profile it belongs to and is logged. A Manager and a
-// Contributor read every value with no control, and the server refuses them too.
+// each Agent's profile, never the shared space, nothing stored) and chooses one Agent's own, and reads every Agent's
+// sub-agent settings (#1055: every Agent has them, and no page draws a switch); each Engine write names the profile it
+// belongs to and is logged. A Manager and a Contributor read every value with no control, and the server refuses them too.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -136,33 +136,34 @@ test('the Owner changes the main Agent\'s model from its own page; it stays unti
  expect(fake.settings.profiles.get(space)?.model).toBe('openai/gpt-5.5');
 });
 
-test('the Owner turns sub-agents on for one Agent; the profile waits for the toolset and a member reads the switch', async({page,browser})=>{
+test('no Agent draws a sub-agents switch, every Agent has the Engine\'s sub-agent settings, and an old cached write changes nothing', async({page,browser})=>{
  language(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
  await openModels(page,'omar@example.com');
  await hydrated(page);
- // The main Agent has its own switch now (#425): the Writer's is the one this test turns on.
- const toggle=page.locator(`#mdl-sub-${writer}`);
- await expect(toggle).toHaveAttribute('aria-checked','false');
- await toggle.click();
- await expect(toggle).toHaveAttribute('aria-checked','true');
- const state=JSON.parse(query(`select jsonb_build_object('subagents',subagents,'pending',tools_pending) as state from public.agent_profiles where agent_id='${writer}'`))[0].state;
- expect(state).toEqual({subagents:true,pending:true});
- // The Engine's sub-agent settings wait under Advanced, closed until the Owner opens it (#614).
+ // #1055: every Agent has sub-agents, so no page draws the switch that turned them on for one.
+ await expect(page.getByRole('switch',{name:'Sub-agents'})).toHaveCount(0);
+ await expect(page.locator(`#mdl-sub-${writer}`)).toHaveCount(0);
+ await expect(page.locator(`#mdl-sub-${writer}-state`)).toHaveCount(0);
+ // The Engine's sub-agent settings wait under Advanced, closed until the Owner opens it (#614), for every Agent.
  const advanced=page.locator(`#mdl-sub-${writer}-advanced`);
  await expect(advanced).not.toHaveAttribute('open');
- await expect(page.getByLabel('Sub-agent effort')).toBeHidden();
+ await expect(advanced.getByLabel('Sub-agent effort')).toBeHidden();
  await advanced.getByText('Advanced',{exact:true}).click();
- await expect(page.getByLabel('Sub-agent effort')).toBeVisible();
- await expect(page.getByText('The agent engine’s default is 10 at once.')).toBeVisible();
- // A Manager reads the switches and gets no control, and the server refuses the change.
+ await expect(advanced.getByLabel('Sub-agent effort')).toBeVisible();
+ await expect(advanced.getByText('The agent engine’s default is 10 at once.')).toBeVisible();
+ // A Manager sees the same settings and no control, and an old cached page's switch write changes nothing.
  const manager=await browser.newContext(); const reader=await manager.newPage();
  await openModels(reader,'manager@example.com');
  await expect(reader.getByRole('switch',{name:'Sub-agents'})).toHaveCount(0);
- await expect(reader.locator('#mdl-sub-'+writer+'-state')).toHaveText('On');
- const refused=await reader.request.post('/api/agent-settings',{data:{company,agent:writer,setting:'subagents',value:false}});
+ await expect(reader.locator(`#mdl-sub-${writer}-advanced`)).toHaveCount(1);
+ // A real per-Agent setting is refused by the server's Owner check, not only by the page.
+ const refused=await reader.request.post('/api/agent-settings',{data:{company,agent:writer,setting:'delegation.max_concurrent_children',value:4}});
  expect(refused.status()).toBe(403);
+ // An old cached page's switch write is also refused, and changes nothing: the setting is gone (400), even for the Owner.
+ const stale=await page.request.post('/api/agent-settings',{data:{company,agent:writer,setting:'subagents',value:false}});
+ expect(stale.status()).toBe(400);
  await manager.close();
- // A Contributor reads the key states, the models and the switch, with no control. A Viewer has no company section at all
+ // A Contributor reads the key states and the models, with no control. A Viewer has no company section at all
  // (#26 and the reference's sovSecs keep "Subscription and models" from a Viewer), and settings-overlay.spec proves that.
  const contributor=await browser.newContext(); const see=await contributor.newPage();
  await openModels(see,'reviewer@example.com');
@@ -175,8 +176,6 @@ test('the Owner turns sub-agents on for one Agent; the profile waits for the too
  await contributor.close();
 });
 
-// #424: each provider key row and both subscriptions show their logo, drawn from this install only, in the light and the
-// dark theme, the dark one in Arabic so the mirrored rows are seen too; the screenshots are attached to the run.
 test('every provider and subscription shows its logo from the install, in both themes', async({page},testInfo)=>{
  language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  const origin=new URL(testInfo.project.use.baseURL!).origin;

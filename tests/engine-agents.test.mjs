@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
-import { toolConfig } from '../lib/agent-toolsets.mjs';
+import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // One Agent is one Engine profile, made through the Engine's management listener (ADR 0011) with the install key.
 const connection=(fake,key='test-only-key')=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key});
@@ -194,7 +194,7 @@ const own='ag-a0000000000000000000000000000001';
 // A root profile signed in to a model provider, whose model block a new profile copies, as in the install.
 const signedIn=fake=>{ fake.settings.seedModel={provider:'openai-codex',model:'gpt-5.5'}; fake.settings.defaultCredentials['openai-codex']='root-codex-token'; };
 
-test('providing an Agent its own profile makes it with its soul, the key and the fixed tools, read back, and asks whether it can answer',async()=>{
+test('providing an Agent its own profile makes it with its soul, the key and its start folder, and asks whether it can answer',async()=>{
  const fake=await fakeHermes(); signedIn(fake);
  try {
   const engine=engineFor(connection(fake));
@@ -202,20 +202,20 @@ test('providing an Agent its own profile makes it with its soul, the key and the
   const profile=fake.settings.profiles.get(own);
   assert.equal(profile.soul,'Run the Meta ads.');
   assert.equal(profile.key,'test-only-key');
-  assert.deepEqual(profile.config,toolConfig({profile:own}));
+  assert.deepEqual(profile.config,profileConfig(own),'its start folder only: the managed configuration holds every Agent\'s tools');
   assert.deepEqual(fake.settings.managementRequests.map(({method,path,body})=>({method,path,body})),[
    {method:'POST',path:'/api/profiles',body:{name:own,soul:'Run the Meta ads.'}},
    {method:'PUT',path:`/api/env?profile=${own}`,body:{key:'API_SERVER_KEY',value:'test-only-key'}},
-   {method:'PUT',path:`/api/config?profile=${own}`,body:{config:toolConfig({profile:own})}},
+   {method:'PUT',path:`/api/config?profile=${own}`,body:{config:profileConfig(own)}},
    {method:'GET',path:`/api/model/options?profile=${own}`,body:null},
   ]);
-  assert.deepEqual(fake.settings.requests.map(request=>request.path),[`/p/${own}/v1/toolsets`]);
+  assert.deepEqual(fake.settings.requests.map(request=>request.path),[],'no tool list is read back');
   assert.deepEqual(await engine.provideAgent({name:own,instructions:"Run the Meta ads."}),{state:'provided'});
   assert.deepEqual([...fake.settings.profiles.keys()],[own]);
  } finally { await fake.close(); }
 });
 
-test('a profile that cannot answer, still offers a toolset that must stay off, or stops part way is not provided',async()=>{
+test('a profile that cannot answer, or whose make stops part way, is not provided',async()=>{
  const fake=await fakeHermes();
  try {
   const engine=engineFor(connection(fake));
@@ -224,10 +224,7 @@ test('a profile that cannot answer, still offers a toolset that must stay off, o
   fake.settings.seedModel={provider:'openai-codex',model:'gpt-5.5'}; await engine.removeAgent(own);
   assert.deepEqual(await provide(),{state:'noModel'},'a model whose provider has no sign-in');
   signedIn(fake);
-  // A Hermes that answers the tools' write and keeps the new profile's defaults offers a terminal, files and code.
-  await engine.removeAgent(own); fake.settings.staleConfig=true;
-  assert.deepEqual(await provide(),{state:'forbidden'});
-  fake.settings.staleConfig=false; fake.settings.failStep='config';
+  await engine.removeAgent(own); fake.settings.failStep='config';
   assert.deepEqual(await provide(),{state:'failed'});
   fake.settings.failStep='';
   assert.deepEqual(await provide(),{state:'provided'});
@@ -235,7 +232,7 @@ test('a profile that cannot answer, still offers a toolset that must stay off, o
   fake.settings.managementStatus=503;
   assert.deepEqual(await provide(),{state:'unreachable'});
   fake.settings.managementStatus=200;
-  // Only an Agent's reserved name is provided: finishing another name would rewrite that profile's key and tools.
+  // Only an Agent's reserved name is provided: finishing another name would rewrite that profile's key.
   const asked=fake.settings.managementRequests.length;
   for(const name of ['co-10000000000000000000000000000001','seo-agent','default','ag-A0000000000000000000000000000001','ag-a000'])
    assert.deepEqual(await engine.provideAgent({name,instructions:'Write.'}),{state:'failed'},name);

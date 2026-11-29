@@ -14,10 +14,10 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | off | 47 |
 | open | 16 |
 
-| Loops | 15 |
+| Loops | 14 |
 |---|---|
 | pushes to the Engine | 5 |
-| checks and corrects | 4 |
+| checks and corrects | 3 |
 | serves the Activity log | 1 |
 | drives Runs | 1 |
 | copies from the Engine | 4 |
@@ -141,7 +141,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `routine_runs_open` | Which Routines each Agent's profile runs now, copied from the Engine every 15 seconds for its face (#699). | Switched off by #1035: the web server reads it from the Engine when a screen asks. |
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes. | The next spec, with the Handover gone (#1031): whether Stop still needs it. |
 
-## Worker loops (15)
+## Worker loops (14)
 
 | Loop | Kind | What it does | Why it copies |
 |---|---|---|---|
@@ -149,10 +149,9 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | Conversation archive marks | pushes to the Engine | Gives each archived or restored Conversation's session the same mark in its Engine once the Engine answers (#674). |  |
 | Good morning | copies from the Engine | Copies each Routine's finished runs into routine_results and turns the Good morning job's run into that morning's message (#183). | The Engine keeps only a job's last results, so a morning would lose its night; it goes with #1030, when the Engine delivers the result into the team chat. |
 | Running Routines | copies from the Engine | Copies which Routines each Agent's profile runs now into routine_runs_open, so its face shows it working (#699). | The face is computed in the database, which cannot ask the Engine; it goes with #1035, when the web server reads it from the Engine when a screen asks. |
-| Hermes | pushes to the Engine | Makes each Company's profile in its Engine, again if the Engine lost it, and keeps the main Agent's soul (#434). |  |
+| Hermes | pushes to the Engine | Makes each Company's profile in its Engine, and keeps the main Agent's soul (#434). A profile the Engine lost is not made again; showing it as missing comes with #1058. |  |
 | Agent profiles | pushes to the Engine | Makes each Agent's own profile, moves an Agent onto it (#121) and starts an Agent once its profile has the Company's Provider keys (#660). |  |
 | Agent upkeep | pushes to the Engine | Writes the shared Skills, the money rule in each profile's soul and the release of the team's lessons when they changed (#772). |  |
-| Agent tools | checks and corrects | Reads every profile's tools every five minutes and writes the fixed set again where the Engine reports others. |  |
 | Card rows | checks and corrects | Forgets the row kept beside a Card whose task is gone from its Company's Engine (#836). |  |
 | Conversation rows | checks and corrects | Forgets a Conversation's row whose session is gone from its Engine (#881). |  |
 | Held Conversation Runs | checks and corrects | Lets go of a Run a Conversation's row holds once the Engine says it ended (#882). |  |
