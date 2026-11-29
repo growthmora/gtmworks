@@ -6,8 +6,9 @@ import { readProfileModels, writeProfileModel, readModels } from '../lib/engine/
 import { readConfig, readSavedConfig, readConfigSchema, readConfigDefaults, writeConfig } from '../lib/engine/config.mjs';
 import { readAgentInstructions as readInstructions, writeAgentInstructions as writeInstructions } from '../lib/engine/souls.mjs';
 import { answerChange, readChangeContext } from '../lib/agent-changes.mjs';
-import { engineSettings, changeCompanySetting } from '../lib/engine-settings.mjs';
+import { engineSettings } from '../lib/engine-settings.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
+import { applyCompanySetting } from '../lib/company-apply.mjs';
 
 // #19: a change proposal waits for the Owner, and nothing changes until the Owner approves it: approving writes the change
 // through #125's writer to that Agent's own profile, reads it back, and only then marks the proposal approved. Since #887
@@ -53,7 +54,7 @@ function owner(proposals,{isOwner=true,answer=null,busy=false,lost=false}={}) {
    if(name==='company_app_agents') return {data:agents.map(({agent,name,profile,own})=>({agent,name,profile,own})),error:null};
    if(name==='company_agent_models') return {data:agents,error:null};
    if(name==='company_key_profiles') return {data:[{profile:`cs-${company.replaceAll('-','')}`,kind:'space',agent:null,name:null}],error:null};
-   if(['log_engine_setting','set_agent_model','check_agent_owner_setting','log_agent_instructions','set_agent_subagents'].includes(name)) return {data:null,error:null};
+   if(['log_engine_setting','check_agent_owner_setting','log_agent_instructions','set_agent_subagents'].includes(name)) return {data:null,error:null};
    if(name==='claim_agent_change') {
     const row=proposals.find(found=>found.id===args.proposal&&args.c===company);
     if(!row) return {data:null,error:{code:'P0002',message:'agentChangeNotFound'}};
@@ -112,8 +113,10 @@ test('approving a model change and an instructions change writes each to its own
   assert.deepEqual(answered.map(({claim,...rest})=>({...rest,claimed:typeof claim==='string'})),[{c:company,proposal:1,approve:true,reason:null,claimed:true},{c:company,proposal:2,approve:true,reason:null,claimed:true}]);
   // Each is claimed before the Engine's write, and marked approved only after it.
   const order=calls.map(call=>call.name);
-  assert.ok(order.indexOf('claim_agent_change')<order.indexOf('set_agent_model'));
-  assert.ok(order.indexOf('set_agent_model')<order.indexOf('answer_agent_change'));
+  // The model's write is logged once the Engine holds it (#938: no choice is remembered), between the claim and the answer.
+  assert.ok(order.indexOf('claim_agent_change')<order.indexOf('log_engine_setting'));
+  assert.ok(order.indexOf('log_engine_setting')<order.indexOf('answer_agent_change'));
+  assert.ok(!order.includes('set_agent_model'),'no model choice is stored');
   assert.ok(order.indexOf('log_agent_instructions')<order.lastIndexOf('answer_agent_change'));
  } finally { await fake.close(); }
 });
@@ -229,7 +232,8 @@ test('an approval waiting behind a Company-wide write renews its claim only once
   const gate=new Promise(resolve=>{ open=resolve; });
   let held=false;
   const slow={...settingDriver(fake),writeModel:async(target,change)=>{ held=true; await gate; return settingDriver(fake).writeModel(target,change); }};
-  const companyWide=withDriver(SETTINGS,slow,()=>changeCompanySetting(db,{company,setting:'model',value:'openrouter/openai/gpt-5.4'}));
+  // The Company-wide write is an apply of the default model (#938), which takes the same queue.
+  const companyWide=withDriver(SETTINGS,slow,()=>applyCompanySetting(db,{company,setting:'defaultModel',value:'openrouter/openai/gpt-5.4'}));
   while(!held) await new Promise(resolve=>setTimeout(resolve,5));
   const approval=answerChange(db,{company,proposal:1,approve:true});
   await new Promise(resolve=>setTimeout(resolve,100));
@@ -239,11 +243,12 @@ test('an approval waiting behind a Company-wide write renews its claim only once
   Object.assign(model,{state:'declined',lease:'over'});
   open();
   const [wide,answer]=await Promise.all([companyWide,approval]);
-  assert.equal(wide.state,'written',JSON.stringify(wide));
+  assert.equal(wide.state,'applied',JSON.stringify(wide));
   assert.deepEqual(answer,{state:'busy'});
   const renewedAt=calls.findIndex(call=>call.name==='renew_agent_change');
   assert.ok(renewedAt>calls.findLastIndex(call=>call.name==='log_engine_setting'),'renewed only after the Company-wide write ended');
-  assert.equal(calls.some(call=>call.name==='answer_agent_change'||call.name==='release_agent_change'||call.name==='set_agent_model'),false,'the lost claim is neither answered nor released');
+  assert.equal(calls.some(call=>call.name==='answer_agent_change'||call.name==='release_agent_change'),false,'the lost claim is neither answered nor released');
+  assert.equal(calls.slice(renewedAt).some(call=>call.name==='log_engine_setting'),false,'and nothing is written for it');
   assert.equal(fake.settings.profiles.get(own(ads)).model,'openai/gpt-5.4','Ads keeps the Company default: the declined change is never written');
  } finally { await fake.close(); }
 });

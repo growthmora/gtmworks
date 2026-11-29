@@ -4,13 +4,16 @@ import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { settingSaveLine } from '@/lib/diagnostics.mjs';
 import { changeCompanySetting, changeCompanySettings, changeLearningMode, engineSettings, readAgentSettings } from '@/lib/engine-settings.mjs';
+import { applyCompanySetting } from '@/lib/company-apply.mjs';
 
 // The Engine settings gtmworks shows and changes (#125). Any active Member reads the listed settings of one Agent (or of
 // every Agent); only an active Owner writes one, which lib/engine-settings.mjs checks again on the server and writes
 // through the Engine to the Agent's profile, or for the whole Company to each Agent profile and the shared space. A
 // setting is never a credential: the reader drops every value whose key ends api_key, and no value is logged here.
 // A learning mode (#28) is the one write that is two settings at once, both write approvals: `mode` "ask" or "auto",
-// for the whole Company or one Agent, with the same Owner check, read-back and log rows.
+// for one Agent, with the same Owner check, read-back and log rows. For the whole Company, the default model and the
+// learning mode are applied to every Agent's profile at once and nothing is stored (#938, lib/company-apply.mjs): the
+// answer names each Agent's outcome (written, unchanged, refused, unreachable). No Agent follows the Company.
 const loggedSettings=new Set<unknown>(['subagents',...engineSettings.map(entry=>entry.key)]);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -27,7 +30,6 @@ function outcomeReply(result:Record<string,unknown>&{state?:string}) {
  if(state==='noEngine') return reply({error:'settingNoEngine'},409);
  if(state==='shared') return reply({error:'settingAgentShared'},409);
  if(state==='subagentsOff') return reply({error:'settingSubagentsOff'},409);
- if(state==='noDefault') return reply({error:'settingNoDefault'},409);
  if(state==='notEnabled') return reply({error:'settingModelNotEnabled'},409);
  if(state==='unknown') return reply({error:'settingUnknown'},400);
  if(state==='installOnly') return reply({error:'settingInstallOnly'},409);
@@ -72,9 +74,8 @@ async function save(request:NextRequest,timing:ReturnType<typeof saveClock>,seen
   // Only a setting name this route knows reaches the log line; anything else a caller sent is logged as none.
   seen.company=body.company; seen.setting=body.mode!==undefined?'learning':body.settings!==undefined?'settings':loggedSettings.has(body.setting)?body.setting:null;
   if(body.agent!==undefined&&(typeof body.agent!=='string'||!uuid.test(body.agent))) return reply({error:'settingInvalid'},400);
-  // A learning mode is "ask" or "auto" for the Company or one Agent; "follow" gives one Agent back to the Company's own
-  // mode (#28), so it names that Agent.
-  if(body.mode!==undefined&&body.mode!=='ask'&&body.mode!=='auto'&&!(body.mode==='follow'&&typeof body.agent==='string')) return reply({error:'settingInvalid'},400);
+  // A learning mode is "ask" or "auto", for the Company or one Agent (#28, #938).
+  if(body.mode!==undefined&&body.mode!=='ask'&&body.mode!=='auto') return reply({error:'settingInvalid'},400);
   if(body.mode===undefined&&body.settings!==undefined) {
    if(typeof body.settings!=='object'||Array.isArray(body.settings)||!Object.keys(body.settings).length) return reply({error:'settingInvalid'},400);
    for(const [setting,value] of Object.entries(body.settings)) {
@@ -82,12 +83,17 @@ async function save(request:NextRequest,timing:ReturnType<typeof saveClock>,seen
    }
   }
   if(body.mode===undefined&&body.settings===undefined&&(typeof body.setting!=='string'||body.setting.length>120||body.setting.length<1)) return reply({error:'settingInvalid'},400);
-  // A model of null is the Agent following the Company default again; every other setting takes a string, number or
-  // boolean. A model is written through the Engine's profile route, never PUT /api/config (lib/engine-settings.mjs).
-  const followsDefault=body.setting==='model'&&body.value===null;
-  if(body.mode===undefined&&body.settings===undefined&&!followsDefault&&!['string','number','boolean'].includes(typeof body.value)) return reply({error:'settingInvalid'},400);
+  // Every setting takes a string, number or boolean. A model is written through the Engine's profile route, never PUT
+  // /api/config (lib/engine-settings.mjs).
+  if(body.mode===undefined&&body.settings===undefined&&!['string','number','boolean'].includes(typeof body.value)) return reply({error:'settingInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-settings/route.ts','POST',body.company,user.id)) return reply({error:'settingNotAllowed'},403);
   timing.mark('allowed');
+  const companyWide=body.agent===undefined&&body.settings===undefined&&(body.mode!==undefined||body.setting==='model');
+  if(companyWide) {
+   const applied=await applyCompanySetting(db,{company:body.company,setting:body.mode!==undefined?'learningMode':'defaultModel',value:body.mode??body.value});
+   if(applied.state!=='applied') return outcomeReply({state:applied.state==='unknown'?'invalid':applied.state});
+   return outcomeReply({state:'written',value:applied.value,agents:applied.agents});
+  }
   const result=body.mode!==undefined?await changeLearningMode(db,{company:body.company,agent:body.agent,mode:body.mode,timing})
    :body.settings!==undefined?await changeCompanySettings(db,{company:body.company,agent:body.agent,settings:body.settings,timing})
    :await changeCompanySetting(db,{company:body.company,agent:body.agent,setting:body.setting,value:body.value,timing});

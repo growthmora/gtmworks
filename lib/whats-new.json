@@ -6,6 +6,12 @@
   "ar": { "title": "القواعد والدروس اتشالت", "body": "صفحة الوكيل مبقتش بتعرض القواعد اللي اتقالتله، والتعلّم مبقاش بيعرض قواعد أو دروس، و«مستنيك» مبقاش بيطلب منك توافق على درس. عشان الوكيل يفتكر حاجة، قوله في محادثتك وهو بيحفظها في ذاكرته؛ واللي التيم كله لازم يمشي عليه، اكتبه في معرفة الشركة. والقواعد اللي كانت عند الوكيل قبل كده فاضلة في تعليماته، وتقدر تعدّلها." }
  },
  {
+  "issue": 938,
+  "date": "2026-11-28",
+  "en": { "title": "The default model and the learning mode are applied to every agent", "body": "In Providers and in Learning you pick a default model or a learning mode and press Apply to every agent, after a confirmation that names each agent it writes over; no agent follows the company any more, so each agent's page shows the model and mode it really runs on, an agent you change on its own keeps its choice until you apply again, and a new agent starts with the main agent's." },
+  "ar": { "title": "الموديل الافتراضي وطريقة التعلّم بيتطبّقوا على كل الوكلاء", "body": "من المزوّدين ومن التعلّم بتختار موديل افتراضي أو طريقة تعلّم وتدوس «طبّق على كل الوكلاء»، بعد تأكيد بيسمّي كل وكيل هيتكتب فوق اختياره؛ ومفيش وكيل بقى ماشي على الشركة، فصفحة كل وكيل بتبيّن الموديل والطريقة اللي شغّال بيهم فعلًا، والوكيل اللي بتغيّره لوحده بيفضل على اختياره لحد ما تطبّق تاني، والوكيل الجديد بيبدأ زي الوكيل الرئيسي." }
+ },
+ {
   "issue": 937,
   "date": "2026-11-28",
   "en": { "title": "The fallback model is applied to every agent", "body": "In Providers you pick a fallback model and press Apply to every agent: it is written into every agent at once, after a confirmation that names each agent holding another one, and anyone it did not reach is named so you can apply again; the section says whether every agent holds the same one, each agent's page shows its own, and a new agent starts with the main agent's." },

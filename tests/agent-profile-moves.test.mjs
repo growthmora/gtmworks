@@ -42,7 +42,7 @@ test('the worker begins, has the Agent\'s own profile provided, records its tool
   `begin_agent_profile_move ${writer}`,`provideAgent ${own(writer)}`,`record_agent_profile ${writer}`,`move_agent_profile ${writer}`,
   `provideAgent ${own(critic)}`,`record_agent_profile ${critic}`,`move_agent_profile ${critic}`]);
  // It starts with the main Agent's Fallback model, the Company profile's (#937).
- assert.deepEqual(asked[0],{name:own(writer),instructions:`You are ${writer}.`,subagents:false,fallbackFrom:companyProfile(company)});
+ assert.deepEqual(asked[0],{name:own(writer),instructions:`You are ${writer}.`,subagents:false,mainAgent:companyProfile(company)});
  // An Agent whose Owner turned sub-agents on has its profile made with them, the switch recorded below (#29).
  assert.equal(asked[1].subagents,true);
  assert.match(asked[1].instructions,/^You are a marketing agent working for one company in gtmworks\./,'an Agent with no instructions gets the Company profile\'s soul');
