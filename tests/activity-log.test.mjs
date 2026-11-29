@@ -392,7 +392,7 @@ test('a command server connected with its keys names them, and nothing but a key
 // #1023: a key replaced for an Agent and the keys a turn-off removed are named by key name only, in both languages.
 test('a replaced key and the keys a turn-off removed are named, never a value', () => {
  const replaced = describeEntry({ subject: 'company', action: 'app_keys_replaced', details: { app: 'odoo', agent_name: 'Writer', keys: ['ODOO_API_KEY', 'not a name'] } });
- assert.deepEqual([replaced.act, replaced.obj, replaced.from, replaced.to], [['logActAppKeysReplacedFor', { text: 'Writer' }], 'odoo', undefined, { key: 'logAppKeysReplaced', values: ['ODOO_API_KEY'] }]);
+ assert.deepEqual([replaced.act, replaced.obj, replaced.from, replaced.to], [['logActAppKeysReplacedFor', { text: 'Writer' }], 'Odoo', undefined, { key: 'logAppKeysReplaced', values: ['ODOO_API_KEY'] }]);
  assert.deepEqual(describeEntry({ subject: 'company', action: 'app_keys_replaced', details: { app: 'odoo' } }).act, ['logActAppKeysReplaced']);
  const off = describeEntry({ subject: 'company', action: 'app_disconnected', details: { app: 'odoo', agent_name: 'Writer', keys: ['ODOO_API_KEY', 'ODOO_URL'] } });
  assert.deepEqual([off.act, off.from, off.to], [['logActAppDisconnectedFor', { text: 'Writer' }], { key: 'logAppOn' }, { key: 'logAppOffKeysRemoved', values: ['ODOO_API_KEY, ODOO_URL'] }]);
