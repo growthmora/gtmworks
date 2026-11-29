@@ -268,45 +268,29 @@ test('each Provider shows its own brand mark, named, or its first letter', async
   await expect.poll(() => loaded.every(image => image.complete && image.naturalWidth > 0)).toBe(true);
 });
 
-// #620: each Provider's models, each with the Owner's switch; another Role reads each one.
+// #620, #939: each Provider's models, listed with no switch for any Role.
 const claudeModels: ProviderModelsData = {
-  'sub-anthropic': [{ model: 'claude-opus-4-6', enabled: true }, { model: 'claude-sonnet-4-6', enabled: false }],
-  'key-anthropic': [{ model: 'claude-opus-4-6', enabled: true }, { model: 'claude-sonnet-4-6', enabled: true }],
+  'sub-anthropic': [{ model: 'claude-opus-4-6' }, { model: 'claude-sonnet-4-6' }],
+  'key-anthropic': [{ model: 'claude-opus-4-6' }],
 };
-const switchOf = (detail: string, model: string, name: string) => document.querySelector<HTMLButtonElement>(`#${detail} [role="switch"][aria-label="${en.providersModelSwitch.replace('{0}', model).replace('{1}', name)}"]`);
+const modelRows = (detail: string) => [...document.querySelectorAll<HTMLElement>(`#${detail}-models li`)].map(row => row.innerText.replace(/\s+/g, ' ').trim());
 
-test('the Owner switches one Provider\'s model off and on, each change sent once and the page read again', async () => {
-  const sent: unknown[] = [];
-  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return new Response(JSON.stringify({ ok: true }), { status: 200 }); }));
+test('each Provider lists its own models with no switch beside one, for the Owner and a Manager, in both languages', async () => {
+  const sent = vi.fn(); vi.stubGlobal('fetch', sent);
   const screen = await providers({ signIns: signIns('notConnected', 'connected'), models: claudeModels });
   expect(shown()).toEqual(['pv-d-sub-anthropic']);
   await expect.element(screen.getByRole('region', { name: 'Claude' }).getByRole('heading', { name: en.providersModels })).toBeVisible();
-  expect(switchOf('pv-d-sub-anthropic', 'claude-opus-4-6', 'Claude')?.getAttribute('aria-checked')).toBe('true');
-  expect(switchOf('pv-d-sub-anthropic', 'claude-sonnet-4-6', 'Claude')?.getAttribute('aria-checked')).toBe('false');
-  switchOf('pv-d-sub-anthropic', 'claude-opus-4-6', 'Claude')!.click();
-  await expect.poll(() => refresh.mock.calls.length).toBe(1);
-  expect(sent).toEqual([{ company, entry: 'sub-anthropic', model: 'claude-opus-4-6', enabled: false }]);
-  expect(switchOf('pv-d-sub-anthropic', 'claude-opus-4-6', 'Claude')?.getAttribute('aria-checked')).toBe('false');
-  // The key's own switches are its own: the same model stays on there.
+  expect(modelRows('pv-d-sub-anthropic')).toEqual(['claude-opus-4-6', 'claude-sonnet-4-6']);
+  expect(document.querySelectorAll('#pv-d-sub-anthropic-models [role="switch"], #pv-d-sub-anthropic-models button').length).toBe(0);
+  expect(document.querySelector('#pv-d-sub-anthropic')?.textContent).toContain(en.providersModelsHint);
   await screen.getByRole('button', { name: /^Anthropic/ }).click();
-  expect(switchOf('pv-d-key-anthropic', 'claude-opus-4-6', 'Anthropic')?.getAttribute('aria-checked')).toBe('true');
-  switchOf('pv-d-key-anthropic', 'claude-sonnet-4-6', 'Anthropic')!.click();
-  await expect.poll(() => sent.length).toBe(2);
-  expect(sent[1]).toEqual({ company, entry: 'key-anthropic', model: 'claude-sonnet-4-6', enabled: false });
-});
-
-test('a switch the server refuses goes back and says why; a Manager reads each switch and has none', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'providerModelFailed' }), { status: 502 })));
-  const screen = await providers({ signIns: signIns('notConnected', 'connected'), models: claudeModels });
-  switchOf('pv-d-sub-anthropic', 'claude-opus-4-6', 'Claude')!.click();
-  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.providersModelError);
-  expect(switchOf('pv-d-sub-anthropic', 'claude-opus-4-6', 'Claude')?.getAttribute('aria-checked')).toBe('true');
-  expect(refresh).not.toHaveBeenCalled();
+  expect(modelRows('pv-d-key-anthropic')).toEqual(['claude-opus-4-6']);
   await screen.unmount();
   await providers({ owner: false, signIns: signIns('notConnected', 'connected'), models: claudeModels }, 'ar');
-  expect(document.querySelectorAll('#pv-d-sub-anthropic [role="switch"]').length).toBe(0);
-  expect([...document.querySelectorAll<HTMLElement>('#pv-d-sub-anthropic-models li')].map(row => row.innerText.replace(/\s+/g, ' ').trim()))
-    .toEqual([`claude-opus-4-6 ${ar.providersModelOn}`, `claude-sonnet-4-6 ${ar.providersModelOff}`]);
+  expect(modelRows('pv-d-sub-anthropic')).toEqual(['claude-opus-4-6', 'claude-sonnet-4-6']);
+  expect(document.querySelectorAll('#pv-d-sub-anthropic-models [role="switch"]').length).toBe(0);
+  expect(document.querySelector('#pv-d-sub-anthropic')?.textContent).toContain(ar.providersModelsHint);
+  expect(sent).not.toHaveBeenCalled();
 });
 
 test('a Provider whose models could not be read says so, and one listing none says that', async () => {
@@ -320,7 +304,7 @@ test('a Provider whose models could not be read says so, and one listing none sa
 // #643: an OpenCode Go key's models are the ones OpenCode serves it, and its details say the list is OpenCode's own.
 test('an OpenCode Go key whose list OpenCode gave says its models come from OpenCode itself, in both languages; another key, or a list it did not give, does not', async () => {
   const held = keys({ keys: [{ provider: 'opencode-go', label: 'OpenCode Go', set: true }, { provider: 'anthropic', label: 'Anthropic', set: true }] });
-  const models: ProviderModelsData = { 'key-opencode-go': [{ model: 'glm-5.3', enabled: true, served: true }], 'key-anthropic': [{ model: 'claude-opus-4-6', enabled: true }] };
+  const models: ProviderModelsData = { 'key-opencode-go': [{ model: 'glm-5.3', served: true }], 'key-anthropic': [{ model: 'claude-opus-4-6' }] };
   for (const [language, words] of [['en', en], ['ar', ar]] as const) {
     const screen = await providers({ signIns: signIns('notConnected', 'notConnected'), keys: held, models }, language);
     expect(document.querySelector('#pv-d-key-opencode-go-models-served')?.textContent).toBe(words.providersModelsServed.replace('{0}', 'OpenCode Go'));
@@ -328,7 +312,7 @@ test('an OpenCode Go key whose list OpenCode gave says its models come from Open
     await screen.unmount();
   }
   // OpenCode could not be asked: the Engine's list is shown, and the line is not.
-  await providers({ signIns: signIns('notConnected', 'notConnected'), keys: held, models: { ...models, 'key-opencode-go': [{ model: 'glm-5.3', enabled: true }] } });
+  await providers({ signIns: signIns('notConnected', 'notConnected'), keys: held, models: { ...models, 'key-opencode-go': [{ model: 'glm-5.3' }] } });
   expect(document.querySelector('#pv-d-key-opencode-go-models-served')).toBeNull();
 });
 
@@ -390,17 +374,14 @@ test('a name the database refuses says why, in Arabic too', async () => {
   expect(refresh).not.toHaveBeenCalled();
 });
 
-test('two ChatGPT accounts share their kind\'s model switches, each in its own details with ids of its own', async () => {
-  const sent: unknown[] = [];
-  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return new Response(JSON.stringify({ ok: true }), { status: 200 }); }));
-  const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.slice(0, 2), models: { 'sub-openai-codex': [{ model: 'gpt-5.4', enabled: true }] } });
+test('two ChatGPT accounts list their kind\'s models, each in its own details with ids of its own', async () => {
+  const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.slice(0, 2), models: { 'sub-openai-codex': [{ model: 'gpt-5.4' }] } });
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-models')).not.toBeNull();
   expect(document.querySelector('#pv-d-sub-openai-codex-61b59d-models')).not.toBeNull();
   const ids = [...document.querySelectorAll('[id]')].map(node => node.id);
   expect(new Set(ids).size).toBe(ids.length);
   await screen.getByRole('button', { name: /^ChatGPT 2/ }).click();
-  switchOf('pv-d-sub-openai-codex-61b59d', 'gpt-5.4', 'ChatGPT 2')!.click();
-  await expect.poll(() => sent).toEqual([{ company, entry: 'sub-openai-codex', model: 'gpt-5.4', enabled: false }]);
+  expect(modelRows('pv-d-sub-openai-codex-61b59d')).toEqual(['gpt-5.4']);
 });
 
 test('a connected subscription the Engine did not list account by account has no Disconnect', async () => {

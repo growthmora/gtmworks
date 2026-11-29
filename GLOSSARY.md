@@ -59,7 +59,7 @@ The agent program that runs a Conversation's replies, today the Hermes that ship
 _Avoid_: model, provider, backend
 
 **Provider / مزوّد**:
-One way a Company's Engine reaches models: a subscription the Company signed in to, such as Claude or ChatGPT, or an API key, with the name an Administrator gives it, such as "Claude · Said". A Company may hold several, of one kind or of different kinds. They belong to the whole Company, never to one Agent: an Agent chooses a model, and the Engine chooses the Provider it reaches that model through, moving to the next one of the same kind, in the Administrators' order, when one runs out. Only an Administrator adds, orders or switches off a Provider. Each Provider lists the models it offers, and only the ones switched on are offered when a model is chosen.
+One way a Company's Engine reaches models: a subscription the Company signed in to, such as Claude or ChatGPT, or an API key, with the name an Administrator gives it, such as "Claude · Said". A Company may hold several, of one kind or of different kinds. They belong to the whole Company, never to one Agent: an Agent chooses a model, and the Engine chooses the Provider it reaches that model through, moving to the next one of the same kind, in the Administrators' order, when one runs out. Only an Administrator adds, orders or switches off a Provider. Each Provider lists the models it offers, and while it is switched on every one of them is offered when a model is chosen; a model has no switch of its own.
 _Avoid_: account, subscription, key, connection
 
 **Fallback model / الموديل البديل**:

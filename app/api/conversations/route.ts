@@ -115,7 +115,7 @@ async function access(db:Database,body:Record<string,unknown>) {
 // provider and a model; null goes back to the Agent's own.
 async function pickModel(db:Database,body:Record<string,unknown>) {
  if(typeof body.conversation!=='string'||!uuid.test(body.conversation)) return refuse('conversationFailed',400);
- // A model no Provider of the Company has switched on is not offered, so it is not kept either (#620). Only the Owner
+ // A model no switched-on Provider of the Company lists is not offered, so it is not kept either (#620, #939). Only the Owner
  // picks (set_conversation_model checks it again), so anyone else is refused before the Providers are read.
  const choice=body.choice as {provider?:unknown,model?:unknown}|null|undefined;
  if(choice&&typeof choice==='object'&&typeof choice.provider==='string'&&typeof choice.model==='string') {
@@ -137,7 +137,7 @@ async function models(db:Database,person:string,company:string,conversation:stri
  const pinned=(found?.hermes_agents as {profile?:string}|null)?.profile;
  if(!found||!pinned) return refuse('conversationNotFound',404);
  const read=await (await companyEngine(company))?.on(pinned)?.models.read()||{state:'unreachable',current:null,models:[]};
- // Only the models a Provider of the Company has switched on, each once (#620).
+ // Only the models a switched-on Provider of the Company lists, each once (#620, #939).
  const access=read.state==='found'?await readModelAccess(db,{company}).catch(()=>null):null;
  return reply({state:read.state,models:offeredModels(read.models,access),current:found.model??read.current});
 }
