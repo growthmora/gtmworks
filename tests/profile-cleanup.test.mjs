@@ -43,6 +43,17 @@ test('the section gtmworks kept is taken out of every Agent\'s instructions, the
  } finally { await fake.close(); }
 });
 
+test('a section from before #929 keeps the team\'s rules as ordinary instructions when it is removed', async () => {
+ const fake=await engineServing(company);
+ try {
+  const legacy=`<!-- gtmworks:rules -->\n## Publishing and spending\n${moneyRule}\n\n## Rules the team gave you\nThe team told you the lasting rules below for your work in this company.\n\n- Be brief\n- Sign every post\n<!-- /gtmworks:rules -->`;
+  fake.settings.profiles.set(main,{...profile(),soul:`${person}\n${legacy}\n`});
+  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:1,copies:0,lines:0,missing:0});
+  assert.equal(soulOf(fake,main),`${person}\n## Rules the team gave you\nThe team told you the lasting rules below for your work in this company.\n\n- Be brief\n- Sign every post\n`,'the team\'s rules stay as ordinary text, the money rule alone goes with the section');
+  assert.equal((await cleanUpProfiles(database([],[main]))).sections,0,'the kept rules are not a section the next start rewrites');
+ } finally { await fake.close(); }
+});
+
 test('the main Agent\'s own copy of the plugin and its line in the profile\'s settings are removed, and another Agent holds neither', async () => {
  const fake=await engineServing(company);
  try {
