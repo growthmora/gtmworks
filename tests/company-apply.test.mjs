@@ -31,7 +31,7 @@ function session({owner=true,listed=agents}={}) {
   }};
 }
 // Every model of the Company's Providers is offered; the Fallback model takes any of them (#620 until its own ticket).
-const offered=async()=>({entries:[{id:'sub-anthropic',provider:'anthropic',models:['claude-sonnet-4-6']},{id:'sub-codex',provider:'openai-codex',models:['gpt-5.5']}],off:new Set()});
+const offered=async()=>({entries:[{id:'sub-anthropic',provider:'anthropic',models:['claude-sonnet-4-6']},{id:'sub-codex',provider:'openai-codex',models:['gpt-5.5']}]});
 const profileOf=chain=>({soul:'',provider:'openai-codex',model:'gpt-5.5',key:null,config:{fallback_providers:chain},credentials:{}});
 async function serving(chains) {
  const fake=await engineServing(company);

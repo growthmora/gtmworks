@@ -76,12 +76,12 @@ function owner(proposals,{isOwner=true,answer=null,busy=false,lost=false}={}) {
    return {data:null,error:{message:`unexpected ${name}`}};
   },
  };
- // No Provider has a model switched off (company_provider_models), and none is switched off (provider_order, #619).
+ // No Provider is switched off (provider_order, #619).
  db.from=()=>({select:()=>({eq:async()=>({data:[],error:null})})});
  return {db,calls};
 }
 // The Company's Providers (#620): its shared space holds an Anthropic, an OpenRouter and an OpenAI key, so a model of
-// any of them is one a Provider has on and may be written.
+// any of them is one a Provider offers and may be written.
 const companyProviders=fake=>{
  if(!fake.settings.envRows.some(row=>row.env==='OPENAI_API_KEY')) fake.settings.envRows.push({env:'OPENAI_API_KEY',provider:'openai',label:'OpenAI',primary:true,password:true,category:'provider'});
  fake.settings.profiles.set(`cs-${company.replaceAll('-','')}`,{soul:'',provider:'openrouter',model:'openai/gpt-5.5',key:fake.settings.key,config:{},credentials:{},
@@ -316,7 +316,7 @@ test('an edit the database refuses writes nothing, and an edit sent with a decli
 function reader(proposals,{isOwner=true}={}) {
  const base=owner([],{isOwner});
  const db={...base.db,from:table=>{
-  if(table==='company_provider_models'||table==='provider_order') return base.db.from(table);
+  if(table==='provider_order') return base.db.from(table);
   assert.equal(table,'agent_change_proposals');
   const filters={};
   const query={select:()=>query,eq:(key,value)=>{ filters[key]=value; return query; },
