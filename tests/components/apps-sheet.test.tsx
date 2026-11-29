@@ -315,10 +315,20 @@ test('a Member who is not the Owner opens the sheet and reads the states with no
  expect(dialog().querySelectorAll('.app-card button, .app-card a')).toHaveLength(0);
 });
 
-// #1025: a test the Engine never answered says nothing about the app: its card says so and its page offers a retry, never Reconnect.
-test('an app whose test never reached the Engine says it could not be checked and offers Try again, never Reconnect', async () => {
+// #1025: an unchecked card's Try again is one click to the test: the page it opens asks the Engine again and shows the result.
+test('an app whose test never reached the Engine says it could not be checked, and its Try again runs the test and shows the result', async () => {
  const unchecked = items.map(entry => entry.key === 'linear' ? { ...entry, state: 'unchecked' as const, agents: entry.agents.map(agent => ({ ...agent, state: 'unchecked' as const })) } : entry);
- const seen = engine(unchecked);
+ const checking = unchecked.map(entry => entry.key === 'linear' ? { ...entry, state: 'checking' as const, agents: entry.agents.map(agent => ({ ...agent, state: 'checking' as const })) } : entry);
+ let lists = 0; const tests: string[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (url.includes('&test=')) {
+   tests.push(url);
+   return Promise.resolve(new Response(JSON.stringify({ state: 'attention', agents: [{ id: '3a000000-0000-0000-0000-000000000011', state: 'attention', reason: 'Invalid key' }] }), { status: 200 }));
+  }
+  lists++;
+  // The page's own read and the sheet's open read are the unchecked list; the page's retry then reads the on apps as checking.
+  return Promise.resolve(new Response(JSON.stringify({ apps: lists <= 2 ? unchecked : checking }), { status: 200 }));
+ });
  const screen = await render(shell(true, 'c-unchecked'));
  await screen.getByRole('button', { name: /^Connect apps/ }).click();
  const card = dialog().querySelector('[aria-labelledby="app-t-linear"]')!;
@@ -326,9 +336,9 @@ test('an app whose test never reached the Engine says it could not be checked an
  expect(card.querySelector('[aria-label="Reconnect Linear"]'), 'an unchecked app is never shown as needing a new sign-in').toBeNull();
  await screen.getByRole('button', { name: 'Try Linear again' }).click();
  await expect.element(screen.getByRole('heading', { name: 'Linear' })).toBeVisible();
- await expect.element(screen.getByRole('button', { name: 'Reconnect', exact: true })).not.toBeInTheDocument(); const reads = seen.reads;
- await screen.getByRole('button', { name: 'Try again', exact: true }).click();
- await expect.poll(() => seen.reads).toBe(reads + 1);
+ await expect.poll(() => tests.length).toBe(1);
+ await expect.element(screen.getByRole('dialog').getByText('Invalid key')).toBeVisible();
+ expect(dialog().querySelector('.sheet__meta .badge')?.textContent).toBe('Needs attention');
 });
 
 // Tab walks the sheet and then leaves the document for the browser's own controls (here the test runner's page), as a

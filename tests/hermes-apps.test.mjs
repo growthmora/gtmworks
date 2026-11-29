@@ -159,11 +159,16 @@ test('a test that never reached the Engine reads unchecked, while a server that 
   assert.deepEqual(await testApp(target,'klaviyo'),{state:'unchecked'});
   assert.equal((await states(target)).klaviyo,'unchecked','the list reads it unchecked too');
   fake.settings.managedFail=null;
-  // The Engine answered and the server refused the sign-in: attention, the app's own real state.
+  // The Engine answered and the server refused the sign-in: attention with the Engine's own short reason (#947, #1025).
   fake.settings.appErrors['klaviyo']='Invalid key';
-  assert.deepEqual(await testApp(target,'klaviyo'),{state:'attention'});
+  assert.deepEqual(await testApp(target,'klaviyo'),{state:'attention',reason:'Invalid key'});
   assert.equal((await states(target)).klaviyo,'attention');
   fake.settings.appErrors={};
+  // An answer with no verdict says nothing of the app either: unchecked, never a new sign-in.
+  fake.settings.appVerdicts['klaviyo']={};
+  assert.deepEqual(await testServer(target,'klaviyo'),{state:'failed',tools:null});
+  assert.deepEqual(await testApp(target,'klaviyo'),{state:'unchecked'});
+  fake.settings.appVerdicts={};
   // The management listener never answered within the test's deadline: still unchecked, never attention (#1025).
   fake.settings.managedDelay=(method,path)=>method==='POST'&&path.startsWith('/api/mcp/servers/klaviyo/test')?10500:null;
   assert.deepEqual(await testApp(target,'klaviyo'),{state:'unchecked'});

@@ -149,6 +149,11 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // them in the browser.
  const address=place.kind==='address';
  const refreshApps=()=>{ void appsChanged(reader); if(address) router.refresh(); };
+ // A test the Engine never answered is asked again as its page opens (#1025): the card's Try again is one click to the
+ // test. Once per page, so a test that stays unchecked never loops.
+ const retest=()=>{ void appsChanged(reader); };
+ const retried=useRef(false);
+ useEffect(()=>{ if(retried.current||state!=='unchecked') return; retried.current=true; retest(); },[state,retest]);
  // The vendor's window, and the sign-in being followed in it, for the page closing under it (the sheet closed, Settings
  // left): that sign-in is cancelled, its window closed, and the person told.
  const vendor=useRef<Window|null>(null);
@@ -295,7 +300,8 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
      <input id={`app-env-${field.name}`} type={/(SECRET|KEY|TOKEN)$/.test(field.name)?'password':'text'} autoComplete="off" value={values[field.name]??''} onChange={event=>setValues({...values,[field.name]:event.target.value})}/></label>)}</div></section>}
    {on?<section className="apps-sec" aria-labelledby="app-who-h"><h4 className="apps-sec__h" id="app-who-h">{say('whoUses')}</h4>
      <ul className="panel-card">{item.agents.map(agent=><li key={agent.id} className="panel-row">{face(agent)}
-      <span className="panel-row__text"><span className="panel-row__t" id={`app-ag-t-${agent.id}`}><bdi>{agent.name}</bdi></span><span className="panel-row__d">{line(agent)}</span></span>
+      <span className="panel-row__text"><span className="panel-row__t" id={`app-ag-t-${agent.id}`}><bdi>{agent.name}</bdi></span><span className="panel-row__d">{line(agent)}</span>
+       {agent.state==='attention'&&agent.reason&&<span className="panel-row__d" dir="auto">{agent.reason}</span>}</span>
       {owner&&agent.own&&agent.state==='attention'&&<button type="button" className="btn btn--secondary btn--sm" id={`app-ag-re-${agent.id}`} aria-label={say('reconnectFor',agent.name)} aria-disabled={busy} onClick={()=>{ if(!busy) connect([agent.id],true); }}>{say('reconnect')}</button>}
       {owner&&agent.own&&agent.state!==null&&<button type="button" className="switch" role="switch" id={`app-ag-${agent.id}`} aria-checked={agent.state!=='off'} aria-labelledby={`app-ag-t-${agent.id}`} aria-disabled={busy}
        onClick={()=>{ if(busy) return; if(agent.state==='off') connect([agent.id],true); else turnOff(agent); }}/>}</li>)}</ul></section>
@@ -315,14 +321,14 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   </div>
   <footer className="modal__foot modal__foot--end">
    {owner&&(state!=='connected'&&state!=='checking'||waiting||next)?<>{waiting?<button type="button" className="btn btn--secondary" id="app-wait-cancel" disabled={pending} onClick={cancel}>{say('cancel')}</button>:back}
-    {!clientNeeded&&(state==='unchecked'
-     ?<button type="button" className="btn btn--primary" id="app-connect" aria-disabled={busy} onClick={()=>{ if(!busy) refreshApps(); }}>{say('retry')}</button>
-     :<button type="button" className="btn btn--primary" id="app-connect" aria-disabled={busy} onClick={()=>{
+    {state==='unchecked'
+     ?<button type="button" className="btn btn--primary" id="app-connect" aria-disabled={busy} onClick={()=>{ if(!busy) retest(); }}>{say('retry')}</button>
+     :!clientNeeded&&<button type="button" className="btn btn--primary" id="app-connect" aria-disabled={busy} onClick={()=>{
       if(busy) return;
       if(next) connect(run.queue,run.one,run.done);
       else if(state==='off') connectPicked();
       else connect(own.filter(agent=>agent.state==='attention').map(agent=>agent.id),false);
-     }}>{busy?say('connecting'):next?named(say('connectFor'),nameOf(next)):say(state==='attention'?'reconnect':'connect')}</button>)}</>
+     }}>{busy?say('connecting'):next?named(say('connectFor'),nameOf(next)):say(state==='attention'?'reconnect':'connect')}</button>}</>
    :<To place={place} step={{back:item.key}} stay={busy} className="btn btn--primary" id="apps-done">{say('done')}</To>}
   </footer>
  </>;
