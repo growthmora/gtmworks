@@ -28,9 +28,9 @@ type KeyRow={provider:string,label:string,set:boolean};
 export type Named={agent:string|null,name:string|null};
 export type ProviderKeysData={keys:KeyRow[]|null,waiting:Named[]|null,leftover:Named[]|null,unknown:Named[]|null};
 type ProvidersSubscriptions={available:boolean,signIns:CompanySignIns['signIns'],accounts?:SubscriptionAccount[]|null,noEngine:boolean};
-// Each Provider's models with the Owner's switch, by the Provider's id (lib/provider-models.mjs); null when unread.
+// Each Provider's models, by the Provider's id (lib/provider-models.mjs); null when unread.
 // served: the provider itself said it serves this model to the key (#643).
-export type ProviderModelsData=Record<string,{model:string,enabled:boolean,served?:true}[]>;
+export type ProviderModelsData=Record<string,{model:string,served?:true}[]>;
 
 // Each subscription shows its product's mark, the reference's ChatGPT and Claude (#424).
 const subscriptionLogo:Record<SubscriptionProvider,string>={'openai-codex':'openai',anthropic:'claude'};
@@ -137,7 +137,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
      {entry.kind==='subscription'
       ?<SubscriptionDetail company={company} companyName={companyName} owner={owner} entry={entry} placed={placed} gate={gate} keyed={(keys?.keys??[]).some(row=>row.set&&row.provider==='anthropic')}/>
       :<KeyDetail company={company} owner={owner} entry={entry} placed={placed} gate={gate}/>}
-     <ProviderModels company={company} owner={owner} entry={entryId(entry.kind,entry.provider)} panel={entry.id} name={entry.name} models={models?models[entryId(entry.kind,entry.provider)]??[]:null}/>
+     <ProviderModels panel={entry.id} name={entry.name} models={models?models[entryId(entry.kind,entry.provider)]??[]:null}/>
     </div>)}
     {owner&&<div className="pv-detail" id="pv-d-add" role="region" aria-labelledby="pv-d-add-name" hidden={shown!=='add'}>
      {backButton}
@@ -279,40 +279,20 @@ function PlaceFacts({company,owner,entry,placed,gate}:{company:string,owner:bool
  </>;
 }
 
-// The models this Provider offers, each with its switch (#620): the Owner turns one off and the chat's "+" menu and every
-// Agent's model choice stop offering it once no Provider of its kind has it on. Every other Role reads each switch.
-// A switch shows its new state at once and goes back, with a line, when the change was not kept.
-// `entry` is what the switches are kept by, the Provider's kind (lib/provider-entry.mjs): the pinned Engine lists models per
-// provider, not per account, so two ChatGPT accounts share their kind's switches (#618). `panel` is the details' own id.
-function ProviderModels({company,owner,entry,panel,name,models}:{company:string,owner:boolean,entry:string,panel:string,name:string,models:ProviderModelsData[string]|null}) {
+// The models this Provider offers (#620, #939): every model it lists is offered in the chat's "+" menu, on every Agent
+// and for the Fallback model while the Provider is switched on; there is no switch for one model. `panel` is the details'
+// own id.
+function ProviderModels({panel,name,models}:{panel:string,name:string,models:ProviderModelsData[string]|null}) {
  // The list is the provider's own when it said which models it serves the key (#643), not the Engine's catalogue.
  const served=!!models?.length&&models.every(row=>row.served);
- const {t}=useI18n(); const router=useRouter();
- const [shown,setShown]=useState<Record<string,boolean>>({}); const [busy,setBusy]=useState(''); const [error,setError]=useState('');
+ const {t}=useI18n();
  const id=`pv-d-${panel}-models`;
- const turn=async(model:string,enabled:boolean)=>{
-  if(busy) return;
-  setBusy(model); setError(''); setShown(current=>({...current,[model]:enabled}));
-  let ok=false; let code='';
-  try {
-   const response=await fetch('/api/provider-models',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,entry,model,enabled})});
-   ok=response.ok; if(!ok) code=String(((await response.json().catch(()=>null)) as {error?:unknown}|null)?.error||'');
-  } catch { ok=false; }
-  setBusy('');
-  if(!ok) { setShown(current=>{ const next={...current}; delete next[model]; return next; }); setError(code==='providerModelNotAllowed'?'providersOwnerOnly':'providersModelError'); return; }
-  toast(t(enabled?'providersModelOnSaved':'providersModelOffSaved',model));
-  router.refresh();
- };
  return <>
   <h6 className="pv-group" id={`${id}-h`}>{t('providersModels')}</h6>
   {models===null?<div className="panel-card"><p className="panel-empty">{t('providersModelsUnread')}</p></div>
    :!models.length?<div className="panel-card"><p className="panel-empty">{t('providersModelsNone')}</p></div>
-   :<ul className="panel-card" id={id} aria-labelledby={`${id}-h`}>{models.map(({model,enabled})=>{ const on=shown[model]??enabled; const title=`${id}-${model.replace(/[^A-Za-z0-9_-]/g,'_')}`;
-    return <li className="panel-row" key={model}><span className="panel-row__text"><span className="panel-row__t" id={title}><bdi dir="ltr">{model}</bdi></span></span>
-     {owner?<button type="button" className="switch" role="switch" aria-checked={on} aria-label={t('providersModelSwitch',model,name)} disabled={!!busy} onClick={()=>turn(model,!on)}/>
-      :<span className="panel-row__meta">{t(on?'providersModelOn':'providersModelOff')}</span>}
-    </li>; })}</ul>}
-  {error&&<p className="set-err" role="alert">{t(error)}</p>}
+   :<ul className="panel-card" id={id} aria-labelledby={`${id}-h`}>{models.map(({model})=>
+    <li className="panel-row" key={model}><span className="panel-row__text"><span className="panel-row__t"><bdi dir="ltr">{model}</bdi></span></span></li>)}</ul>}
   {served&&<p className="set-hint" id={`${id}-served`}>{t('providersModelsServed',name)}</p>}
   <p className="set-hint">{t('providersModelsHint')}</p>
  </>;
