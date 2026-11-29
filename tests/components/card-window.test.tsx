@@ -28,8 +28,9 @@ const open = async (comments: CompanyCard['comments'], language: 'en' | 'ar' = '
  const screen = await render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
   <CardWindow company={company} id={id} seen={null} writer={true} cardHref={id => `/c/rs-learning/work/board/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
  </div></LooksProvider></LanguageProvider>);
- await expect.poll(() => screen.getByRole('tabpanel').element().querySelector('.lg-note')).not.toBeNull();
- return { screen, note: () => screen.getByRole('tabpanel').element().querySelector('.lg-note') as HTMLElement };
+ const panel = () => screen.getByRole('tabpanel').element();
+ await expect.poll(() => panel().querySelector('.lg-note')).not.toBeNull();
+ return { panel, note: () => panel().querySelector('.lg-note') as HTMLElement };
 };
 
 test('an Agent\'s Markdown comment shows bold and code, with no stars or backticks left', async () => {
@@ -40,15 +41,15 @@ test('an Agent\'s Markdown comment shows bold and code, with no stars or backtic
 });
 
 test('a to-do line in a comment is drawn as a mark nobody can tick there', async () => {
- const { screen, note } = await open([{ id: 1, author: { agent: ads }, body: '**المطلوب من الأدمن**\n- [ ] x\n- [x] y', at: null }]);
+ const { panel, note } = await open([{ id: 1, author: { agent: ads }, body: '**المطلوب من الأدمن**\n- [ ] x\n- [x] y', at: null }]);
  expect(note().querySelectorAll('.de-box')).toHaveLength(2);
  expect(note().querySelector('button'), 'no tick box and no fold on a short comment').toBeNull();
  for (const box of note().querySelectorAll('[role="checkbox"]')) expect(box.getAttribute('aria-disabled')).toBe('true');
- expect(screen.getByRole('tabpanel').element().querySelector('button[role="checkbox"]')).toBeNull();
+ expect(panel().querySelector('button[role="checkbox"]')).toBeNull();
 });
 
-test('each block of a comment keeps its own direction: an Arabic line with English names reads right to left beside an English one', async () => {
- const { note } = await open([{ id: 1, author: { agent: ads }, body: '**المطلوب من الأدمن**: ربط `Meta Pixel`\n\nThe `Pixel` is fine.', at: null }], 'en');
+test.each(['en', 'ar'] as const)('in the %s interface each block of a comment keeps its own direction: an Arabic line with English names reads right to left beside an English one', async language => {
+ const { note } = await open([{ id: 1, author: { agent: ads }, body: '**المطلوب من الأدمن**: ربط `Meta Pixel`\n\nThe `Pixel` is fine.', at: null }], language);
  const [arabic, english] = [...note().querySelectorAll('.de-b')] as HTMLElement[];
  expect(arabic.matches(':dir(rtl)')).toBe(true);
  expect(english.matches(':dir(ltr)')).toBe(true);
