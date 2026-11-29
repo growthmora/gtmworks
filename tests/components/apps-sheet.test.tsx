@@ -315,6 +315,22 @@ test('a Member who is not the Owner opens the sheet and reads the states with no
  expect(dialog().querySelectorAll('.app-card button, .app-card a')).toHaveLength(0);
 });
 
+// #1025: a test the Engine never answered says nothing about the app: its card says so and its page offers a retry, never Reconnect.
+test('an app whose test never reached the Engine says it could not be checked and offers Try again, never Reconnect', async () => {
+ const unchecked = items.map(entry => entry.key === 'linear' ? { ...entry, state: 'unchecked' as const, agents: entry.agents.map(agent => ({ ...agent, state: 'unchecked' as const })) } : entry);
+ const seen = engine(unchecked);
+ const screen = await render(shell(true, 'c-unchecked'));
+ await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ const card = dialog().querySelector('[aria-labelledby="app-t-linear"]')!;
+ expect(card.textContent).toContain(text.stateUnchecked);
+ expect(card.querySelector('[aria-label="Reconnect Linear"]'), 'an unchecked app is never shown as needing a new sign-in').toBeNull();
+ await screen.getByRole('button', { name: 'Try Linear again' }).click();
+ await expect.element(screen.getByRole('heading', { name: 'Linear' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Reconnect', exact: true })).not.toBeInTheDocument(); const reads = seen.reads;
+ await screen.getByRole('button', { name: 'Try again', exact: true }).click();
+ await expect.poll(() => seen.reads).toBe(reads + 1);
+});
+
 // Tab walks the sheet and then leaves the document for the browser's own controls (here the test runner's page), as a
 // modal dialog does; it never reaches the drawer or the page behind.
 test('on a phone the sheet opened from the drawer holds Tab, and Escape closes the sheet alone', async () => {

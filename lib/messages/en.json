@@ -389,6 +389,7 @@
   "agentToolOff": "Turned off for it",
   "agentToolChecking": "Checking…",
   "agentToolAttention": "Needs attention",
+  "agentToolUnchecked": "Couldn’t check",
   "agentToolMissing": "Not connected",
   "agentToolMissingLine": "Not connected · {0}",
   "agentToolDisconnect": "Disconnect",

@@ -54,6 +54,8 @@ function State({app,say}:{app:CompanyApp,say:Say}) {
  // An app that is on reads "checking…" until its own test answers (#898): the list never waits for it.
  if(app.state==='checking') return <span className="app__state app__state--off" role="status">{say('stateChecking')}</span>;
  if(app.state==='connected') return <span className="app__state"><SettingsIcon name="check"/><span>{say('stateConnected')}</span>{faces(app.agents.filter(agent=>agent.state==='connected'))}</span>;
+ // A test the Engine never answered says nothing about the app, and asks for no new sign-in (#1025).
+ if(app.state==='unchecked') return <span className="app__state app__state--off">{say('stateUnchecked')}</span>;
  return <span className={`app__state ${app.state==='attention'?'app__state--warn':'app__state--off'}`}>{say(app.state==='attention'?'stateAttention':'stateOff')}</span>;
 }
 
@@ -65,7 +67,8 @@ export function AppsList({place,owner,items:read,text}:{place:AppsPlace,owner:bo
  const needle=searchFold(query);
  const shown=items.filter(item=>(category==='all'||item.category===category)&&searchFold(item.words).includes(needle));
  const card=(item:AppItem)=>{
-  const action=item.state==='connected'||item.state==='checking'||item.source==='custom'?'manage':item.state==='attention'?'reconnect':'connect';
+  // An unchecked app is tried again (its page does it), never asked for a new sign-in: the Engine never judged it (#1025).
+  const action=item.state==='unchecked'?'retry':item.state==='connected'||item.state==='checking'||item.source==='custom'?'manage':item.state==='attention'?'reconnect':'connect';
   return <article key={item.key} className="app-card" aria-labelledby={`app-t-${item.key}`}>
    <div className="app__top"><AppTile app={item} size="lg"/><div className="app__titles"><h5 className="app__name" id={`app-t-${item.key}`}><bdi>{item.name}</bdi></h5><span className="app__cat">{say(`category.${item.category}`)}</span></div></div>
    <p className="app__use od-clamp-2">{item.use}</p>
@@ -254,10 +257,10 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // The picks are fixed once a sign-in starts, so the Agents still waiting are the ones ticked.
  const pick=(id:string)=>{ if(busy||run.queue.length) return; const next=picks.includes(id)?picks.filter(other=>other!==id):[...picks,id]; setPicks(next); if(next.length) setPickError(false); };
  // The Agents that lose it on Disconnect: with the app on, at least one.
- const having=own.filter(agent=>agent.state==='connected'||agent.state==='attention'||agent.state==='checking');
+ const having=own.filter(agent=>agent.state==='connected'||agent.state==='attention'||agent.state==='unchecked'||agent.state==='checking');
  const sharedWith=(agent:AppAgent)=>(item.agents.find(other=>other.own&&other.connection===agent.connection)??item.agents.find(other=>other.main))?.name??'';
  const line=(agent:AppAgent)=>!agent.own?named(say('agentShares'),sharedWith(agent)):agent.state===null?say('agentUnread')
-  :say(agent.state==='connected'?'agentOn':agent.state==='attention'?'stateAttention':agent.state==='checking'?'stateChecking':'agentOff');
+  :say(agent.state==='connected'?'agentOn':agent.state==='attention'?'stateAttention':agent.state==='unchecked'?'agentUnchecked':agent.state==='checking'?'stateChecking':'agentOff');
  const back=<To place={place} step={{back:item.key}} stay={busy} className="btn btn--secondary" id="app-cancel">{say(owner&&state==='off'?'cancel':'done')}</To>;
  const next=run.queue[0];
  return <>
@@ -267,6 +270,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
    <div className="sheet__meta"><span>{say(`category.${item.category}`)}</span><span aria-hidden="true">·</span><span>{say('allTools')}</span>
     {state==='connected'&&<span className="badge"><SettingsIcon name="check"/>{say('stateConnected')}</span>}
     {state==='attention'&&<span className="badge badge--warn">{say('stateAttention')}</span>}
+    {state==='unchecked'&&<span className="badge" role="status">{say('stateUncheckedBadge')}</span>}
     {state==='checking'&&<span className="badge" role="status">{say('stateChecking')}</span>}</div>
   </header>
   <div className="apps-body apps-detail">
@@ -274,6 +278,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
    {custom&&item.docs&&<Guide href={item.docs} name={item.name} say={say}/>}
    {item.care&&<p className="ro-note sov-warn" role="note"><SettingsIcon name="shield"/><span>{say(item.care==='money'?'careMoney':'careCustomers')}</span></p>}
    {state==='attention'&&<p className="ro-note sov-warn" role="note"><SettingsIcon name="shield"/><span>{say('attentionNote')}</span></p>}
+   {state==='unchecked'&&<p className="ro-note" role="note"><SettingsIcon name="shield"/><span>{say('stateUnchecked')}</span></p>}
    {clientNeeded&&<p className="ro-note sov-warn" role="note" id="app-client-needed"><SettingsIcon name="shield"/><span>{named(say('clientNeeded'),item.name)}{' '}
     <a href={clientNeeded.guide} target="_blank" rel="noopener noreferrer" id="app-client-guide">{say('clientGuide')}</a></span></p>}
    <dl className="kv app-kv">
@@ -310,12 +315,14 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   </div>
   <footer className="modal__foot modal__foot--end">
    {owner&&(state!=='connected'&&state!=='checking'||waiting||next)?<>{waiting?<button type="button" className="btn btn--secondary" id="app-wait-cancel" disabled={pending} onClick={cancel}>{say('cancel')}</button>:back}
-    {!clientNeeded&&<button type="button" className="btn btn--primary" id="app-connect" aria-disabled={busy} onClick={()=>{
-     if(busy) return;
-     if(next) connect(run.queue,run.one,run.done);
-     else if(state==='off') connectPicked();
-     else connect(own.filter(agent=>agent.state==='attention').map(agent=>agent.id),false);
-    }}>{busy?say('connecting'):next?named(say('connectFor'),nameOf(next)):say(state==='attention'?'reconnect':'connect')}</button>}</>
+    {!clientNeeded&&(state==='unchecked'
+     ?<button type="button" className="btn btn--primary" id="app-connect" aria-disabled={busy} onClick={()=>{ if(!busy) refreshApps(); }}>{say('retry')}</button>
+     :<button type="button" className="btn btn--primary" id="app-connect" aria-disabled={busy} onClick={()=>{
+      if(busy) return;
+      if(next) connect(run.queue,run.one,run.done);
+      else if(state==='off') connectPicked();
+      else connect(own.filter(agent=>agent.state==='attention').map(agent=>agent.id),false);
+     }}>{busy?say('connecting'):next?named(say('connectFor'),nameOf(next)):say(state==='attention'?'reconnect':'connect')}</button>)}</>
    :<To place={place} step={{back:item.key}} stay={busy} className="btn btn--primary" id="apps-done">{say('done')}</To>}
   </footer>
  </>;

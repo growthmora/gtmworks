@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1025,
+  "date": "2026-11-29",
+  "en": { "title": "An app the Engine could not test no longer asks for a new sign-in", "body": "When the Engine did not answer an app's test, its card now says it could not check and offers Try again, instead of reading Needs attention with Reconnect; only a server that answered and refused still needs attention, and the Engine's own short reason for it is kept." },
+  "ar": { "title": "تطبيق المحرك معرفش يختبره مبقاش بيطلب دخول جديد", "body": "لما المحرك ميردّش على اختبار تطبيق، بطاقة التطبيق بقت تقول إننا معرفناش نتأكد وبتقدّم «جرّب تاني»، بدل ما تقول «محتاج يتوصل تاني» مع «وصّله تاني»؛ اللي محتاج يتوصل تاني فعلاً هو السيرفر اللي ردّ ورفض، وسبب المحرك نفسه لسه بيظهر." }
+ },
+ {
   "issue": 931,
   "date": "2026-11-29",
   "en": { "title": "The publishing, money figures and customer data switches were removed", "body": "The Members page no longer shows or sets whether a member may publish, see money figures or see customer data, since those switches decided nothing; you still change a member's role and remove a member there, and Administrator, Manager, Contributor and Viewer mean what they always did." },

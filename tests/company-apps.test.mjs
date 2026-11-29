@@ -255,6 +255,9 @@ test('the card\'s state is connected when any Agent of its own is, else attentio
  assert.equal(mergedState(of([true,'off'],[true,null],[false,'connected'])),'off','an Agent on the main profile adds nothing of its own');
  assert.equal(mergedState([]),'off');
  assert.equal(mergedState(of([true,'attention'],[true,'checking'])),'checking','an Agent still being tested may yet be connected (#898)');
+ assert.equal(mergedState(of([true,'attention'],[true,'unchecked'])),'attention','a refusal is a real problem beside a test that never ran (#1025)');
+ assert.equal(mergedState(of([true,'off'],[true,'unchecked'])),'unchecked','one Agent the Engine did not test is not off (#1025)');
+ assert.equal(mergedState(of([true,'checking'],[true,'unchecked'])),'checking','a test still running may yet connect (#898)');
 });
 
 test('an app turned on for one Agent is in that Agent\'s profile and no other, and off removes it from there', async () => {
