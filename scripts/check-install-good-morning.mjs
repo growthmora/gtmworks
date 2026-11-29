@@ -23,8 +23,10 @@ const job=await until('the Good morning job sent to the team chat',async()=>{
  return found?.toTeamChat?found:null;
 });
 assert.deepEqual([job.schedule.expr,job.timezone,job.on],['30 8 * * *','Africa/Cairo',true],'the job keeps its time, its zone and its state');
-const [recorded]=await checked(service.from('good_morning_switches').select('done_at').eq('company_id',main.company_id));
-assert.ok(recorded?.done_at,'the Company\'s switch is recorded once');
+// The table is the worker's alone (no role reads it directly): the Company recorded is no longer listed to switch. The
+// install proof reads the row itself with the database's own connection.
+const left=await until('the Company\'s switch recorded',async()=>{ const {data,error}=await service.rpc('good_morning_switch_work'); return !error&&!(data||[]).some(row=>row.company_id===main.company_id)?true:null; },60);
+assert.ok(left,'the Company\'s switch is recorded');
 console.log('first start after the update: Good morning keeps its time and is sent to the team chat');
 
 // The fake model answers the job's run and the Agent's answer to its result in the chat.

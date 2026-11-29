@@ -1846,6 +1846,7 @@ EXPECTED_SOUL_B64="$staged_soul_b64" engine_node "$(first_engine_key)" - < "$roo
   || fail "the update's first start takes out the old plugin copy, the line enabling it and the section, and keeps the person's instructions byte for byte"
 engine_node "$(first_engine_key)" - < "$root/scripts/check-install-good-morning.mjs" \
   || fail "the update's first start sends the Good morning job to the main Agent's team chat with its time, and a run of it lands there"
+[[ $(db -c "select count(*) from public.good_morning_switches where done_at is not null") == 1 ]] || fail "the update's first start records the Company's Good morning switch once"
 [[ $(first_engine_key) == "$key" ]] || fail 'the update adopted the Engine key'
 # The Engine the update brought up has gtmworks's theme as its dashboard's default (#872).
 [[ $(dashboard_theme "$key") == gtmworks ]] || fail "the updated Engine's dashboard shows gtmworks's theme by default"
