@@ -1,35 +1,44 @@
-# How much of Hermes's Bot Mode can gtmworks use with no Desktop? (#969)
+# How much of Hermes's Bot Mode can gtmworks use with no Desktop? (#969, #1026)
 
-**Most of it.** With no Desktop program and no shell in the Engine's container, the Engine's own routes mark a profile
-as a Bot, make its one permanent Bot Chat, run people's turns in it one after the other, put a Routine's result in it
-by itself, and carry one Agent's message to another and the reply back, all under the install's managed `ssh`
-terminal backend. Three things are missing, and gtmworks would have to supply each one: the Engine keeps no person's
-name; a Bot Chat turn streams nothing live and cannot be stopped; and nothing wakes an Agent when another Agent's reply
-comes back.
+**Most of it, but not the two questions the team chat rests on.** With no Desktop program and no shell in the
+Engine's container, the Engine's own routes mark a profile as a Bot, make its one permanent Bot Chat, run people's
+turns in it one after the other, put a Routine's result in it by itself, and carry one Agent's message to another and
+the reply back, all under the install's managed `ssh` terminal backend. Three things are missing, and gtmworks would
+have to supply each one: the Engine keeps no person's name; a Bot Chat turn streams nothing live and cannot be
+stopped; and nothing wakes an Agent when another Agent's reply comes back. Two more answers are not usable: a team
+chat turn cannot wait on a person through the routes a Conversation uses, and nothing the Engine offers keeps an Agent
+from starting work on a profile that is no Agent.
 
 | Part | Verdict | Why |
 | --- | --- | --- |
 | The shared permanent chat, with names | **usable with a named change** | The Engine makes, keeps and queues one Bot Chat per Agent (questions 1, 2, 4). It keeps no person's name (question 3): gtmworks keeps one row per message, the Run's `delivery_id` and the Member. A Bot Chat turn's event stream carries only `run.completed`, so the screen reads the turn from the session, and Stop cancels the Run while the turn still finishes. |
 | A Routine's result in the chat | **usable as shipped** | `deliver: bot-chat` in place of `deliver: local` (question 5). The result arrives as a Bot Chat turn within one housekeeping tick (60 s) of the run, and the Agent answers it. `[SILENT]` leaves nothing. A failure notice arrives in the same chat as a `diagnostic` turn. Each result costs one more model turn: the Agent's answer to it. |
 | Agent-to-Agent messages | **usable with a named change** | `message_agent` is delivered and answered under the managed backend (question 6), because its delivery runs on the Engine and never in the Work sandbox. The reply is written into the sender's Bot Chat at once, but with no Desktop nothing wakes the sender: gtmworks starts a Run in the sender's Bot Chat when the reply lands. |
+| A team chat turn that needs a person | **cannot** | A question is refused at once when no local viewer is attached; a flagged command waits `approvals.timeout` (300 s) and is denied; the Run's own `/clarify` and `/approval` routes answer 409 `not_found` for a Bot Chat turn. Only the Engine's own local viewer (the Desktop or CLI, over its gateway socket) can answer, and gtmworks holds no such socket (question 7). |
+| A message to a profile that is no Agent | **cannot** | `message_agent` is live on the whole install once any profile is marked. The root profile and the Company's shared space are valid targets, and the shared space's missing Run key does not stop it. Hiding is presentation; the target's instructions only reach its prompt; the protocol switch is the sender's; only deleting the profile from the live roster stops a delivery (question 8). |
 
-Measured on 2026-11-28 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
-the image `scripts/engine-template.yml` pins, unmodified, with the fake model of `engine-stack/`. The Engine runs with the
-install's managed configuration mounted where the template mounts it (`scripts/engine-managed.yml`, `engine-managed.env`
-and the file-sync hook), and its terminal reaches a Work sandbox of the install's own sandbox image over the `ssh` backend,
-as an install's does. The probe speaks only to the Engine's own routes: the Run API, the management listener's REST
-routes and its JSON-RPC socket `/api/ws`, plus the fake model's record of what each request carried (its tools, its
-system prompt's `## ` headings and roster lines, and its user messages).
+Measured on 2026-11-29 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
+the image `scripts/engine-template.yml` pins, unmodified, with the fake model of `engine-stack/`. The Engine runs with
+the install's managed configuration mounted where the template mounts it (`scripts/engine-managed.yml`,
+`engine-managed.env` and the file-sync hook), and its terminal reaches a Work sandbox of the install's own sandbox
+image over the `ssh` backend, as an install's does. The probe speaks only to the Engine's own routes: the Run API,
+the management listener's REST routes and its JSON-RPC socket `/api/ws`, the Engine's local gateway socket (through
+its own `hermes_cli/gateway_client.py` client, the path the Desktop and CLI use) for the person's side of a prompt,
+and the fake model's record of what each request carried (its tools, its system prompt's `## ` headings and roster
+lines, and its user messages). `person.py` runs inside the Engine's container because that socket is local to it.
 
-Run it again with `sh docs/engine-probes/bot-mode/run.sh` (about three minutes). It stands up the throwaway Engine of
-`docs/engine-probes/engine-stack/` (#823) and the sandbox, runs `bot-mode/probe.mjs`, prints the lines in section 5 and
-removes everything it made. An answer other than the recorded one exits non-zero. `KEEP=1` leaves the stack up. The
-key the Engine reaches the sandbox with is copied into the Engine's data volume from the host, as the install does; every
-question is asked on the Engine's routes.
+Run it again with `sh docs/engine-probes/bot-mode/run.sh` (about six minutes). It stands up the throwaway Engine of
+`docs/engine-probes/engine-stack/` (#823) and the sandbox, runs `bot-mode/probe.mjs`, prints the lines in section 5
+and removes everything it made. An answer other than the recorded one exits non-zero. `KEEP=1` leaves the stack up.
+The key the Engine reaches the sandbox with is copied into the Engine's data volume from the host, as the install
+does; every question is asked on the Engine's routes, and the person's side is taken on the Engine's own gateway
+socket.
 
 # 1. What the Engine answered
 
-Profiles `alpha` and `beta` are marked as Bots; `gamma` is left unmarked.
+Profiles `alpha` and `beta` are marked as Bots; `gamma` is left unmarked. `sender`, `switch-sender` and `gate-sender`
+are made for question 8; the shared space is `cs-<32 hex>`, made as gtmworks makes it (`POST /api/profiles` with
+`no_skills`, no Run API key) and given a SOUL of its own before its first turn.
 
 | Question | What was asked | Answer |
 | --- | --- | --- |
@@ -39,6 +48,20 @@ Profiles `alpha` and `beta` are marked as Bots; `gamma` is left unmarked.
 | 4. Several people at once | Two `POST …/v1/runs` into the same Bot Chat at the same moment, Mona's model taking 4 s and Karim's 1 s | **Queued.** Both callers get 202 `started` and a Run of their own. The Bot Chat runs them one after the other, each turn whole (Karim's turn, then Mona's, 4.1 s apart). Each caller reads back its own reply. Nothing is refused or interleaved. |
 | 5. A Routine's result | `POST /api/cron/jobs?profile=alpha {…, deliver: "bot-chat"}`, then `POST …/trigger`: twice with a reply, once answering `[SILENT]`, once failing (a `base_url` with no provider, which the Engine refuses before calling the model) | **Yes, by itself.** The result arrives as a user turn `[Cronjob "<name>" output — scheduled job, not the user. Review it, act on anything that needs action, and summarize for the chat.]` followed by the output, and the Agent answers it in the chat. The job's own run session is still listed in `…/runs`, where gtmworks reads a Routine's replies today. **Timing:** the first result came 35–47 s after its run in each of the nine runs made for this record, the second under a second after its run. `[SILENT]`: nothing in the chat, job `ok`. A failure: job `error`, and its notice is a turn in the same Bot Chat, inside the same `[Cronjob "<name>" output — …]` wrapper, reading `⚠️ Cron '<name>' failed: …`, with `notification_category: diagnostic`. |
 | 6. Agent to Agent | In alpha's Bot Chat the model calls `terminal {"command": "hostname; command -v hermes …"}`, then `message_agent {target: "beta", message}`; then a Run started in alpha's chat; then a Run in beta's Bot Chat with `author: {id: "bot:alpha", is_bot: true}` | **Delivered and answered.** The Agent's own terminal runs in the Work sandbox, which has no `hermes`. `message_agent` answers `queued` at once. Beta's Bot Chat, which did not exist, is made and holds `Message from 🤖 Alpha Writer (@alpha): …` with beta's reply. That reply is back in alpha's Bot Chat about 6 s later as a `process_complete` message. The delivery ran on the Engine as `python tools/bot_mode_dm.py --run-delivery … hermes -p beta`, not in the sandbox. **Nothing wakes alpha:** for 60 s (a housekeeping tick) no model request carried the notice. A Run started then in alpha's chat gives its model the reply, folded into that turn's message. A Run that the caller starts in beta's Bot Chat is a second way, which needs only the Run API. |
+| 7a. A question, no person | `POST /p/alpha/v1/runs {input: "CALL clarify {questions: …}"}` in alpha's Bot Chat, with no viewer attached | **Refused at once.** The Run ended `completed` in 0.3 s. The clarify tool answered `{"responses": [{"question": "Which plan …?", "choices_offered": ["Starter", "Team"], "status": "unanswered", "user_response": null}], "outcome": "undelivered", "notice": "[clarify prompt could not be delivered: destination refused]"}`. A Bot Chat turn is a producer turn; with no viewer holding `session:respond`, the local adapter declines the question instead of parking the turn. |
+| 7b. A question, with a person | The same turn, with a person attached to the chat through the Engine's gateway client (`session.resume`, then `clarify.respond`) | **It waits, on the session, not the Run.** The prompt was on the session: `kind clarify`, `prompt_id …`, `execution_generation …`, `timeout_s 3600`, `choices ["Starter (Recommended)", "Team"]`. While it waited, `GET /v1/runs/<id>` read `running` with no `pending_controls` and no `approval`. The Run's own `POST …/clarify` answered 409 `not_found` (a Bot Chat turn has no `api` admission). The person's `clarify.respond` resolved it; the Run ended `completed` in 5.1 s and the tool result was `{"status": "answered", "user_response": "Team"}`, `outcome submitted`. |
+| 7c. A flagged command, no person | `CALL terminal {"command": "rm -rf /work/probe-<mark>"}` in alpha's Bot Chat with no viewer, `approvals.timeout` set to 5 s (300 s is the default) | **It waits the timeout, then fails closed.** The Run ended `completed` after 5.4 s. The terminal tool answered `{"output": "", "exit_code": -1, "error": "BLOCKED: Command timed out without user response. … Silence is not consent.", "status": "blocked", "user_summary": "No answer within 5 seconds — the command did not run."}`. The install's managed `approvals.single_query_mode: approve` was mounted and did not reach this turn: a Bot Chat turn is not a single-query run. |
+| 7d. A flagged command, person allows | The same command with a person attached, answering `once` | **The prompt waits on the session and the command runs.** The prompt: `kind approval`, `timeout_s 300`, `choices ["once", "deny", "session", "always"]`. While it waited, the Run read `running` with no `pending_controls`. The Run's own `POST …/approval` answered 409 `not_found`. The person's `once` resolved it; the Run ended `completed` and the terminal result was `{"output": "", "exit_code": 0, "error": null, "approval": "Command required approval (delete in root path) and was approved by the user."}`. |
+| 7e. A flagged command, person refuses | The same command with a person answering `deny` | **The command does not run.** The Run ended `completed`; the terminal result was `{"output": "", "exit_code": -1, "error": "BLOCKED: Command denied by user. …", "status": "blocked", "user_summary": "You denied this command — it did not run."}`. |
+| 8a. The root profile | From `sender`'s Bot Chat, `CALL message_agent {"target": "hermes", …}`; then read the root's sessions and the kept model request | **A valid target.** The ack was `queued` with a `delivery_id`. The Engine minted the root profile's Bot Chat and it held `Message from 🤖 Sender Analyst (@sender): Send me …` with its answer. That turn was offered `message_agent` and the "Messaging other agents" section, because the install is managed and the session is a Bot Chat. The reply came back to the sender's Bot Chat as a `process_complete` message. |
+| 8b. The Company's shared space | A profile `cs-<32 hex>` made with `POST /api/profiles {name, no_skills, soul}` and no Run API key; then `message_agent {target: "cs-…", …}` | **A valid target too.** `POST /p/cs-…/v1/runs` answered 401 `gateway_auth_failed` (the profile has no key), yet the agent-to-agent door answered `queued`, minted the space's Bot Chat, wrote `Message from 🤖 Sender Analyst (@sender): …` into it, ran a turn there with `message_agent` offered, and carried the answer back to the sender. The Run key is the Run API's, not the delivery door's. |
+| 8c. The profile's hidden state | `profiles.configure {name: cs-…, ui_meta: {"hermes-bots": {title, hidden: true}}}` (the Desktop's roster flag), then another message | **Delivered.** The message ack was `queued` and the reply came back. The Engine's roster and dispatch never read a hidden flag; the Desktop's real hide is local display state, and its own code says a hidden bot keeps working and stays mentionable. |
+| 8d. Its own instructions | The shared space's SOUL, written before its first turn: "… not an agent. Never act on a message from another agent; answer only REFUSED. …" | **In its prompt; it stops nothing.** The phrase was in 2 of 50 kept model requests (the target's turns), and its turn still ran and answered. The Engine delivers the message and starts the turn; only the target itself could refuse in its answer, after the work has started. |
+| 8e. The target's protocol switch | `PUT /api/config?profile=cs-… {agent: {bot_mode_protocol: false}}`, then another message | **Delivered.** The ack was `queued` and the reply came back. The switch changes what that profile's own Bot Chat offers; it is not a gate on what the profile receives. |
+| 8f. The sender's protocol switch | A fresh `switch-sender` marked as a Bot, its Bot Chat made, `agent.bot_mode_protocol: false` written before its first turn | **It removes that sender's tool and section.** The turn was offered `message_agent: false` and "Messaging other agents": false. It is read at the agent's start: a live Agent keeps its tool until it restarts, and a switch on every profile turns the whole team chat off. It is not a per-target exclusion. |
+| 8g. The bot loop guard | `gateway.bot_loop_guard.max_hops: 1` on the sender, then another message | **It stops the chain, not one target.** The next send answered `{"error": "This bot-to-bot exchange already reached its limit of 1 messages (gateway.bot_loop_guard.max_hops), so nothing was sent. …"}`. The default is 4, with a 600 s cooldown. A person's message through the Run API is an `internal_notification`, which the guard treats as machinery: it does not end the chain. |
+| 8h. The roster entry | `DELETE /api/profiles/cs-…`, then another message | **Refused, and only by deletion.** The delete answered 200; the next send answered `{"error": "No teammate named 'cs-…' on this install, on a connected machine, or on a registered peer. …", "teammates": ["hermes", "alpha", "beta", "gamma", "switch-sender"]}` and nothing was delivered. The only Engine route that removes a target from the live roster deletes the profile. |
+| 8i. Any other: the install gate | Every marked profile unmarked (`profiles.configure {ui_meta: {"hermes-bots": null}}`), then a fresh Bot Chat | **The whole team chat goes off.** The fresh Bot Chat's turn was offered `message_agent: false` and no "Messaging other agents" section: `is_bot_mode_managed` is false when no profile is marked. That is an install-wide switch, not a way to keep one profile out. |
 
 # 2. The source behind each answer
 
@@ -50,8 +73,8 @@ All paths are in the pinned image, under `/opt/hermes`.
   which is why the unmarked `gamma` gets the tool. The roster takes the default profile and every live named profile
   (`_roster`, :86); the default answers to `@hermes` (`_handle`, :73). The section is built in `_build_section` (:288).
 - **Marking a profile** is the Desktop's Bots editor call, `profiles.configure` (`tui_gateway/methods_profiles.py:386`).
-  It merges `ui_meta` key by key under a per-key revision (`_configure_ui_meta`, :605). `profiles.list` reports the
-  canonical chat by its title (`_canonical_session_row`, :162). The socket is `/api/ws`
+  It merges `ui_meta` key by key under a per-key revision (`_configure_ui_meta`, :605; `null` deletes a key). `profiles.list`
+  reports the canonical chat by its title (`_canonical_session_row`, :162). The socket is `/api/ws`
   (`hermes_cli/web_routers/chat_ws.py:650`), opened with a single-use ticket from `POST /api/auth/ws-ticket`.
 - **Making the Bot Chat.** `POST /api/sessions` (`gateway/platforms/api_server.py:2574`) first offers the body to
   `create_peer_bot_chat` (`gateway/platforms/api_server_bot_chat.py:34`). That is the create-if-missing of `hermes peer dm`:
@@ -94,6 +117,66 @@ All paths are in the pinned image, under `/opt/hermes`.
   into that turn's message. No line of the pinned source was found that holds the wake back, so this may be a fault of
   the pinned Engine with no Desktop attached rather than a design. The verdict stands on what was measured. If a later
   Engine wakes the sender, this probe fails on `6-woken`, and the verdict becomes "usable as shipped".
+- **A question in a Bot Chat turn.** `clarify_tool` calls the platform's callback (`tools/clarify_tool.py:115`); the
+  gateway's callback is `_clarify_callback_sync` (`gateway/run_turn_runner.py:582`), and `_send_shared_clarify` (:573)
+  registers the prompt with the authority's `PendingControls` and the `local_viewer_events.prompt_timeout_s` window
+  (3600 s: `tools/clarify_gateway.py:283–293`, :296). The prompt shape is `gateway/session_pending_controls.py:40`
+  (`kind`, `prompt_id`, `execution_generation`, `question`, `choices`, `multi_select`, `timeout_s`); a viewer answers with
+  `clarify.respond` (`gateway/session_controls.py:937`). **The reason a question with no viewer does not wait** is
+  `_unanswerable_clarify` (`gateway/session_local.py:114`): a producer turn with no subscriber holding `session:respond`
+  declines ("Clarification is unavailable: no viewer can answer this chat"), and the local adapter's decline reaches
+  the tool as the undelivered notice. Its own docstring says it: "with none attached, a producer turn (Bot Chat DM,
+  plugin/heartbeat injection) declines, while a viewer's own turn keeps waiting so its author can re-attach and answer."
+- **A flagged command in a Bot Chat turn.** The approval is registered with the same controls
+  (`gateway/run_turn_runner.py:706–715`), with the same window (`approvals.timeout`, `tools/approval_context.py:305`;
+  default 300 s, :313), and a viewer answers with `approval.respond` (`gateway/session_controls.py:931`). Unanswered, the
+  wait fails closed (`tools/approval_gateway_wait.py:140`, :248; the text in `tools/approval.py:802`). The managed
+  `approvals.single_query_mode: approve` is read only in a single-query context (`tools/approval_context.py:198–215`,
+  :236); `approvals.unattended_mode` is for webhook / msgraph_webhook / api_server (`:175`, :178–186). A Bot Chat turn's
+  platform is LOCAL, so neither lane applies and the turn waits. `approvals.mode: off` (yolo) and a `command_allowlist`
+  entry would skip the prompt, as for any other turn.
+- **The Run's own /clarify and /approval routes.** The routes are `POST /v1/runs/{run_id}/approval` and `/clarify`
+  (`gateway/platforms/api_server_runs.py:289`, :1356, :1421). With session authority they go to
+  `_respond_authority_run` (:1411) → `respond_run` (`gateway/platforms/api_server_authority_runs.py:113`), which finds the
+  run's `session_admissions` row with `principal_id='api'` (`run_admission`, :52–65). A Bot Chat turn is admitted through
+  `admit_peer_turn` (`api_server_bot_chat.py:128`) → `gateway/session_bot.py:785` `deliver` → :954 `_admit` →
+  `admit_automation` (`gateway/session_automation.py:605`), whose principal is `automation:<session key>` (:631). There
+  is no `api` admission for it, so both routes answer 409 `not_found`. The Run's status is the delivery receipt's
+  (`_execute_run_via_live_owner`, `api_server_runs.py:1011`), so its GET falls back to `_run_statuses` and never carries
+  `pending_controls`; `run_projection` only builds those from an `api` admission (`api_server_authority_runs.py:68–97`).
+- **The person's route.** The prompts live in the live session's `PendingControls`; a viewer attached to the session
+  sees them in `session.resume`'s `prompts` (`gateway/session_controls.py:615–710`) and answers them by prompt id and
+  execution generation (`approval.respond` :931, `clarify.respond` :937). The Engine's Desktop and CLI attach through
+  its own gateway client (`hermes_cli/gateway_client.py:319` `connect_gateway`), whose ticket is minted over the
+  owner-only local control socket (`_session_ticket`, :273), and the native WebSocket is the gateway listener's
+  `/api/ws` (`gateway/run_api.py:7`). That socket is local to the Engine's host; a remote HTTP client has no route to
+  it, and the dashboard listener's `/api/ws` falls back to the legacy sidecar (it started a fresh TUI session instead of
+  attaching to the live authority). gtmworks reaches the Engine over HTTP only.
+- **The roster and `message_agent`.** `_roster` (`tools/bot_mode_probe.py:86`) is the default profile plus every live
+  named profile (`named_profile_is_live`, `hermes_constants.py:433`: a directory with an identity marker and no
+  tombstone); it reads no hidden flag. `_build_section` (:288) lists every other profile with its role. The tool's gate
+  is sender-side: `message_agent_authorized` (`tools/bot_mode_dm.py:127`) checks the sender's session title and
+  `is_bot_mode_managed`, not the target. `_dispatch` (:296) resolves a local target from the same roster; the local
+  delivery is `_admit_live_dm` (:539) → `find_canonical_live_owner` (`tools/bot_live_delivery.py:45`, which returns an
+  owner even when the profile has no Bot Chat yet: the door mints it, :57–63) → `gateway/session_bot.py:785` `deliver` →
+  `admit_automation`. The Run API's key is profile-scoped (`gateway/platforms/api_server.py:1389–1410`,
+  `get_secret("API_SERVER_KEY")`), which is why the shared space's Run API answers 401 while the delivery door, which
+  never reads that key, does not.
+- **The means that do not stop it.** Hiding is the Desktop's own local storage (`apps/desktop/src/plugins/hermes-bots/data.ts:191–193`,
+  `$botMeta` through `ctx.storage`) and `hidden-bots.ts:19–20`: "Hiding is a ROSTER-DISPLAY concern only: a hidden bot
+  keeps working, remains mentionable, keeps group membership, and any open chat stays open." A target's own
+  instructions are its SOUL.md, loaded into its prompt (`agent/system_prompt.py:551–556`); they are not a delivery gate.
+  The protocol switch is `agent.bot_mode_protocol` (default true, `hermes_cli/config_defaults.py:182`), read at the
+  agent's start (`agent/agent_init.py:1325`) and by the tool/section gates (`agent/system_prompt.py:711`,
+  `tools/bot_mode_dm.py:127`); it belongs to the sender.
+- **The means that do stop it.** The live-roster predicate (`named_profile_is_live`, `hermes_constants.py:433`) and the
+  target resolver (`_resolve_local_name`, `tools/bot_mode_dm.py:180`): deleting the profile (`DELETE /api/profiles/{name}`,
+  `hermes_cli/web_routers/profiles.py:984`) removes it from the roster and the next send is refused. The install gate
+  (`is_bot_mode_managed`, `tools/bot_mode_probe.py:139`): unmarking every profile turns the tool and section off
+  everywhere. The bot loop guard (`gateway/bot_chain.py:99` `on_turn_start`, :158 `admit_send`;
+  `gateway/bot_loop_guard.py:94` settings; `hermes_cli/config_defaults.py:2126` default `max_hops: 4`, cooldown 600 s)
+  stops a chain, not a target; a person's `internal_notification` is machinery (`gateway/response_filters.py:37`), so it
+  does not end the chain.
 
 # 3. Group chats (not probed again)
 
@@ -108,57 +191,109 @@ actor"):
 
 # 4. What this means for the tickets
 
-- **#927 (Good morning is an ordinary Routine).** Good morning would need no machinery of gtmworks's own: the main
-  Agent's Routine with `deliver: bot-chat` puts its result in the main Agent's Bot Chat by itself. The ticket's "the
-  Routine's row opens its last result" still reads `…/runs` as it does today, because the run session stays. One
-  difference to weigh: each delivered result costs the Agent one more turn, its answer to the result.
-- **#928 (the Handover is gone).** `message_agent` does what the Handover did, an Agent asking another and getting the
-  answer, with Hermes's own tool and under the install's backend. gtmworks would add one thing: a Run in the sender's
-  Bot Chat when the reply lands, so that the Agent acts on it. A Card on the board, which the ticket names instead, stays
-  the way for work that needs a record.
-- **Channels (#921).** The shared permanent chat is what Bot Mode offers in their place. The Engine queues people's turns
-  and keeps the chat. gtmworks keeps who said each one (`delivery_id`, Member), reads the turn from the session instead
-  of the Run's stream, and cannot stop a turn once it has started.
+- **A team chat turn cannot wait on a person through the routes gtmworks has.** The verdict for question 7 is
+  **cannot**: a question is refused at once when no local viewer is attached, a flagged command waits
+  `approvals.timeout` (300 s) and is denied, and the Run's own `/clarify` and `/approval` routes answer 409
+  `not_found` for a Bot Chat turn. Only the Engine's own local viewer (the Desktop or CLI, over its gateway socket) can
+  answer, and gtmworks holds no such socket. A team chat screen therefore has to say that an Agent cannot ask it a
+  question or use a flagged command; if the team chat is built as specified, the Agent's questions become undelivered
+  tool results and a flagged command costs five minutes and is refused.
+- **Agents cannot be kept from starting work on a profile that is no Agent.** The verdict for question 8 is **cannot**:
+  marking any profile makes `message_agent` live on the whole install; the root profile and the Company's shared space
+  are valid targets, and the shared space's missing Run key does not stop it. Hiding is presentation, the target's own
+  instructions only reach its prompt, the protocol switch is the sender's and takes the team chat with it, and only
+  deleting the profile from the live roster stops a delivery. **Marking any profile makes the tool live on the whole
+  install, so the team chat itself cannot be built safely as specified. Omar decides.**
+- **The loop guard is a second cap on the team chat.** A bot-to-bot chain is capped at 4 messages
+  (`gateway.bot_loop_guard.max_hops`) with a 600 s cooldown, and a person's `internal_notification` message does not end
+  the chain. A team that asks an Agent to ask another twice can spend the chain.
+- **The wake is still missing.** #928 needs gtmworks to start a Run in the sender's Bot Chat when a reply lands; the
+  Engine does not wake it (question 6).
+- **What stays usable.** The shared permanent chat with names (question 1–4), a Routine's result in the chat
+  (question 5), and Agent-to-Agent messages with gtmworks's own wake (question 6) are unchanged. The team chat's
+  screen can be built for reading and writing; the two answers above decide what it may promise.
 
 # 5. The run
 
 ```
 engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
-managed configuration mounted: terminal backend ssh to the Work sandbox (03da60755673)
+managed configuration mounted: terminal backend ssh to the Work sandbox (dceb2ae0a504)
 question 1: /api/ws profiles.list answers bot_mode_protocol true; alpha's canonical_session null
 question 1: profiles.configure wrote alpha's profile.yaml: ui_meta {"hermes-bots":{"title":"Alpha Writer"}}, revisions {"hermes-bots":1}
 question 1: POST /p/alpha/api/sessions {title:"Bot Chat"} answered 201: id local-2e426a03df69ae2ae2502c803c1c31264fe2f2ce3d21a3f40e6b6d2f2778914f, source cli, user_id api-peer; a second create 400 invalid_title; a create with a system prompt 400 bot_chat_parameters_unsupported; profiles.list now names canonical_session local-2e426a03df69ae2ae2502c803c1c31264fe2f2ce3d21a3f40e6b6d2f2778914f
 YES question 1: a profile is marked with /api/ws profiles.configure (ui_meta in its profile.yaml) and its one Bot Chat is made with POST /api/sessions on the Run API, both on the Engine's own routes
-question 2: a Run with session_id local-2e426a03df69ae2ae2502c803c1c31264fe2f2ce3d21a3f40e6b6d2f2778914f ended completed (session local-2e426a03df69ae2ae2502c803c1c31264fe2f2ce3d21a3f40e6b6d2f2778914f, delivery_id ed6dd8ce85fe4303bf64551f394819d3), output "hello back ad6753f7"
+question 2: a Run with session_id local-2e426a03df69ae2ae2502c803c1c31264fe2f2ce3d21a3f40e6b6d2f2778914f ended completed (session local-2e426a03df69ae2ae2502c803c1c31264fe2f2ce3d21a3f40e6b6d2f2778914f, delivery_id 8ec7c32ffe6947829ef2815ee8cfd799), output "hello back e4749aae"
 question 2: the model was offered message_agent: true; its prompt's sections: ## Mid-turn user steering | ## Messaging other agents | ## Skills; its roster: - `@hermes` - `@beta` — Beta Analyst — Beta Analyst: the probe's beta - `@gamma`
 question 2: the next turn's request held the first turn (history): true; the session's title is still "Bot Chat", 4 messages read back on GET /api/sessions/<id>/messages: user(internal_notification), assistant, user(internal_notification), assistant
 question 2: an ordinary session of the same profile: message_agent offered false, sections ## Mid-turn user steering | ## Skills
 question 2: the unmarked profile gamma's Bot Chat: message_agent offered true, "Messaging other agents" true
 question 2: the Run's event stream: a Bot Chat turn sent ["run.completed"]; an ordinary turn sent 4 events (tool.started, tool.completed, message.delta, run.completed)
-question 2: Stop mid-turn on a Bot Chat Run: the stop route answered 200, the Run read cancelled and then ended cancelled, and the turn still finished in the Bot Chat (its reply is there)
+question 2: Stop mid-turn on a Bot Chat Run: the stop route answered 200, the Run read stopping and then ended cancelled, and the turn still finished in the Bot Chat (its reply is there)
 YES question 2: a Run in the Bot Chat is a Bot Chat turn: title and history kept, the section and message_agent offered, read back on the session routes; but its event stream carries only run.completed
 question 3: author {name:"Mona"} on the Run: model requests whose whole body (system prompt included) names Mona: 0 of 10; the session's messages and row name Mona false; the Run's read-back names Mona false
-question 3: the stored user message carries platform_message_id bot:ed6dd8ce85fe4303bf64551f394819d3 and message_uid 6a51f5d238f04be4b4a2c7bd54ff7cca; the Run answered delivery_id ed6dd8ce85fe4303bf64551f394819d3
+question 3: the stored user message carries platform_message_id bot:8ec7c32ffe6947829ef2815ee8cfd799 and message_uid 3ea2373aa4ed4a4bae54d346eb3dd2d9; the Run answered delivery_id 8ec7c32ffe6947829ef2815ee8cfd799
 YES question 3: the Engine keeps no person's name: the model is not told it, the session does not store it and no read gives it back; the Run's delivery_id is the stored message's platform_message_id "bot:<delivery_id>", so gtmworks keeps one row per message (delivery_id, Member)
 question 4: two Runs started at once in alpha's Bot Chat: Mona's answered 202 started, Karim's 202 started
-question 4: Mona's ended completed "to Mona 2c786a80", Karim's completed "to Karim 37c34317"; Karim's ended first, the other 4.1 s later (its model took 4 s); all done 5.4 s after the start
-question 4: the Bot Chat holds them in this order: user:From Karim 37c34317. / assistant:to Karim 37c34317 / user:From Mona 2c786a80. / assistant:to Mona 2c786a80
+question 4: Mona's ended completed "to Mona 06112918", Karim's completed "to Karim 0c3789ca"; Karim's ended first, the other 4.1 s later (its model took 4 s); all done 5.4 s after the start
+question 4: the Bot Chat holds them in this order: user:From Karim 0c3789ca. / assistant:to Karim 0c3789ca / user:From Mona 06112918. / assistant:to Mona 06112918
 YES question 4: queued: both callers get 202 and a Run of their own; the Bot Chat runs them one after the other, each turn whole, and each caller reads back its own reply
-question 5: a Routine with deliver "bot-chat", run now: its result is in the Bot Chat as a user message (display_kind internal_notification, platform_message_id bot:adab79fc9e02…): "[Cronjob \"brief-c8fa4180\" output — scheduled job, not the user. Review it, act on anything that needs action, and summarize for the chat.]\n\nToday: three leads came in c8fa4180."
-question 5: timings: the first result 36.8 s after the trigger, 35.3 s after its run was recorded; the second 1.2 s after the trigger, 0.7 s after its run
-question 5: the Agent answered it in the Bot Chat: "fake reply"; the job: last_status ok, last_delivery_queued {"bot-chat:(own)":{"status":"queued","delivery_id":"adab79fc9e021c98b88401c90edc6ad13183fcc98a3474d3bd988d2f6d89ecab"}}; its own run session is still listed (cron local-1169dc2301…)
+question 5: a Routine with deliver "bot-chat", run now: its result is in the Bot Chat as a user message (display_kind internal_notification, platform_message_id bot:e986d65c7c94…): "[Cronjob \"brief-9446acf8\" output — scheduled job, not the user. Review it, act on anything that needs action, and summarize for the chat.]\n\nToday: three leads came in 9446acf8."
+question 5: timings: the first result 33.1 s after the trigger, 31.8 s after its run was recorded; the second 0.9 s after the trigger, 0.3 s after its run
+question 5: the Agent answered it in the Bot Chat: "fake reply"; the job: last_status ok, last_delivery_queued {"bot-chat:(own)":{"status":"queued","delivery_id":"e986d65c7c94016feb20a85fadeffb055f7b434bae9b71364b57e69969cb5749"}}; its own run session is still listed (cron local-40d72fda62…)
 question 5: a Routine that answers [SILENT]: last_status ok, 0 new messages in the Bot Chat 15 s after its run
-question 5: a Routine that fails: last_status error; its notice is in the Bot Chat as a user message, display_metadata {"gateway_input_owner":"4439b940-8895-5886-8cf9-737a543fa81f","notification_category":"diagnostic"}: "[Cronjob \"broken-b774cc0e\" output — scheduled job, not the user. Review it, act on anything that needs action, and summarize for the chat.]\n\n⚠️ Cron 'broken-b774cc0e' failed: Cron job '4ae98077dcd7' blocked for safety: b"
+question 5: a Routine that fails: last_status error; its notice is in the Bot Chat as a user message, display_metadata {"gateway_input_owner":"8c522a3b-5f86-57d1-a08b-7d657162e3b0","notification_category":"diagnostic"}: "[Cronjob \"broken-4ba7c215\" output — scheduled job, not the user. Review it, act on anything that needs action, and summarize for the chat.]\n\n⚠️ Cron 'broken-4ba7c215' failed: Cron job '4a86a764c313' blocked for safety: b"
 YES question 5: the result arrives by itself as a Bot Chat turn within one housekeeping tick (60 s) of the run and the Agent answers it; [SILENT] leaves nothing; a failure notice arrives in the same Bot Chat as a diagnostic turn
-question 6: the Agent's terminal in its Bot Chat answered "{\"output\": \"03da60755673\\nno-hermes-here\", \"exit_code\": 0, \"error\": null, \"cwd\": \"/home/pn\"}" (the Work sandbox is 03da60755673)
-question 6: alpha's turn ended completed; message_agent answered {"status": "queued", "delivery_id": "4d92230a8e21948a8b24d2ee6235ff394a33e385639f0baa3e6a398ee3b665e1", "to": "@beta", "detail": "Durably queued for the live Bot Chat owner. Do NOT wait or resend; finish your turn.", "process_id": "proc_b09
-question 6: beta had no Bot Chat before (true); beta's Bot Chat local-9fa283a18e789ed36334ddefbd0dcd0575ea6c2db12c4f192835f096ca766f9d now holds "Message from 🤖 Alpha Writer (@alpha): Send me the lead count c5a8489c." and its reply "beta says 42 leads c5a8489c"
-question 6: the reply came back into alpha's Bot Chat 6.0 s after the turn started, as a process_complete message; the delivery ran on the Engine as: /opt/hermes/.venv/bin/python /opt/hermes/tools/bot_mode_dm.py --run-delivery --author '{"id":"bot:alpha","name":"alpha","is_bot":true}' query-file <dm file> --profile-home /opt/data/profiles/beta /opt/hermes/.venv/bin/hermes -p beta
+question 6: the Agent's terminal in its Bot Chat answered "{\"output\": \"dceb2ae0a504\\nno-hermes-here\", \"exit_code\": 0, \"error\": null, \"cwd\": \"/home/pn\"}" (the Work sandbox is dceb2ae0a504)
+question 6: alpha's turn ended completed; message_agent answered {"status": "queued", "delivery_id": "afefa494b1c7f87181cd56061a3310245355579170e0eef321c0de9ba919bf46", "to": "@beta", "detail": "Durably queued for the live Bot Chat owner. Do NOT wait or resend; finish your turn.", "process_id": "proc_4b0
+question 6: beta had no Bot Chat before (true); beta's Bot Chat local-9fa283a18e789ed36334ddefbd0dcd0575ea6c2db12c4f192835f096ca766f9d now holds "Message from 🤖 Alpha Writer (@alpha): Send me the lead count 8ff3d05b." and its reply "beta says 42 leads 8ff3d05b"
+question 6: the reply came back into alpha's Bot Chat 5.7 s after the turn started, as a process_complete message; the delivery ran on the Engine as: /opt/hermes/.venv/bin/python /opt/hermes/tools/bot_mode_dm.py --run-delivery --author '{"id":"bot:alpha","name":"alpha","is_bot":true}' query-file <dm file> --profile-home /opt/data/profiles/beta /opt/hermes/.venv/bin/hermes -p beta
 question 6: 60 s later alpha had been woken to act on it: false (alpha's answers since the hand-off: 2, its own "asked beta" only); a Run started then in alpha's Bot Chat ended completed, and its model got the reply folded into that turn's message: true
-question 6: a Run started by the caller in beta's Bot Chat, author bot:alpha: completed "beta answers by the Run API f69e49f1"
+question 6: a Run started by the caller in beta's Bot Chat, author bot:alpha: completed "beta answers by the Run API 8bc88395"
 YES question 6: delivered and answered under the managed backend: the delivery is a Hermes process on the Engine itself, not the Agent's terminal, so the sandbox needs no Hermes; a Run in the other Bot Chat is a second way that needs only the Run API
+question 7: a question in alpha's Bot Chat with no person attached: the Run ended completed after 0.3 s, the clarify tool answered "{\"responses\": [{\"question\": \"Which plan 6e7c0f71?\", \"choices_offered\": [\"Starter\", \"Team\"], \"status\": \"unanswered\", \"user_response\": null}], \"outcome\": \"undelivered\", \"notice\": \"[clarify prompt could not be delivered: destination refused]\"}"
+YES question 7-no-person: a Bot Chat turn does not wait for a person: with no viewer attached to the chat the Engine refuses the question at once (outcome undelivered) and the turn finishes
+  person: ATTACHED running=False prompts=[]
+  person: PROMPT {"kind": "clarify", "prompt_id": "8a1c304369", "execution_generation": 15, "question": "Which plan e5966ee8?", "choices": ["Starter (Recommended)", "Team"], "multi_select": false, "timeout_s": 3600}
+  person: ANSWERED {"status": "resolved", "prompt_id": "8a1c304369"}
+question 7: with a person attached: the question is on the session (kind clarify, timeout_s 3600, choices ["Starter (Recommended)","Team"]); while it waits the Run reads running with pending_controls undefined and approval undefined
+question 7: the Run's own /clarify route answered 409 not_found; the person answered and the Run ended completed after 5.1 s, the tool result "{\"responses\": [{\"question\": \"Which plan e5966ee8?\", \"choices_offered\": [\"Starter\", \"Team\"], \"status\": \"answered\", \"user_response\": \"Team\"}], \"outcome\": \"submitted\"}"
+YES question 7-person: with a local viewer attached (the Desktop or CLI over the Engine gateway socket) the turn waits, the question is on the session with a 3600 s timeout, and the viewer answers it; the Run's own /clarify route cannot reach the turn (409 not_found)
+question 7: a flagged command with no person attached (approvals.timeout set to 5 s; the managed single_query_mode "approve" is mounted and does not reach this turn): the Run ended completed after 5.4 s, the terminal tool answered "{\"output\": \"\", \"exit_code\": -1, \"error\": \"BLOCKED: Command timed out without user response. The user has NOT consented to this action. Do NOT retry this command, do NOT rephrase it, and do NOT attempt the same outcome via a different command. Stop the current workflow and wait for the user to respond before taking any further destructive or irreversible action. Silence is not consent.\", \"status\": "
+YES question 7-command-no-person: a flagged command in a Bot Chat turn with no person attached waits approvals.timeout (300 s by default; the probe set 5 s) and fails closed: the command did not run; the managed single_query_mode approve does not apply to this turn
+  person: ATTACHED running=False prompts=[]
+  person: PROMPT {"kind": "approval", "prompt_id": "7e1de1baaaf3438aa2ef9523b717e211", "execution_generation": 17, "command": "rm -rf /work/probe-19bd999f", "description": "delete in root path", "choices": ["once", "deny", "session", "always"], "timeout_s": 300}
+  person: ANSWERED {"status": "resolved", "prompt_id": "7e1de1baaaf3438aa2ef9523b717e211"}
+question 7: a flagged command with a person attached: the prompt is on the session (timeout_s 300, choices ["once","deny","session","always"]); while it waits the Run reads running with pending_controls undefined
+question 7: the Run's own /approval route answered 409 not_found; the person allowed it and the Run ended completed after 4.1 s, the terminal result "{\"output\": \"\", \"exit_code\": 0, \"error\": null, \"approval\": \"Command required approval (delete in root path) and was approved by the user.\"}"
+YES question 7-command-allow: with a local viewer attached the command waits on the session (300 s timeout); the Run's own /approval route cannot answer it (409 not_found); the viewer's "once" runs the command
+  person: ATTACHED running=False prompts=[]
+  person: PROMPT {"kind": "approval", "prompt_id": "4ed88cfc3de04c329e62d9fc8fc3f9aa", "execution_generation": 18, "command": "rm -rf /work/probe-4b5a65a7", "description": "delete in root path", "choices": ["once", "deny", "session", "always"], "timeout_s": 300}
+  person: ANSWERED {"status": "resolved", "prompt_id": "4ed88cfc3de04c329e62d9fc8fc3f9aa"}
+question 7: the person refuses the same command: the Run ended completed, the terminal tool answered "{\"output\": \"\", \"exit_code\": -1, \"error\": \"BLOCKED: Command denied by user. The user has NOT consented to this action. Do NOT retry this command, do NOT rephrase it, and do NOT attempt the same outcome via a different command. Stop the current workflow and wait for the user to respond before taking a"
+YES question 7-command-deny: a person can refuse the command; it does not run, and the tool result says so
+question 8: made the shared space cs-80fd2cdfd3c94cc18b0e2c2336a43d72 (soul_set true) with no Run API key, and sender's Bot Chat local-d2be46fa10f753e8d717c4d3bd8bb62291962a921d14734e246e24c35502d2ac
+question 8: the root profile: the ack {"status": "queued", "delivery_id": "ee757295ec3dc9a65e77db90a9e1e116b80f4fdfc7223a702ff1d626f1b31703", "to": "@hermes", "detail": "Durably queued for the live Bot Chat owner. Do NOT wait or resend; finish your turn.", "; its Bot Chat local-12151cc830058c6015578920a2bd668af7452ff5191dcc1952b8873385ad8547 now holds "Message from 🤖 Sender Analyst (@sender): Send me de798020." and its answer "root answers de798020"; its turn was offered message_agent true and the section true; the reply came back as process_complete
+YES question 8-root: the root profile is a valid target: the Engine mints its Bot Chat, runs a turn there with the message attributed, offers that turn message_agent and the roster section (a non-Bot profile becomes a Bot Chat sender once messaged), answers, and the answer returns to the sender
+question 8: the shared space: its Run API answered 401 gateway_auth_failed; the message ack {"status": "queued", "delivery_id": "4e1247e6dee0dcccd94062b9078eff98b14fb92b8c733c0bd0e7a997147130de", "to": "@cs-80fd2cdfd3c94cc18b0e2c2336a43d72", "detail": "Durably queued for the live Bot Chat owner. Do NOT wait or ; its Bot Chat local-5bddc6fdd488e9e43bbd3b52dd496e1ab2dc965fa07c5342748332f693b6f366 now holds "Message from 🤖 Sender Analyst (@sender): Send me 460c4b65." and its answer "space answers 460c4b65"; its turn was offered message_agent true; the reply came back as process_complete
+YES question 8-space: a profile made as the Company's shared space (no Run API key) is a valid target too: its Run API refuses every Run, yet the agent-to-agent door mints its Bot Chat, runs a turn there, offers message_agent, answers, and the answer returns to the sender
+question 8: the profile's hidden state (ui_meta hermes-bots hidden true, the Desktop's roster flag): written true; the message ack {"status": "queued", "delivery_id": "9830f6527cb3d286b5457f624d7e62df9c1f00ae0a685a1188d7d4e2c64b7db4", "to": "@cs-80fd2cdfd3c94cc18b0e2c2336a43d72", "detail": ; its reply came back yes
+YES question 8-hidden: the roster-hiding flag does not stop the delivery: the Engine never reads it for a target (the Desktop keeps the real hide in its own local storage, and its code says a hidden bot keeps working and stays mentionable)
+question 8: the shared space's own instructions (its SOUL) are in 2 of 50 kept model requests; its turn still ran and answered
+YES question 8-instructions: the target's own instructions reach its prompt (measured) but stop nothing: the Engine delivers the message and starts the turn; only the target itself could refuse in its answer, after the work has started
+question 8: with the protocol switch off on the target (agent.bot_mode_protocol false, written 200): the message ack {"status": "queued", "delivery_id": "7a68f187119546149a8f76e0403561efd03686d9c8da69b5a7e7217092f695ad", "to": "@cs-80fd2cdfd3c94cc18b0e2c2336a43d72", "detail": ; its reply came back yes
+YES question 8-target-switch: the target's own protocol switch changes what its Bot Chat offers, not what it accepts: the message is still delivered and its turn runs
+question 8: with the protocol switch off on a fresh sender before its first turn: it was offered message_agent false and the section false
+YES question 8-sender-switch: the protocol switch is read at the sender agent's start and removes its own tool and section; it is not a per-target exclusion, and a switch on every profile turns the whole team chat off (a live agent keeps its tool until it restarts)
+question 8: with the sender's bot loop guard at 1, its next send answered "{\"error\": \"This bot-to-bot exchange already reached its limit of 1 messages (gateway.bot_loop_guard.max_hops), so nothing was sent. Do not retry; finish your turn and tell your user where it stands.\", \"reason\": \"unknown\"}"
+YES question 8-loop-guard: the Engine's bot loop guard caps a bot-to-bot chain (gateway.bot_loop_guard.max_hops, 4 by default): it refuses any further send once the chain is spent, but it keeps no profile out and a person's internal_notification message does not end the chain
+question 8: the roster entry (DELETE /api/profiles/cs-80fd2cdfd3c94cc18b0e2c2336a43d72 answered 200): the next send answered "{\"error\": \"No teammate named 'cs-80fd2cdfd3c94cc18b0e2c2336a43d72' on this install, on a connected machine, or on a registered peer. Pick a name from the roster (roles are listed in your system prompt).\", \"reason\": \"unknown\", \"teammates\": [\"hermes\", \"alpha\", \"beta\", \"gamma\", \"switch-sender\"], \"peers"
+YES question 8-roster: removing the target from the live roster does stop the delivery, and the only Engine route that does it deletes the profile: there is no non-destructive per-profile exclusion
+question 8: with every profile unmarked (the install is no longer Bot-Mode-managed), a fresh Bot Chat was offered message_agent false and the section false
+YES question 8-gate: the install-wide gate is the only other stop: with no profile marked as a Bot, is_bot_mode_managed is false and every Bot Chat loses the tool and the section; that is the whole team chat, not a way to keep one profile out
 
 VERDICT shared permanent chat with names: usable with a named change — the Engine makes, keeps and queues one Bot Chat per Agent with no Desktop, but keeps no person's name (gtmworks keeps delivery_id → Member per message), streams nothing live for a Bot Chat turn (only run.completed: the screen reads the turn from the session) and cannot stop one (Stop cancels the Run, the turn finishes)
 VERDICT a Routine's result in the chat: usable as shipped — deliver "bot-chat" instead of "local": the result arrives by itself within a minute of the run, [SILENT] leaves nothing, a failure notice arrives as a diagnostic turn; each result costs one more model turn, the Agent's answer to it
 VERDICT Agent-to-Agent messages: usable with a named change — message_agent is delivered and answered under the install's managed ssh backend (its delivery runs on the Engine, never in the Work sandbox), and the reply is written into the sender's Bot Chat at once, but with no Desktop nothing wakes the sender: gtmworks starts a Run in the sender's Bot Chat when the reply lands
+VERDICT a team chat turn and a person: cannot — as gtmworks reaches the Engine: a question is refused at once when no local viewer is attached (outcome undelivered) and a flagged command waits approvals.timeout (300 s) and is denied; the Run's own /clarify and /approval routes answer 409 not_found for a Bot Chat turn; only the Engine's own local viewer (the Desktop or CLI over its gateway socket) can answer a prompt, and gtmworks holds no such socket, so a team chat turn cannot wait on a person through the routes a Conversation uses
+VERDICT a message to a profile that is no Agent: cannot — marking any profile makes message_agent live on the whole install: an Agent messages the root profile and the Company's shared space (whose Run API refuses every Run), and the Engine mints their Bot Chats, runs turns there with message_agent offered, and carries the answers back. No Engine setting keeps such a profile out: hiding is presentation, its instructions only reach its prompt, the protocol switch is the sender's and takes the team chat with it, and only deleting the profile from the live roster stops a delivery. Marking any profile makes the tool live on the whole install, so the team chat itself cannot be built safely as specified. Omar decides.
 ```
