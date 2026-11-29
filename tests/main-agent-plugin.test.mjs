@@ -55,6 +55,7 @@ test('the install checks read a profile\'s plugin state in one place: no copy, n
   await provided(fake,main);
   fake.settings.bundledPlugin=true;
   const state=await readProfilePluginState({...install(fake),profile:main});
+  assert.equal(state.state,'found');
   assert.deepEqual([state.copy,state.enabled,state.disabled,state.section,state.soul],['absent',false,false,false,'']);
  } finally { await fake.close(); }
 });

@@ -700,6 +700,8 @@ keep_previous_engine() {
   rm -rf .install-lock/previous-engine/gtmworks-plugin
   if [ -d lib/engine/gtmworks-plugin ]; then
     cp -R lib/engine/gtmworks-plugin .install-lock/previous-engine/gtmworks-plugin || return 1
+    # The installer runs under umask 077; the Engine's user (10000) must read the plugin its Engine mounts.
+    chmod -R a+rX .install-lock/previous-engine/gtmworks-plugin || return 1
     : > .install-lock/previous-engine/plugin-kept || return 1
   else
     rm -f .install-lock/previous-engine/plugin-kept
@@ -742,6 +744,8 @@ previous_engine_files_kept_back() {
   rm -rf lib/engine/gtmworks-plugin
   if [ -f .install-lock/previous-engine/plugin-kept ]; then
     cp -R .install-lock/previous-engine/gtmworks-plugin lib/engine/gtmworks-plugin || return 1
+    # The install's umask 077 must not reach the files the Engine's user reads (#1056).
+    chmod -R a+rX lib/engine/gtmworks-plugin || return 1
   fi
   # Each Engine's own file takes its previous plugin revision back, so the rollback starts the previous plugin and a
   # retried update sees the revision change again (#1056).

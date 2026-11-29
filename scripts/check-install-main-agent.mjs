@@ -80,7 +80,7 @@ const offered=async()=>{
  for(const name of [profile,...agents]) {
   await until(`${name} holds nothing of an older plugin`,async()=>{
    const clean=await cleanOf(name);
-   return clean.copy==='absent'&&!clean.enabled&&!clean.disabled&&!clean.section?clean:null;
+   return clean.state==='found'&&clean.copy==='absent'&&!clean.enabled&&!clean.disabled&&!clean.section?clean:null;
   },240);
   const clean=await cleanOf(name);
   assert.equal(clean.copy,'absent',`${name} holds no copy of the plugin`);

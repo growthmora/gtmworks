@@ -87,22 +87,16 @@ main_agent_plugin_settled() {
   [ -n "$web" ] && docker exec "$web" test -f /app/lib/engine/gtmworks-plugin/plugin.yaml 2> /dev/null || return 0
   engine_node "$(first_engine_key)" - settled < "$check"
 }
-# #1056: the update's own start of the Engine loaded this release's plugin, and gtmworks restarted no gateway for it. The
-# Engine records each gateway start in /opt/data/gateway-starts.log; one start since the container began is its own, and a
-# later start is a restart. gtmworks never restarts one, so the count stays one; the plugin offered at this release's
-# revision is checked by main_agent_plugin_settled's settled step.
-gateway_starts() {
-  docker exec "$1" sh -ec 'cat /opt/data/gateway-starts.log 2>/dev/null || true' \
-    | node -e 'let text="";process.stdin.on("data",chunk=>text+=chunk).on("end",()=>{const since=Date.parse(process.argv[1])/1000;
-       console.log(text.split("\n").map(Number).filter(value=>Number.isFinite(value)&&value>=since).length)})' \
-      "$(docker inspect -f '{{.State.StartedAt}}' "$1")"
+# #1056: gtmworks never restarts a gateway. The Engine records each gateway start in /opt/data/gateway-starts.log, in its
+# own volume; the count is read before the installer and again after it: exactly one more is the updated Engine's own
+# start at the update, and two or more include a restart by gtmworks (or a crashing Engine). The plugin offered at this
+# release's revision is checked by main_agent_plugin_settled's settled step.
+gateway_starts_count() {
+  docker exec "$1" sh -ec 'wc -l < /opt/data/gateway-starts.log' 2> /dev/null | tr -d '[:space:]'
 }
-plugin_gateway_same() {
-  local engine=$1 starts
-  starts=$(gateway_starts "$engine") || return 1
-  [ "$starts" = 1 ] || return 1
-  sleep 20
-  [ "$(gateway_starts "$engine")" = "$starts" ]
+plugin_gateway_started_once() {
+  local before=$1 after=$2
+  [ -n "$before" ] && [ -n "$after" ] && [ "$((after-before))" -eq 1 ]
 }
 # The app image a source install runs, from its compose file's `web` service: CI loads the run's one build under this
 # tag and the release areas tag their test releases from it, so a tag change is made in that file alone (#411).

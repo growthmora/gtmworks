@@ -33,7 +33,8 @@ set -a; . "$STATE/plugin-tool.env"; set +a
 PROBE_IMAGE=$(sed -n '/^  web:$/,/^  [a-z]/s/^    image: //p' "$REPO/docker-compose.install.yml" | head -n 1)
 [ -n "$PROBE_IMAGE" ] || PROBE_IMAGE=gtmworks-local:local
 # The host's docker socket, rootless or not, and the address the probe's docker binary reaches it by.
-SOCKET=${DOCKER_HOST#unix://}
+SOCKET=${DOCKER_HOST:-}
+SOCKET=${SOCKET#unix://}
 [ -n "$SOCKET" ] && [ -S "$SOCKET" ] || SOCKET=/var/run/docker.sock
 docker rm -f probe-plugin-tool-probe >/dev/null 2>&1 || true
 docker run --rm --name probe-plugin-tool-probe --network "$ENGINE_NETWORK" --user 0 -v "$REPO:/repo:ro" -w /repo \

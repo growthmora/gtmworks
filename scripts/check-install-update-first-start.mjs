@@ -29,7 +29,7 @@ const cleanOf=name=>readProfilePluginState({...connection,profile:name});
 for(const name of listed) {
  const clean=await until(`${name} holds nothing of an older plugin`,async()=>{
   const state=await cleanOf(name);
-  return state.copy==='absent'&&!state.enabled&&!state.disabled&&!state.section?state:null;
+  return state.state==='found'&&state.copy==='absent'&&!state.enabled&&!state.disabled&&!state.section?state:null;
  });
  if(name===company&&process.env.EXPECTED_SOUL_B64) {
   assert.equal(clean.soul,Buffer.from(process.env.EXPECTED_SOUL_B64,'base64').toString('utf8'),'the text a person wrote is unchanged, byte for byte');
