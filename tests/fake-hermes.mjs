@@ -552,7 +552,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   noAccountText:usageLimitFirstError,
   configDefaults:/** @type {any} */({}),configSchema:/** @type {{fields:Record<string,any>,category_order:string[]}} */({fields:{},category_order:[]}),
   configWriteFail:/** @type {Set<string>} */(new Set()),
-  envWriteFail:/** @type {Set<string>} */(new Set()),serverCreateFail:/** @type {Set<string>} */(new Set()),serverCreateDrop:/** @type {Set<string>} */(new Set()),serverDeleteFail:/** @type {Set<string>} */(new Set()),envDeleteFail:/** @type {Set<string>} */(new Set()),
+  envWriteFail:/** @type {Set<string>} */(new Set()),serverCreateFail:/** @type {Set<string>} */(new Set()),serverCreateDrop:/** @type {Set<string>} */(new Set()),serverCreateLost:/** @type {Set<string>} */(new Set()),serverDeleteFail:/** @type {Set<string>} */(new Set()),envDeleteFail:/** @type {Set<string>} */(new Set()),
   // A profile whose every management request is answered with this status (#937): 403 refuses it, 503 does not answer.
   profileStatus:/** @type {Map<string,number>} */(new Map()),
   // Audio (#162; hermes_cli/web_routers/audio.py 223-352): the sound the speak route answers with, the provider's refusal
@@ -1652,6 +1652,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(body.command) {
      if(auth!=='none'||body.bearer_token!==undefined) return send(response,400,{detail:'HTTP authentication is not supported for stdio MCP servers'});
      keepServers({...servers,[name]:{command:body.command,...(Array.isArray(body.args)&&body.args.length?{args:[...body.args]}:{}),...(body.env&&typeof body.env==='object'&&Object.keys(body.env).length?{env:{...body.env}}:{})}});
+     // The entry is saved and the answer is lost on the way back (#1037).
+     if(settings.serverCreateLost.has(`${scoped}:${name}`)) { settings.serverCreateLost.delete(`${scoped}:${name}`); request.socket.destroy(); return; }
      return send(response,200,{name,transport:'stdio',url:null,command:body.command,args:body.args||[],auth:null,enabled:true,tools:null,source:'config',plugin:null});
     }
     if(auth==='header'&&!body.bearer_token) return send(response,400,{detail:'Bearer token is required'});

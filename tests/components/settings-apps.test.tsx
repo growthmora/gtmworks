@@ -431,6 +431,13 @@ test('a keyed command server asks for its key values when it is turned on for an
   await again.getByRole('switch', { name: 'Writer' }).click();
   await expect.poll(() => sent.at(-1)).toMatchObject({ company: 'c-1', agent: writer, app: 'odoo', action: 'connect', keys: [{ name: 'ODOO_API_KEY', value: 'switch-odoo' }, { name: 'GA4_TOKEN', value: 'switch-ga' }] });
   await expect.poll(() => toast.mock.calls.at(-1)).toEqual(['Writer can use Odoo']);
+  await again.unmount();
+  // #1037: two Agents' servers of one name read different keys; Writer's switch asks for and sends Writer's own names.
+  const apart: AppItem = { ...made, keys: ['LEAD_TOKEN'], state: 'connected', agents: [{ ...agent(lead, 'Lead', true, 'connected'), keys: ['LEAD_TOKEN'] }, { ...agent(writer, 'Writer', true, 'off'), keys: ['WRITER_TOKEN'] }] };
+  const each = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={apart} text={text} failed={false}/>);
+  await each.getByRole('textbox', { name: 'Value WRITER_TOKEN' }).fill('writer-value');
+  await each.getByRole('switch', { name: 'Writer' }).click();
+  await expect.poll(() => sent.at(-1)).toMatchObject({ agent: writer, app: 'odoo', action: 'connect', keys: [{ name: 'WRITER_TOKEN', value: 'writer-value' }] });
 });
 
 // #458: a server added but not reached (an address that does not answer, a refused token) keeps the form, with the reason.

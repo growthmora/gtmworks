@@ -134,8 +134,10 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({}); const [keys,setKeys]=useState<Record<string,string>>({});
  const own=item.agents.filter(agent=>agent.own);
  // A command server's keys are kept by the Engine only, so turning it on for an agent asks for their values again (#1021,
- // #1037); the card lists their names and never a stored value.
- const keyNames=item.auth==='command'?item.keys??[]:[];
+ // #1037); the card lists their names and never a stored value. Each Agent's own server names its own keys, so a connect
+ // asks for the names of the Agents it turns the server on for, and sends each Agent its own.
+ const keysOf=(id:string)=>item.auth==='command'?item.agents.find(agent=>agent.id===id)?.keys??item.keys??[]:[];
+ const keyNames=item.auth==='command'?[...new Set([...(item.keys??[]),...own.flatMap(agent=>agent.keys??[])])]:[];
  // The Agent that asked for the app (a connect card, its Connected tools) is the one picked, else the main Agent.
  const [picks,setPicks]=useState<string[]>(()=>own.some(agent=>agent.id===askedFor)?[askedFor!]:own.filter(agent=>agent.main).map(agent=>agent.id)); const [pickError,setPickError]=useState(false);
  const [pending,startTransition]=useTransition();
@@ -202,9 +204,9 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // The vendor's window is opened at the click, before the answer, so the browser lets it open; it is pointed at the
  // vendor once gtmworks has the sign-in page, and never knows this page. A token or no-sign-in server turns on without a
  // window: its reach is the answer.
- const ready=()=>{
+ const ready=(queue:string[])=>{
   if(item.auth==='header'&&!token.trim()) { setError('tokenNeeded'); return false; }
-  if(keyNames.some(name=>!keys[name]?.length)) { setError('keysNeeded'); return false; }
+  if(queue.some(id=>keysOf(id).some(name=>!keys[name]?.length))) { setError('keysNeeded'); return false; }
   const missing=(item.fields||[]).find(field=>field.required&&!values[field.name]?.trim());
   if(missing) { setError('envRequired'); return false; }
   return true;
@@ -213,14 +215,15 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // start, so no window opens; the page says what the install owner adds first.
  const clientNeeded=item.clientNeeded;
  const connect=(queue:string[],one:boolean,done:string[]=[])=>startTransition(async()=>{
-  const agent=queue[0]; if(!agent||!ready()) return;
+  const agent=queue[0]; if(!agent||!ready(queue)) return;
   if(clientNeeded) { setError('error.appsClientNeeded'); return; }
   setError('');
-  const body={company,app:item.key,action:'connect',...(item.fields?.length?{fields:values}:{}),...(item.auth==='header'?{token}:{}),...(keyNames.length?{keys:keyNames.map(name=>({name,value:keys[name]??''}))}:{})};
+  const body={company,app:item.key,action:'connect',...(item.fields?.length?{fields:values}:{}),...(item.auth==='header'?{token}:{})};
+  const keysFor=(id:string)=>{ const named=keysOf(id); return named.length?{keys:named.map(name=>({name,value:keys[name]??''}))}:{}; };
   if(direct) {
    const doneNow:string[]=[];
    for(const id of queue) {
-    const answer=await ask({...body,agent:id});
+    const answer=await ask({...body,...keysFor(id),agent:id});
     if(!answer.ok) { setError(`error.${String(answer.body.error||'appsFailed')}`); if(doneNow.length) refreshApps(); return; }
     if(answer.body.status!=='connected') { setError({key:'connectAttention',reason:reasonIn(answer.body)}); if(doneNow.length) refreshApps(); return; }
     doneNow.push(id);
@@ -233,7 +236,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   // A blocked window starts no sign-in, and the page stays where it is.
   const opened=window.open('about:blank','_blank');
   if(!opened) { setError('popupBlocked'); return; }
-  const answer=await ask({...body,agent});
+  const answer=await ask({...body,...keysFor(agent),agent});
   if(!answer.ok) { opened.close(); setError(`error.${String(answer.body.error||'appsFailed')}`); setRun(done.length?{queue,following:null,done,one}:idle); return; }
   opened.opener=null; opened.location.href=String(answer.body.url); vendor.current=opened; setRun({queue,following:agent,done,one});
  });

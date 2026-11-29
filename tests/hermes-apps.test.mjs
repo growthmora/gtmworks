@@ -436,6 +436,41 @@ test('a refused delete of the old entry during a replacement keeps it and delete
  } finally { await fake.close(); }
 });
 
+// #1037: an Add whose entry the Engine saved before its answer was lost leaves neither that entry nor its keys.
+test('a first Add whose answer was lost after the entry was saved removes the entry and its keys', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  fake.settings.serverCreateLost.add(`${target.profile}:odoo`);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'lost-value'}]}),'unreachable');
+  assert.equal(servers().odoo,undefined,'no entry is left reading deleted keys');
+  assert.deepEqual(profile.env??{},{},'no key is left');
+ } finally { await fake.close(); }
+});
+
+// #1037: two saves of one server in one profile run one after the other, so a failed one never rolls back the other's.
+test('two saves of one server at once leave the one that succeeded installed with its keys', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  fake.settings.serverCreateFail.add(`${target.profile}:odoo`);
+  fake.settings.managementRequests.length=0;
+  const [first,second]=await Promise.all([
+   prepareCommandServer(target,{key:'odoo',command:'uvx',args:['first'],keys:[{name:'ODOO_API_KEY',value:'first-value'}]}),
+   prepareCommandServer(target,{key:'odoo',command:'uvx',args:['second'],keys:[{name:'ODOO_API_KEY',value:'second-value'}]}),
+  ]);
+  assert.deepEqual([first,second],['failed',null]);
+  assert.match(servers().odoo.args.at(-1),/'second'$/);
+  assert.deepEqual(refsOf(servers().odoo).map(([name])=>profile.env[name]),[b64('second-value')],'the installed entry reads its own key');
+  assert.equal(Object.keys(profile.env).length,1,'the failed save left no key');
+  // The second save starts only once the first has ended, its rollback included.
+  const said=fake.settings.managementRequests.map(request=>JSON.stringify(request.body??''));
+  const lastFirst=said.findLastIndex(body=>body.includes(b64('first-value'))||body.includes("'first'"));
+  const firstSecond=said.findIndex(body=>body.includes(b64('second-value'))||body.includes("'second'"));
+  assert.ok(lastFirst>=0&&firstSecond>lastFirst,'no request of the second save comes between the first save\'s');
+ } finally { await fake.close(); }
+});
+
 // #1037: a transport error during a replacement puts the old entry back and leaves its generation untouched.
 test('a transport error while replacing a keyed server puts the old entry and its keys back', async () => {
  const {fake,target,servers}=await companyEngine();

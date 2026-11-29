@@ -12,7 +12,7 @@ export type OAuthClient={id:string,secret?:string};
 export type AppState='connected'|'attention'|'unchecked'|'off'|'checking';
 /** One visible Agent's view of one app. `state` null: its profile could not be read now. `own` false: the Agent still
  *  runs on the main Agent's profile, so nothing can be turned on for it alone. */
-export type AppAgent={id:string,name:string,connection:string,main:boolean,own:boolean,state:AppState|null,reason?:string};
+export type AppAgent={id:string,name:string,connection:string,main:boolean,own:boolean,state:AppState|null,reason?:string,keys?:string[]};
 /** A field the Engine's catalogue declares for an app, never a stored value. */
 export type AppEnv={name:string,prompt:string,required:boolean};
 /** `state` is mergedState(agents), never stored. `clientNeeded`: the vendor refuses dynamic registration and the install

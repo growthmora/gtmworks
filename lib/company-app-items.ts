@@ -32,7 +32,7 @@ export const companyAppItems=cache(async(company:string,language:Language):Promi
    const use=text[`use.${style}`], can=text[`can.${style}`];
    // A command server's command, arguments and key names (#459, #1021) reach the Owner's browser only: an argument or a
    // name can hold what the Owner would not show every Member, as a token never is.
-   const shown=owner?entry:{...entry,command:undefined,args:undefined,keys:undefined};
+   const shown=owner?entry:{...entry,command:undefined,args:undefined,keys:undefined,agents:entry.agents.map(({keys:_keys,...agent})=>agent)};
    return {...shown,name,use,can,
     words:[name,...catalogues.flatMap(words=>[`use.${style}`,`can.${style}`,`alias.${style}`,`category.${entry.category}`].map(key=>words[key]))].join(' ')};
   });
