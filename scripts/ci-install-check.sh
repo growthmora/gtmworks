@@ -908,13 +908,19 @@ mcp_key_mark="proof-key-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 mcp_key="$mcp_key_mark-$(printf 'سطر\nثاني')"
 mcp_key_hash=$(printf '%s' "$mcp_key" | sha256sum | cut -d' ' -f1)
 mcp_key_b64=$(printf '%s' "$mcp_key" | base64 -w0)
+# A second key is given as a file (#1022): the server reads it at the path its name holds, a file of mode 600 in a fresh
+# folder of the sandbox's memory, and the folder is gone once the server is removed.
+mcp_file_mark="proof-file-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+mcp_file="{\"mark\":\"$mcp_file_mark\","$'\n'"\"line\":\"سطر\"}"
+mcp_file_hash=$(printf '%s' "$mcp_file" | sha256sum | cut -d' ' -f1)
+mcp_file_b64=$(printf '%s' "$mcp_file" | base64 -w0)
 docker exec -i "$sandbox" sh -ec 'mkdir -p /work/tools; cat > /work/tools/sandbox-proof-mcp.mjs' < scripts/sandbox-proof-mcp.mjs \
   || fail 'place the small MCP server in the work sandbox'
-GTMW_MCP_KEY="$mcp_key" engine_node "$engine_key" - sandbox-mcp-add "$mcp_marker" < scripts/check-install-profiles.mjs \
+GTMW_MCP_KEY="$mcp_key" GTMW_MCP_FILE="$mcp_file" engine_node "$engine_key" - sandbox-mcp-add "$mcp_marker" < scripts/check-install-profiles.mjs \
   || fail 'a command server the Owner adds is ssh into the work sandbox with its key, and Test lists its tool'
 docker restart "$engine_id" > /dev/null || fail 'restart the Engine'
 engine_healthy "$engine_id" 60 || fail 'the Engine is healthy after its restart'
-GTMW_MCP_KEY="$mcp_key" engine_node "$engine_key" - sandbox-mcp "$mcp_marker" < scripts/check-install-profiles.mjs > sandbox-mcp-proof.log 2>&1 &
+GTMW_MCP_KEY="$mcp_key" GTMW_MCP_FILE="$mcp_file" engine_node "$engine_key" - sandbox-mcp "$mcp_marker" < scripts/check-install-profiles.mjs > sandbox-mcp-proof.log 2>&1 &
 mcp_check=$!
 mcp_calling=''
 for attempt in $(seq 1 420); do
@@ -939,25 +945,46 @@ if awk '$1 != "ssh" && /sandbox-proof-mcp[.]mjs/ {found=1} END {exit !found}' <<
 fi
 awk '$1 == "ssh" && /pn@sandbox/ && /sandbox-proof-mcp[.]mjs/ {found=1} END {exit !found}' <<< "$engine_ps" \
   || { printf '%s\n' "$engine_ps" >&2; fail 'the Engine reaches the command server over ssh into the sandbox'; }
-# The key's value, decoded or base64, is on no command line in either container, and nowhere on the Company's work disk
-# (#1021, ADR 0038). A failure names the place, never the lines that matched, so the value is not printed.
-key_leaks() { awk -v mark="$mcp_key_mark" -v value="$mcp_key_b64" 'index($0,mark) || index($0,value) {found=1} END {exit !found}'; }
+# Neither key's value, decoded or base64, is on a command line in either container, or anywhere on the Company's work disk
+# (#1021, #1022, ADR 0038). A failure names the place, never the lines that matched, so the value is not printed.
+key_leaks() { awk -v mark="$mcp_key_mark" -v value="$mcp_key_b64" -v file_mark="$mcp_file_mark" -v file_value="$mcp_file_b64" \
+  'index($0,mark) || index($0,value) || index($0,file_mark) || index($0,file_value) {found=1} END {exit !found}'; }
 if key_leaks <<< "$sandbox_ps"; then fail 'the key value is on no command line in the work sandbox'; fi
 if key_leaks <<< "$engine_ps"; then fail 'the key value is on no command line in the Engine'; fi
 # grep says 1 only when it read everything and found neither form; a match, a read error or a failed docker exec fails.
-work_scan=$(printf '%s\n%s\n' "$mcp_key_mark" "$mcp_key_b64" | docker exec -i "$sandbox" sh -c 'grep -rFq -f - /work; echo "scan:$?"' 2> /dev/null) || true
+work_scan=$(printf '%s\n%s\n%s\n%s\n' "$mcp_key_mark" "$mcp_key_b64" "$mcp_file_mark" "$mcp_file_b64" | docker exec -i "$sandbox" sh -c 'grep -rFq -f - /work; echo "scan:$?"' 2> /dev/null) || true
 case $work_scan in
   scan:1) ;;
   scan:0) fail 'the key value is nowhere under /work' ;;
   *) fail "the scan of /work for the key value finished (${work_scan:-no answer})" ;;
 esac
+# The key file the server names is the work user's alone, in the sandbox's memory, while the call holds.
+mcp_key_file=$(docker exec "$sandbox" sed -n 's/.* path=\(\/dev\/shm\/gtmw-key-[A-Za-z0-9_]*\/PROOF_FILE\)$/\1/p' "/work/$first/$mcp_marker-calling.txt" | tail -n 1)
+[[ -n $mcp_key_file ]] || fail "the command server names its key file in the sandbox's memory"
+[[ $(docker exec "$sandbox" stat -c '%a %U' "$mcp_key_file") == '600 pn' ]] || fail 'the key file has mode 600 and the work user as its owner'
 docker exec "$sandbox" touch "/work/$first/$mcp_marker.release" || fail 'release the call'
 mcp_status=0; wait "$mcp_check" || mcp_status=$?
 # The log is read for the value before it is printed, so a leak is never shown.
-if grep -Fq -e "$mcp_key_mark" -e "$mcp_key_b64" sandbox-mcp-proof.log; then fail 'the proof log holds no key value'; fi
+if grep -Fq -e "$mcp_key_mark" -e "$mcp_key_b64" -e "$mcp_file_mark" -e "$mcp_file_b64" sandbox-mcp-proof.log; then fail 'the proof log holds no key value'; fi
 (( mcp_status == 0 )) || { cat sandbox-mcp-proof.log >&2; fail 'a command server the Owner adds runs in the work sandbox and an Agent calls its tool'; }
 cat sandbox-mcp-proof.log
 grep -Fq "\"key_hash\":\"$mcp_key_hash\"" sandbox-mcp-proof.log || fail "the command server received the key's exact value under its own name"
+grep -Fq "\"file_hash\":\"$mcp_file_hash\"" sandbox-mcp-proof.log || fail "the command server read the key file's exact value at the path its name holds"
+# The key file's folder goes when its server ends (ADR 0038). Remove took the server out of the profile; the Engine stops
+# a removed server on its own MCP reconcile tick (23 s to over 4 min here), so the job ends it as a stop does: SIGTERM to
+# the helper alone, which passes it on to the server and waits, and the folder must then be gone with the server.
+mcp_key_folder=${mcp_key_file%/*}
+docker exec "$sandbox" pkill -TERM -f '^python3 -c import base64' || true
+for attempt in $(seq 1 30); do
+  docker exec "$sandbox" test -e "$mcp_key_folder" || break
+  (( attempt < 30 )) || fail "the key file's folder is gone once its server ends"
+  sleep 1
+done
+for attempt in $(seq 1 30); do
+  docker exec "$sandbox" pgrep -f '/work/tools/sandbox-proof-mcp[.]mjs' > /dev/null || break
+  (( attempt < 30 )) || fail 'the helper passed the stop on to the command server'
+  sleep 1
+done
 mcp_host=$(sed -n 's/.*"sandbox_host":"\([^"]*\)".*/\1/p' sandbox-mcp-proof.log | tail -n 1)
 [[ -n $mcp_host && $mcp_host == "$(docker exec "$sandbox" hostname)" ]] || fail 'the command server ran in the work sandbox'
 docker exec "$sandbox" grep -q "^$mcp_host /work/$first " "/work/$first/$mcp_marker-mcp.txt" \

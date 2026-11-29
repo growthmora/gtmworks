@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { sandboxServer, sandboxCommandOf, sandboxCommandOk, sandboxKeyRowsOk, sandboxRoute, sandboxSecretName, sandboxSecretOf } from '../lib/sandbox-command.mjs';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 
 // A command MCP server (#459, ADR 0024) is handed to the Engine as ssh into the Company's work sandbox, never as the
 // Owner's own command: the prefix is gtmworks's, the Owner's words are quoted after the host, and they read back exactly.
@@ -57,7 +59,7 @@ test('a command server\'s keys are carried base64 by name, decoded to the names 
  const hostAt=server.args.indexOf('--');
  assert.deepEqual(server.args.slice(hostAt-4,hostAt),['-o',`SendEnv=GTMW_KEY_ODOO__${token}__ODOO_API_KEY`,'-o',`SendEnv=GTMW_KEY_ODOO__${token}__GA4_TOKEN`]);
  const remote=server.args.at(-1);
- assert.match(remote,new RegExp(`exec python3 -c '.*' ODOO_API_KEY GTMW_KEY_ODOO__${token}__ODOO_API_KEY GA4_TOKEN GTMW_KEY_ODOO__${token}__GA4_TOKEN -- 'node' '-e' `));
+ assert.match(remote,new RegExp(`exec python3 -c '[^']*' ODOO_API_KEY GTMW_KEY_ODOO__${token}__ODOO_API_KEY GA4_TOKEN GTMW_KEY_ODOO__${token}__GA4_TOKEN -- 'node' '-e' `));
  assert.equal(remote.includes('odoo-secret-value')||remote.includes('ثاني')||remote.includes(Buffer.from(values.GA4_TOKEN).toString('base64')),false,'no value, raw or encoded, is in the remote command');
  assert.deepEqual(server.env,{[`GTMW_KEY_ODOO__${token}__ODOO_API_KEY`]:`${'${'}GTMW_KEY_ODOO__${token}__ODOO_API_KEY}`,[`GTMW_KEY_ODOO__${token}__GA4_TOKEN`]:`${'${'}GTMW_KEY_ODOO__${token}__GA4_TOKEN}`},'the entry holds only the references');
  assert.deepEqual(sandboxCommandOf(server),{command:'node',args:['-e','process.stdout.write(JSON.stringify([process.env.ODOO_API_KEY,process.env.GA4_TOKEN,process.env.GTMW_KEY_ODOO__ODOO_API_KEY??"unset"]))'],keys:['ODOO_API_KEY','GA4_TOKEN']});
@@ -119,6 +121,8 @@ test('a key name outside the rule, a NUL in a value, an empty value or two keys 
  assert.equal(sandboxKeyRowsOk([{name:'ODOO_API_KEY',value:'x'},{name:'ODOO_API_KEY',value:'y'}]),false,'two keys of one name');
  assert.equal(sandboxKeyRowsOk(Array.from({length:21},(_,at)=>({name:`KEY_${at}`,value:'x'}))),false,'too many keys');
  assert.equal(sandboxKeyRowsOk([{name:'_KEY',value:'x'},{name:'A',value:'y'}]),true);
+ assert.equal(sandboxKeyRowsOk([{name:'A',value:'x',file:true},{name:'B',value:'y',file:false}]),true,'a key is given as a file or as a value');
+ assert.equal(sandboxKeyRowsOk([{name:'A',value:'x',file:'yes'}]),false,'"as a file" is true or false');
  assert.equal(sandboxServer({profile,key:'odoo',command:'uvx',args:[],keys:['odoo_api_key']}),null,'a key name is refused with the command');
  assert.equal(sandboxServer({profile,key:'odoo',command:'uvx',args:[],keys:['A','A']}),null,'a duplicate name is refused');
 });
@@ -142,4 +146,71 @@ test('only an entry gtmworks wrote reads back as a sandbox command', () => {
  const remote=keyed.args.at(-1);
  assert.equal(sandboxCommandOf({...keyed,args:[...keyed.args.slice(0,-1),remote.replace("exec python3 -c '","exec python3 -c 'x")]}),null,'the helper is gtmworks\'s own');
  assert.equal(sandboxCommandOf({...keyed,args:keyed.args.map(word=>word.startsWith('SendEnv=')?'SendEnv=GTMW_OTHER':word)}),null,'ssh is told the stored name');
+});
+
+// #1022: a key given as a file. The helper writes the value into a new file of mode 600 in a fresh directory under
+// /dev/shm (the sandbox's memory, never /work), sets the key's name to that file's path, and removes the directory when
+// the server ends.
+const fileServer=(script,{keys=['GOOGLE_APPLICATION_CREDENTIALS','TOKEN'],files=['GOOGLE_APPLICATION_CREDENTIALS']}={})=>sandboxServer({profile,key:'ga4',command:'node',args:['-e',script],keys,files,token:'0123abcd'});
+const fileEnv=values=>{ const env={...process.env}; for(const [name,value] of Object.entries(values)) env[sandboxSecretName('ga4',name,'0123abcd')]=Buffer.from(value).toString('base64'); return env; };
+const runnableOf=server=>server.args.at(-1).replace(/^builtin cd -- \S+ \|\| exit 126; /,'');
+const report='const fs=require("fs");const p=process.env.GOOGLE_APPLICATION_CREDENTIALS;const s=fs.statSync(p);const d=fs.statSync(require("path").dirname(p));process.stdout.write(JSON.stringify({p,content:fs.readFileSync(p,"utf8"),mode:(s.mode&0o777).toString(8),dir:(d.mode&0o777).toString(8),uid:s.uid,token:process.env.TOKEN,left:Object.keys(process.env).filter(n=>n.startsWith("GTMW_KEY_"))}))';
+
+test('a key as a file is named on the route like any key, marked in the remote command, and read back as a file', () => {
+ const server=fileServer(report);
+ const remote=server.args.at(-1);
+ assert.match(remote,/ @GOOGLE_APPLICATION_CREDENTIALS GTMW_KEY_GA4__0123abcd__GOOGLE_APPLICATION_CREDENTIALS TOKEN GTMW_KEY_GA4__0123abcd__TOKEN -- 'node' /);
+ assert.ok(server.args.includes('SendEnv=GTMW_KEY_GA4__0123abcd__GOOGLE_APPLICATION_CREDENTIALS'));
+ assert.deepEqual(sandboxCommandOf(server),{command:'node',args:['-e',report],keys:['GOOGLE_APPLICATION_CREDENTIALS','TOKEN'],files:['GOOGLE_APPLICATION_CREDENTIALS']});
+ assert.deepEqual(sandboxCommandOf(fileServer(report,{files:[]})),{command:'node',args:['-e',report],keys:['GOOGLE_APPLICATION_CREDENTIALS','TOKEN']},'a card with no file key names none');
+ assert.equal(fileServer(report,{files:['OTHER']}),null,'a file key is one of the server\'s keys');
+ assert.equal(fileServer(report,{files:['TOKEN','TOKEN']}),null,'a file key is named once');
+});
+
+test('the server reads its file key at the path its name holds: the exact value, mode 600, in a fresh /dev/shm folder that goes when it ends', () => {
+ const value='{"type":"service_account","private_key":"-----BEGIN PRIVATE KEY-----\\nسطر\\n-----END PRIVATE KEY-----\\n"}\n';
+ const ran=spawnSync('bash',['-c',runnableOf(fileServer(report))],{encoding:'utf8',env:fileEnv({GOOGLE_APPLICATION_CREDENTIALS:value,TOKEN:'the-token'})});
+ assert.equal(ran.status,0,ran.stderr);
+ const seen=JSON.parse(ran.stdout);
+ assert.match(seen.p,/^\/dev\/shm\/gtmw-key-[^/]+\/GOOGLE_APPLICATION_CREDENTIALS$/);
+ assert.equal(seen.content,value,'the file holds the exact value');
+ assert.equal(seen.mode,'600');
+ assert.equal(seen.dir,'700','the folder is the work user\'s alone');
+ assert.equal(seen.uid,process.getuid(),'the file is the user\'s the server runs as');
+ assert.equal(seen.token,'the-token','a key given as a value still arrives as a value');
+ assert.deepEqual(seen.left,[],'no prefixed name is left');
+ assert.equal(existsSync(dirname(seen.p)),false,'the folder is gone once the server ends');
+ // A second start makes a folder of its own.
+ const again=JSON.parse(spawnSync('bash',['-c',runnableOf(fileServer(report))],{encoding:'utf8',env:fileEnv({GOOGLE_APPLICATION_CREDENTIALS:value,TOKEN:'t'})}).stdout);
+ assert.notEqual(again.p,seen.p);
+});
+
+test('a server with a file key keeps its stdio and exit status, and a stop signal reaches it and still removes the file', async () => {
+ const echo='let all="";process.stdin.on("data",d=>all+=d);process.stdin.on("end",()=>{process.stdout.write(all.toUpperCase());process.exit(3)})';
+ const piped=spawnSync('bash',['-c',runnableOf(fileServer(echo))],{encoding:'utf8',input:'hello',env:fileEnv({GOOGLE_APPLICATION_CREDENTIALS:'v',TOKEN:'t'})});
+ assert.equal(piped.stdout,'HELLO');
+ assert.equal(piped.status,3,'the server\'s own exit status');
+ const waiting='require("fs").writeFileSync(process.argv[1],process.env.GOOGLE_APPLICATION_CREDENTIALS);process.on("SIGTERM",()=>process.exit(0));setInterval(()=>{},1000)';
+ const at=join(mkdtempSync(join(tmpdir(),'gtmw-')),'path');
+ const server=sandboxServer({profile,key:'ga4',command:'node',args:['-e',waiting,at],keys:['GOOGLE_APPLICATION_CREDENTIALS'],files:['GOOGLE_APPLICATION_CREDENTIALS'],token:'0123abcd'});
+ const child=spawn('bash',['-c',runnableOf(server)],{env:fileEnv({GOOGLE_APPLICATION_CREDENTIALS:'v'}),stdio:['pipe','pipe','inherit']});
+ for(let waited=0;waited<100&&!existsSync(at);waited++) await new Promise(done=>setTimeout(done,50));
+ const path=readFileSync(at,'utf8');
+ assert.equal(readFileSync(path,'utf8'),'v');
+ const ended=new Promise(done=>child.on('exit',(code,signal)=>done({code,signal})));
+ child.kill('SIGTERM');
+ assert.deepEqual(await ended,{code:0,signal:null},'the server got the signal and ended on its own');
+ assert.equal(existsSync(dirname(path)),false,'the file is gone with its server');
+});
+
+test('a file key that did not arrive starts no server and leaves no folder', () => {
+ const before=readdirSync('/dev/shm').filter(name=>name.startsWith('gtmw-key-')).length;
+ const ran=spawnSync('bash',['-c',runnableOf(fileServer('process.stdout.write("started")'))],{encoding:'utf8',env:fileEnv({TOKEN:'t'})});
+ assert.notEqual(ran.status,0);
+ assert.equal(ran.stdout,'');
+ assert.match(ran.stderr,/GOOGLE_APPLICATION_CREDENTIALS/);
+ const bad=spawnSync('bash',['-c',runnableOf(fileServer('process.stdout.write("started")'))],{encoding:'utf8',env:{...fileEnv({TOKEN:'t'}),[sandboxSecretName('ga4','GOOGLE_APPLICATION_CREDENTIALS','0123abcd')]:'not base64!'}});
+ assert.notEqual(bad.status,0);
+ assert.equal(bad.stdout,'');
+ assert.equal(readdirSync('/dev/shm').filter(name=>name.startsWith('gtmw-key-')).length,before,'no folder is left behind');
 });
