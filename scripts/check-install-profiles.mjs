@@ -609,7 +609,10 @@ if(step==='sandbox-mcp-add') {
   const config=await (await manage(firstEngine,`/api/config?profile=${encodeURIComponent(first.profile)}&include_defaults=false`)).json();
   assert.equal(config.mcp_servers?.[key]?.command,'ssh','the Engine starts ssh into the sandbox, never the command');
   assert.ok(config.mcp_servers[key].args.includes('pn@sandbox'),'over the terminal backend\'s own route');
-  assert.deepEqual(config.mcp_servers[key].env,{GTMW_KEY_SANDBOX_PROOF__PROOF_KEY:'${GTMW_KEY_SANDBOX_PROOF__PROOF_KEY}'},'the entry holds only the reference');
+  const refs=Object.entries(config.mcp_servers[key].env??{});
+  assert.equal(refs.length,1,'the entry holds only the reference');
+  assert.match(refs[0][0],/^GTMW_KEY_SANDBOX_PROOF__[a-f0-9]{8}__PROOF_KEY$/);
+  assert.equal(refs[0][1],`\${${refs[0][0]}}`);
   assert.equal(JSON.stringify(config).includes(secret),false,'the Engine\'s read of the config holds no value');
   assert.equal(JSON.stringify(config).includes(Buffer.from(secret,'utf8').toString('base64')),false,'nor the base64 the profile stores');
   assert.deepEqual(await testServer(target,key),{state:'connected',tools:['prove']},'Test lists the tool of the server in the sandbox');
