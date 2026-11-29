@@ -35,6 +35,8 @@ mkdir .install-lock
 fi
 resume=no
 worker_stopped=no
+# The Engines that started in this run; a failed run rejoins only their networks after it starts the worker again (#1056).
+started_engines=
 # Whether this run puts the previous release's Engine files back if it fails (#554): `kept` from when an update kept
 # them, `rollback` while its Engines start (a rollback puts them back first), and empty once every Engine started from
 # this release's files, or for any other run.
@@ -47,6 +49,9 @@ cleanup() {
   if [ "$resume" = yes ]; then compose up -d --wait --wait-timeout 300 || status=1; if [ -f "$(engine_folder first)/.env" ]; then engines_up || status=1; fi; fi
   # A run that stopped the worker for a gateway change and failed before the app started leaves it running again.
   if [ "$worker_stopped" = yes ]; then compose start worker || status=1; fi
+  # It joins the network of every Engine that started, now that it runs (a restore or a failed update may have left it
+  # stopped during the Engines' start, #1056).
+  join_started_engine_networks || status=1
   # An update that failed before its Engines all started: the previous release keeps serving, so its own Engine files
   # go back on disk in place of the ones the update copied, whichever step failed. After a rollback this copies the kept
   # ones again, in case the rollback stopped before it did.
@@ -620,6 +625,7 @@ join_engine_network() {
   # Compose command that reads it keeps the app and the worker on it.
   write_engines_file || return 1
   for service in web worker; do
+    # A stopped service is joined by the caller after it starts (the Engines' start stops the worker, #1056).
     id=$(compose ps -q "$service") || return 1
     [ -n "$id" ] || continue
     container_name=$(docker inspect -f '{{.Name}}' "$id") || return 1
@@ -642,6 +648,13 @@ join_engine_network() {
 engine_network_of() { sed -n 's/^ENGINE_NETWORK=//p' "$(engine_folder "$1")/.env"; }
 join_engine_networks() {
   for name in $(engine_names); do
+    join_engine_network "$(engine_network_of "$name")" || return 1
+  done
+}
+# The app and the worker join the network of each Engine this run started; one that did not start has nothing to reach
+# (#1056).
+join_started_engine_networks() {
+  for name in $started_engines; do
     join_engine_network "$(engine_network_of "$name")" || return 1
   done
 }
@@ -713,13 +726,16 @@ engines_up() {
     compose stop worker || return 1
   fi
   failed=0
-  if ! first_engine_up; then
+  if first_engine_up; then
+    started_engines="$started_engines first"
+  else
     echo "The Engine $(engine_project first) did not start." >&2
     failed=1
   fi
   for name in $(engine_names); do
     [ "$name" != first ] || continue
     if engine_start "$name"; then
+      started_engines="$started_engines $name"
       join_engine_network "$(engine_network_of "$name")" || failed=1
     else
       echo "The Engine $(engine_project "$name") did not start." >&2
@@ -1663,8 +1679,9 @@ elif [ "$operation" = restore ]; then
   work_sandbox_image || return 1
   engines_up
   # The Engines' start stops the worker so a previous release's plugin loop cannot write a profile (#1056); a restore has
-  # already started the app, so the worker starts again here.
+  # already started the app, so the worker starts again here and joins the networks of the Engines that started.
   compose start worker || return 1
+  join_started_engine_networks || return 1
   # The database now has this release's schema and every Company names one Engine, or names none (an archive made by an
   # earlier release): the record is settled in one transaction, as an update does (#378).
   ENGINE_ADDRESS="$engine_address" ENGINE_KEY="$(engine_key)" compose exec -T -e ENGINE_ADDRESS -e ENGINE_KEY web node scripts/install-engine.mjs || return 1
