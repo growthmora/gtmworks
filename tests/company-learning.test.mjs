@@ -7,13 +7,14 @@ import { readConfig, readSavedConfig, readConfigSchema, readConfigDefaults, writ
 import { readSkills, readLearningGraph } from '../lib/engine/skills.mjs';
 import { readAgentSettings, changeLearningMode, learningModeOf } from '../lib/engine-settings.mjs';
 import { readCompanyLearning, readStoredLearning } from '../lib/company-learning.mjs';
+import { applyCompanySetting } from '../lib/company-apply.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'config':'config.read','saved':'config.readSaved','schema':'config.schema','defaults':'config.defaults','write':'config.write','profileModels':'models.ofProfiles','options':'models.read','writeModel':'models.write','voices':'speech.voices','speak':'speech.speak','read':'skills.read','learned':'skills.learned'};
 
-// The Learning section (#28): the Company's mode is the Engine's memory.write_approval and skills.write_approval written
-// to every Agent profile (and the shared space) through #125, an Agent's override is its own profile only, and each
-// Agent's mode is read back from its profile. What an Agent learned is its rules (agent_rules), the Skills the Engine's
+// The Learning section (#28): a mode is the Engine's memory.write_approval and skills.write_approval. The Company's mode
+// is applied to every Agent profile, never the shared space, and nothing is stored (#938, lib/learning-mode.mjs); one
+// Agent's mode is its own profile only, and stays until the next apply; each Agent's mode is read back from its profile. What an Agent learned is its rules (agent_rules), the Skills the Engine's
 // learning graph says it wrote on its own (#180), and the Company's approved lessons once for the Company.
 const fixture=JSON.parse(readFileSync(new URL('./engine-schema.json',import.meta.url),'utf8'));
 const company='10000000-0000-0000-0000-000000000001';
@@ -37,14 +38,12 @@ const ruleRows=[
  {id:'c0000000-0000-0000-0000-000000000002',agent_id:writer,body:'No emojis',said_by:omar,said_at:'2026-11-17T10:00:00Z',removed_at:'2026-11-18T11:00:00Z',suggestion:'approved',teller:{name:'Omar'}},
  {id:'c0000000-0000-0000-0000-000000000003',agent_id:writer,body:'Send the price list only when asked',said_by:omar,said_at:'2026-11-16T10:00:00Z',removed_at:null,suggestion:'approved',teller:{name:'Omar'}},
 ];
-function database({owner=true,agents=rows,rules=ruleRows,modes=new Map()}={}) {
+function database({owner=true,agents=rows,rules=ruleRows}={}) {
  const logged=[];
  const db={rpc:async(name,args)=>{
   if(name==='is_company_owner') return {data:owner,error:null};
   if(name==='company_engine_target') return {data:[{profile:companyProfile(args.c),profiles:[]}],error:null};
   if(name==='company_app_agents') return {data:agents,error:null};
-  if(name==='company_learning_modes') return {data:agents.map(row=>({agent:row.agent,learning_mode_choice:modes.get(row.agent)??null})),error:null};
-  if(name==='set_agent_learning_mode') { if(args.mode===null) modes.delete(args.agent); else modes.set(args.agent,args.mode); return {data:null,error:null}; }
   if(name==='log_engine_setting') { logged.push(args); return {data:null,error:null}; }
   return {data:null,error:{message:`unexpected ${name}`}};
  },from:(table)=>{
@@ -66,6 +65,7 @@ const driverAt=fake=>({
  read:target=>readSkills({...target,managementAddress:fake.managementAddress}),
  learned:target=>readLearningGraph({...target,managementAddress:fake.managementAddress}),
 });
+const approvalsOf=(fake,name)=>{ const config=fake.settings.profiles.get(name).config; return [at(config,'memory.write_approval'),at(config,'skills.write_approval')]; };
 const requestsOf=(fake,method)=>fake.settings.managementRequests.filter(request=>request.method===method);
 
 test('the mode is both write approvals: by itself is two offs, ask first is two ons, and one of each reads mixed', () => {
@@ -77,106 +77,77 @@ test('the mode is both write approvals: by itself is two offs, ask first is two 
  assert.equal(learningModeOf(null),null,'a profile whose mode cannot be read has none');
 });
 
-test('the Company\'s mode reaches every Agent profile and the shared space, and each Agent\'s two values read back', async () => {
+test('the Company\'s mode is applied to every Agent profile but never the shared space, and each Agent\'s two values read back', async () => {
  const fake=await engineServing(company);
  try {
   setup(fake);
   for(const row of rows) profileOn(fake,row.profile);
   profileOn(fake,space);
   const {db,logged}=database();
-  const changed=await withDriver(DRIVER,settingsDriver(fake),()=>changeLearningMode(db,{company,mode:'ask'}));
-  assert.equal(changed.state,'written',JSON.stringify(changed));
-  assert.deepEqual(changed.agents.map(agent=>[agent.agent,agent.written]),[[lead,true],[writer,true],[helper,true]]);
-  assert.equal(changed.space,true,'the shared space takes the same value');
-  for(const name of [companyProfile(company),agentProfile(writer),space]) {
-   const config=fake.settings.profiles.get(name).config;
-   assert.deepEqual([at(config,'memory.write_approval'),at(config,'skills.write_approval')],[true,true],`${name} asks first`);
-  }
+  const applied=await withDriver(DRIVER,settingsDriver(fake),()=>applyCompanySetting(db,{company,setting:'learningMode',value:'ask'}));
+  assert.equal(applied.state,'applied',JSON.stringify(applied));
+  assert.deepEqual(applied.agents.map(agent=>[agent.agent,agent.outcome]),[[lead,'written'],[writer,'written'],[helper,'written']]);
+  for(const name of [companyProfile(company),agentProfile(writer)]) assert.deepEqual(approvalsOf(fake,name),[true,true],`${name} asks first`);
+  assert.deepEqual(approvalsOf(fake,space),[undefined,undefined],'the shared space holds no Company mode for Agents to follow');
+  assert.ok(!requestsOf(fake,'PUT').some(request=>request.path.includes(space)),'the shared space is never written');
   // Read back from each Agent's own profile through the settings reader.
   for(const agent of [lead,writer,helper]) {
    const read=await withDriver(DRIVER,settingsDriver(fake),()=>readAgentSettings(db,{company,agent}));
-   const listed=read.agents[0].settings;
-   assert.deepEqual([listed.find(setting=>setting.key==='memory.write_approval').value,listed.find(setting=>setting.key==='skills.write_approval').value],[true,true],`${agent} reads ask first`);
-   assert.equal(learningModeOf(listed),'ask');
+   assert.equal(learningModeOf(read.agents[0].settings),'ask',`${agent} reads ask first`);
   }
+  // Lead and Helper share the main Agent's profile while the worker moves Helper: one write, and each Agent is logged.
   assert.deepEqual(logged.map(entry=>[entry.agent,entry.setting,entry.old_value,entry.new_value]),[
-   [lead,'memory.write_approval',false,true],[writer,'memory.write_approval',false,true],[helper,'memory.write_approval',false,true],
-   [lead,'skills.write_approval',false,true],[writer,'skills.write_approval',false,true],[helper,'skills.write_approval',false,true],
+   [lead,'memory.write_approval',false,true],[lead,'skills.write_approval',false,true],
+   [writer,'memory.write_approval',false,true],[writer,'skills.write_approval',false,true],
+   [helper,'memory.write_approval',false,true],[helper,'skills.write_approval',false,true],
   ],'each Agent is one log row per setting it changed');
-  // The Agent's override writes that Agent's own profile only, and is read back beside the Company's mode.
-  const beforeOverride=requestsOf(fake,'PUT').length;
-  const override=await withDriver(DRIVER,settingsDriver(fake),()=>changeLearningMode(db,{company,agent:writer,mode:'auto'}));
-  assert.equal(override.state,'written',JSON.stringify(override));
-  assert.deepEqual([at(fake.settings.profiles.get(agentProfile(writer)).config,'memory.write_approval'),at(fake.settings.profiles.get(agentProfile(writer)).config,'skills.write_approval')],[false,false]);
-  for(const name of [companyProfile(company),space]) assert.deepEqual([at(fake.settings.profiles.get(name).config,'memory.write_approval'),at(fake.settings.profiles.get(name).config,'skills.write_approval')],[true,true],`${name} keeps the Company's ask first`);
-  const reread=await withDriver(DRIVER,settingsDriver(fake),()=>readAgentSettings(db,{company}));
-  assert.deepEqual(reread.agents.map(agent=>[agent.name,learningModeOf(agent.settings)]),[['Lead','ask'],['Writer','auto'],['Helper','ask']]);
-  const overridePaths=requestsOf(fake,'PUT').slice(beforeOverride).map(request=>request.path);
-  assert.deepEqual(overridePaths,[`/api/config?profile=${agentProfile(writer)}`,`/api/config?profile=${agentProfile(writer)}`],'the override writes that Agent\'s own profile alone, once per setting');
-  // A Company-wide change leaves an Agent that chose its own mode alone: the Writer asks first while the Company turns
-  // by itself, and its own profile keeps the choice.
-  await withDriver(DRIVER,settingsDriver(fake),()=>changeLearningMode(db,{company,agent:writer,mode:'ask'}));
-  const companyAuto=await withDriver(DRIVER,settingsDriver(fake),()=>changeLearningMode(db,{company,mode:'auto'}));
-  assert.equal(companyAuto.state,'written',JSON.stringify(companyAuto));
-  assert.deepEqual([at(fake.settings.profiles.get(agentProfile(writer)).config,'memory.write_approval'),at(fake.settings.profiles.get(agentProfile(writer)).config,'skills.write_approval')],[true,true],'the Writer keeps its own ask first');
-  for(const name of [companyProfile(company),space]) assert.deepEqual([at(fake.settings.profiles.get(name).config,'memory.write_approval'),at(fake.settings.profiles.get(name).config,'skills.write_approval')],[false,false],`${name} follows the Company by itself`);
-  // Following the Company again writes the Company's own mode to that Agent and forgets its choice.
-  const follow=await withDriver(DRIVER,settingsDriver(fake),()=>changeLearningMode(db,{company,agent:writer,mode:'follow'}));
-  assert.equal(follow.state,'written',JSON.stringify(follow));
-  assert.deepEqual([at(fake.settings.profiles.get(agentProfile(writer)).config,'memory.write_approval'),at(fake.settings.profiles.get(agentProfile(writer)).config,'skills.write_approval')],[false,false],'the Writer takes the Company\'s by itself');
-  const afterFollow=await withDriver(DRIVER,driverAt(fake),()=>readCompanyLearning(db,{company}));
-  assert.deepEqual(afterFollow.agents.map(agent=>[agent.name,agent.mode,agent.follow]),[['Lead','auto',true],['Writer','auto',true],['Helper','auto',true]],'the Writer follows the Company again');
+  // One Agent's own mode writes that Agent's own profile only, and remembers nothing (the database answers no other call).
+  const beforeOwn=requestsOf(fake,'PUT').length;
+  const alone=await withDriver(DRIVER,settingsDriver(fake),()=>changeLearningMode(db,{company,agent:writer,mode:'auto'}));
+  assert.equal(alone.state,'written',JSON.stringify(alone));
+  assert.deepEqual(approvalsOf(fake,agentProfile(writer)),[false,false]);
+  assert.deepEqual(approvalsOf(fake,companyProfile(company)),[true,true],'the main Agent keeps ask first');
+  assert.deepEqual(requestsOf(fake,'PUT').slice(beforeOwn).map(request=>request.path),[`/api/config?profile=${agentProfile(writer)}`,`/api/config?profile=${agentProfile(writer)}`],'that Agent\'s own profile alone, once per setting');
+  const reread=await withDriver(DRIVER,driverAt(fake),()=>readCompanyLearning(db,{company}));
+  assert.deepEqual(reread.agents.map(agent=>[agent.name,agent.mode,'follow' in agent]),[['Lead','ask',false],['Writer','auto',false],['Helper','ask',false]]);
+  // The Agent changed alone keeps its mode until the Company's is applied again, which then writes over it.
+  const again=await withDriver(DRIVER,settingsDriver(fake),()=>applyCompanySetting(db,{company,setting:'learningMode',value:'ask'}));
+  assert.deepEqual(again.agents.map(agent=>[agent.agent,agent.outcome]),[[lead,'unchanged'],[writer,'written'],[helper,'unchanged']]);
+  assert.deepEqual(approvalsOf(fake,agentProfile(writer)),[true,true]);
  } finally { await fake.close(); }
 });
 
-test('a Company-wide mode leaves the main Agent\'s own choice on its `co-` profile, though an Agent being moved still shares it', async () => {
- const fake=await engineServing(company);
- try {
-  setup(fake);
-  for(const row of rows) profileOn(fake,row.profile);
-  profileOn(fake,space);
-  // #425: Lead chose "ask first" for itself; Helper still runs on Lead's profile while the worker moves it.
-  profileOn(fake,companyProfile(company),{memory:{write_approval:true},skills:{write_approval:true}});
-  const {db}=database({modes:new Map([[lead,'ask']])});
-  const changed=await withDriver(DRIVER,settingsDriver(fake),()=>changeLearningMode(db,{company,mode:'auto'}));
-  assert.equal(changed.state,'written',JSON.stringify(changed));
-  assert.deepEqual(changed.agents.map(agent=>agent.agent),[writer],'only the Agents whose profile follows the Company are written');
-  const config=fake.settings.profiles.get(companyProfile(company)).config;
-  assert.deepEqual([at(config,'memory.write_approval'),at(config,'skills.write_approval')],[true,true],'the main Agent keeps its own ask first');
-  assert.ok(!requestsOf(fake,'PUT').some(request=>request.path.includes(companyProfile(company))),'its profile is never written');
- } finally { await fake.close(); }
-});
-
-test('the main Agent chooses its own mode on its `co-` profile and the database keeps it, as any Agent does', async () => {
+test('the main Agent chooses its own mode on its `co-` profile, as any Agent does, and nothing is stored', async () => {
  const fake=await engineServing(company);
  try {
   setup(fake);
   const alone=rows.filter(row=>row.agent!==helper);
   for(const row of alone) profileOn(fake,row.profile);
   profileOn(fake,space);
-  const modes=new Map();
-  const {db}=database({agents:alone,modes});
+  const {db}=database({agents:alone});
   // #425: before, the Engine took the write and the database then refused the main Agent as shared.
   const changed=await withDriver(DRIVER,settingsDriver(fake),()=>changeLearningMode(db,{company,agent:lead,mode:'ask'}));
   assert.equal(changed.state,'written',JSON.stringify(changed));
-  const config=fake.settings.profiles.get(companyProfile(company)).config;
-  assert.deepEqual([at(config,'memory.write_approval'),at(config,'skills.write_approval')],[true,true]);
-  assert.equal(modes.get(lead),'ask');
+  assert.deepEqual(approvalsOf(fake,companyProfile(company)),[true,true]);
   assert.ok(requestsOf(fake,'PUT').every(request=>request.path.includes(companyProfile(company))),'only its own profile is written');
  } finally { await fake.close(); }
 });
 
-test('the mode changes for the Owner only, before the Engine is asked, and a mode this version does not know writes nothing', async () => {
+test('the mode changes for the Owner only, before the Engine is asked; "follow", a Company-wide write here and an unknown mode write nothing', async () => {
  const fake=await engineServing(company);
  try {
   setup(fake);
   for(const row of rows) profileOn(fake,row.profile);
   profileOn(fake,space);
   const before=requestsOf(fake,'PUT').length;
-  const denied=await withDriver(DRIVER,settingsDriver(fake),()=>changeLearningMode(database({owner:false}).db,{company,mode:'ask'}));
+  const denied=await withDriver(DRIVER,settingsDriver(fake),()=>changeLearningMode(database({owner:false}).db,{company,agent:writer,mode:'ask'}));
   assert.deepEqual(denied.state,'notAllowed');
-  const invalid=await withDriver(DRIVER,settingsDriver(fake),()=>changeLearningMode(database().db,{company,mode:'sometimes'}));
-  assert.deepEqual(invalid.state,'invalid');
+  const deniedApply=await withDriver(DRIVER,settingsDriver(fake),()=>applyCompanySetting(database({owner:false}).db,{company,setting:'learningMode',value:'ask'}));
+  assert.deepEqual(deniedApply.state,'notAllowed');
+  for(const request of [{agent:writer,mode:'sometimes'},{agent:writer,mode:'follow'},{mode:'ask'}]) {
+   const invalid=await withDriver(DRIVER,settingsDriver(fake),()=>changeLearningMode(database().db,{company,...request}));
+   assert.deepEqual(invalid.state,'invalid',JSON.stringify(request));
+  }
   assert.equal(requestsOf(fake,'PUT').length,before,'no value reached the Engine');
  } finally { await fake.close(); }
 });
@@ -216,39 +187,35 @@ test('what an Agent learned is read beside its mode: its rules including a remov
  } finally { await fake.close(); }
 });
 
-// #436: a Company-wide mode reads which Agents chose their own, then writes every other profile. One Agent's own mode made
-// while that write waits on the Engine used to be overwritten there while the database kept it; the two writes now run one
-// after the other for the Company, so after both the Engine holds what the record says.
-test('an Agent\'s own mode made during a Company-wide mode ends with the Engine holding that Agent\'s choice', async () => {
+// #436, #938: an apply of the Company's mode reads every Agent's profile, then writes those that differ. One Agent's own
+// mode made while that apply waits on the Engine runs after it for the Company, so the Engine ends on that Agent's choice.
+test('an Agent\'s own mode made during an apply of the Company\'s mode ends with the Engine holding that Agent\'s choice', async () => {
  const fake=await engineServing(company);
  try {
   setup(fake);
   const alone=rows.filter(row=>row.agent!==helper);
   for(const row of alone) profileOn(fake,row.profile);
   profileOn(fake,space);
-  const modes=new Map();
-  const {db}=database({agents:alone,modes});
-  // Settled once the Agent's own choice has ended; made before the Company-wide write starts, so the hold below waits on it.
+  const {db}=database({agents:alone});
+  // Settled once the Agent's own choice has ended; made before the apply starts writing, so the hold below waits on it.
   let agentFinished=()=>{};
   const agentEnded=new Promise(resolve=>{ agentFinished=resolve; });
   let released=null;
-  // The Company-wide write waits on the Engine until the Agent's own choice has finished, or a while when that choice
-  // waits on the Company-wide write itself.
+  // The apply's writes wait on the Engine until the Agent's own choice has finished, or a while when that choice waits
+  // on the apply itself.
   const held={...settingsDriver(fake),write:async(target,config)=>{
    released??=Promise.race([agentEnded,new Promise(resolve=>setTimeout(resolve,300))]);
    await released;
    return settingsDriver(fake).write(target,config);
   }};
-  const companyWide=withDriver(DRIVER,held,()=>changeLearningMode(db,{company,mode:'ask'}));
-  // The Agent's choice starts once the Company-wide write has read which Agents chose their own.
+  const companyWide=withDriver(DRIVER,held,()=>applyCompanySetting(db,{company,setting:'learningMode',value:'ask'}));
+  // The Agent's choice starts once the apply has read what every Agent holds.
   while(!released) await new Promise(resolve=>setTimeout(resolve,5));
   const agentDone=withDriver(DRIVER,settingsDriver(fake),()=>changeLearningMode(db,{company,agent:writer,mode:'auto'})).finally(agentFinished);
   const [wide,own]=await Promise.all([companyWide,agentDone]);
-  assert.equal(wide.state,'written',JSON.stringify(wide));
+  assert.equal(wide.state,'applied',JSON.stringify(wide));
   assert.equal(own.state,'written',JSON.stringify(own));
-  assert.equal(modes.get(writer),'auto','the database keeps the Writer\'s own by itself');
-  const config=fake.settings.profiles.get(agentProfile(writer)).config;
-  assert.deepEqual([at(config,'memory.write_approval'),at(config,'skills.write_approval')],[false,false],'the Engine holds the Writer\'s by itself too');
-  for(const name of [companyProfile(company),space]) assert.deepEqual([at(fake.settings.profiles.get(name).config,'memory.write_approval'),at(fake.settings.profiles.get(name).config,'skills.write_approval')],[true,true],`${name} follows the Company's ask first`);
+  assert.deepEqual(approvalsOf(fake,agentProfile(writer)),[false,false],'the Engine holds the Writer\'s own by itself');
+  assert.deepEqual(approvalsOf(fake,companyProfile(company)),[true,true],'the main Agent took the Company\'s ask first');
  } finally { await fake.close(); }
 });

@@ -66,6 +66,14 @@ _Avoid_: account, subscription, key, connection
 The model an Agent moves to when every Provider of the model it chose has run out. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator applies one to every Agent of the Company at once, after a confirmation that names each Agent holding another, and an Agent changed alone stays as it is until the next apply. A new Agent starts with the main Agent's. There is none until one is applied, and with none an Agent never moves to another kind of Provider.
 _Avoid_: backup model, failover
 
+**Default model / الموديل الافتراضي**:
+The model an Agent runs on when a Member does not pick another in a Conversation. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator changes one Agent's on its page, or applies one to every Agent of the Company at once, after a confirmation that names each Agent holding another. It is applied to every Agent, never kept for an Agent to take later: an Agent changed alone stays as it is until the next apply. A new Agent starts with the main Agent's.
+_Avoid_: company model, inherited model, follows the company
+
+**Learning mode / طريقة التعلّم**:
+Whether an Agent saves what it learns, its notes and its Skills, by itself or asks first. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator changes one Agent's in Learning, or applies one to every Agent of the Company at once, after a confirmation that names each Agent holding another. It is applied to every Agent, never kept for an Agent to take later: an Agent changed alone stays as it is until the next apply. A new Agent starts with the main Agent's.
+_Avoid_: approval mode, learning setting
+
 **Work sandbox / صندوق الشغل**:
 A Company's own machine for its Agents' work: commands, files, code, a Screen with a browser, and video rendering. Every Agent of the Company works in the same one, so anything in it can be seen by any Member who talks to any of the Company's Agents. It holds no key of any kind. From inside it nothing of another Company, of the Engine or of the install can be reached; it reaches the internet only.
 _Avoid_: container, VM, workspace, environment

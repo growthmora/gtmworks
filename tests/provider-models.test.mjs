@@ -119,13 +119,14 @@ test('only the Owner changes a switch; a Manager reads them and is refused', asy
  } finally { await fake.close(); }
 });
 
-test('a model no Provider has on is never written, as the Company default or an Agent\'s own', async () => {
+test('a model no Provider has on is never written, as the Company\'s applied default or an Agent\'s own', async () => {
  const fake=await engineServing(company);
  try {
   seed(fake);
   const {db}=database({rows:[{entry:'sub-anthropic',model:'claude-sonnet-4-6',enabled:false},{entry:'key-anthropic',model:'claude-sonnet-4-6',enabled:false}]});
-  for(const agent of [null,'a1'])
-   assert.deepEqual(await changeCompanySetting(db,{company,agent,setting:'model',value:'anthropic/claude-sonnet-4-6'}),{state:'notEnabled'});
+  assert.deepEqual(await changeCompanySetting(db,{company,agent:'a1',setting:'model',value:'anthropic/claude-sonnet-4-6'}),{state:'notEnabled'});
+  // The Company's default model is applied to every Agent (#938), and refuses it the same way.
+  assert.deepEqual(await applyCompanySetting(db,{company,setting:'defaultModel',value:'anthropic/claude-sonnet-4-6'}),{state:'notEnabled'});
   assert.equal(fake.settings.profiles.get(main).model,'claude-opus-4-6','the Engine holds the model it had');
   assert.ok(!fake.settings.managementRequests.some(request=>request.method==='PUT'&&request.path.endsWith('/model')),'nothing was asked of the Engine');
   const written=await changeCompanySetting(db,{company,agent:'a1',setting:'model',value:'openrouter/openai/gpt-5.5'});

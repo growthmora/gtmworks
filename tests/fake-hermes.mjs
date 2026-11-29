@@ -795,9 +795,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   else {
    const profile=`ag-${randomUUID().replaceAll('-','')}`; const main=profileOf(run.profile)??{};
    const listed=main.config?.platform_toolsets?.api_server;
-   // As the plugin's _same_tools: the main Agent's tools and its Fallback model (#937).
+   // As the plugin's _same_tools: the main Agent's tools, its model (provider and model below), its Fallback model (#937)
+   // and its two write approvals (#938).
    const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(main.config?.agent?{agent:{...main.config.agent}}:{}),terminal:{cwd:`/work/${profile}`},
-    ...Object.fromEntries(['fallback_providers','fallback_model'].filter(key=>main.config?.[key]&&typeof main.config[key]==='object').map(key=>[key,structuredClone(main.config[key])]))};
+    ...Object.fromEntries(['fallback_providers','fallback_model'].filter(key=>main.config?.[key]&&typeof main.config[key]==='object').map(key=>[key,structuredClone(main.config[key])])),
+    ...Object.fromEntries(['memory','skills'].filter(key=>typeof main.config?.[key]?.write_approval==='boolean').map(key=>[key,{write_approval:main.config[key].write_approval}]))};
    settings.profiles.set(profile,{soul:String(asked.instructions||'').trim(),provider:main.provider||'auto',model:main.model||'',key:settings.key,config,credentials:{},
     display_name:name,description:String(asked.speciality).split(/\s+/).filter(Boolean).join(' '),description_auto:true,bot_title:null,env:{API_SERVER_KEY:settings.key}});
    settings.agentsMade.push(profile);

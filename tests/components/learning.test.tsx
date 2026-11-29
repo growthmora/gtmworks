@@ -26,8 +26,8 @@ const forgotten = 'c0000000-0000-0000-0000-000000000002';
 const data: CompanyLearning = {
  state: 'found',
  agents: [
-  { id: lead, name: 'Lead', own: true, shared: false, follow: true, mode: 'ask', learned: [{ name: 'weekly-recap', description: 'Writes the Friday recap.' }] },
-  { id: writer, name: 'Writer', own: true, shared: false, follow: false, mode: 'auto', learned: null },
+  { id: lead, name: 'Lead', own: true, shared: false, mode: 'ask', learned: [{ name: 'weekly-recap', description: 'Writes the Friday recap.' }] },
+  { id: writer, name: 'Writer', own: true, shared: false, mode: 'auto', learned: null },
  ],
  rules: [
   { id: active, agent: lead, body: rule, saidBy: null, saidByName: 'Omar', saidAt: '2026-11-18T10:00:00Z', removed: false, shared: false },
@@ -84,28 +84,35 @@ test('a rule can be forgotten and a forgotten one brought back, each through its
  expect(await bodyOf(1)).toEqual({ company, rule: forgotten });
 });
 
-test('the Owner picks the Company mode and one Agent\'s, each written through the settings route', async () => {
+// #938: the Company's mode is applied to every Agent, never stored, and no Agent follows the Company.
+const apply = (view:Awaited<ReturnType<typeof screen>>) => view.getByRole('button', { name: i18n('en').t('settingsApply'), exact: true });
+test('the Owner applies the Company mode and picks one Agent\'s, each written through the settings route', async () => {
  const owner = await screen();
- await expect.element(companyModes(owner).getByRole('radio', { name: /^Asks first/ })).toBeVisible();
+ // The Agents disagree, so the picker starts on the main Agent's, and the section says how many learn another way.
+ await expect.element(companyModes(owner).getByRole('radio', { name: /^Asks first/ })).toHaveAttribute('aria-checked', 'true');
  expect(companyModes(owner).getByRole('radio', { name: /^Asks first/ }).element().getAttribute('aria-disabled')).toBeNull();
- expect(companyModes(owner).getByRole('radio', { name: /^Learns on its own/ }).element().getAttribute('aria-checked')).toBe('false');
- expect(companyModes(owner).getByRole('radio', { name: /^Asks first/ }).element().getAttribute('aria-checked')).toBe('false');
+ expect(document.getElementById('ln-co-held')?.textContent).toBe(i18n('en').t('settingsLearnDiffer', '1', '2', 'Asks first'));
  const leadModes = owner.getByRole('radiogroup', { name: 'Lead' });
- expect(leadModes.getByRole('radio', { name: 'Follow the company' }).element().getAttribute('aria-checked')).toBe('true');
+ expect(leadModes.getByRole('radio', { name: 'Asks first', exact: true }).element().getAttribute('aria-checked')).toBe('true');
  const writerModes = owner.getByRole('radiogroup', { name: 'Writer' });
  expect(writerModes.getByRole('radio', { name: 'Learns on its own', exact: true }).element().getAttribute('aria-checked')).toBe('true');
- expect(writerModes.getByRole('radio', { name: 'Follow the company' }).element().getAttribute('aria-checked')).toBe('false');
+ // No Agent's control offers to follow the Company, in either language.
+ expect(writerModes.getByRole('radio').elements()).toHaveLength(2);
+ expect(document.body.textContent).not.toMatch(/Follow the company/);
+ // Picking sends nothing; Apply asks first, naming the Agent written over, and then sends the mode.
  await companyModes(owner).getByRole('radio', { name: /^Learns on its own/ }).click();
+ expect(fetchMock.mock.calls).toHaveLength(0);
+ await apply(owner).click();
+ const dialog = owner.getByRole('dialog', { name: i18n('en').t('settingsLearnConfirm', 'Learns on its own') });
+ await expect.element(dialog.getByText(i18n('en').t('settingsLearnConfirmOver', '1'))).toBeVisible();
+ expect([...document.querySelectorAll('dialog .cf-row')].map(row => row.textContent)).toEqual(['Lead']);
+ await dialog.getByRole('button', { name: i18n('en').t('settingsApply') }).click();
  await expect.poll(() => fetchMock.mock.calls.length).toBe(1);
  expect(fetchMock.mock.calls[0][0]).toBe('/api/agent-settings');
  expect(await bodyOf(0)).toEqual({ company, mode: 'auto' });
  await owner.getByRole('radiogroup', { name: 'Writer' }).getByRole('radio', { name: 'Asks first', exact: true }).click();
  await expect.poll(() => fetchMock.mock.calls.length).toBe(2);
  expect(await bodyOf(1)).toEqual({ company, agent: writer, mode: 'ask' });
- // An Agent that chose its own mode can be given back to the Company's.
- await owner.getByRole('radiogroup', { name: 'Writer' }).getByRole('radio', { name: 'Follow the company' }).click();
- await expect.poll(() => fetchMock.mock.calls.length).toBe(3);
- expect(await bodyOf(2)).toEqual({ company, agent: writer, mode: 'follow' });
 });
 
 test('a reader below Owner sees the Company mode and each Agent\'s with no choice', async () => {
@@ -114,12 +121,13 @@ test('a reader below Owner sees the Company mode and each Agent\'s with no choic
  expect(reader.getByRole('radio').elements()).toHaveLength(2);
  expect(reader.getByRole('radio').elements().every(element => element.getAttribute('aria-disabled') === 'true')).toBe(true);
  expect(reader.getByRole('radiogroup', { name: 'Lead' }).elements()).toHaveLength(0);
- // With no mode marked, the first choice still receives the Tab stop.
- expect(reader.getByRole('radio').elements()[0].tabIndex).toBe(0);
+ // The mode most Agents hold, the main Agent's first among equals, is marked and has the Tab stop.
+ expect(reader.getByRole('radio').elements().map(element => element.tabIndex)).toEqual([-1, 0]);
+ expect(reader.getByRole('button', { name: i18n('en').t('settingsApply') }).elements()).toHaveLength(0);
 });
 
 test('the mode choices are one Tab stop and the arrow keys move and select them, left in Arabic', async () => {
- const view = await screen('en', { value: { ...data, agents: (data.agents ?? []).map(agent => ({ ...agent, follow: false, mode: 'auto' as const })) } });
+ const view = await screen('en', { value: { ...data, agents: (data.agents ?? []).map(agent => ({ ...agent, mode: 'auto' as const })) } });
  const auto = companyModes(view).getByRole('radio', { name: /^Learns on its own/ });
  const ask = companyModes(view).getByRole('radio', { name: /^Asks first/ });
  await expect.element(auto).toHaveAttribute('aria-checked', 'true');
@@ -127,22 +135,23 @@ test('the mode choices are one Tab stop and the arrow keys move and select them,
  expect(ask.element().tabIndex).toBe(-1);
  auto.element().focus();
  await userEvent.keyboard('{ArrowRight}');
- await expect.poll(() => fetchMock.mock.calls.length).toBe(1);
- expect(await bodyOf(0)).toEqual({ company, mode: 'ask' });
+ // The Company's cards only pick; the apply sends.
+ await expect.element(ask).toHaveAttribute('aria-checked', 'true');
  expect(document.activeElement?.id).toBe(`ln-co-ask`);
+ expect(fetchMock.mock.calls).toHaveLength(0);
  await view.unmount();
- const arabic = await screen('ar', { value: { ...data, agents: (data.agents ?? []).map(agent => ({ ...agent, follow: false, mode: 'auto' as const })) } });
+ const arabic = await screen('ar', { value: { ...data, agents: (data.agents ?? []).map(agent => ({ ...agent, mode: 'auto' as const })) } });
  const arabicAuto = arabic.getByRole('radiogroup', { name: 'للشركة كلها' }).getByRole('radio', { name: /^يتعلّم لوحده/ });
  await expect.element(arabicAuto).toHaveAttribute('aria-checked', 'true');
  arabicAuto.element().focus();
  await userEvent.keyboard('{ArrowLeft}');
- await expect.poll(() => fetchMock.mock.calls.length).toBe(2);
- expect(await bodyOf(1)).toEqual({ company, mode: 'ask' });
+ await expect.element(arabic.getByRole('radiogroup', { name: 'للشركة كلها' }).getByRole('radio', { name: /^يستأذن الأول/ })).toHaveAttribute('aria-checked', 'true');
  expect(document.activeElement?.id).toBe('ln-co-ask');
+ expect(document.body.textContent).not.toContain('زي الشركة');
 });
 
 test('one Agent\'s mode is one Tab stop and the arrow keys move and select it; a mode it has not chosen still has one', async () => {
- const view = await screen('en', { value: { ...data, agents: [{ id: writer, name: 'Writer', own: true, shared: false, follow: false, mode: 'auto', learned: null }] } });
+ const view = await screen('en', { value: { ...data, agents: [{ id: writer, name: 'Writer', own: true, shared: false, mode: 'auto', learned: null }] } });
  const writerModes = view.getByRole('radiogroup', { name: 'Writer' });
  const auto = writerModes.getByRole('radio', { name: 'Learns on its own', exact: true });
  const ask = writerModes.getByRole('radio', { name: 'Asks first', exact: true });
@@ -158,7 +167,7 @@ test('one Agent\'s mode is one Tab stop and the arrow keys move and select it; a
  await expect.poll(() => fetchMock.mock.calls.length).toBe(1);
  expect(await bodyOf(0)).toEqual({ company, agent: writer, mode: 'ask' });
  await expect.element(ask).toHaveAttribute('aria-checked', 'true');
- await expect.element(view.getByRole('status')).toHaveTextContent(i18n('en').t('settingsSaving'));
+ await expect.element(view.getByText(i18n('en').t('settingsSaving'))).toBeVisible();
  await twoFrames();
  expect(document.activeElement?.id).toBe(`ln-${writer}-ask`);
  expect(ask.element().getAttribute('aria-disabled')).toBeNull();
@@ -166,22 +175,22 @@ test('one Agent\'s mode is one Tab stop and the arrow keys move and select it; a
  await expect.element(auto).toHaveAttribute('aria-checked', 'true');
  expect(fetchMock.mock.calls).toHaveLength(1);
  expect(document.activeElement?.id).toBe(`ln-${writer}-auto`);
- answers[0](new Response(JSON.stringify({ mode: 'ask', follows: false, savedAt: Date.now() }), { status: 200 }));
+ answers[0](new Response(JSON.stringify({ mode: 'ask', savedAt: Date.now() }), { status: 200 }));
  await expect.poll(() => fetchMock.mock.calls.length).toBe(2);
  expect(await bodyOf(1)).toEqual({ company, agent: writer, mode: 'auto' });
- answers[1](new Response(JSON.stringify({ mode: 'auto', follows: false, savedAt: Date.now() }), { status: 200 }));
- await expect.element(view.getByRole('status')).not.toBeInTheDocument();
+ answers[1](new Response(JSON.stringify({ mode: 'auto', savedAt: Date.now() }), { status: 200 }));
+ await expect.element(view.getByText(i18n('en').t('settingsSaving'))).not.toBeInTheDocument();
  await expect.element(auto).toHaveAttribute('aria-checked', 'true');
  expect(refresh).not.toHaveBeenCalled();
  await view.unmount();
  // A mode the screen does not know leaves the first choice as the group's one Tab stop.
- const unknown = await render(<LanguageProvider language="en"><AgentLearningMode agent={writer} labelId="ln-t" mode={null} follows={false} onChoose={() => {}}/></LanguageProvider>);
+ const unknown = await render(<LanguageProvider language="en"><AgentLearningMode agent={writer} labelId="ln-t" mode={null} onChoose={() => {}}/></LanguageProvider>);
  expect(unknown.getByRole('radio', { name: 'Learns on its own' }).element().tabIndex).toBe(0);
  expect(unknown.getByRole('radio', { name: 'Asks first' }).element().tabIndex).toBe(-1);
 });
 
-// #663: a mode is marked at once with a "Saving" line and held on the page; nothing reads the page again.
-test('a Company mode shows on every Agent row it reached, and the Agent on its own mode keeps it, with no read of the page', async () => {
+// #663, #938: an applied mode is held on every Agent row it was written to; nothing reads the page again.
+test('a Company mode shows on every Agent row it was written to, and an Agent changed alone then counts as differing', async () => {
  let answer!: (response:Response) => void;
  fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { answer = resolve; }));
  const view = await screen();
@@ -189,20 +198,19 @@ test('a Company mode shows on every Agent row it reached, and the Agent on its o
  const writerRow = document.getElementById(`ln-ag-t-${writer}`)!.closest('.ln-ag')!;
  expect(leadRow.textContent).toContain('Asks first');
  await companyModes(view).getByRole('radio', { name: /^Learns on its own/ }).click();
- await expect.element(companyModes(view).getByRole('radio', { name: /^Learns on its own/ })).toHaveAttribute('aria-checked', 'true');
- await expect.element(view.getByRole('status')).toHaveTextContent(i18n('en').t('settingsSaving'));
- answer(new Response(JSON.stringify({ mode: 'auto', agents: [{ agent: lead, name: 'Lead', written: true }], space: true, savedAt: Date.now() }), { status: 200 }));
- await expect.element(view.getByRole('status')).not.toBeInTheDocument();
+ await apply(view).click();
+ await view.getByRole('dialog').getByRole('button', { name: i18n('en').t('settingsApply') }).click();
+ await expect.poll(() => document.getElementById('ln-co-apply')?.textContent).toBe(i18n('en').t('settingsApplying'));
+ answer(new Response(JSON.stringify({ value: 'auto', agents: [{ agent: lead, name: 'Lead', outcome: 'written' }, { agent: writer, name: 'Writer', outcome: 'unchanged' }], savedAt: Date.now() }), { status: 200 }));
  await expect.poll(() => leadRow.querySelector('.panel-row__d')?.textContent).toBe('Learns on its own');
  expect(writerRow.querySelector('.panel-row__d')?.textContent).toBe('Learns on its own');
- // Both Agents now learn on their own, so the Company's card stays marked.
- await expect.element(companyModes(view).getByRole('radio', { name: /^Learns on its own/ })).toHaveAttribute('aria-checked', 'true');
+ await expect.poll(() => document.getElementById('ln-co-held')?.textContent).toBe(i18n('en').t('settingsLearnAll', 'Learns on its own'));
  expect(refresh).not.toHaveBeenCalled();
- // An Agent's own choice then makes the Company mixed, again with no read of the page.
+ // An Agent's own choice then counts as differing, again with no read of the page, and no apply is sent for it.
  await view.getByRole('radiogroup', { name: 'Writer' }).getByRole('radio', { name: 'Asks first', exact: true }).click();
  await expect.poll(() => writerRow.querySelector('.panel-row__d')?.textContent).toBe('Asks first');
- await expect.element(view.getByText(i18n('en').t('settingsLearnMixed'))).toBeVisible();
- expect(companyModes(view).getByRole('radio').elements().every(element => element.getAttribute('aria-checked') === 'false')).toBe(true);
+ await expect.poll(() => document.getElementById('ln-co-held')?.textContent).toBe(i18n('en').t('settingsLearnDiffer', '1', '2', 'Learns on its own'));
+ expect(fetchMock.mock.calls).toHaveLength(2);
  expect(refresh).not.toHaveBeenCalled();
 });
 
@@ -217,14 +225,14 @@ test('a mode save that fails goes back to the mode held before it and says why',
  expect(refresh).not.toHaveBeenCalled();
 });
 
-test('a Company whose Agents disagree reads as mixed, and an Agent whose profile cannot be read says so', async () => {
+test('a Company with an Agent whose profile cannot be read names it, and that Agent has no control', async () => {
  const view = await screen('ar', { value: { ...data, agents: [
-  { id: lead, name: 'Lead', own: true, shared: false, follow: false, mode: 'ask', learned: null },
-  { id: writer, name: 'Writer', own: true, shared: false, follow: true, mode: null, learned: null },
+  { id: lead, name: 'Lead', own: true, shared: false, mode: 'ask', learned: null },
+  { id: writer, name: 'Writer', own: true, shared: false, mode: null, learned: null },
  ] } });
  expect(view.getByText('مش قادرين نقرا وضع التعلّم دلوقتي.').elements().length).toBeGreaterThan(0);
+ await expect.element(view.getByText(i18n('ar').t('settingsLearnUnreadOf', 'Writer'))).toBeVisible();
  await expect.element(view.getByRole('radiogroup', { name: 'Lead' }).getByRole('radio', { name: 'يستأذن الأول' })).toBeVisible();
- expect(view.getByRole('radiogroup', { name: 'للشركة كلها' }).getByRole('radio').elements().every(element => element.getAttribute('aria-checked') === 'false')).toBe(true);
  expect(view.getByRole('radiogroup', { name: 'Lead' }).getByRole('radio', { name: 'يستأذن الأول' }).element().getAttribute('aria-checked')).toBe('true');
  expect(view.getByRole('radiogroup', { name: 'Writer' }).elements()).toHaveLength(0);
 });

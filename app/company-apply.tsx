@@ -1,0 +1,98 @@
+'use client';
+import { useState, type ReactNode } from 'react';
+import { useI18n } from '@/lib/i18n-client';
+import { toast } from './toast';
+import { holdSaved, savedAt, send, useSavedEach } from './settings-saved';
+import { ArchiveConfirm } from './archive-confirm';
+
+// A Company-wide setting is applied, not stored (spec #935; GLOSSARY: Fallback model, Default model, Learning mode): the Company
+// section of the Fallback model (#937), the default model and the learning mode (#938). Each Agent's profile holds its own
+// value, read from the Engine; the section says whether they all hold one, or how many hold another. An Administrator
+// picks a value and presses "Apply to every agent": when some Agent holds another value, or was not read, a confirmation
+// names them and says they will be written over. After the apply, each Agent that was not written is named, and
+// applying again tries it again. The picker starts on the value most Agents hold, the main Agent's first among equals
+// (it is listed first). The look has no approved design (#937): each section's own rows, its primary button and the
+// archive's confirmation. The section draws its own picker; this hook keeps what the Agents hold and the apply.
+
+// `entries` are each Agent's held value under its own key (null: its profile could not be read), `valueOf` the value a
+// held entry stands for and `heldFor` the entry a written Agent then holds. `request` is the one request that applies a
+// value to every Agent; its answer names each Agent's outcome.
+type Outcome={agent?:unknown,name?:unknown,outcome?:unknown};
+export type ApplyAgent={id:string,name:string};
+export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readAt,applied}:{agents:ApplyAgent[],entries:{key:string,server:T|null}[],
+ valueOf:(held:T)=>string|null,heldFor:(value:string|null)=>T,request:(value:string|null)=>Promise<Awaited<ReturnType<typeof send>>>,readAt:number,applied:string}) {
+ const held=useSavedEach<T|null>(entries,readAt);
+ // undefined: the Agent's profile could not be read now.
+ const values=held.map(one=>one===null?undefined:valueOf(one));
+ const common=mostHeld(values);
+ const [picked,setPicked]=useState<string|null|undefined>(undefined);
+ const value=picked===undefined?common??null:picked;
+ const [confirming,setConfirming]=useState(false); const [applying,setApplying]=useState(false);
+ const [error,setError]=useState(''); const [missed,setMissed]=useState<string[]>([]);
+ // The Agents read that hold another value than `of`; an Agent not read holds none known.
+ const holdingOther=(of:string|null|undefined)=>agents.filter((_,index)=>values[index]!==undefined&&values[index]!==of);
+ const unread=agents.filter((_,index)=>values[index]===undefined).map(agent=>agent.name);
+ const another=holdingOther(value);
+ const differ=holdingOther(common).length;
+ const apply=async()=>{
+  setConfirming(false); setApplying(true); setError(''); setMissed([]);
+  const sent=value;
+  const answer=await request(sent);
+  setApplying(false);
+  if(!answer.ok) { setError(answer.error||'failed'); return; }
+  const outcomes=Array.isArray(answer.data?.agents)?answer.data.agents as Outcome[]:[];
+  const at=savedAt(answer);
+  for(const row of outcomes) {
+   const index=agents.findIndex(agent=>agent.id===row.agent);
+   if((row.outcome==='written'||row.outcome==='unchanged')&&index>=0) holdSaved(entries[index].key,heldFor(sent),at);
+  }
+  const left=outcomes.filter(row=>row.outcome!=='written'&&row.outcome!=='unchanged').map(row=>String(row.name||'')).filter(Boolean);
+  // While an Agent is left unwritten the picker keeps the value applied, so applying again retries that same value;
+  // once every Agent holds it, the picker follows what the Agents hold again.
+  setMissed(left); setPicked(left.length?sent:undefined);
+  if(!left.length) toast(applied);
+ };
+ const press=()=>{ if(another.length||unread.length) setConfirming(true); else apply(); };
+ return {value,pick:setPicked,common,differ,read:agents.length-unread.length,another,unread,applying,confirming,cancel:()=>setConfirming(false),apply,press,error,missed};
+}
+export type CompanyApply=ReturnType<typeof useCompanyApply>;
+
+// The value most of the Agents read hold, the first among equals; undefined when none was read.
+function mostHeld(values:(string|null|undefined)[]):string|null|undefined {
+ const counts=new Map<string|null,number>();
+ for(const value of values) if(value!==undefined) counts.set(value,(counts.get(value)??0)+1);
+ let best:string|null|undefined; let most=0;
+ for(const [value,count] of counts) if(count>most) { best=value; most=count; }
+ return best;
+}
+
+// The words of one section: `all` and `differ` say what the Agents hold ({0} the value); `unread` names the Agents not
+// read; `confirm` and `confirmOver` ask before writing over; `error` turns a route's code into the section's line.
+export type ApplyWords={all:string,differ:string,unread:string,confirm:string,confirmOver:string,error:(code:string)=>string};
+// What the Agents hold now, the section's apply button, its lines and its confirmation. `id` names the section's parts
+// (`<id>-held`, `<id>-apply`); `nameOf` draws a value in a line, `textOf` writes it in the dialog's heading. The picker
+// goes between the status lines and the button (`children`), for an Administrator only; `blocked` holds the button while
+// there is nothing to pick.
+export function ApplyBar({apply,id,owner,blocked=false,words,nameOf,textOf,ownerOnly,children}:{apply:CompanyApply,id:string,owner:boolean,blocked?:boolean,words:ApplyWords,
+ nameOf:(value:string|null)=>ReactNode,textOf:(value:string|null)=>string,ownerOnly:string,children?:ReactNode}) {
+ const {t}=useI18n();
+ const status=apply.common===undefined?null:apply.differ===0?words.all:words.differ.replace('{0}',String(apply.differ)).replace('{1}',String(apply.read)).replace('{2}','{0}');
+ const [before,after]=(status??'').split('{0}');
+ return <>
+  {status!==null&&<p className="set-hint" id={`${id}-held`} role="status">{before}{nameOf(apply.common??null)}{after}</p>}
+  {apply.unread.length>0&&<p className="set-hint">{words.unread.replace('{0}',apply.unread.join(', '))}</p>}
+  {owner&&<>
+   {children}
+   <div className="set-actions"><button type="button" className="btn btn--primary btn--sm" id={`${id}-apply`} disabled={apply.applying||blocked}
+    onClick={apply.press}>{apply.applying?t('settingsApplying'):t('settingsApply')}</button></div>
+  </>}
+  {apply.error&&<p className="set-err" role="alert">{words.error(apply.error)}</p>}
+  {apply.missed.length>0&&<p className="set-err" role="alert">{t('settingsApplyNotWritten',apply.missed.join(', '))}</p>}
+  {!owner&&<p className="set-hint">{ownerOnly}</p>}
+  {/* The archive's one confirmation (app/archive-confirm.tsx), naming each Agent the apply writes over with its face. */}
+  {apply.confirming&&<ArchiveConfirm heading={words.confirm.replace('{0}',textOf(apply.value))} confirmLabel={t('settingsApply')}
+   stops={apply.another.map(agent=>({about:agent.id,kind:'run',title:'',agent:agent.name,agent_id:agent.id}))} sentence={(_,name)=>name}
+   lead={<>{apply.another.length>0&&<p>{words.confirmOver.replace('{0}',String(apply.another.length))}</p>}{apply.unread.length>0&&<p>{t('settingsApplyConfirmUnread',apply.unread.join(', '))}</p>}</>}
+   confirm={apply.apply} cancel={apply.cancel}/>}
+ </>;
+}

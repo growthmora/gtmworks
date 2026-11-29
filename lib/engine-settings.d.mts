@@ -15,8 +15,8 @@ export function settingsSchemaProblems(list:EngineSetting[],schema:{fields?:Reco
 export function readSettings(connection:{address:string,profile:string,key:string,managementAddress?:string},request?:{list?:EngineSetting[],installProfile?:string}):Promise<SettingsRead>;
 export function writeSetting(connection:{address:string,profile:string,key:string,managementAddress?:string},request:{setting:unknown,value:unknown,list?:EngineSetting[]}):Promise<SettingWrite>;
 export type ModelOption={provider:string,providerName:string,model:string};
-export type CompanyModelAgent={id:string,name:string,own:boolean,choosable:boolean,model:string|null,choice:string|null,subagents:boolean,options:ModelOption[],effort:string|null,settings:ListedSetting[],fallback:{model:string|null}|null};
-export type CompanyModels={default:{model:string|null,options:ModelOption[]},agents:CompanyModelAgent[]};
+export type CompanyModelAgent={id:string,name:string,own:boolean,choosable:boolean,model:string|null,subagents:boolean,options:ModelOption[],effort:string|null,learning:LearningMode|null,settings:ListedSetting[],fallback:{model:string|null}|null};
+export type CompanyModels={default:{options:ModelOption[]},agents:CompanyModelAgent[]};
 export function withCompanySettings<T>(company:unknown,work:()=>Promise<T>):Promise<T>;
 export function readCompanyModels(db:SupabaseClient,request:{company:string,agent?:string|null,owner?:boolean}):Promise<{models:CompanyModels|null}>;
 export function readAgentSettings(db:SupabaseClient,request:{company:string,agent?:string|null,list?:EngineSetting[]}):Promise<{agents:AgentSettings[]|null}>;
@@ -24,7 +24,7 @@ export function readAgentSettings(db:SupabaseClient,request:{company:string,agen
 export type SaveTiming={mark:(step:string)=>void};
 export type CompanySettingOutcome={state:'written',[key:string]:unknown}
  |{state:'invalid',problem?:string}
- |{state:'notAllowed'|'unknown'|'installOnly'|'noEngine'|'shared'|'subagentsOff'|'noDefault'|'agentUnknown'|'refused'|'unreachable'|'failed'|'mismatch'};
+ |{state:'notAllowed'|'unknown'|'installOnly'|'noEngine'|'shared'|'subagentsOff'|'agentUnknown'|'refused'|'unreachable'|'failed'|'mismatch'};
 export function changeCompanySetting(db:SupabaseClient,request:{company:string,agent?:string|null,setting:unknown,value:unknown,list?:EngineSetting[],timing?:SaveTiming}):Promise<CompanySettingOutcome>;
 export function changeCompanySettings(db:SupabaseClient,request:{company:string,agent?:string|null,settings:Record<string,unknown>,list?:EngineSetting[],timing?:SaveTiming}):Promise<CompanySettingOutcome>;
 export function changeLearningMode(db:SupabaseClient,request:{company:string,agent?:string|null,mode:unknown,list?:EngineSetting[],timing?:SaveTiming}):Promise<CompanySettingOutcome>;
