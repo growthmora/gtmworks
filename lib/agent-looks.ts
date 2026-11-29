@@ -3,13 +3,12 @@ import type { KeptLook } from './agent-look-saves';
 
 // Every look of a Company (public.agent_looks, ADR 0027), read once per page and given to every face under it
 // (lib/agent-looks-client: LooksProvider). Every Member reads every look, a hidden or removed Agent's included, so a
-// record that outlived its Agent shows the face everyone sees. A look an old request for an Agent made keeps that
-// request's id in the database, unread since the request queues are gone (#930). `removed` names each removed Agent by the name kept beside its look (#702), so a record that keeps
-// only its id names it too; a living Agent is never named here. `kept` holds what the database keeps of each (the look
-// given, the picks, when it changed), so the Owner's window knows what is automatic (#698); a page of sample faces (the
-// ready-made gallery) has none.
+// record that outlived its Agent shows the face everyone sees. `removed` names each removed Agent by the name kept
+// beside its look (#702), so a record that keeps only its id names it too; a living Agent is never named here. `kept`
+// holds what the database keeps of each (the look given, the picks, when it changed), so the Owner's window knows what
+// is automatic (#698); a page of sample faces (the ready-made gallery) has none.
 export type CompanyLooks={agents:Record<string,AgentLook>,removed:Record<string,string>,kept?:Record<string,KeptLook>};
-export const noLooks:CompanyLooks={agents:{}, removed:{}};
+export const noLooks:CompanyLooks={agents:{},removed:{}};
 
 type LookRow={agent_id:string,shape:AgentLook['shape'],colour:AgentLook['colour'],temperament:AgentLook['temperament'],
  auto_shape:AgentLook['shape'],auto_colour:AgentLook['colour'],auto_temperament:AgentLook['temperament'],
@@ -30,7 +29,7 @@ export async function companyLooks(db:any,company:string|undefined):Promise<Comp
  const {data,error}=await db.from('agent_looks').select(lookColumns).eq('company_id',company);
  // A failed read draws every face plain, and the page goes on.
  if(error||!data) return noLooks;
- const looks:Required<CompanyLooks>={agents:{}, removed:{},kept:{}};
+ const looks:Required<CompanyLooks>={agents:{},removed:{},kept:{}};
  for(const row of data as LookRow[]) {
   looks.agents[row.agent_id]={shape:row.shape,colour:row.colour,temperament:row.temperament};
   looks.kept[row.agent_id]=keptOf(row);

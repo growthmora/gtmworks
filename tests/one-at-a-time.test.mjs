@@ -22,12 +22,12 @@ test('work for one key runs after the work before it has ended, a failure includ
 test('one Company spelled in two letter cases is one queue for its setting writes',async()=>{
  const upper='ABCDEF00-0000-0000-0000-000000000001';
  const order=[];
- // A database that refuses every write as not the Owner's, so each call ends right after its turn's first step.
- const db={rpc:async()=>({data:false,error:null})};
- const ready=name=>async()=>{ order.push(`${name} start`); await pause(30); order.push(`${name} end`); return true; };
+ // A database that refuses every write as not the Owner's, slowly, so each call ends right after its turn's first step,
+ // the Owner check, which names the Company as that call spelled it.
+ const db={rpc:async(/** @type {string} */ _name,/** @type {{c:string}} */ {c})=>{ const name=c===upper?'upper':'lower'; order.push(`${name} start`); await pause(30); order.push(`${name} end`); return {data:false,error:null}; }};
  const results=await Promise.all([
-  changeCompanySetting(db,{company:upper,setting:'model',value:'openrouter/openai/gpt-5.4',hermes:null,ready:ready('upper')}),
-  changeCompanySetting(db,{company:upper.toLowerCase(),setting:'model',value:'openrouter/openai/gpt-5.4',hermes:null,ready:ready('lower')}),
+  changeCompanySetting(db,{company:upper,setting:'model',value:'openrouter/openai/gpt-5.4',hermes:null}),
+  changeCompanySetting(db,{company:upper.toLowerCase(),setting:'model',value:'openrouter/openai/gpt-5.4',hermes:null}),
  ]);
  assert.deepEqual(results.map(result=>result.state),['notAllowed','notAllowed']);
  assert.deepEqual(order,['upper start','upper end','lower start','lower end']);

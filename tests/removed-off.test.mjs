@@ -13,29 +13,28 @@ const features=JSON.parse(readFileSync('tests/removed-names.json','utf8'));
 const names=Object.values(features).flatMap(({tables,functions})=>[...tables,...functions]);
 /** @param {string} text */
 const removedNames=text=>namedIn(names,text);
+// Every database function the schema makes, and each listed function the schema does not have.
+const made=[...new Set([...readFileSync('supabase/schema.sql','utf8').matchAll(/^CREATE FUNCTION public\.(\w+)\(/gm)].map(match=>match[1]))];
+const unmade=(/** @type {string[]} */ functions)=>functions.filter(name=>!made.includes(name));
 
 test('the rule record (#929) lists its table and every database function made for it', () => {
  const { tables, functions } = features.rules;
  assert.deepEqual(tables,['agent_rules']);
- const schema=readFileSync('supabase/schema.sql','utf8');
- const made=[...new Set([...schema.matchAll(/^CREATE FUNCTION public\.(\w+)\(/gm)].map(match=>match[1]))];
  // Every function named for a rule, a learning mode's excepted: the learning mode stays.
  assert.deepEqual(made.filter(name=>/rule/.test(name)&&!functions.includes(name)).sort(),[],'a rule function the list leaves out');
- assert.deepEqual(functions.filter(name=>!made.includes(name)),[],'a listed function the schema does not have');
+ assert.deepEqual(unmade(functions),[],'a listed function the schema does not have');
 });
 
 test('the three request queues (#930) list their tables and every database function made for them', () => {
  const { tables, functions } = features.requests;
  assert.deepEqual(tables,['lead_agent_requests','agent_access_requests','agent_change_proposals']);
- const schema=readFileSync('supabase/schema.sql','utf8');
- const made=[...new Set([...schema.matchAll(/^CREATE FUNCTION public\.(\w+)\(/gm)].map(match=>match[1]))];
  // Every function named for a request for an Agent, a request to open one or a change proposal. The held changes of
  // memory and Skills (hold_, drop_, finish_agent_change and finish_held_agent_changes) are the "Held changes" loop's,
  // which stays.
  const held=new Set(['hold_agent_change','drop_agent_change','finish_agent_change','finish_held_agent_changes']);
  const queue=/agent_access|agent_change|agent_request|request_agent|ask_to_open|ask_lead_for_agents|propose/;
  assert.deepEqual(made.filter(name=>queue.test(name)&&!held.has(name)&&!functions.includes(name)).sort(),[],'a request function the list leaves out');
- assert.deepEqual(functions.filter(name=>!made.includes(name)),[],'a listed function the schema does not have');
+ assert.deepEqual(unmade(functions),[],'a listed function the schema does not have');
 });
 
 test('the check finds a removed table or function named in code, and passes names that only hold one', () => {
