@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1022,
+  "date": "2026-11-29",
+  "en": { "title": "A command tool’s key can be a file", "body": "A key of a command you add as a tool can now be switched to “As a file”: the tool gets the path of a file that holds the key, kept in the work sandbox’s memory only while it runs, for a tool such as Google Analytics that asks for a credentials file." },
+  "ar": { "title": "مفتاح أداة الأمر ممكن يبقى ملف", "body": "مفتاح الأمر اللي بتضيفه كأداة بقى ممكن تحوّله «كملف»: الأداة بتاخد مسار ملف فيه المفتاح، محفوظ في ذاكرة صندوق الشغل طول ما هي شغالة بس، لأداة زي Google Analytics بتطلب ملف بيانات الدخول." }
+ },
+ {
   "issue": 1042,
   "date": "2026-11-29",
   "en": { "title": "Arabic on a card reads right to left", "body": "A card's question, comments, result and run notes, and an agent's question in the chat, now read in the language most of their words are in, so an Arabic line that starts with an English word or holds an id no longer turns left to right, and each English name inside it stays in place." },
