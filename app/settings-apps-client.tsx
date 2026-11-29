@@ -138,9 +138,6 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // asks for the names of the Agents it turns the server on for, and sends each Agent its own.
  const keysOf=(id:string)=>item.auth==='command'?item.agents.find(agent=>agent.id===id)?.keys??item.keys??[]:[];
  const keyNames=item.auth==='command'?[...new Set([...(item.keys??[]),...own.flatMap(agent=>agent.keys??[])])]:[];
- // A key given as a file (#1022) is marked as one wherever its name is shown, so the Administrator pastes the file's text:
- // the card's row by this card's own entry, a value input by any picked Agent's server that takes it as a file.
- const fileKeys=new Set([...(item.files??[]),...own.flatMap(agent=>agent.files??[])]);
  // The Agent that asked for the app (a connect card, its Connected tools) is the one picked, else the main Agent.
  const [picks,setPicks]=useState<string[]>(()=>own.some(agent=>agent.id===askedFor)?[askedFor!]:own.filter(agent=>agent.main).map(agent=>agent.id)); const [pickError,setPickError]=useState(false);
  const [pending,startTransition]=useTransition();
@@ -151,6 +148,14 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  const custom=item.source==='custom';
  const nameOf=(id:string)=>item.agents.find(agent=>agent.id===id)?.name??'';
  const names=(ids:string[])=>ids.map(nameOf).join(say('namesSep'));
+ // A key given as a file (#1022) is marked as one beside its value input, so the Administrator pastes the file's text. Each
+ // picked Agent's own server says which of its keys are files (one not on it yet takes the card's entry, as a connect
+ // copies it): every picked Agent that reads the key takes it as a file, or the mark names the ones that do.
+ const filesOf=(id:string)=>{ const agent=item.agents.find(one=>one.id===id); return agent?.keys?agent.files??[]:item.files??[]; };
+ const fileNote=Object.fromEntries(keyNames.flatMap(name=>{
+  const readers=picks.filter(id=>keysOf(id).includes(name)); const asFile=readers.filter(id=>filesOf(id).includes(name));
+  return !asFile.length?[]:[[name,asFile.length===readers.length?say('keyFileTag'):say('keyFileFor',names(asFile))]];
+ })) as Record<string,string>;
  // After a refresh draws the page again, the keyboard goes where the step left it.
  useEffect(()=>{ const id=focusNext.current; if(id&&document.getElementById(id)) { focusNext.current=null; document.getElementById(id)?.focus(); } });
  // Settings draws its apps on the server and reads them again with the page; the sidebar's count and the sheet read
@@ -327,7 +332,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
     {item.auth==='oauth'&&<div className="kv__row"><dt>{say('signIn')}</dt><dd>{named(say('signInLine'),item.name)}</dd></div>}
    </dl>
    {owner&&item.auth==='command'&&keyNames.length>0&&<section className="apps-sec" aria-labelledby="app-keys-h"><h4 className="apps-sec__h" id="app-keys-h">{say('keys')}</h4>
-    <div className="panel-card">{keyNames.map(name=><label key={name} className="set-field"><span><code dir="ltr">{name}</code>{fileKeys.has(name)&&<span className="muted"> ({say('keyFileTag')})</span>}</span>
+    <div className="panel-card">{keyNames.map(name=><label key={name} className="set-field"><span><code dir="ltr">{name}</code>{fileNote[name]&&<span className="muted"> ({fileNote[name]})</span>}</span>
      <textarea id={`app-key-${name}`} rows={1} className="key-value" autoComplete="off" aria-label={`${say('keyValue')} ${name}`} aria-describedby="app-keys-hint" value={keys[name]??''} onChange={event=>setKeys({...keys,[name]:event.target.value})}/></label>)}
      <p className="set-hint" id="app-keys-hint">{say('keysAgain')}</p>
      {holding.length>0&&<><p className="set-hint" id="app-keys-replace-hint">{say('keysReplaceHint')}</p>
