@@ -1,0 +1,89 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { PAGE, REGISTER, readRegister, registerCounts, registerFaults, registerPage, repeatedKeys, snapshotTables, workerLoops } from '../scripts/register.mjs';
+import { storedChoiceNames, storedChoiceTables, switchedOffTables } from './switched-off.mjs';
+
+// #1033 (spec #1032, ADR 0036 item 3): every table of the schema snapshot and every loop the worker starts is on one
+// register, supabase/register.json, with its group or kind and the reason it exists; a table is "off" there exactly when
+// one of the five switch-off checks lists it. The register's page, docs/register.md, is made from it alone.
+const text = readFileSync(REGISTER, 'utf8');
+const tree = () => ({
+ register: readRegister(),
+ tables: snapshotTables(readFileSync('supabase/schema.sql', 'utf8')),
+ loops: workerLoops(readFileSync('worker/index.mjs', 'utf8')),
+ off: switchedOffTables(),
+ repeated: [...repeatedKeys(text, 'tables'), ...repeatedKeys(text, 'loops')],
+});
+
+test('the register holds every table of the snapshot and every loop of the worker, each with a reason (#1033)', t => {
+ assert.deepEqual(registerFaults(tree()), []);
+ const { tables, loops } = registerCounts(readRegister());
+ t.diagnostic(`tables ${JSON.stringify(tables)}`);
+ t.diagnostic(`loops ${JSON.stringify(loops)}`);
+});
+
+test('the register reads the worker\'s and the snapshot\'s own lists', () => {
+ const { tables, loops } = tree();
+ assert.equal(new Set(tables).size, tables.length);
+ assert.ok(tables.includes('companies') && tables.includes('work_cards'), 'the snapshot\'s tables are read');
+ assert.ok(loops.includes('Held changes') && loops.includes('Provider accounts'), 'the worker\'s loops are read');
+ assert.deepEqual(workerLoops("await Promise.all([loop('A',()=>a(db)),\n selfHosted&&loop('B c',()=>b(db),2000)]);"), ['A', 'B c']);
+ // The old stored choices' tables are among the names that check holds.
+ assert.deepEqual(storedChoiceTables.filter(name => !storedChoiceNames.includes(name)), []);
+});
+
+/** The tree, with one change. @param {(tree: ReturnType<typeof tree>) => void} change */
+const changed = change => { const copy = structuredClone(tree()); change(copy); return registerFaults(copy); };
+
+test('the check is red on a snapshot table the register lacks', () => {
+ assert.deepEqual(changed(copy => copy.tables.push('brand_new_table')), ['brand_new_table is in the schema snapshot and not on the register']);
+});
+
+test('the check is red on a register table the snapshot lacks', () => {
+ assert.deepEqual(changed(copy => { copy.register.tables.gone_table = { group: 'people', why: 'It was here.' }; }), ['gone_table is on the register and not in the schema snapshot']);
+});
+
+test('the check is red on an entry with no reason', () => {
+ assert.deepEqual(changed(copy => { copy.register.tables.companies.why = ' '; }), ['companies has no reason']);
+ assert.deepEqual(changed(copy => { delete copy.register.tables.provider_order.goes; }), ['provider_order is an exception with nothing that lets it go']);
+ assert.deepEqual(changed(copy => { delete copy.register.tables.hermes_agents.question; }), ['hermes_agents is open with no question']);
+ assert.deepEqual(changed(copy => { copy.register.tables.companies.group = 'kept'; }), ['companies has no group of people, install, exception, off, open']);
+ assert.deepEqual(changed(copy => { copy.register.loops['Held changes'].does = ''; }), ['the loop Held changes does not say what it does']);
+ assert.deepEqual(changed(copy => { copy.register.loops['Held changes'].kind = 'copies from the Engine'; }), ['the loop Held changes copies from the Engine with no written reason']);
+ assert.deepEqual(changed(copy => { copy.register.loops['Held changes'].kind = 'keeps'; }), ['the loop Held changes has no kind of pushes to the Engine, checks and corrects, serves the Activity log, drives Runs, copies from the Engine']);
+});
+
+test('the check is red on a worker loop the register lacks, and on a register loop the worker does not run', () => {
+ assert.deepEqual(changed(copy => copy.loops.push('Copy everything')), ['the worker runs the loop Copy everything, which the register lacks']);
+ assert.deepEqual(changed(copy => { copy.loops = copy.loops.filter(name => name !== 'Card rows'); }), ['the loop Card rows is on the register and the worker does not run it']);
+});
+
+test('the check is red when "off" on the register and the switch-off checks disagree', () => {
+ assert.deepEqual(changed(copy => { copy.register.tables.work_cards.group = 'people'; }), ['work_cards is listed by tests/old-board-off.test.mjs and is not off on the register']);
+ assert.deepEqual(changed(copy => { copy.register.tables.companies = { group: 'off', why: 'Gone.', check: 'tests/removed-off.test.mjs' }; }), ['companies is off on the register and no switch-off check lists it']);
+ assert.deepEqual(changed(copy => { copy.off.set('members', ['tests/removed-off.test.mjs']); }), ['members is listed by tests/removed-off.test.mjs and is not off on the register']);
+ assert.deepEqual(changed(copy => { copy.register.tables.work_cards.check = 'tests/channels-off.test.mjs'; }), ['work_cards names tests/channels-off.test.mjs, and tests/old-board-off.test.mjs lists it']);
+});
+
+test('the check is red on a table the register names twice', () => {
+ const twice = text.replace('\n  "people": {', '\n  "people": {"group":"people","why":"x"},\n  "people": {');
+ assert.deepEqual(repeatedKeys(twice, 'tables'), ['people']);
+ assert.deepEqual(repeatedKeys(text, 'tables'), []);
+});
+
+test('the four dead tables are off on the register, guarded by the removed features\' check (#1033)', () => {
+ const { tables } = readRegister();
+ for (const name of ['agent_requests', 'lead_agent_temperaments', 'invitation_agent_access', 'lead_made_agents']) {
+  assert.equal(tables[name].group, 'off', name);
+  assert.equal(tables[name].check, 'tests/removed-off.test.mjs', name);
+ }
+});
+
+test('the docs page is the register\'s, with the count of each group and kind (#1033)', () => {
+ const page = registerPage(readRegister());
+ assert.equal(readFileSync(PAGE, 'utf8'), page, `${PAGE} is stale: run node scripts/register.mjs write`);
+ const { tables, loops } = registerCounts(readRegister());
+ for (const [group, count] of Object.entries(tables)) assert.match(page, new RegExp(`^\\| ${group} \\| ${count} \\|$`, 'm'));
+ for (const [kind, count] of Object.entries(loops)) assert.match(page, new RegExp(`^\\| ${kind} \\| ${count} \\|$`, 'm'));
+});

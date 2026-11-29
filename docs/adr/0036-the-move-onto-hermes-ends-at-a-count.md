@@ -51,7 +51,7 @@ Technical calls of the grill, put to Omar in its closing summary and confirmed w
 - A new Agent is made a copy of the main Agent by writing the main Agent's values of those settings into its profile, not by the Engine's own clone: a clone also copies the Skills folder, and a local Skill then hides the Company's shared one (`lib/engine/providers.mjs`).
 - gtmworks keeps one row for each Agent, holding only what is about people: its Look, who talks to it, who asked for it. The rest is read from the Engine.
 - The record behind connecting an app stays: it says which person started the sign-in, which the Engine does not keep.
-- The copies of Routine runs and the guard records for revoking a standing permission go; a screen reads the Engine when it needs them.
+- The copies of Routine runs and the guard records for revoking a standing permission go; a screen reads the Engine when it needs them. *Corrected on 2026-11-29 (#1033): the guard records stay; see the note below.*
 - The order: spec #864, ticket #846, Channels, the features ADR 0033 item 6 removes, the copies of what the Engine stores, then the drops.
 
 ## Considered options
@@ -71,8 +71,12 @@ Technical calls of the grill, put to Omar in its closing summary and confirmed w
 - Requests to Hermes's maintainers are public and carry Omar's name.
 - No new feature reaches the team until the four conditions hold.
 
+## Note, 2026-11-29: the guard records of a standing permission stay (#1033)
+
+The technical call above that the guard records for revoking a standing permission go was wrong. They stay, as exceptions to item 3: the Engine's settings route replaces the whole list of standing permissions and has no versioned write, so two writes at once lose one of them. `agent_permission_revokes` holds the Agent while one revoke reads and writes the list, so no other revoke of it runs and no Always allow of it is handed to the Engine meanwhile; `agent_permission_revoked` keeps each entry a revoke took out, and when, so a grant older than that revoke names no one and is never written back by a later one. Both go when the Engine can remove one entry, or writes the list with a version. The copies of Routine runs still go (#1030, #1035).
+
 ## Exceptions to item 3
 
-Item 3's first condition lets the database hold a table beyond people and the install's plumbing only when it is written down with its reason; this is that record. Each entry leaves this list when Hermes carries what it keeps.
+Item 3's first condition lets the database hold a table beyond people and the install's plumbing only when it is written down with its reason; this is that record. Each entry leaves this list when Hermes carries what it keeps. Every table and worker loop, these among them, is on the register (`supabase/register.json`, shown in [docs/register.md](../register.md), #1033), whose check fails on a table or a loop it lacks.
 
 - **A Provider's record, `provider_order`**, and **the worker's "Provider accounts" loop** (`lib/provider-switches.mjs`, `worker/index.mjs`) (spec #935, #940; vault decision 0086). One row per Provider holds its place in the Administrators' order, whether it is switched on, and the name an Administrator gave it; no credential, token preview or Engine label. The loop gives the order and the switches to the Engine and copies each move to the next account into the Activity log, naming both accounts. The reason: the pinned Engine (Hermes v0.23.0) keeps no "held but not used" state for a credential, reorders its pool from its command line only (`hermes auth priority`), and takes no name at a sign-in, so none of the three can be saved into Hermes. The row and the loop go with the edits of item 7 once Hermes takes the requests. Naming and renaming a Provider stay (vault decision 0086, which takes renaming out of item 9's removals). The old names table, `provider_names`, is kept with its rows, unread, for the removal spec (item 6).
