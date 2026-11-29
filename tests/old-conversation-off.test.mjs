@@ -1,15 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { namedIn, productCode, productFiles } from './switched-off.mjs';
+import { namedIn, oldConversationTables, productCode, productFiles } from './switched-off.mjs';
 
 // Spec #864, #883: a Conversation's messages are kept in the Engine only, and the old Conversation record is switched
 // off. No product code reads or writes its stored messages and files, its queued turns, its Run notes, reservations and
 // resets, or its Run ends; the tables stay, untouched, until Omar removes them himself (ADR 0033 item 9). Channels are
 // switched off too (spec #921), and tests/channels-off.test.mjs keeps their tables out of the product.
-const oldConversationTables = ['conversation_messages', 'conversation_attachments', 'conversation_queued_turns',
- 'conversation_notes', 'conversation_run_notes', 'conversation_run_reservations', 'conversation_run_resets',
- 'conversation_run_ran_out', 'conversation_run_ends'];
+// The tables are listed in tests/switched-off.mjs.
 
 /** @param {string} text */
 const namedTables = text => namedIn(oldConversationTables, text);

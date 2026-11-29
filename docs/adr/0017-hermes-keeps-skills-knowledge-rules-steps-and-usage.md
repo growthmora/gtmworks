@@ -38,7 +38,7 @@ gtmworks keeps only what the Engine does not have:
 
 Some tables share a name with what was removed but serve features that stay:
 
-- **`agent_requests`:** stops two clicks on the board's «ask an Agent» from making two cards (`agent_write`). It is not the external-agent API's request log.
+- **`agent_requests`:** stops two clicks on the board's «ask an Agent» from making two cards (`agent_write`). It is not the external-agent API's request log. *Note, 2026-11-29: the old board was switched off (#846), so no product code writes it any more; it is switched off and kept, unread, on the register (#1033).*
 - **`agent_key_waits`:** holds a new Agent until the Company's model provider key is set (#299). It is about provider keys, not agent keys.
 - **`agent_rules`:** the governed record of who gave which rule and its approval. The Engine's copy is the `SOUL.md` section written from it.
 - **`conversation_run_ends`:** formerly `conversation_usage`, now without its token columns. It records how each Run ended (lost, stopped, failed), which shows "did not finish" in the chat and closes a Run's open questions and permission requests.

@@ -16,6 +16,11 @@ test('design, docs and Markdown run no suite', () => {
   assert.deepEqual(areas('design/conversation.html', 'docs/testing.md', 'docs/api/openapi.yaml', 'README.md', 'AGENTS.md'), none);
 });
 
+test('the register of tables and worker loops runs no long suite: its node test reads it (#1033)', () => {
+  assert.deepEqual(areas('supabase/register.json', 'scripts/register.mjs', 'tests/register.test.mjs'), none);
+  assert.deepEqual(areas('supabase/register.json', 'supabase/schema.sql').database, 'true');
+});
+
 test('unit test and brand file changes run no long suite: static covers them on every PR', () => {
   // No screen reads brand/ (the wordmark is text in app/; the favicons are not imported).
   assert.deepEqual(areas('tests/unit.test.mjs', 'tests/hermes.test.mjs', 'brand/wordmark.png', 'brand/README.md'), none);

@@ -61,9 +61,6 @@ from (values
 ) x(n,run,author,person_id,agent_id,author_name,body,send_key,at)
 where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000002')
 order by x.n;
-insert into public.lead_made_agents(conversation_id,run_id,call_id,company_id,agent_id,created_at)
-values ('62000000-0000-0000-0000-000000000002','design-compare-fixture-made-1','call-0','10000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000002','2026-10-10T11:03:00Z')
-on conflict do nothing;
 
 -- Which Agents each Member sees (#15), as in the reference's ACCESS: the Manager every Agent, the first Contributor Ads
 -- and Analyst, the Viewer SEO & Content, Analyst and Critic.
