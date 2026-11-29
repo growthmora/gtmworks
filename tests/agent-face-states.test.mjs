@@ -42,8 +42,8 @@ test('a read that fails says so, and every face is idle rather than a guess', as
 test('a Routine running now makes its Agent working, unless something waits on the reader (#1035)', async () => {
  forgetRunningRoutines();
  endRoutinesRead('co-routine', {
-  a1: [{ routine_id: 'abc123', started_at: '2026-11-30T10:00:00Z' }],
-  a3: [{ routine_id: 'def456', started_at: '2026-11-30T10:00:00Z' }],
+  p1: { agent: 'a1', runs: [{ routine_id: 'abc123', started_at: '2026-11-30T10:00:00Z' }] },
+  p3: { agent: 'a3', runs: [{ routine_id: 'def456', started_at: '2026-11-30T10:00:00Z' }] },
  });
  const faces = await agentFaceStates(/** @type {any} */ (database({ agent_face_states: { error: null, data: [
   row({ agent: 'a1', state: 'idle' }),

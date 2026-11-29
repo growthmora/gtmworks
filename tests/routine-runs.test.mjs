@@ -59,10 +59,13 @@ test('the web read names what each Agent\'s own profile runs now, once for a pro
   const startedAt=new Date(Date.now()-60_000);
   running(fake,adsProfile,routine,startedAt);
   const db=service();
-  assert.deepEqual(await readCompanyRoutines(company,{db}),{[ads]:[{routine_id:routine.id,started_at:startedAt.toISOString()}]});
-  // The run ends: the next read names no Routine.
+  const read=await readCompanyRoutines(company,{db});
+  assert.deepEqual(read[adsProfile],{agent:ads,runs:[{routine_id:routine.id,started_at:startedAt.toISOString()}]},'one Agent on the profile, though two share it');
+  assert.deepEqual(read[leadProfile],{agent:lead,runs:[]},'a profile that runs none is answered as none');
+  assert.equal(read[otherProfile],undefined,'another Company\'s Agent is not read');
+  // The run ends: the next read answers the profile with no Routine.
   fake.settings.sessions.get(`cron_${routine.id}_${startedAt.getTime()}`).active=false;
-  assert.deepEqual(await readCompanyRoutines(company,{db}),{});
+  assert.deepEqual((await readCompanyRoutines(company,{db}))[adsProfile],{agent:ads,runs:[]});
  } finally { await fake.close(); }
 });
 
@@ -71,7 +74,7 @@ test('a run the Engine still lists as active hours after it started is not count
  try {
   const {routine}=await createRoutine(at(fake,adsProfile),{name:'Leads',prompt:'Check the leads',schedule:'*/15 * * * *'});
   running(fake,adsProfile,routine,new Date(Date.now()-7*3_600_000));
-  assert.deepEqual(await readCompanyRoutines(company,{db:service()}),{});
+  assert.deepEqual((await readCompanyRoutines(company,{db:service()}))[adsProfile],{agent:ads,runs:[]});
  } finally { await fake.close(); }
 });
 
@@ -81,10 +84,12 @@ test('a profile or Company the Engine did not answer for is left out, and a list
   const {routine}=await createRoutine(at(fake,adsProfile),{name:'Leads',prompt:'Check the leads',schedule:'*/15 * * * *'});
   running(fake,adsProfile,routine,new Date(Date.now()-60_000));
   fake.settings.managedFail=(method,path)=>path.startsWith('/api/cron/jobs')&&path.includes(adsProfile)?500:null;
-  assert.deepEqual(await readCompanyRoutines(company,{db:service()}),{},'a profile the Engine refused keeps nothing');
+  const refused=await readCompanyRoutines(company,{db:service()});
+  assert.equal(refused[adsProfile],undefined,'a profile the Engine refused is left out, so its last answer is kept');
+  assert.deepEqual(refused[leadProfile],{agent:lead,runs:[]},'and the rest answer');
   fake.settings.managedFail=null;
   engineRecord(company,null);
-  assert.deepEqual(await readCompanyRoutines(company,{db:service()}),{},'a Company with no Engine keeps nothing');
+  assert.equal(await readCompanyRoutines(company,{db:service()}),null,'a Company with no Engine cannot be read at all');
   engineRecord(company,fake);
   const db=service(); db.agentsFail=true;
   await assert.rejects(readCompanyRoutines(company,{db}),/agents refused/,'a list the database did not give fails the read');
@@ -100,8 +105,9 @@ test('an install with more than 1,000 Agents is read a page at a time, so no Age
   // 1,000 Agents on profiles of no Engine record, then the Company's two: they come on the second page.
   db.many=[...Array.from({length:1000},(_,n)=>({company_id:'10000000-0000-0000-0000-00000000f'+String(n).padStart(3,'0'),agent_id:lead,profile:`ag-${String(n).padStart(32,'0')}`})),
    {company_id:company,agent_id:lead,profile:leadProfile},{company_id:company,agent_id:ads,profile:adsProfile}];
-  await readCompanyRoutines(company,{db});
+  const read=await readCompanyRoutines(company,{db});
   assert.deepEqual(db.pages,[[0,999],[1000,1999]]);
+  assert.equal(read[adsProfile]?.runs.length,1,'the Agent behind the first page is read');
  } finally { await fake.close(); }
 });
 
@@ -119,17 +125,32 @@ test('a poll\'s read is held, and a second poll within 15 seconds asks the Engin
  } finally { await fake.close(); }
 });
 
-test('the answer held is no Routine once two minutes old, and a read is asked for once per 15 seconds and one at a time', () => {
+test('an answered profile replaces its runs at once, and one the Engine did not answer for keeps its last runs to age out', () => {
  forgetRunningRoutines();
  const now=1_000_000;
- assert.equal(beginRoutinesRead('co-held',now),true,'the first poll asks for a read');
- assert.equal(beginRoutinesRead('co-held',now+1),false,'one read at a time');
- endRoutinesRead('co-held',{a1:[{routine_id:'abc123',started_at:'2026-11-30T10:00:00Z'}]},now);
- assert.deepEqual(Object.keys(heldRoutines('co-held',now+119_999)),['a1']);
- assert.equal(beginRoutinesRead('co-held',now+5_000),false,'not asked again while the answer is fresh');
- assert.deepEqual(heldRoutines('co-held',now+120_000),{},'an answer older than two minutes counts as no Routine running');
- assert.equal(beginRoutinesRead('co-held',now+15_000),true,'an answer 15 seconds old is read again');
- endRoutinesRead('co-held',null,now+16_000);
- assert.deepEqual(heldRoutines('co-held',now+20_000),{a1:[{routine_id:'abc123',started_at:'2026-11-30T10:00:00Z'}]},'a read that failed keeps the last answer');
- assert.deepEqual(heldRoutines('co-held',now+120_000),{},'which ages out');
+ const run=id=>({routine_id:id,started_at:'2026-11-30T10:00:00Z'});
+ assert.equal(beginRoutinesRead('co-keep',now),true);
+ endRoutinesRead('co-keep',{p1:{agent:'a1',runs:[run('one')]},p2:{agent:'a2',runs:[run('two')]}},now);
+ assert.deepEqual(heldRoutines('co-keep',now),{a1:[run('one')],a2:[run('two')]});
+ // The next attempt: p1 answered with nothing (its run ended), p2 not answered at all (its Engine refused).
+ assert.equal(beginRoutinesRead('co-keep',now+15_000),true);
+ endRoutinesRead('co-keep',{p1:{agent:'a1',runs:[]}},now+15_000);
+ assert.deepEqual(heldRoutines('co-keep',now+15_000),{a2:[run('two')]},'an ended run clears at once; a failed profile keeps its own');
+ assert.deepEqual(heldRoutines('co-keep',now+119_999),{a2:[run('two')]},'the kept answer counts until two minutes after it was read');
+ assert.deepEqual(heldRoutines('co-keep',now+120_000),{},'then it counts as no Routine running');
+});
+
+test('a read is attempted once per 15 seconds and one at a time, and one that failed keeps every answer to age out', () => {
+ forgetRunningRoutines();
+ const now=2_000_000;
+ const runs=[{routine_id:'abc123',started_at:'2026-11-30T10:00:00Z'}];
+ endRoutinesRead('co-fail',{p:{agent:'a1',runs}},now);
+ assert.equal(beginRoutinesRead('co-fail',now+1),false,'one read at a time');
+ assert.equal(beginRoutinesRead('co-fail',now+5_000),false,'not again on the next poll');
+ assert.equal(beginRoutinesRead('co-fail',now+15_000),true,'an attempt 15 seconds old is made again');
+ endRoutinesRead('co-fail',null,now+15_000);
+ assert.deepEqual(heldRoutines('co-fail',now+15_000),{a1:runs},'a read that could not be made keeps the last answer');
+ assert.equal(beginRoutinesRead('co-fail',now+20_000),false,'a failed attempt is throttled the same way');
+ assert.deepEqual(heldRoutines('co-fail',now+119_999),{a1:runs},'and the kept answer still ages out two minutes after it was read');
+ assert.deepEqual(heldRoutines('co-fail',now+120_000),{});
 });
