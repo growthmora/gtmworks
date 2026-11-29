@@ -167,6 +167,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ✅ **Meta Ads and TikTok Ads as apps.** Connect them by sign-in and every tool comes with them. [#458, `lib/app-catalogue.mjs`]
 - ✅ **A ready-made ads Agent.** Plans Facebook and Instagram campaigns, watches cost per lead, proposes pausing waste. [#14, `ready-made.en.json` line.meta]
 - ✅ **Hand a job with /campaign.** [#159]
+- ⚪ **Sign in with Facebook for the Meta Page.** The Page's read token comes from a sign-in button, as Meta Ads does, instead of being pasted from the Company's Meta app. No ticket yet. [decision 0091, #1024]
 - ⚪ **Google Ads as a ready-made connection.** Not in the catalogue today. [`lib/app-catalogue.mjs`, rs 0082 integrations]
 - ⚪ **Ad campaigns in gtmworks.** A campaign as Meta or Google define it, with its own budget, linked to a Project; gtmworks has none of its own. [GLOSSARY.md Ad campaign; the Campaigns page is empty]
 - ⚪ **Content and ads as two separate Agents that work together.** RS Academy's Team v1. [rs 0082 round 2]
