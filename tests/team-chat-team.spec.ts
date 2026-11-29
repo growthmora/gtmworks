@@ -39,7 +39,7 @@ test.beforeAll(async({},testInfo)=>{
    ('${hidden}','${company}','${randomUUID()}','Sami','Sales',false,'${profileOf(hidden)}');
  end $$;`);
  for(const id of [lead,hidden]) fake.settings.profiles.set(profileOf(id),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- fake.settings.reply=(input:string)=>{ const said=/^Message from ([^:]+): (.*)$/s.exec(input); return said?`Got it, ${said[1]}: ${said[2]}`:'Got it.'; };
+ fake.settings.reply=(input:string)=>{ const said=/^Message from ([^:]+): ([\s\S]*)$/.exec(input); return said?`Got it, ${said[1]}: ${said[2]}`:'Got it.'; };
 });
 test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{

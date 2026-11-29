@@ -1,10 +1,11 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(12);
+select plan(16);
 -- #1028: when each Member last opened each Agent's team chat is one row per Member and Agent, written by open_team_chat
 -- and read by team_chat_opened, each as the signed-in Member for their own rows only. Any Member shown the Agent opens it,
 -- a Viewer too; an Agent hidden from them is none of theirs. RS Learning: 1 Owner, 2 Manager, 4 Viewer; another
--- Company's Member (b1028…) opens nothing here.
+-- Company's Member (b1028…) opens nothing here. team_chat_writer_names answers the name over a message through its
+-- writer's row, a removed Member's too, and only on an Agent the reader is shown.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('a1028000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1028000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
  ('a1028000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1028000-0000-0000-0000-000000000002','Nour','Marketing',false,'co-10000000000000000000000000000001');
@@ -40,6 +41,20 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select public.open_team_chat('10000000-0000-0000-0000-000000000001','a1028000-0000-0000-0000-000000000001');
 select ok((select opened_at>now()+interval '30 minutes' from public.team_chat_opened('10000000-0000-0000-0000-000000000001') where agent='a1028000-0000-0000-0000-000000000001'),'an open never moves the time back');
+reset role;
+-- The Manager wrote on the main Agent, the Owner on the hidden one; then the Manager is removed from the Company.
+insert into public.team_chat_writers(company_id,agent_id,person_id,delivery_id) values
+ ('10000000-0000-0000-0000-000000000001','a1028000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a1028aaaaaaaaaaaaaaaaaaaaaaaaaaa'),
+ ('10000000-0000-0000-0000-000000000001','a1028000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001','a1028bbbbbbbbbbbbbbbbbbbbbbbbbbb');
+update public.members set removed_at=now() where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000002';
+update public.people set name='Nour' where id='20000000-0000-0000-0000-000000000002';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
+select is((select count(*)::int from public.people where id='20000000-0000-0000-0000-000000000002'),0,'a removed Member is no longer among the people a Viewer may list');
+select is((select name from public.team_chat_writer_names('10000000-0000-0000-0000-000000000001','a1028000-0000-0000-0000-000000000001',array['a1028aaaaaaaaaaaaaaaaaaaaaaaaaaa'])),'Nour','but their name is still over the message they wrote');
+select is((select count(*)::int from public.team_chat_writer_names('10000000-0000-0000-0000-000000000001','a1028000-0000-0000-0000-000000000002',array['a1028bbbbbbbbbbbbbbbbbbbbbbbbbbb'])),0,'no name is answered on an Agent the reader is not shown');
+select set_config('request.jwt.claim.sub','b1028000-0000-0000-0000-000000000001',true);
+select is((select count(*)::int from public.team_chat_writer_names('10000000-0000-0000-0000-000000000001','a1028000-0000-0000-0000-000000000001',array['a1028aaaaaaaaaaaaaaaaaaaaaaaaaaa'])),0,'nor to a Member of another Company');
 reset role;
 select * from finish();
 rollback;

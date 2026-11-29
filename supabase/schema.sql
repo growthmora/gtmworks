@@ -12297,6 +12297,21 @@ $$;
 ALTER FUNCTION public.team_chat_opened(c uuid) OWNER TO postgres;
 
 --
+-- Name: team_chat_writer_names(uuid, uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.team_chat_writer_names(c uuid, agent uuid, deliveries text[]) RETURNS TABLE(delivery_id text, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select w.delivery_id, p.name from public.team_chat_writers w join public.people p on p.id=w.person_id
+  where w.company_id=c and w.agent_id=team_chat_writer_names.agent and w.delivery_id=any(deliveries)
+   and public.can_see_agent(c, team_chat_writer_names.agent);
+$$;
+
+ALTER FUNCTION public.team_chat_writer_names(c uuid, agent uuid, deliveries text[]) OWNER TO postgres;
+
+--
 -- Name: track_channel_permission(bigint, text, jsonb, boolean, timestamp with time zone, timestamp with time zone, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -23549,6 +23564,13 @@ GRANT ALL ON FUNCTION public.take_morning_lease(c uuid, holder uuid) TO authenti
 
 REVOKE ALL ON FUNCTION public.team_chat_opened(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.team_chat_opened(c uuid) TO authenticated;
+
+--
+-- Name: FUNCTION team_chat_writer_names(c uuid, agent uuid, deliveries text[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.team_chat_writer_names(c uuid, agent uuid, deliveries text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.team_chat_writer_names(c uuid, agent uuid, deliveries text[]) TO authenticated;
 
 --
 -- Name: FUNCTION track_channel_permission(message bigint, run text, asking jsonb, ended boolean, read_started_at timestamp with time zone, read_ended_at timestamp with time zone, run_profile text); Type: ACL; Schema: public; Owner: postgres

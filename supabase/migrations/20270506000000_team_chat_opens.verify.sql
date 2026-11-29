@@ -9,6 +9,9 @@ select json_build_object(
  'open_as_member',(select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid='public.open_team_chat(uuid,uuid)'::regprocedure)
   and has_function_privilege('authenticated','public.open_team_chat(uuid,uuid)','execute')
   and not has_function_privilege('anon','public.open_team_chat(uuid,uuid)','execute'),
+ 'names_as_member',(select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid='public.team_chat_writer_names(uuid,uuid,text[])'::regprocedure)
+  and has_function_privilege('authenticated','public.team_chat_writer_names(uuid,uuid,text[])','execute')
+  and not has_function_privilege('anon','public.team_chat_writer_names(uuid,uuid,text[])','execute'),
  'read_as_member',(select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid='public.team_chat_opened(uuid)'::regprocedure)
   and has_function_privilege('authenticated','public.team_chat_opened(uuid)','execute')
   and not has_function_privilege('anon','public.team_chat_opened(uuid)','execute')

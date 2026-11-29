@@ -52,15 +52,13 @@ export type TeamChatPage={state:'found',agent:{id:string,name:string},session:st
  |{state:'missing'}|{state:'unread',agent:{id:string,name:string}}|{state:'failed'};
 
 /** The name over each person's message, by the Engine's delivery id: the row gtmworks keeps, read only for the messages
- * on this page (PostgREST answers 1,000 rows at most, and a chat may be longer). @param {Database} db */
+ * on this page (PostgREST answers 1,000 rows at most, and a chat may be longer). The name is read through the row
+ * (team_chat_writer_names), so a Member who left the Company keeps it over what they wrote (#1028). @param {Database} db */
 async function writerNames(db:Database,{company,agent,deliveries}:{company:string,agent:string,deliveries:string[]}) {
  if(!deliveries.length) return new Map<string,string>();
- const {data,error}=await db.from('team_chat_writers').select('delivery_id,person_id').eq('company_id',company).eq('agent_id',agent).in('delivery_id',deliveries);
+ const {data,error}=await db.rpc('team_chat_writer_names',{c:company,agent,deliveries});
  if(error||!Array.isArray(data)) return new Map<string,string>();
- const ids=[...new Set(data.flatMap(row=>typeof row.person_id==='string'?[row.person_id]:[]))];
- const named=ids.length?await db.from('people').select('id,name').in('id',ids):{data:[] as {id:string,name:string}[]};
- const names=new Map((named.data??[]).flatMap(row=>typeof row?.id==='string'&&typeof row?.name==='string'?[[row.id,row.name] as [string,string]]:[]));
- return new Map(data.flatMap(row=>typeof row.delivery_id==='string'&&typeof row.person_id==='string'&&names.has(row.person_id)?[[row.delivery_id,names.get(row.person_id)!] as [string,string]]:[]));
+ return new Map((data as {delivery_id:unknown,name:unknown}[]).flatMap(row=>typeof row?.delivery_id==='string'&&typeof row?.name==='string'?[[row.delivery_id,row.name] as [string,string]]:[]));
 }
 
 // The messages as the thread draws them: the person's words with the Member's name over them, the Agent's own reply, and

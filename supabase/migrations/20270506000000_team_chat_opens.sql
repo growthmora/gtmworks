@@ -1,6 +1,7 @@
 -- #1028 (spec #1017; ADR 0037): when each Member last opened each Agent's team chat, so the sidebar marks the chat when
 -- its last message is newer. The chat is the Engine's Bot Chat; the time of its last message is read from the Engine with
--- the sidebar's own reads, and nothing else of the chat is kept here: no message, no text, no session id.
+-- the sidebar's own reads, and nothing else of the chat is kept here: no message, no text, no session id. A Member who
+-- left keeps their name over what they wrote (team_chat_writer_names, at the end).
 --
 -- Only adds (ADR 0023): the previous release knows no mark and reads nothing of this table.
 
@@ -40,3 +41,15 @@ language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function public.team_chat_opened(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.team_chat_opened(uuid) to authenticated;
+
+-- The name over each person's message in a team chat, read through its writer's row: a Member removed from the Company
+-- keeps their name over what they wrote, though the people a reader may list no longer hold them (members'
+-- active_member_read). Only the rows of an Agent the reader is shown are answered, and only the name.
+create function public.team_chat_writer_names(c uuid, agent uuid, deliveries text[]) returns table(delivery_id text, name text)
+language sql stable security definer set search_path='' as $$
+ select w.delivery_id, p.name from public.team_chat_writers w join public.people p on p.id=w.person_id
+  where w.company_id=c and w.agent_id=team_chat_writer_names.agent and w.delivery_id=any(deliveries)
+   and public.can_see_agent(c, team_chat_writer_names.agent);
+$$;
+revoke all on function public.team_chat_writer_names(uuid,uuid,text[]) from public, anon, authenticated, service_role;
+grant execute on function public.team_chat_writer_names(uuid,uuid,text[]) to authenticated;
