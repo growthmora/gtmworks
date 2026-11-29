@@ -54,7 +54,7 @@ test('the list groups connected and attention apps apart from the rest, and sear
   await expect.element(screen.getByText('No app matches “zzz”')).toBeVisible();
   await screen.getByRole('button', { name: 'Clear search' }).click();
   await screen.getByRole('button', { name: /^Analytics/ }).click();
-  expect(screen.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Amplitude', 'Better Stack', 'Datadog', 'Grafana', 'Mixpanel', 'Plaid', 'Sentry', 'Twelve Data', 'Semrush', 'Ahrefs', 'Supermetrics', 'Similarweb', 'Hootsuite listening']);
+  expect(screen.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Amplitude', 'Better Stack', 'Datadog', 'Grafana', 'Mixpanel', 'Plaid', 'Sentry', 'Twelve Data', 'Semrush', 'Ahrefs', 'Supermetrics', 'Similarweb', 'Hootsuite listening', 'Google Analytics']);
 });
 
 test('a Member who is not the Owner reads the states with no button', async () => {
@@ -522,6 +522,56 @@ test('Open Design opens the command card filled in, with its guide, and sends wh
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => sent.at(-1)).toEqual({ company: 'c-1', agent: lead, action: 'add', name: 'open-design', kind: 'command', command: 'node', args: [...args.slice(0, 3), 'http://od.internal:7456'], keys: [] });
   await expect.poll(() => toast.mock.calls).toEqual([['open-design added']]);
+});
+
+// #1024: Odoo, Google Analytics and Meta Page open the command card filled in as their guides say, every field editable,
+// with a key row per name and "As a file" set for the one that wants a path; Test sends the values the Owner typed.
+test('Odoo, Google Analytics and Meta Page open the command card filled in, and send the keys their guides ask for', async () => {
+  const cases = [
+    { key: 'odoo', name: 'Odoo', guide: 'https://github.com/omarabdo516/gtmworks/blob/main/docs/odoo.md',
+      command: 'env',
+      args: ['ODOO_URL=https://your-company.odoo.com', 'ODOO_YOLO=read', 'ODOO_RPC_TRANSPORT=json2', '/home/pn/.local/bin/uvx', 'mcp-server-odoo==0.9.0'],
+      keys: [{ name: 'ODOO_API_KEY', file: false }], values: ['odoo-api-key'] },
+    { key: 'google-analytics', name: 'Google Analytics', guide: 'https://github.com/omarabdo516/gtmworks/blob/main/docs/google-analytics.md',
+      command: '/home/pn/.local/bin/uvx', args: ['analytics-mcp==1.1.0'],
+      keys: [{ name: 'GOOGLE_APPLICATION_CREDENTIALS', file: true }], values: ['{"type":"service_account"}'] },
+    { key: 'meta-page', name: 'Meta Page', guide: 'https://github.com/omarabdo516/gtmworks/blob/main/docs/meta-page.md',
+      command: 'env',
+      args: ['FB_TOOL_PACKAGES=reader,insights,moderation', 'FB_PACKAGES_READONLY=all', 'npx', '--yes', '@ivanbaev/facebook-mcp@0.8.0'],
+      keys: [{ name: 'FB_PAGE_TOKEN', file: false }, { name: 'FB_PAGE_ID', file: false }], values: ['page-token', '1234567890'] }
+  ] as const;
+  for (const one of cases) {
+    const sent: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (url === '/api/company-servers') {
+        const body = JSON.parse(String(init?.body)); sent.push(body);
+        return Promise.resolve(new Response(JSON.stringify(body.action === 'test' ? { key: one.key, state: 'connected', tools: ['read_one'] } : { key: one.key, state: 'connected' }), { status: 200 }));
+      }
+      reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+    });
+    const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item(one.key)} text={text} failed={false}/>);
+    await expect.element(screen.getByRole('heading', { name: `Connect ${one.name}` })).toBeVisible();
+    await expect.element(screen.getByRole('textbox', { name: /Name/ })).toHaveValue(one.key);
+    await expect.element(screen.getByRole('combobox', { name: 'How it connects' })).toHaveValue('command');
+    await expect.element(screen.getByRole('textbox', { name: /^Command/ })).toHaveValue(one.command);
+    await expect.element(screen.getByRole('textbox', { name: /Arguments/ })).toHaveValue(one.args.join('\n'));
+    await expect.element(screen.getByRole('link', { name: `How to put ${one.name} in the work sandbox and start it` })).toHaveAttribute('href', one.guide);
+    for (const [at, key] of one.keys.entries()) {
+      await expect.element(screen.getByRole('textbox', { name: `Key name ${at + 1}` })).toHaveValue(key.name);
+      await expect.element(screen.getByRole('textbox', { name: `Value ${at + 1}` })).toHaveValue('');
+      await expect.element(screen.getByRole('switch', { name: `As a file ${at + 1}` })).toHaveAttribute('aria-checked', String(key.file));
+    }
+    for (const [at, value] of one.values.entries()) await screen.getByRole('textbox', { name: `Value ${at + 1}` }).fill(value);
+    await screen.getByRole('button', { name: 'Test' }).click();
+    await expect.element(screen.getByText('read_one')).toBeVisible();
+    expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: one.key, kind: 'command', command: one.command, args: one.args, keys: one.keys.map((key, at) => ({ name: key.name, value: one.values[at], ...(key.file ? { file: true } : {}) })) });
+    await screen.unmount();
+    vi.unstubAllGlobals();
+  }
+  // One of them in Egyptian Arabic: the same card, with its heading and guide in Arabic.
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl item={item('meta-page')} text={ar as Record<string, string>} failed={false}/>);
+  await expect.element(screen.getByRole('heading', { name: 'وصّل Meta Page' })).toBeVisible();
+  await expect.element(screen.getByRole('link', { name: 'إزاي تحط Meta Page في صندوق الشغل وتشغّله' })).toHaveAttribute('href', 'https://github.com/omarabdo516/gtmworks/blob/main/docs/meta-page.md');
 });
 
 test('the own-tool card keeps its form when the engine cannot reach the server it added', async () => {

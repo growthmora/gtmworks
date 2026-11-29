@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1019,
+  "date": "2026-11-29",
+  "en": { "title": "Odoo, Google Analytics and the Meta Page are ready entries of the command card", "body": "The apps sheet now offers Odoo, Google Analytics and Meta Page as command cards already filled in, each reading only with the read-only key its guide says how to make and where to paste." },
+  "ar": { "title": "Odoo وGoogle Analytics وMeta Page بقوا بطاقات جاهزة في بطاقة الأمر", "body": "شيت التطبيقات بقى بيعرض Odoo وGoogle Analytics وMeta Page كبطاقات أوامر مليانة، كل واحدة بتقرا بس بالمفتاح للقراية اللي شرحها بيقول إزاي تعمله وفين تحطه." }
+ },
+ {
   "issue": 1022,
   "date": "2026-11-29",
   "en": { "title": "A command tool’s key can be a file", "body": "A key of a command you add as a tool can now be switched to “As a file”: the tool gets the path of a file that holds the key, kept in the work sandbox’s memory only while it runs, for a tool such as Google Analytics that asks for a credentials file." },
