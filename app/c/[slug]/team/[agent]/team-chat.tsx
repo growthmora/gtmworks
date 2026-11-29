@@ -37,6 +37,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const [older,setOlder]=useState(false);
  const [moreFailed,setMoreFailed]=useState(false);
  const cursor=useRef(offsetAtFirst);
+ // The newest message the page last read: a poll whose page does not hold it missed a whole page while the tab was
+ // closed or hidden, so the transcript starts again on the newest page and the way back is offered.
+ const newestSeen=useRef<number|null>(first.messages.at(-1)?.id??null);
  const transcript=useRef<HTMLDivElement>(null);
  const sentRef=useRef<ConversationMessage[]>([]);
  useEffect(()=>{ sentRef.current=sent; },[sent]);
@@ -73,11 +76,21 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
      if(response.ok) {
       const body=await response.json() as {messages:ConversationMessage[],writing:boolean,failed:boolean,more:boolean,nextOffset:number};
       if(gone) return;
-      setRecord(current=>{
-       // The newest page over the history already read: a message of both is drawn once, and the older ones stay.
-       const known=new Set(body.messages.map(message=>message.id));
-       return {...current,messages:[...current.messages.filter(message=>!known.has(message.id)),...body.messages]};
-      });
+      const gap=!!body.more&&newestSeen.current!==null&&body.messages.length>0&&!body.messages.some(message=>message.id===newestSeen.current);
+      if(gap) {
+       // The page no longer reaches the last one read: a whole page was missed. The newest page is drawn whole and the
+       // older one is asked for, rather than a transcript with a hole in it.
+       setRecord(current=>({...current,messages:body.messages}));
+       cursor.current=body.nextOffset; setMore(body.more);
+      } else {
+       setRecord(current=>{
+        // The newest page over the history already read: a message of both is drawn once, and the older ones stay.
+        const known=new Set(body.messages.map(message=>message.id));
+        return {...current,messages:[...current.messages.filter(message=>!known.has(message.id)),...body.messages]};
+       });
+       if(body.more) setMore(true);
+      }
+      if(body.messages.length) newestSeen.current=body.messages.at(-1)!.id;
       covered(body.messages);
       setFailed(body.failed===true);
       // A turn seen while idle is followed faster; a turn still open after five minutes falls back to the idle read, so
