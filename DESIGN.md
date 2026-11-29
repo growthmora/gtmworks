@@ -298,11 +298,6 @@ components:
     padding: 7px 12px
   button-hover:
     backgroundColor: '{colors.hover-fill}'
-  button-primary:
-    backgroundColor: '{colors.primary}'
-    textColor: '{colors.primary-foreground}'
-    rounded: '{rounded.md}'
-    padding: 7px 12px
   button-toolbar-primary:
     backgroundColor: '{colors.gw-primary}'
     textColor: '{colors.gw-on-primary}'
@@ -493,7 +488,7 @@ One radius knob, `--radius: 0.5rem` (8px), drives a multiplicative ladder: `sm` 
 ### Buttons
 
 - **Shape:** `md` radius (6.4px), 36px minimum height (a multi-line label grows it; `spacing.control`), 7px 12px padding, 14px medium text.
-- **Default:** canvas fill, hairline border, text inherited from its parent (ink inside cards and panels); hover fills with hover fill. **Primary** (`button.primary`): graphite fill, near-white text. **Toolbar primary** (the New card action, `.btn--primary.btn--sm` in `app/board.css`): `gw-primary` fill, `gw-on-primary` text, fully round (`gw-r-full`), 30px high (44px on a touch screen below 768px), 12px inline padding, the reference's face at 13px semibold.
+- **Default:** canvas fill, hairline border, text inherited from its parent (ink inside cards and panels); hover fills with hover fill. **Toolbar primary** (the New card action, `.btn--primary.btn--sm` in `app/board.css`): `gw-primary` fill, `gw-on-primary` text, fully round (`gw-r-full`), 30px high (44px on a touch screen below 768px), 12px inline padding, the reference's face at 13px semibold.
 - **Paperclip `Button`** (the copied component, `data-slot="button"`): variants default, cta, destructive, outline, secondary, ghost and link, sizes xs to lg and icon; used for the shell's controls.
 - **Disabled:** 50% opacity, default cursor.
 

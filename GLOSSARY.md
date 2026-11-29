@@ -6,7 +6,7 @@ A self-hosted marketing operating system that the person who installs it runs fo
 
 The UI defaults to English and ships a complete Arabic translation in Egyptian Arabic, worded as in the approved reference. Each person chooses their account language. Direction follows that language; authored content keeps its own direction. Every new interface string is added to both catalogues.
 
-Sidebar labels: Search / بحث; Home / الرئيسية; Inbox / الوارد; Work / الشغل (Work / العمل, Projects / المشاريع, Routines / المهام المتكررة, Campaigns / الحملات, Library / المكتبة, Publishing / النشر); Results / النتائج; Team / الفريق (Agents / الوكلاء والأتمتة, Skills / المهارات, Connections / الربط, Activity log / سجل النشاط); Agents / الوكلاء (Company chat / محادثة الشركة, Account manager / مدير الحساب, Writer / الكاتب, Designer / المصمم, Critic / الناقد).
+Sidebar labels: Search / بحث; Home / الرئيسية; Inbox / الوارد; Work / الشغل (Work / العمل, Routines / المهام المتكررة, Campaigns / الحملات, Library / المكتبة, Publishing / النشر); Results / النتائج; Team / الفريق (Agents / الوكلاء والأتمتة, Skills / المهارات, Connections / الربط, Activity log / سجل النشاط); Agents / الوكلاء (Company chat / محادثة الشركة, Account manager / مدير الحساب, Writer / الكاتب, Designer / المصمم, Critic / الناقد).
 
 Permission roles: Administrator / أدمن; Manager / مدير; Contributor / مساهم; Viewer / مشاهد.
 
@@ -160,7 +160,7 @@ _Avoid_: approval, sign-off, version
 The engine's own stop inside a run before an action: the agent waits until the conversation's person answers "Allow once", "Always allow" or "Don't allow", or the engine stops waiting, which counts as not allowed. It is not a Review of a Card. "Always allow" stays with Administrators and Managers, and only on an agent's own engine profile.
 
 **Project / مشروع**:
-The name a Card's work goes under: the Engine's `tenant` of the Card, given when the Card is made or changed, by which the board, the list and the calendar filter. A Card has at most one. Work › Projects keeps each Company's projects with a name, a goal and a status (active, paused or done); it is not yet tied to the board's names. A project is not an Ad campaign.
+The name a Card's work goes under: the Engine's `tenant` of the Card, given when the Card is made or changed, by which the board, the list and the calendar filter. A Card has at most one. A project is not an Ad campaign.
 
 **Routine / مهمة متكررة**:
 Recurring work specifying who, what and when; each occurrence creates an ordinary card. The team may pause or reschedule it; three untouched occurrences raise an alert.

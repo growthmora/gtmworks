@@ -108,10 +108,10 @@ const board = '/c/rs-learning/work/board';
 export const placements: Record<string, Placement> = {
   button: { path: '/c/rs-learning/settings/members', selector: 'main button[name="op"][value="update"]' },
   'button-hover': { path: '/c/rs-learning/settings/members', selector: 'main button[name="op"][value="update"]', hover: true },
-  'button-primary': { path: '/c/rs-learning/projects', selector: 'main button.primary' },
   // The work list's toolbar opens New card on the board (#836, #845).
   'button-toolbar-primary': { path: '/c/rs-learning/work/list', selector: 'main [data-toolbar-primary]' },
-  input: { path: '/c/rs-learning/projects', selector: 'main input:not([type=hidden]):not([type=checkbox])' },
+  // The calendar's month filter is the plain input of the design system (#808); the Projects page's input left with it (#1034).
+  input: { path: '/c/rs-learning/work/calendar', selector: 'main input[type=month]' },
   panel: { path: '/c/rs-learning/usage', selector: 'main section.panel' },
   'board-card': { path: board, selector: 'main .kcard' },
   'nav-item': { path: '/c/rs-learning/home', selector: '.sb-item:not([aria-current])' },

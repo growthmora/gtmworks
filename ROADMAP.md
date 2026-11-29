@@ -103,7 +103,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ✅ **Comments.** A Card's comments are the Engine's, each under its writer's name; the old board's notes stay in the Activity log as written. [#22, #114, #200, #838, #846]
 - ✅ **Activity log.** One log for the Company with paging and filters. [#11]
 - 🟡 **Routines.** Each Agent's recurring work in its details and in Settings, added with one sentence, run now, paused, with the last result. Merged; waiting for the release (#572). [#31, #205, #488, #517]
-- 🟡 **Projects.** A project has a name, goal and status and holds Cards; the glossary also gives it an Offering, a Key date, Ad campaigns and Results, which are not built. [`projects.tsx`, `work_projects` table, GLOSSARY.md Project]
+- ✅ **A Card's Project.** A project is the name a Card's work goes under, given when the Card is made or changed, by which the board, the list and the calendar filter; the Projects page is gone and its old address opens the board. [#1034, GLOSSARY.md Project]
 - 🟡 **A Card in review whose Manager cannot see its Agent.** It can wait on a person who cannot open it. [#513]
 - 🟡 **Board polish.** A drop leaves the board where the Card was let go instead of scrolling back to its old place (#556 ✅); a Card hidden by its Agent stays hidden everywhere. [#228, #367]
 - ✅ **A board like the Hermes Kanban board.** Cards assigned to an Agent or a person ("Assign to me"), Agents claim and move their Cards themselves, and a Card's details cut to the minimum: the board is the Engine's own Kanban board, in the look approved in `design-reference-card/`. [decision 0065, ADR 0026, ADR 0033, #831]
@@ -178,7 +178,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - 🟡 **Numbers from connected apps.** The page reads through `connectedApps()`, which returns an empty list today, so no live figure shows; the issue is closed but the source is a stub (unclear). [#35, `lib/numbers.mjs`]
 - ⚪ **Results as records.** A number for a period, read from a connection or typed in by the team, such as leads by source and sales per offering. [GLOSSARY.md Result]
 - ⚪ **Monthly Diagnosis.** An Agent's read of the business and the marketing that names its Weak points, each a Card for the Agent whose job it is, approved inside the Company before the monthly plan. RS Academy runs it first, as Agent work on the Engine's Routines and board. [GLOSSARY.md Diagnosis, Weak point; rs 2026-11-29; no code]
-- ⚪ **Results for a Project.** Sales and leads per project goal. [GLOSSARY.md Project]
+- ⚪ **Results for a Project.** Sales and leads per Project. [GLOSSARY.md Project]
 - ⚪ **Sales, Performance and Strategy pages.** Sidebar entries that open empty. [`lib/navigation.ts`]
 
 ## 10. People, roles and access

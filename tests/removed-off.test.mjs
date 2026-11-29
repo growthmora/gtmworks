@@ -64,8 +64,17 @@ test('the dead tables (#1033) list the four tables no code a person or an Agent 
  for(const table of tables) assert.match(schema,new RegExp(`^CREATE TABLE public\\.${table} \\(`,'m'),table);
 });
 
+test('the Projects page (#1034) lists work_projects, and the schema still has it', () => {
+ const { tables, functions } = features.projects;
+ assert.deepEqual(tables,['work_projects']);
+ assert.deepEqual(functions,[]);
+ const schema=readFileSync('supabase/schema.sql','utf8');
+ assert.match(schema,/^CREATE TABLE public\.work_projects \(/m);
+});
+
 test('the check finds a removed table or function named in code, and passes names that only hold one', () => {
  assert.deepEqual(removedNames("const {data}=await db.from('agent_rules').select('id');"),[{name:'agent_rules',line:1}]);
+ assert.deepEqual(removedNames("const {data}=await db.from('work_projects').select('name,goal,status');"),[{name:'work_projects',line:1}]);
  assert.deepEqual(removedNames("a\nawait db.rpc('decide_agent_rule',{c})"),[{name:'decide_agent_rule',line:2}]);
  assert.deepEqual(removedNames("db.from('waiting_items').select('id,agent_rules(body)')"),[{name:'agent_rules',line:1}]);
  assert.deepEqual(removedNames("db.from('members').update({role,grant_publishing:true})"),[{name:'grant_publishing',line:1}]);
