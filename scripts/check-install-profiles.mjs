@@ -623,6 +623,10 @@ assert.match(marker||'',/^[a-z0-9-]{8,64}$/);
 const secret=process.env.GTMW_MCP_KEY;
 assert.ok(typeof secret==='string'&&secret.length>=16,'the install job gives the server a key value');
 const keyHash=createHash('sha256').update(secret).digest('hex');
+// A second key given as a file (#1022): the server reads it at the path its name holds.
+const fileSecret=process.env.GTMW_MCP_FILE;
+assert.ok(typeof fileSecret==='string'&&fileSecret.length>=16,'the install job gives the server a file key value');
+const fileHash=createHash('sha256').update(fileSecret).digest('hex');
 const pair=JSON.parse(readFileSync(state,'utf8'));
 const first=pair[0];
 const firstEngine=await engineFor(first.company);
@@ -630,7 +634,7 @@ const {prepareCommandServer,testServer,readApps,disconnectApp}=await import(`${p
 const target={...firstEngine,profile:first.profile};
 const key='sandbox-proof';
 const command={command:'node',args:['/work/tools/sandbox-proof-mcp.mjs']};
-const keys=[{name:'PROOF_KEY',value:secret}];
+const keys=[{name:'PROOF_KEY',value:secret},{name:'PROOF_FILE',value:fileSecret,file:true}];
 if(step==='sandbox-mcp-add') {
  await pointAtFakeModel(firstEngine,first.profile);
  // A failed add leaves nothing behind; a good one stays for the call.
@@ -642,14 +646,17 @@ if(step==='sandbox-mcp-add') {
   assert.equal(config.mcp_servers?.[key]?.command,'ssh','the Engine starts ssh into the sandbox, never the command');
   assert.ok(config.mcp_servers[key].args.includes('pn@sandbox'),'over the terminal backend\'s own route');
   const refs=Object.entries(config.mcp_servers[key].env??{});
-  assert.equal(refs.length,1,'the entry holds only the reference');
-  assert.match(refs[0][0],/^GTMW_KEY_SANDBOX_HPROOF__[a-f0-9]{8}__PROOF_KEY$/);
-  assert.equal(refs[0][1],`\${${refs[0][0]}}`);
-  assert.equal(JSON.stringify(config).includes(secret),false,'the Engine\'s read of the config holds no value');
-  assert.equal(JSON.stringify(config).includes(Buffer.from(secret,'utf8').toString('base64')),false,'nor the base64 the profile stores');
+  assert.equal(refs.length,2,'the entry holds only the references');
+  assert.deepEqual(refs.map(([name])=>name.replace(/__[a-f0-9]{8}__/,'__G__')),['GTMW_KEY_SANDBOX_HPROOF__G__PROOF_KEY','GTMW_KEY_SANDBOX_HPROOF__G__PROOF_FILE']);
+  for(const [name,value] of refs) assert.equal(value,`\${${name}}`);
+  for(const value of [secret,fileSecret]) {
+   assert.equal(JSON.stringify(config).includes(value),false,'the Engine\'s read of the config holds no value');
+   assert.equal(JSON.stringify(config).includes(Buffer.from(value,'utf8').toString('base64')),false,'nor the base64 the profile stores');
+  }
   assert.deepEqual(await testServer(target,key),{state:'connected',tools:['prove']},'Test lists the tool of the server in the sandbox');
   const card=(await readApps(target)).apps?.find(app=>app.key===key);
-  assert.deepEqual([card?.source,card?.auth,card?.command,card?.args,card?.keys,card?.state],['custom','command',command.command,command.args,['PROOF_KEY'],'connected']);
+  assert.deepEqual([card?.source,card?.auth,card?.command,card?.args,card?.keys,card?.state],['custom','command',command.command,command.args,['PROOF_KEY','PROOF_FILE'],'connected']);
+  assert.deepEqual(card?.files,['PROOF_FILE'],'the card marks the key given as a file');
   added=true;
   writeProof({step:'sandbox-mcp-add',marker,profile:first.profile,state:'added'});
  } finally { if(!added) await disconnectApp(target,key).catch(()=>{}); }
@@ -693,13 +700,18 @@ try {
  assert.ok(answered?.body.includes(reply),answered?.body);
  assert.ok(offered,'a Run offers the server\'s tool once the Engine has started with it');
  assert.ok(results.length>=1,'the tool\'s answer reached the model');
- // The answer comes back as the Engine wraps a tool's result ({"result": "<host> <folder> <pid> key=<hash>"} inside its
- // untrusted-result block): only the host name, the /work path and the key's hash are read out of it.
- const [,host,cwd,hash]=String(results[0]).match(/([a-z0-9][a-z0-9.-]*) (\/work\/[a-z0-9_-]+) \d+ key=([0-9a-f]{64})/)??[];
+ // The answer comes back as the Engine wraps a tool's result ({"result": "<host> <folder> <pid> key=<hash> file=<hash>
+ // mode=<mode> owner=<user> path=<path>"} inside its untrusted-result block): only the host name, the /work path, the
+ // hashes and the file's mode, owner and path are read out of it.
+ const [,host,cwd,hash,heldHash,mode,owner,path]=String(results[0]).match(/([a-z0-9][a-z0-9.-]*) (\/work\/[a-z0-9_-]+) \d+ key=([0-9a-f]{64}) file=([0-9a-f]{64}) mode=([0-7]+) owner=(\S+) path=(\/dev\/shm\/gtmw-key-[A-Za-z0-9_]+\/PROOF_FILE)/)??[];
  assert.equal(cwd,`/work/${first.profile}`,'the server starts in the Agent\'s own folder of the Company\'s work folder');
  assert.equal(hash,keyHash,'the server received the key\'s exact value under its own name');
+ assert.equal(heldHash,fileHash,'the file at the path its key names holds the exact value');
+ assert.equal(mode,'600','the key file is the work user\'s alone');
+ assert.equal(owner,'pn','the work user owns the key file');
+ assert.ok(path,'the key file is in a fresh folder of the sandbox\'s memory');
  assert.equal((await disconnectApp(target,key)).state,'disconnected','Remove takes the server out of the profile');
- writeProof({step:'sandbox-mcp',marker,sandbox_host:host,profile:first.profile,cwd,key_hash:hash});
+ writeProof({step:'sandbox-mcp',marker,sandbox_host:host,profile:first.profile,cwd,key_hash:hash,file_hash:heldHash,key_file:path});
 } finally { if(model) { model.close(); model.closeAllConnections(); } await disconnectApp(target,key).catch(()=>{}); }
 }
 } else if(step==='sandbox-key') {

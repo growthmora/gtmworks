@@ -75,7 +75,7 @@ Whether an Agent saves what it learns, its notes and its Skills, by itself or as
 _Avoid_: approval mode, learning setting
 
 **Key / مفتاح**:
-A value an Administrator gives a command MCP server on the apps sheet so it can start: its name is the environment variable the server reads, and its value is hidden while typed and never shown again. The value is kept in the Engine, in each Agent profile's own secrets, and reaches the server by name, never on a command line or the work disk; the card lists the names only. A key belongs to one command server on one Agent's profile, and removing the server removes its keys (ADR 0038).
+A value an Administrator gives a command MCP server on the apps sheet so it can start: its name is the environment variable the server reads, and its value is hidden while typed and never shown again. A key may be given **as a file / كملف**, for a server that wants a path: the server's variable then holds the path of a file with the value, kept in the sandbox's memory only while the server runs. The value is kept in the Engine, in each Agent profile's own secrets, and reaches the server by name, never on a command line or the work disk; the card lists the names only. A key belongs to one command server on one Agent's profile, and removing the server removes its keys (ADR 0038).
 _Avoid_: token, secret (a token is a remote server's sign-in, ADR 0021)
 
 **Work sandbox / صندوق الشغل**:
