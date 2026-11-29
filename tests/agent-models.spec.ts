@@ -156,8 +156,12 @@ test('no Agent draws a sub-agents switch, every Agent has the Engine\'s sub-agen
  await openModels(reader,'manager@example.com');
  await expect(reader.getByRole('switch',{name:'Sub-agents'})).toHaveCount(0);
  await expect(reader.locator(`#mdl-sub-${writer}-advanced`)).toHaveCount(1);
- const refused=await reader.request.post('/api/agent-settings',{data:{company,agent:writer,setting:'subagents',value:false}});
- expect(refused.ok()).toBe(false);
+ // A real per-Agent setting is refused by the server's Owner check, not only by the page.
+ const refused=await reader.request.post('/api/agent-settings',{data:{company,agent:writer,setting:'delegation.max_concurrent_children',value:4}});
+ expect(refused.status()).toBe(403);
+ // An old cached page's switch write is also refused, and changes nothing: the setting is gone (400).
+ const stale=await reader.request.post('/api/agent-settings',{data:{company,agent:writer,setting:'subagents',value:false}});
+ expect(stale.status()).toBe(400);
  await manager.close();
  // A Contributor reads the key states and the models, with no control. A Viewer has no company section at all
  // (#26 and the reference's sovSecs keep "Subscription and models" from a Viewer), and settings-overlay.spec proves that.
