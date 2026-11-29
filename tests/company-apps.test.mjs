@@ -439,6 +439,7 @@ test('a command server\'s keys are saved in the Agent\'s profile and never reach
   const server=serversOf(fake,companyProfile(company)).odoo;
   assert.deepEqual(server.env,{GTMW_KEY_ODOO__ODOO_API_KEY:'${GTMW_KEY_ODOO__ODOO_API_KEY}'},'the entry holds only the reference');
   assert.equal(JSON.stringify([probe,added,omar.calls,omar.logged,server]).includes(value),false,'no value in a response, a database call, a log row or the entry');
+  assert.deepEqual(omar.logged,[['app_connected','odoo',lead]],'the Activity log names the server, never a value');
   const card=(await withDriver(DRIVER,driverAt(fake),()=>readCompanyApps(omar.db,{company})))?.find(app=>app.key==='odoo');
   assert.deepEqual([card?.auth,card?.command,card?.args,card?.keys],['command','uvx',['odoo-mcp'],['ODOO_API_KEY']]);
   assert.equal(JSON.stringify(card).includes(value),false,'the card lists the names only');
@@ -451,6 +452,7 @@ test('a command server\'s keys are saved in the Agent\'s profile and never reach
   assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanyApp(omar.db,{company,person:owner,app:'odoo',action:'disconnect'})),{status:200,body:{status:'off'}});
   assert.equal(profile.env.GTMW_KEY_ODOO__ODOO_API_KEY,undefined,'Remove deletes the key');
   assert.equal(serversOf(fake,companyProfile(company)).odoo,undefined);
+  assert.deepEqual(omar.logged.at(-1),['app_disconnected','odoo',lead],'the removal is logged under the server\'s name');
  } finally { await fake.close(); }
 });
 
