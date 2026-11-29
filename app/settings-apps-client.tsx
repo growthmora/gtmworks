@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -138,6 +138,9 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // asks for the names of the Agents it turns the server on for, and sends each Agent its own.
  const keysOf=(id:string)=>item.auth==='command'?item.agents.find(agent=>agent.id===id)?.keys??item.keys??[]:[];
  const keyNames=item.auth==='command'?[...new Set([...(item.keys??[]),...own.flatMap(agent=>agent.keys??[])])]:[];
+ // A key given as a file (#1022) is marked as one wherever its name is shown, so the Administrator pastes the file's text:
+ // the card's row by this card's own entry, a value input by any picked Agent's server that takes it as a file.
+ const fileKeys=new Set([...(item.files??[]),...own.flatMap(agent=>agent.files??[])]);
  // The Agent that asked for the app (a connect card, its Connected tools) is the one picked, else the main Agent.
  const [picks,setPicks]=useState<string[]>(()=>own.some(agent=>agent.id===askedFor)?[askedFor!]:own.filter(agent=>agent.main).map(agent=>agent.id)); const [pickError,setPickError]=useState(false);
  const [pending,startTransition]=useTransition();
@@ -318,13 +321,13 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
     <div className="kv__row"><dt>{say('can')}</dt><dd>{item.can}</dd></div>
     <div className="kv__row"><dt>{say('kindTitle')}</dt><dd>{say(item.auth==='header'?'kindHeader':item.auth==='oauth'?'kindOauth':item.auth==='command'?'kindCommand':'kindNone')}</dd></div>
     {/* A command server (#459) shows the command it runs in the work sandbox, as the Owner typed it, and the names of its
-        keys, never a value (#1021). */}
+        keys, never a value (#1021), each marked when it is given as a file (#1022). */}
     {item.auth==='command'&&item.command&&<div className="kv__row"><dt>{say('command')}</dt><dd><code dir="ltr" id="app-command">{[item.command,...item.args??[]].map(word=>word===''||/\s|'/.test(word)?`'${word.replaceAll("'","'\\''")}'`:word).join(' ')}</code></dd></div>}
-    {item.auth==='command'&&item.keys&&item.keys.length>0&&<div className="kv__row"><dt>{say('keys')}</dt><dd><code dir="ltr" id="app-keys">{item.keys.join(' ')}</code></dd></div>}
+    {item.auth==='command'&&item.keys&&item.keys.length>0&&<div className="kv__row"><dt>{say('keys')}</dt><dd id="app-keys">{item.keys.map((name,at)=><Fragment key={name}>{at>0&&' '}<code dir="ltr">{name}</code>{item.files?.includes(name)&&<span className="muted"> ({say('keyFileTag')})</span>}</Fragment>)}</dd></div>}
     {item.auth==='oauth'&&<div className="kv__row"><dt>{say('signIn')}</dt><dd>{named(say('signInLine'),item.name)}</dd></div>}
    </dl>
    {owner&&item.auth==='command'&&keyNames.length>0&&<section className="apps-sec" aria-labelledby="app-keys-h"><h4 className="apps-sec__h" id="app-keys-h">{say('keys')}</h4>
-    <div className="panel-card">{keyNames.map(name=><label key={name} className="set-field"><span><code dir="ltr">{name}</code></span>
+    <div className="panel-card">{keyNames.map(name=><label key={name} className="set-field"><span><code dir="ltr">{name}</code>{fileKeys.has(name)&&<span className="muted"> ({say('keyFileTag')})</span>}</span>
      <textarea id={`app-key-${name}`} rows={1} className="key-value" autoComplete="off" aria-label={`${say('keyValue')} ${name}`} aria-describedby="app-keys-hint" value={keys[name]??''} onChange={event=>setKeys({...keys,[name]:event.target.value})}/></label>)}
      <p className="set-hint" id="app-keys-hint">{say('keysAgain')}</p>
      {holding.length>0&&<><p className="set-hint" id="app-keys-replace-hint">{say('keysReplaceHint')}</p>
@@ -388,12 +391,12 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
  const [name,setName]=useState(preset?item.key:''); const [address,setAddress]=useState('');
  const [kind,setKind]=useState<'oauth'|'header'|'none'|'command'>(preset?'command':'oauth'); const [token,setToken]=useState('');
  const [command,setCommand]=useState(preset?.command??''); const [argLines,setArgLines]=useState(preset?.args.join('\n')??'');
- const [keyRows,setKeyRows]=useState<{name:string,value:string}[]>([]);
+ const [keyRows,setKeyRows]=useState<{name:string,value:string,file:boolean}[]>([]);
  const title=preset?named(say('connectTitle'),item.name):say('ownName'); const intro=preset?item.use:say('ownIntro');
  const sandboxed=kind==='command';
  // One argument per line, each exactly as typed; an empty line is not an argument. A key row with neither a name nor a
  // value is not one; a name only or a value only is refused with the key rule.
- const keysOf=()=>keyRows.filter(row=>row.name!==''||row.value!=='').map(row=>({name:row.name,value:row.value}));
+ const keysOf=()=>keyRows.filter(row=>row.name!==''||row.value!=='').map(row=>({name:row.name,value:row.value,...(row.file?{file:true}:{})}));
  const keyName=/^[A-Z_][A-Z0-9_]{0,63}$/;
  const serverOf=()=>sandboxed?{kind,command:command.trim(),args:argLines.replace(/\r/g,'').split('\n').filter(line=>line!==''),keys:keysOf()}:{url:address,kind,token:kind==='header'?token:''};
  const [picks,setPicks]=useState<string[]>(()=>own.filter(agent=>agent.main).map(agent=>agent.id)); const [queue,setQueue]=useState<string[]>([]);
@@ -507,10 +510,13 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
       {keyRows.map((row,at)=><div className="own-key" key={at}>
        <label className="set-field"><span>{say('keyName')}</span><input id={`own-key-name-${at}`} type="text" dir={row.name?'ltr':undefined} autoComplete="off" spellCheck={false} aria-label={`${say('keyName')} ${at+1}`} aria-describedby="own-keys-hint own-err" value={row.name} onChange={event=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,name:event.target.value}:other))}/></label>
        <label className="set-field"><span>{say('keyValue')}</span><textarea id={`own-key-value-${at}`} rows={1} className="key-value" autoComplete="off" aria-label={`${say('keyValue')} ${at+1}`} aria-describedby="own-keys-hint own-err" value={row.value} onChange={event=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,value:event.target.value}:other))}/></label>
+       {/* "As a file" (#1022): the server gets the path of a file that holds the value, for one that wants a path. */}
+       <span className="own-key__file"><button type="button" className="switch" role="switch" id={`own-key-file-${at}`} aria-checked={row.file} aria-label={`${say('keyAsFile')} ${at+1}`} aria-describedby="own-keys-file-hint" onClick={()=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,file:!other.file}:other))}/><label htmlFor={`own-key-file-${at}`}>{say('keyAsFile')}</label></span>
        <button type="button" className="link-btn own-key__remove" id={`own-key-remove-${at}`} aria-label={`${say('removeKey')} ${at+1}`} onClick={()=>setKeyRows(keyRows.filter((other,index)=>index!==at))}>{say('removeKey')}</button>
       </div>)}
-      <div><button type="button" className="link-btn" id="own-key-add" onClick={()=>setKeyRows([...keyRows,{name:'',value:''}])}>{say('addKey')}</button></div>
+      <div><button type="button" className="link-btn" id="own-key-add" onClick={()=>setKeyRows([...keyRows,{name:'',value:'',file:false}])}>{say('addKey')}</button></div>
       <p className="set-hint" id="own-keys-hint">{say('keysNote')}</p>
+      {keyRows.length>0&&<p className="set-hint" id="own-keys-file-hint">{say('keyFileNote')}</p>}
      </div>
     </>:<label className="set-field"><span>{say('address')}</span><input id="own-url" type="url" inputMode="url" autoComplete="off" placeholder={say('addressHint')} aria-invalid={errorKey==='ownRequired'&&!address.trim()||undefined} aria-describedby="own-err" value={address} onChange={event=>setAddress(event.target.value)}/></label>}
     {kind==='header'&&<label className="set-field"><span>{say('token')}</span><input id="own-token" type="password" autoComplete="off" aria-invalid={errorKey==='tokenNeeded'||undefined} aria-describedby="own-token-hint own-err" value={token} onChange={event=>setToken(event.target.value)}/><span className="set-hint" id="own-token-hint">{say('tokenNote')}</span></label>}

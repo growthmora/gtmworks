@@ -51,7 +51,7 @@ first_engine_key() { engine_value .engines/first KEY 2> /dev/null || true; }
 # (#378, #408). The check is one of scripts/check-install-*.mjs, its input on stdin or in its argument.
 engine_node() {
   ENGINE_KEY="$1" compose exec -T -e ENGINE_KEY -e HERMES_ADDRESS="$engine_address" \
-    -e HERMES_MANAGEMENT_ADDRESS="$engine_management" -e GTMW_MCP_KEY \
+    -e HERMES_MANAGEMENT_ADDRESS="$engine_management" -e GTMW_MCP_KEY -e GTMW_MCP_FILE \
     web node --input-type=module "${@:2}"
 }
 # Wait, up to the given seconds, for the named Engine container to be healthy; the caller names the step it waited for

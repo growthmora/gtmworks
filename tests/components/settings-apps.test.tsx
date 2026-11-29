@@ -394,6 +394,51 @@ test('the command card takes key rows with hidden values, and an added server\'s
   await expect.element(arabic.getByText(String(ar['keysNote']))).toBeVisible();
 });
 
+// #1022: each key row has an "as a file" switch; Test and Add send it, and the card of an added server marks which keys
+// are files, in both languages.
+test('a key row can be given as a file, and the card marks which keys are files', async () => {
+  const sent: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url === '/api/company-servers') {
+      const body = JSON.parse(String(init?.body)); sent.push(body);
+      return Promise.resolve(new Response(JSON.stringify({ key: 'ga4', state: 'connected', tools: ['run_report'] }), { status: 200 }));
+    }
+    reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+  });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('GA4');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'command');
+  await screen.getByRole('textbox', { name: /^Command/ }).fill('uvx');
+  await screen.getByRole('button', { name: 'Add a key' }).click();
+  await screen.getByRole('button', { name: 'Add a key' }).click();
+  await screen.getByRole('textbox', { name: 'Key name 1' }).fill('GOOGLE_APPLICATION_CREDENTIALS');
+  await screen.getByRole('textbox', { name: 'Value 1' }).fill('{"type":"service_account"}');
+  await screen.getByRole('textbox', { name: 'Key name 2' }).fill('GA4_PROPERTY');
+  await screen.getByRole('textbox', { name: 'Value 2' }).fill('123');
+  const asFile = screen.getByRole('switch', { name: 'As a file 1' });
+  await expect.element(asFile).toHaveAttribute('aria-checked', 'false');
+  await asFile.click();
+  await expect.element(asFile).toHaveAttribute('aria-checked', 'true');
+  await expect.element(screen.getByText(text.keyFileNote)).toBeVisible();
+  await screen.getByRole('button', { name: 'Test' }).click();
+  await expect.element(screen.getByText('run_report')).toBeVisible();
+  expect(sent[0]?.keys).toEqual([{ name: 'GOOGLE_APPLICATION_CREDENTIALS', value: '{"type":"service_account"}', file: true }, { name: 'GA4_PROPERTY', value: '123' }]);
+  await screen.unmount();
+  const made: AppItem = { key: 'ga4', name: 'ga4', mark: 'GA', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: [], keys: ['GOOGLE_APPLICATION_CREDENTIALS', 'GA4_PROPERTY'], files: ['GOOGLE_APPLICATION_CREDENTIALS'], state: 'connected',
+    use: text['use.command'], can: text['can.command'], words: 'ga4', agents: [agent(lead, 'Lead', true, 'connected')] };
+  const page = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  expect(page.container.querySelector('#app-keys')?.textContent).toBe('GOOGLE_APPLICATION_CREDENTIALS (as a file) GA4_PROPERTY');
+  await page.unmount();
+  const arabic = await render(<AppDetail place={settings} company="c-1" owner rtl item={made} text={ar as Record<string, string>} failed={false}/>);
+  expect(arabic.container.querySelector('#app-keys')?.textContent).toBe(`GOOGLE_APPLICATION_CREDENTIALS (${ar['keyFileTag']}) GA4_PROPERTY`);
+  await arabic.unmount();
+  const form = await render(<AppDetail place={settings} company="c-1" owner rtl item={item('own')} text={ar as Record<string, string>} failed={false}/>);
+  await userEvent.selectOptions(form.getByRole('combobox', { name: String(ar['kind']) }).element() as HTMLSelectElement, 'command');
+  await form.getByRole('button', { name: String(ar['addKey']) }).click();
+  await expect.element(form.getByRole('switch', { name: `${ar['keyAsFile']} 1` })).toBeVisible();
+  await expect.element(form.getByText(String(ar['keyFileNote']))).toBeVisible();
+});
+
 // #1037: a keyed command server already added asks for its key values again when it is turned on for an Agent, with one
 // hidden input per name the card reads, and sends nothing until every value is typed.
 test('a keyed command server asks for its key values when it is turned on for an agent', async () => {

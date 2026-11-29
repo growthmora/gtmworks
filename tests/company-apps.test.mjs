@@ -535,6 +535,25 @@ test('a key is replaced for one Agent by name, and turning the server off for on
  } finally { await fake.close(); }
 });
 
+// #1022: whether a key is given as a file is copied from the server's own entry, like its names, when the server is turned
+// on for another Agent; the request gives the values only, and both Agents' cards mark the file key.
+test('a key given as a file stays a file when the server is turned on for another Agent', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
+  const driver=driverAt(fake);
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  const keys=[{name:'GOOGLE_APPLICATION_CREDENTIALS',value:'lead-file',file:true},{name:'GA4_PROPERTY',value:'1'}];
+  assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'GA4',kind:'command',command:'uvx',args:['analytics-mcp'],keys})).status,200);
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'ga4',action:'connect',keys:[{name:'GOOGLE_APPLICATION_CREDENTIALS',value:'writer-file'},{name:'GA4_PROPERTY',value:'2'}]})),{status:200,body:{status:'connected'}});
+  const writerEntry=serversOf(fake,agentProfile(writer)).ga4;
+  assert.match(writerEntry.args.at(-1),/ @GOOGLE_APPLICATION_CREDENTIALS GTMW_KEY_GA4__[a-f0-9]{8}__GOOGLE_APPLICATION_CREDENTIALS GA4_PROPERTY /,'Writer\'s copy gives the key as a file');
+  const card=(await withDriver(DRIVER,driver,()=>readCompanyApps(omar.db,{company}))).find(app=>app.key==='ga4');
+  assert.deepEqual(card?.files,['GOOGLE_APPLICATION_CREDENTIALS']);
+  assert.deepEqual(card?.agents.filter(agent=>agent.own).map(agent=>agent.files),[['GOOGLE_APPLICATION_CREDENTIALS'],['GOOGLE_APPLICATION_CREDENTIALS']]);
+ } finally { await fake.close(); }
+});
+
 // #1037: the Test probe's key (`odoo_probe`) and a real server's (`odoo-probe`) never share a secret namespace, so a Test
 // of one never deletes or overwrites the other's keys.
 test('a Test of one command server never touches another whose name reads the same', async () => {

@@ -360,6 +360,27 @@ test('a command server\'s keys are saved in the profile, referenced by its entry
  } finally { await fake.close(); }
 });
 
+// #1022: a key given as a file is saved like any key and marked in the entry, so the card reads it back as a file; turning
+// "as a file" off for a later save writes the entry again.
+test('a command server\'s key given as a file is saved by reference and read back as a file', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  const keys=[{name:'GOOGLE_APPLICATION_CREDENTIALS',value:'{"type":"service_account"}',file:true},{name:'GA4_PROPERTY',value:'123'}];
+  assert.equal(await prepareCommandServer(target,{key:'ga4',command:'uvx',args:['analytics-mcp'],keys}),null);
+  assert.equal(profile.env[entryKey(profile,'ga4','GOOGLE_APPLICATION_CREDENTIALS')],b64('{"type":"service_account"}'),'a file key\'s value is kept like any key\'s');
+  assert.equal(refsOf(servers().ga4).length,2,'the entry holds only the references');
+  assert.match(servers().ga4.args.at(-1),/ @GOOGLE_APPLICATION_CREDENTIALS GTMW_KEY_GA4__[a-f0-9]{8}__GOOGLE_APPLICATION_CREDENTIALS GA4_PROPERTY /);
+  assert.equal(JSON.stringify(servers()).includes('service_account'),false,'no value is in the profile config');
+  const card=(await readApps(target)).apps.find(app=>app.key==='ga4');
+  assert.deepEqual([card?.keys,card?.files],[['GOOGLE_APPLICATION_CREDENTIALS','GA4_PROPERTY'],['GOOGLE_APPLICATION_CREDENTIALS']]);
+  assert.equal(await prepareCommandServer(target,{key:'ga4',command:'uvx',args:['analytics-mcp'],keys:keys.map(key=>({name:key.name,value:key.value}))}),null);
+  const again=(await readApps(target)).apps.find(app=>app.key==='ga4');
+  assert.deepEqual([again?.keys,'files' in (again??{})],[['GOOGLE_APPLICATION_CREDENTIALS','GA4_PROPERTY'],false],'a key no longer a file reads back as a value');
+  assert.equal(await prepareCommandServer(target,{key:'ga4',command:'uvx',args:[],keys:[{name:'A',value:'x',file:'yes'}]}),'failed','"as a file" is true or false');
+ } finally { await fake.close(); }
+});
+
 // A probe's keys are saved under the probe's own name and go with it, so a Test leaves neither a server nor its keys.
 test('a command server probed with keys leaves neither the server nor its keys behind', async () => {
  const {fake,target,servers}=await companyEngine();
@@ -578,6 +599,19 @@ test('replacing a key\'s value writes it under a new name, keeps the others, and
   assert.equal(await replaceCommandKeys(target,'odoo',[{name:'ODOO_API_KEY',value:'a\u0000b'}]),'failed');
   assert.equal(await replaceCommandKeys(target,'missing',[{name:'ODOO_API_KEY',value:'x'}]),'failed');
   assert.equal(JSON.stringify([profile.env,servers()]),before,'nothing changed');
+ } finally { await fake.close(); }
+});
+
+// #1023, #1022: a replaced key, and a kept one, stays a value or a file as it was.
+test('a rotation keeps each key a value or a file as it was', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  assert.equal(await prepareCommandServer(target,{key:'ga4',command:'uvx',args:['analytics-mcp'],keys:[{name:'GOOGLE_APPLICATION_CREDENTIALS',value:'old-file',file:true},{name:'GA4_PROPERTY',value:'1'},{name:'OTHER_FILE',value:'kept-file',file:true}]}),null);
+  assert.equal(await replaceCommandKeys(target,'ga4',[{name:'GOOGLE_APPLICATION_CREDENTIALS',value:'new-file'},{name:'GA4_PROPERTY',value:'2'}]),null);
+  assert.deepEqual(sandboxCommandOf(servers().ga4)?.files,['GOOGLE_APPLICATION_CREDENTIALS','OTHER_FILE'],'the replaced file key and the kept one are files still');
+  assert.equal(profile.env[entryKey(profile,'ga4','GOOGLE_APPLICATION_CREDENTIALS')],b64('new-file'));
+  assert.equal(profile.env[entryKey(profile,'ga4','OTHER_FILE')],b64('kept-file'));
  } finally { await fake.close(); }
 });
 
