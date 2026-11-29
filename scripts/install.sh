@@ -670,6 +670,13 @@ first_engine_up() {
 # does not hide the others (#378, C8): every Engine is tried, the app and the worker join the network of each that
 # started, and the run fails if any did not.
 engines_up() {
+  # A previous release's worker can still write the per-profile plugin copy this update removes before an Engine starts
+  # (#1056): it is stopped for the Engines' start, and the app start below brings this release's worker back. A failed run
+  # starts it again in the exit handler.
+  if [ -n "$(compose ps -q worker 2> /dev/null)" ]; then
+    worker_stopped=yes
+    compose stop worker || return 1
+  fi
   failed=0
   if ! first_engine_up; then
     echo "The Engine $(engine_project first) did not start." >&2
