@@ -4,7 +4,7 @@ import type { supabase } from './supabase';
 import type { ConversationMessage } from './conversations';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
-import { agentEngine, agentTurn, isWakeTurn, seenAgents } from './engine/handle.mjs';
+import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from './engine/handle.mjs';
 import { uuid } from './conversations';
 import { logActionFailure } from './diagnostics.mjs';
 import { teamChatTimes } from './conversation-list';
@@ -80,8 +80,6 @@ async function writerNames(db:Database,{company,agent,deliveries}:{company:strin
 // Routine's result under its name or its failure as one line, and every other user turn as a plain line. Nothing is
 // dropped.
 type Agents=Map<string,{id:string,name:string}>;
-// The name a profile that is no Agent the reader is shown goes by: its @handle, the root profile's @hermes.
-const handleOf=(profile:string)=>`@${profile==='default'?'hermes':profile}`;
 /** One stored message of an exchange between Agents as the thread draws it (#1031), or null when it is none. */
 function agentLines(message:SessionMessage,messages:SessionMessage[],{agents,agentName}:{agents:Agents,agentName:string}):ConversationMessage[]|null {
  const turn=agentTurn(message,messages);
@@ -92,14 +90,16 @@ function agentLines(message:SessionMessage,messages:SessionMessage[],{agents,age
  const line=(side:'to'|'from'|'reply',profile:string,body:string,offset=0):ConversationMessage=>{
   const other=agents.get(profile);
   const base={id:id+offset,body:clean(body),created_at:at};
-  if(!other) return {...base,author:'engine',author_name:'',to:handleOf(profile),kind:side==='to'?'profileTo':side==='reply'?'profileReply':'profileFrom'};
+  if(!other) return {...base,author:'engine',author_name:'',to:handleOfProfile(profile),kind:side==='to'?'profileTo':side==='reply'?'profileReply':'profileFrom'};
   return side==='to'?{...base,author:'agent',author_name:agentName,to:other.name,kind:'toAgent'}:{...base,author:'agent',author_name:other.name,face:other.id,to:agentName,kind:'fromAgent'};
  };
- if(Array.isArray(turn)) return turn.map((ask,offset)=>line('to',ask.profile,ask.body,offset));
- if(turn.kind==='from') return [line('from',turn.profile,turn.body)];
- // A delivery that failed says so in one line, naming the profile it was for; the Engine's words are not shown.
- if(turn.body===null) return [{id,author:'engine',author_name:'',body:'',to:agents.get(turn.profile)?.name??handleOf(turn.profile),created_at:at,kind:'undelivered'}];
- return [line('reply',turn.profile,turn.body)];
+ return turn.map((part,offset)=>{
+  if(part.kind==='asked') return line('to',part.profile,part.body,offset);
+  if(part.kind==='from') return line('from',part.profile,part.body);
+  // A delivery that failed says so in one line, naming the profile it was for; the Engine's words are not shown.
+  if(part.body===null) return {id,author:'engine',author_name:'',body:'',to:agents.get(part.profile)?.name??handleOfProfile(part.profile),created_at:at,kind:'undelivered'};
+  return line('reply',part.profile,part.body);
+ });
 }
 
 /** @param {{messages:SessionMessage[],names:Map<string,string>,agentName:string,agents:Agents}} read */

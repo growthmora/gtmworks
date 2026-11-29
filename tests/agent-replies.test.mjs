@@ -66,6 +66,26 @@ test('a worker started afresh with a reply still unanswered starts its one Run, 
  } finally { await fake.close(); }
 });
 
+test('a reply that landed before the asking turn stored its last words still starts its one Run',async()=>{
+ const fake=await engineServing(rs);
+ try {
+  for(const profile of [alpha,beta]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  fake.settings.messageAsks=input=>input.includes('Ask Beta')?{target:beta,message:'Leads?'}:null;
+  const connection={address:fake.address,managementAddress:fake.managementAddress,key:fake.settings.key,profile:alpha};
+  const chat=/** @type {string} */((await openBotChat(connection,{name:'Alpha'})).session);
+  await sendBotChat(connection,{session:chat,input:'Message from Mona: Ask Beta.',idempotencyKey:'send-3'});
+  const messages=()=>fake.settings.sessions.get(chat)?.messages??[];
+  await until(()=>messages().some(message=>message.display_kind==='process_complete'));
+  // The asking turn's reply stored after the notice, as a slow turn would: that turn began before the reply came back.
+  const at=messages().findIndex(message=>message.display_kind==='process_complete');
+  const [notice]=messages().splice(at,1); const last=messages().pop();
+  messages().push(notice,last);
+  const before=fake.settings.runs.length;
+  assert.deepEqual(await wakeAgentReplies(database,{seen:new Map()}),{woken:1});
+  assert.equal(fake.settings.runs.length,before+1);
+ } finally { await fake.close(); }
+});
+
 test('an Engine that does not answer wakes nothing and fails no pass',async()=>{
  const fake=await engineServing(rs);
  await fake.close();

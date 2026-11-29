@@ -20,9 +20,9 @@ let stopping=false;
 process.on('SIGTERM',()=>{stopping=true}); process.on('SIGINT',()=>{stopping=true});
 // Each kind of work keeps its own loop, so a start that waits on an engine never delays the others. The Handover is gone
 // (#1031): Agents message each other from their team chats with the Engine's own tool, and no loop moves their Runs.
-// Channels are switched off (#922) and the old board's notes left with it (#846): neither has a loop. A Conversation's Runs are the Engine's own (#883): the worker only
-// lets go of the Runs a row holds once they ended (Held Conversation Runs). A loop waits `every`
-// milliseconds between passes, and stops waiting as soon as the worker is asked to stop.
+// Channels are switched off (#922) and the old board's notes left with it (#846): neither has a loop. A Conversation's
+// Runs are the Engine's own (#883): the worker only lets go of the Runs a row holds once they ended (Held Conversation
+// Runs). A loop waits `every` milliseconds between passes, and stops waiting as soon as the worker is asked to stop.
 const pause=every=>new Promise(resolve=>{ const end=Date.now()+every; const tick=()=>stopping||Date.now()>=end?resolve():setTimeout(tick,Math.min(1000,end-Date.now())); tick(); });
 // The stack starts the worker beside the gateway and PostgREST (after a backup, an update), so the database may not answer
 // yet: wait up to a minute for one answer before the first pass. A database that never answers still fails every pass.

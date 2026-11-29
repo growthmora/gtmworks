@@ -58,6 +58,8 @@ const arrivals=(messages:ConversationRecord['messages']):Arrival[]=>{
 // as a new element: the element names its turn, so the moved card stays still.
 const madeArrival=(message:ConversationRecord['messages'][number],agent:string):Arrival=>({key:`made:${agent}`,element:`${message.kind||'m'}${message.id}/made:${agent}`});
 const madeArrivals=(messages:ConversationRecord['messages']):Arrival[]=>messages.flatMap(message=>message.cards?.flatMap(card=>card.kind==='made'?[madeArrival(message,card.agent.id)]:[])??[]);
+// A team chat's line for a message to or from a profile that is no Agent of the Company (#1031), by its kind.
+const profileLines={profileFrom:'teamChatFromProfile',profileTo:'teamChatToProfile',profileReply:'teamChatReplyFromProfile'} as const;
 // The cause of a model error a retry cannot fix (#457), as the record names it.
 const refusalCause={credit:'noCredit',key:'keyRefused',model:'modelMissing',access:'noAccess'} as const;
 
@@ -188,7 +190,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    message.kind==='plain'?<li key={`plain${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="plain"><span dir="auto">{message.body}</span></li>
    // A message to or from a profile that is no Agent of the Company (#1031: the Engine's root profile, the Company's
    // shared space, an Agent this reader is not shown) is a plain line naming that profile, never hidden.
-   :message.kind==='profileFrom'||message.kind==='profileTo'||message.kind==='profileReply'?<li key={`${message.kind}${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind={message.kind}><span><b><bdi>{t(message.kind==='profileFrom'?'teamChatFromProfile':message.kind==='profileTo'?'teamChatToProfile':'teamChatReplyFromProfile',message.to||'')}</bdi></b> <bdi dir="auto">{message.body}</bdi></span></li>
+   :message.kind&&message.kind in profileLines?<li key={`${message.kind}${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind={message.kind}><span><b><bdi>{t(profileLines[message.kind as keyof typeof profileLines],message.to||'')}</bdi></b> <bdi dir="auto">{message.body}</bdi></span></li>
    // A message another profile was sent and that did not reach it (#1031): one line naming it, the Engine's words aside.
    :message.kind==='undelivered'?<li key={`undelivered${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="undelivered" role="status"><span><bdi>{t('teamChatUndelivered',message.to||'')}</bdi></span></li>
    // A Routine that failed says so in the team chat (#1029), in plain words, under its name; the Engine's notice is not shown.
