@@ -7,7 +7,7 @@ marketplace named in `.claude/settings.json` loads in local sessions only, so th
 also turned the `mattpocock-skills` plugin on for their own account sees each skill twice and can turn the plugin off.
 
 The skills read this repo's setup from `docs/agents/` (issue tracker, triage labels, domain docs, code review rules),
-pointed at by the Agent skills section of `CLAUDE.md`.
+pointed at by the Read when list of `AGENTS.md`.
 
 ## Which skills
 
