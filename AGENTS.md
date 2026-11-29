@@ -1,6 +1,6 @@
 # gtmworks
 
-An open-source, self-hosted marketing operating system whose aim is marketing run by Agents end to end. gtmworks is an interface and a gatekeeper over Hermes: Hermes keeps what Agents do, gtmworks stores only what is about people (ADR 0033). Agents get Hermes's full power first; a limit is added only after a real problem Omar names (ADR 0020). English-first UI with a complete Egyptian Arabic translation worded as in `design-reference/`: every new interface string goes in both message catalogues.
+An open-source, self-hosted marketing operating system whose aim is marketing run by Agents end to end. gtmworks is an interface and a gatekeeper over Hermes: Hermes keeps what Agents do, gtmworks stores only what is about people (ADR 0033). A new thing about Agents' work that Hermes lacks is built inside the Engine, in gtmworks's plugin, never in gtmworks's database (ADR 0038). Agents get Hermes's full power first; a limit is added only after a real problem Omar names (ADR 0020). English-first UI with a complete Egyptian Arabic translation worded as in `design-reference/`: every new interface string goes in both message catalogues.
 
 ## How work is done
 
