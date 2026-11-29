@@ -11,7 +11,7 @@ Evidence in brackets: `#n` is an issue or pull request here, `ADR n` is in `docs
 
 The order Omar set on 2026-11-21 (rs 0082, rounds 3 and 4):
 
-1. **RS Academy goes live on gtmworks.** One Company with two business lines kept apart inside Company knowledge for now.
+1. **RS Academy goes live on gtmworks.** One Company with two Business lines, each Card under its line (ADR 0038).
    - Knowledge: deep, read from every source, one section per line [rs 0082 Q3, Q12].
    - First Agents: Lead, customer problems first, then training manager, leads and follow-up, content and ads as two Agents [rs 0082 round 2].
    - Connections: the platform's MCP server already works as a remote server (`rspaac.com/api/mcp`); Google Drive (one folder), GitHub and Odoo come next [rs 0082 Q11, Q13, Q14].
@@ -66,7 +66,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ✅ **The Agent's screen: take control.** Take control for one session, live through gtmworks's own stream, then "Done"; closing, leaving or losing the connection gives it back, and anyone else watching sees who has control. [#713, replaces #198, ADR 0029]
 - ✅ **A handed step opens the screen.** An Agent hands a step over "on my screen": its card's "Open the screen" opens the view on "Done it", the Screen waits on its person with a banner, and "Done it" there is the chat card's one record. [#714, replaces #199]
 - 🟡 **Pause and resume an Agent.** The Settings page has the button, but the pinned Engine cannot pause one Agent, so the issue is closed while the control stays "Soon" in the test (unclear). [#177, commit 4748aca4]
-- ⚪ **Business line inside a Company.** A line with its own voice, audience and look inside one Company, only if real mixing shows the need; until then lines are separated in Company knowledge. [rs 0082 Q3, decision of 2026-11-21]
+- ⚪ **Business line inside a Company.** A Company's lines (RS Academy: the platform and the offline and live courses), each written as a shared Skill and made by an Administrator in the Company's settings; every Card sits under its line or the whole Company, the board filters by line, and the Diagnosis gives every number by line. [ADR 0038, gtmworks 0092]
 - ⚪ **Repo manager Agent.** A specialist Agent that follows each repo; deferred until the other Agents prove efficient and stable. [rs 0082 Q14, Q18]
 
 ## 3. Conversations
@@ -103,7 +103,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ✅ **Comments.** A Card's comments are the Engine's, each under its writer's name; the old board's notes stay in the Activity log as written. [#22, #114, #200, #838, #846]
 - ✅ **Activity log.** One log for the Company with paging and filters. [#11]
 - 🟡 **Routines.** Each Agent's recurring work in its details and in Settings, added with one sentence, run now, paused, with the last result. Merged; waiting for the release (#572). [#31, #205, #488, #517]
-- 🟡 **Projects.** A project has a name, goal and status and holds Cards; the glossary also gives it an Offering, a Key date, Ad campaigns and Results, which are not built. [`projects.tsx`, `work_projects` table, GLOSSARY.md Project]
+- ✅ **A Card's Project.** A project is the name a Card's work goes under, given only when the Card is made, by which the board, the list and the calendar filter; the Projects page is gone and its old address opens the board. It leaves with spec #1050 (ADR 0038), when the `tenant` becomes the Card's Business line. [#1034, GLOSSARY.md Project]
 - 🟡 **A Card in review whose Manager cannot see its Agent.** It can wait on a person who cannot open it. [#513]
 - 🟡 **Board polish.** A drop leaves the board where the Card was let go instead of scrolling back to its old place (#556 ✅); a Card hidden by its Agent stays hidden everywhere. [#228, #367]
 - ✅ **A board like the Hermes Kanban board.** Cards assigned to an Agent or a person ("Assign to me"), Agents claim and move their Cards themselves, and a Card's details cut to the minimum: the board is the Engine's own Kanban board, in the look approved in `design-reference-card/`. [decision 0065, ADR 0026, ADR 0033, #831]
@@ -178,7 +178,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - 🟡 **Numbers from connected apps.** The page reads through `connectedApps()`, which returns an empty list today, so no live figure shows; the issue is closed but the source is a stub (unclear). [#35, `lib/numbers.mjs`]
 - ⚪ **Results as records.** A number for a period, read from a connection or typed in by the team, such as leads by source and sales per offering. [GLOSSARY.md Result]
 - ⚪ **Monthly Diagnosis.** An Agent's read of the business and the marketing that names its Weak points, each a Card for the Agent whose job it is, approved inside the Company before the monthly plan. RS Academy runs it first, as Agent work on the Engine's Routines and board. [GLOSSARY.md Diagnosis, Weak point; rs 2026-11-29; no code]
-- ⚪ **Results for a Project.** Sales and leads per project goal. [GLOSSARY.md Project]
+- ⚪ **Results for a Project.** Sales and leads per Project. [GLOSSARY.md Project]
 - ⚪ **Sales, Performance and Strategy pages.** Sidebar entries that open empty. [`lib/navigation.ts`]
 
 ## 10. People, roles and access

@@ -5,7 +5,9 @@ date: 2026-11-29
 
 # A new feature lives in one of three homes
 
-Omar's decision of 2026-11-29 (vault decision 0092), after he asked whether gtmworks can borrow every Hermes feature as it is and add its own, such as marketing posts on the board, as a plugin. It carries the rule of [ADR 0033](0033-an-interface-and-a-gatekeeper-over-hermes.md) forward to features that do not exist yet.
+Omar's decision of 2026-11-29 (vault decision 0093), after he asked whether gtmworks can borrow every Hermes feature as it is and add its own, such as marketing posts on the board, as a plugin. It carries the rule of [ADR 0033](0033-an-interface-and-a-gatekeeper-over-hermes.md) forward to features that do not exist yet.
+
+Numbering: merged as ADR 0038 in #1045; another record took 0038 the same day ([a Card's Business line is its Engine tenant](0038-a-cards-business-line-is-its-engine-tenant.md)), so this one is 0039.
 
 It says where a feature is built, not when: [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md) item 4 stands, and no spec for a new feature is opened before the move onto Hermes ends.
 

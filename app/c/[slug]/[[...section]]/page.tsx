@@ -17,12 +17,15 @@ import { companySkillAgents } from '@/lib/company-skill-items';
 import Board from './board';
 import BoardViews from './board-views';
 import Waiting from './waiting';
-import Projects from './projects';
 import Usage from './usage';
 import { managedUsage } from '@/lib/company-app-items';
 
 export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string}>}) { const {t}=await getI18n();
- const {slug,section:parts}=await params; const oldCard=parts?.[0]==='work'&&parts?.[1]==='board'&&parts.length>2; const section=oldCard?'work/board':parts?.join('/') || 'home'; const db=await supabase(); const reader=await companyReader(slug);
+ const {slug,section:parts}=await params; const oldCard=parts?.[0]==='work'&&parts?.[1]==='board'&&parts.length>2; const section=oldCard?'work/board':parts?.join('/') || 'home';
+ // The Projects page is gone (#1034): a project is the name a Card's work goes under, which the Engine keeps, so an old
+ // address of the page opens the board.
+ if(section==='projects') redirect(`/c/${slug}/work/board`);
+ const db=await supabase(); const reader=await companyReader(slug);
  // Signing in returns to the page asked for, with the settings overlay's own state (section, agent, period), the Card
  // open over the board (card) kept, so a link to Settings, Subscription and models or to a Card opens there; other query
  // values (one-time notices) are not carried.
@@ -58,9 +61,8 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
   return <Page title={title}><main className="content"><Waiting key={`${company.id}:waiting`} company={company.id} writer={canCreate} reviewer={manage} me={user.id} items={items} message={message}
    people={{slug}}/></main></Page>;
  }
- const {data:projects}=section==='projects'?await db.from('work_projects').select('id,name,goal,status').eq('company_id',company.id).order('id'):{data:[]};
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({rows,available})=>available?rows:null):null;
  const settingsLeaf:Record<string,string>={'settings/members':'members'};
  const crumbs=settingsLeaf[section]?[{label:company.name,href:`/c/${slug}/home`},{label:t('settings'),href:`/c/${slug}/settings`},{label:t(settingsLeaf[section])}]:undefined;
- return <Page title={title} crumbs={crumbs}><main className="content">{section==='projects'?<Projects slug={slug} company={company.id} projects={projects || []} canEdit={canCreate} message={message}/>:section==='skills'?<Skills company={company.id} slug={slug} agents={skillAgents} manage={manage} refused={query.refused} failed={!!query.failed}/>:section==='agents'?<div className="stack"><CompanyHermesAgents key={company.id} company={company.id} owner={canOwner} initial={companyHermesAgents || []}/></div>:section==='usage'?<Usage slug={slug} rows={usageRows}/>:section==='settings/members'?<Members members={(members || []) as unknown as Parameters<typeof Members>[0]['members']} agents={(inviteAgents || []) as unknown as Parameters<typeof Members>[0]['agents']} audit={audit || []} slug={slug} company={company.id} manage={manage} canOwner={canOwner} me={user.id} message={message}/>:section==='home'?<Home slug={slug} companyId={company.id} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={placeholders[section]?t(placeholders[section]):t('noDataToDisplayYet')}/></section>}</main></Page>;
+ return <Page title={title} crumbs={crumbs}><main className="content">{section==='skills'?<Skills company={company.id} slug={slug} agents={skillAgents} manage={manage} refused={query.refused} failed={!!query.failed}/>:section==='agents'?<div className="stack"><CompanyHermesAgents key={company.id} company={company.id} owner={canOwner} initial={companyHermesAgents || []}/></div>:section==='usage'?<Usage slug={slug} rows={usageRows}/>:section==='settings/members'?<Members members={(members || []) as unknown as Parameters<typeof Members>[0]['members']} agents={(inviteAgents || []) as unknown as Parameters<typeof Members>[0]['agents']} audit={audit || []} slug={slug} company={company.id} manage={manage} canOwner={canOwner} me={user.id} message={message}/>:section==='home'?<Home slug={slug} companyId={company.id} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={placeholders[section]?t(placeholders[section]):t('noDataToDisplayYet')}/></section>}</main></Page>;
 }

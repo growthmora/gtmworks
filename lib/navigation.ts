@@ -4,7 +4,7 @@ export const shellNav = [['chat','chats','chat'], ['work/board','marketingBoard'
 // Every company section and its title. Sections without a sidebar entry still open inside the shell.
 const primaryNav =[['search','search'], ['home','home'], ['approvals','inbox']] as const;
 const navGroups = [
- {label:'workGroup',items:[['work/board','work'],['projects','projects'],['recurring','routines'],['campaigns','campaigns'],['library','library'],['publishing','publishing']]},
+ {label:'workGroup',items:[['work/board','work'],['recurring','routines'],['campaigns','campaigns'],['library','library'],['publishing','publishing']]},
  {label:'results',items:[['sales','salesAndCustomers'],['performance','performance'],['strategy','strategyAndLearning']]},
  {label:'team',items:[['agents','teamAgents'],['skills','skills'],['connections','connections'],['history','activityLog']]},
 ] as const;
