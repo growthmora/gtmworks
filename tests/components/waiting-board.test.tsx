@@ -11,7 +11,6 @@ import '@/app/shell.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/approvals', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
-vi.mock('@/app/c/[slug]/[[...section]]/skill-actions', () => ({ answerAgentAccess: vi.fn(), answerAgentRequest: vi.fn(), answerAgentChange: vi.fn() }));
 
 // "Waiting on you" (/approvals, spec #831, #846) is the Engine's board opened on its first column, which holds the reader's
 // own list: the board's Cards that wait on them and their other rows. The board's other waiting Cards are not drawn there,
@@ -32,8 +31,8 @@ beforeEach(() => {
  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === `/api/board?company=${company}` ? { cards: [mine, theirs, planned], main: null } : {}), { status: url.startsWith('/api/board?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
 });
 afterEach(() => { vi.unstubAllGlobals(); });
-const show = (own: boolean) => render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, requests: {}, removed: {} }}><main className="content">
- <Board company={company} slug="rs-learning" writer reviewer me="p-1" own={own ? { items: [item], people: { slug: 'rs-learning', company, lead: 'Lead', alone: false } } : undefined}/>
+const show = (own: boolean) => render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><main className="content">
+ <Board company={company} slug="rs-learning" writer reviewer me="p-1" own={own ? { items: [item], people: { slug: 'rs-learning' } } : undefined}/>
 </main></LooksProvider></LanguageProvider>);
 const waiting = () => document.querySelector('.col[data-column="waiting"]')!;
 

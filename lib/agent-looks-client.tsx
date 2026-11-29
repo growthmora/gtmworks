@@ -39,10 +39,6 @@ export function useAgentLook(agent:string|null|undefined):AgentLook {
 }
 // The Company whose looks the reader may change, for its Owner; null for every other Role.
 export const useLookChanger=()=>useContext(Changer);
-// The id the Agent a request asks for will have, so the request's card shows the made Agent's face.
-export function useRequestAgent(request:number|string):string|null {
- return useContext(Looks).requests[String(request)]??null;
-}
 
 function FaceDefs() {
  return <svg className="face-defs" width="0" height="0" aria-hidden="true" focusable="false">

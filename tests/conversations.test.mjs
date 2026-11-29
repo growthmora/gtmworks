@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handTurn, latestEnd, offeredChoices, queuedWaiting, questionParts, replyCardOf, shown, stepsOfReplies, waiting, withDecisions, withTeamWork } from '../lib/conversations.ts';
+import { handTurn, latestEnd, offeredChoices, queuedWaiting, questionParts, replyCardOf, shown, stepsOfReplies, waiting, withTeamWork } from '../lib/conversations.ts';
 
-// A Conversation's decisions (an Owner's answer to a request) show where they happened among the messages and notes.
-// The line under a reply that said a rule was saved or suggested, and a decision on a rule, left with the rule record
-// (#929).
+// A Conversation's notes show where they were written among the messages. The line under a reply that said a rule was
+// saved or suggested, and a decision on a rule, left with the rule record (#929); a request's card and the line of its
+// answer left with the request queues (#930).
 const at=(/** @type {number} */ minute)=>`2026-06-10T18:${String(minute).padStart(2,'0')}:00+00:00`;
 const messages=[
  {id:1,author:/** @type {const} */('person'),author_name:'Youssef',body:'I want an agent for the blog',run_id:'r1',created_at:at(1)},
@@ -14,41 +14,10 @@ const messages=[
 ];
 const order=(/** @type {import('../lib/conversations.ts').ConversationMessage[]} */ record)=>record.map(message=>message.kind?`${message.kind}`:message.id);
 
-test('a decision shows at its time among the messages and notes, and one after them all comes last',()=>{
- const made={kind:/** @type {const} */('request'),by:'Omar',name:'Blog',at:at(5),made:/** @type {const} */(true)};
- const record=withDecisions(shown(messages),[made],'Lead');
- assert.deepEqual(order(record),[1,2,'decided',3,4]);
- assert.deepEqual(record[2],{id:0,author:'agent',author_name:'Lead',body:'',created_at:at(5),kind:'decided',decided:made});
- const declined={kind:/** @type {const} */('request'),by:'Sara',name:'Ads',at:at(20),made:/** @type {const} */(false),reason:'Not now'};
- const later=withDecisions(shown(messages),[declined,made],'Lead');
- assert.deepEqual(later.filter(message=>message.kind==='decided').map(message=>message.decided),[made,declined]);
- assert.equal(later.at(-1)?.decided,declined);
- const withNote=withTeamWork(later,[{id:9,author_name:'Youssef',addressed_name:'Omar',body:'See this',created_at:at(4)}]);
- assert.deepEqual(order(withNote),[1,2,'note','decided',3,4,'decided']);
- // No message of the record is a saved rule's line.
- assert.ok(!later.some(message=>/** @type {string|undefined} */(message.kind)==='saved'));
-});
-
-const asking=[
- {id:1,author:/** @type {const} */('person'),author_name:'Youssef',body:'I want someone to follow up our WhatsApp leads',run_id:'r1',created_at:at(1)},
- {id:2,author:/** @type {const} */('agent'),author_name:'Lead',body:'I prepared your request and sent it to Omar.',run_id:'r1',created_at:at(2)},
- {id:3,author:/** @type {const} */('person'),author_name:'Youssef',body:'And one for the blog',run_id:'r2',created_at:at(10)},
-];
-const request=(/** @type {number} */ id)=>({id,name:'WhatsApp Leads',job:'Follows up the WhatsApp leads.',apps:[],askedBy:'Youssef',askedWith:'I want someone to follow up our WhatsApp leads',state:/** @type {const} */('waiting'),owners:['Omar']});
-
-test('a request\'s card is in Lead\'s reply of its run, or is Lead\'s whole turn when Lead wrote nothing',()=>{
- const cards=[{run_id:'r1',at:at(2),card:{kind:/** @type {const} */('request'),request:request(7)}},{run_id:'r2',at:at(11),card:{kind:/** @type {const} */('request'),request:request(8)}}];
- const record=shown(asking,[],cards,'Lead');
- assert.deepEqual(order(record),[1,2,3,'made']);
- assert.deepEqual(record[1].cards,[cards[0].card]);
- assert.deepEqual(record[3],{id:3,author:'agent',author_name:'Lead',body:'',created_at:at(11),kind:'made',cards:[cards[1].card]});
-});
-
-test('an Owner\'s answer to a request shows at its time',()=>{
- const made={kind:/** @type {const} */('request'),made:true,by:'Omar',name:'WhatsApp Leads',at:at(5)};
- const record=withDecisions(shown(asking,[],[{run_id:'r1',at:at(2),card:{kind:/** @type {const} */('request'),request:request(7)}}],'Lead'),[made],'Lead');
- assert.deepEqual(order(record),[1,2,'decided',3]);
- assert.equal(record[2].decided,made);
+test('a note shows at its time among the messages, and no line says a rule was saved or a request was answered',()=>{
+ const record=withTeamWork(shown(messages),[{id:9,author_name:'Youssef',addressed_name:'Omar',body:'See this',created_at:at(4)}]);
+ assert.deepEqual(order(record),[1,2,'note',3,4]);
+ assert.ok(!record.some(message=>['saved','decided'].includes(/** @type {string|undefined} */(message.kind)??'')));
 });
 
 // #136: a card any Agent shows with its reply, read from its row; a row of a kind this version does not know is left out.

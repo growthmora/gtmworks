@@ -17,14 +17,12 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] });
 afterEach(async () => { vi.useRealTimers(); await reducedMotion(false); });
 
-// Two Agents of one Company with the looks the database keeps for them (#696), and one request's Agent to come.
+// Agents of one Company with the looks the database keeps for them (#696).
 const looks: CompanyLooks = {
  agents: {
   lead: { shape: 'circle', colour: 'indigo', temperament: 'calm' },
   ads: { shape: 'blob', colour: 'rose', temperament: 'energetic' },
-  coming: { shape: 'circle', colour: 'teal', temperament: 'neat' },
  },
- requests: { 7: 'coming' },
  removed: {},
 };
 const Company = ({ children }: { children: React.ReactNode }) => <div className="gw"><LooksProvider looks={looks}>{children}</LooksProvider></div>;
@@ -47,14 +45,6 @@ test('every Agent wears its own look, the same at every size, and one with none 
  expect(getComputedStyle(lead.querySelector('.f-body')!).borderRadius).toBe('50%');
  const box = lead.getBoundingClientRect();
  expect([box.width, box.height]).toEqual([56, 56]);
-});
-
-test('a request\'s card asks for the face its Agent will have', async () => {
- const { useRequestAgent } = await import('@/lib/agent-looks-client');
- function Request() { return <AgentFace agent={useRequestAgent(7)} size={48}/>; }
- await render(<Company><Request/><AgentFace agent="coming" size={48}/></Company>);
- expect(faceOf('coming').dataset.colour).toBe('teal');
- expect(base(faceOf('coming'))).toBe(base(faceOf('coming', 1)));
 });
 
 test('from 24px a face breathes as its temperament does; under 24px it is still', async () => {

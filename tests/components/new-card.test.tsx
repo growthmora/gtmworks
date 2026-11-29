@@ -13,7 +13,6 @@ import '@/app/shell.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/board' }));
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
-vi.mock('@/app/c/[slug]/[[...section]]/skill-actions', () => ({ answerAgentRequest: vi.fn() }));
 afterEach(async () => { vi.unstubAllGlobals(); await cdp().send('Emulation.setEmulatedMedia', { features: [] }); });
 
 // New card (spec #831, #836; design-reference-card: ncOpen): one small form over the board. Whom a Card may be given
@@ -30,7 +29,7 @@ function engine(made: (body: Record<string, unknown>) => Response = () => answer
  });
  return sent;
 }
-const open = (language: 'en' | 'ar' = 'en', handlers: Partial<ComponentProps<typeof NewCard>> = {}) => render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, requests: {}, removed: {} }}>
+const open = (language: 'en' | 'ar' = 'en', handlers: Partial<ComponentProps<typeof NewCard>> = {}) => render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}>
  <NewCard company={company} onClose={() => {}} onMade={() => {}} {...handlers}/></LooksProvider></LanguageProvider>);
 
 for (const language of ['en', 'ar'] as const) for (const width of [1440, 390]) test(`in ${language} at ${width}px New card fits the window, starts on its title, and Close closes it making nothing`, async () => {
@@ -107,7 +106,7 @@ test('a refused Card says so and keeps the form, and a retry sends the same key'
 // The list and the calendar read the board (#845); their socket to the board's live stream never opens here.
 for (const view of ['list', 'calendar'] as const) test(`on the ${view}, + New card leads to New card on the board`, async () => {
  engine(); vi.stubGlobal('WebSocket', class extends EventTarget { close() {} });
- const screen = await render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, requests: {}, removed: {} }}><BoardViews company={company} slug="rs-learning" view={view} writer/></LooksProvider></LanguageProvider>);
+ const screen = await render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><BoardViews company={company} slug="rs-learning" view={view} writer/></LooksProvider></LanguageProvider>);
  await expect.element(screen.getByRole('link', { name: '+ New card' })).toHaveAttribute('href', '/c/rs-learning/work/new');
 });
 

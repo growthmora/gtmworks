@@ -24,6 +24,20 @@ test('the rule record (#929) lists its table and every database function made fo
  assert.deepEqual(functions.filter(name=>!made.includes(name)),[],'a listed function the schema does not have');
 });
 
+test('the three request queues (#930) list their tables and every database function made for them', () => {
+ const { tables, functions } = features.requests;
+ assert.deepEqual(tables,['lead_agent_requests','agent_access_requests','agent_change_proposals']);
+ const schema=readFileSync('supabase/schema.sql','utf8');
+ const made=[...new Set([...schema.matchAll(/^CREATE FUNCTION public\.(\w+)\(/gm)].map(match=>match[1]))];
+ // Every function named for a request for an Agent, a request to open one or a change proposal. The held changes of
+ // memory and Skills (hold_, drop_, finish_agent_change and finish_held_agent_changes) are the "Held changes" loop's,
+ // which stays.
+ const held=new Set(['hold_agent_change','drop_agent_change','finish_agent_change','finish_held_agent_changes']);
+ const queue=/agent_access|agent_change|agent_request|request_agent|ask_to_open|ask_lead_for_agents|propose/;
+ assert.deepEqual(made.filter(name=>queue.test(name)&&!held.has(name)&&!functions.includes(name)).sort(),[],'a request function the list leaves out');
+ assert.deepEqual(functions.filter(name=>!made.includes(name)),[],'a listed function the schema does not have');
+});
+
 test('the check finds a removed table or function named in code, and passes names that only hold one', () => {
  assert.deepEqual(removedNames("const {data}=await db.from('agent_rules').select('id');"),[{name:'agent_rules',line:1}]);
  assert.deepEqual(removedNames("a\nawait db.rpc('decide_agent_rule',{c})"),[{name:'decide_agent_rule',line:2}]);

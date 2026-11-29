@@ -14,15 +14,14 @@ import { extname, join, resolve, sep } from 'node:path';
 // The built steps also take `goto` (a built page opened as a document, captured while it still streams) and `finish` (a
 // selector whose own animations are ended at once); `builtSettle: false` captures right after the steps, without waiting
 // for the network to go quiet.
-// Every screen starts from the prototype's default state. Only the alone screens and a Member's request screens touch
-// the "viewing as" switcher: the alone ones show the workspace of an Owner working alone (#10); built, that is seeded
-// R&S Consultations, its one Member Omar, with work_mode set to 'alone'. The
-// request ones show Youssef, a Contributor in the team (#17); built, that is the first Contributor, signed in with
-// --sign-in reviewer@example.com, over a request set up by hand (the compared screens' state for it went with #257).
+// Every screen starts from the prototype's default state. Only the alone screens and a Member's screens touch the
+// "viewing as" switcher: the alone ones show the workspace of an Owner working alone (#10); built, that is seeded R&S
+// Consultations, its one Member Omar, with work_mode set to 'alone'. A Member's show Youssef, a Contributor in the team
+// (#17); built, that is the first Contributor, signed in with --sign-in reviewer@example.com. The request, access and
+// change screens left with the request queues (#930).
 const settings = [{ click: '#btn-me' }, { click: '[data-action="sov-open"]' }, { waitFor: '#sov[open] #sov-nav-company' }];
 const alone = [{ click: '#btn-me' }, { click: '[data-action="set-as"][data-person="omar"][data-world="solo"]' }, { waitFor: '#sb-recent' }];
 const asYoussef = [{ click: '#btn-me' }, { click: '[data-action="set-as"][data-person="youssef"][data-world="team"]' }, { waitFor: '#sb-recent' }];
-const youssefRequest = [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-wa"]' }, { waitFor: '.ac-card' }];
 // #185. The Team table's invitation, the same on both sides: open the form, send one, see its "Invite sent" row, then
 // open the form again.
 const inviteSteps = [{ click: '#inv-toggle' }, { fill: ['#inv-email', 'nour.hassan@rslearning.com'] }, { click: '.inv-go' }, { waitFor: '.ta-pending' }, { click: '#inv-toggle' }, { waitFor: '#inv-email' }];
@@ -30,7 +29,6 @@ const board = [{ click: '#sb-nav [data-view="board"]' }, { waitFor: '#board-cols
 const pickChat = [{ click: '#sh-tab-chat' }, { waitFor: '.priv-sheet' }];
 const youssefAsks = 'Plan the Saudi ads for January';
 // #167. Youssef asks the main Agent for an article, the job of SEO & Content, which is hidden from him.
-const askForHidden = [{ click: '#btn-newchat' }, { fill: ['#ta-main', 'Write an SEO article about the accounting course'] }, { click: '[data-action="send"][data-key="main"]' }, { waitFor: '[data-action="ask-mgr"]' }];
 const settingsSection = section => [...settings, { click: `#sov-nav-${section}` }, { waitFor: `#sov-nav-${section}[aria-current]` }];
 // The ids of the optional comparison fixture (design/COMPARE.md, "Representative captures"). The tool never applies
 // it: a person loads it by hand into a throwaway local database, then passes these ids with --built-path.
@@ -107,9 +105,6 @@ export const screens = {
   // One Agent's page: Lead's settings inside the overlay. Built: the comparison fixture's main Agent, Lead (the seed
   // alone has no Agent with that id, so without the fixture the overlay shows the Agents list).
   agent: { reference: { steps: [...settingsSection('agents'), { click: '#sov-ag-lead' }, { waitFor: '#sov-tab-settings' }] }, builtPath: `/c/rs-learning/settings?agent=${fixture.mainAgent}` },
-  // #178. Settings, Agents, Analyst: the note under its tabs while Lead's proposed model for it waits for the Owner
-  // (the reference's chg-analyst). Built: the comparison fixture's Analyst, with the same proposal (#19).
-  'agent-proposal': { reference: { steps: [...settingsSection('agents'), { click: '#sov-ag-analyst' }, { waitFor: '.sov-pend' }] }, builtPath: `/c/rs-learning/settings?agent=${fixture.analyst}` },
   // #30. Settings, Apps: the reference draws its app catalogue there; built, the apps the Engine offers the Company.
   apps: { reference: { steps: [...settingsSection('apps'), { waitFor: '#sov-apps .app-card' }] }, builtPath: '/c/rs-learning/settings?section=apps' },
   account: { reference: { steps: settingsSection('account') }, builtPath: '/c/rs-learning/settings?section=account' },
@@ -186,27 +181,8 @@ export const screens = {
   // Ads's page in Settings, saying when it was made and at whose request (#13). The reference also lists the rule it was
   // told; the built page has no Rules list (#929). Built: the fixture's Ads, which Lead made.
   'made-agent': { reference: { steps: [...settingsSection('agents'), { click: '#sov-ag-ads' }, { waitFor: '#sov-tab-settings' }] }, builtPath: `/c/rs-learning/settings?agent=${fixture.agent}` },
-  // The reference shows the request Omar answers in his chat with Lead; the product, where it waits.
+  // A Member's "Ask for an agent" tile: Lead's chat with the Member's hint (#17).
   'ask-agent': { reference: { steps: [...asYoussef, { click: '#sb-agents [data-action="new-agent"]' }, { waitFor: '.new-hint' }] }, builtPath: '/c/rs-learning/chat?new=agent' },
-  'request-sent': { reference: { steps: [...asYoussef, ...youssefRequest] }, builtPath: '/c/rs-learning/conversations/6b000000-0000-0000-0000-000000000003' },
-  // #19. Lead's proposed model for Analyst: in Omar's chat with Lead, and where it waits on him. Built: the fixture's
-  // Conversation and Approvals.
-  'change-proposed': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-lead-model"]' }, { waitFor: '.chg-card' }] }, builtPath: '/c/rs-learning/conversations/62000000-0000-0000-0000-000000000010' },
-  'change-waiting': { reference: { steps: [...board, { waitFor: '.kcard[data-card="c-chg-analyst"]' }, { scrollTo: '.kcard[data-card="c-chg-analyst"]' }] }, builtPath: '/c/rs-learning/approvals' },
-  // #484. The same proposal opened from its board card in Waiting on you (the reference opens it in the chat), with its
-  // "Now" row, and its "Edit, then approve" form with the models. Built: Approvals, the board card, then Edit.
-  'change-opened': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-lead-model"]' }, { waitFor: '.chg-card' }] }, builtPath: '/c/rs-learning/approvals',
-   builtSteps: [{ click: '.chg-kcard .kcard__title' }, { waitFor: '[role="dialog"] [data-row="now"]' }] },
-  'change-edit': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-lead-model"]' }, { waitFor: '.chg-card' }, { click: '[data-action="chg-edit"]' }, { waitFor: '[data-action="chg-model"]' }] }, builtPath: '/c/rs-learning/approvals',
-   builtSteps: [{ click: '.chg-kcard .kcard__title' }, { waitFor: '[role="dialog"] [data-row="now"]' }, { click: '[role="dialog"] .card__actions button:nth-of-type(2)' }, { waitFor: '.chg-models' }] },
-  // #167. Lead's card asking whether to request an Agent hidden from the first Contributor (SEO & Content, as the
-  // reference hides it from Youssef): offered, then after "Ask", then after "No, never mind". Built: the fixture's three
-  // Conversations of the first Contributor with Lead, captured with --sign-in reviewer@example.com.
-  'access-ask': { reference: { steps: [...asYoussef, ...askForHidden] }, builtPath: '/c/rs-learning/conversations/62000000-0000-0000-0000-000000000020' },
-  'access-sent': { reference: { steps: [...asYoussef, ...askForHidden, { click: '[data-action="ask-mgr"][data-answer="yes"]' }, { waitFor: '.card.is-resolved .card__outcome' }, { waitGone: '#toast-host .toast' }] }, builtPath: '/c/rs-learning/conversations/62000000-0000-0000-0000-000000000021' },
-  'access-no': { reference: { steps: [...asYoussef, ...askForHidden, { click: '[data-action="ask-mgr"][data-answer="no"]' }, { waitFor: '.card.is-resolved .card__outcome' }, { waitGone: '#toast-host .toast' }] }, builtPath: '/c/rs-learning/conversations/62000000-0000-0000-0000-000000000022' },
-  'request-waiting': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-wa-req"]' }, { waitFor: '.ac-card--req' }] }, builtPath: '/c/rs-learning/approvals' },
-  'request-made': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-wa-req"]' }, { click: '#ac-yes-rq-seed' }, { waitFor: '.ac-card:not(.ac-card--req)' }, ...asYoussef, ...youssefRequest] }, builtPath: '/c/rs-learning/conversations/6b000000-0000-0000-0000-000000000003' },
   // #153. The composer's "+" menu, opened in the Conversation with Lead.
   'plus-menu': { reference: { steps: [{ click: '.composer [data-action="plus-menu"]:visible' }, { waitFor: '[data-plus-menu]:not([hidden])' }, { finish: '[data-plus-menu]:not([hidden])' }] }, builtPath: '/c/rs-learning/chat',
    builtSteps: [{ click: '.composer__btn[aria-haspopup="menu"]' }, { waitFor: '.composer .menu' }, { finish: '.composer .menu' }] },

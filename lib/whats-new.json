@@ -1,5 +1,11 @@
 [
  {
+  "issue": 930,
+  "date": "2026-11-29",
+  "en": { "title": "Requests for agents and change proposals were removed", "body": "Conversations no longer show a request for an agent, a request to open an agent or a proposed change to an agent's settings, Waiting on you no longer lists or counts them, also the ones left from before, and Settings no longer marks an agent with a proposal waiting. If you want a new agent, an agent opened for you or an agent's setting changed, tell an Administrator; they still choose which agents each member talks to." },
+  "ar": { "title": "طلبات الوكلاء واقتراحات التغيير اتشالت", "body": "المحادثات مبقتش بتعرض طلب وكيل أو طلب فتح وكيل أو اقتراح تغيير في إعدادات وكيل، و«مستنيك» مبقاش بيعرضهم ولا بيعدّهم، حتى اللي كانوا موجودين قبل كده، والإعدادات مبقتش بتعلّم على وكيل مستني اقتراح. لو عايز وكيل جديد، أو وكيل يتفتحلك، أو إعداد في وكيل يتغيّر، قول للأدمن؛ وهو لسه اللي بيختار كل عضو بيكلم أنهي وكلاء." }
+ },
+ {
   "issue": 929,
   "date": "2026-11-28",
   "en": { "title": "Rules and lessons were removed", "body": "An agent's page no longer lists the rules it was told, Learning no longer shows rules or lessons, and Waiting on you no longer asks you to approve a lesson. To have an agent remember something, tell it in your Conversation and it keeps it in its own memory; what the whole team should follow, write in Company knowledge. The rules an agent already had stay in its instructions, where you can edit them." },

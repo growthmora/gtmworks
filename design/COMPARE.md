@@ -73,7 +73,6 @@ The prototype has no URL routes. Its sidebar switches between four views (`data-
 | `invite` | Settings, Company: "Invite a member", one invitation sent (its row marked Invite sent and the toast), then the form opened again (#185). The same steps run on the built page | `/c/rs-learning/settings` |
 | `agents` | Settings, Agents | `/c/rs-learning/settings?section=agents` |
 | `agent` | Settings, Agents, Lead: one Agent's page | `/c/rs-learning/settings?agent=61000000-0000-0000-0000-000000000001` (the fixture's Lead) |
-| `agent-proposal` | Settings, Agents, Analyst: the note under its tabs while Lead's proposed model for it waits for the Owner (#178) | `/c/rs-learning/settings?agent=61000000-0000-0000-0000-000000000004` (the fixture's Analyst and its proposal) |
 | `apps` | Settings, Apps: the app catalogue (#30) | `/c/rs-learning/settings?section=apps` (needs a Company profile in the Engine) |
 | `account` | Settings, Your account | `/c/rs-learning/settings?section=account` |
 | `knowledge` | Settings, Company knowledge, on its first part, Brand voice (#27) | `/c/rs-learning/settings?section=knowledge` |
@@ -98,14 +97,6 @@ The prototype has no URL routes. Its sidebar switches between four views (`data-
 | `made-agent` | Settings, Agents, Ads: the page of an Agent Lead made, with when and at whose request (#13). The reference also lists the rules it was told; the product has no Rules list (#929) | `/c/rs-learning/settings?agent=61000000-0000-0000-0000-000000000002` (the fixture's Ads) |
 | `chat-on-board` | Sidebar, the chat with Ads about the Meta campaign (`th-meta`), with the corner pill "On the board" (#144) | none (a uuid path; pass `--built-path /c/rs-learning/conversations/<id>` of a chat with an Agent other than the main one whose first reply put its Card on the board) |
 | `ask-agent` | Viewing as Youssef (team), his "Ask for an agent" tile: Lead's chat with the Member's hint (#17) | `/c/rs-learning/chat?new=agent` (with `--sign-in reviewer@example.com`) |
-| `request-sent` | Viewing as Youssef, his chat with Lead (`th-wa`) holding his request, not made yet (#17) | none (no built fixture: its set-up was a state of the compared screens removed by #257; set it up by hand before comparing) |
-| `request-waiting` | Omar's chat with Lead (`th-wa-req`): Youssef's request with No and Make it. The product decides it where it waits (#17) | none (no built fixture: its set-up was a state of the compared screens removed by #257; set it up by hand before comparing) |
-| `change-opened` | Omar's chat with Lead (`th-lead-model`): Lead's proposed model for Analyst. Built: its board card in Waiting on you, opened, with the "Now" row (#484) | `/c/rs-learning/approvals`, the board card opened (needs the fixture and an Engine that holds Analyst's profile) |
-| `change-edit` | The same card after "Edit, then approve": the model choices (#484) | `/c/rs-learning/approvals`, the board card opened, then Edit (the same) |
-| `request-made` | Omar presses Make it, then viewing as Youssef, his chat with the made request (#17) | none (no built fixture: its set-up was a state of the compared screens removed by #257; set it up by hand before comparing) |
-| `access-ask` | Viewing as Youssef, a new chat with Lead asking for an SEO article, the job of an agent hidden from him: Lead's sentence and the card "Ask Sara for it?" with its two buttons (#167) | `/c/rs-learning/conversations/62000000-0000-0000-0000-000000000020` (needs the fixture; with `--sign-in reviewer@example.com`) |
-| `access-sent` | The same, after "Ask Sara": the card reads "Sent to Sara · time" (#167) | `/c/rs-learning/conversations/62000000-0000-0000-0000-000000000021` (needs the fixture; with `--sign-in reviewer@example.com`) |
-| `access-no` | The same, after "No, never mind": the card reads that no request was sent (#167) | `/c/rs-learning/conversations/62000000-0000-0000-0000-000000000022` (needs the fixture; with `--sign-in reviewer@example.com`) |
 | `plus-menu` | The Conversation with Lead, the composer's "+" pressed: "Call an agent" and "Commands" (#153) | `/c/rs-learning/chat`, its "+" pressed |
 | `plus-menu-model` | The Conversation with Lead, the composer's "+" pressed and scrolled to its end: "Connect apps" with its count and the Owner's "Model" with the one in use checked (#158) | none (a uuid path; pass `--built-path /c/rs-learning/conversations/<id>` of the Owner's Conversation, its Agent on an Engine that lists models) |
 | `plus-apps` | The Conversation with Lead, the composer's "+" pressed, then Connect apps: the apps sheet over the chat, the keyboard in its search (#202) | `/c/rs-learning/chat`, its "+" pressed, then Connect apps (needs a Company profile in the Engine for the apps; without one the sheet says they can't be read) |
@@ -113,7 +104,7 @@ The prototype has no URL routes. Its sidebar switches between four views (`data-
 
 The built settings overlay is route-backed: `/c/<slug>/settings` opens it, `?section=<name>` opens a section and `?agent=<id>` one Agent's page, so each state has one address. The `agent`, `made-card`, `made-agent` and `ready-roles` rows need the comparison fixture (below); on the seed alone the overlay shows the Agents list. "none" means the product has no equivalent page yet. Pass `--built-path` once a ticket builds one, and add it to the table in the same change.
 
-Every screen starts from the prototype's default state. The "viewing as" switcher is touched only by the alone screens and by `ask-agent`, `request-sent`, `request-made` and the `access-` screens, which show Youssef, a Contributor (#17, #167). To add a screen, add a row in `scripts/design-compare-lib.mjs` with its steps (`click`, `waitFor` or `scrollTo`, each with a CSS selector) and its built path.
+Every screen starts from the prototype's default state. The "viewing as" switcher is touched only by the alone screens, by `ask-agent`, which shows Youssef, a Contributor (#17), and by `card-chat-locked`. The request, access and change screens left with the request queues (#930). To add a screen, add a row in `scripts/design-compare-lib.mjs` with its steps (`click`, `waitFor` or `scrollTo`, each with a CSS selector) and its built path.
 
 #### Built steps for a page still loading
 
