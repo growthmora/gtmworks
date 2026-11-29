@@ -68,13 +68,13 @@ test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, resch
 
  // Pause, then resume: the Engine's job follows, and each is one row of the log.
  const ad=row(page,'Ads summary');
- await ad.getByRole('switch',{name:'Ads summary'}).click();
- await expect(ad.getByRole('switch',{name:'Ads summary'})).toHaveAttribute('aria-checked','false');
+ await ad.getByRole('switch',{name:'Ads summary',exact:true}).click();
+ await expect(ad.getByRole('switch',{name:'Ads summary',exact:true})).toHaveAttribute('aria-checked','false');
  await expect(ad.locator('.rt-next')).toHaveText('Paused · won’t run until you turn it back on');
  expect(fake.settings.cron.get(own(ads))![0].state).toBe('paused');
  await expect(ad.getByRole('button',{name:'Run “Ads summary” now'})).toHaveCount(0);
- await ad.getByRole('switch',{name:'Ads summary'}).click();
- await expect(ad.getByRole('switch',{name:'Ads summary'})).toHaveAttribute('aria-checked','true');
+ await ad.getByRole('switch',{name:'Ads summary',exact:true}).click();
+ await expect(ad.getByRole('switch',{name:'Ads summary',exact:true})).toHaveAttribute('aria-checked','true');
  expect(fake.settings.cron.get(own(ads))![0].state).toBe('scheduled');
 
  // Run now: the Engine runs it once, and its last run shows.

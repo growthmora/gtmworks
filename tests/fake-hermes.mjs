@@ -936,6 +936,25 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    repeat:{times:null,completed:0},enabled:!paused,state:paused?'paused':'scheduled',paused_at:null,paused_reason:null,created_at:new Date().toISOString(),
    next_run_at:paused?null:nextRun(),last_run_at:null,last_status:null,last_error:null,deliver:'local',origin,...(timezone?{timezone}:{})};
  };
+ // A job that delivers to `bot-chat` (#1029; cron/scheduler_delivery.py _deliver_to_bot_chat, the probe's question 5):
+ // its result is a user turn of the profile's Bot Chat under the Engine's own wrapper, which the Agent answers; a reply
+ // that is a silence marker sends nothing; a failed run's notice takes the same lane as a `diagnostic` turn, which the
+ // Agent does not answer. A profile with no Bot Chat gets nothing (`no canonical Bot Chat`). The real Engine sends it on
+ // its next housekeeping tick; here it is at once.
+ const toBotChat=(job,owner)=>{
+  if(!String(job.deliver??'').split(',').some(part=>part.trim().toLowerCase()==='bot-chat')) return;
+  const chat=settings.botChats.get(owner); if(!chat) return;
+  const found=settings.sessions.get(chat.id)??{profile:owner,messages:[]};
+  settings.sessions.set(chat.id,found);
+  const failed=settings.cronOutcome==='error';
+  const output=failed?`⚠️ Cron '${job.name}' failed: The model did not answer.`:typeof settings.cronReply==='function'?settings.cronReply(job):settings.cronReply;
+  if(!failed&&/^\s*\[SILENT\]/i.test(output)) return;
+  const at=Date.now()/1000;
+  const content=`[Cronjob "${job.name}" output — scheduled job, not the user. Review it, act on anything that needs action, and summarize for the chat.]\n\n${output}`;
+  found.messages.push({role:'user',content,timestamp:at,display_kind:'internal_notification',platform_message_id:`bot:${randomUUID().replaceAll('-','')}`,
+   ...(failed?{display_metadata:{notification_category:'diagnostic'}}:{})});
+  if(!failed) found.messages.push({role:'assistant',content:settings.reply(content,[],[],[]),finish_reason:'stop',timestamp:at+0.001});
+ };
  // The profile that holds a job: the hint when it does, else whichever profile does (web_routers/cron.py _job_owner_profile).
  const cronOwner=(id,hint)=>hint&&settings.cron.get(hint)?.some(job=>job.id===id)?hint:[...settings.cron].find(([,jobs])=>jobs.some(job=>job.id===id))?.[0]??null;
  // A job stored with a profile of its own (a test of an answer that mixed profiles) keeps it.
@@ -1937,6 +1956,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const updates=body?.updates; if(!updates||typeof updates!=='object') return send(response,422,{detail:'updates'});
      if('schedule' in updates) { const parsed=parseCron(updates.schedule); if(!parsed) return send(response,400,{detail:`Invalid schedule '${updates.schedule}'`}); job.schedule=parsed; job.schedule_display=parsed.display; if(job.state!=='paused') job.next_run_at=nextRun(); }
      for(const key of ['name','prompt','timezone']) if(typeof updates[key]==='string') job[key]=updates[key];
+     // Where the job sends its result (_normalize_dashboard_cron_updates): an empty one is `local`.
+     if('deliver' in updates) job.deliver=typeof updates.deliver==='string'&&updates.deliver.trim()?updates.deliver.trim():'local';
      return send(response,200,annotated(job,owner));
     }
     if(request.method==='POST'&&cronPath[2]==='pause') { Object.assign(job,{enabled:false,state:'paused',paused_at:new Date().toISOString(),next_run_at:null}); return send(response,200,annotated(job,owner)); }
@@ -1946,6 +1967,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const started=Date.now()/1000;
      settings.sessions.set(`cron_${job.id}_${Math.round(started*1000)}`,{profile:owner,started_at:started,ended_at:started+0.01,messages:[{role:'user',content:job.prompt,timestamp:started},...(settings.cronOutcome==='ok'?[{role:'assistant',content:typeof settings.cronReply==='function'?settings.cronReply(job):settings.cronReply,timestamp:started+0.005}]:[])]});
      Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(started*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
+     toBotChat(job,owner);
      return send(response,200,annotated(job,owner));
     }
    }

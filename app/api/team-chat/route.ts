@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { uuid } from '@/lib/conversations';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { recordTeamChatWriter, sendTeamChat, teamChatPage } from '@/lib/team-chat';
+import { recordTeamChatWriter, sawTeamChat, sendTeamChat, teamChatPage } from '@/lib/team-chat';
 
 // An Agent's team chat (#1027, ADR 0037): the page reads it (GET) while the Agent is writing, and one person's message
 // goes to the Engine's Bot Chat as one Run (POST). The page's own render reads it too; neither keeps a message.
@@ -25,6 +25,8 @@ export async function GET(request:NextRequest) {
   if(page.state==='missing') return refuse('teamChatNotFound',404);
   if(page.state==='failed') return refuse('teamChatFailed',503);
   if(page.state==='unread') return refuse('teamChatUnread',503);
+  // The page's read of its newest messages, made only while it is shown, is the reader seeing the chat (#1028).
+  if(offset===0) await sawTeamChat(db,{company,agent,readAt:page.readAt});
   return reply({messages:page.record.messages,writing:page.writing,failed:page.failed,more:page.more,nextOffset:page.nextOffset});
  } catch { return refuse('teamChatFailed',500); }
 }

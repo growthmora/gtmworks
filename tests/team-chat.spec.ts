@@ -163,9 +163,9 @@ test('a Viewer reads the team chat and cannot write in it',async({page})=>{
 test('a turn of a kind this ticket does not draw yet is a plain line of the chat, never hidden',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
- // A Routine's result, as the Engine stores it in the chat: a user turn gtmworks did not write, so it has no writer's row
- // and this ticket draws no card for it.
- fake.settings.sessions.get(chatOf().id)!.messages.push({role:'user',content:'[Cronjob "brief" output — scheduled job, not the user. Review it, act on anything that needs action, and summarize for the chat.]\n\nToday: three leads came in.',timestamp:Date.now()/1000,display_kind:'internal_notification'});
+ // Another Agent's message, as the Engine stores it in the chat (bot_mode_dm.py): a user turn gtmworks did not write, so
+ // it has no writer's row, and no ticket draws it yet. (A Routine's result is drawn as that Routine's since #1029.)
+ fake.settings.sessions.get(chatOf().id)!.messages.push({role:'user',content:'Message from 🤖 Alpha Writer (@alpha): Today: three leads came in.',timestamp:Date.now()/1000,display_kind:'internal_notification'});
  await page.reload();
  await expect(page.locator('.note[data-kind=plain]').last()).toContainText('Today: three leads came in.');
 });
@@ -175,7 +175,7 @@ test('a chat longer than one page opens on its newest and reads earlier messages
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  const chat=chatOf();
  const messages=fake.settings.sessions.get(chat.id)!.messages;
- for(let n=1;n<=55;n++) messages.push({role:'user',content:`[Cronjob "old" output — scheduled job, not the user. Review it, act on anything that needs action, and summarize for the chat.]\n\nOld line ${n}.`,timestamp:Date.now()/1000-1000+n,display_kind:'internal_notification'});
+ for(let n=1;n<=55;n++) messages.push({role:'user',content:`Message from 🤖 Alpha Writer (@alpha): Old line ${n}.`,timestamp:Date.now()/1000-1000+n,display_kind:'internal_notification'});
  await page.reload();
  // The newest page is drawn, with the way back to the older messages, whose oldest line is not on it yet.
  const earlier=page.getByRole('button',{name:'Load earlier messages'});

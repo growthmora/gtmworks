@@ -49,6 +49,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const sentRef=useRef<ConversationMessage[]>([]);
  useEffect(()=>{ sentRef.current=sent; },[sent]);
  const nextId=useRef(-1);
+ const readOnce=useRef(false);
 
  // A message the person sent leaves the page's own list once the session holds it: the same words by the same Member, at
  // or after the moment they were sent.
@@ -119,7 +120,11 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    }
    if(!gone) timer=setTimeout(read,open?pollEvery:pollIdle);
   };
-  timer=setTimeout(read,open?600:pollIdle);
+  // The first read is at once: a page the router drew from its cache (a team chat opened again from the sidebar) shows
+  // what arrived since, and the read records the open, so the sidebar's mark goes (#1028). The server's draw records
+  // none: a prefetch of the sidebar's link draws it too.
+  timer=setTimeout(read,!readOnce.current?0:open?600:pollIdle);
+  readOnce.current=true;
   return ()=>{ gone=true; clearTimeout(timer); };
  },[open,company,agent.id]);
 

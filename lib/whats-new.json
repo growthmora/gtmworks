@@ -1,5 +1,17 @@
 [
  {
+  "issue": 1029,
+  "date": "2026-11-29",
+  "en": { "title": "A recurring task can send its result to the team chat", "body": "Each recurring task has a switch that sends its result to its Agent's team chat, where the Agent answers it, one more reply for each run; a task that stays silent leaves nothing and one that fails says so. Every task's row also opens its last result." },
+  "ar": { "title": "المهمة المتكررة تقدر تبعت نتيجتها لشات الفريق", "body": "كل مهمة متكررة بقى ليها زرار بيبعت نتيجتها لشات الفريق بتاع الوكيل بتاعها، والوكيل بيرد عليها، يعني رد زيادة في كل مرة تشتغل فيها؛ المهمة اللي بتفضل ساكتة مبتسيبش حاجة، واللي بتفشل بتقول كده. وكل مهمة بقت بتفتح آخر نتيجة ليها من مكانها في القايمة." }
+ },
+ {
+  "issue": 1028,
+  "date": "2026-11-29",
+  "en": { "title": "The team chat shows when something new arrived", "body": "An Agent’s team chat in the sidebar is marked when someone wrote in it since you last opened it, and the mark goes when you open it." },
+  "ar": { "title": "شات الفريق بيقولك لما يوصل جديد", "body": "شات الفريق بتاع الوكيل في الشريط الجانبي بتظهر عليه علامة لما حد يكتب فيه من آخر مرة فتحته، والعلامة بتروح أول ما تفتحه." }
+ },
+ {
   "issue": 1019,
   "date": "2026-11-29",
   "en": { "title": "Odoo, Google Analytics and the Meta Page are ready entries of the command card", "body": "The apps sheet now offers Odoo, Google Analytics and Meta Page as command cards already filled in, each reading only with the read-only key its guide says how to make and where to paste." },

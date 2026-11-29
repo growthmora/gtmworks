@@ -90,7 +90,7 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
    section.current?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
    const rows=section.current?.querySelectorAll<HTMLElement>('.rt-row');
    const last=rows?.[rows.length-1];
-   (last?.querySelector<HTMLElement>('.switch')??last)?.focus({preventScroll:true});
+   (last?.querySelector<HTMLElement>(':scope > .switch')??last)?.focus({preventScroll:true});
   });
   return ()=>clearTimeout(timer);
  },[routines]);
@@ -114,7 +114,7 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
    {canManage&&routines&&<button ref={addButton} type="button" className="link-btn" aria-expanded={adding} onClick={open}>{t('agentRoutineAdd')}</button>}</h3>
   {routines===null?<div className="panel-card"><p className="panel-empty">{t('agentRoutineUnread')}</p></div>
    :routines&&<>
-    {(count>0||form)&&<ul className="panel-card">{routines.map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent} routine={routine} canManage={canManage} now={now} onChanged={readAgain} idPrefix="dp-rt" flash={flash===routine.id}/>)}{form}</ul>}
+    {(count>0||form)&&<ul className="panel-card">{routines.map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent} agentName={name} routine={routine} canManage={canManage} now={now} onChanged={readAgain} idPrefix="dp-rt" flash={flash===routine.id}/>)}{form}</ul>}
     {!count&&<div className="panel-card"><div className="rt-empty">
      <p className="panel-empty"><bdi>{t('agentRoutinesNone',name)}</bdi></p>
      {canWrite&&suggest&&<button type="button" className="rt-try" onClick={()=>suggest(example)}><span className="rt-try__l">{t('agentRoutineTry')}</span><span className="rt-try__t"><bdi>{example}</bdi></span></button>}

@@ -7,8 +7,11 @@ import type { SessionMessage } from './engine.mjs';
 import { agentEngine } from './engine/handle.mjs';
 import { uuid } from './conversations';
 import { logActionFailure } from './diagnostics.mjs';
+import { teamChatTimes } from './conversation-list';
+import { teamChatNews } from './team-chat-news.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
+type AgentEngine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
 
 // An Agent's team chat (#1027, ADR 0037): the Engine's Bot Chat of its profile, read through the module that owns it
 // (lib/engine/bot-chat.mjs). gtmworks keeps no message of it. It keeps one row per message a person sends, the Engine's
@@ -16,10 +19,19 @@ type Database=Awaited<ReturnType<typeof supabase>>;
 // missing is shown as a Member's with no name, never under another's.
 //
 // The Engine stores a person's message under the head gtmworks writes into the Run's input, in the shape the Engine uses
-// for a message from another Agent (`Message from <name>: …`), and the screen never shows that head. Any other user turn
-// is one this ticket does not draw yet (a Routine's result, another Agent's message, the Engine's own notice): it is a
-// plain line of the chat, never hidden.
+// for a message from another Agent (`Message from <name>: …`), and the screen never shows that head. A Routine's result
+// is drawn as that Routine's (#1029). Any other user turn is one not drawn yet (another Agent's message, the Engine's own
+// notice): it is a plain line of the chat, never hidden.
 const personHead=/^Message from (?!🤖)([^:\n]{1,200}): ?/;
+// A Routine's result (#1029): the Engine delivers a job that sends to its own Bot Chat as a user turn under this wrapper
+// (v0.23.0 cron/scheduler_delivery.py bot_chat_message), the job's name in it. The screen draws the result as that
+// Routine's, under its name, and never the wrapper. A failed run's notice takes the same lane, marked `diagnostic`
+// (_deliver_to_bot_chat's for_failure), and reads `⚠️ Cron '<name>' failed: …`: it is one line in plain words. A run
+// that stayed silent sends nothing, so there is nothing to draw.
+// Only its stable head is matched (the job's name, then `output —`), so a reworded instruction inside the brackets is
+// still never shown.
+const routineWrapper=/^\[Cronjob "(.{1,200}?)" output —[^\]\n]{0,400}\]\s*/;
+const routineFailure=/^⚠️ ?Cron '/u;
 const deliveryLike=/^[a-z0-9]{16,80}$/;
 // The Engine's own marker on a stored user message, from the Run that submitted it (api_server.py): the message a person
 // sent names its delivery there as `bot:<delivery_id>`.
@@ -46,23 +58,23 @@ const idOf=(message:{message_uid?:unknown,id?:unknown,role?:unknown,timestamp?:u
 // What a page draws: the Agent's frame, the chat's messages as the Conversation thread draws them, whether a turn is
 // open (the last stored turn has no reply yet, so the Agent is writing it), and whether a page of older messages is
 // still to be read (`more`, from `nextOffset`).
-export type TeamChatPage={state:'found',agent:{id:string,name:string},session:string,record:ConversationRecord,writing:boolean,failed:boolean,writer:boolean,more:boolean,nextOffset:number}
+// `readAt`: when the read of the chat's messages began, the most an open can say the reader has seen (#1028).
+export type TeamChatPage={state:'found',agent:{id:string,name:string},session:string,record:ConversationRecord,writing:boolean,failed:boolean,writer:boolean,more:boolean,nextOffset:number,readAt:string}
  |{state:'missing'}|{state:'unread',agent:{id:string,name:string}}|{state:'failed'};
 
 /** The name over each person's message, by the Engine's delivery id: the row gtmworks keeps, read only for the messages
- * on this page (PostgREST answers 1,000 rows at most, and a chat may be longer). @param {Database} db */
+ * on this page (PostgREST answers 1,000 rows at most, and a chat may be longer). The name is read through the row
+ * (team_chat_writer_names), so a Member who left the Company keeps it over what they wrote (#1028). @param {Database} db */
 async function writerNames(db:Database,{company,agent,deliveries}:{company:string,agent:string,deliveries:string[]}) {
  if(!deliveries.length) return new Map<string,string>();
- const {data,error}=await db.from('team_chat_writers').select('delivery_id,person_id').eq('company_id',company).eq('agent_id',agent).in('delivery_id',deliveries);
+ const {data,error}=await db.rpc('team_chat_writer_names',{c:company,agent,deliveries});
  if(error||!Array.isArray(data)) return new Map<string,string>();
- const ids=[...new Set(data.flatMap(row=>typeof row.person_id==='string'?[row.person_id]:[]))];
- const named=ids.length?await db.from('people').select('id,name').in('id',ids):{data:[] as {id:string,name:string}[]};
- const names=new Map((named.data??[]).flatMap(row=>typeof row?.id==='string'&&typeof row?.name==='string'?[[row.id,row.name] as [string,string]]:[]));
- return new Map(data.flatMap(row=>typeof row.delivery_id==='string'&&typeof row.person_id==='string'&&names.has(row.person_id)?[[row.delivery_id,names.get(row.person_id)!] as [string,string]]:[]));
+ return new Map((data as {delivery_id:unknown,name:unknown}[]).flatMap(row=>typeof row?.delivery_id==='string'&&typeof row?.name==='string'?[[row.delivery_id,row.name] as [string,string]]:[]));
 }
 
-// The messages as the thread draws them: the person's words with the Member's name over them, the Agent's own reply, and
-// every other user turn as a plain line. Nothing is dropped.
+// The messages as the thread draws them: the person's words with the Member's name over them, the Agent's own reply, a
+// Routine's result under its name or its failure as one line, and every other user turn as a plain line. Nothing is
+// dropped.
 /** @param {{messages:SessionMessage[],names:Map<string,string>,agentName:string}} read */
 function drawn({messages,names,agentName}:{messages:SessionMessage[],names:Map<string,string>,agentName:string}):ConversationMessage[] {
  return messages.flatMap((message):ConversationMessage[]=>{
@@ -71,6 +83,14 @@ function drawn({messages,names,agentName}:{messages:SessionMessage[],names:Map<s
    // the same way.
    if(message.display_kind==='hidden') return [];
    const raw=textOf(message?.content).toWellFormed();
+   const routine=routineWrapper.exec(raw);
+   if(routine) {
+    const name=clean(routine[1]);
+    const output=clean(raw.slice(routine[0].length));
+    const metadata=message.display_metadata as {notification_category?:unknown}|undefined;
+    if(metadata?.notification_category==='diagnostic'||routineFailure.test(output)) return [{id:idOf(message),author:'engine' as const,author_name:'',body:'',to:name,created_at:atOf(message),kind:'routineFailed' as const}];
+    return output?[{id:idOf(message),author:'agent' as const,author_name:agentName,body:output,to:name,created_at:atOf(message),kind:'routine' as const}]:[];
+   }
    const head=personHead.exec(raw);
    if(head) {
     const delivery=deliveryOf(message);
@@ -94,7 +114,9 @@ function drawn({messages,names,agentName}:{messages:SessionMessage[],names:Map<s
 const openSeconds=10*60*1000;
 const openTurn=(messages:ConversationMessage[])=>{
  const last=messages.at(-1);
- if(!last||last.author==='agent') return false;
+ // A failed Routine's notice is not answered: the Engine mutes the Agent's reply to it. A Routine's result is drawn as
+ // the Agent's words, but the Agent's answer to it is still to come, so its turn is open.
+ if(!last||last.kind==='routineFailed'||(last.author==='agent'&&last.kind!=='routine')) return false;
  const at=Date.parse(last.created_at);
  return !Number.isFinite(at)||Date.now()-at<openSeconds;
 };
@@ -114,6 +136,14 @@ async function lockCompanyKnowledge(engine:{skills:{lockSpace:(asked:{space:stri
  if(locked?.state!=='locked'&&locked?.state!=='missing') logActionFailure('team-chat',new Error(`Company knowledge not locked on ${space}: ${locked?.state??'unreachable'}`));
 }
 
+/** The chat on the Agent's profile, marked with its name and speciality, found or made, and the Company knowledge locked
+ * when this made the Company's first (#1027): every way a team chat comes to be goes through here. */
+async function openChat(db:Database,engine:AgentEngine,{company,agent,name}:{company:string,agent:string,name:string}) {
+ const opened=await engine.botChat.open({name,speciality:await agentSpeciality(db,agent)});
+ if(opened.state==='found'&&opened.created) await lockCompanyKnowledge(engine,{company});
+ return opened;
+}
+
 /** The team chat of an Agent the reader may see, made when it is first needed: a Member opening it. An Agent that is not
  * found for them is `missing`; an Engine that cannot answer is `unread`.
  * @param {Database} db @param {{company:string,agent:string,make?:boolean,offset?:number,run?:string}} target @returns {Promise<TeamChatPage>} */
@@ -122,14 +152,13 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  const target=await agentEngine(db,{company,agent});
  if(target.state!=='found'&&target.state!=='noEngine') return {state:target.state==='failed'?'failed':'missing'};
  const row={id:target.agent.agent,name:target.agent.name};
- const speciality=await agentSpeciality(db,agent);
  // A Member who may not write (a Viewer) reads the chat and has no composer.
  const writable=await db.rpc('conversation_can_write',{c:company});
  if(target.state==='noEngine') return {state:'unread',agent:row};
  // A page opened makes the chat the first time; a read while it is being written finds the one it has.
- const opened=make?await target.engine.botChat.open({name:row.name,speciality}):await target.engine.botChat.find();
+ const opened=make?await openChat(db,target.engine,{company,agent,name:row.name}):await target.engine.botChat.find();
  if(opened.state!=='found') return opened.state==='missing'?{state:'missing'}:{state:'unread',agent:row};
- if(opened.created) await lockCompanyKnowledge(target.engine,{company});
+ const readAt=new Date().toISOString();
  const read=await target.engine.botChat.read(opened.session,{offset,limit:50});
  if(read.state!=='found') return {state:'unread',agent:row};
  const deliveries=[...new Set(read.messages.flatMap(message=>{ const delivery=deliveryOf(message); return delivery?[delivery]:[]; }))];
@@ -139,9 +168,20 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // last stored message is not the Agent's and is under ten minutes old is taken as open.
  const held=offset===0&&typeof run==='string'?await target.engine.runs.read(run).catch(()=>null):null;
  const unanswered=!!held&&['failed','stopped','lost'].includes(held.state)&&messages.at(-1)?.author!=='agent';
- return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,
+ return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
   writing:offset===0&&(held?held.state==='running':openTurn(messages)),failed:unanswered,
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false}};
+}
+
+/** The Agent's team chat made if it is missing (#1029): a Routine's switch turned on needs it, because the Engine
+ * delivers a result only into a Bot Chat the profile has. Answers `found` once the chat is there.
+ * @param {Database} db @param {{company:string,agent:string}} target */
+export async function openTeamChat(db:Database,{company,agent}:{company:string,agent:string}):Promise<'found'|'missing'|'refused'|'unreachable'|'failed'> {
+ const target=await agentEngine(db,{company,agent});
+ if(target.state==='noEngine') return 'unreachable';
+ if(target.state!=='found') return target.state==='failed'?'failed':'missing';
+ const {state}=await openChat(db,target.engine,{company,agent,name:target.agent.name});
+ return state==='found'||state==='missing'||state==='refused'||state==='unreachable'?state:'failed';
 }
 
 /** One person's message as one Run in the chat. The server checks the send as a Conversation's is: an active Member, not a
@@ -161,9 +201,8 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  // The head is the Engine's shape for another Agent's message: a name with a colon, a line break or a 🤖 could break it
  // or pose as an Agent's, so the head carries a clean one.
  const name=typeof me?.name==='string'?me.name.replace(/[\r\n:]/g,' ').replace(/^\s*🤖\s*/u,'').trim().slice(0,100)||'A Member':'A Member';
- const opened=await target.engine.botChat.open({name:target.agent.name,speciality:await agentSpeciality(db,agent)});
+ const opened=await openChat(db,target.engine,{company,agent,name:target.agent.name});
  if(opened.state!=='found') return {state:'failed'};
- if(opened.created) await lockCompanyKnowledge(target.engine,{company});
  const run=await target.engine.botChat.send({session:opened.session,input:`Message from ${name}: ${message}`,idempotencyKey:`team-chat:${sendKey}`});
  return typeof run==='string'?{state:'started',run,engine:target.engine}:{state:'failed'};
 }
@@ -194,4 +233,24 @@ export async function recordTeamChatWriter(db:Database,engine:{runs:{read:(run:s
   }
   await new Promise(resolve=>setTimeout(resolve,attempt<20?500:5000));
  }
+}
+
+/** The reader saw the chat (#1028): the mounted page read its newest messages while it was shown (app/api/team-chat GET),
+ * never a server draw, which a prefetch of the sidebar's link also makes, and never a read that failed. The open says
+ * they saw up to when that read began (`readAt`), so a message that arrived during it stays new. An open that cannot be
+ * written leaves the mark. @param {Database} db */
+export async function sawTeamChat(db:Database,{company,agent,readAt}:{company:string,agent:string,readAt:string}) {
+ await db.rpc('open_team_chat',{c:company,agent,seen:readAt}).then(()=>{},()=>{});
+}
+
+/** The reader's team chats that hold something new (#1028): each Agent whose chat's last message is newer than when the
+ * reader last opened it, with that message's time. The time is read from the Engine with the sidebar's own session-list
+ * reads (lib/conversation-list.ts); gtmworks keeps only when each Member opened each chat. Null when either read failed,
+ * so the sidebar keeps the marks it shows. @param {Database} db @param {string} company */
+export async function teamChatMarks(db:Database,company:string):Promise<Record<string,string>|null> {
+ if(!uuid.test(company)) return null;
+ const [chats,opens]=await Promise.all([teamChatTimes(db,company).catch(()=>null),db.rpc('team_chat_opened',{c:company})]);
+ if(!chats||opens.error||!Array.isArray(opens.data)) return null;
+ const opened=new Map((opens.data as {agent:unknown,opened_at:unknown}[]).flatMap(row=>typeof row?.agent==='string'&&typeof row?.opened_at==='string'?[[row.agent,row.opened_at] as [string,string]]:[]));
+ return teamChatNews({chats,opened});
 }

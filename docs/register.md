@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 
 ## Counts
 
-| Tables | 94 |
+| Tables | 95 |
 |---|---|
-| people | 19 |
+| people | 20 |
 | install | 5 |
 | exception | 8 |
 | off | 47 |
@@ -22,7 +22,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | drives Runs | 1 |
 | copies from the Engine | 4 |
 
-## Tables: people (19)
+## Tables: people (20)
 
 | Table | Why it exists |
 |---|---|
@@ -43,6 +43,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `member_notes` | A Member's note to the Agents of a Company, how they like to work in their own words: only that Member reads or writes it. |
 | `members` | Who belongs to which Company, and with which Role. |
 | `people` | Each person who signs in: their name, their language and their account. |
+| `team_chat_opens` | When each Member last opened each Agent's team chat (#1028), so the sidebar marks a chat with a newer message: no message, text or session of the chat. |
 | `team_chat_writers` | Who wrote each message a person sends in an Agent's team chat (#1027): the Engine's delivery id and the Member, and no text of any message. |
 | `waiting_items` | "Waiting on you": what is addressed to one Member, by kind, until they act where it came from. |
 

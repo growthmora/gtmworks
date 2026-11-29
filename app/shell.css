@@ -322,6 +322,10 @@
 .gw .sender--user { padding-inline: 0 4px; }
 /* The team chat's row in the sidebar reads with the Agent's face where a chat row reads with its icon (#1027). */
 .gw .thread-item__team { display: inline-flex; flex: none; }
+/* A team chat with something new since the reader last opened it (#1028; design-reference: .thread-item.is-unread and
+   .sb-unread, drawn as a dot: the mark says something arrived, not how many). */
+.gw .thread-item.is-unread .od-truncate { font-weight: var(--gw-fw-semibold); }
+.gw .sb-unread--dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gw-accent); }
 .gw .sender__time, .gw .bubble__time { color: var(--gw-text-3); opacity: 0; transition: opacity var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .turn:hover :is(.sender__time, .bubble__time), .gw .turn:focus-within :is(.sender__time, .bubble__time) { opacity: 1; }
 .gw .bubble {
@@ -655,6 +659,15 @@
 .gw :is(.sov, .details) .rt-next.is-off { color: var(--gw-text-3); }
 .gw :is(.sov, .details) .rt-run { margin-inline-start: auto; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 .gw :is(.sov, .details) .rt-change { font-size: var(--gw-fs-xs); margin-inline-end: -6px; }
+/* A Routine's team chat switch and what it costs, and its last result read when asked for (#1029). */
+.gw :is(.sov, .details) .rt-last { font-size: var(--gw-fs-xs); }
+.gw :is(.sov, .details) .rt-chat { display: flex; align-items: flex-start; gap: var(--s2); margin-top: var(--s2); }
+.gw :is(.sov, .details) .rt-chat__text { display: grid; gap: 2px; min-width: 0; }
+.gw :is(.sov, .details) .rt-chat__t { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
+.gw :is(.sov, .details) .rt-chat__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw :is(.sov, .details) .rt-result { display: grid; gap: 4px; margin: var(--s2) 0 0; padding: var(--s2) 10px; border-radius: var(--gw-r-sm); background: var(--gw-bg-subtle); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
+.gw :is(.sov, .details) .rt-result__at { color: var(--gw-text-3); }
+.gw :is(.sov, .details) .rt-result__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; }
 .gw :is(.sov, .details) .rt-running { margin-inline-start: auto; font-size: var(--gw-fs-xs); line-height: 22px; color: var(--gw-text-2); animation: gw-breathe 1.4s ease-in-out infinite; }
 .gw :is(.sov, .details) :is(.rt-row, .rt-new) .set-err { display: block; margin-top: 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
 .gw :is(.sov, .details) .rt-form { display: grid; gap: var(--s2); padding: var(--s2) 0 0; }
