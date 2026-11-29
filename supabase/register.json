@@ -443,9 +443,9 @@
    "question": "The next spec, with the Handover gone (#1031): whether Stop still needs it."
   },
   "work_projects": {
-   "group": "open",
-   "why": "The Projects page's projects: a name, a goal and a status, not tied to the project names on Cards.",
-   "question": "Switched off by #1034: a project is the name on a Card, which the Engine keeps."
+   "group": "off",
+   "why": "The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps.",
+   "check": "tests/removed-off.test.mjs"
   }
  },
  "loops": {

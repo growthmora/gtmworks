@@ -101,12 +101,13 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
   </TaskList>
  </>;
 
- const {days,undated}=calendarMonth(cards??[],month);
+ const {days,undated}=calendarMonth(filterCards(cards??[],{project}),month);
  const dated=[...days].sort(([a],[b])=>a-b).flatMap(([,found])=>found);
  // Beside the grid, where the grid already links a dated Card, its row names it and holds its date.
  const sideRow=(card:BoardCard)=><li key={card.id} className="view-side__row">{card.publishOn?<AuthoredTitle as="span">{card.title}</AuthoredTitle>:<AuthoredTitle href={cardHref(card)}>{card.title}</AuthoredTitle>}{dateOf(card)}</li>;
  const calendar=<>
-  <div className="work-filters" data-canonical-toolbar="work-filters"><label>{t('month')}{' '}<input data-toolbar-control type="month" disabled={!hydrated} value={month} onChange={e=>setMonth(e.target.value||thisMonth())}/></label></div>
+  <div className="work-filters" data-canonical-toolbar="work-filters"><label>{t('month')}{' '}<input data-toolbar-control type="month" disabled={!hydrated} value={month} onChange={e=>setMonth(e.target.value||thisMonth())}/></label>
+   {select(t('project'),project,setProject,<><option value="">{t('allProjects')}</option>{choices.projects.map(name=><option dir="auto" key={name} value={name}>{name}</option>)}</>)}</div>
   {status}
   <div className="view-calendar">
    <div className="panel calendar-wrap" aria-busy={read.state==='reading'}>

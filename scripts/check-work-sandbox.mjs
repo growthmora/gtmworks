@@ -191,9 +191,14 @@ echo "secrets=$found"
   for (const setting of ['passwordauthentication no', 'kbdinteractiveauthentication no', 'pubkeyauthentication yes', 'permitrootlogin no']) {
     if (!config.split('\n').includes(setting)) throw new Failed(`sshd's effective configuration does not hold "${setting}"`);
   }
+  // A command MCP server's keys reach the sandbox by name (#1021, ADR 0038): sshd takes only gtmworks's prefixed names,
+  // and a value sent that way arrives in the session's environment, never in the command.
+  if (!config.split('\n').some(line => /^acceptenv\b.*\bGTMW_KEY_\*/.test(line))) throw new Failed('sshd does not accept the GTMW_KEY_* names');
   inside('cat > /tmp/check/id && chmod 600 /tmp/check/id', { input: readFileSync(key) });
   const login = inside(`ssh -i /tmp/check/id -p ${sshPort} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR ${user}@127.0.0.1 'id -un'`, { allowFailure: true });
   if (login.status !== 0 || login.stdout.trim() !== user) throw new Failed(`the key that arrived at run time does not log in: ${(login.stderr || login.stdout).trim()}`);
+  const sent = inside(`GTMW_KEY_PROOF=accepted ssh -i /tmp/check/id -p ${sshPort} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o SendEnv=GTMW_KEY_PROOF ${user}@127.0.0.1 'printf %s "$GTMW_KEY_PROOF"'`, { allowFailure: true });
+  if (sent.status !== 0 || sent.stdout.trim() !== 'accepted') throw new Failed(`sshd does not pass GTMW_KEY_* by name: ${(sent.stderr || sent.stdout).trim()}`);
   const password = inside(`ssh -p ${sshPort} -o PreferredAuthentications=password -o PubkeyAuthentication=no -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${user}@127.0.0.1 true`, { allowFailure: true });
   if (password.status === 0 || !/Permission denied/.test(`${password.stderr}${password.stdout}`)) throw new Failed('sshd accepted something other than the key');
   say('ports', `${sshPort} (the Engine's sshd), key login works, password refused`);

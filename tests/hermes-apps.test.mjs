@@ -4,13 +4,16 @@ import { provideProfile } from '../lib/engine/agents.mjs';
 import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testApp, testServer } from '../lib/engine/apps.mjs';
 import { toolConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { apps, openDesignGuide } from '../lib/app-catalogue.mjs';
-import { sandboxCommandOf } from '../lib/sandbox-command.mjs';
+import { sandboxCommandOf, sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
 
 // The app driver (#30, #458) against a fake of the pinned release's MCP routes: the catalogued apps, a ready-made remote
 // server, a server the Owner added, the three sign-in kinds and removal. No config it writes carries a tool filter, and
 // no answer carries the Engine's text, a path or a token, but the reason a failed Test gives, redacted by the Engine (#947).
 const company='10000000-0000-0000-0000-000000000002';
+const b64=value=>Buffer.from(value,'utf8').toString('base64');
+const entryKey=(profile,server,key)=>Object.keys(profile.env??{}).find(name=>sandboxSecretOf(server,name)&&name.endsWith(`__${key}`));
+const refsOf=entry=>Object.entries(entry?.env??{});
 const back=key=>`http://127.0.0.1:3000/api/apps/callback/${key}`;
 async function companyEngine() {
  const fake=await fakeHermes();
@@ -317,6 +320,234 @@ test('a server installed for a sign-in is removed again when its config cannot b
   fake.settings.failStep='';
   assert.equal(await prepareApp(target,'airtable',back('airtable')),null);
   assert.equal('tools' in servers().airtable,false);
+ } finally { await fake.close(); }
+});
+
+// #1021: a command server's keys are saved in the Agent profile's own secrets, its entry holds only the `${…}` reference,
+// the card reads the names back and never a value, and Remove deletes them again.
+test('a command server\'s keys are saved in the profile, referenced by its entry, and removed with it', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  const keys=[{name:'ODOO_API_KEY',value:'odoo-secret-value'},{name:'GA4_TOKEN',value:'سطر\nثاني'}];
+  fake.settings.managementRequests.length=0;
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys}),null);
+  assert.equal(profile.env[entryKey(profile,'odoo','ODOO_API_KEY')],b64('odoo-secret-value'));
+  assert.equal(profile.env[entryKey(profile,'odoo','GA4_TOKEN')],b64('سطر\nثاني'),'a value with a line break and Arabic letters is stored whole');
+  const added=refsOf(servers().odoo);
+  assert.equal(added.length,2,'the entry holds only the references');
+  for(const [name,value] of added) assert.equal(value,`\${${name}}`);
+  assert.equal(new Set(added.map(([name])=>name.replace(/__[a-f0-9]{8}__[A-Z0-9_]+$/,''))).size,1,'one generation for both keys');
+  assert.equal(JSON.stringify(servers()).includes('odoo-secret-value'),false,'no value is in the profile config');
+  assert.equal(servers().odoo.args.at(-1).includes('odoo-secret-value'),false,'no value is in the ssh command');
+  assert.ok(fake.settings.managementRequests.filter(request=>request.method==='GET'&&request.path?.startsWith('/api/config')).every(request=>request.path.includes('include_defaults=false')),'the saved config is read, never the expanded one');
+  const card=(await readApps(target)).apps.find(app=>app.key==='odoo');
+  assert.deepEqual([card?.source,card?.auth,card?.command,card?.args,card?.keys],[ 'custom','command','uvx',['odoo-mcp'],['ODOO_API_KEY','GA4_TOKEN']]);
+  assert.equal(JSON.stringify(card).includes('secret-value'),false,'the card holds names only');
+  // A key row taken away with a later save drops its value from the profile.
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[keys[0]]}),null);
+  assert.equal(entryKey(profile,'odoo','GA4_TOKEN'),undefined,'the key row taken away is gone');
+  assert.equal(refsOf(servers().odoo).length,1);
+  assert.deepEqual(await testServer(target,'odoo'),{state:'connected',tools:['get_odoo','delete_odoo']});
+  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected'});
+  assert.equal(entryKey(profile,'odoo','ODOO_API_KEY'),undefined);
+  assert.equal(servers().odoo,undefined);
+  // A bad key row never reaches the Engine.
+  const before=fake.settings.managementRequests.length;
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:[],keys:[{name:'odoo_api_key',value:'x'}]}),'failed');
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:[],keys:[{name:'ODOO_API_KEY',value:'a\u0000b'}]}),'failed');
+  assert.equal(fake.settings.managementRequests.length,before,'the Engine was never asked');
+ } finally { await fake.close(); }
+});
+
+// A probe's keys are saved under the probe's own name and go with it, so a Test leaves neither a server nor its keys.
+test('a command server probed with keys leaves neither the server nor its keys behind', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  const keys=[{name:'ODOO_API_KEY',value:'probe-secret-value'}];
+  assert.equal(await prepareCommandServer(target,{key:'odoo_probe',command:'uvx',args:['odoo-mcp'],keys}),null);
+  assert.equal(profile.env[entryKey(profile,'odoo_probe','ODOO_API_KEY')],b64('probe-secret-value'));
+  assert.deepEqual(await testServer(target,'odoo_probe'),{state:'connected',tools:['get_odoo_probe','delete_odoo_probe']});
+  assert.deepEqual(await disconnectApp(target,'odoo_probe'),{state:'disconnected'});
+  assert.equal(entryKey(profile,'odoo_probe','ODOO_API_KEY'),undefined);
+  assert.equal(servers().odoo_probe,undefined);
+ } finally { await fake.close(); }
+});
+
+// #1037: two servers whose names begin alike (one a 63-letter name, the other that name and a hyphen) keep their own keys:
+// removing or saving the first leaves the second's keys and entry untouched.
+test('removing a server leaves the keys of another server whose name begins with its own', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  const first='a'.repeat(63); const second=`${first}-`;
+  assert.equal(await prepareCommandServer(target,{key:second,command:'uvx',args:['second'],keys:[{name:'TOKEN',value:'second-value'}]}),null);
+  assert.equal(await prepareCommandServer(target,{key:first,command:'uvx',args:['first'],keys:[{name:'TOKEN',value:'first-value'}]}),null);
+  assert.equal(await prepareCommandServer(target,{key:first,command:'uvx',args:['first'],keys:[{name:'TOKEN',value:'first-again'}]}),null);
+  assert.equal(profile.env[entryKey(profile,second,'TOKEN')],b64('second-value'),'a save of the first keeps the second\'s key');
+  assert.deepEqual(await disconnectApp(target,first),{state:'disconnected'});
+  assert.equal(entryKey(profile,first,'TOKEN'),undefined);
+  assert.equal(servers()[first],undefined);
+  assert.equal(profile.env[entryKey(profile,second,'TOKEN')],b64('second-value'),'removing the first keeps the second\'s key');
+  assert.deepEqual(refsOf(servers()[second]).map(([name])=>profile.env[name]),[b64('second-value')],'the second entry still reads its key');
+ } finally { await fake.close(); }
+});
+
+// #1037: a failed write or entry leaves no key behind on a first Add, and a failed replacement puts the old entry back
+// with its keys still in the profile; only the new names are cleaned.
+test('a failed command server Add leaves no key, and a failed replacement keeps the old entry and its keys', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  const keys=[{name:'ODOO_API_KEY',value:'one'},{name:'GA4_TOKEN',value:'two'}];
+  fake.settings.envWriteFail.add('__GA4_TOKEN');
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys}),'failed');
+  assert.deepEqual(profile.env,{},'the first key written is cleaned');
+  assert.equal(servers().odoo,undefined);
+  fake.settings.envWriteFail.clear();
+  fake.settings.serverCreateFail.add(`${target.profile}:odoo`);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys}),'failed');
+  assert.deepEqual(profile.env,{},'a failed first entry leaves no key');
+  assert.equal(servers().odoo,undefined);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys}),null);
+  const oldName=entryKey(profile,'odoo','ODOO_API_KEY'), oldTokenName=entryKey(profile,'odoo','GA4_TOKEN');
+  const oldKey=profile.env[oldName], oldToken=profile.env[oldTokenName];
+  fake.settings.serverCreateFail.add(`${target.profile}:odoo`);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp','--v2'],keys:[{name:'NEW_KEY',value:'three'}]}),'failed');
+  assert.equal(servers().odoo.args.at(-1).includes("'--v2'"),false,'the old command is back');
+  assert.equal(entryKey(profile,'odoo','NEW_KEY'),undefined,'the new name is cleaned');
+  assert.equal(profile.env[oldName],oldKey,'the old key is untouched');
+  assert.equal(profile.env[oldTokenName],oldToken,'the old key the new entry did not name is untouched');
+ } finally { await fake.close(); }
+});
+
+// #1037: a replacement whose old entry the Engine refuses to delete keeps that entry as it was and leaves no staged key.
+test('a refused delete of the old entry during a replacement keeps it and deletes the staged keys', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'old-value'}]}),null);
+  const before={env:{...profile.env},entry:JSON.stringify(servers().odoo)};
+  fake.settings.serverDeleteFail.add(`${target.profile}:odoo`);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'new-value'}]}),'failed');
+  assert.equal(JSON.stringify(servers().odoo),before.entry,'the old entry is as it was');
+  assert.deepEqual(profile.env,before.env,'only the old generation is left: the staged one is gone');
+ } finally { await fake.close(); }
+});
+
+// #1037: an Add whose entry the Engine saved before its answer was lost leaves neither that entry nor its keys.
+test('a first Add whose answer was lost after the entry was saved removes the entry and its keys', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  fake.settings.serverCreateLost.add(`${target.profile}:odoo`);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'lost-value'}]}),'unreachable');
+  assert.equal(servers().odoo,undefined,'no entry is left reading deleted keys');
+  assert.deepEqual(profile.env??{},{},'no key is left');
+ } finally { await fake.close(); }
+});
+
+// #1037: when the config read after a lost answer cannot be read, nothing says the entry is gone: its keys stay.
+test('a lost answer followed by an unreadable config read keeps the staged keys the saved entry reads', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  fake.settings.serverCreateLost.add(`${target.profile}:odoo`);
+  fake.settings.configGarbleAt.set(target.profile,2);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'kept-value'}]}),'unreachable');
+  assert.deepEqual(refsOf(servers().odoo).map(([name])=>profile.env[name]),[b64('kept-value')],'the saved entry still reads its key');
+ } finally { await fake.close(); }
+});
+
+// #1037: two saves of one server in one profile run one after the other, so a failed one never rolls back the other's.
+test('two saves of one server at once leave the one that succeeded installed with its keys', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  fake.settings.serverCreateFail.add(`${target.profile}:odoo`);
+  fake.settings.managementRequests.length=0;
+  const [first,second]=await Promise.all([
+   prepareCommandServer(target,{key:'odoo',command:'uvx',args:['first'],keys:[{name:'ODOO_API_KEY',value:'first-value'}]}),
+   prepareCommandServer(target,{key:'odoo',command:'uvx',args:['second'],keys:[{name:'ODOO_API_KEY',value:'second-value'}]}),
+  ]);
+  assert.deepEqual([first,second],['failed',null]);
+  assert.match(servers().odoo.args.at(-1),/'second'$/);
+  assert.deepEqual(refsOf(servers().odoo).map(([name])=>profile.env[name]),[b64('second-value')],'the installed entry reads its own key');
+  assert.equal(Object.keys(profile.env).length,1,'the failed save left no key');
+  // The second save starts only once the first has ended, its rollback included.
+  const said=fake.settings.managementRequests.map(request=>JSON.stringify(request.body??''));
+  const lastFirst=said.findLastIndex(body=>body.includes(b64('first-value'))||body.includes("'first'"));
+  const firstSecond=said.findIndex(body=>body.includes(b64('second-value'))||body.includes("'second'"));
+  assert.ok(lastFirst>=0&&firstSecond>lastFirst,'no request of the second save comes between the first save\'s');
+ } finally { await fake.close(); }
+});
+
+// #1037: a transport error during a replacement puts the old entry back and leaves its generation untouched.
+test('a transport error while replacing a keyed server puts the old entry and its keys back', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  const old=[{name:'ODOO_API_KEY',value:'old-secret'}];
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:old}),null);
+  const oldName=entryKey(profile,'odoo','ODOO_API_KEY'), oldValue=profile.env[oldName];
+  fake.settings.serverCreateDrop.add(`${target.profile}:odoo`);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp','--v2'],keys:[{name:'NEW_KEY',value:'new-secret'}]}),'unreachable');
+  assert.equal(servers().odoo.args.at(-1).includes("'--v2'"),false,'the old command is back');
+  assert.equal(profile.env[oldName],oldValue,'the old value is untouched');
+  assert.equal(entryKey(profile,'odoo','NEW_KEY'),undefined,'the staged name is gone');
+ } finally { await fake.close(); }
+});
+
+// #1037: a Remove the Engine refuses leaves the server and its keys together; the next Remove takes both.
+test('a failed Remove leaves the server and its keys, and a retry removes both', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'keep-me'}]}),null);
+  const at=entryKey(profile,'odoo','ODOO_API_KEY');
+  fake.settings.serverDeleteFail.add(`${target.profile}:odoo`);
+  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'failed'});
+  assert.equal(servers().odoo.command,'ssh','the server stays');
+  assert.equal(profile.env[at],b64('keep-me'),'its key stays');
+  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected'});
+  assert.equal(servers().odoo,undefined);
+  assert.equal(profile.env[at],undefined);
+ } finally { await fake.close(); }
+});
+
+// #1037: a key cleanup that fails after the server left puts the card back, so the next Remove can finish.
+test('a failed key cleanup after the server left puts the card back for the next Remove', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'keep-me'}]}),null);
+  const at=entryKey(profile,'odoo','ODOO_API_KEY');
+  fake.settings.envDeleteFail.add('__ODOO_API_KEY');
+  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'failed'});
+  assert.equal(servers().odoo.command,'ssh','the card is back for a retry');
+  assert.equal(servers().odoo.enabled,false,'and switched off, so no Run starts it without its key');
+  assert.equal(profile.env[at],b64('keep-me'),'the key is still there');
+  fake.settings.envDeleteFail.clear();
+  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected'});
+  assert.equal(servers().odoo,undefined);
+  assert.equal(profile.env[at],undefined);
+ } finally { await fake.close(); }
+});
+
+// #1037: a later test of a keyed server has no copy of its values, so its reason is left out rather than guessed at.
+test('a keyed server tested without its values says attention and no reason', async () => {
+ const {fake,target}=await companyEngine();
+ try {
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'odoo-secret'}]}),null);
+  fake.settings.appErrors.odoo='could not start with odoo-secret';
+  assert.deepEqual(await testServer(target,'odoo'),{state:'attention',tools:[]},'no value can be named, so no reason is passed on');
+  assert.deepEqual(await testServer(target,'odoo',{secrets:['odoo-secret']}),{state:'attention',tools:[],reason:'could not start with [redacted]'},'with the value, it is redacted');
+  // Two values where one holds the other: the longer goes whole, in whichever order they were given.
+  fake.settings.appErrors.odoo='Invalid tenant-token-long-private-suffix';
+  for(const secrets of [['tenant-token','tenant-token-long-private-suffix'],['tenant-token-long-private-suffix','tenant-token']]) {
+   assert.deepEqual(await testServer(target,'odoo',{secrets}),{state:'attention',tools:[],reason:'Invalid [redacted]'},secrets.join(' then '));
+  }
  } finally { await fake.close(); }
 });
 

@@ -51,6 +51,11 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([handed.act, handed.from, handed.to], [['logActHandedOver'], { text: 'عمر' }, { text: 'وكيل المحتوى' }]);
  const caption = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'caption', old: 'a', new: 'b' } });
  assert.deepEqual([caption.act, caption.from, caption.to], [['logActChanged', { key: 'caption' }], undefined, undefined], 'a caption is named, not quoted');
+ // An old Card's goal change (#1034): the field's name stays because the log names it, though the Projects page that
+ // showed it is gone.
+ const goal = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'goal', old: 'Sell the course', new: 'Sell the spring course' } });
+ assert.deepEqual([goal.act, goal.from, goal.to], [['logActChanged', { key: 'goal' }], { text: 'Sell the course' }, { text: 'Sell the spring course' }]);
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('goal')), ['Goal', 'الهدف']);
  const role = describeEntry({ subject: 'member', action: 'member_changed', details: { person_name: 'سارة', old_role: 'viewer', new_role: 'manager' } });
  assert.deepEqual([role.act, role.obj, role.from, role.to], [['logActMemberRole'], 'سارة', { key: 'viewer' }, { key: 'manager' }]);
  const added = describeEntry({ subject: 'agent', action: 'agent_added', agent_id: lead, details: {} }, { agentName: id => id === lead ? 'Lead' : undefined });
@@ -374,6 +379,15 @@ test('an app connected or disconnected for one Agent names the Agent as it was c
  assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: '' } }).act, ['logActAppConnected']);
  assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActAppConnectedFor', 'Writer'), i18n(language).t('logActAppDisconnectedFor', 'Writer')]),
   [['let Writer use', 'stopped Writer using'], ['خلّى Writer يستخدم', 'منع Writer من استخدام']]);
+});
+
+// #1021: a keyed command server's connect names its keys, by name only, in both languages.
+test('a command server connected with its keys names them, and nothing but a key name is read from the row', () => {
+ const row = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'odoo', agent_name: 'Writer', keys: ['ODOO_API_KEY', 'GA4_TOKEN', 'not a name', 7] } });
+ assert.deepEqual([row.act, row.obj, row.from, row.to], [['logActAppConnectedFor', { text: 'Writer' }], 'odoo', { key: 'logAppOff' }, { key: 'logAppOnWithKeys', values: ['ODOO_API_KEY, GA4_TOKEN'] }]);
+ assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'odoo', keys: [] } }).to, { key: 'logAppOn' });
+ assert.deepEqual(describeEntry({ subject: 'company', action: 'app_disconnected', details: { app: 'odoo', keys: ['ODOO_API_KEY'] } }).to, { key: 'logAppOff' });
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logAppOnWithKeys', 'ODOO_API_KEY')), ['Connected, with the keys ODOO_API_KEY', 'متوصل، بالمفاتيح ODOO_API_KEY']);
 });
 
 test('a subscription connected or disconnected names ChatGPT or Claude and its state before and after', () => {

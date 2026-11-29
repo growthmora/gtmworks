@@ -54,5 +54,10 @@
   "issue": 1033,
   "tables": ["agent_requests", "lead_agent_temperaments", "invitation_agent_access", "lead_made_agents"],
   "functions": []
+ },
+ "projects": {
+  "issue": 1034,
+  "tables": ["work_projects"],
+  "functions": []
  }
 }
