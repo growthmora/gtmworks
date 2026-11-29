@@ -110,16 +110,19 @@ test('an expired session is refreshed and the rotated cookies survive another re
 test('members controls, the Role list, viewer access, and no all-companies list',async({page,context})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings/members');
  await expect(page.getByRole('heading',{name:"Team members"})).toBeVisible();
+ // #931: a Member has no Grant. A row changes the Role and removes the Member, and no row shows a Grant switch or value.
+ for(const gone of ['Publishing','Money figures','Customer data']) await expect(page.locator('.member-row').getByText(gone)).toHaveCount(0);
+ await expect(page.locator('.member-row').getByRole('checkbox')).toHaveCount(0);
  // #953: the legacy Members page keeps an Owner's way in, an Invite link form instead of the email invite.
  await expect(page.getByRole('button',{name:"Make an invite link"})).toBeVisible();
  const owner=page.locator('.member-row').filter({has:page.locator('strong',{hasText:/^عمر$/})}); await owner.getByRole('button',{name:"Remove"}).click(); await expect(page.getByRole('status').filter({hasText:'The last Administrator'})).toContainText('The last Administrator');
- const viewer=page.locator('.member-row').filter({has:page.locator('strong',{hasText:/^مشاهد$/})}); const roles=await viewer.getByRole('combobox',{name:"Member role",exact:true}).locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value)); expect(roles).toEqual(['owner','manager','contributor','viewer']); await expect(viewer.getByRole('combobox',{name:"Agent role",exact:true})).toHaveCount(0); await viewer.getByRole('combobox',{name:"Member role",exact:true}).selectOption('contributor'); await viewer.getByLabel("Publishing").check(); await viewer.getByRole('button',{name:"Save"}).click(); await expect(page.getByRole('status').filter({hasText:'Change saved.'})).toContainText('Change saved.'); const changed=page.locator('.member-row').filter({has:page.locator('strong',{hasText:/^مشاهد$/})}); await expect(changed.getByRole('combobox',{name:"Member role",exact:true})).toHaveValue('contributor'); await expect(changed.getByRole('combobox',{name:"Agent role",exact:true})).toHaveCount(0); await changed.getByRole('combobox',{name:"Member role",exact:true}).selectOption('viewer'); await changed.getByLabel("Publishing").uncheck(); await changed.getByRole('button',{name:"Save"}).click(); await expect(changed.getByRole('combobox',{name:"Member role",exact:true})).toHaveValue('viewer'); await expect(changed.getByRole('combobox',{name:"Agent role",exact:true})).toHaveCount(0);
+ const viewer=page.locator('.member-row').filter({has:page.locator('strong',{hasText:/^مشاهد$/})}); const roles=await viewer.getByRole('combobox',{name:"Member role",exact:true}).locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value)); expect(roles).toEqual(['owner','manager','contributor','viewer']); await expect(viewer.getByRole('combobox',{name:"Agent role",exact:true})).toHaveCount(0); await viewer.getByRole('combobox',{name:"Member role",exact:true}).selectOption('contributor'); await viewer.getByRole('button',{name:"Save"}).click(); await expect(page.getByRole('status').filter({hasText:'Change saved.'})).toContainText('Change saved.'); const changed=page.locator('.member-row').filter({has:page.locator('strong',{hasText:/^مشاهد$/})}); await expect(changed.getByRole('combobox',{name:"Member role",exact:true})).toHaveValue('contributor'); await expect(changed.getByRole('combobox',{name:"Agent role",exact:true})).toHaveCount(0); await changed.getByRole('combobox',{name:"Member role",exact:true}).selectOption('viewer'); await changed.getByRole('button',{name:"Save"}).click(); await expect(changed.getByRole('combobox',{name:"Member role",exact:true})).toHaveValue('viewer'); await expect(changed.getByRole('combobox',{name:"Agent role",exact:true})).toHaveCount(0);
  expect((await page.goto('/all-brands'))?.status()).toBe(404);
  await context.clearCookies(); await signIn(page,'viewer@example.com','/c/rs-learning/settings/members'); await expect(page.getByRole('heading',{name:"Team members"})).toBeVisible(); await expect(page.getByRole('button',{name:"Remove"})).toHaveCount(0); await expect(page.locator('.member-row').filter({has:page.locator('strong',{hasText:/^مشاهد$/})})).toContainText("Viewer"); const res=await page.goto('/all-brands'); expect(res?.status()).toBe(404);
 });
 
-// A Manager is offered nothing guard_member refuses (#774): no control on an Owner's row, none on their own Role and
-// Grants, and no way to make an Invite link, which is the Owner's alone (#950); they still change a Viewer as before.
+// A Manager is offered nothing guard_member refuses (#774): no control on an Owner's row, none on their own Role,
+// and no way to make an Invite link, which is the Owner's alone (#950); they still change a Viewer as before.
 test('a Manager has no control on an Owner\'s row or their own, and still changes a Viewer',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings/members');
  await expect(page.getByRole('heading',{name:"Team members"})).toBeVisible();
@@ -129,17 +132,22 @@ test('a Manager has no control on an Owner\'s row or their own, and still change
  await expect(page.getByRole('button',{name:"Make an invite link"})).toHaveCount(0);
  await page.goto('/c/rs-learning/settings?section=members');
  await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('button',{name:"Make an invite link"})).toHaveCount(0);
- // The editable Members page is the standalone one; the overlay draws the Team table without its row forms.
+ // The editable Members page is the standalone one; the overlay draws the Team table without its row forms. The Viewer
+ // goes back to Viewer, as the other specs sign in as one.
  await page.goto('/c/rs-learning/settings/members');
- await row('مشاهد').getByLabel("Publishing").check(); await row('مشاهد').getByRole('button',{name:"Save"}).click();
- await expect(page.getByRole('status').filter({hasText:'Change saved.'})).toContainText('Change saved.');
- await expect(row('مشاهد').getByLabel("Publishing")).toBeChecked();
+ for(const role of ['contributor','viewer']) {
+  await row('مشاهد').getByRole('combobox',{name:"Member role",exact:true}).selectOption(role); await row('مشاهد').getByRole('button',{name:"Save"}).click();
+  await expect(page.getByRole('status').filter({hasText:'Change saved.'})).toContainText('Change saved.');
+  await expect(row('مشاهد').getByRole('combobox',{name:"Member role",exact:true})).toHaveValue(role);
+ }
 });
 
 test('Invite link signs the new member into the company',async({page,context})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
  await page.getByRole('button',{name:"Make an invite link"}).click();
  await page.getByLabel("Person’s name").fill('Invited Person');
+ // #931: the form sets the Role and the Agents, and no Grant.
+ for(const gone of ['Publishing','Money figures','Customer data']) await expect(page.getByRole('dialog',{name:'Settings'}).getByText(gone)).toHaveCount(0);
  await page.getByRole('button',{name:"Make the link"}).click();
  const link=await page.getByLabel('Invite link for Invited Person').inputValue();
  expect(link).toMatch(/\/join#code=[a-f0-9]{64}$/);
@@ -149,6 +157,11 @@ test('Invite link signs the new member into the company',async({page,context})=>
  await page.getByLabel('Password',{exact:true}).fill('invited-password'); await page.getByLabel('Confirm password').fill('invited-password');
  await page.getByRole('button',{name:'Join and sign in'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/); await expect(page.locator('.home-dashboard')).toBeVisible();
+ // The joined Person reads and works by the Role the link gave, a Contributor: the Members page shows it, and offers them
+ // no change to a Member.
+ await page.goto('/c/rs-learning/settings/members');
+ await expect(page.locator('.member-row').filter({has:page.locator('strong',{hasText:/^Invited Person$/})})).toContainText('Contributor');
+ await expect(page.getByRole('button',{name:"Remove"})).toHaveCount(0);
 });
 
 test('the Owner of every company lands on a Company home from the sign-in page and opens each one with no extra verification step',async({page})=>{

@@ -40,9 +40,9 @@ begin
  -- OWNER_EMAIL is Omar: the Owner Membership below is what lets him manage the company and its agent engine.
  insert into public.people(id,name) values(person,split_part(mail,'@',1))
  on conflict(id) do nothing;
- insert into public.members(company_id,person_id,role,grant_publishing,grant_money_figures,grant_customer_data)
- values(company,person,'owner',true,true,true)
- on conflict(company_id,person_id) do update set role='owner',removed_at=null,grant_publishing=true,grant_money_figures=true,grant_customer_data=true;
+ insert into public.members(company_id,person_id,role)
+ values(company,person,'owner')
+ on conflict(company_id,person_id) do update set role='owner',removed_at=null;
 end $bootstrap$;`;
 }
 

@@ -89,11 +89,8 @@ The planned run status `waiting`: the run delivered its work or asked a question
 The planned run status `cancelled`: a person or gtmworks stopped the run.
 
 **Role / دور**:
-The named set of permissions a member holds in one company: Administrator, Manager, Contributor, or Viewer. Administrators and Managers pass a Review or send it back; Contributors and Viewers never do. Each company may change what every role except Administrator may do.
+The named set of permissions a member holds in one company: Administrator, Manager, Contributor, or Viewer. Administrators and Managers pass a Review or send it back; Contributors and Viewers never do.
 _Avoid_: group, user type, access level
-
-**Grant / صلاحية منفصلة**:
-A separate per-member permission in one company: publishing, money figures, or customer data. A Manager never changes their own.
 
 **Permission / صلاحية**:
 One thing a role allows in a company, such as approving a post, sending a comment reply, or connecting accounts.

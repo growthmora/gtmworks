@@ -59,9 +59,9 @@ test('a server action whose request fails shows an error and reports it', async 
   await page.route('**/c/rs-learning/settings/members*', route => route.request().method() === 'POST' ? route.abort() : route.continue());
   // The failed request is reported to the server's log with where it happened, so a live failure can be read from `docker logs`.
   const reported = page.waitForRequest(request => request.url().endsWith('/api/client-errors') && request.postDataJSON()?.source === 'server-action');
-  // A Manager's change of a Viewer's Grant, the members page's own server action.
+  // A Manager's change of a Viewer's Role, the members page's own server action; the request is aborted, so nothing changes.
   const viewer = page.locator('.member-row').filter({ has: page.locator('strong', { hasText: /^مشاهد$/ }) });
-  await viewer.getByLabel('Publishing').check();
+  await viewer.getByRole('combobox', { name: 'Member role', exact: true }).selectOption('contributor');
   await viewer.getByRole('button', { name: 'Save' }).click();
   await expect(alerts(page).first()).toBeVisible({ timeout: 10000 });
   expect((await reported).postDataJSON()).toMatchObject({ source: 'server-action', path: '/c/rs-learning/settings/members' });

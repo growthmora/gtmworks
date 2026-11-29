@@ -7,7 +7,7 @@ import { actionAllowed } from '@/lib/route-permissions.mjs';
 import { forgetOwnerMarks } from '@/lib/owner-marks.mjs';
 export const changeMember=withActionLog('changeMember',async function changeMember(form: FormData) {
  const db=await supabase(); const slug=String(form.get('slug')); const company=String(form.get('company')); const person=String(form.get('person')); const op=String(form.get('op'));
- const values={role:String(form.get('role')),grant_publishing:form.has('publishing'),grant_money_figures:form.has('money'),grant_customer_data:form.has('customer')};
+ const values={role:String(form.get('role'))};
  let error;
  // Whether the Member is an Owner before the change, so one who stops being one has their marks taken off (#886).
  const {data:before}=await db.from('members').select('role').eq('company_id',company).eq('person_id',person).is('removed_at',null).maybeSingle();
