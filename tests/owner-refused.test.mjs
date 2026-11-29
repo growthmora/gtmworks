@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing, engineRecord } from './engine-records.mjs';
-import { companyProfile, toolConfig } from '../lib/agent-toolsets.mjs';
+import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { keepMainAgentPlugins } from '../lib/main-agent-plugin.mjs';
 import { madeAgentTool } from '../lib/made-agents.mjs';
@@ -26,9 +26,9 @@ const install=fake=>({address:fake.address,managementAddress:fake.managementAddr
 /** A Company's main Agent's profile with the plugin loaded, as the worker leaves it. */
 async function withPlugin(fake,company) {
  const main=companyProfile(company);
- const config=toolConfig({profile:main});
- assert.equal((await provideProfile(install(fake),{name:main,soul:'',config,forbidden:config.agent.disabled_toolsets})).state,'configured');
- const due={rpc:async name=>name==='engine_tools_due'?{data:[{company_id:company,profile:main,subagents:false}],error:null}:{data:null,error:null}};
+ const config=profileConfig(main);
+ assert.equal((await provideProfile(install(fake),{name:main,soul:'',config})).state,'configured');
+ const due={rpc:async name=>name==='engine_tools_due'?{data:[{company_id:company,profile:main}],error:null}:{data:null,error:null}};
  await keepMainAgentPlugins(due,{});
  fake.settings.agentAsks=input=>input.startsWith('Make')?asked:null;
 }

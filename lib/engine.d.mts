@@ -60,7 +60,7 @@ export type AgentModels={state:'found'|'refused'|'unreachable',current:ModelChoi
 // Where an Agent's own profile takes the Company's Providers from (#660): its shared space, whose API keys it is given, and
 // the profile of the Company's keeper (Lead), whose model it starts on.
 export type CompanyProviders={space:string,keeper:string};
-export type ProvidedAgent={state:'provided'|'noModel'|'forbidden'|'failed'|'refused'|'unreachable'};
+export type ProvidedAgent={state:'provided'|'noModel'|'failed'|'refused'|'unreachable'};
 export type RemovedAgent={state:'removed'|'missing'|'refused'|'unreachable'};
 // The apps of the profile an Engine is bound to (#203): each listed app the Engine offers it, with its state there.
 export type ProfileApps={state:'found',apps:{key:string,state:import('./app-catalogue.mjs').AppState}[]}|{state:'refused'|'unreachable'|'failed',apps:null};
@@ -106,7 +106,7 @@ export type Engine={
  steps?(run:string,read?:{signal?:AbortSignal}):AsyncIterable<RunEvent>,
  createAgent(agent:AgentRequest):Promise<CreatedAgent>,
  readAgent(name:string):Promise<FoundAgent>,
- provideAgent(agent:{name:string,instructions:string,subagents?:boolean,mainAgent?:string|null}):Promise<ProvidedAgent>,
+ provideAgent(agent:{name:string,instructions:string,mainAgent?:string|null}):Promise<ProvidedAgent>,
  giveProviders?(target:{name:string}&CompanyProviders):Promise<ProvidedAgent>,
  removeAgent(name:string):Promise<RemovedAgent>,
  readKeys?(space:string):Promise<ProviderKeys>,

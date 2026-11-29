@@ -47,8 +47,8 @@ password, anything shaped like a token, and short digit runs such as authenticat
 - `"event":"reply_drawn"`: from a Run's end until its reply was drawn in the person's browser, reported to
   `POST /api/waits` (#762). Fields: `company`, `conversation`, `ms`, and `from`: `stream` when the end is the moment the
   Steps stream said the Run ended, `stored` when no stream was read and the reply's own stored time is used.
-- `"event":"agent_setting_saved"`: one line per `POST /api/agent-settings` (an Agent's or the Company's model, sub-agents
-  or other Engine setting, or a learning mode), written once its answer has gone. Fields: `company`, `setting` (the
+- `"event":"agent_setting_saved"`: one line per `POST /api/agent-settings` (an Agent's or the Company's model, a
+  sub-agent setting or another Engine setting, or a learning mode), written once its answer has gone. Fields: `company`, `setting` (the
   setting's name, `settings` for several at once, `learning` for a mode), `status` (the answer's HTTP status) and `ms`,
   each step's elapsed milliseconds from the request's start, so a step's own time is its mark less the one before it:
   `signIn`, `allowed` (the route's Role check), `queue` (the wait behind the Company's other setting writes), `owner`
