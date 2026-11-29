@@ -1,9 +1,7 @@
 {
  "rules": {
   "issue": 929,
-  "tables": [
-   "agent_rules"
-  ],
+  "tables": ["agent_rules"],
   "functions": [
    "agent_rules_in_force",
    "agent_save_rule",
@@ -21,11 +19,7 @@
  },
  "requests": {
   "issue": 930,
-  "tables": [
-   "lead_agent_requests",
-   "agent_access_requests",
-   "agent_change_proposals"
-  ],
+  "tables": ["lead_agent_requests", "agent_access_requests", "agent_change_proposals"],
   "functions": [
    "agent_access_named",
    "agent_access_waits",
@@ -49,20 +43,10 @@
  },
  "grants": {
   "issue": 931,
-  "tables": [
-   "role_permissions"
-  ],
+  "tables": ["role_permissions"],
   "columns": {
-   "members": [
-    "grant_publishing",
-    "grant_money_figures",
-    "grant_customer_data"
-   ],
-   "member_invitations": [
-    "grant_publishing",
-    "grant_money_figures",
-    "grant_customer_data"
-   ]
+   "members": ["grant_publishing", "grant_money_figures", "grant_customer_data"],
+   "member_invitations": ["grant_publishing", "grant_money_figures", "grant_customer_data"]
   },
   "functions": []
  }

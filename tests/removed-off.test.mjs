@@ -47,7 +47,7 @@ test('the Grants (#931) list role_permissions and the three Grant columns of a M
  assert.deepEqual(columns,{members:grants,member_invitations:grants});
  // Each listed column is one the schema makes on its table.
  const schema=readFileSync('supabase/schema.sql','utf8');
- for(const [table,listed] of Object.entries(columns||{})) {
+ for(const [table,listed] of Object.entries(columns)) {
   const body=schema.match(new RegExp(`^CREATE TABLE public\\.${table} \\(([\\s\\S]*?)^\\);`,'m'))?.[1]||'';
   assert.deepEqual(listed.filter(column=>!new RegExp(`^\\s+${column} `,'m').test(body)),[],`a listed column ${table} does not have`);
  }

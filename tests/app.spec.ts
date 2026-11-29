@@ -107,11 +107,13 @@ test('an expired session is refreshed and the rotated cookies survive another re
  await expect(page).toHaveURL(/\/c\/rs-learning\/home/);
 });
 
+// The three Grants' words (#931), which neither the Members page nor the invitation form shows.
+const grantWords=['Publishing','Money figures','Customer data'];
 test('members controls, the Role list, viewer access, and no all-companies list',async({page,context})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings/members');
  await expect(page.getByRole('heading',{name:"Team members"})).toBeVisible();
  // #931: a Member has no Grant. A row changes the Role and removes the Member, and no row shows a Grant switch or value.
- for(const gone of ['Publishing','Money figures','Customer data']) await expect(page.locator('.member-row').getByText(gone)).toHaveCount(0);
+ for(const gone of grantWords) await expect(page.locator('.member-row').getByText(gone)).toHaveCount(0);
  await expect(page.locator('.member-row').getByRole('checkbox')).toHaveCount(0);
  // #953: the legacy Members page keeps an Owner's way in, an Invite link form instead of the email invite.
  await expect(page.getByRole('button',{name:"Make an invite link"})).toBeVisible();
@@ -147,7 +149,7 @@ test('Invite link signs the new member into the company',async({page,context})=>
  await page.getByRole('button',{name:"Make an invite link"}).click();
  await page.getByLabel("Person’s name").fill('Invited Person');
  // #931: the form sets the Role and the Agents, and no Grant.
- for(const gone of ['Publishing','Money figures','Customer data']) await expect(page.getByRole('dialog',{name:'Settings'}).getByText(gone)).toHaveCount(0);
+ for(const gone of grantWords) await expect(page.getByRole('dialog',{name:'Settings'}).getByText(gone)).toHaveCount(0);
  await page.getByRole('button',{name:"Make the link"}).click();
  const link=await page.getByLabel('Invite link for Invited Person').inputValue();
  expect(link).toMatch(/\/join#code=[a-f0-9]{64}$/);
