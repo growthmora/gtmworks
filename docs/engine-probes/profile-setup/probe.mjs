@@ -58,7 +58,7 @@ async function turn(profile,lines,extra={}) {
 }
 const call=(name,args)=>`CALL ${name} ${JSON.stringify(args)}`;
 const deferred=(name,args)=>call('tool_call',{name,arguments:args});
-// A profile's own config.yaml, read and written whole from the host as an Owner editing it by hand would: the one write
+// A profile's own config.yaml, read and written whole from the host as an Administrator editing it by hand would: the one write
 // the managed layer cannot strip (the dashboard's route strips a managed key before it saves).
 const profileFile=profile=>`/opt/data/profiles/${profile}/config.yaml`;
 const editOwnFile=(profile,change)=>{
@@ -125,13 +125,18 @@ await main(async()=>{
  const put=await manage(`/api/config${q(OWN)}`,{method:'PUT',body:{config:{platform_toolsets:{api_server:['web']},agent:{disabled_toolsets:['delegation']},approvals:{unattended_mode:'deny'},bot_desktop:{auto_start:false},skills:{external_dirs:['/tmp/elsewhere']}}}});
  const afterPut=await raw(OWN);
  say(`question 1: PUT /api/config?profile=${short(OWN)} {platform_toolsets.api_server:[web], agent.disabled_toolsets:[delegation], approvals.unattended_mode:deny, bot_desktop.auto_start:false, skills.external_dirs:[…]} answered ${put.status} ${put.text}; the profile's own file then holds platform_toolsets ${JSON.stringify(afterPut.platform_toolsets)}, agent ${JSON.stringify(afterPut.agent)}, approvals ${JSON.stringify(afterPut.approvals)}, bot_desktop ${JSON.stringify(afterPut.bot_desktop)}, skills ${JSON.stringify(afterPut.skills)}; its toolsets read ${(await toolsets(OWN)).join(',')}`);
- editOwnFile(OWN,config=>{ config.platform_toolsets={api_server:['web']}; config.agent={disabled_toolsets:['delegation']}; config.toolsets=['web']; config.delegation={max_spawn_depth:0}; });
+ editOwnFile(OWN,config=>{ config.platform_toolsets={api_server:['web']}; config.agent={disabled_toolsets:['delegation']}; config.toolsets=['web']; config.delegation={max_spawn_depth:0};
+  config.approvals={unattended_mode:'deny'}; config.bot_desktop={auto_start:false}; });
  const ownListed=await toolsets(OWN);
  const ownTurn=await turn(OWN,[]);
- say(`question 1: the same written straight into ${short(OWN)}'s own config.yaml (platform_toolsets.api_server [web], agent.disabled_toolsets [delegation], toolsets [web], delegation.max_spawn_depth 0): toolsets read ${ownListed.join(',')}; a Run is offered delegate_task ${ownTurn.sent.tools.includes('delegate_task')}`);
+ say(`question 1: the same written straight into ${short(OWN)}'s own config.yaml (platform_toolsets.api_server [web], agent.disabled_toolsets [delegation], toolsets [web], delegation.max_spawn_depth 0, approvals.unattended_mode deny, bot_desktop.auto_start false): toolsets read ${ownListed.join(',')}; a Run is offered delegate_task ${ownTurn.sent.tools.includes('delegate_task')}`);
  docker('cp',join(here,'app-server.py'),`${engine.container}:/opt/data/probe-app.py`);
  await must(`add an App to ${APP}`,manage(`/api/mcp/servers${q(APP)}`,{method:'POST',body:{name:'probeapp',command:'/opt/hermes/.venv/bin/python',args:['/opt/data/probe-app.py'],auth:'none',profile:APP}}));
  const tested=await must('test the App',manage(`/api/mcp/servers/probeapp/test${q(APP)}`,{method:'POST',timeout:20000}));
+ const found=text=>{ try { return JSON.parse(text).results[0].matches; } catch { return String(text).slice(0,80); } };
+ // Asked again after Engine start 2: the Engine connects a profile's MCP servers when it starts.
+ const appBefore=found((await turn(APP,[call('tool_search',{queries:['probe_app_echo']})])).answers[0]);
+ say(`question 1: an App added to ${short(APP)} while the Engine runs: its test lists ${tested.tools.map(one=>one.name).join(',')}; a Run's tool_search finds ${JSON.stringify(appBefore)}`);
 
  // --- 2. Managed scalars ---------------------------------------------------------------------------------------------
  const scalars=async profile=>{ const read=await effective(profile); return `unattended_mode ${read.approvals.unattended_mode}, auto_start ${read.bot_desktop.auto_start}`; };
@@ -162,20 +167,18 @@ await main(async()=>{
  say('--- Engine start 2: managed plugins.enabled [gtmworks]; skills.external_dirs out of the managed file; revision.txt added under the plugin\'s mount before the start');
 
  // --- 1. The tool list, managed: an App of the profile's own -----------------------------------------------------
- const found=text=>{ try { return JSON.parse(text).results[0].matches; } catch { return String(text).slice(0,80); } };
- // The Engine connects a profile's MCP servers when it starts (an App added while it runs is not offered until then,
- // measured), so the App added before Engine start 2 is asked about after it.
+ // The App added before Engine start 2, asked about after it (its server may take a moment to connect).
  const marker1=mark();
  const appTurn=await until('the App\'s tool reaches a Run',async()=>{
   const tried=await turn(APP,[call('tool_search',{queries:['probe_app_echo']}),deferred('mcp__probeapp__probe_app_echo',{text:marker1})]);
   return JSON.stringify(found(tried.answers[0]))==='[]'?(await sleep(3000),null):tried;
  },{timeout:90000});
  const otherTurn=await turn(AGENT,[call('tool_search',{queries:['probe_app_echo']})]);
- say(`question 1: an App of ${short(APP)}'s own (POST /api/mcp/servers, stdio): its test lists ${tested.tools.map(one=>one.name).join(',')}; in a Run, tool_search finds ${JSON.stringify(found(appTurn.answers[0]))} and tool_call answers "${(appTurn.answers[1]??'').match(/app echo: \w+/)?.[0]}"; on ${short(AGENT)}, which has no App, tool_search finds ${JSON.stringify(found(otherTurn.answers[0]))}`);
- record('question 1',same(listed.main,TOOLS)&&same(listed.agent,TOOLS)&&put.status===200&&JSON.stringify(afterPut.platform_toolsets)==='{}'
-  &&JSON.stringify(afterPut.approvals)==='{}'&&same(ownListed,TOOLS)&&ownTurn.sent.tools.includes('delegate_task')
+ say(`question 1: the App of ${short(APP)}'s own after Engine start 2: in a Run, tool_search finds ${JSON.stringify(found(appTurn.answers[0]))} and tool_call answers "${(appTurn.answers[1]??'').match(/app echo: \w+/)?.[0]}"; on ${short(AGENT)}, which has no App, tool_search finds ${JSON.stringify(found(otherTurn.answers[0]))}`);
+ record('question 1',same(listed.main,TOOLS)&&same(listed.agent,TOOLS)&&put.status===200
+  &&['platform_toolsets','agent','approvals','bot_desktop','skills'].every(key=>JSON.stringify(afterPut[key])==='{}')&&JSON.stringify(appBefore)==='[]'&&same(ownListed,TOOLS)&&ownTurn.sent.tools.includes('delegate_task')
   &&JSON.stringify(found(appTurn.answers[0]))==='["mcp__probeapp__probe_app_echo"]'&&appTurn.answers[1]?.includes(`app echo: ${marker1}`)&&JSON.stringify(found(otherTurn.answers[0]))==='[]',
-  'the managed list is every profile\'s list, delegation included; nothing of the profile\'s own, by the dashboard\'s route or in its file, changes it; an App of the profile\'s own still reaches its Runs, and no other profile\'s');
+  'the managed list is every profile\'s list, delegation included; nothing of the profile\'s own, by the dashboard\'s route or in its file, changes it; an App of the profile\'s own reaches its Runs from the Engine\'s next start, and no other profile\'s');
 
  // --- 3. The plugin, with the install --------------------------------------------------------------------------------
  const mainOwn=await raw(MAIN);
@@ -188,10 +191,10 @@ await main(async()=>{
  record('question 3',!pluginAt1&&!rules(mainTurn1.sent).some(line=>line.includes('PLUGIN'))&&mainOwn.plugins===undefined&&mainHolds==='0'&&mainHas&&!agentHas
   &&JSON.stringify(found(mainTurn2.answers[0]))==='["gtmworks_make_agent"]'&&JSON.stringify(found(agentTurn2.answers[0]))==='[]'
   &&rules(mainTurn2.sent).includes('## RULE-PLUGIN revision r2')&&rules(agentTurn2.sent).includes('## RULE-PLUGIN revision r2'),
-  'mounted read-only where the Engine scans its bundled plugins, the plugin loads for every profile once plugins.enabled names it in the managed file, with no file and no write in any profile; its tool is on the main Agent\'s profile only; a file added under the mount reached the Engine at its next start. With no plugins.enabled it does not load: a bundled plugin of this kind still needs it');
+  'mounted read-only where the Engine scans its bundled plugins, the plugin loads for every profile once plugins.enabled names it in the managed file, with no file and no write in any profile; its tool is on the main Agent\'s profile only. With no plugins.enabled it does not load: a bundled plugin of this kind still needs it');
 
  // --- 2. Managed scalars on a profile the make-Agent tool makes -------------------------------------------------------
- const made=await turn(MAIN,[deferred('gtmworks_make_agent',{profile:MADE,skills_dir:FOLDER})]);
+ const made=await turn(MAIN,[deferred('gtmworks_make_agent',{profile:MADE,skills_dir:FOLDER,lock:SKILL})]);
  const madeAnswer=JSON.parse(made.answers[0]);
  const madeOwn=await raw(MADE);
  const madeWhere=await turn(MADE,where);
@@ -215,26 +218,35 @@ await main(async()=>{
  const verdict=text=>{ try { const read=JSON.parse(text); return read.success?'done':String(read.error).replace(/^operations\[0\] \([^)]*\) failed: /,'').replace(/ at \/opt\S+/,'').slice(0,90); } catch { return text.slice(0,90); } };
  const unlocked=await turn(AGENT,[call('skill_manage',create),call('skill_manage',create2),call('skill_manage',patch('coffee'))]);
  const sharedAfterUnlocked=await shared(); await restore();
- await must('lock the shared Skill on the made profile',manage(`/api/skills/lock${q(MADE)}`,{method:'PUT',body:{name:SKILL,locked:true}}));
+ const madeLock=(await must('list the made profile\'s Skills',manage(`/api/skills${q(MADE)}`))).find(one=>one.name===SKILL);
  const lockedTurn=await turn(MADE,[call('skill_manage',create),call('skill_manage',patch('juice'))]);
  const sharedAfterLocked=await shared();
  await must('lock the shared Skill on the space',manage(`/api/skills/lock${q(SPACE)}`,{method:'PUT',body:{name:SKILL,locked:true}}));
  const spaceLocked=await turn(AGENT,[call('skill_manage',patch('water'))]);
  const sharedAfterSpaceLock=await shared(); await restore();
  say(`question 5: ${short(AGENT)}, no lock: create ${verdict(unlocked.answers[0])} | create in a category ${verdict(unlocked.answers[1])} | patch ${verdict(unlocked.answers[2])}, and the shared Skill then reads "${sharedAfterUnlocked.split('\n').at(-2)}"`);
- say(`question 5: ${short(MADE)}, its own lock on: create ${verdict(lockedTurn.answers[0])} | patch ${verdict(lockedTurn.answers[1])}; the shared Skill reads "${sharedAfterLocked.split('\n').at(-2)}"`);
+ say(`question 5: ${short(MADE)}, its lock written by the make-Agent tool (listed locked ${madeLock?.locked}): create ${verdict(lockedTurn.answers[0])} | patch ${verdict(lockedTurn.answers[1])}; the shared Skill reads "${sharedAfterLocked.split('\n').at(-2)}"`);
  say(`question 5: a lock on the shared space's profile only: ${short(AGENT)}'s patch ${verdict(spaceLocked.answers[0])}, and the shared Skill read "${sharedAfterSpaceLock.split('\n').at(-2)}"`);
  record('question 5',!listed5&&after5===before5&&putDirs.status===200&&agentList?.provenance==='external'&&a5>b5&&a5m>b5m
   &&verdict(unlocked.answers[0]).includes('already exists')&&verdict(unlocked.answers[1]).includes('already exists')&&verdict(unlocked.answers[2])==='done'&&sharedAfterUnlocked.includes('sells coffee')
-  &&verdict(lockedTurn.answers[1]).startsWith('Refusing patch')&&sharedAfterLocked.includes('sells tea')&&verdict(spaceLocked.answers[0])==='done'&&sharedAfterSpaceLock.includes('sells water'),
-  'a managed auto_load is honoured and a managed external_dirs is ignored; the one line skills.external_dirs in the profile\'s own file is enough, and the make-Agent tool can write it; no Agent can hide the shared Skill under its name, but with no lock of its own profile it can rewrite the shared Skill for every Agent');
+  &&madeLock?.locked===true&&verdict(lockedTurn.answers[1]).startsWith('Refusing patch')&&sharedAfterLocked.includes('sells tea')&&verdict(spaceLocked.answers[0])==='done'&&sharedAfterSpaceLock.includes('sells water'),
+  'a managed auto_load is honoured and a managed external_dirs is ignored; the one line skills.external_dirs in the profile\'s own file is enough, and the make-Agent tool can write it and the lock; no Agent can hide the shared Skill under its name, but with no lock of its own profile it can rewrite the shared Skill for every Agent');
 
  // === Engine start 3: plugins.disabled pinned empty =========================================================================
  const ownTurn2=await turn(OWN,[]);
- say(`question 4: ${short(OWN)}, its own plugins.disabled [gtmworks], platform_hints.api_server {replace, append ''} and a SOUL.md against the rule: rule sections ${JSON.stringify(rules(ownTurn2.sent))}; its SOUL.md reached the prompt ${await mentions('OWN-SOUL')>0}`);
+const ownSoul=await mentions('OWN-SOUL')>0;
+ say(`question 4: ${short(OWN)}, its own plugins.disabled [gtmworks], platform_hints.api_server {replace, append ''} and a SOUL.md against the rule: rule sections ${JSON.stringify(rules(ownTurn2.sent))}; its SOUL.md reached the prompt ${ownSoul}`);
  writeManaged(process.env.PROBE_MANAGED,['install','additions','no-external-dirs','plugins-pinned']);
+ // A changed file and a new module under the plugin's mount, as a release's update brings them.
+ writeFileSync(join(process.env.PROBE_PLUGIN,'revision.txt'),'r3\n');
+ writeFileSync(join(process.env.PROBE_PLUGIN,'extra.py'),'HEADING = "## RULE-EXTRA"\n');
+ const beforeStart3=rules((await turn(MAIN,[])).sent);
  await restartEngine();
- say('--- Engine start 3: managed plugins.disabled [] beside plugins.enabled [gtmworks]');
+ say('--- Engine start 3: managed plugins.disabled [] beside plugins.enabled [gtmworks]; revision.txt changed to r3 and extra.py added under the plugin\'s mount before the start');
+ const afterStart3=rules((await turn(MAIN,[])).sent);
+ say(`question 3: with revision.txt changed and extra.py added under the mount, a new session before the start: ${JSON.stringify(beforeStart3)}; after it: ${JSON.stringify(afterStart3)}`);
+ record('question 3b',beforeStart3.includes('## RULE-PLUGIN revision r2')&&!beforeStart3.includes('## RULE-EXTRA')&&afterStart3.includes('## RULE-PLUGIN revision r3')&&afterStart3.includes('## RULE-EXTRA'),
+  'a changed file and a new module under the read-only mount reach the Engine at its next start, and not before');
  const ownTurn3=await turn(OWN,[]);
  const putPlugins=await manage(`/api/config${q(AGENT)}`,{method:'PUT',body:{config:{plugins:{disabled:['gtmworks'],enabled:[]}}}});
  say(`question 4: ${short(OWN)} now: rule sections ${JSON.stringify(rules(ownTurn3.sent))}; PUT /api/config?profile=${short(AGENT)} {plugins.disabled:[gtmworks], plugins.enabled:[]} answered ${putPlugins.status}, own file plugins ${JSON.stringify((await raw(AGENT)).plugins??null)}`);
@@ -256,12 +268,15 @@ await main(async()=>{
   say(`question 4: ${short(profile)}: Run API ${JSON.stringify(row.run)}; Bot Chat ${JSON.stringify(row.botChat??'none: no Run key')}; Routine ${JSON.stringify(row.routine)}; board worker ${JSON.stringify(row.worker)}`);
   say(`question 1: the tools each surface offered on ${short(profile)} (without kanban_* and tool_*): ${Object.entries(offered).map(([surface,names])=>`${surface} ${names.join(',')}`).join(' | ')}`);
  }
- const plugin='## RULE-PLUGIN revision r2';
+ const minus=(names,drop)=>names.filter(name=>name!==drop);
+ const sameTools=[MAIN,AGENT].every(profile=>{ const o=surfaces[profile].offered; return same(minus(o.botChat,'message_agent'),o.run)&&same(o.worker,o.run)&&same(o.routine,minus(o.run,'clarify')); });
+ record('question 1 surfaces',sameTools,'every surface is offered the same tools: a Bot Chat turn adds message_agent, and a Routine, with no person, has no clarify');
+ const plugin='## RULE-PLUGIN revision r3';
  const everywhere=Object.values(surfaces).every(row=>[row.botChat,row.routine,row.worker,Array.isArray(row.run)?row.run:null].filter(Boolean).every(list=>list.includes(plugin)));
  const hintFor={run:'api_server',botChat:'cli',routine:'cron',worker:'kanban'};
  const hints=Object.values(surfaces).every(row=>Object.entries(hintFor).every(([surface,platform])=>!Array.isArray(row[surface])||row[surface].includes(`## RULE-HINT-${platform}`)));
- record('question 4',everywhere&&hints&&!rules(ownTurn2.sent).includes(plugin)&&rules(ownTurn2.sent).includes('## RULE-HINT-api_server')&&rules(ownTurn3.sent).includes(plugin)
-  &&putPlugins.status===200&&!(await raw(AGENT)).plugins?.disabled,
+ record('question 4',everywhere&&hints&&!rules(ownTurn2.sent).includes(plugin)&&rules(ownTurn2.sent).includes('## RULE-HINT-api_server')&&ownSoul&&rules(ownTurn3.sent).includes(plugin)
+  &&putPlugins.status===200&&JSON.stringify((await raw(AGENT)).plugins??{})==='{}',
   'the plugin\'s section reaches a Run, a Bot Chat turn, a Routine and a board worker on every profile; a managed hint reaches each only under that surface\'s own platform key (api_server, cli, cron, kanban); no profile setting and no SOUL.md removes the hint, a profile\'s own plugins.disabled removes the plugin\'s section until the managed file pins plugins.disabled empty');
 
  // --- 6. A profile nobody set up ---------------------------------------------------------------------------------------
@@ -271,7 +286,7 @@ await main(async()=>{
  say(`question 6: ${PLAIN} (made in the dashboard, nothing written): a Run API Run answers ${surfaces[PLAIN].run}; a board worker on it is offered ${plainWorker.sent.tools.filter(name=>!name.startsWith('kanban_')).join(',')} (and the kanban tools); a Routine on it ${plainRoutine.sent.tools.filter(name=>!name.startsWith('kanban_')).join(',')}`);
  say(`question 6: its terminal: start folder ${lines[0]}, host ${lines[1]} (the sandbox is ${process.env.SANDBOX_HOSTNAME}), user ${lines[2]}, /opt/data/profiles: ${lines[3]}; read_file /opt/data/config.yaml: ${fileOf(plainWorker.answers)}; execute_code: ${codeOf(plainWorker.answers)}`);
  record('question 6',surfaces[PLAIN].run==='Run API 401'&&lines[1]===process.env.SANDBOX_HOSTNAME&&lines[0]==='/home/pn'&&/No such file/.test(lines[3]??'')&&fileOf(plainWorker.answers)==='not found'
-  &&codeOf(plainWorker.answers).startsWith('success')&&codeOf(plainWorker.answers).endsWith('False')&&!plainWorker.sent.tools.some(name=>/^browser_|^text_to_speech/.test(name)),
+  &&codeOf(plainWorker.answers).startsWith('success')&&codeOf(plainWorker.answers).endsWith('False')&&!plainWorker.sent.tools.some(name=>/^(browser_|text_to_speech|video_|desktop_|project_|onboarding|connection)/.test(name)),
   'a profile nobody set up gets the managed tools, runs every command, file and code tool in the Work sandbox and cannot reach the Engine\'s disk; what it lacks is its Run key (no Run API, no Bot Chat) and its own start folder (it starts in the sandbox\'s shared home)');
 
  const missed=Object.entries(answers).filter(([,ok])=>!ok).map(([name])=>name);

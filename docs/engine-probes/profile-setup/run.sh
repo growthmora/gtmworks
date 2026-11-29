@@ -4,8 +4,8 @@
 # file-sync hook) mounted where scripts/engine-template.yml mounts it, with the probe's additions merged over it
 # (managed-additions.yaml), and its terminal reaches a Work sandbox of the install's own sandbox image, as an install's
 # does. gtmworks's plugin is a copy of plugin/, mounted read-only where the Engine scans its bundled plugins. The probe
-# changes the managed file and the plugin's folder from the host between Engine starts, as an update would. About six
-# minutes: three Engine starts, some thirty Runs, Routine runs and board workers.
+# changes the managed file and the plugin's folder from the host between Engine starts, as an update would. About two
+# minutes: three Engine starts, some forty Runs, Routine runs and board workers.
 #
 #   sh docs/engine-probes/profile-setup/run.sh
 set -eu
@@ -31,6 +31,7 @@ $PROBE_PLUGIN:/opt/hermes/plugins/gtmworks:ro"
   # As scripts/engine-template.yml: a failing cont-init hook stops the Engine, and the workers' scratch is the root's.
   export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2
 TMPDIR=/opt/data/cache/scratch"
+  # Not exec, unlike bot-mode/run.sh: this shell holds the trap that removes the probe's files.
   sh "$REPO/docs/engine-probes/engine-stack/stack.sh" run profile-setup sh "$HERE/run.sh"
   exit
 fi
