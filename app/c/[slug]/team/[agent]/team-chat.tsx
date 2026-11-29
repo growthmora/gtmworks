@@ -18,6 +18,9 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 const pollEvery=2000;
 const pollIdle=5000;
 const pollFor=5*60*1000;
+// The server's clean() of a stored body: control characters become spaces (a tab, LF and CR of a paste included), then
+// trimmed. The page's own copy is cleaned the same way so it matches the one the session stores.
+const cleanText=(text:string)=>text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]+/g,' ').trim();
 
 // The messages just sent, after the stored ones until the session holds them: a send is answered before its turn starts,
 // and the Engine queues it behind the turn already working the chat.
@@ -29,6 +32,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const [sent,setSent]=useState<ConversationMessage[]>([]);
  const [open,setOpen]=useState(openAtFirst);
  const [more,setMore]=useState(moreAtFirst);
+ const [failed,setFailed]=useState(false);
+ const run=useRef<string|null>(null);
  const [older,setOlder]=useState(false);
  const [moreFailed,setMoreFailed]=useState(false);
  const cursor=useRef(offsetAtFirst);
@@ -43,7 +48,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   setSent(list=>{
    const free=[...stored];
    return list.filter(mine=>{
-    const at=free.findIndex(one=>one.author==='person'&&one.body===mine.body&&Date.parse(one.created_at)>=Date.parse(mine.created_at)-2000);
+    // The words as the session stores them, not a clock: a browser a few seconds fast used to keep its copy for ever.
+    const at=free.findIndex(one=>one.author==='person'&&one.body===mine.body);
     if(at<0) return true;
     free.splice(at,1); return false;
    });
@@ -63,9 +69,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    if(gone) return;
    if(document.visibilityState==='visible') {
     try {
-     const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}`,{cache:'no-store'});
+     const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}${run.current?`&run=${encodeURIComponent(run.current)}`:''}`,{cache:'no-store'});
      if(response.ok) {
-      const body=await response.json() as {messages:ConversationMessage[],writing:boolean,more:boolean,nextOffset:number};
+      const body=await response.json() as {messages:ConversationMessage[],writing:boolean,failed:boolean,more:boolean,nextOffset:number};
       if(gone) return;
       setRecord(current=>{
        // The newest page over the history already read: a message of both is drawn once, and the older ones stay.
@@ -73,6 +79,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
        return {...current,messages:[...current.messages.filter(message=>!known.has(message.id)),...body.messages]};
       });
       covered(body.messages);
+      setFailed(body.failed===true);
       // A turn seen while idle is followed faster; a turn still open after five minutes falls back to the idle read, so
       // a failed or stopped turn does not keep a page asking twice a second.
       if(body.writing&&!open) { setOpen(true); return; }
@@ -111,9 +118,13 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const send=async(message:string,sendKey:string):Promise<string|null>=>{
   // `queued` and not `sending`: the Conversation's thread draws a `sending` message with a live turn of its own, and a
  // team chat turn has no live steps (#1027).
-  const mine:ConversationMessage={id:nextId.current--,author:'person',author_name:personName,body:message,created_at:new Date().toISOString(),kind:'queued'};
+  const mine:ConversationMessage={id:nextId.current--,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued'};
   setSent(list=>[...list,mine]); setOpen(true);
   const response=await fetch('/api/team-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:agent.id,message,sendKey})}).catch(()=>null);
+  if(response?.ok) {
+   const body=await response.json().catch(()=>null) as {run?:string}|null;
+   if(typeof body?.run==='string') run.current=body.run;
+  }
   if(!response?.ok) {
    setSent(list=>list.filter(one=>one!==mine));
    if(!sent.length) setOpen(false);
@@ -136,6 +147,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    </div>
    <div className="composer-area">
     {open&&<WorkingLine view={null} writing agent={agent.name} face={agent.id} c={c} cb={cb}/>}
+    {failed&&!open&&<p className="note" role="alert">{t('teamChatNotAnswered',agent.name)}</p>}
     <p className="note note--icon" data-outcome="team-chat"><ShellIcon name="stop" className="note__icon"/><span>{t('teamChatNoStop',agent.name)} <Link className="link-btn" href={`/c/${slug}/chat/${agent.id}`}>{t('teamChatPrivate')}</Link></span></p>
     {writer
      ?<MessageBox placeholder={t('teamChatWrite',agent.name)} attach={false} drawn voice={{company,agent:agent.id}} to={agent.id} send={(message,sendKey)=>send(message,sendKey)}/>

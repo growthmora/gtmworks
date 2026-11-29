@@ -46,12 +46,14 @@ const idOf=(message:{message_uid?:unknown,id?:unknown,role?:unknown,timestamp?:u
 // What a page draws: the Agent's frame, the chat's messages as the Conversation thread draws them, whether a turn is
 // open (the last stored turn has no reply yet, so the Agent is writing it), and whether a page of older messages is
 // still to be read (`more`, from `nextOffset`).
-export type TeamChatPage={state:'found',agent:{id:string,name:string},session:string,record:ConversationRecord,writing:boolean,writer:boolean,more:boolean,nextOffset:number}
+export type TeamChatPage={state:'found',agent:{id:string,name:string},session:string,record:ConversationRecord,writing:boolean,failed:boolean,writer:boolean,more:boolean,nextOffset:number}
  |{state:'missing'}|{state:'unread',agent:{id:string,name:string}}|{state:'failed'};
 
-/** The name over each person's message, by the Engine's delivery id: the row gtmworks keeps. @param {Database} db */
-async function writerNames(db:Database,{company,agent}:{company:string,agent:string}) {
- const {data,error}=await db.from('team_chat_writers').select('delivery_id,person_id').eq('company_id',company).eq('agent_id',agent);
+/** The name over each person's message, by the Engine's delivery id: the row gtmworks keeps, read only for the messages
+ * on this page (PostgREST answers 1,000 rows at most, and a chat may be longer). @param {Database} db */
+async function writerNames(db:Database,{company,agent,deliveries}:{company:string,agent:string,deliveries:string[]}) {
+ if(!deliveries.length) return new Map<string,string>();
+ const {data,error}=await db.from('team_chat_writers').select('delivery_id,person_id').eq('company_id',company).eq('agent_id',agent).in('delivery_id',deliveries);
  if(error||!Array.isArray(data)) return new Map<string,string>();
  const ids=[...new Set(data.flatMap(row=>typeof row.person_id==='string'?[row.person_id]:[]))];
  const named=ids.length?await db.from('people').select('id,name').in('id',ids):{data:[] as {id:string,name:string}[]};
@@ -114,8 +116,8 @@ async function lockCompanyKnowledge(engine:{skills:{lockSpace:(asked:{space:stri
 
 /** The team chat of an Agent the reader may see, made when it is first needed: a Member opening it. An Agent that is not
  * found for them is `missing`; an Engine that cannot answer is `unread`.
- * @param {Database} db @param {{company:string,agent:string,make?:boolean,offset?:number}} target @returns {Promise<TeamChatPage>} */
-export async function teamChatPage(db:Database,{company,agent,make=true,offset=0}:{company:string,agent:string,make?:boolean,offset?:number}):Promise<TeamChatPage> {
+ * @param {Database} db @param {{company:string,agent:string,make?:boolean,offset?:number,run?:string}} target @returns {Promise<TeamChatPage>} */
+export async function teamChatPage(db:Database,{company,agent,make=true,offset=0,run}:{company:string,agent:string,make?:boolean,offset?:number,run?:string}):Promise<TeamChatPage> {
  if(!uuid.test(company)||!uuid.test(agent)||!Number.isSafeInteger(offset)||offset<0) return {state:'missing'};
  const target=await agentEngine(db,{company,agent});
  if(target.state!=='found'&&target.state!=='noEngine') return {state:target.state==='failed'?'failed':'missing'};
@@ -130,9 +132,15 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  if(opened.created) await lockCompanyKnowledge(target.engine,{company});
  const read=await target.engine.botChat.read(opened.session,{offset,limit:50});
  if(read.state!=='found') return {state:'unread',agent:row};
- const messages=drawn({messages:read.messages,names:await writerNames(db,{company,agent}),agentName:row.name});
- // A page before the newest is history: the writing line belongs to the chat's newest turn only.
- return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,writing:offset===0&&openTurn(messages),
+ const deliveries=[...new Set(read.messages.flatMap(message=>{ const delivery=deliveryOf(message); return delivery?[delivery]:[]; }))];
+ const messages=drawn({messages:read.messages,names:await writerNames(db,{company,agent,deliveries}),agentName:row.name});
+ // A page before the newest is history: the writing line belongs to the chat's newest turn only. A Run the sender names
+ // says whether it is still open and whether it ended without a reply; without one (another Member's page), a turn whose
+ // last stored message is not the Agent's and is under ten minutes old is taken as open.
+ const held=offset===0&&typeof run==='string'?await target.engine.runs.read(run).catch(()=>null):null;
+ const unanswered=!!held&&['failed','stopped','lost'].includes(held.state)&&messages.at(-1)?.author!=='agent';
+ return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,
+  writing:offset===0&&(held?held.state==='running':openTurn(messages)),failed:unanswered,
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false}};
 }
 
@@ -150,7 +158,9 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  if(error) return {state:'failed'};
  if(writable!==true) return {state:'notAllowed'};
  const {data:me}=await db.from('people').select('name').eq('id',person).maybeSingle<{name:string}>();
- const name=typeof me?.name==='string'&&me.name.trim()?me.name.trim():'A Member';
+ // The head is the Engine's shape for another Agent's message: a name with a colon, a line break or a 🤖 could break it
+ // or pose as an Agent's, so the head carries a clean one.
+ const name=typeof me?.name==='string'?me.name.replace(/[\r\n:]/g,' ').replace(/^\s*🤖\s*/u,'').trim().slice(0,100)||'A Member':'A Member';
  const opened=await target.engine.botChat.open({name:target.agent.name,speciality:await agentSpeciality(db,agent)});
  if(opened.state!=='found') return {state:'failed'};
  if(opened.created) await lockCompanyKnowledge(target.engine,{company});

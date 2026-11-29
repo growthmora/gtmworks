@@ -41,7 +41,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{
- fake.settings.liveHold=false; fake.settings.livePace=10; fake.settings.liveSteps=()=>[];
+ fake.settings.liveHold=false; fake.settings.livePace=10; fake.settings.liveSteps=()=>[]; fake.settings.ending='completed';
  for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id);
 });
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
@@ -76,10 +76,15 @@ test('a Member opens an Agent\'s team chat: it is made, one Run carries the word
  expect(runsIn().length).toBe(1);
  // No text of a team chat message is in the database: the row is the writer and the delivery id only.
  const marker='First hello';
- const textColumns=rows(`select table_name,column_name from information_schema.columns where table_schema='public'
-  and data_type in ('text','character varying') and table_name='team_chat_writers'`);
- for(const column of textColumns)
-  expect(rows(`select count(*)::int as n from public.team_chat_writers where ${column.column_name} like '%${marker}%'`)[0].n).toBe(0);
+ // No table of the database keeps the words: every text column of the public schema is searched in one pass, not only
+ // the new row, and a column holding them fails the query with its name.
+ expect(()=>query(`do $$ declare r record; n bigint; bad text[]:='{}'; begin
+  for r in select table_name,column_name from information_schema.columns where table_schema='public' and data_type in ('text','character varying') loop
+   execute format('select count(*) from public.%I where %I::text like %L',r.table_name,r.column_name,'%${marker}%') into n;
+   if n>0 then bad:=bad||(r.table_name||'.'||r.column_name); end if;
+  end loop;
+  if cardinality(bad)>0 then raise exception 'team chat text kept in %',bad; end if;
+ end $$`)).not.toThrow();
 });
 
 test('two Members write in one team chat and each sees both messages with the right names',async({page,browser})=>{
@@ -130,6 +135,16 @@ test('while a Run is open the screen says the Agent is writing, no Stop is drawn
  const run=runsIn().at(-1)!;
  fake.settings.liveHold=false; fake.settings.release(run.id);
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar');
+ await expect(page.locator('[data-live]')).toHaveCount(0);
+});
+
+test('a turn the Agent could not answer stops saying it is writing, and says it was not answered',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.ending='failed';
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await send(page,'Unanswered hello');
+ await expect(page.getByText('The Agent did not answer this turn')).toBeVisible({timeout:15000});
+ await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
  await expect(page.locator('[data-live]')).toHaveCount(0);
 });
 

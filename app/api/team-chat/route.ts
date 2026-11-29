@@ -18,13 +18,14 @@ export async function GET(request:NextRequest) {
   const params=request.nextUrl.searchParams;
   const company=params.get('company'); const agent=params.get('agent');
   const offset=Number(params.get('offset')??0);
-  if(!company||!uuid.test(company)||!agent||!uuid.test(agent)||!Number.isSafeInteger(offset)||offset<0) return refuse('teamChatFailed',400);
+  const run=params.get('run');
+  if(!company||!uuid.test(company)||!agent||!uuid.test(agent)||!Number.isSafeInteger(offset)||offset<0||run!==null&&!/^[\w.:-]{1,200}$/.test(run)) return refuse('teamChatFailed',400);
   if(!await routeAllowed(db,'app/api/team-chat/route.ts','GET',company,user.id)) return refuse('teamChatNotAllowed',403);
-  const page=await teamChatPage(db,{company,agent,make:false,offset});
+  const page=await teamChatPage(db,{company,agent,make:false,offset,...(run?{run}:{})});
   if(page.state==='missing') return refuse('teamChatNotFound',404);
   if(page.state==='failed') return refuse('teamChatFailed',503);
   if(page.state==='unread') return refuse('teamChatUnread',503);
-  return reply({messages:page.record.messages,writing:page.writing,more:page.more,nextOffset:page.nextOffset});
+  return reply({messages:page.record.messages,writing:page.writing,failed:page.failed,more:page.more,nextOffset:page.nextOffset});
  } catch { return refuse('teamChatFailed',500); }
 }
 
