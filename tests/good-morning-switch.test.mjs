@@ -96,3 +96,9 @@ test('the worker starts with no Good morning loop: it switches once at its start
  assert.ok(loops.includes('Running Routines'));
  assert.match(worker,/switchGoodMornings\(db\)/);
 });
+
+test('a list of 1,000 Companies, the most the database answers at once, is read again later for the ones behind it', async () => {
+ const db={rpc:async name=>name==='good_morning_switch_work'?{data:Array.from({length:1000},()=>({company_id:company,agent_id:lead,profile:'default',name:'Lead',speciality:''})),error:null}:{data:true,error:null}};
+ const done=await switchGoodMornings(db);
+ assert.ok(done.pending>=1,'tried again');
+});
