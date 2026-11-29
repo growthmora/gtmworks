@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { engineServing, engineRecord } from './engine-records.mjs';
 import { companyProfile, toolConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { keepMainAgentPlugins } from '../lib/main-agent-plugin.mjs';
 import { adoptMadeAgents, keepMadeAgents, madeAgentTool } from '../lib/made-agents.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
@@ -21,12 +20,11 @@ const lead='a8850000-0000-0000-0000-000000000001';
 const faye='a8850000-0000-0000-0000-000000000002';
 const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
 const asked={name:'SEO',speciality:'Writes the blog for search.',instructions:'You write the blog for search.'};
-/** A main Agent's profile with the plugin loaded, as the worker leaves it. */
+/** A main Agent's profile, with gtmworks's plugin loaded as the install loads it (#1056). */
 async function withPlugin(fake) {
  const config=toolConfig({profile:main});
  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config,forbidden:config.agent.disabled_toolsets})).state,'configured');
- const due={rpc:async name=>name==='engine_tools_due'?{data:[{company_id:company,profile:main,subagents:false}],error:null}:{data:null,error:null}};
- await keepMainAgentPlugins(due,{});
+ fake.settings.bundledPlugin=true;
  fake.settings.agentAsks=input=>input.startsWith('Make')?asked:null;
 }
 /** The database the adoption asks: it records each call and answers the profiles' ids, as adopt_engine_agents does. */

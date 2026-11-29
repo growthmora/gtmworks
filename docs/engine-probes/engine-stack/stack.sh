@@ -104,15 +104,23 @@ YAML
   trap - EXIT
 }
 
-# Both listeners answer 200 with the key, read from the host as a probe reads them.
+# Both listeners answer 200 with the key, read from the stack's own network. A machine whose host route to a private
+# bridge is not there (this one routes 10.231.x through its physical gateway) reaches the Engine's network address only
+# from a container on that network, so the check runs one; the Engine binds its listeners there, as an install's does.
 ready() {
   names "$1"
   # shellcheck disable=SC1090
   . "$ENV_FILE"
+  try_http() {
+    docker run --rm --network "$NET" --entrypoint node "$NODE" -e \
+      'fetch(process.argv[1],{headers:process.argv[2]?{Authorization:"Bearer "+process.argv[2]}:{},signal:AbortSignal.timeout(15000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))' \
+      "$1" "${2:-}" > /dev/null 2>&1
+  }
   tries=90
   while :; do
-    run=$(curl -s -o /dev/null -w '%{http_code}' -m 5 "$ENGINE_RUN/health" || true)
-    manage=$(curl -s -o /dev/null -w '%{http_code}' -m 5 -H "Authorization: Bearer $ENGINE_KEY" "$ENGINE_MANAGE/api/profiles" || true)
+    run=000; manage=000
+    try_http "$ENGINE_RUN/health" && run=200
+    try_http "$ENGINE_MANAGE/api/profiles" "$ENGINE_KEY" && manage=200
     [ "$run" = 200 ] && [ "$manage" = 200 ] && break
     tries=$((tries - 1))
     [ "$tries" -gt 0 ] || { echo "the Engine did not answer: Run API $run, management $manage" >&2; docker logs "$ENG" 2>&1 | tail -40 >&2; exit 1; }

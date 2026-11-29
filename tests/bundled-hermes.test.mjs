@@ -76,6 +76,9 @@ test('an Engine publishes no host port, joins its install network and its work n
  // and nothing on the Engine may write what its Agents made (#395).
  assert.ok(engine.volumes.includes('work:/opt/data/work:ro'));
  assert.ok(engine.volumes.includes('./engine-managed.yml:/etc/hermes/config.yaml:ro'));
+ // #1056: gtmworks's plugin arrives with the install, read-only, where the Engine scans its bundled plugins; the managed
+ // configuration enables it for every profile and pins its disabled list empty.
+ assert.ok(engine.volumes.includes('../lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro'),'the plugin is mounted where the Engine scans its bundled plugins');
  assert.ok(engine.volumes.includes('./engine-listener-address.py:/etc/hermes/listener-address.py:ro'));
  assert.equal(template.volumes.data.name,'${ENGINE_VOLUME:?Run scripts/install.sh}');
  assert.equal(template.networks.engine.name,'${ENGINE_NETWORK:?Run scripts/install.sh}');
@@ -123,7 +126,8 @@ test('an Engine publishes no host port, joins its install network and its work n
  // is not among them: every Agent gets it (spec #831).
  assert.deepEqual(managed,{terminal:{backend:'ssh',ssh_host:'sandbox',ssh_user:'pn',ssh_port:2222,ssh_key:'/opt/data/ssh/id_ed25519',ssh_sync_files:false},
   approvals:{single_query_mode:'approve'},
-  agent:{disabled_toolsets:['browser','tts','video','video_gen','project','desktop_ui','catalog','onboarding','connections']}});
+  agent:{disabled_toolsets:['browser','tts','video','video_gen','project','desktop_ui','catalog','onboarding','connections']},
+  plugins:{enabled:['gtmworks'],disabled:[]}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');
  // Nothing is copied between the Engine and the sandbox (#393): ssh_sync_files is false in the managed scope, and the
  // cont-init hook that adds that key to the pinned Engine runs before anything starts and fails the start if the pinned

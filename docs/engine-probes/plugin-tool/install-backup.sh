@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Probe C of spec #822, its install part (#829): does the plugin, and what it was told, come back from the install's own
-# backup and restore? On the install proof's own stack: a source install made by the proof's helpers
-# (scripts/ci-install-lib.sh) in a throwaway checkout of HEAD, on this machine's Docker. It places the plugin in the main
-# Agent's profile of the first Company's Engine, marks a session as an Owner's, runs `sh scripts/install.sh backup`,
-# empties the install, installs again and runs `sh scripts/install.sh restore <archive>`, then reads the plugin, the
-# mark and the plugin's toolset back over the Engine's HTTP routes. Everything it made is removed at the end.
+# Probe C of spec #822, its install part (#829); #1056 (spec #1054): does what the plugin was told come back from the
+# install's own backup and restore? On the install proof's own stack: a source install made by the proof's helpers
+# (scripts/ci-install-lib.sh) in a throwaway checkout of HEAD, on this machine's Docker. The plugin arrives with the install,
+# mounted read-only where the Engine scans its bundled plugins and enabled by the managed configuration, so this places
+# nothing in a profile: it marks a session as an Owner's, runs `sh scripts/install.sh backup`, empties the install,
+# installs again and runs `sh scripts/install.sh restore <archive>`, then reads the plugin's toolset and the mark back over
+# the Engine's HTTP routes. Everything it made is removed at the end.
 #
 #   bash docs/engine-probes/plugin-tool/install-backup.sh     (commit first: it runs HEAD; about 20 minutes)
 #
@@ -37,7 +38,7 @@ done_with() {
 trap done_with EXIT
 say() { echo "$@"; }
 
-PLUGIN=gtmworks-people
+PLUGIN=gtmworks
 # As ./ci.sh install does: the app and work sandbox images are built on this machine through scripts/docker-build.sh,
 # from this checkout, and the installer is told they are there.
 for pair in "$(web_image_tag) ." "$(sed -n 's/^ *image: ${SANDBOX_IMAGE:-\(.*\)}$/\1/p' scripts/engine-template.yml | head -n 1) sandbox"; do
@@ -67,13 +68,16 @@ manage() {
 at() { local address; address=$(docker inspect -f '{{(index .NetworkSettings.Networks "gtmworks-engine-first").IPAddress}}' "$(first_engine_id)"); printf 'http://%s:%s' "$address" "$1"; }
 say "main Agent's profile: $profile"
 
-# The plugin in the profile's own folder of the Engine's data volume, enabled there, the Engine restarted once.
-docker exec -u hermes "$engine" mkdir -p "/opt/data/profiles/$profile/plugins"
-docker cp "$here/plugin" "$engine:/opt/data/profiles/$profile/plugins/$PLUGIN"
-docker exec -u 0 "$engine" chown -R hermes:hermes "/opt/data/profiles/$profile/plugins/$PLUGIN"
-manage -X PUT -d "{\"config\":{\"plugins\":{\"enabled\":[\"$PLUGIN\"]}}}" "$(at 9119)/api/config?profile=$profile" > /dev/null
-docker restart "$engine" > /dev/null
-engine_healthy "$(first_engine_id)" 120 || fail 'the Engine is healthy after the plugin was placed'
+# The plugin is the install's mounted copy, enabled by the managed configuration: no file or write goes into the profile.
+for attempt in $(seq 1 120); do
+  offered=$(manage "$(at 8642)/p/$profile/v1/toolsets" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(any(t["name"]=="gtmworks" and t["enabled"] for t in (d.get("toolsets") or d.get("data") or [])))')
+  [ "$offered" = True ] && break
+  [ "$attempt" = 120 ] && fail "the install's Engine offers the mounted plugin to the main Agent"
+  sleep 1
+done
+copy=$(docker exec "$engine" sh -c "test -d /opt/data/profiles/$profile/plugins/$PLUGIN && echo present || echo absent")
+say "the main Agent's profile holds a copy of the plugin: $copy"
+[ "$copy" = absent ] || fail 'no profile holds a copy of the plugin'
 marked=$(manage -d '{"session_id":"conversation-owner","person":"owner-1"}' "$(at 9119)/api/plugins/$PLUGIN/owner-sessions?profile=$profile")
 say "mark a session through the plugin's route: $marked"
 toolset() { manage "$(at 8642)/p/$profile/v1/toolsets" | python3 -c 'import json,sys; d=json.load(sys.stdin); print([ (t["name"], t["enabled"]) for t in (d.get("toolsets") or d.get("data") or []) if t["name"]=="gtmworks"])'; }
@@ -85,7 +89,7 @@ archive=$(find backups -name '*.tgz' -printf '%T@ %p\n' | sort -n | tail -n 1 | 
 tar -tzf "$archive" > "$work/archive.list"
 say "backup: $(grep -c . "$work/archive.list") entries; the plugin's entries:"
 grep -E "^engines/[^/]+/profiles/$profile/(plugins/$PLUGIN/[^/]*$|plugin-data/$PLUGIN/)" "$work/archive.list" | sed 's/^/  /'
-grep -q "^engines/first/profiles/$profile/plugins/$PLUGIN/__init__.py$" "$work/archive.list" || fail 'the backup holds the plugin'
+if grep -q "^engines/first/profiles/$profile/plugins/$PLUGIN/" "$work/archive.list"; then fail 'the backup holds no copy of the plugin: the install mounts it'; fi
 grep -q "^engines/first/profiles/$profile/plugin-data/$PLUGIN/data.db$" "$work/archive.list" || fail 'the backup holds what the plugin was told'
 
 # Emptied, installed again and restored by the install's own commands, as the proof's backup areas do.
@@ -100,7 +104,7 @@ say "a fresh, empty install: the main Agent's profile folder $fresh"
 sh scripts/install.sh restore "$archive" > "$work/restore.log" 2>&1 || { cat "$work/restore.log" >&2; fail 'sh scripts/install.sh restore'; }
 engine_healthy "$(first_engine_id)" 180 || fail 'the restored Engine is healthy'
 key=$(first_engine_key)
-say "after the restore: the plugin's files $(docker exec "$(first_engine_id)" ls "/opt/data/profiles/$profile/plugins/$PLUGIN" | tr '\n' ' ')"
+say "after the restore: what the plugin was told $(docker exec "$(first_engine_id)" ls "/opt/data/profiles/$profile/plugin-data/$PLUGIN" | tr '\n' ' '), and no copy in the profile $(docker exec "$(first_engine_id)" sh -c "test -d /opt/data/profiles/$profile/plugins/$PLUGIN && echo present || echo absent")"
 say "after the restore: the plugin's toolset $(toolset); its marks $(manage "$(at 9119)/api/plugins/$PLUGIN/owner-sessions?profile=$profile")"
 manage "$(at 9119)/api/plugins/$PLUGIN/owner-sessions?profile=$profile" | grep -q '"session_id":"conversation-owner"' || fail 'the restore brings back what the plugin was told'
 toolset | grep -q "('gtmworks', True)" || fail 'the restored Engine offers the toolset of the plugin'

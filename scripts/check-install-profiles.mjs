@@ -330,6 +330,37 @@ try {
  const after=[(await ask(first,first.agent,first.profile)).remembered,(await ask(first,first.second,first.secondProfile)).remembered];
  assert.deepEqual(after,[true,false]);
 
+ // #1056: gtmworks's plugin arrives with the install and puts the publishing-and-spending rule in every session's system
+ // prompt, so a Run, a Routine's run and a board worker's run carry it on the main Agent and on another Agent, and no
+ // profile's own instructions or settings remove it.
+ const promptOf=raw=>{ try { const body=JSON.parse(raw); const system=body.messages?.find(message=>message.role==='system')?.content;
+  return {body,text:typeof system==='string'?system:Array.isArray(system)?system.map(part=>part?.text||'').join('\n'):''}; } catch { return null; } };
+ const rule='Publish or spend, on your screen or with any tool, only when a member in this conversation asks you for that exact thing with its amount.';
+ const turns=()=>asked.map(promptOf).filter(one=>one?.body?.tools?.length);
+ assert.ok(turns().length>=4,'every Agent\'s Run asked the model');
+ assert.ok(turns().every(one=>one.text.includes(rule)),'the rule is in every Run\'s prompt, on the main Agent and on another Agent');
+ for(const [agent,profile] of [[first.agent,first.profile],[first.second,first.secondProfile]]) {
+  const routineMarker=`routine-${randomUUID().slice(0,8)}`;
+  const job=await (await manage(firstEngine,`/api/cron/jobs?profile=${encodeURIComponent(profile)}`,{method:'POST',body:JSON.stringify({name:`install ${routineMarker}`,prompt:`Routine ${routineMarker}. Answer in one line.`,schedule:'every 12h',deliver:'local'})})).json();
+  assert.ok(job?.id,`a Routine is made on ${profile}`);
+  const before=asked.length;
+  const triggered=await manage(firstEngine,`/api/cron/jobs/${encodeURIComponent(job.id)}/trigger?profile=${encodeURIComponent(profile)}`,{method:'POST'});
+  assert.equal(triggered.status,200,`the Routine runs on ${profile}`);
+  const sent=await until(`the Routine's run on ${profile} reached the model`,async()=>asked.slice(before).map(promptOf)
+   .find(one=>one?.body?.tools?.length&&JSON.stringify(one.body.messages).includes(routineMarker))??null,90);
+  assert.ok(sent.text.includes(rule),`the rule is in the Routine's prompt on ${profile}`);
+  await manage(firstEngine,`/api/cron/jobs/${encodeURIComponent(job.id)}?profile=${encodeURIComponent(profile)}`,{method:'DELETE'});
+ }
+ // The other Agent's instructions replaced with other words, and its own settings trying to switch the plugin off: the
+ // managed configuration is applied after them, so the rule stays.
+ const otherProfile=first.secondProfile;
+ assert.equal((await manage(firstEngine,`/api/profiles/${encodeURIComponent(otherProfile)}/soul`,{method:'PUT',body:JSON.stringify({content:'You write the install check\'s second draft.'})})).status,200,'the other Agent\'s instructions are replaced');
+ assert.equal((await manage(firstEngine,`/api/config?profile=${encodeURIComponent(otherProfile)}`,{method:'PUT',body:JSON.stringify({config:{plugins:{disabled:['gtmworks']}}})})).status,200,'the other Agent\'s profile tries to disable the plugin');
+ const afterBefore=asked.length;
+ await ask(first,first.second,otherProfile,`The rule still holds. ${randomUUID().slice(0,8)}`);
+ const afterRule=asked.slice(afterBefore).map(promptOf).find(one=>one?.body?.tools?.length);
+ assert.ok(afterRule.text.includes(rule),'the rule stays after the instructions are replaced and the profile tries to disable the plugin');
+
  // The Owner writes the first Company's knowledge (#344, #929: what the whole team shares is written there, not approved
  // as a lesson), into the shared Skill the worker made in that Company's shared space.
  const lesson=`Sign every post as team ${randomUUID().slice(0,8)}.`;
@@ -956,9 +987,13 @@ try {
  })();
  // The three side by side: the first to fail fails the step at once.
  const [a,job,ideaAfter]=await Promise.all([cardFlow,jobFlow,triage]);
+ // #1056: every board session's prompt carries gtmworks's rule, the second Agent's worker and its reviewer included.
+ const rule='Publish or spend, on your screen or with any tool, only when a member in this conversation asks you for that exact thing with its amount.';
+ assert.ok(seen.prompts.length>=3,`board sessions asked the model: ${seen.prompts.length}`);
+ assert.ok(seen.prompts.every(text=>text.includes(rule)),'the rule is in every board session\'s prompt');
  writeProof({step:'kanban',marker,sandbox_host:a.host,pwd:a.pwd,profile:worker,attachment_path:attachment.stored_path,attachment_write:a.written,board:{
   card:card.id,spawned_by_tick:spawned.some(([id])=>id===card.id),started_seconds:startSeconds,dangerous:'ran',
-  reviewer_stopped:a.reviewerStopped,returned_to:a.returned,done:a.done,job,triage:ideaAfter,reviews:seen.reviews}});
+  reviewer_stopped:a.reviewerStopped,returned_to:a.returned,done:a.done,job,triage:ideaAfter,reviews:seen.reviews,prompts:seen.prompts.length}});
 } catch(error) {
  // How far it got, and the Cards as the board reads them, before the step ends; nothing left open holds it past a second.
  clock.phase('failed',{marker,board:{error:String(error?.message??error).slice(0,400),cards:await shownCards()}});
