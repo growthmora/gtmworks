@@ -30,7 +30,7 @@ export default function TeamChatEntries({slug,agents,marks:drawn}:{slug:string,a
   <SidebarEntry className={`sb-item thread-item${fresh?' is-unread':''}`} entry={`team/${agent.id}`} href={`/c/${slug}/team/${agent.id}`} title={t('teamChatWith',agent.name)}>
    <span className="thread-item__team" aria-hidden="true"><AgentFace agent={agent.id} size={18}/></span>
    <span className="od-truncate"><bdi>{agent.name}</bdi></span>
-   {fresh&&<span className="sb-unread sb-unread--dot" data-new><span className="sb-sr">{t('teamChatNew')}</span></span>}
+   {fresh&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">{t('teamChatNew')}</span></span>}
   </SidebarEntry>
  </li>; })}</ul>;
 }

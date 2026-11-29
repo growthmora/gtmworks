@@ -326,7 +326,6 @@
    .sb-unread, drawn as a dot: the mark says something arrived, not how many). */
 .gw .thread-item.is-unread .od-truncate { font-weight: var(--gw-fw-semibold); }
 .gw .sb-unread--dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gw-accent); }
-.gw .sb-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .gw .sender__time, .gw .bubble__time { color: var(--gw-text-3); opacity: 0; transition: opacity var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .turn:hover :is(.sender__time, .bubble__time), .gw .turn:focus-within :is(.sender__time, .bubble__time) { opacity: 1; }
 .gw .bubble {

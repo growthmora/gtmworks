@@ -2,8 +2,8 @@
  {
   "issue": 1028,
   "date": "2026-11-29",
-  "en": { "title": "The team chat shows when something new arrived", "body": "An Agent’s team chat in the sidebar is marked when someone wrote in it since you last opened it, and the mark goes when you open it. Two people can write at the same moment: the Agent answers one message, then the other, each reply whole." },
-  "ar": { "title": "شات الفريق بيقولك لما يوصل جديد", "body": "شات الفريق بتاع الوكيل في الشريط الجانبي بتظهر عليه علامة لما حد يكتب فيه من آخر مرة فتحته، والعلامة بتروح أول ما تفتحه. واتنين ممكن يكتبوا في نفس اللحظة: الوكيل بيرد على رسالة وبعدين على التانية، وكل رد كامل." }
+  "en": { "title": "The team chat shows when something new arrived", "body": "An Agent’s team chat in the sidebar is marked when someone wrote in it since you last opened it, and the mark goes when you open it." },
+  "ar": { "title": "شات الفريق بيقولك لما يوصل جديد", "body": "شات الفريق بتاع الوكيل في الشريط الجانبي بتظهر عليه علامة لما حد يكتب فيه من آخر مرة فتحته، والعلامة بتروح أول ما تفتحه." }
  },
  {
   "issue": 1027,

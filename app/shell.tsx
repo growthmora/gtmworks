@@ -50,7 +50,7 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
   // The steps handed to this reader on an Agent's Screen (#714): those the page is drawn with are no arrival for the toast.
   id?screenHands(db,id):[],
   // The team chats with something new for this reader (#1028), from the same session-list reads as the recent chats.
-  id?teamChatMarks(db,id):null,
+  id?teamChatMarks(db,id).catch(()=>null):null,
  ]);
 });
 type Company = {id:string,slug:string,name:string};
