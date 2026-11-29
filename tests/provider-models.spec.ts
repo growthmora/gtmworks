@@ -97,7 +97,9 @@ test.describe('every model a switched-on Provider lists is offered once, with it
   for(const entry of ['sub-anthropic','key-anthropic']) {
    const list=await details(page,entry);
    await expect(list.getByRole('listitem')).toHaveText([/^\s*claude-opus-4-6\s*$/,/^\s*claude-sonnet-4-6\s*$/]);
-   await expect(page.locator(`#pv-d-${entry}`).getByRole('switch')).toHaveCount(0);
+   // The Provider keeps its own switch (#619); its models have none.
+   await expect(list.getByRole('switch')).toHaveCount(0);
+   await expect(page.locator(`#pv-d-${entry}`).getByRole('switch',{name:/^claude-/})).toHaveCount(0);
   }
   await page.screenshot({path:testInfo.outputPath('provider-models-no-switch.png')});
  });
