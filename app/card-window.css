@@ -150,6 +150,10 @@
 
 /* The description read drawn (design-reference-card round 7: .de, .de-b, .de-box, .de-prog). One line = one block;
    every line keeps its own direction, and its marker sits on that line's start. */
+/* A comment drawn by the same reader (#1038) keeps its bubble's size, and a line's marker the line's height. */
+.gw .cw .lg-note--md { white-space: normal; }
+.gw .cw .lg-note--md .de { font-size: inherit; line-height: inherit; }
+.gw .cw .lg-note--md .de-g { height: 1.7em; }
 .gw .cw-desc-sec .de { margin-inline: -8px; padding: 4px 8px; border-radius: var(--gw-r-sm); }
 .gw .de { position: relative; font-size: var(--gw-fs-msg); line-height: 1.7; color: var(--gw-text-1); overflow-wrap: anywhere; }
 .gw .de--read.is-fold { max-height: var(--de-cap, 306px); overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); }
