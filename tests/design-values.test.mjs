@@ -533,8 +533,6 @@ function rawValueExceptions() {
     ['app/shell.css', ':root[data-theme="dark"] .gw .tool-tile:has(.tool-logo)', 'background', '#fff'],
     ['app/shell.css', '@media (prefers-color-scheme: dark) :root[data-theme="device"] .gw .tool-tile:has(.tool-logo)', 'background', '#fff'],
     ['app/shell.css', ':is(.gw.modal, .gw .reply-card) .btn--secondary', 'box-shadow', 'var(--gw-btn2-ring) 0 0 0 1px inset'],
-    ['app/shell.css', '.gw .badge--req', 'box-shadow', 'var(--gw-border-1) 0 0 0 1px inset'],
-    ['app/shell.css', '.gw .ac-card .set-input:focus', 'box-shadow', '0 0 0 3px var(--gw-bg-active)'],
     ['app/shell.css', '.gw .ck-list .ck-av', 'font-size', '11px'],
     ['app/shell.css', '.gw .reply-card .rv-badge.is-fix', 'box-shadow', 'var(--gw-border-1) 0 0 0 0.5px inset'],
     ['app/shell.css', '.gw .reply-card--question', 'box-shadow', 'var(--gw-border-3) 0 0 0 1px inset'],
@@ -544,10 +542,6 @@ function rawValueExceptions() {
     ['app/shell.css', '.gw .step__dot', 'box-shadow', '0 0 0 2px var(--gw-bg-chrome)'],
     ['app/shell.css', '.gw .step--skipped .step__dot', 'box-shadow', 'inset 0 0 0 1.5px var(--gw-text-3), 0 0 0 2px var(--gw-bg-chrome)'],
     ['app/shell.css', '.gw .handed', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
-    ['app/shell.css', '.gw .chg-card .btn--secondary', 'box-shadow', 'var(--gw-btn2-ring) 0 0 0 1px inset'],
-    ['app/shell.css', '.gw .chg-card .segmented--field', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
-    ['app/shell.css', '.gw .chg-card .switch::after', 'background', '#FFFFFF'],
-    ['app/shell.css', '.gw .chg-card .switch::after', 'box-shadow', '#1C1C1C1F 0 1px 3px'],
     ['app/update-ready.css', '.gw .upd-cmd', 'font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'],
   ];
 }

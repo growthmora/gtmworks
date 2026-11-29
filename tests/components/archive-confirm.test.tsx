@@ -11,7 +11,7 @@ import '@/app/shell.css';
 // #702 (ADR 0027): the one archive confirmation of Cards and Conversations draws each line's Agent as history
 // does. A living Agent and a removed one wear their own look, the removed one the look kept beside its name; a record
 // that names no Agent, only the name it keeps, shows that name's first letter; an Agent hidden from the reader none.
-const looks: CompanyLooks = { agents: { ads: { shape: 'blob', colour: 'rose', temperament: 'warm' }, gone: { shape: 'squircle', colour: 'jade', temperament: 'neat' } }, requests: {}, removed: { gone: 'Old Writer' } };
+const looks: CompanyLooks = { agents: { ads: { shape: 'blob', colour: 'rose', temperament: 'warm' }, gone: { shape: 'squircle', colour: 'jade', temperament: 'neat' } }, removed: { gone: 'Old Writer' } };
 const stops: ArchiveStop[] = [
  { about: 'x', kind: 'run', title: 'Launch', agent: 'Ads', agent_id: 'ads' },
  { about: 'x', kind: 'question', title: 'Launch', agent: 'Old Writer', agent_id: 'gone' },

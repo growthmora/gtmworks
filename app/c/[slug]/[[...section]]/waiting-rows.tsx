@@ -9,17 +9,14 @@ import { chatPlace } from '@/lib/board-columns.mjs';
 import type { WaitingItem } from '@/lib/approval-queue';
 import type { BoardCard } from '@/app/board-read';
 import { BoardCardTile, cardAddress } from '@/app/board-card';
-import { answerAgentAccess } from './skill-actions';
-import { OwnerRequestCard } from './agent-request-card';
-import { ChangeBoardCard } from './agent-change-card';
 import { AgentKeyWaitCard } from './agent-key-wait-card';
 
 // The reader's own Waiting on you (ADR 0013, spec #831, #846): the column the Inbox opens the Engine's board on. What
 // needs the reader's reply: the Cards of the Company's Engine board that wait on them (worked out from the board read in the browser, #841), each opening over the
-// board, then their other rows, newest first, as waiting_list returns them. A row that is decided where it waits (an
-// Agent request, a key, a request to open an Agent, a change proposal) carries its own buttons; any other opens
-// its chat. An item a Channel left never reaches it (#923, lib/approval-queue.ts).
-export type WaitingPeople={slug:string,company:string,lead:string,alone:boolean};
+// board, then their other rows, newest first, as waiting_list returns them. A row that is decided where it waits (a key)
+// carries its own buttons; any other opens its chat. An item a Channel left, or one of the request queues (#930), never
+// reaches it (lib/approval-queue.ts).
+export type WaitingPeople={slug:string};
 
 export function WaitingRows({items,cards,columnName,people}:{items:WaitingItem[],cards:BoardCard[],columnName:(column:string)=>string,people:WaitingPeople}) {
  const row=useRowView(people);
@@ -29,28 +26,11 @@ export function WaitingRows({items,cards,columnName,people}:{items:WaitingItem[]
  </>;
 }
 
-function useRowView({slug,company,lead,alone}:WaitingPeople) {
+function useRowView({slug}:WaitingPeople) {
  const {t,language}=useI18n();
- const named=(key:string,name:string)=>{ const [before,after]=t(key,'\u0000').split('\u0000'); return <>{before}<bdi>{name}</bdi>{after}</>; };
- const named2=(key:string,first:string,second:string)=>{ const [before,middle,after]=t(key,'\u0000','\u0001').split(/[\u0000\u0001]/); return <>{before}<bdi>{first}</bdi>{middle}<bdi>{second}</bdi>{after}</>; };
- const hidden=<><input type="hidden" name="company" value={company}/><input type="hidden" name="slug" value={slug}/></>;
  const when=(item:WaitingItem)=><span className="mcard__time num">{date(item.created_at,language,{month:'short'})}</span>;
- // A Member's request for an Agent hidden from them (#167): who asks for which Agent, with its face and job, and No or
- // Open it for them. Opening is #15's switch for that Member and that Agent.
- const accessView=(item:WaitingItem)=>{ const first=item.asked_by.trim().split(/\s+/)[0]||item.asked_by;
-  return <div key={`${item.kind}:${item.id}`} className="mcard mcard--rule" data-kind={item.kind} role="group" aria-label={t('waitingAccessLabel',item.asked_by,item.title)}>
-  <span className="mcard__top"><span className="od-fill mcard__who"><b>{t('waitingAccessKind')}</b></span>{when(item)}</span>
-  <span className="mcard__q" dir="auto">{named2('waitingAccessAsks',item.asked_by,item.title)}</span>
-  <span className="ln-meta"><span className="ln-who">{item.agent&&<span aria-hidden="true"><AgentFace agent={item.agent.id} size={16}/></span>}<bdi>{item.title}</bdi></span>{item.body&&<><span aria-hidden="true">·</span><bdi>{item.body}</bdi></>}<span className="badge badge--wait"><span className="dot dot--waiting" aria-hidden="true"/>{t('boardWaitingYou')}</span></span>
-  <form action={answerAgentAccess} className="ln-acts">{hidden}<input type="hidden" name="request" value={item.id}/>
-   <button className="btn btn--secondary btn--sm" name="intent" value="no">{t('waitingAccessNo')}</button>
-   <button className="btn btn--primary btn--sm" name="intent" value="open">{named('waitingAccessOpen',first)}</button></form>
- </div>; };
  const decidedHere:Record<string,(item:WaitingItem)=>ReactNode>={
-  agent_request:item=><OwnerRequestCard key={`${item.kind}:${item.id}`} slug={slug} company={company} lead={lead} item={item}/>,
   agent_key:item=><AgentKeyWaitCard key={`${item.kind}:${item.id}`} item={item} slug={slug}/>,
-  agent_access:accessView,
-  agent_change:item=><ChangeBoardCard key={`${item.kind}:${item.id}`} slug={slug} company={company} item={item} alone={alone}/>,
  };
  // A step an Agent handed over (#140) is tagged before its title and opens the Conversation at its card; a permission
  // request (#165) names its Agent with its face and opens the Conversation at its card. A row of no chat opens nothing.

@@ -67,7 +67,6 @@ export const motionTable = [
   { built: '.gw.modal.is-closing', file: 'app/shell.css', html: '<div role="dialog" class="gw modal is-closing" data-state="open"></div>' },
   { built: '.gw .tpl-search input', file: 'app/shell.css', html: '<div class="gw"><label class="tpl-search"><input type="search"></label></div>' },
   // Fields: the reason an Owner gives for a no, the settings fields and the Activity log's filters.
-  { built: '.gw .ac-card .set-input', file: 'app/shell.css', html: '<div class="gw"><div class="ac-card"><textarea class="set-input set-textarea"></textarea></div></div>' },
   { built: '.gw .sov .set-input', file: 'app/settings.css', html: '<div class="gw"><div class="sov" role="dialog"><input class="set-input" type="text"></div></div>' },
   { built: '.gw :is(.log-page, .numbers-page, .sheet) .set-input', file: 'app/log.css', html: '<div class="gw"><main class="log-page"><select class="set-input"></select></main></div>' },
   // The board: a column lights up under a carried card; an item waiting on the reader.

@@ -15,8 +15,6 @@ export type ConversationRecord={
  handover?:true,
  permit?:PermissionChoice[],
  connect?:{owner:boolean,owners:string[]},
- changeOwner?:true,
- alone?:true,
  failed:boolean,
  noModel?:{owner:boolean},
  modelRefused?:{reason:'credit'|'key'|'model'|'access',owner:boolean,agent?:string,resetsAt?:string,ranOut?:string[]},

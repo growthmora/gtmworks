@@ -110,13 +110,12 @@ test('every screen says how to reach it in the reference and which built page it
     if (screen.builtSettle !== undefined) assert.equal(screen.builtSettle, false, `${name}: builtSettle is only ever false`);
     assert.ok(screen.builtPath === null || /^\/c\/rs-(learning|consultations)\/[a-z/]+(\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\/[1-9][0-9]*)?(\?[a-z]+=[a-z0-9-]+)?$/.test(screen.builtPath), `${name} built path`);
     assert.ok(Array.isArray(screen.reference.steps), `${name} steps`);
-    // The alone screens (#10) start by viewing the prototype as Omar working alone, and a Member's request screens (#17)
-    // view it as Youssef in the team; the lock on another Member's Card chat (#145) has Youssef start the chat, then views
-    // it as Omar in the team again; Lead's card asking for a hidden Agent (#167) views it as Youssef too. Every other
-    // screen never touches it.
+    // The alone screens (#10) start by viewing the prototype as Omar working alone, and a Member's "Ask for an agent"
+    // (#17) views it as Youssef in the team; the lock on another Member's Card chat (#145) has Youssef start the chat,
+    // then views it as Omar in the team again. Every other screen never touches it.
     const youssef = '[data-action="set-as"][data-person="youssef"][data-world="team"]';
     const omarInTeam = '[data-action="set-as"][data-person="omar"][data-world="team"]';
-    const asYoussef = ['ask-agent', 'request-sent', 'request-made', 'card-chat-locked', 'access-ask', 'access-sent', 'access-no'].includes(name);
+    const asYoussef = ['ask-agent', 'card-chat-locked'].includes(name);
     if (asYoussef) assert.ok(screen.reference.steps.some(step => step.click === youssef), `${name} views as Youssef`);
     const switches = name === 'card-chat-locked' ? [youssef, omarInTeam] : [youssef];
     const steps = [...(name.endsWith('-alone') ? screen.reference.steps.slice(3) : asYoussef ? screen.reference.steps.filter(step => !switches.includes(step.click)) : screen.reference.steps), ...(screen.builtSteps ?? [])];
@@ -181,6 +180,7 @@ test('every screen says how to reach it in the reference and which built page it
   assert.ok(!Object.hasOwn(screens, 'rule-saved'));
   assert.equal(screens.learning.builtPath, '/c/rs-learning/settings?section=learning');
   assert.ok(!readFileSync(fixture.file, 'utf8').includes('agent_rules'), 'the fixture writes no rule');
+  for (const table of ['lead_agent_requests', 'agent_access_requests', 'agent_change_proposals']) assert.ok(!readFileSync(fixture.file, 'utf8').includes(table), `the fixture writes no ${table} row`);
   // The keyboard (#173): Arrow Down in the open account menu, and "N" on the board, pressed where the focus is.
   assert.deepEqual(screens['account-menu-keys'].builtSteps.at(-1), { press: 'ArrowDown' });
   assert.deepEqual(screens['account-menu-keys'].reference.steps.at(-1), { press: 'ArrowDown' });

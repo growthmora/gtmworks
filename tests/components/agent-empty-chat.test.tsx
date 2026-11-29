@@ -40,8 +40,8 @@ const box = (button: Element) => button.getBoundingClientRect();
 const paragraphs: [EmptyChat, string][] = [
  [{ state: 'main', reader: 'alone', owners: [] }, 'Your main point of contact. Need a new agent? Tell it in your own words and it makes it.'],
  [{ state: 'main', reader: 'owner', owners: [] }, 'The team’s main point of contact. Need a new agent? Tell it in your own words and it makes it.'],
- [{ state: 'main', reader: 'member', owners: ['Omar'] }, 'The team’s main point of contact. Need a new agent? Tell it and it prepares the request for Omar.'],
- [{ state: 'main', reader: 'member', owners: [] }, 'The team’s main point of contact. Need a new agent? Tell it and it prepares the request for an Administrator.'],
+ [{ state: 'main', reader: 'member', owners: ['Omar'] }, 'The team’s main point of contact. Need a new agent? Tell Omar.'],
+ [{ state: 'main', reader: 'member', owners: [] }, 'The team’s main point of contact. Need a new agent? Tell an Administrator.'],
 ];
 for (const [empty, paragraph] of paragraphs) test(`the main Agent's empty chat speaks to its reader (${empty.state === 'main' && `${empty.reader}${empty.owners.length ? ' of ' + empty.owners.join(', ') : ''}`}), with three suggestions in two columns, one on a phone`, async () => {
   const wide = await chat({ empty });
@@ -86,12 +86,12 @@ test('with no Owner to name, asking for an Agent and the first-run line say the 
  const hint = await page.viewport(1440, 900).then(() => render(<div className="gw"><LanguageProvider language="en">
   <AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'main', reader: 'member', owners: [] }} newAgent askOf={[]}/>
  </LanguageProvider></div>));
- await expect.element(hint.getByText('Tell Lead what you need an agent for, and it prepares the request for an Administrator.', { exact: true })).toBeVisible();
+ await expect.element(hint.getByText('Need an agent for a job? Tell an Administrator: only they add one.', { exact: true })).toBeVisible();
  hint.unmount();
  const welcome = await page.viewport(1440, 900).then(() => render(<div className="gw"><LanguageProvider language="en">
   <AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'fresh' }} askOf={[]}/>
  </LanguageProvider></div>));
- await expect.element(welcome.getByText('I’m Lead and I run your marketing work with you. Need an agent for any job? Tell me in your own words and I’ll prepare the request for an Administrator.', { exact: true })).toBeVisible();
+ await expect.element(welcome.getByText('I’m Lead and I run your marketing work with you. Need a new agent? Tell an Administrator, who adds agents to the team.', { exact: true })).toBeVisible();
 });
 
 test('once a message is sent, the box takes no second message or suggestion while the page moves to its Conversation', async () => {
@@ -178,7 +178,7 @@ for (const [agent, empty] of viewed) test(`a Viewer reads the ${empty.state === 
 
 test('in Arabic the main Agent speaks Egyptian Arabic, its suggestions read right to left, and a new Agent works with the whole team', async () => {
  const main = await chat({ empty: { state: 'main', reader: 'member', owners: ['عمر'] }, language: 'ar' });
- await expect.element(main.getByText('نقطة التواصل الأساسية للفريق. ولو محتاج وكيل جديد، قوله وهو يجهّز الطلب لـعمر.', { exact: true })).toBeVisible();
+ await expect.element(main.getByText('نقطة التواصل الأساسية للفريق. ولو محتاج وكيل جديد، قول لـعمر.', { exact: true })).toBeVisible();
  const [first, second] = suggestions(main);
  expect(second.textContent).toBe('اطلب وكيل جديدبكلامك: يمسك السوشيال');
  expect(box(first).left).toBeGreaterThan(box(second).left);
@@ -250,7 +250,7 @@ test('picking an Agent the Member writes to turns the page into that Agent\'s em
 test('picking the main Agent shows its own empty chat, and picking an Agent not written to yet shows the new Agent\'s', async () => {
  const screen = await chat({ agent: metaAds, empty: knownMeta, agents: seen, details: detailsOf('Meta Ads') });
  await screen.getByRole('button', { name: 'Lead', exact: true }).click();
- await expect.element(screen.getByText('The team’s main point of contact. Need a new agent? Tell it and it prepares the request for Omar.', { exact: true })).toBeVisible();
+ await expect.element(screen.getByText('The team’s main point of contact. Need a new agent? Tell Omar.', { exact: true })).toBeVisible();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Write to Lead…');
  await expect.element(screen.getByRole('heading', { level: 2 }), { message: 'the focus moves into the empty chat the pick opened' }).toHaveFocus();
  expect(screen.container.querySelector('.agent-picker'), 'the main Agent draws no picker').toBeNull();
