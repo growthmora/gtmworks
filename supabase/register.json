@@ -496,12 +496,14 @@
    "does": "Writes gtmworks's plugin into each main Agent's profile when it lacks this release's, and restarts its Engine once to load it (#884)."
   },
   "Made Agents": {
-   "kind": "checks and corrects",
-   "does": "Adds to the Company's list an Agent the main Agent made with the Engine's tool that no Conversation saw made (#885)."
+   "kind": "copies from the Engine",
+   "does": "Adds to the Company's list an Agent the main Agent made with the Engine's tool that no Conversation saw made (#885).",
+   "why": "An Agent needs its row in gtmworks for what is about people (its Look, who talks to it), and the Engine tells nobody when its tool made one; the next spec decides the list of Agents kept in step with the Engine's profiles."
   },
   "Provider accounts": {
-   "kind": "serves the Activity log",
-   "does": "Gives each Company's Engine its subscription accounts in the Owner's order, and logs each move the Engine made from one account to the next once (#621)."
+   "kind": "copies from the Engine",
+   "does": "Gives each Company's Engine its subscription accounts in the Owner's order, and copies each move the Engine made from one account to the next into the Activity log once (#621).",
+   "why": "The Engine keeps only its last 100 moves and logs none of them for a person; a written exception of ADR 0036, it goes with the edits of item 7 once Hermes takes them."
   },
   "Held changes": {
    "kind": "serves the Activity log",

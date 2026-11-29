@@ -11,7 +11,15 @@ import { fileURLToPath } from 'node:url';
 export const REGISTER = 'supabase/register.json';
 export const PAGE = 'docs/register.md';
 export const groups = ['people', 'install', 'exception', 'off', 'open'];
-export const kinds = ['pushes to the Engine', 'checks and corrects', 'serves the Activity log', 'drives Runs', 'copies from the Engine'];
+// The field a group's entry must also carry, and the column the page shows it under.
+/** @type {Record<string,{field:'goes'|'check'|'question',label:string,fault:string}>} */
+const groupField = {
+ exception: { field: 'goes', label: 'What lets it go', fault: 'is an exception with nothing that lets it go' },
+ off: { field: 'check', label: 'Guarded by', fault: 'is off with no check named' },
+ open: { field: 'question', label: 'The question', fault: 'is open with no question' },
+};
+const copies = 'copies from the Engine';
+export const kinds = ['pushes to the Engine', 'checks and corrects', 'serves the Activity log', 'drives Runs', copies];
 
 /**
  * @typedef {{group:string,why:string,goes?:string,check?:string,question?:string}} TableEntry
@@ -25,14 +33,26 @@ export const readRegister = (path = REGISTER) => JSON.parse(readFileSync(path, '
 export const snapshotTables = schema => [...schema.matchAll(/^CREATE TABLE public\.(\w+) \(/gm)].map(match => match[1]);
 /** Every loop the worker starts, by the name it gives `loop(...)`. @param {string} worker */
 export const workerLoops = worker => [...worker.matchAll(/\bloop\(\s*'([^']+)'/g)].map(match => match[1]);
-/** A JSON file names a key once, but the reader keeps the last of two: find a key the register's text repeats. @param {string} text @param {'tables'|'loops'} part */
-export const repeatedKeys = (text, part) => {
- const body = text.match(new RegExp(`"${part}"\\s*:\\s*\\{([\\s\\S]*?)\\n \\}`))?.[1] || '';
- const keys = [...body.matchAll(/^ {2}"([^"]+)"\s*:/gm)].map(match => match[1]);
+/**
+ * JSON.parse keeps the last of two equal keys, so a name the register's text holds twice under `part` would hide one
+ * entry: find it in the text itself, whatever its layout. @param {string} text @param {'tables'|'loops'} part
+ */
+export function repeatedKeys(text, part) {
+ /** @type {string[]} */ const path = []; /** @type {string[]} */ const keys = [];
+ let pending = '';
+ for (const [token] of text.matchAll(/"(?:[^"\\]|\\.)*"\s*:|"(?:[^"\\]|\\.)*"|[{}[\]]/g)) {
+  if (token.endsWith(':')) {
+   pending = JSON.parse(token.slice(0, -1).trim());
+   if (path.length === 2 && path[1] === part) keys.push(pending);
+  } else if (token === '{' || token === '[') { path.push(pending); pending = ''; }
+  else if (token === '}' || token === ']') path.pop();
+  else pending = '';
+ }
  return [...new Set(keys.filter((key, at) => keys.indexOf(key) !== at))];
-};
+}
 
 const said = (/** @type {unknown} */ text) => typeof text === 'string' && text.trim().length > 0;
+const unexplained = (/** @type {LoopEntry} */ entry) => entry.kind === copies && !said(entry.why);
 
 /**
  * Every way the register and the tree disagree, as sentences; none when it holds.
@@ -47,12 +67,12 @@ export function registerFaults({ register, tables, loops, off, repeated = [] }) 
   if (!tables.includes(name)) faults.push(`${name} is on the register and not in the schema snapshot`);
   if (!groups.includes(entry.group)) faults.push(`${name} has no group of ${groups.join(', ')}`);
   if (!said(entry.why)) faults.push(`${name} has no reason`);
-  if (entry.group === 'exception' && !said(entry.goes)) faults.push(`${name} is an exception with nothing that lets it go`);
-  if (entry.group === 'open' && !said(entry.question)) faults.push(`${name} is open with no question`);
+  const needs = groupField[entry.group];
+  if (needs && !said(entry[needs.field])) faults.push(`${name} ${needs.fault}`);
   const listed = off.get(name) || [];
   if (entry.group === 'off' && listed.length === 0) faults.push(`${name} is off on the register and no switch-off check lists it`);
   if (entry.group !== 'off' && listed.length > 0) faults.push(`${name} is listed by ${listed.join(', ')} and is not off on the register`);
-  if (entry.group === 'off' && listed.length > 0 && !listed.includes(entry.check || '')) faults.push(`${name} names ${entry.check || 'no check'}, and ${listed.join(', ')} lists it`);
+  if (entry.group === 'off' && listed.length > 0 && said(entry.check) && !listed.includes(entry.check || '')) faults.push(`${name} names ${entry.check}, and ${listed.join(', ')} lists it`);
  }
  for (const name of off.keys()) if (!(name in entries) && tables.includes(name)) faults.push(`${name} is listed by ${off.get(name)?.join(', ')} and is not on the register`);
  for (const name of new Set(loops)) if (!(name in running)) faults.push(`the worker runs the loop ${name}, which the register lacks`);
@@ -60,7 +80,7 @@ export function registerFaults({ register, tables, loops, off, repeated = [] }) 
   if (!loops.includes(name)) faults.push(`the loop ${name} is on the register and the worker does not run it`);
   if (!kinds.includes(entry.kind)) faults.push(`the loop ${name} has no kind of ${kinds.join(', ')}`);
   if (!said(entry.does)) faults.push(`the loop ${name} does not say what it does`);
-  if (entry.kind === 'copies from the Engine' && !said(entry.why)) faults.push(`the loop ${name} copies from the Engine with no written reason`);
+  if (unexplained(entry)) faults.push(`the loop ${name} copies from the Engine with no written reason`);
  }
  return faults;
 }
@@ -78,8 +98,7 @@ const cell = (/** @type {string|undefined} */ text) => (text || '').replace(/\|/
 export function registerPage(register) {
  const { tables, loops } = registerCounts(register);
  const total = Object.values(register.tables).length;
- const unexplained = Object.values(register.loops).filter(entry => entry.kind === 'copies from the Engine' && !said(entry.why)).length;
- const done = tables.off === 0 && tables.open === 0 && unexplained === 0;
+ const done = tables.off === 0 && tables.open === 0 && !Object.values(register.loops).some(unexplained);
  const lines = [
   '# The register of tables and worker loops',
   '',
@@ -100,10 +119,10 @@ export function registerPage(register) {
  ];
  for (const group of groups) {
   const rows = Object.entries(register.tables).filter(([, entry]) => entry.group === group);
-  const extra = group === 'exception' ? 'What lets it go' : group === 'off' ? 'Guarded by' : group === 'open' ? 'The question' : null;
-  lines.push(`## Tables: ${group} (${rows.length})`, '', extra ? `| Table | Why it exists | ${extra} |` : '| Table | Why it exists |', extra ? '|---|---|---|' : '|---|---|');
+  const extra = groupField[group];
+  lines.push(`## Tables: ${group} (${rows.length})`, '', extra ? `| Table | Why it exists | ${extra.label} |` : '| Table | Why it exists |', extra ? '|---|---|---|' : '|---|---|');
   for (const [name, entry] of rows) {
-   const more = group === 'exception' ? entry.goes : group === 'off' ? entry.check && `\`${entry.check}\`` : group === 'open' ? entry.question : null;
+   const more = extra && (extra.field === 'check' ? `\`${entry.check}\`` : entry[extra.field]);
    lines.push(extra ? `| \`${name}\` | ${cell(entry.why)} | ${cell(more || '')} |` : `| \`${name}\` | ${cell(entry.why)} |`);
   }
   lines.push('');

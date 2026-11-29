@@ -17,10 +17,10 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | Loops | 15 |
 |---|---|
 | pushes to the Engine | 5 |
-| checks and corrects | 5 |
-| serves the Activity log | 2 |
+| checks and corrects | 4 |
+| serves the Activity log | 1 |
 | drives Runs | 1 |
-| copies from the Engine | 2 |
+| copies from the Engine | 4 |
 
 ## Tables: people (18)
 
@@ -156,6 +156,6 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | Conversation rows | checks and corrects | Forgets a Conversation's row whose session is gone from its Engine (#881). |  |
 | Held Conversation Runs | checks and corrects | Lets go of a Run a Conversation's row holds once the Engine says it ended (#882). |  |
 | Main Agent plugin | pushes to the Engine | Writes gtmworks's plugin into each main Agent's profile when it lacks this release's, and restarts its Engine once to load it (#884). |  |
-| Made Agents | checks and corrects | Adds to the Company's list an Agent the main Agent made with the Engine's tool that no Conversation saw made (#885). |  |
-| Provider accounts | serves the Activity log | Gives each Company's Engine its subscription accounts in the Owner's order, and logs each move the Engine made from one account to the next once (#621). |  |
+| Made Agents | copies from the Engine | Adds to the Company's list an Agent the main Agent made with the Engine's tool that no Conversation saw made (#885). | An Agent needs its row in gtmworks for what is about people (its Look, who talks to it), and the Engine tells nobody when its tool made one; the next spec decides the list of Agents kept in step with the Engine's profiles. |
+| Provider accounts | copies from the Engine | Gives each Company's Engine its subscription accounts in the Owner's order, and copies each move the Engine made from one account to the next into the Activity log once (#621). | The Engine keeps only its last 100 moves and logs none of them for a person; a written exception of ADR 0036, it goes with the edits of item 7 once Hermes takes them. |
 | Held changes | serves the Activity log | Logs once a memory or Skill change whose log the app could not write (#370). |  |

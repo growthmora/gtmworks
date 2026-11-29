@@ -29,8 +29,8 @@ test('the register reads the worker\'s and the snapshot\'s own lists', () => {
  assert.ok(tables.includes('companies') && tables.includes('work_cards'), 'the snapshot\'s tables are read');
  assert.ok(loops.includes('Held changes') && loops.includes('Provider accounts'), 'the worker\'s loops are read');
  assert.deepEqual(workerLoops("await Promise.all([loop('A',()=>a(db)),\n selfHosted&&loop('B c',()=>b(db),2000)]);"), ['A', 'B c']);
- // The old stored choices' tables are among the names that check holds.
- assert.deepEqual(storedChoiceTables.filter(name => !storedChoiceNames.includes(name)), []);
+ // The old stored choices' tables are exactly the names that check holds which the snapshot makes as tables.
+ assert.deepEqual([...storedChoiceTables].sort(), storedChoiceNames.filter(name => tables.includes(name)).sort());
 });
 
 /** The tree, with one change. @param {(tree: ReturnType<typeof tree>) => void} change */
@@ -48,6 +48,7 @@ test('the check is red on an entry with no reason', () => {
  assert.deepEqual(changed(copy => { copy.register.tables.companies.why = ' '; }), ['companies has no reason']);
  assert.deepEqual(changed(copy => { delete copy.register.tables.provider_order.goes; }), ['provider_order is an exception with nothing that lets it go']);
  assert.deepEqual(changed(copy => { delete copy.register.tables.hermes_agents.question; }), ['hermes_agents is open with no question']);
+ assert.deepEqual(changed(copy => { delete copy.register.tables.work_cards.check; }), ['work_cards is off with no check named']);
  assert.deepEqual(changed(copy => { copy.register.tables.companies.group = 'kept'; }), ['companies has no group of people, install, exception, off, open']);
  assert.deepEqual(changed(copy => { copy.register.loops['Held changes'].does = ''; }), ['the loop Held changes does not say what it does']);
  assert.deepEqual(changed(copy => { copy.register.loops['Held changes'].kind = 'copies from the Engine'; }), ['the loop Held changes copies from the Engine with no written reason']);
@@ -66,10 +67,13 @@ test('the check is red when "off" on the register and the switch-off checks disa
  assert.deepEqual(changed(copy => { copy.register.tables.work_cards.check = 'tests/channels-off.test.mjs'; }), ['work_cards names tests/channels-off.test.mjs, and tests/old-board-off.test.mjs lists it']);
 });
 
-test('the check is red on a table the register names twice', () => {
+test('the check is red on a table the register names twice, whatever the file\'s layout', () => {
  const twice = text.replace('\n  "people": {', '\n  "people": {"group":"people","why":"x"},\n  "people": {');
  assert.deepEqual(repeatedKeys(twice, 'tables'), ['people']);
+ assert.deepEqual(repeatedKeys(JSON.stringify(JSON.parse(text)).replace('"people":{', '"people":{"why":"x"},"people":{'), 'tables'), ['people']);
+ // A field named in two entries, or a table named like a loop, is no repeat.
  assert.deepEqual(repeatedKeys(text, 'tables'), []);
+ assert.deepEqual(repeatedKeys(text, 'loops'), []);
 });
 
 test('the four dead tables are off on the register, guarded by the removed features\' check (#1033)', () => {
