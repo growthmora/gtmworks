@@ -3,7 +3,7 @@
   "issue": 1038,
   "date": "2026-11-29",
   "en": { "title": "A Card's comments read their formatting", "body": "A comment in a Card window now shows bold, italic, code, links, lists, headings, quotes and tables as the description does, instead of raw stars and backticks, each line in its own direction; a to-do line in a comment is shown but is not ticked from there." },
-  "ar": { "title": "تعليقات الكارت بقت بتظهر بتنسيقها", "body": "التعليق في شباك الكارت بقى بيظهر فيه البولد والمائل والكود واللينكات والقوايم والعناوين والاقتباسات والجداول زي الوصف بالظبط، بدل النجوم والعلامات اللي كانت بتظهر زي ما هي، وكل سطر في اتجاهه؛ وسطر المهمة في التعليق بيظهر بس مبيتعلّمش من هناك." }
+  "ar": { "title": "تعليقات البطاقة بقت بتظهر بتنسيقها", "body": "التعليق في شباك البطاقة بقى بيظهر فيه البولد والمائل والكود واللينكات والقوايم والعناوين والاقتباسات والجداول زي الوصف بالظبط، بدل النجوم والعلامات اللي كانت بتظهر زي ما هي، وكل سطر في اتجاهه؛ وسطر المهمة في التعليق بيظهر بس مبيتعلّمش من هناك." }
  },
  {
   "issue": 931,
