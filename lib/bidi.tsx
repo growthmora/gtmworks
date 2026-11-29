@@ -2,8 +2,8 @@ import { lineDirection } from '@/lib/card-description.mjs';
 
 // A line keeps the interface's direction and isolates the runs of the other script it quotes (design-reference: bx,
 // bxLtr): the Arabic example in English, an Agent's Latin name, an email, a link or a file path in Arabic. A Latin run
-// keeps a link's or a path's `/` and `:` and an accented letter inside it; an Arabic run never crosses a line break.
-export const isolate=(text:string,rtl:boolean)=>text.split(rtl?/(\p{Script=Latin}(?:[\p{Script=Latin}0-9 &.@_+/:%?=#~-]*[\p{Script=Latin}0-9/])?)/u:/(\p{Script=Arabic}(?:[^\p{Script=Latin}“”"\n]*\p{Script=Arabic})?)/u)
+// keeps a link's or a path's `/` and `:`, an apostrophe (O'Reilly, don't) and an accented letter inside it; an Arabic run never crosses a line break.
+export const isolate=(text:string,rtl:boolean)=>text.split(rtl?/(\p{Script=Latin}(?:[\p{Script=Latin}0-9 &.@_+/:%?=#~'’-]*[\p{Script=Latin}0-9/])?)/u:/(\p{Script=Arabic}(?:[^\p{Script=Latin}“”"\n]*\p{Script=Arabic})?)/u)
  .map((part,index)=>index%2?<bdi key={index} dir={rtl?'ltr':'rtl'}>{part}</bdi>:part);
 // An Agent's or a person's own words on a Card and on its question card (#1042): each line laid out in its main
 // language by word count (lineDirection), never by its first letter, so one English word at the start of an Arabic line

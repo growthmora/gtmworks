@@ -17,12 +17,14 @@ const withId = 'طلب من الشات (وكيل المحتوى/SEO، بروفا
 const english = 'Draft the December posts for عمر';
 const twoLines = `${question}\nPlease read https://rs.academy/blog/post-1 first`;
 const withLink = 'راجع https://rs.academy/blog/post-1 النهاردة';
+const withApostrophe = 'اقرا كتاب O’Reilly عن التسويق، والفصل اللي اسمه Don\'t Panic، وابعتلي رأيك فيه النهاردة';
 const agent = { id: 'ag-1', name: 'Content' };
 const card = (more: Partial<CompanyCard>): CompanyCard => ({
  id: 't_1', title: 'طلب وصول (قراءة فقط) لأداء المحتوى العادي', column: 'waiting', archived: false, symbol: { kind: 'question' }, agent, person: null,
  question, project: null, madeBy: null, publishOn: null, createdAt: null, completedAt: null, description: '', summary: null, waitsFor: [], waitedBy: [],
  comments: [{ id: 1, author: { person: 'Omar' }, body: question, at: 1764400000000 }, { id: 2, author: { agent }, body: english, at: 1764400000000 },
-  { id: 3, author: { agent }, body: twoLines, at: 1764400000000 }, { id: 4, author: { person: 'Omar' }, body: withLink, at: 1764400000000 }],
+  { id: 3, author: { agent }, body: twoLines, at: 1764400000000 }, { id: 4, author: { person: 'Omar' }, body: withLink, at: 1764400000000 },
+  { id: 5, author: { person: 'Omar' }, body: withApostrophe, at: 1764400000000 }],
  review: null, activity: [], runs: [{ id: 1, n: 1, agent, state: 'done', summary: withId, startedAt: 1764400000000, endedAt: 1764400060000 }], files: [], ...more,
 });
 // The window's own stylesheets, so a test reads the direction the text is drawn in, not only its attribute.
@@ -51,12 +53,13 @@ test('the waiting question and a comment that start with an English word but are
  const first = asked.querySelector('bdi')!.getBoundingClientRect(), box = asked.getBoundingClientRect();
  expect(box.right - first.right, 'its first words, Feature request, stand at its right edge').toBeLessThan(2);
  const notes = [...document.querySelectorAll<HTMLElement>('.lg-note')];
- expect(notes.map(note => [note.textContent, note.getAttribute('dir')])).toEqual([[question, 'rtl'], [english, 'ltr'], [twoLines, 'rtl'], [withLink, 'rtl']]);
- expect(notes.map(note => getComputedStyle(note).direction)).toEqual(['rtl', 'ltr', 'rtl', 'rtl']);
+ expect(notes.map(note => [note.textContent, note.getAttribute('dir')])).toEqual([[question, 'rtl'], [english, 'ltr'], [twoLines, 'rtl'], [withLink, 'rtl'], [withApostrophe, 'rtl']]);
+ expect(notes.map(note => getComputedStyle(note).direction)).toEqual(['rtl', 'ltr', 'rtl', 'rtl', 'rtl']);
  expect(runs(notes[1]), 'the Arabic name in an English comment is isolated').toEqual([['عمر', 'rtl']]);
  const lines = [...notes[2].querySelectorAll<HTMLElement>(':scope > .own-line')];
  expect(lines.map(line => [line.getAttribute('dir'), getComputedStyle(line).direction, getComputedStyle(line).display]), 'each line in its own main language').toEqual([['rtl', 'rtl', 'block'], ['ltr', 'ltr', 'block']]);
  expect(runs(notes[3]), 'a link inside Arabic is one run').toEqual([['https://rs.academy/blog/post-1', 'ltr']]);
+ expect(runs(notes[4]), 'a Latin word with an apostrophe is one run').toEqual([['O’Reilly', 'ltr'], ['Don\'t Panic', 'ltr']]);
 });
 
 test('a Card\'s summary and a run\'s note that hold an Agent\'s profile id are laid out right to left', async () => {
