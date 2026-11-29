@@ -32,7 +32,6 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const [sent,setSent]=useState<ConversationMessage[]>([]);
  const [open,setOpen]=useState(openAtFirst);
  const [more,setMore]=useState(moreAtFirst);
- const [failed,setFailed]=useState(false);
  const run=useRef<string|null>(null);
  const [older,setOlder]=useState(false);
  const [moreFailed,setMoreFailed]=useState(false);
@@ -40,6 +39,12 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // The newest message the page last read: a poll whose page does not hold it missed a whole page while the tab was
  // closed or hidden, so the transcript starts again on the newest page and the way back is offered.
  const newestSeen=useRef<number|null>(first.messages.at(-1)?.id??null);
+ // The messages already on the page when each optimistic send began: a stored message older than the send (or another
+ // Member's identical words) never consumes it.
+ const pendingKnown=useRef(new Map<number,Set<number>>());
+ // The last message a Run of this reader's ended on without a reply: the session's aged guess is not used for it.
+ const [failedTurn,setFailedTurn]=useState<number|null>(null);
+ const failedTurnRef=useRef<number|null>(null);
  const transcript=useRef<HTMLDivElement>(null);
  const sentRef=useRef<ConversationMessage[]>([]);
  useEffect(()=>{ sentRef.current=sent; },[sent]);
@@ -51,10 +56,12 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   setSent(list=>{
    const free=[...stored];
    return list.filter(mine=>{
-    // The words as the session stores them, not a clock: a browser a few seconds fast used to keep its copy for ever.
-    const at=free.findIndex(one=>one.author==='person'&&one.body===mine.body);
+    // The words as the session stores them, not a clock, and only a message this send put there: a browser a few seconds
+    // fast no longer keeps its copy, and an older or another Member's identical words are not taken for it.
+    const known=pendingKnown.current.get(mine.id);
+    const at=free.findIndex(one=>one.author==='person'&&one.body===mine.body&&(!known||!known.has(one.id))&&(!one.author_name||one.author_name===mine.author_name));
     if(at<0) return true;
-    free.splice(at,1); return false;
+    free.splice(at,1); pendingKnown.current.delete(mine.id); return false;
    });
   });
  };
@@ -92,12 +99,21 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
       }
       if(body.messages.length) newestSeen.current=body.messages.at(-1)!.id;
       covered(body.messages);
-      setFailed(body.failed===true);
       // A turn seen while idle is followed faster; a turn still open after five minutes falls back to the idle read, so
       // a failed or stopped turn does not keep a page asking twice a second.
-      if(body.writing&&!open) { setOpen(true); return; }
+      const newestId=body.messages.at(-1)?.id??null;
+      const stuck=failedTurnRef.current!==null&&newestId===failedTurnRef.current;
+      if(failedTurnRef.current!==null&&newestId!==failedTurnRef.current) { setFailedTurn(null); failedTurnRef.current=null; }
+      if(run.current) {
+       // The Run this page started is its own answer: once it ended, the session speaks for the chat again.
+       if(!body.writing) {
+        if(body.failed) { setFailedTurn(newestId); failedTurnRef.current=newestId; }
+        run.current=null;
+       }
+      }
+      if(body.writing&&!open&&!stuck) { setOpen(true); return; }
       if(open&&Date.now()-started>pollFor) { setOpen(false); return; }
-      if(!body.writing&&!sentRef.current.length&&open) { setOpen(false); return; }
+      if((!body.writing||stuck)&&!sentRef.current.length&&open) { setOpen(false); return; }
      }
     } catch { /* The next read tries again. */ }
    }
@@ -132,6 +148,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // `queued` and not `sending`: the Conversation's thread draws a `sending` message with a live turn of its own, and a
  // team chat turn has no live steps (#1027).
   const mine:ConversationMessage={id:nextId.current--,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued'};
+  pendingKnown.current.set(mine.id,new Set(record.messages.map(message=>message.id)));
   setSent(list=>[...list,mine]); setOpen(true);
   const response=await fetch('/api/team-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:agent.id,message,sendKey})}).catch(()=>null);
   if(response?.ok) {
@@ -140,6 +157,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   }
   if(!response?.ok) {
    setSent(list=>list.filter(one=>one!==mine));
+   pendingKnown.current.delete(mine.id);
    if(!sent.length) setOpen(false);
    const body=await response?.json().catch(()=>null) as {error?:string}|null;
    const key=typeof body?.error==='string'&&/^teamChat[A-Za-z]+$/.test(body.error)?body.error:'teamChatFailed';
@@ -160,7 +178,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    </div>
    <div className="composer-area">
     {open&&<WorkingLine view={null} writing agent={agent.name} face={agent.id} c={c} cb={cb}/>}
-    {failed&&!open&&<p className="note" role="alert">{t('teamChatNotAnswered',agent.name)}</p>}
+    {failedTurn!==null&&record.messages.at(-1)?.id===failedTurn&&!open&&<p className="note" role="alert">{t('teamChatNotAnswered',agent.name)}</p>}
     <p className="note note--icon" data-outcome="team-chat"><ShellIcon name="stop" className="note__icon"/><span>{t('teamChatNoStop',agent.name)} <Link className="link-btn" href={`/c/${slug}/chat/${agent.id}`}>{t('teamChatPrivate')}</Link></span></p>
     {writer
      ?<MessageBox placeholder={t('teamChatWrite',agent.name)} attach={false} drawn voice={{company,agent:agent.id}} to={agent.id} send={(message,sendKey)=>send(message,sendKey)}/>
