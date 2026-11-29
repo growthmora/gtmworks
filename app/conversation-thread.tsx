@@ -115,7 +115,7 @@ export function ChatPlaceholder() {
 // (#878): its person stopped it, mid-reply or before it wrote any. `card` is what the Run waits on its person for,
 // drawn in its live turn.
 export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,again?:()=>void,card?:ReactNode};
-export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive}) {
+export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean}) {
  const openSheet=useAppsSheet(); const appsReader=useAppsReader(company);
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const {conversation,messages,pending,failed}=record;
@@ -188,12 +188,17 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   title={cb('handoverAsked',card.from.name,card.name)} goal={card.goal} ending={card} said={{stopped:c('handedStopped'),failed:c('handedFailed')}}/>;
  return <>
   <ol className="turns" aria-label={t('conversationMessages')}>{messages.map((message,index)=>
+   // A turn of a kind this screen does not draw yet (#1027: a Routine's result, another Agent's message, the Engine's own
+   // notice) is a plain line of the chat, never hidden.
+   message.kind==='plain'?<li key={`plain${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="plain"><span dir="auto">{message.body}</span></li>
    // The Engine's own compaction summary (#875) is the Engine's, never a person's message: a quiet line between the
    // turns, marked as the Engine's, with the words it kept of the turns it compacted.
-   message.author==='engine'?<li key={`summary${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="summary"><ShellIcon name="spark" className="note__icon"/><span><b>{c('conversationEngineSummary')}</b>{!!message.body&&<> <bdi dir="auto">{message.body}</bdi></>}</span></li>
+   :message.author==='engine'?<li key={`summary${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="summary"><ShellIcon name="spark" className="note__icon"/><span><b>{c('conversationEngineSummary')}</b>{!!message.body&&<> <bdi dir="auto">{message.body}</bdi></>}</span></li>
    // #477: a job an asked Agent handed on is its own quiet row between the turns.
    :message.kind==='handedOn'&&message.cards?.[0]?.kind==='handed'?handed(message.cards[0],`handedOn${message.id}`,'li',rise(index).trim()||undefined)
    :message.author==='person'?<li key={`${message.kind||'m'}${message.id}`} className={`turn turn--user msg${(message.kind==='queued'||message.kind==='sending')&&message.behind?' is-queued':''}${message.posting?' is-sending':''}${rise(index)}`} data-author="person" data-kind={message.kind} aria-busy={message.posting?true:undefined}>
+   {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}
+   {names&&<div className="sender sender--user"><bdi>{message.author_name||t('teamChatMember')}</bdi></div>}
    {!!message.body.trim()&&<div className="bubble-row"><ReaderTime at={message.created_at} className="bubble__time"/><div className="bubble bubble--user" dir="auto">{message.body}</div></div>}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
    {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=><span key={file.id} className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></span>)}</div>}

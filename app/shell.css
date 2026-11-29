@@ -318,6 +318,10 @@
 /* A message or a line that arrives while the chat is open rises in once (design-reference: .msg-in; #132). */
 .gw .msg-in { animation: gw-rise var(--gw-dur) var(--gw-ease-out); }
 .gw .sender { display: flex; align-items: center; gap: 6px; padding-inline-start: 4px; font-size: var(--gw-fs-xs); line-height: 16px; color: var(--gw-text-2); }
+/* A team chat's sender line sits over the Member's own side (#1027). */
+.gw .sender--user { padding-inline: 0 4px; }
+/* The team chat's row in the sidebar reads with the Agent's face where a chat row reads with its icon (#1027). */
+.gw .thread-item__team { display: inline-flex; flex: none; }
 .gw .sender__time, .gw .bubble__time { color: var(--gw-text-3); opacity: 0; transition: opacity var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .turn:hover :is(.sender__time, .bubble__time), .gw .turn:focus-within :is(.sender__time, .bubble__time) { opacity: 1; }
 .gw .bubble {
