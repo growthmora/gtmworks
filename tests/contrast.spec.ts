@@ -58,14 +58,12 @@ const screenStates: Record<string, { set: string, unset: string, engine?: (fake:
        ('${busy(4)}','${rsLearning}','${busy(1)}','Lead','General',true,null,null,null,null,'visual-busy-lead'),
        ('${busy(5)}','${rsLearning}','${busy(2)}','Meta Ads','Runs the Meta ads and asks before it publishes or spends.',false,'2026-06-10T09:01:00Z','${omar}',array['Meta Ads Manager'],'2026-06-10T09:05:00Z','visual-busy-ads');
       insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at) values ('${busy(8)}','${rsLearning}','${omar}','${busy(4)}','Lead','2026-06-10T09:00:00Z');
-      insert into public.lead_made_agents(conversation_id,run_id,call_id,company_id,agent_id,created_at) values ('${busy(8)}','visual-busy-made','call-0','${rsLearning}','${busy(5)}','2026-06-10T09:01:00Z');
       insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at,hermes_session_id,open_runs,last_message_at) values
        ('${busy(6)}','${rsLearning}','${omar}','${busy(5)}','Meta Ads','2026-06-12T09:00:00Z','gtmworks-${busy(6)}',array['visual-busy'],'2026-06-15T11:55:00Z');
       insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at) values
        ('${rsLearning}','${omar}','person','عمر','agent','${busy(5)}','agent_added','{"agent_name":"Meta Ads"}','hermes_agent_audit',691001,'2026-06-15T11:00:00Z'),
        ('${rsLearning}','${omar}','person','عمر','agent','${busy(5)}','agent_changed','{"agent_name":"Meta Ads"}','hermes_agent_audit',691002,'2026-06-15T10:00:00Z');`,
     unset: `delete from public.company_log where agent_id='${busy(5)}';
-      delete from public.lead_made_agents where conversation_id='${busy(8)}';
       delete from public.conversations where id in ('${busy(6)}','${busy(8)}');
       delete from public.hermes_agents where id in ('${busy(4)}','${busy(5)}');`,
   },

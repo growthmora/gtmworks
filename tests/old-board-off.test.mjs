@@ -1,13 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { namedIn, productCode, productFiles } from './switched-off.mjs';
+import { namedIn, oldCardTables, productCode, productFiles } from './switched-off.mjs';
 
 // Spec #831, #846: the board is the Engine's own Kanban board, and the old board is switched off. No product code reads
-// or writes the old Card tables; the tables stay, untouched, until Omar removes them himself (ADR 0033 item 9).
-const oldCardTables = ['work_cards', 'work_stages', 'work_labels', 'work_card_labels', 'work_checklist', 'work_activity',
- 'work_creatives', 'work_versions', 'work_comments', 'work_attachments', 'work_assignees', 'work_card_moves', 'work_card_visits',
- 'approval_steps'];
+// or writes the old Card tables (listed in tests/switched-off.mjs); the tables stay, untouched, until Omar removes them
+// himself (ADR 0033 item 9).
 
 /** @param {string} text */
 const namedTables = text => namedIn(oldCardTables, text);

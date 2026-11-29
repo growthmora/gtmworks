@@ -1,0 +1,22 @@
+# The probe of #1039: what gtmworks writes into every Agent's profile today, as managed keys the Engine would hold once.
+# run.sh deep-merges this over the install's own scripts/engine-managed.yml (lists replace lists, as the Engine merges),
+# and mounts the result read-only where the install mounts its managed configuration. Not part of the product.
+#
+# The fixed list of tools (lib/agent-toolsets.mjs everyAgentGets), with `delegation` and the plugin's `gtmworks`.
+platform_toolsets:
+  api_server: [web, vision, image_gen, skills, todo, memory, session_search, clarify, cronjob, terminal, file,
+    code_execution, computer_use, kanban, delegation, gtmworks]
+approvals:
+  unattended_mode: approve
+bot_desktop:
+  auto_start: true
+# The shared Skill loaded in each new session, and a shared folder the source says is read from the profile's own file only.
+skills:
+  auto_load: [company-knowledge]
+  external_dirs: [/opt/data/profiles/cs-00000000000000000000000000000001/skills]
+# The publishing-and-spending rule as a platform hint, one marked heading per platform, so the probe sees which reach a Run.
+platform_hints:
+  api_server: {append: "## RULE-HINT-api_server\nPublish or spend only when a member asks for that exact thing with its amount."}
+  cli: {append: "## RULE-HINT-cli\nPublish or spend only when a member asks for that exact thing with its amount."}
+  cron: {append: "## RULE-HINT-cron\nPublish or spend only when a member asks for that exact thing with its amount."}
+  kanban: {append: "## RULE-HINT-kanban\nPublish or spend only when a member asks for that exact thing with its amount."}
