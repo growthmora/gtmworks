@@ -93,7 +93,10 @@ test('the Conversation the requests came from draws no request, access or change
  await expect(page.getByRole('textbox',{name:'Message'})).toBeVisible();
  await expect(page.locator('[data-request], .ac-card--req, [data-kind="decided"]')).toHaveCount(0);
  await expect(page.getByRole('group',{name:/^Agent request/})).toHaveCount(0);
- for(const gone of ['Blog Writer','Quill',reason]) await expect(page.locator('main').getByText(gone)).toHaveCount(0);
+ // The transcript alone: Lead's Activity beside it reads the log rows about the request in words, as it should.
+ const turns=page.locator('.turns');
+ await expect(turns).toBeAttached();
+ for(const gone of ['Blog Writer','Quill',reason]) await expect(turns.getByText(gone)).toHaveCount(0);
  for(const button of ['Ask','No, never mind']) await expect(page.getByRole('button',{name:button,exact:true})).toHaveCount(0);
 });
 
