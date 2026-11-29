@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1042,
+  "date": "2026-11-29",
+  "en": { "title": "Arabic on a card reads right to left", "body": "A card's question, comments, result and run notes, and an agent's question in the chat, now read in the language most of their words are in, so an Arabic line that starts with an English word or holds an id no longer turns left to right, and each English name inside it stays in place." },
+  "ar": { "title": "العربي في البطاقة بيتقري من اليمين للشمال", "body": "سؤال البطاقة وتعليقاته ونتيجته وملاحظات الشغل، وسؤال الوكيل في الشات، بقوا بيتقروا باللغة اللي أغلب كلامهم بيها، فالسطر العربي اللي بيبدأ بكلمة إنجليزي أو فيه id مبقاش بيتقلب شمال ليمين، وكل اسم إنجليزي جواه بيفضل في مكانه." }
+ },
+ {
   "issue": 1034,
   "date": "2026-11-29",
   "en": { "title": "The Projects page was removed", "body": "The Projects page is gone: a project is the name a Card’s work goes under, which you give when you make or change a Card, and the board, the list and the calendar still filter by it; an old link to the Projects page opens the board." },

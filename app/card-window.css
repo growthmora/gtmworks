@@ -129,7 +129,6 @@
 .gw .cw .sym--ok { color: var(--gw-accent); }
 .gw .cw .sym--mute { color: var(--gw-text-2); }
 .gw .cw .sym__dot { display: inline-block; width: 8px; height: 8px; margin: 4px; border-radius: 50%; background: var(--gw-accent); flex: none; }
-[dir="ltr"] .gw .cw :is(.cw-sum, .cw-run__n, .lg-note) { unicode-bidi: plaintext; }
 
 @media (max-width: 1023px) { .gw .cw-body { grid-template-columns: minmax(0, 1fr) 256px; } }
 /* a phone: the same window, full screen, one column in the order of the markup */

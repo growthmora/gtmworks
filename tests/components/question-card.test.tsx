@@ -331,3 +331,30 @@ test.each([['en', 'Not delivered: the agent had stopped waiting for this answer.
  expect(answer.querySelector('[role="status"]')?.textContent, 'announced only when it changes, not again on every load').toBe(note);
  expect(answer.querySelector('[role="alert"]')).toBeNull();
 });
+
+// #1042: an Agent's question is laid out in its main language by word count, never its first letter, so one English
+// word at its start does not turn an Arabic question round; the English runs inside it are isolated and read in place.
+const startsInEnglish = 'Feature request لـ Owner (عمر): gtmworks مفيهوش اتصال قراءة فقط لـ insights المحتوى العادي';
+test.each<[string, Partial<Question>, boolean]>([
+ ['open, lettered', { choices: ['نعم', 'لأ'] }, false],
+ ['open, in words', { choices: [] }, false],
+ ['open, the main Agent\'s chips', { choices: ['نعم', 'لأ'] }, true],
+ ['answered', { choices: ['نعم', 'لأ'], state: 'answered', answer: 'نعم' } as Partial<Question>, false],
+ ['closed', { choices: [], state: 'closed' } as Partial<Question>, false],
+])('an Arabic question that starts with an English word is laid out right to left (%s)', async (_, more, chips) => {
+ const card = asked([], { question: startsInEnglish, title: startsInEnglish, ...more } as Partial<Question>);
+ await drawn(card, 'en', async () => null, chips);
+ const group = document.querySelector<HTMLElement>('.reply-card--question')!;
+ expect(group.getAttribute('dir')).toBe('rtl');
+ const question = group.querySelector<HTMLElement>('.qcard__q, .ask1__q')!;
+ expect(question.textContent).toBe(startsInEnglish);
+ expect([...question.querySelectorAll('bdi')].map(run => [run.textContent, run.getAttribute('dir')])).toEqual([['Feature request', 'ltr'], ['Owner', 'ltr'], ['gtmworks', 'ltr'], ['insights', 'ltr']]);
+});
+
+// #1042: each choice is the Engine's own words too, laid out in its own main language inside the question's card.
+test('an English choice on an Arabic question is laid out left to right inside the right-to-left card', async () => {
+ await drawn(asked(['Excel وOdoo في كورس واحد', 'Post the reel on Instagram first']), 'ar', async () => null);
+ const group = document.querySelector<HTMLElement>('.reply-card--question')!;
+ expect(group.getAttribute('dir')).toBe('rtl');
+ expect([...group.querySelectorAll('.opt__t')].map(choice => choice.getAttribute('dir'))).toEqual(['rtl', 'ltr']);
+});

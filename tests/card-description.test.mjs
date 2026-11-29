@@ -60,6 +60,15 @@ test('a line\'s direction is its main language, by words', () => {
   assert.equal(lineDirection('`code` 123'), '');
 });
 
+// #1042: a word that holds a digit (an id, a hash, a version) is not a word of either language, so an Agent's profile id
+// cannot outvote the Arabic around it, and one English word at the start of an Arabic line does not turn it round.
+test('a word with a digit in it does not count toward a line\'s direction', () => {
+  assert.equal(lineDirection('طلب من الشات (وكيل المحتوى/SEO، بروفايل ag-8823e92ef312f4867aa523e5d9fd5108).'), 'rtl');
+  assert.equal(lineDirection('Feature request لـ Owner (عمر): gtmworks مفيهوش اتصال قراءة فقط لـ insights المحتوى العادي'), 'rtl');
+  assert.equal(lineDirection('Ship v2.1.0 of the landing page'), 'ltr');
+  assert.equal(lineDirection('build 4f2a9c'), 'ltr');
+});
+
 // #837: ticking a to-do changes only its own line of the Markdown, found by its place among the to-do items and its
 // words, so a description changed since it was read (a line added above, the item renamed) is never ticked blind.
 test('ticking a to-do changes that line only, and a to-do that is no longer there is not ticked', () => {
