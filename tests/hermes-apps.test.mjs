@@ -448,6 +448,18 @@ test('a first Add whose answer was lost after the entry was saved removes the en
  } finally { await fake.close(); }
 });
 
+// #1037: when the config read after a lost answer cannot be read, nothing says the entry is gone: its keys stay.
+test('a lost answer followed by an unreadable config read keeps the staged keys the saved entry reads', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  fake.settings.serverCreateLost.add(`${target.profile}:odoo`);
+  fake.settings.configGarbleAt.set(target.profile,2);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'kept-value'}]}),'unreachable');
+  assert.deepEqual(refsOf(servers().odoo).map(([name])=>profile.env[name]),[b64('kept-value')],'the saved entry still reads its key');
+ } finally { await fake.close(); }
+});
+
 // #1037: two saves of one server in one profile run one after the other, so a failed one never rolls back the other's.
 test('two saves of one server at once leave the one that succeeded installed with its keys', async () => {
  const {fake,target,servers}=await companyEngine();

@@ -552,7 +552,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   noAccountText:usageLimitFirstError,
   configDefaults:/** @type {any} */({}),configSchema:/** @type {{fields:Record<string,any>,category_order:string[]}} */({fields:{},category_order:[]}),
   configWriteFail:/** @type {Set<string>} */(new Set()),
-  envWriteFail:/** @type {Set<string>} */(new Set()),serverCreateFail:/** @type {Set<string>} */(new Set()),serverCreateDrop:/** @type {Set<string>} */(new Set()),serverCreateLost:/** @type {Set<string>} */(new Set()),serverDeleteFail:/** @type {Set<string>} */(new Set()),envDeleteFail:/** @type {Set<string>} */(new Set()),
+  envWriteFail:/** @type {Set<string>} */(new Set()),serverCreateFail:/** @type {Set<string>} */(new Set()),serverCreateDrop:/** @type {Set<string>} */(new Set()),serverCreateLost:/** @type {Set<string>} */(new Set()),configGarbleAt:/** @type {Map<string,number>} */(new Map()),serverDeleteFail:/** @type {Set<string>} */(new Set()),envDeleteFail:/** @type {Set<string>} */(new Set()),
   // A profile whose every management request is answered with this status (#937): 403 refuses it, 503 does not answer.
   profileStatus:/** @type {Map<string,number>} */(new Map()),
   // Audio (#162; hermes_cli/web_routers/audio.py 223-352): the sound the speak route answers with, the provider's refusal
@@ -1489,6 +1489,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(url.pathname==='/api/config'&&['GET','PUT'].includes(request.method)) {
     if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
     if(request.method==='GET') {
+     // The n-th read of a profile's config answers 200 with a body that is no JSON, once (#1037).
+     if(settings.configGarbleAt.has(scoped)) { const left=settings.configGarbleAt.get(scoped)-1; if(left>0) settings.configGarbleAt.set(scoped,left); else { settings.configGarbleAt.delete(scoped); response.writeHead(200,{'content-type':'application/json'}); return response.end('{not json'); } }
      // As get_config answers: saved values over the Engine's defaults, or the saved values alone with
      // include_defaults=false; a dict-form model is flattened and its context length surfaced (web_server_config.py 587-599).
      const merged=url.searchParams.get('include_defaults')==='false'?structuredClone(home.config):merge(settings.configDefaults,home.config);

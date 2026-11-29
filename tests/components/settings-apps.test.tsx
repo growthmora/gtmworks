@@ -438,6 +438,15 @@ test('a keyed command server asks for its key values when it is turned on for an
   await each.getByRole('textbox', { name: 'Value WRITER_TOKEN' }).fill('writer-value');
   await each.getByRole('switch', { name: 'Writer' }).click();
   await expect.poll(() => sent.at(-1)).toMatchObject({ agent: writer, app: 'odoo', action: 'connect', keys: [{ name: 'WRITER_TOKEN', value: 'writer-value' }] });
+  await each.unmount();
+  // An Agent whose own server reads no key is asked for none and sends none, whatever another Agent's reads.
+  const bare: AppItem = { ...apart, agents: [{ ...agent(lead, 'Lead', true, 'connected'), keys: ['LEAD_TOKEN'] }, { ...agent(writer, 'Writer', true, 'off'), keys: [] }] };
+  const none = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={bare} text={text} failed={false}/>);
+  const before = sent.length;
+  await none.getByRole('switch', { name: 'Writer' }).click();
+  await expect.poll(() => sent.length).toBe(before + 1);
+  expect(sent.at(-1)).toMatchObject({ agent: writer, app: 'odoo', action: 'connect' });
+  expect(sent.at(-1)).not.toHaveProperty('keys');
 });
 
 // #458: a server added but not reached (an address that does not answer, a refused token) keeps the form, with the reason.

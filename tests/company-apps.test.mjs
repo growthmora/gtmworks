@@ -398,6 +398,8 @@ test('a command server is handed to the Engine as ssh into the work sandbox, fro
   const card=(await withDriver(DRIVER,{read},()=>readCompanyApps(omar.db,{company})))?.find(app=>app.key==='design-tool');
   assert.deepEqual({source:card?.source,auth:card?.auth,command:card?.command,args:card?.args,url:card?.url},{source:'custom',auth:'command',command:'node',args:['/work/tools/server.mjs','--quiet'],url:undefined});
   assert.deepEqual(card?.agents.map(agent=>[agent.name,agent.state]),[['Lead','off'],['Writer','connected']]);
+  // An Agent whose own server reads no key carries an empty list; one without the server carries none (#1037).
+  assert.deepEqual(card?.agents.map(agent=>agent.keys),[undefined,[]]);
 
   // On for Lead too: Lead's copy starts in Lead's own folder, from the command Writer's profile records.
   assert.deepEqual(await withDriver(DRIVER,{read},()=>changeCompanyApp(omar.db,{company,person:owner,agent:lead,app:'design-tool',action:'connect'})),{status:200,body:{status:'connected'}});
@@ -448,6 +450,7 @@ test('a command server\'s keys are saved in the Agent\'s profile and never reach
   assert.deepEqual(omar.logged,[['app_connected','odoo',lead,['ODOO_API_KEY']]],'the Activity log names the server and its keys, never a value');
   const card=(await withDriver(DRIVER,driverAt(fake),()=>readCompanyApps(omar.db,{company})))?.find(app=>app.key==='odoo');
   assert.deepEqual([card?.auth,card?.command,card?.args,card?.keys],['command','uvx',['odoo-mcp'],['ODOO_API_KEY']]);
+  assert.deepEqual(card?.agents.find(one=>one.id===lead)?.keys,['ODOO_API_KEY'],'each Agent carries its own server\'s key names');
   assert.equal(JSON.stringify(card).includes(value),false,'the card lists the names only');
   // The Engine's own reason never echoes the value either.
   const encoded=Buffer.from(value,'utf8').toString('base64');
