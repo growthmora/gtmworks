@@ -93,6 +93,7 @@ test('the check finds a removed table or function named in code, and passes name
  assert.deepEqual(removedNames("a\nawait db.rpc('decide_agent_rule',{c})"),[{name:'decide_agent_rule',line:2}]);
  assert.deepEqual(removedNames("db.from('waiting_items').select('id,agent_rules(body)')"),[{name:'agent_rules',line:1}]);
  assert.deepEqual(removedNames("db.from('members').update({role,grant_publishing:true})"),[{name:'grant_publishing',line:1}]);
+ assert.deepEqual(removedNames("await service.rpc('good_morning_work');\ndb.from('conversations').select('id,good_morning_day')"),[{name:'good_morning_work',line:1},{name:'good_morning_day',line:2}]);
  assert.deepEqual(removedNames("db.from('agent_rules_seen'); my_agent_rules(); // agent_rulesX"),[]);
 });
 
