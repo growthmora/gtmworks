@@ -361,10 +361,6 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
  // value is not one; a name only or a value only is refused with the key rule.
  const keysOf=()=>keyRows.filter(row=>row.name!==''||row.value!=='').map(row=>({name:row.name,value:row.value}));
  const keyName=/^[A-Z_][A-Z0-9_]{0,63}$/;
- const keyRowsOk=()=>{
-  const rows=keysOf();
-  return rows.every(row=>keyName.test(row.name)&&row.value.length>0&&!row.value.includes('\u0000'))&&new Set(rows.map(row=>row.name)).size===rows.length;
- };
  const serverOf=()=>sandboxed?{kind,command:command.trim(),args:argLines.replace(/\r/g,'').split('\n').filter(line=>line!==''),keys:keysOf()}:{url:address,kind,token:kind==='header'?token:''};
  const [picks,setPicks]=useState<string[]>(()=>own.filter(agent=>agent.main).map(agent=>agent.id)); const [queue,setQueue]=useState<string[]>([]);
  const [tools,setTools]=useState<string[]|null>(null); const [tested,setTested]=useState<{state:string,reason:string}|null>(null);
@@ -415,7 +411,7 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
   if(sandboxed) {
    const rows=keysOf();
    if(rows.some(row=>!keyName.test(row.name)||row.value.length===0||row.value.includes('\u0000'))) { setError('keyInvalid'); return; }
-   if(!keyRowsOk()) { setError('keyDuplicate'); return; }
+   if(new Set(rows.map(row=>row.name)).size!==rows.length) { setError('keyDuplicate'); return; }
   }
   if(!picks.length) { setError('pickOne'); return; }
   const popup=action==='add'&&kind==='oauth'?window.open('about:blank','_blank'):null;
