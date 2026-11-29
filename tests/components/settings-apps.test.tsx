@@ -417,6 +417,18 @@ test('a keyed command server asks for its key values when it is turned on for an
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect.poll(() => sent.at(-1)).toMatchObject({ company: 'c-1', agent: lead, app: 'odoo', action: 'connect', keys: [{ name: 'ODOO_API_KEY', value: 'odoo-again' }, { name: 'GA4_TOKEN', value: 'ga-again' }] });
   await expect.poll(() => toast.mock.calls).toEqual([['Odoo connected · Lead']]);
+  await screen.unmount();
+  // An installed server's switch asks for the values too, for the one Agent whose switch is turned on.
+  const installed: AppItem = { ...made, state: 'connected', agents: [agent(lead, 'Lead', true, 'connected'), agent(writer, 'Writer', true, 'off')] };
+  const again = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={installed} text={text} failed={false}/>);
+  await again.getByRole('switch', { name: 'Writer' }).click();
+  await expect.element(again.getByText(text['keysNeeded'])).toBeVisible();
+  expect(sent).toHaveLength(1);
+  await again.getByRole('textbox', { name: 'Value ODOO_API_KEY' }).fill('switch-odoo');
+  await again.getByRole('textbox', { name: 'Value GA4_TOKEN' }).fill('switch-ga');
+  await again.getByRole('switch', { name: 'Writer' }).click();
+  await expect.poll(() => sent.at(-1)).toMatchObject({ company: 'c-1', agent: writer, app: 'odoo', action: 'connect', keys: [{ name: 'ODOO_API_KEY', value: 'switch-odoo' }, { name: 'GA4_TOKEN', value: 'switch-ga' }] });
+  await expect.poll(() => toast.mock.calls.at(-1)).toEqual(['Writer can use Odoo']);
 });
 
 // #458: a server added but not reached (an address that does not answer, a refused token) keeps the form, with the reason.

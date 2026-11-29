@@ -552,6 +552,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   noAccountText:usageLimitFirstError,
   configDefaults:/** @type {any} */({}),configSchema:/** @type {{fields:Record<string,any>,category_order:string[]}} */({fields:{},category_order:[]}),
   configWriteFail:/** @type {Set<string>} */(new Set()),
+  envWriteFail:/** @type {Set<string>} */(new Set()),serverCreateFail:/** @type {Set<string>} */(new Set()),
   // A profile whose every management request is answered with this status (#937): 403 refuses it, 503 does not answer.
   profileStatus:/** @type {Map<string,number>} */(new Map()),
   // Audio (#162; hermes_cli/web_routers/audio.py 223-352): the sound the speak route answers with, the provider's refusal
@@ -1445,7 +1446,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(settings.envDropped.has(named)) { request.socket.destroy(); return; }
     if(request.method==='PUT') {
      if(settings.envHang.has(named)) return;
-     if(settings.failStep==='env'||settings.envFail.has(named)||(named!=='default'&&!target)) return send(response,500,{detail:'Internal Server Error'});
+     if(settings.failStep==='env'||settings.envFail.has(named)||settings.envWriteFail.has(`${named}:${body?.key}`)||(named!=='default'&&!target)) return send(response,500,{detail:'Internal Server Error'});
      if(typeof body?.value==='string'&&(body.value.includes('...')||body.value.includes('***'))) return send(response,400,{detail:'Refusing to save a redacted credential preview'});
      if(body?.key==='API_SERVER_KEY'&&target) target.key=body.value;
      else envOf()[body?.key]=body?.value;
@@ -1643,6 +1644,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // hermes_cli/web_server_mcp.py _normalize_mcp_server_create: exactly one of an address or a command (stdio), and a
     // stdio server takes no HTTP sign-in.
     if(!name||Boolean((body?.url||'').trim())===Boolean((body?.command||'').trim())) return send(response,400,{detail:'Provide exactly one of URL or command'});
+    if(settings.serverCreateFail.has(`${scoped}:${name}`)) { settings.serverCreateFail.delete(`${scoped}:${name}`); return send(response,500,{detail:'Internal Server Error'}); }
     if(Object.hasOwn(servers,name)) return send(response,409,{detail:`Server '${name}' already exists`});
     const auth=(body.auth||'none').toLowerCase();
     if(!['none','oauth','header'].includes(auth)) return send(response,400,{detail:'Unsupported auth mode'});

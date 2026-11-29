@@ -11,6 +11,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 // server, a server the Owner added, the three sign-in kinds and removal. No config it writes carries a tool filter, and
 // no answer carries the Engine's text, a path or a token, but the reason a failed Test gives, redacted by the Engine (#947).
 const company='10000000-0000-0000-0000-000000000002';
+const b64=value=>Buffer.from(value,'utf8').toString('base64');
 const back=key=>`http://127.0.0.1:3000/api/apps/callback/${key}`;
 async function companyEngine() {
  const fake=await fakeHermes();
@@ -326,11 +327,11 @@ test('a command server\'s keys are saved in the profile, referenced by its entry
  const {fake,target,servers}=await companyEngine();
  try {
   const profile=fake.settings.profiles.get(target.profile);
-  const keys=[{name:'ODOO_API_KEY',value:'odoo-secret-value'},{name:'GA4_TOKEN',value:'ga-secret-value'}];
+  const keys=[{name:'ODOO_API_KEY',value:'odoo-secret-value'},{name:'GA4_TOKEN',value:'سطر\nثاني'}];
   fake.settings.managementRequests.length=0;
   assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys}),null);
-  assert.equal(profile.env.GTMW_KEY_ODOO__ODOO_API_KEY,'odoo-secret-value');
-  assert.equal(profile.env.GTMW_KEY_ODOO__GA4_TOKEN,'ga-secret-value');
+  assert.equal(profile.env.GTMW_KEY_ODOO__ODOO_API_KEY,b64('odoo-secret-value'));
+  assert.equal(profile.env.GTMW_KEY_ODOO__GA4_TOKEN,b64('سطر\nثاني'),'a value with a line break and Arabic letters is stored whole');
   assert.deepEqual(servers().odoo.env,{GTMW_KEY_ODOO__ODOO_API_KEY:'${GTMW_KEY_ODOO__ODOO_API_KEY}',GTMW_KEY_ODOO__GA4_TOKEN:'${GTMW_KEY_ODOO__GA4_TOKEN}'},'the entry holds only the references');
   assert.equal(JSON.stringify(servers()).includes('odoo-secret-value'),false,'no value is in the profile config');
   assert.equal(servers().odoo.args.at(-1).includes('odoo-secret-value'),false,'no value is in the ssh command');
@@ -361,11 +362,38 @@ test('a command server probed with keys leaves neither the server nor its keys b
   const profile=fake.settings.profiles.get(target.profile);
   const keys=[{name:'ODOO_API_KEY',value:'probe-secret-value'}];
   assert.equal(await prepareCommandServer(target,{key:'odoo_probe',command:'uvx',args:['odoo-mcp'],keys}),null);
-  assert.equal(profile.env.GTMW_KEY_ODOO__PROBE__ODOO_API_KEY,'probe-secret-value');
+  assert.equal(profile.env.GTMW_KEY_ODOO__PROBE__ODOO_API_KEY,b64('probe-secret-value'));
   assert.deepEqual(await testServer(target,'odoo_probe'),{state:'connected',tools:['get_odoo_probe','delete_odoo_probe']});
   assert.deepEqual(await disconnectApp(target,'odoo_probe'),{state:'disconnected'});
   assert.equal(profile.env.GTMW_KEY_ODOO__PROBE__ODOO_API_KEY,undefined);
   assert.equal(servers().odoo_probe,undefined);
+ } finally { await fake.close(); }
+});
+
+// #1037: a failed write or entry leaves no key behind on a first Add, and a failed replacement puts the old entry back
+// with its keys still in the profile; only the new names are cleaned.
+test('a failed command server Add leaves no key, and a failed replacement keeps the old entry and its keys', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  const keys=[{name:'ODOO_API_KEY',value:'one'},{name:'GA4_TOKEN',value:'two'}];
+  fake.settings.envWriteFail.add(`${target.profile}:GTMW_KEY_ODOO__GA4_TOKEN`);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys}),'failed');
+  assert.equal(profile.env.GTMW_KEY_ODOO__ODOO_API_KEY,undefined,'the first key written is cleaned');
+  assert.equal(servers().odoo,undefined);
+  fake.settings.envWriteFail.clear();
+  fake.settings.serverCreateFail.add(`${target.profile}:odoo`);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys}),'failed');
+  assert.equal(profile.env.GTMW_KEY_ODOO__ODOO_API_KEY,undefined,'a failed first entry leaves no key');
+  assert.equal(servers().odoo,undefined);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys}),null);
+  const oldKey=profile.env.GTMW_KEY_ODOO__ODOO_API_KEY, oldToken=profile.env.GTMW_KEY_ODOO__GA4_TOKEN;
+  fake.settings.serverCreateFail.add(`${target.profile}:odoo`);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp','--v2'],keys:[{name:'NEW_KEY',value:'three'}]}),'failed');
+  assert.equal(servers().odoo.args.at(-1).includes("'--v2'"),false,'the old command is back');
+  assert.equal(profile.env.GTMW_KEY_ODOO__NEW_KEY,undefined,'the new name is cleaned');
+  assert.equal(profile.env.GTMW_KEY_ODOO__ODOO_API_KEY,oldKey,'the old key is untouched');
+  assert.equal(profile.env.GTMW_KEY_ODOO__GA4_TOKEN,oldToken,'the old key the new entry did not name is untouched');
  } finally { await fake.close(); }
 });
 

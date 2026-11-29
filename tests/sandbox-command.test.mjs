@@ -47,33 +47,44 @@ test('a command that is not one program, a control character or too much is refu
  assert.equal(sandboxCommandOk('od',['mcp']),true);
 });
 
-test('a command server\'s keys are passed by name, never on a command line, and read back as names only', () => {
- const keys=[{name:'ODOO_API_KEY',value:'odoo-secret-value'},{name:'GA4_TOKEN',value:'ga-secret-value'}];
- const server=sandboxServer({profile,key:'odoo',command:'uvx',args:['odoo-mcp'],keys:keys.map(key=>key.name)});
+test('a command server\'s keys are carried base64 by name, decoded to the names the server reads, and read back as names only', () => {
+ const values={ODOO_API_KEY:'odoo-secret-value',GA4_TOKEN:'سطر\nثاني'};
+ const keys=Object.entries(values).map(([name,value])=>({name,value}));
+ const server=sandboxServer({profile,key:'odoo',command:'node',args:['-e','process.stdout.write(JSON.stringify([process.env.ODOO_API_KEY,process.env.GA4_TOKEN,process.env.GTMW_KEY_ODOO__ODOO_API_KEY??"unset"]))'],keys:keys.map(key=>key.name)});
  assert.equal(server?.command,'ssh');
- // ssh is told each name before the host, and its own environment holds the value.
+ // ssh is told each name before the host, and its own environment holds the base64 value.
  const hostAt=server.args.indexOf('--');
  assert.deepEqual(server.args.slice(hostAt-4,hostAt),['-o','SendEnv=GTMW_KEY_ODOO__ODOO_API_KEY','-o','SendEnv=GTMW_KEY_ODOO__GA4_TOKEN']);
  const remote=server.args.at(-1);
- assert.equal(remote,`builtin cd -- /work/${profile} || exit 126; export ODOO_API_KEY="\${GTMW_KEY_ODOO__ODOO_API_KEY}" GA4_TOKEN="\${GTMW_KEY_ODOO__GA4_TOKEN}"; unset GTMW_KEY_ODOO__ODOO_API_KEY GTMW_KEY_ODOO__GA4_TOKEN; exec 'uvx' 'odoo-mcp'`);
- assert.equal(remote.includes('odoo-secret-value')||remote.includes('ga-secret-value'),false,'no value is in the remote command');
+ assert.match(remote,new RegExp(`exec python3 -c '.*' ODOO_API_KEY GTMW_KEY_ODOO__ODOO_API_KEY GA4_TOKEN GTMW_KEY_ODOO__GA4_TOKEN -- 'node' '-e' `));
+ assert.equal(remote.includes('odoo-secret-value')||remote.includes('ثاني')||remote.includes(Buffer.from(values.GA4_TOKEN).toString('base64')),false,'no value, raw or encoded, is in the remote command');
  assert.deepEqual(server.env,{GTMW_KEY_ODOO__ODOO_API_KEY:'${GTMW_KEY_ODOO__ODOO_API_KEY}',GTMW_KEY_ODOO__GA4_TOKEN:'${GTMW_KEY_ODOO__GA4_TOKEN}'},'the entry holds only the references');
- assert.deepEqual(sandboxCommandOf(server),{command:'uvx',args:['odoo-mcp'],keys:['ODOO_API_KEY','GA4_TOKEN']});
+ assert.deepEqual(sandboxCommandOf(server),{command:'node',args:['-e','process.stdout.write(JSON.stringify([process.env.ODOO_API_KEY,process.env.GA4_TOKEN,process.env.GTMW_KEY_ODOO__ODOO_API_KEY??"unset"]))'],keys:['ODOO_API_KEY','GA4_TOKEN']});
  // The value never travels in the entry either: only the name it is saved under and its reference.
  assert.equal(JSON.stringify(server).includes('secret-value'),false);
  assert.equal(sandboxSecretName('odoo','ODOO_API_KEY'),'GTMW_KEY_ODOO__ODOO_API_KEY');
  // A server's hyphen and a probe's underscore never share a namespace: `odoo-probe` and `odoo_probe` are two servers.
  assert.equal(sandboxSecretName('odoo_probe','ODOO_API_KEY'),'GTMW_KEY_ODOO__PROBE__ODOO_API_KEY');
  assert.notEqual(sandboxSecretName('odoo-probe','ODOO_API_KEY'),sandboxSecretName('odoo_probe','ODOO_API_KEY'));
- // In the sandbox's shell the values arrive in the client's environment: each is read under its own name and the
- // prefixed one is gone before the server starts.
- const runnable=server.args.at(-1).replace(/^builtin cd -- \S+ \|\| exit 126; /,'').replace(/exec 'uvx' 'odoo-mcp'$/,"printf '%s\\n' \"$ODOO_API_KEY\" \"$GA4_TOKEN\" \"${GTMW_KEY_ODOO__ODOO_API_KEY-unset}\"");
- const printed=execFileSync('bash',['-c',runnable],{encoding:'utf8',env:{...process.env,GTMW_KEY_ODOO__ODOO_API_KEY:'odoo-secret-value',GTMW_KEY_ODOO__GA4_TOKEN:'ga-secret-value'}});
- assert.equal(printed,'odoo-secret-value\nga-secret-value\nunset\n');
+ // The sandbox's helper decodes each base64 value into the name the server reads, whatever its bytes, and leaves no
+ // prefixed name behind.
+ const runnable=remote.replace(/^builtin cd -- \S+ \|\| exit 126; /,'');
+ const printed=execFileSync('bash',['-c',runnable],{encoding:'utf8',env:{...process.env,GTMW_KEY_ODOO__ODOO_API_KEY:Buffer.from(values.ODOO_API_KEY).toString('base64'),GTMW_KEY_ODOO__GA4_TOKEN:Buffer.from(values.GA4_TOKEN).toString('base64')}});
+ assert.deepEqual(JSON.parse(printed),[values.ODOO_API_KEY,values.GA4_TOKEN,'unset']);
+});
+
+test('a key named UID, or one named like a prefixed name, reaches the server whole', () => {
+ const values={UID:'the-user-id',TOKEN:'the-token','GTMW_KEY_DEMO__TOKEN':'the-prefixed-token'};
+ const names=Object.keys(values);
+ const server=sandboxServer({profile,key:'demo',command:'node',args:['-e','process.stdout.write(JSON.stringify([process.env.UID,process.env.TOKEN,process.env.GTMW_KEY_DEMO__TOKEN]))'],keys:names});
+ const env={...process.env};
+ for(const name of names) env[sandboxSecretName('demo',name)]=Buffer.from(values[name]).toString('base64');
+ const printed=execFileSync('bash',['-c',server.args.at(-1).replace(/^builtin cd -- \S+ \|\| exit 126; /,'')],{encoding:'utf8',env});
+ assert.deepEqual(JSON.parse(printed),[values.UID,values.TOKEN,values['GTMW_KEY_DEMO__TOKEN']],'a readonly shell name and a prefixed destination both arrive');
 });
 
 test('a key name outside the rule, a NUL in a value, an empty value or two keys of one name are refused', () => {
- for(const name of ['odoo_api_key','1ODOO','ODOO-KEY','ODOO KEY','',`K${'E'.repeat(64)}`,null,7]) {
+ for(const name of ['odoo_api_key','1ODOO','ODOO-KEY','ODOO KEY','',`K${'E'.repeat(64)}`,null,7,['TOKEN']]) {
   assert.equal(sandboxKeyRowsOk([{name,value:'x'}]),false,String(name));
  }
  for(const value of ['',null,7,'a\u0000b']) assert.equal(sandboxKeyRowsOk([{name:'ODOO_API_KEY',value}]),false,String(value));
@@ -97,6 +108,6 @@ test('only an entry gtmworks wrote reads back as a sandbox command', () => {
  assert.equal(sandboxCommandOf({...keyed,env:{GTMW_KEY_ODOO__ODOO_API_KEY:'${GTMW_KEY_OTHER__ODOO_API_KEY}'}}),null,'a reference of another name');
  assert.equal(sandboxCommandOf({...keyed,env:{...keyed.env,OTHER:'${OTHER}'}}),null,'an env gtmworks did not write');
  const remote=keyed.args.at(-1);
- assert.equal(sandboxCommandOf({...keyed,args:[...keyed.args.slice(0,-1),remote.replace('unset GTMW_KEY_ODOO__ODOO_API_KEY','unset GTMW_OTHER')]}),null,'the prefixed name is unset');
+ assert.equal(sandboxCommandOf({...keyed,args:[...keyed.args.slice(0,-1),remote.replace("exec python3 -c '","exec python3 -c 'x")]}),null,'the helper is gtmworks\'s own');
  assert.equal(sandboxCommandOf({...keyed,args:keyed.args.map(word=>word==='SendEnv=GTMW_KEY_ODOO__ODOO_API_KEY'?'SendEnv=GTMW_OTHER':word)}),null,'ssh is told the stored name');
 });

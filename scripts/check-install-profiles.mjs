@@ -579,9 +579,9 @@ try {
 } else if(step==='sandbox-mcp-add'||step==='sandbox-mcp') {
 // A command server the Owner adds runs in the Company's work sandbox (#459, ADR 0024), with its key (#1021, ADR 0038), in
 // two steps around an Engine restart the install job makes. `sandbox-mcp-add`: added through gtmworks's driver as the
-// Owner's form adds it, the Engine holds ssh into the sandbox and never the command, the key's value is in the profile's
-// own secrets and its entry holds only the reference, Test lists its tool and its card reads the command and key names
-// back. The job then restarts the Engine, which connects every configured server when it starts, so the call does not
+// Owner's form adds it, the Engine holds ssh into the sandbox and never the command, the key's base64 value is in the
+// profile's own secrets and its entry holds only the reference, Test lists its tool and its card reads the command and key
+// names back. The job then restarts the Engine, which connects every configured server when it starts, so the call does not
 // wait on the Engine's MCP reconcile tick (gateway/run_profile_reconcile.py, measured at 23 s to over 4 min in CI).
 // `sandbox-mcp`: an Agent calls the tool from a Conversation; the tool says where it ran and the hash of the key it
 // received, and holds until the install job, which reads the processes of both containers and the work folder from the
@@ -610,6 +610,7 @@ if(step==='sandbox-mcp-add') {
   assert.ok(config.mcp_servers[key].args.includes('pn@sandbox'),'over the terminal backend\'s own route');
   assert.deepEqual(config.mcp_servers[key].env,{GTMW_KEY_SANDBOX_PROOF__PROOF_KEY:'${GTMW_KEY_SANDBOX_PROOF__PROOF_KEY}'},'the entry holds only the reference');
   assert.equal(JSON.stringify(config).includes(secret),false,'the Engine\'s read of the config holds no value');
+  assert.equal(JSON.stringify(config).includes(Buffer.from(secret,'utf8').toString('base64')),false,'nor the base64 the profile stores');
   assert.deepEqual(await testServer(target,key),{state:'connected',tools:['prove']},'Test lists the tool of the server in the sandbox');
   const card=(await readApps(target)).apps?.find(app=>app.key===key);
   assert.deepEqual([card?.source,card?.auth,card?.command,card?.args,card?.keys,card?.state],['custom','command',command.command,command.args,['PROOF_KEY'],'connected']);
