@@ -15,7 +15,8 @@ The order Omar set on 2026-11-21 (rs 0082, rounds 3 and 4):
    - Knowledge: deep, read from every source, one section per line [rs 0082 Q3, Q12].
    - First Agents: Lead, customer problems first, then training manager, leads and follow-up, content and ads as two Agents [rs 0082 round 2].
    - Connections: the platform's MCP server already works as a remote server (`rspaac.com/api/mcp`); Google Drive (one folder), GitHub and Odoo come next [rs 0082 Q11, Q13, Q14].
-2. **A key for a command MCP server.** An Administrator gives a command server running in the work sandbox its key or token file, which opens Google Drive (one folder) and Odoo through ready-made servers [rs 0082 Q33].
+   - Analysis: an Analyst Agent writes the monthly Diagnosis of the business and the marketing once Odoo, GA4 and the Meta Page are connected, Lead turns each Weak point into a Card for the Agent whose job it is, and a weekly check reads whether each fix moved its number [rs 2026-11-29].
+2. **A key for a command MCP server.** An Administrator gives a command server running in the work sandbox its key or token file, which opens Google Drive (one folder), Odoo, GA4 and the Meta Page through ready-made servers [spec #1019, rs 0082 Q33, rs 2026-11-29].
 3. **Triggers and efficiency.** The event door, the routine check that runs before the model wakes, and a cheaper model for routine work [rs 0082 Q16, Q20, Q21].
 4. **The rest**, in the order the team's real work asks for it: publishing, presenter videos, ad campaigns, results, the monthly plan.
 5. **Building from gtmworks, last.** After everything is stable [rs 0082 Q18, Q19].
@@ -175,7 +176,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ✅ **The Numbers page.** Four figures (spend, leads, cost per lead, revenue), a period switch, a leads chart and a channel table, with "waiting for approval" and "what the agents did this week". [#35, #134, #172]
 - 🟡 **Numbers from connected apps.** The page reads through `connectedApps()`, which returns an empty list today, so no live figure shows; the issue is closed but the source is a stub (unclear). [#35, `lib/numbers.mjs`]
 - ⚪ **Results as records.** A number for a period, read from a connection or typed in by the team, such as leads by source and sales per offering. [GLOSSARY.md Result]
-- ⚪ **Monthly Diagnosis.** The AI's read of last month's results, approved inside the Company before the monthly plan. [GLOSSARY.md Diagnosis; no code]
+- ⚪ **Monthly Diagnosis.** An Agent's read of the business and the marketing that names its Weak points, each a Card for the Agent whose job it is, approved inside the Company before the monthly plan. RS Academy runs it first, as Agent work on the Engine's Routines and board. [GLOSSARY.md Diagnosis, Weak point; rs 2026-11-29; no code]
 - ⚪ **Results for a Project.** Sales and leads per project goal. [GLOSSARY.md Project]
 - ⚪ **Sales, Performance and Strategy pages.** Sidebar entries that open empty. [`lib/navigation.ts`]
 
