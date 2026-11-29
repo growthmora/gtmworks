@@ -605,7 +605,8 @@ if(step==='sandbox-mcp-add') {
  let added=false;
  try {
   assert.equal(await prepareCommandServer(target,{key,...command,keys}),null,'the command server with its key is added and on');
-  const config=await (await manage(firstEngine,`/api/config?profile=${encodeURIComponent(first.profile)}`)).json();
+  // The saved config (`include_defaults=false`) is the one gtmworks reads: the default read expands `${…}`.
+  const config=await (await manage(firstEngine,`/api/config?profile=${encodeURIComponent(first.profile)}&include_defaults=false`)).json();
   assert.equal(config.mcp_servers?.[key]?.command,'ssh','the Engine starts ssh into the sandbox, never the command');
   assert.ok(config.mcp_servers[key].args.includes('pn@sandbox'),'over the terminal backend\'s own route');
   assert.deepEqual(config.mcp_servers[key].env,{GTMW_KEY_SANDBOX_PROOF__PROOF_KEY:'${GTMW_KEY_SANDBOX_PROOF__PROOF_KEY}'},'the entry holds only the reference');

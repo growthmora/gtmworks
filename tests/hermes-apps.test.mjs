@@ -335,6 +335,7 @@ test('a command server\'s keys are saved in the profile, referenced by its entry
   assert.deepEqual(servers().odoo.env,{GTMW_KEY_ODOO__ODOO_API_KEY:'${GTMW_KEY_ODOO__ODOO_API_KEY}',GTMW_KEY_ODOO__GA4_TOKEN:'${GTMW_KEY_ODOO__GA4_TOKEN}'},'the entry holds only the references');
   assert.equal(JSON.stringify(servers()).includes('odoo-secret-value'),false,'no value is in the profile config');
   assert.equal(servers().odoo.args.at(-1).includes('odoo-secret-value'),false,'no value is in the ssh command');
+  assert.ok(fake.settings.managementRequests.filter(request=>request.method==='GET'&&request.path?.startsWith('/api/config')).every(request=>request.path.includes('include_defaults=false')),'the saved config is read, never the expanded one');
   const card=(await readApps(target)).apps.find(app=>app.key==='odoo');
   assert.deepEqual([card?.source,card?.auth,card?.command,card?.args,card?.keys],[ 'custom','command','uvx',['odoo-mcp'],['ODOO_API_KEY','GA4_TOKEN']]);
   assert.equal(JSON.stringify(card).includes('secret-value'),false,'the card holds names only');
