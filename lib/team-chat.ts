@@ -48,7 +48,8 @@ const idOf=(message:{message_uid?:unknown,id?:unknown,role?:unknown,timestamp?:u
 // What a page draws: the Agent's frame, the chat's messages as the Conversation thread draws them, whether a turn is
 // open (the last stored turn has no reply yet, so the Agent is writing it), and whether a page of older messages is
 // still to be read (`more`, from `nextOffset`).
-export type TeamChatPage={state:'found',agent:{id:string,name:string},session:string,record:ConversationRecord,writing:boolean,failed:boolean,writer:boolean,more:boolean,nextOffset:number}
+// `readAt`: when the read of the chat's messages began, the most an open can say the reader has seen (#1028).
+export type TeamChatPage={state:'found',agent:{id:string,name:string},session:string,record:ConversationRecord,writing:boolean,failed:boolean,writer:boolean,more:boolean,nextOffset:number,readAt:string}
  |{state:'missing'}|{state:'unread',agent:{id:string,name:string}}|{state:'failed'};
 
 /** The name over each person's message, by the Engine's delivery id: the row gtmworks keeps, read only for the messages
@@ -130,6 +131,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  const opened=make?await target.engine.botChat.open({name:row.name,speciality}):await target.engine.botChat.find();
  if(opened.state!=='found') return opened.state==='missing'?{state:'missing'}:{state:'unread',agent:row};
  if(opened.created) await lockCompanyKnowledge(target.engine,{company});
+ const readAt=new Date().toISOString();
  const read=await target.engine.botChat.read(opened.session,{offset,limit:50});
  if(read.state!=='found') return {state:'unread',agent:row};
  const deliveries=[...new Set(read.messages.flatMap(message=>{ const delivery=deliveryOf(message); return delivery?[delivery]:[]; }))];
@@ -139,7 +141,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // last stored message is not the Agent's and is under ten minutes old is taken as open.
  const held=offset===0&&typeof run==='string'?await target.engine.runs.read(run).catch(()=>null):null;
  const unanswered=!!held&&['failed','stopped','lost'].includes(held.state)&&messages.at(-1)?.author!=='agent';
- return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,
+ return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
   writing:offset===0&&(held?held.state==='running':openTurn(messages)),failed:unanswered,
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false}};
 }
@@ -197,10 +199,11 @@ export async function recordTeamChatWriter(db:Database,engine:{runs:{read:(run:s
 }
 
 /** The reader saw the chat (#1028): the mounted page read its newest messages while it was shown (app/api/team-chat GET),
- * never a server draw, which a prefetch of the sidebar's link also makes, and never a read that failed. An open that
- * cannot be written leaves the mark. @param {Database} db */
-export async function sawTeamChat(db:Database,{company,agent}:{company:string,agent:string}) {
- await db.rpc('open_team_chat',{c:company,agent}).then(()=>{},()=>{});
+ * never a server draw, which a prefetch of the sidebar's link also makes, and never a read that failed. The open says
+ * they saw up to when that read began (`readAt`), so a message that arrived during it stays new. An open that cannot be
+ * written leaves the mark. @param {Database} db */
+export async function sawTeamChat(db:Database,{company,agent,readAt}:{company:string,agent:string,readAt:string}) {
+ await db.rpc('open_team_chat',{c:company,agent,seen:readAt}).then(()=>{},()=>{});
 }
 
 /** The reader's team chats that hold something new (#1028): each Agent whose chat's last message is newer than when the

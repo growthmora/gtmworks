@@ -6,9 +6,9 @@ select json_build_object(
  'guarded',(select relrowsecurity from pg_class where oid='public.team_chat_opens'::regclass)
   and not has_table_privilege('authenticated','public.team_chat_opens','select')
   and not has_table_privilege('anon','public.team_chat_opens','select'),
- 'open_as_member',(select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid='public.open_team_chat(uuid,uuid)'::regprocedure)
-  and has_function_privilege('authenticated','public.open_team_chat(uuid,uuid)','execute')
-  and not has_function_privilege('anon','public.open_team_chat(uuid,uuid)','execute'),
+ 'open_as_member',(select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid='public.open_team_chat(uuid,uuid,timestamptz)'::regprocedure)
+  and has_function_privilege('authenticated','public.open_team_chat(uuid,uuid,timestamptz)','execute')
+  and not has_function_privilege('anon','public.open_team_chat(uuid,uuid,timestamptz)','execute'),
  'names_as_member',(select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid='public.team_chat_writer_names(uuid,uuid,text[])'::regprocedure)
   and has_function_privilege('authenticated','public.team_chat_writer_names(uuid,uuid,text[])','execute')
   and not has_function_privilege('anon','public.team_chat_writer_names(uuid,uuid,text[])','execute'),

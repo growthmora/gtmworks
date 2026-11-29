@@ -8614,22 +8614,23 @@ end $$;
 ALTER FUNCTION public.open_lead_conversation(c uuid, person uuid, conversation uuid, body text) OWNER TO postgres;
 
 --
--- Name: open_team_chat(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: open_team_chat(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.open_team_chat(c uuid, agent uuid) RETURNS boolean
+CREATE FUNCTION public.open_team_chat(c uuid, agent uuid, seen timestamp with time zone DEFAULT now()) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
 begin
  if auth.uid() is null or not exists(select 1 from public.hermes_agents h where h.id=open_team_chat.agent and h.company_id=c)
   or not public.can_see_agent(c, open_team_chat.agent) then return false; end if;
- insert into public.team_chat_opens(company_id, person_id, agent_id, opened_at) values (c, auth.uid(), open_team_chat.agent, now())
+ insert into public.team_chat_opens(company_id, person_id, agent_id, opened_at)
+  values (c, auth.uid(), open_team_chat.agent, least(coalesce(open_team_chat.seen, now()), now()))
   on conflict (person_id, agent_id) do update set opened_at=greatest(public.team_chat_opens.opened_at, excluded.opened_at);
  return true;
 end $$;
 
-ALTER FUNCTION public.open_team_chat(c uuid, agent uuid) OWNER TO postgres;
+ALTER FUNCTION public.open_team_chat(c uuid, agent uuid, seen timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: order_providers(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
@@ -22428,11 +22429,11 @@ REVOKE ALL ON FUNCTION public.open_lead_conversation(c uuid, person uuid, conver
 GRANT ALL ON FUNCTION public.open_lead_conversation(c uuid, person uuid, conversation uuid, body text) TO service_role;
 
 --
--- Name: FUNCTION open_team_chat(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION open_team_chat(c uuid, agent uuid, seen timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.open_team_chat(c uuid, agent uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.open_team_chat(c uuid, agent uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.open_team_chat(c uuid, agent uuid, seen timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.open_team_chat(c uuid, agent uuid, seen timestamp with time zone) TO authenticated;
 
 --
 -- Name: FUNCTION order_providers(c uuid, entries jsonb); Type: ACL; Schema: public; Owner: postgres

@@ -190,7 +190,8 @@ export async function personConversations(db:Database,company:string,t:Translate
 
 // Each Agent's team chat the reader sees, as its profile's list last held it (#1028): the read the sidebar's Conversations
 // already make, kept in the same memory, with no read of its own. Every Agent the reader is shown has its profile's list
-// read, those they have no Conversation with too, since the team chat is everyone's.
+// read, those they have no Conversation with too, since the team chat is everyone's. Null when the Agents could not be
+// read or one profile's list has never been read well.
 // shortcut: the Bot Chat is taken from the pages a read already reads (the first 100 sessions by newest activity, more
 // only while a Conversation asked for is older); a Bot Chat older than those is not marked. Upgrade if a profile with
 // that many newer sessions is seen to hide a team chat's new message.
@@ -199,5 +200,7 @@ export async function teamChatTimes(db:Database,company:string,{now=Date.now()}:
  if(!seen) return null;
  const rows=seen.filter((row):row is typeof row&{profile:string}=>typeof row.profile==='string');
  const reads=await Promise.all(rows.map(async row=>[row.agent,await profileSessions(company,row.profile,engine?.on(row.profile)??null,[],now)] as const));
+ // A profile never read well says nothing of its chat: the whole answer is unavailable, so the sidebar keeps its marks.
+ if(reads.some(([,kept])=>!kept)) return null;
  return new Map(reads.flatMap(([agent,kept])=>kept?.chat?[[agent,{at:kept.chat.at,messages:kept.chat.messages}] as const]:[]));
 }

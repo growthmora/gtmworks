@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(18);
 -- #1028: when each Member last opened each Agent's team chat is one row per Member and Agent, written by open_team_chat
 -- and read by team_chat_opened, each as the signed-in Member for their own rows only. Any Member shown the Agent opens it,
 -- a Viewer too; an Agent hidden from them is none of theirs. RS Learning: 1 Owner, 2 Manager, 4 Viewer; another
@@ -41,6 +41,19 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select public.open_team_chat('10000000-0000-0000-0000-000000000001','a1028000-0000-0000-0000-000000000001');
 select ok((select opened_at>now()+interval '30 minutes' from public.team_chat_opened('10000000-0000-0000-0000-000000000001') where agent='a1028000-0000-0000-0000-000000000001'),'an open never moves the time back');
+-- An open says what the read saw: when it began, never later than now.
+reset role;
+delete from public.team_chat_opens where agent_id='a1028000-0000-0000-0000-000000000002';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select public.open_team_chat('10000000-0000-0000-0000-000000000001','a1028000-0000-0000-0000-000000000002',now()-interval '5 minutes');
+select ok((select opened_at<now()-interval '4 minutes' from public.team_chat_opened('10000000-0000-0000-0000-000000000001') where agent='a1028000-0000-0000-0000-000000000002'),'an open records when its read began, not when it was written');
+reset role;
+delete from public.team_chat_opens where agent_id='a1028000-0000-0000-0000-000000000002';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select public.open_team_chat('10000000-0000-0000-0000-000000000001','a1028000-0000-0000-0000-000000000002',now()+interval '1 day');
+select ok((select opened_at<=now() from public.team_chat_opened('10000000-0000-0000-0000-000000000001') where agent='a1028000-0000-0000-0000-000000000002'),'and never a time after now');
 reset role;
 -- The Manager wrote on the main Agent, the Owner on the hidden one; then the Manager is removed from the Company.
 insert into public.team_chat_writers(company_id,agent_id,person_id,delivery_id) values

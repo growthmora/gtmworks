@@ -26,7 +26,7 @@ export async function GET(request:NextRequest) {
   if(page.state==='failed') return refuse('teamChatFailed',503);
   if(page.state==='unread') return refuse('teamChatUnread',503);
   // The page's read of its newest messages, made only while it is shown, is the reader seeing the chat (#1028).
-  if(offset===0) await sawTeamChat(db,{company,agent});
+  if(offset===0) await sawTeamChat(db,{company,agent,readAt:page.readAt});
   return reply({messages:page.record.messages,writing:page.writing,failed:page.failed,more:page.more,nextOffset:page.nextOffset});
  } catch { return refuse('teamChatFailed',500); }
 }

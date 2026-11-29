@@ -20,18 +20,20 @@ alter table public.team_chat_opens enable row level security;
 revoke all on table public.team_chat_opens from anon, authenticated, service_role;
 
 -- The signed-in Member opened an Agent's team chat: any Member who is shown the Agent, a Viewer too, since they read it.
--- A time never moves back. False for an Agent they are not shown.
-create function public.open_team_chat(c uuid, agent uuid) returns boolean
+-- `seen` is when the read they saw began, so a message that arrived during it stays new; never later than now. A time
+-- never moves back. False for an Agent they are not shown.
+create function public.open_team_chat(c uuid, agent uuid, seen timestamptz default now()) returns boolean
 language plpgsql security definer set search_path='' as $$
 begin
  if auth.uid() is null or not exists(select 1 from public.hermes_agents h where h.id=open_team_chat.agent and h.company_id=c)
   or not public.can_see_agent(c, open_team_chat.agent) then return false; end if;
- insert into public.team_chat_opens(company_id, person_id, agent_id, opened_at) values (c, auth.uid(), open_team_chat.agent, now())
+ insert into public.team_chat_opens(company_id, person_id, agent_id, opened_at)
+  values (c, auth.uid(), open_team_chat.agent, least(coalesce(open_team_chat.seen, now()), now()))
   on conflict (person_id, agent_id) do update set opened_at=greatest(public.team_chat_opens.opened_at, excluded.opened_at);
  return true;
 end $$;
-revoke all on function public.open_team_chat(uuid,uuid) from public, anon, authenticated, service_role;
-grant execute on function public.open_team_chat(uuid,uuid) to authenticated;
+revoke all on function public.open_team_chat(uuid,uuid,timestamptz) from public, anon, authenticated, service_role;
+grant execute on function public.open_team_chat(uuid,uuid,timestamptz) to authenticated;
 
 -- When the signed-in Member last opened each team chat of the Company's Agents they are shown.
 create function public.team_chat_opened(c uuid) returns table(agent uuid, opened_at timestamptz)
