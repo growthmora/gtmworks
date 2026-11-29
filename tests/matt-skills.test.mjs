@@ -49,7 +49,7 @@ test('the licence notice names the pinned commit and keeps the MIT text; the ref
  assert.match(section,/Copyright \(c\) 2026 Matt Pocock/);
  assert.match(section,/Permission is hereby granted, free of charge/);
  assert.match(read('docs/agents/matt-pocock-skills.md'),/scripts\/vendor-matt-skills\.sh/);
- assert.match(read('CLAUDE.md'),/docs\/agents\/matt-pocock-skills\.md/);
+ assert.match(read('AGENTS.md'),/docs\/agents\/matt-pocock-skills\.md/);
 });
 
 // A stand-in upstream: a git repo with two listed skills, one unlisted, and an old copy in the target to be replaced.
