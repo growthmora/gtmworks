@@ -7,6 +7,7 @@
   "channel": "Channel",
   "format": "Format",
   "publishingDate": "Publishing date",
+  "goal": "Goal",
   "caption": "Caption",
   "nextActor": "Next actor",
   "design": "Design",
