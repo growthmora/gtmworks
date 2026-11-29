@@ -47,7 +47,7 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
    if(name==='start_app_sign_in') { signIns.splice(0,signIns.length,...signIns.filter(row=>row.started_by!==person||row.app!==args.app_key||row.finished_at)); signIns.push({company_id:args.c,agent_id:args.agent,app:args.app_key,flow_id:args.flow,started_by:person,finished_at:null,started_at:signIns.length,companies:{slug:'rs-consultations'}}); return {data:null,error:null}; }
    if(name==='finish_app_sign_in') { const open=signIns.find(row=>row.app===args.app_key&&row.flow_id===args.flow&&row.started_by===person&&!row.finished_at); if(open) { open.finished_at='now'; logged.push(['app_connected',open.app,open.agent_id]); } return {data:open?[{company_id:open.company_id,slug:'rs-consultations'}]:[],error:null}; }
    if(name==='record_app_disconnected') { logged.push(['app_disconnected',args.app_key,args.agent]); return {data:null,error:null}; }
-   if(name==='record_app_connected') { logged.push(['app_connected',args.app_key,args.agent,...(args.key_names?[args.key_names]:[])]); return {data:null,error:null}; }
+   if(name==='record_app_connected') { logged.push(['app_connected',args.app_key,args.agent,...(args.env_names?[args.env_names]:[])]); return {data:null,error:null}; }
    return {data:null,error:{message:'unexpected'}};
   },
   from:table=>{
