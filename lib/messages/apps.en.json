@@ -369,6 +369,10 @@
  "removeKey": "Remove key",
  "keysNote": "The engine keeps each value and never shows it again; this card lists the names only.",
  "keysAgain": "gtmworks keeps no copy of a key: type each value again to turn the server on for an agent.",
+ "keysReplace": "Replace values",
+ "keysReplaceHint": "To replace a key (a rotated token), type only its new value and press Replace values. Every agent that has the server on gets it from the server’s next start; a key you leave empty keeps its value.",
+ "keysReplaceNone": "Type the new value of the key you replace.",
+ "keysReplaced": "New values for {0} · {1}: used from the server’s next start",
  "keysNeeded": "Fill in every key’s value.",
  "keyInvalid": "Each key needs a name of A–Z, 0–9 and _ (up to 64), and a value.",
  "keyDuplicate": "Two keys have the same name.",
@@ -402,6 +406,7 @@
  "ownAdded": "{0} added",
  "error.appsTokenInvalid": "That token can’t be used.",
  "error.appsServerInvalid": "That name, address or command can’t be used.",
+ "error.appsKeysOff": "It’s off for this agent and its keys were removed: turn it on with every key’s value.",
  "testFailedFor": "It did not answer for {0}.",
  "connectAttention": "It was added, but the tool did not answer the engine.",
  "addFor": "Add for {0}"

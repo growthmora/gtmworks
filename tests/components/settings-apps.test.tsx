@@ -449,6 +449,38 @@ test('a keyed command server asks for its key values when it is turned on for an
   expect(sent.at(-1)).not.toHaveProperty('keys');
 });
 
+// #1023: a key's value is replaced without removing the server: only the values typed are sent, to each Agent that has the
+// server on and reads that key, one at a time; an Agent with it off is left for its switch, which asks for every value.
+test('a rotated key is sent by name to every Agent that has the server on, and the form says why values are asked again', async () => {
+  const sent: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url === '/api/company-apps' && init?.body) { sent.push(JSON.parse(String(init.body))); return Promise.resolve(new Response(JSON.stringify({ status: 'connected' }), { status: 200 })); }
+    return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+  });
+  const analyst = '3a000000-0000-0000-0000-000000000031';
+  const made: AppItem = { key: 'odoo', name: 'Odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY', 'GA4_TOKEN'], state: 'connected',
+    use: text['use.command'], can: text['can.command'], words: 'odoo',
+    agents: [{ ...agent(lead, 'Lead', true, 'connected'), keys: ['ODOO_API_KEY', 'GA4_TOKEN'] }, { ...agent(writer, 'Writer', true, 'connected'), keys: ['ODOO_API_KEY', 'GA4_TOKEN'] }, { ...agent(analyst, 'Analyst', true, 'off'), keys: ['ODOO_API_KEY', 'GA4_TOKEN'] }] };
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  await expect.element(screen.getByText(text['keysAgain'])).toBeVisible();
+  await expect.element(screen.getByText(text['keysReplaceHint'])).toBeVisible();
+  await screen.getByRole('button', { name: text['keysReplace'] }).click();
+  await expect.element(screen.getByText(text['keysReplaceNone'])).toBeVisible();
+  expect(sent).toEqual([]);
+  await screen.getByRole('textbox', { name: 'Value ODOO_API_KEY' }).fill('rotated-value');
+  await screen.getByRole('button', { name: text['keysReplace'] }).click();
+  await expect.poll(() => sent).toEqual([
+    { company: 'c-1', agent: lead, app: 'odoo', action: 'rotate', keys: [{ name: 'ODOO_API_KEY', value: 'rotated-value' }] },
+    { company: 'c-1', agent: writer, app: 'odoo', action: 'rotate', keys: [{ name: 'ODOO_API_KEY', value: 'rotated-value' }] }]);
+  await expect.poll(() => toast.mock.calls.at(-1)).toEqual(['New values for ODOO_API_KEY · Lead, Writer: used from the server’s next start']);
+  await expect.poll(() => (screen.getByRole('textbox', { name: 'Value ODOO_API_KEY' }).element() as HTMLTextAreaElement).value).toBe('');
+  await screen.unmount();
+  const arabic = await render(<AppDetail place={settings} company="c-1" owner rtl item={made} text={ar} failed={false}/>);
+  await expect.element(arabic.getByText(String(ar['keysAgain']))).toBeVisible();
+  await expect.element(arabic.getByText(String(ar['keysReplaceHint']))).toBeVisible();
+  await expect.element(arabic.getByRole('button', { name: String(ar['keysReplace']) })).toBeVisible();
+});
+
 // #458: a server added but not reached (an address that does not answer, a refused token) keeps the form, with the reason.
 // Decision 0079: Open Design's card is the same form, filled in for a command in the work sandbox, every field editable,
 // with its guide; Test and Add send what the fields hold, as for any command.

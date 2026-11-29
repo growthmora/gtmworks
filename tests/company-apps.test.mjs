@@ -46,7 +46,8 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
    if(!isOwner) return {data:null,error:{code:'42501'}};
    if(name==='start_app_sign_in') { signIns.splice(0,signIns.length,...signIns.filter(row=>row.started_by!==person||row.app!==args.app_key||row.finished_at)); signIns.push({company_id:args.c,agent_id:args.agent,app:args.app_key,flow_id:args.flow,started_by:person,finished_at:null,started_at:signIns.length,companies:{slug:'rs-consultations'}}); return {data:null,error:null}; }
    if(name==='finish_app_sign_in') { const open=signIns.find(row=>row.app===args.app_key&&row.flow_id===args.flow&&row.started_by===person&&!row.finished_at); if(open) { open.finished_at='now'; logged.push(['app_connected',open.app,open.agent_id]); } return {data:open?[{company_id:open.company_id,slug:'rs-consultations'}]:[],error:null}; }
-   if(name==='record_app_disconnected') { logged.push(['app_disconnected',args.app_key,args.agent]); return {data:null,error:null}; }
+   if(name==='record_app_disconnected') { logged.push(['app_disconnected',args.app_key,args.agent,...(args.env_names?[args.env_names]:[])]); return {data:null,error:null}; }
+   if(name==='record_app_keys_replaced') { logged.push(['app_keys_replaced',args.app_key,args.agent,args.env_names]); return {data:null,error:null}; }
    if(name==='record_app_connected') { logged.push(['app_connected',args.app_key,args.agent,...(args.env_names?[args.env_names]:[])]); return {data:null,error:null}; }
    return {data:null,error:{message:'unexpected'}};
   },
@@ -489,6 +490,42 @@ test('a keyed command server asks for its values again for another Agent, and Re
   assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanyApp(omar.db,{company,person:owner,app:'odoo',action:'disconnect'})),{status:200,body:{status:'off'}});
   assert.equal(entryKey(fake.settings.profiles.get(companyProfile(company)),'odoo','ODOO_API_KEY'),undefined);
   assert.equal(entryKey(fake.settings.profiles.get(agentProfile(writer)),'odoo','ODOO_API_KEY'),undefined);
+ } finally { await fake.close(); }
+});
+
+// #1023: a rotated key reaches the Agent it is replaced for, the server keeps its other keys and stays on, the old value
+// is gone, and the Activity log names the key; turning it off for one Agent removes that Agent's keys only, named too.
+test('a key is replaced for one Agent by name, and turning the server off for one Agent removes that Agent\'s keys only', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
+  const driver=driverAt(fake);
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  const lead$=()=>fake.settings.profiles.get(companyProfile(company)), writer$=()=>fake.settings.profiles.get(agentProfile(writer));
+  const change=request=>withDriver(DRIVER,driver,()=>changeCompanyApp(omar.db,{company,person:owner,app:'odoo',...request}));
+  const keys=[{name:'ODOO_API_KEY',value:'lead-secret'},{name:'ODOO_URL',value:'https://odoo.example'}];
+  assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys})).status,200);
+  assert.deepEqual(await change({agent:writer,action:'connect',keys:[{name:'ODOO_API_KEY',value:'writer-secret'},{name:'ODOO_URL',value:'https://odoo.example'}]}),{status:200,body:{status:'connected'}});
+  const oldName=entryKey(lead$(),'odoo','ODOO_API_KEY');
+  omar.logged.length=0; omar.calls.length=0;
+  assert.deepEqual(await change({agent:lead,action:'rotate',keys:[{name:'ODOO_API_KEY',value:'rotated-secret'}]}),{status:200,body:{status:'connected'}});
+  assert.equal(lead$().env[oldName],undefined,'the old value is gone from the profile');
+  assert.equal(lead$().env[entryKey(lead$(),'odoo','ODOO_API_KEY')],b64('rotated-secret'));
+  assert.equal(lead$().env[entryKey(lead$(),'odoo','ODOO_URL')],b64('https://odoo.example'),'the key not typed again is kept');
+  assert.equal(writer$().env[entryKey(writer$(),'odoo','ODOO_API_KEY')],b64('writer-secret'),'another Agent\'s copy is its own');
+  assert.deepEqual(omar.logged,[['app_keys_replaced','odoo',lead,['ODOO_API_KEY']]],'the Activity log names the key replaced');
+  assert.equal(JSON.stringify(omar.calls).includes('rotated-secret'),false,'no database call holds the value');
+  // Only the keys this Agent's server reads, and only while it is on, are replaced; the Engine is not asked otherwise.
+  assert.deepEqual(await change({agent:lead,action:'rotate',keys:[{name:'OTHER_KEY',value:'x'}]}),{status:400,body:{error:'appsServerInvalid'}});
+  assert.deepEqual(await change({agent:lead,action:'rotate'}),{status:400,body:{error:'appsInvalid'}});
+  assert.deepEqual(await change({action:'rotate',keys:[{name:'ODOO_API_KEY',value:'x'}]}),{status:400,body:{error:'appsInvalid'}},'one Agent at a time');
+  omar.logged.length=0;
+  assert.deepEqual(await change({agent:writer,action:'disconnect'}),{status:200,body:{status:'off'}});
+  assert.deepEqual(Object.keys(writer$().env).filter(name=>sandboxSecretOf('odoo',name)),[],'Writer\'s keys are gone');
+  assert.equal(lead$().env[entryKey(lead$(),'odoo','ODOO_API_KEY')],b64('rotated-secret'),'Lead keeps its own');
+  assert.deepEqual(omar.logged,[['app_disconnected','odoo',writer,['ODOO_API_KEY','ODOO_URL']]],'the turn-off names the keys removed');
+  assert.deepEqual(await change({agent:writer,action:'rotate',keys:[{name:'ODOO_API_KEY',value:'x'}]}),{status:409,body:{error:'appsKeysOff'}},'a server off for its Agent asks for every value on turning on');
+  assert.deepEqual(await change({agent:writer,action:'connect'}),{status:200,body:{needs:'details'}},'turning it on again asks for the values');
  } finally { await fake.close(); }
 });
 
