@@ -2,9 +2,12 @@
 # run.sh deep-merges this over the install's own scripts/engine-managed.yml (lists replace lists, as the Engine merges),
 # and mounts the result read-only where the install mounts its managed configuration. Not part of the product.
 #
-# The fixed list of tools (lib/agent-toolsets.mjs everyAgentGets), with `delegation` and the plugin's `gtmworks`.
+# The fixed list of tools (lib/agent-toolsets.mjs everyAgentGets), with `delegation` and the plugin's `gtmworks`, for the
+# Run API's platform and for `cli`, the platform a board worker and a team chat turn use (#1055).
 platform_toolsets:
   api_server: [web, vision, image_gen, skills, todo, memory, session_search, clarify, cronjob, terminal, file,
+    code_execution, computer_use, kanban, delegation, gtmworks]
+  cli: [web, vision, image_gen, skills, todo, memory, session_search, clarify, cronjob, terminal, file,
     code_execution, computer_use, kanban, delegation, gtmworks]
 approvals:
   unattended_mode: approve

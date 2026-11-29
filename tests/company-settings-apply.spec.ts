@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { toolConfig } from '../lib/agent-toolsets.mjs';
+import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // #938 (spec #935), on the app: the default model and the learning mode are applied to every Agent, and no Agent follows
 // the Company. RS Learning was updated from a release that stored each Agent's choice: the database still says the Critic
@@ -38,7 +38,7 @@ test.beforeAll(async({},testInfo)=>{
  const profile=(config:object={})=>({soul:'',provider:'openai-codex',model:'gpt-5.5',key:fake.settings.key,config,credentials:{}});
  fake.settings.profiles.set(space,profile());
  fake.settings.profiles.set(co,profile());
- fake.settings.profiles.set(criticProfile,profile(toolConfig({profile:criticProfile})));
+ fake.settings.profiles.set(criticProfile,profile(profileConfig(criticProfile)));
  // The main Agent's profile holds gtmworks's plugin, loaded, so it makes an Agent when the Administrator asks (#885).
  fake.settings.fileBytes.set(`/opt/data/profiles/${co}/plugins/gtmworks/dashboard/plugin_api.py`,{body:Buffer.from('# plugin route\n')});
  fake.settings.pluginsLoaded.set(co,'gtmworks plugin.');

@@ -1,11 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing, withNoEngine } from './engine-records.mjs';
-import { companyProfile, toolConfig } from '../lib/agent-toolsets.mjs';
+import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { releasePlugin, pluginRevision } from '../lib/engine/plugin.mjs';
 import { keepMainAgentPlugins } from '../lib/main-agent-plugin.mjs';
-import { checkAgentTools } from '../lib/company-profiles.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 
 // gtmworks's plugin of the main Agent's profile (#884), kept in place by the worker through the Engine handle against
@@ -15,13 +14,12 @@ const company='10000000-0000-0000-0000-000000000084';
 const main=companyProfile(company);
 const own='ag-a0000000000000000000000000000084';
 const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
-const due=(...profiles)=>({rpc:async name=>name==='engine_tools_due'?{data:profiles.map(profile=>({company_id:company,profile,subagents:false})),error:null}:{data:null,error:null}});
+const due=(...profiles)=>({rpc:async name=>name==='engine_tools_due'?{data:profiles.map(profile=>({company_id:company,profile})),error:null}:{data:null,error:null}});
 const clock=()=>{ let at=1_800_000_000_000; return {now:()=>at,pass:ms=>{ at+=ms; }}; };
 const offered=async(fake,profile)=>(await (await fetch(`${fake.address}/p/${profile}/v1/toolsets`,{headers:{Authorization:'Bearer test-only-key'}})).json())
  .data.filter(toolset=>toolset.enabled).map(toolset=>toolset.name);
 const provided=async(fake,profile)=>{
- const config=toolConfig({profile});
- assert.equal((await provideProfile(install(fake),{name:profile,soul:'',config,forbidden:config.agent.disabled_toolsets})).state,'configured');
+ assert.equal((await provideProfile(install(fake),{name:profile,soul:'',config:profileConfig(profile)})).state,'configured');
 };
 
 test('the main Agent\'s new profile gets this release\'s plugin, and its Engine restarts once to offer its tool', async () => {
@@ -113,18 +111,11 @@ test('only the main Agent\'s profile gets the plugin, and its tool is no differe
   await keepMainAgentPlugins(due(own,main,main),{});
   assert.equal([...fake.settings.fileBytes.keys()].filter(path=>path.includes('/plugins/')&&!path.includes(`/profiles/${main}/`)).length,0);
   assert.equal(fake.settings.restarts,1);
-  // The tool check reads both profiles and corrects neither: the main Agent's profile may offer its plugin's toolset.
-  const writes=()=>fake.settings.managementRequests.filter(request=>request.method==='PUT'&&request.path.startsWith('/api/config')).length;
-  const before=writes();
-  const calls=[];
-  const db={rpc:async(name,args)=>{ calls.push(name); return name==='engine_tools_due'?{data:[{company_id:company,profile:main,subagents:false},{company_id:company,profile:own,subagents:false}],error:null}:{data:null,error:null}; }};
-  assert.equal(await checkAgentTools(db,{}),2);
-  assert.equal(writes(),before);
-  assert.deepEqual(calls,['engine_tools_due']);
-  // The worker's own write of the main Agent's tools reads back as the fixed set with the plugin's toolset beside it.
-  const on=(await companyEngine(company)).on('default');
-  const config=toolConfig({profile:main});
-  assert.equal((await on.agents.configure({name:main,config,forbidden:config.agent.disabled_toolsets})).state,'configured');
+  // The plugin's toolset is offered to the main Agent's profile and no other; a profile carries no tool list of its own.
+  assert.ok((await offered(fake,main)).includes('gtmworks'));
+  assert.ok(!(await offered(fake,own)).includes('gtmworks'));
+  assert.deepEqual(fake.settings.profiles.get(main).config.platform_toolsets,undefined);
+  assert.deepEqual(fake.settings.profiles.get(own).config.platform_toolsets,undefined);
  } finally { await fake.close(); }
 });
 

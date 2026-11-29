@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { toolConfig } from '../lib/agent-toolsets.mjs';
+import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // #622 (spec #611), on the app: RS Learning holds two ChatGPT subscriptions and a Claude one on its Engine, and Lead runs
 // on ChatGPT. Both ChatGPT accounts have run out. With the Fallback model at None, the default, a message to Lead asks
@@ -40,7 +40,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(space,profile());
  fake.settings.profiles.set(co,profile());
  // The Critic's own profile holds the fixed tools every Agent gets; the Writer's is made later, by the worker.
- fake.settings.profiles.set(criticProfile,{...profile(),config:toolConfig({profile:criticProfile})});
+ fake.settings.profiles.set(criticProfile,{...profile(),config:profileConfig(criticProfile)});
  // The main Agent's profile holds gtmworks's plugin, loaded, so it makes an Agent when the Administrator asks (#885).
  fake.settings.fileBytes.set(`/opt/data/profiles/${co}/plugins/gtmworks/dashboard/plugin_api.py`,{body:Buffer.from('# plugin route\n')});
  fake.settings.pluginsLoaded.set(co,'gtmworks plugin.');

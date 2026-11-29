@@ -475,10 +475,6 @@
    "kind": "pushes to the Engine",
    "does": "Writes the shared Skills, the money rule in each profile's soul and the release of the team's lessons when they changed (#772)."
   },
-  "Agent tools": {
-   "kind": "checks and corrects",
-   "does": "Reads every profile's tools every five minutes and writes the fixed set again where the Engine reports others."
-  },
   "Card rows": {
    "kind": "checks and corrects",
    "does": "Forgets the row kept beside a Card whose task is gone from its Company's Engine (#836)."

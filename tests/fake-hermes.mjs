@@ -4,6 +4,7 @@ import { WebSocketServer } from 'ws';
 import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { noteRoute } from './engine-routes.mjs';
+import { managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
 // failure's user_text around AuthError no_provider_configured in hermes_cli/auth.py).
 export const noProviderError='⚠️ Provider authentication failed: Hermes is not connected to any AI provider yet. Run `hermes model` to pick one, type `/login` in chat, or add a key with `hermes auth add <provider>`. (Advanced: put an API key such as OPENROUTER_API_KEY in /opt/data/.env.)';
@@ -586,6 +587,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   screenInputs:/** @type {{profile:string,viewer:string,kind:'key'|'pointer',down?:boolean,key?:number,x?:number,y?:number,mask?:number}[]} */([]),screenStreams:0,
   // Profiles the Run API answers 404 for, as Hermes does for one it does not serve; a removed profile joins them.
   unknownProfiles:/** @type {string[]} */([]),
+  // The install's managed configuration (ADR 0040): the Engine applies it after every profile's own config, and a list
+  // it names replaces the profile's own. The install always has it (scripts/engine-managed.yml); a test overrides it to
+  // prove a profile cannot change it.
+  managedConfig:/** @type {any} */({platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets]},agent:{disabled_toolsets:[...noAgentGets]},
+   approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:['company-knowledge']}}),
   // The root profile's model block, which a new profile copies (hermes_cli/profiles.py, _seed_model_config); none
   // leaves a new profile with no model. A removal whose identity settlement stays pending still answers ok.
   seedModel:/** @type {{provider:string,model:string}|null} */(null),settlementPending:false,
@@ -915,8 +921,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const defaultToolsets=['web','browser','terminal','file','code_execution','vision','image_gen','skills','todo','memory','session_search','delegation','cronjob','connections'];
  const configurable=['web','browser','terminal','file','code_execution','vision','video','image_gen','video_gen','x_search','tts','skills','todo','kanban','memory','session_search','connections','clarify','delegation','cronjob','computer_use'];
  const enabledToolsets=config=>{
-  const listed=Array.isArray(config?.platform_toolsets?.api_server)?config.platform_toolsets.api_server:defaultToolsets;
-  const disabled=settings.ignoreDisabled?[]:config?.agent?.disabled_toolsets||[];
+  const effective=merge(settings.managedConfig,config);
+  const listed=Array.isArray(effective?.platform_toolsets?.api_server)?effective.platform_toolsets.api_server:defaultToolsets;
+  const disabled=settings.ignoreDisabled?[]:effective?.agent?.disabled_toolsets||[];
   return configurable.filter(name=>listed.includes(name)&&!disabled.includes(name));
  };
  // An Engine that lists a profile's MCP servers beside the configurable toolsets, as toolsets.py's registry resolves one
@@ -1490,7 +1497,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(request.method==='GET') {
      // As get_config answers: saved values over the Engine's defaults, or the saved values alone with
      // include_defaults=false; a dict-form model is flattened and its context length surfaced (web_server_config.py 587-599).
-     const merged=url.searchParams.get('include_defaults')==='false'?structuredClone(home.config):merge(settings.configDefaults,home.config);
+     const merged=url.searchParams.get('include_defaults')==='false'?structuredClone(home.config):merge(settings.configDefaults,merge(settings.managedConfig,home.config));
      const model=merged?.model;
      if(model&&typeof model==='object') merged.model=model.default??model.name??'';
      merged.model_context_length=model&&typeof model==='object'&&Number.isInteger(model.context_length)?model.context_length:0;

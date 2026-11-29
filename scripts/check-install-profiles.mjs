@@ -59,7 +59,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 const {startConversationRun}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
 const {agentEngine}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
-const {companyProfile,toolConfig,noAgentGets,fixedToolsets,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
+const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
 const {writeProof,writeName,stepClock}=await import(`${process.cwd()}/lib/install-proof.mjs`);
@@ -104,14 +104,20 @@ const pointAtFakeModel=async(engine,profile)=>{
 const credentials={email:process.env.PROOF_EMAIL||'proxy-owner@example.com',password:process.env.PROOF_PASSWORD||'proxy-owner-password'};
 const signedIn=async(email=credentials.email,password=credentials.password)=>{ const person=createClient(origin,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,options); await checked(person.auth.signInWithPassword({email,password})); return person; };
 const profileOf=async(person,agent)=>{ const [found]=await checked(person.from('hermes_agents').select('profile').eq('id',agent)); return found?.profile; };
-// A profile's saved config offers the one fixed set of tools every Agent gets, and its Run API agrees: the terminal, the
-// files and code execution included (#393), no tool no Agent gets on, and every Agent's commands starting in the Company's
-// work folder with no person needed to approve each code call.
+// A profile's effective config is the install's managed one where the Engine holds a setting once (its tools, the tools
+// no Agent gets, its approvals and its Screen: ADR 0040), and its Run API offers the one fixed set of tools every Agent
+// gets: the terminal, the files and code execution included (#393), no tool no Agent gets on, every Agent's own App's
+// tools beside the set (probe #1039 question 1), and every Agent's commands starting in the Company's work folder with
+// no person needed to approve each code call. No worker loop wrote its tools.
 const checkProfile=async(engine,profile)=>{
  const config=await (await manage(engine,`/api/config?profile=${encodeURIComponent(profile)}`)).json();
  for(const off of noAgentGets) assert.ok(config.agent?.disabled_toolsets?.includes(off),`${profile} disables ${off}`);
+ assert.equal(config.approvals?.unattended_mode,'approve',`${profile} runs code unattended`);
+ assert.equal(config.bot_desktop?.auto_start,true,`${profile}'s Screen starts by itself`);
+ assert.ok(config.skills?.auto_load?.includes('company-knowledge'),`${profile} loads the Company knowledge`);
  const toolsets=await (await fetch(`${engine.address}/p/${encodeURIComponent(profile)}/v1/toolsets`,{headers:{Authorization:`Bearer ${engine.key}`}})).json();
- const enabled=toolsets.data.filter(toolset=>toolset.enabled).map(toolset=>toolset.name);
+ const apps=Object.entries(config.mcp_servers??{}).filter(([,server])=>server?.enabled!==false).map(([key])=>key);
+ const enabled=toolsets.data.filter(toolset=>toolset.enabled).map(toolset=>toolset.name).filter(name=>!appToolset(name,apps));
  assert.deepEqual(forbiddenOf(enabled),[],`${profile} offers no tool no Agent gets`);
  // The main Agent's profile also offers its plugin's tool (#884); no other profile does.
  const plugin=isMainAgentProfile(profile)?[mainAgentToolset]:[];
@@ -291,7 +297,7 @@ try {
  const call='install-second';
  const plan=await checked(service.rpc('lead_agent_profile',{conversation:other.conversation,run:secondRun,call,instructions:null}));
  assert.ok(plan?.profile,JSON.stringify(plan));
- const provided=await provideProfile({...otherEngine},{name:plan.profile,soul:plan.soul||baselineSoul,config:toolConfig({profile:plan.profile}),forbidden:toolConfig({profile:plan.profile}).agent.disabled_toolsets});
+ const provided=await provideProfile({...otherEngine},{name:plan.profile,soul:plan.soul||baselineSoul,config:profileConfig(plan.profile)});
  assert.equal(provided.state,'configured',plan.profile);
  await pointAtFakeModel(otherEngine,plan.profile);
  const second=await checked(service.rpc('lead_create_agent',{conversation:other.conversation,run:secondRun,call,agent_name:'Install second',job:'Writes the install check.',apps:[],template:null,instructions:null,own_profile:true}));
@@ -433,7 +439,7 @@ for(let index=1;index<=10;index++) {
  let profile;
  // The Engine may take a moment to serve a new profile's Run API; each attempt finishes the same profile, never clones.
  for(let attempt=1;attempt<=20;attempt++) {
-  profile=await provideProfile({...firstEngine},{name,soul:'An Agent profile the install check made for capacity.',config:toolConfig({profile:name}),forbidden:toolConfig({profile:name}).agent.disabled_toolsets,noSkills:marker==='no-skills'});
+  profile=await provideProfile({...firstEngine},{name,soul:'An Agent profile the install check made for capacity.',config:profileConfig(name),noSkills:marker==='no-skills'});
   if(profile.state==='configured') break;
   await new Promise(resolve=>setTimeout(resolve,1000));
  }
@@ -571,9 +577,9 @@ try {
  const [afterHost,afterPwd]=String(parsed(after.tools[0])?.output??'').trim().split('\n');
  assert.equal(afterHost,host,'a profile write and a settings write cannot move a command off the sandbox');
  assert.equal(afterPwd,`/work/${first.profile}`,'the command still starts in the Agent\'s own folder');
- // The profile is put back to the fixed configuration for any later step.
- const restored=await (await import(`${process.cwd()}/lib/engine/agents.mjs`)).configureProfile(firstEngine,{name:first.profile,config:toolConfig({profile:first.profile}),forbidden:toolConfig({profile:first.profile}).agent.disabled_toolsets});
- assert.equal(restored.state,'configured');
+ // The profile's own start folder is put back for any later step; the managed backend and approvals were never moved.
+ const restored=await (await manage(firstEngine,`/api/config?profile=${encodeURIComponent(first.profile)}`,{method:'PUT',body:JSON.stringify({config:profileConfig(first.profile)})})).json();
+ assert.equal(restored.ok,true);
  writeProof({step:'sandbox',marker,sandbox_host:host,user:userName,profile:first.profile,cwd,pwd:secondPwd,file:written?.resolved_path,code:code?.status});
 } finally { model.close(); model.closeAllConnections(); }
 } else if(step==='sandbox-mcp-add'||step==='sandbox-mcp') {

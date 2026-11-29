@@ -2,7 +2,7 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { toolConfig } from '../lib/agent-toolsets.mjs';
+import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // Spec #831 (#844, covering #470): an Agent in a Conversation makes Cards with the Engine's own Kanban tool, for another
 // Agent of its Company. Since #883 a Conversation is its Agent's Engine session and its Run carries no brief of
@@ -28,7 +28,7 @@ test.use({actionTimeout:15000});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- for(const name of [profile,adsProfile]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:toolConfig({profile:name}),credentials:{}});
+ for(const name of [profile,adsProfile]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:profileConfig(name),credentials:{}});
  // The fake model: "give Ads …" makes one Card for Ads' profile. Nothing else makes a Card.
  fake.settings.kanbanAsks=input=>/^Give Ads /.test(input)?{title:'Plan the March ads',body:input,assignee:adsProfile}:null;
  query(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','${manager}','${contributor}','${viewer}')`);

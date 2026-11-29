@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineRecord, engineServing, withDriver, withNoEngine } from './engine-records.mjs';
 import { readFileSync } from 'node:fs';
-import { everyAgentGets, noAgentGets, toolConfig, fixedToolsets, toolsDiffer, forbiddenOf, companyProfile } from '../lib/agent-toolsets.mjs';
-import { provideProfile, configureProfile, readToolsets } from '../lib/engine/agents.mjs';
+import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
+import { provideProfile, readToolsets } from '../lib/engine/agents.mjs';
 import { readSignIns, startSignIn, pollSignIn, cancelSignIn, disconnectSignIn, readSubscriptionAccounts, removeSubscriptionAccount, removeProviderKey } from '../lib/engine/providers.mjs';
 import { prepareApp } from '../lib/engine/apps.mjs';
-import { keepCompanyProfiles, keepAgentProfiles, checkAgentTools, keepLeadSouls, leadSoul, baselineSoul } from '../lib/company-profiles.mjs';
+import { keepCompanyProfiles, keepAgentProfiles, keepLeadSouls, leadSoul, baselineSoul } from '../lib/company-profiles.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
 import { changeCompanySignIn, readCompanySignIns } from '../lib/company-sign-in.mjs';
 import { describeEntry } from '../lib/activity-log.mjs';
@@ -14,7 +14,7 @@ import { i18n } from '../lib/i18n.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
 import { installJob } from './install-job.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
-const DRIVER={'provide':'agents.provide','configure':'agents.configure','signIns':'providers.signIns'};
+const DRIVER={'provide':'agents.provide','signIns':'providers.signIns'};
 
 const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
 // One fake Engine serving both Companies, as each one's record names it; with none, neither has an Engine.
@@ -22,84 +22,42 @@ const bothServing=async()=>{ const fake=await engineServing(two); engineRecord(t
 const noEngines=(/** @type {()=>Promise<any>} */ work)=>withNoEngine(two,()=>withNoEngine(three,work));
 const [two,three]=['10000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000003'];
 
-test('an Agent whose Owner turned sub-agents on offers delegation in the Engine\'s read-back, and nothing no Agent gets', async () => {
+test('the driver makes a company profile with its key and its start folder, and nothing else is written into it', async () => {
  const fake=await bothServing();
  try {
   const name=companyProfile(two);
-  const config=toolConfig({subagents:true});
-  const made=await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets});
+  const made=await provideProfile(install(fake),{name,soul:'Work for one company.',config:profileConfig(name)});
   assert.equal(made.state,'configured');
-  assert.ok(made.toolsets.includes('delegation'));
-  for(const off of noAgentGets) assert.ok(!made.toolsets.includes(off),`${off} is off`);
-  // The sandbox's tools are in the fixed set now (#393): the terminal, files and code every Agent works with.
-  for(const name of ['terminal','file','code_execution']) assert.ok(made.toolsets.includes(name),`${name} is offered`);
-  assert.deepEqual(forbiddenOf(made.toolsets),[]);
- } finally { await fake.close(); }
-});
-
-test('a company profile is named from the company id, in Hermes profile name form', () => {
- assert.equal(companyProfile(two),'co-10000000000000000000000000000002');
- assert.match(companyProfile('ABCDEF01-2345-4678-9abc-def012345678'),/^[a-z0-9][a-z0-9_-]{0,63}$/);
- assert.notEqual(companyProfile(two),companyProfile(three));
- for(const bad of ['default','',null,'10000000-0000-0000-0000-00000000000']) assert.throws(()=>companyProfile(bad),/companyInvalid/);
- // The database derives the same name and refuses any other (company_engine_profile, record_company_profile).
- assert.match(readFileSync('supabase/migrations/20261210000000_company_profiles.sql','utf8'),/'co-'\|\|replace\(c::text,'-',''\)/);
-});
-
-test('the driver makes a company profile with its key and the fixed tools, and reads back what a Run may use', async () => {
- const fake=await bothServing();
- try {
-  const name=companyProfile(two);
-  const made=await provideProfile(install(fake),{name,soul:'Work for one company.',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
-  assert.equal(made.state,'configured');
-  assert.deepEqual([...made.toolsets].sort(),[...fixedToolsets()].sort());
-  assert.deepEqual(forbiddenOf(made.toolsets),[]);
   const profile=fake.settings.profiles.get(name);
   assert.equal(profile.key,'test-only-key');
-  assert.deepEqual(profile.config.agent.disabled_toolsets,toolConfig().agent.disabled_toolsets);
+  // gtmworks writes what is an Agent's own once, its start folder: every Agent's tools, approvals and Screen are the
+  // install's managed configuration's (ADR 0040), so no profile write states them and nothing is read back.
+  assert.deepEqual(profile.config,{terminal:{cwd:`/work/${name}`}});
   // A new profile is made, never cloned from another one, so it starts with no memory of its own.
   const created=fake.settings.managementRequests.find(request=>request.method==='POST'&&request.path==='/api/profiles');
   assert.deepEqual(Object.keys(created.body).sort(),['name','soul']);
   assert.deepEqual(fake.settings.managementRequests.map(request=>`${request.method} ${request.path}`),
    ['POST /api/profiles',`PUT /api/env?profile=${name}`,`PUT /api/config?profile=${name}`]);
   // Asking again finishes the same profile (the name is reserved for that company).
-  assert.equal((await provideProfile(install(fake),{name,soul:'Again.',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets})).state,'configured');
-  // Scheduled work is in the set; the connectors no Agent gets are not.
-  const again=await configureProfile(install(fake),{name,config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
-  assert.equal(again.state,'configured');
-  assert.ok(again.toolsets.includes('cronjob')&&!again.toolsets.includes('connections'));
-  // A write Hermes answers but does not apply reads back stale: the sub-agent variant is refused while delegation is off.
-  fake.settings.staleConfig=true;
-  const variant=toolConfig({subagents:true});
-  const stale=await configureProfile(install(fake),{name,config:variant,forbidden:variant.agent.disabled_toolsets});
-  assert.equal(stale.state,'failed');
-  assert.ok(!stale.toolsets.includes('delegation'));
-  fake.settings.staleConfig=false;
-  assert.deepEqual(forbiddenOf(again.toolsets),[]);
-  // A profile that still offers a forbidden toolset (a Hermes that ignored the list) fails closed.
-  fake.settings.ignoreDisabled=true;
-  const leaky=await configureProfile(install(fake),{name,config:{platform_toolsets:{api_server:['web','browser']}},forbidden:toolConfig().agent.disabled_toolsets});
-  assert.equal(leaky.state,'failed');
-  fake.settings.ignoreDisabled=false;
-  fake.settings.failStep='config';
-  assert.equal((await configureProfile(install(fake),{name,config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets})).state,'failed');
-  fake.settings.failStep='';
+  assert.equal((await provideProfile(install(fake),{name,soul:'Again.',config:profileConfig(name)})).state,'configured');
   assert.equal((await readToolsets({address:fake.address,profile:name,key:'wrong'})).state,'refused');
-  assert.equal((await provideProfile({...install(fake),key:'wrong'},{name:'co-x',soul:'',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets})).state,'refused');
-  assert.equal((await provideProfile(install(fake),{name:'Bad Name',soul:'',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets})).state,'failed');
+  assert.equal((await provideProfile({...install(fake),key:'wrong'},{name:'co-x',soul:'',config:profileConfig('co-x')})).state,'refused');
+  assert.equal((await provideProfile(install(fake),{name:'Bad Name',soul:'',config:profileConfig('bad')})).state,'failed');
  } finally { await fake.close(); }
 });
 
 test('a capacity profile can be made without the Engine\'s bundled Skills, as the install job measures (#126)', async () => {
  const fake=await bothServing();
  try {
-  const without=await provideProfile(install(fake),{name:`ag-${'1'.repeat(32)}`,soul:'Capacity.',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets,noSkills:true});
+  const name=`ag-${'1'.repeat(32)}`;
+  const without=await provideProfile(install(fake),{name,soul:'Capacity.',config:profileConfig(name),noSkills:true});
   assert.equal(without.state,'configured');
   const created=fake.settings.managementRequests.find(request=>request.method==='POST'&&request.path==='/api/profiles');
   assert.deepEqual(Object.keys(created.body).sort(),['name','no_skills','soul']);
   assert.equal(created.body.no_skills,true);
   // The default stays as it was: the bundled Skills are copied into every other new profile.
-  await provideProfile(install(fake),{name:`ag-${'2'.repeat(32)}`,soul:'Capacity.',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
+  const other=`ag-${'2'.repeat(32)}`;
+  await provideProfile(install(fake),{name:other,soul:'Capacity.',config:profileConfig(other)});
   const bodies=fake.settings.managementRequests.filter(request=>request.method==='POST'&&request.path==='/api/profiles').map(request=>request.body);
   assert.ok(!('no_skills' in bodies.at(-1)));
  } finally { await fake.close(); }
@@ -111,8 +69,7 @@ function workerDatabase(rows,{failRecord=false}={}) {
  return {calls,rows,rpc:async(name,args)=>{
   calls.push({name,args});
   if(name==='company_profile_work') return {data:rows.filter(row=>row.attach||row.move||!row.tools_confirmed||row.tools_pending).map(row=>({...row})),error:null};
-  if(name==='begin_company_tools') { const row=rows.find(found=>found.company_id===args.c); row.tools_pending=true; return {data:null,error:null}; }
-  if(name==='record_company_profile') {
+  if(name==='record_company_profile_made') {
    if(failRecord) return {data:null,error:{message:'record failed'}};
    const row=rows.find(found=>found.company_id===args.c); Object.assign(row,{tools_confirmed:true,tools_pending:false}); return {data:null,error:null};
   }
@@ -123,25 +80,17 @@ function workerDatabase(rows,{failRecord=false}={}) {
 }
 const row=(company,extra={})=>({company_id:company,profile:companyProfile(company),tools_confirmed:false,tools_pending:false,attach:true,move:false,...extra});
 
-test('two companies get two different profiles, each with its work tools and every forbidden one off, before either is attached', async () => {
+test('two companies get two different profiles, each made with its own start folder, before either is attached', async () => {
  const fake=await bothServing();
  try {
   const db=workerDatabase([row(two),row(three)]);
   const done=await keepCompanyProfiles(db,{});
-  assert.deepEqual(done,{provided:2,configured:0,attached:2,moved:0});
+  assert.deepEqual(done,{provided:2,settled:0,attached:2,moved:0});
   const profiles=[companyProfile(two),companyProfile(three)];
   assert.deepEqual([...fake.settings.profiles.keys()].sort(),profiles.sort());
-  for(const name of profiles) {
-   const config=fake.settings.profiles.get(name).config;
-   for(const off of noAgentGets) assert.ok(config.agent.disabled_toolsets.includes(off),`${off} is off`);
-   for(const name of ['terminal','file','code_execution']) assert.ok(config.platform_toolsets.api_server.includes(name),`${name} is offered`);
-   assert.deepEqual(config.terminal,{cwd:`/work/${name}`},'every Agent starts in its own folder in the Company\'s work folder');
-   assert.deepEqual(config.approvals,{unattended_mode:'approve'},'an Agent\'s code runs with no person to approve each call');
-   const read=await readToolsets({address:fake.address,profile:name,key:'test-only-key'});
-   assert.equal(toolsDiffer(read.toolsets),false);
-  }
+  for(const name of profiles) assert.deepEqual(fake.settings.profiles.get(name).config,profileConfig(name),'what is an Agent\'s own: its start folder');
   const names=db.calls.map(call=>call.name);
-  assert.deepEqual(names,['company_profile_work','record_company_profile','attach_company_profile','record_company_profile','attach_company_profile']);
+  assert.deepEqual(names,['company_profile_work','record_company_profile_made','attach_company_profile','record_company_profile_made','attach_company_profile']);
   const attached=db.calls.filter(call=>call.name==='attach_company_profile');
   assert.deepEqual(attached.map(call=>call.args.c),[two,three]);
   // The attach names the Company only: the key stays in the install's environment (#342).
@@ -191,13 +140,13 @@ test('the old default soul of a main Agent becomes the manager identity, an edit
  } finally { await fake.close(); }
 });
 
-test('a company on the old default profile moves once its Engine holds a sign-in on the root profile, and an unconfirmed change is written and recorded', async () => {
+test('a company on the old default profile moves once its Engine holds a sign-in on the root profile, and a pending change is recorded without a write', async () => {
  const fake=await bothServing();
  try {
   let clock=0; const waiting=new Map();
   const db=workerDatabase([row(three,{attach:false,move:true})]);
-  const options={hermes:install(fake),waiting,now:()=>clock};
-  assert.deepEqual(await keepCompanyProfiles(db,options),{provided:1,configured:0,attached:0,moved:0});
+  const options={waiting,now:()=>clock};
+  assert.deepEqual(await keepCompanyProfiles(db,options),{provided:1,settled:0,attached:0,moved:0});
   assert.ok(!db.calls.some(call=>call.name==='move_company_profile'),'no model sign-in yet: the company keeps running where it was');
   // The Owner's sign-in is on the Engine's root profile (#384), which the Engine lends to the company profile too, so
   // the move never leaves its Agents without a model.
@@ -207,197 +156,33 @@ test('a company on the old default profile moves once its Engine holds a sign-in
   clock+=59000;
   assert.equal((await keepCompanyProfiles(db,options)).moved,1,'the root profile\'s sign-in lets the company move');
   delete fake.settings.defaultCredentials['openai-codex'];
-  const name=companyProfile(three);
-  // The worker found the tools changing: it writes the fixed set again and records the read-back.
+  // A profile an old loop marked as changing is recorded as made, with nothing written into it: the Engine holds every
+  // Agent's tools, and no profile write changes them (ADR 0040).
   db.rows[0].tools_confirmed=true; db.rows[0].tools_pending=true;
-  assert.deepEqual(await keepCompanyProfiles(db,options),{provided:0,configured:1,attached:0,moved:0});
-  // The main Agent's profile names its plugin's toolset beside the fixed set (#884).
-  assert.deepEqual([...fake.settings.profiles.get(name).config.platform_toolsets.api_server].sort(),[...fixedToolsets(),'gtmworks'].sort());
+  const writes=fake.settings.managementRequests.length;
+  assert.deepEqual(await keepCompanyProfiles(db,options),{provided:0,settled:1,attached:0,moved:0});
+  assert.equal(fake.settings.managementRequests.length,writes,'nothing is written');
   assert.equal(db.rows[0].tools_pending,false);
-  // A Hermes that refuses keeps the change waiting, recorded nowhere.
-  db.rows[0].tools_pending=true;
-  fake.settings.managementStatus=503;
-  assert.deepEqual(await keepCompanyProfiles(db,options),{provided:0,configured:0,attached:0,moved:0});
-  assert.equal(db.rows[0].tools_pending,true);
-  fake.settings.managementStatus=200;
-  assert.deepEqual(await noEngines(()=>keepCompanyProfiles(db,{...options})),{provided:0,configured:0,attached:0,moved:0});
+  // With no Engine for the Company, its row waits for a later pass.
+  assert.deepEqual(await noEngines(()=>keepCompanyProfiles(db,{...options})),{provided:0,settled:0,attached:0,moved:0});
  } finally { await fake.close(); }
 });
 
-test('the profile check has a lost company profile made again and records no tools (#341)', async () => {
- const fake=await bothServing();
- try {
-  const name=companyProfile(two);
-  await provideProfile(install(fake),{name,soul:'',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
-  const calls=[];
-  const db={rpc:async(rpc,args)=>{ calls.push({rpc,args});
-   return rpc==='engine_tools_due'?{data:[{profile:name,company_id:two},{profile:companyProfile(three),company_id:three}],error:null}:{data:null,error:null}; }};
-  // The Engine lost one company profile (its data was not restored with a backup): the worker has it made again.
-  fake.settings.unknownProfiles.push(companyProfile(three));
-  assert.equal(await checkAgentTools(db,{}),1);
-  assert.deepEqual(calls.filter(call=>call.rpc==='forget_company_profile').map(call=>call.args),[{engine_profile:companyProfile(three)}]);
-  // With no Engine for either Company nothing is read from it.
-  assert.equal(await noEngines(()=>checkAgentTools(db)),0);
-  // The Owner's tool warning is gone with engine_tool_checks: nothing is recorded.
-  assert.deepEqual(calls.map(call=>call.rpc),['engine_tools_due','forget_company_profile','engine_tools_due']);
- } finally { await fake.close(); }
-});
-
-test('the profile check compares what the Engine reports with the fixed set, corrects it, and leaves a forbidden tool on unconfirmed', async () => {
- const fake=await bothServing();
- try {
-  const name=companyProfile(two);
-  await provideProfile(install(fake),{name,soul:'',config:{platform_toolsets:{api_server:['web','connections']},agent:{disabled_toolsets:[]}},forbidden:[]});
-  const calls=[];
-  const db={rpc:async(rpc,args)=>{ calls.push({rpc,args}); return {data:rpc==='engine_tools_due'?[{profile:name,company_id:two,subagents:false}]:null,error:null}; }};
-  assert.equal(await checkAgentTools(db,{}),1);
-  assert.deepEqual(calls.map(call=>call.rpc),['engine_tools_due','begin_profile_tools','record_profile_tools']);
-  assert.equal(toolsDiffer((await readToolsets({address:fake.address,profile:name,key:'test-only-key'})).toolsets),false);
-  // A write the Engine does not apply leaves the forbidden tool on: the profile is marked changing, never recorded.
-  await provideProfile(install(fake),{name,soul:'',config:{platform_toolsets:{api_server:[...everyAgentGets,'browser']},agent:{disabled_toolsets:[]}},forbidden:[]});
-  fake.settings.staleConfig=true;
-  calls.length=0;
-  assert.equal(await checkAgentTools(db,{}),1);
-  assert.deepEqual(calls.map(call=>call.rpc),['engine_tools_due','begin_profile_tools']);
-  assert.ok((await readToolsets({address:fake.address,profile:name,key:'test-only-key'})).toolsets.includes('browser'),'the forbidden tool stays on');
-  fake.settings.staleConfig=false;
- } finally { await fake.close(); }
-});
-
-test('an existing Agent is brought onto its Screen by the profile check, its memory, sessions and soul untouched (#711)', async () => {
- const fake=await bothServing();
- try {
-  const name='ag-a0000000000000000000000000000711'; const soul='You are Ads.\n';
-  // The set every Agent had before #711: computer_use among the toolsets no Agent gets, and no Screen setting.
-  const before={platform_toolsets:{api_server:['web','vision','image_gen','skills','todo','memory','session_search','clarify','cronjob','terminal','file','code_execution']},
-   agent:{disabled_toolsets:['browser','computer_use','tts','video','video_gen','project','desktop_ui','catalog','onboarding','kanban','connections','delegation']},
-   terminal:{cwd:`/work/${name}`},approvals:{unattended_mode:'approve'}};
-  assert.equal((await provideProfile(install(fake),{name,soul,config:before,forbidden:before.agent.disabled_toolsets})).state,'configured');
-  fake.settings.memory.set(name,{memory:['Brand voice is warm'],profile:[]});
-  fake.settings.sessions.set('s-711',{profile:name,messages:[{role:'user',content:'Hi'}]});
-  const calls=[];
-  const db={rpc:async(rpc,args)=>{ calls.push({rpc,args}); return {data:rpc==='engine_tools_due'?[{profile:name,company_id:two,subagents:false}]:null,error:null}; }};
-  assert.equal(await checkAgentTools(db,{}),1);
-  assert.deepEqual(calls.map(call=>call.rpc),['engine_tools_due','begin_profile_tools','record_profile_tools']);
-  const read=await readToolsets({address:fake.address,profile:name,key:'test-only-key'});
-  assert.ok(read.toolsets.includes('computer_use'),'the Agent has its Screen');
-  assert.ok(!read.toolsets.includes('browser'),'browser stays off');
-  assert.equal(toolsDiffer(read.toolsets),false);
-  const kept=fake.settings.profiles.get(name);
-  assert.equal(kept.config.bot_desktop?.auto_start,true,'the Screen starts by itself');
-  assert.equal(kept.soul,soul);
-  assert.deepEqual(fake.settings.memory.get(name),{memory:['Brand voice is warm'],profile:[]});
-  assert.equal(fake.settings.sessions.get('s-711')?.profile,name);
-  // Corrected once: the next check reads the fixed set and writes nothing.
-  calls.length=0;
-  assert.equal(await checkAgentTools(db,{}),1);
-  assert.deepEqual(calls.map(call=>call.rpc),['engine_tools_due']);
- } finally { await fake.close(); }
-});
-
-test('every profile a Company serves, its main Agent and each made Agent included, offers the terminal, files and code', async () => {
+test('every profile a Company serves is made with its own start folder, and nothing else is written into it', async () => {
  const fake=await bothServing();
  try {
   const db=workerDatabase([row(two)]);
   assert.equal((await keepCompanyProfiles(db,{})).provided,1);
   const agent='a5000000-0000-4000-8000-000000000001';
   const own=`ag-${agent.replaceAll('-','')}`;
-  const agents={rows:[{agent_id:agent,company_id:two,profile:own,instructions:'Writes.',subagents:false,tools_confirmed:false,tools_pending:false}],
+  const agents={rows:[{agent_id:agent,company_id:two,profile:own,instructions:'Writes.',tools_confirmed:false,tools_pending:false}],
    rpc:async(name,args)=>{
-    if(name==='agent_profile_work') return {data:agents.rows.filter(item=>!item.tools_confirmed||item.tools_pending),error:null};
-    if(name==='begin_agent_tools') { agents.rows[0].tools_pending=true; return {data:null,error:null}; }
-    if(name==='record_agent_profile') { Object.assign(agents.rows[0],{tools_confirmed:true,tools_pending:false}); return {data:null,error:null}; }
+    if(name==='agent_profile_work') return {data:agents.rows,error:null};
+    if(name==='record_agent_profile_made') { Object.assign(agents.rows[0],{tools_confirmed:true,tools_pending:false}); return {data:null,error:null}; }
     return {data:null,error:{message:`unexpected ${name}`}};
    }};
-  assert.deepEqual(await keepAgentProfiles(agents,{}),{provided:1,configured:0});
-  for(const profile of [companyProfile(two),own]) {
-   const read=await readToolsets({address:fake.address,profile,key:'test-only-key'});
-   for(const name of ['terminal','file','code_execution']) assert.ok(read.toolsets.includes(name),`${profile} offers ${name}`);
-   assert.deepEqual(fake.settings.profiles.get(profile).config.terminal,{cwd:`/work/${profile}`});
-  }
- } finally { await fake.close(); }
-});
-
-test('the profile check corrects a profile with the sub-agents variant its Owner set', async () => {
- const fake=await bothServing();
- try {
-  const name=`ag-${'a'.repeat(32)}`;
-  await provideProfile(install(fake),{name,soul:'',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
-  const calls=[];
-  const db={rpc:async(rpc,args)=>{ calls.push({rpc,args}); return {data:rpc==='engine_tools_due'?[{profile:name,company_id:two,subagents:true}]:null,error:null}; }};
-  assert.equal(await checkAgentTools(db,{}),1);
-  assert.deepEqual(calls.filter(call=>call.rpc==='record_profile_tools').map(call=>call.args),[{profile:name,subagents_written:true}]);
-  assert.ok((await readToolsets({address:fake.address,profile:name,key:'test-only-key'})).toolsets.includes('delegation'));
- } finally { await fake.close(); }
-});
-
-test('an App the Company connected sits beside the fixed set: the write-back and the check leave the profile confirmed', async () => {
- const fake=await bothServing();
- try {
-  const name=companyProfile(two);
-  const config=toolConfig();
-  assert.equal((await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets})).state,'configured');
-  // #30: the Owner connected Klaviyo, so its MCP server is in the profile's config, and an Engine that lists it beside the
-  // fixed set names it `mcp-klaviyo` (the registry's toolset for a server, toolsets.py, mcp_tool_registration.py).
-  assert.equal(await prepareApp({...install(fake),profile:name},'klaviyo','https://app.test/api/apps/callback/klaviyo'),null);
-  const written=await configureProfile(install(fake),{name,config,forbidden:config.agent.disabled_toolsets});
-  assert.equal(written.state,'configured','the fixed set with its App beside it is the fixed set');
-  assert.ok(written.toolsets.includes('mcp-klaviyo'),'the App\'s server is on');
-  // The worker reads the same and leaves the profile confirmed: it is not marked as changing and nothing is written.
-  const calls=[];
-  const db={rpc:async(rpc,args)=>{ calls.push({rpc,args}); return {data:rpc==='engine_tools_due'?[{profile:name,company_id:two,subagents:false}]:null,error:null}; }};
-  assert.equal(await checkAgentTools(db,{}),1);
-  assert.deepEqual(calls.map(call=>call.rpc),['engine_tools_due']);
- } finally { await fake.close(); }
-});
-
-test('a toolset beside the fixed set whose Apps cannot be read is a difference, never let by', async () => {
- const fake=await bothServing();
- try {
-  const name=companyProfile(two);
-  const config=toolConfig();
-  assert.equal((await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets})).state,'configured');
-  const held=fake.settings.profiles.get(name);
-  held.config={...held.config,mcp_servers:{Acme:{url:'https://mcp.acme.invalid/mcp',enabled:true}}};
-  const calls=[];
-  const db={rpc:async(rpc,args)=>{ calls.push({rpc,args}); return {data:rpc==='engine_tools_due'?[{profile:name,company_id:two,subagents:false}]:null,error:null}; }};
-  // The Engine answers for the toolsets but not for the profile's config, so which servers are Apps is unknown.
-  await withDriver({apps:'agents.apps'},{apps:async()=>({state:'unreachable',apps:null})},()=>checkAgentTools(db));
-  assert.ok(calls.some(call=>call.rpc==='begin_profile_tools'),'the profile is marked changing');
-  assert.ok(!calls.some(call=>call.rpc==='record_profile_tools'));
- } finally { await fake.close(); }
-});
-
-test('a toolset no gtmworks App put there is a difference: the profile is marked changing and never recorded', async () => {
- const fake=await bothServing();
- try {
-  const name=companyProfile(two);
-  const config=toolConfig();
-  assert.equal((await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets})).state,'configured');
-  // A server someone added to the Engine by hand under a key no App and no Owner's own server can have (#458 keys are
-  // lowercase): not one gtmworks wrote, so not let by.
-  const held=fake.settings.profiles.get(name);
-  held.config={...held.config,mcp_servers:{Acme:{url:'https://mcp.acme.invalid/mcp',enabled:true}}};
-  const calls=[];
-  const db={rpc:async(rpc,args)=>{ calls.push({rpc,args}); return {data:rpc==='engine_tools_due'?[{profile:name,company_id:two,subagents:false}]:null,error:null}; }};
-  assert.equal(await checkAgentTools(db,{}),1);
-  assert.deepEqual(calls.map(call=>call.rpc),['engine_tools_due','begin_profile_tools'],'written, never recorded while the unknown toolset stays on');
-  assert.ok(!calls.some(call=>call.rpc==='record_profile_tools'));
- } finally { await fake.close(); }
-});
-
-test('a server an Owner added by address (#458) is one of the Company\'s Apps: the tool check lets it by', async () => {
- const fake=await bothServing();
- try {
-  const name=companyProfile(two);
-  const config=toolConfig();
-  assert.equal((await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets})).state,'configured');
-  const held=fake.settings.profiles.get(name);
-  held.config={...held.config,mcp_servers:{acme:{url:'https://mcp.acme.invalid/mcp',enabled:true}}};
-  const calls=[];
-  const db={rpc:async(rpc,args)=>{ calls.push({rpc,args}); return {data:rpc==='engine_tools_due'?[{profile:name,company_id:two,subagents:false}]:null,error:null}; }};
-  await checkAgentTools(db,{});
-  assert.ok(!calls.some(call=>call.rpc==='begin_profile_tools'),'the profile is not rewritten');
+  assert.deepEqual(await keepAgentProfiles(agents,{}),{provided:1,settled:0});
+  for(const profile of [companyProfile(two),own]) assert.deepEqual(fake.settings.profiles.get(profile).config,profileConfig(profile),`${profile} starts in its own folder and is written nothing else`);
  } finally { await fake.close(); }
 });
 
@@ -405,7 +190,7 @@ test('the sign-in driver passes on states, a code and an https link, never a cre
  const fake=await bothServing();
  try {
   const name=companyProfile(two);
-  await provideProfile(install(fake),{name,soul:'',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
+  await provideProfile(install(fake),{name,soul:'',config:profileConfig(name)});
   const target={...install(fake),profile:name};
   // Hermes lets a profile with no credential of its own use the default profile's: `root` says so, and it is never
   // reported as a sign-in of the profile's own.
@@ -419,7 +204,7 @@ test('the sign-in driver passes on states, a code and an https link, never a cre
   assert.equal(started.link,'https://auth.provider.test/codex/device');
   assert.deepEqual(await pollSignIn(target,'openai-codex',started.session),{state:'pending'});
   // Another company's profile cannot follow this sign-in.
-  await provideProfile(install(fake),{name:companyProfile(three),soul:'',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
+  await provideProfile(install(fake),{name:companyProfile(three),soul:'',config:profileConfig(companyProfile(three))});
   assert.equal((await pollSignIn({...target,profile:companyProfile(three)},'openai-codex',started.session)).state,'failed');
   fake.settings.approve(started.session);
   assert.deepEqual(await pollSignIn(target,'openai-codex',started.session),{state:'approved'});
@@ -495,7 +280,7 @@ test('only an Owner starts, follows or removes a company sign-in, checked on the
  const fake=await fakeHermes({managementPort:0});
  try {
   const driver=pointedAt(fake);
-  await provideProfile(install(fake),{name:companyProfile(two),soul:'',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
+  await provideProfile(install(fake),{name:companyProfile(two),soul:'',config:profileConfig(companyProfile(two))});
   const member=sessions(fake,{owner:false});
   for(const intent of ['start','poll','cancel','disconnect']) assert.deepEqual(await ask(member,driver,{intent,session:'abcdefgh'}),{status:403,body:{error:'signInNotAllowed'}});
   assert.deepEqual(member.logged,[]);
@@ -526,7 +311,7 @@ test('a second ChatGPT account is added beside the first, each subscription keep
  const fake=await fakeHermes({managementPort:0});
  try {
   const driver=pointedAt(fake);
-  await provideProfile(install(fake),{name:companyProfile(two),soul:'',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
+  await provideProfile(install(fake),{name:companyProfile(two),soul:'',config:profileConfig(companyProfile(two))});
   const owner=sessions(fake,{owner:true});
   const read=()=>withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two}));
   const signIn=async account=>{
@@ -578,9 +363,9 @@ test('the Owner signs the Company in once on the root profile of its own Engine,
  try {
   const driver=pointedAt(fake);
   fake.settings.seedModel={provider:'openai-codex',model:'gpt-5.5'};
-  await provideProfile(install(fake),{name:companyProfile(two),soul:'',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
+  await provideProfile(install(fake),{name:companyProfile(two),soul:'',config:profileConfig(companyProfile(two))});
   const engine=engineFor(install(fake));
-  const provideWriter=()=>engine.provideAgent({name:agentProfile,instructions:'Write.',level:1});
+  const provideWriter=()=>engine.provideAgent({name:agentProfile,instructions:'Write.'});
   assert.deepEqual(await provideWriter(),{state:'noModel'},'no sign-in yet');
   const owner=sessions(fake,{owner:true,agents:[agentProfile]});
   const read=()=>withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two}));
@@ -613,8 +398,7 @@ test('a Claude subscription in the root profile\'s credential pool is the Compan
  const fake=await fakeHermes({managementPort:0});
  try {
   const driver=pointedAt(fake);
-  const config=toolConfig();
-  for(const name of [companyProfile(two),agentProfile]) await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets});
+  for(const name of [companyProfile(two),agentProfile]) await provideProfile(install(fake),{name,soul:'',config:profileConfig(name)});
   const owner=sessions(fake,{owner:true,agents:[agentProfile]});
   const read=()=>withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two}));
   // The API key the Owner gave first: the Engine reports Claude logged in on the Agents' profiles, from env_var.
@@ -660,7 +444,7 @@ test('an older sign-in in the Company profile serves the main Agent only; Discon
  const fake=await fakeHermes({managementPort:0});
  try {
   const driver=pointedAt(fake);
-  for(const name of [companyProfile(two),agentProfile,companyProfile(three)]) await provideProfile(install(fake),{name,soul:'',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
+  for(const name of [companyProfile(two),agentProfile,companyProfile(three)]) await provideProfile(install(fake),{name,soul:'',config:profileConfig(name)});
   const credentials=name=>fake.settings.profiles.get(name).credentials;
   credentials(companyProfile(two))['openai-codex']='company-codex-token';
   credentials(agentProfile)['openai-codex']='agent-codex-token';
@@ -705,7 +489,7 @@ test('no credential reaches an answer, a log row or the console, and a log that 
  try {
   const driver=pointedAt(fake);
   const token='codex-token-known-0123456789abcdef';
-  await provideProfile(install(fake),{name:companyProfile(two),soul:'',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
+  await provideProfile(install(fake),{name:companyProfile(two),soul:'',config:profileConfig(companyProfile(two))});
   fake.settings.defaultCredentials['openai-codex']=token;
   fake.settings.profiles.get(companyProfile(two)).credentials['openai-codex']=token;
   const owner=sessions(fake,{owner:true,logFails:true});
@@ -754,7 +538,7 @@ test('the install job proves profiles per company on the pinned release, after t
  assert.match(install,/docker exec "\$engine_id" sh -ec "test -e \/work\/\$sandbox_marker-/);
  assert.match(install,/an Agent's command runs in the work sandbox/);
  const script=readFileSync('scripts/check-install-profiles.mjs','utf8');
- for(const name of ['noAgentGets','forbiddenOf','fixedToolsets','toolConfig','profileSettingsDiffer']) assert.ok(script.includes(name),name);
+ for(const name of ['noAgentGets','forbiddenOf','fixedToolsets','profileConfig','profileSettingsDiffer']) assert.ok(script.includes(name),name);
  assert.match(script,/assert\.deepEqual\(forbiddenOf\(enabled\),\[\]/);
  assert.match(script,/own_profile:true/);
  assert.match(script,/assert\.deepEqual\(seen,\[true,false\]\)/);
@@ -773,52 +557,9 @@ test('the install job proves profiles per company on the pinned release, after t
 });
 
 
-test('a profile the Engine reports with other tools is marked as changing, written the fixed set and recorded', async () => {
- const fake=await bothServing();
- try {
-  const name=companyProfile(two);
-  await provideProfile(install(fake),{name,soul:'',config:{platform_toolsets:{api_server:['web','connections']},agent:{disabled_toolsets:[]}},forbidden:[]});
-  const db=workerDatabase([row(two,{attach:false,tools_confirmed:true,tools_pending:true})]);
-  assert.deepEqual(await keepCompanyProfiles(db,{}),{provided:0,configured:1,attached:0,moved:0});
-  assert.deepEqual(db.calls.map(call=>call.name),['company_profile_work','begin_company_tools','record_company_profile']);
-  const read=await readToolsets({address:fake.address,profile:name,key:'test-only-key'});
-  assert.equal(toolsDiffer(read.toolsets),false,'the connectors no Agent gets are gone');
- } finally { await fake.close(); }
-});
-
-test('the main Agent\'s sub-agents switch on its Company profile writes the delegation variant there, and names it on the read-back', async () => {
- const fake=await bothServing();
- try {
-  const name=companyProfile(two);
-  const config=toolConfig();
-  await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets});
-  // #425: the Owner turned sub-agents on for the main Agent, so set_agent_subagents marked its `co-` profile pending.
-  const db=workerDatabase([row(two,{attach:false,tools_confirmed:true,tools_pending:true,subagents:true})]);
-  assert.equal((await keepCompanyProfiles(db,{})).configured,1);
-  assert.ok((await readToolsets({address:fake.address,profile:name,key:'test-only-key'})).toolsets.includes('delegation'));
-  assert.deepEqual(db.calls.at(-1),{name:'record_company_profile',args:{c:two,engine_profile:name,subagents_written:true}});
- } finally { await fake.close(); }
-});
-
-test('a write that cannot be recorded keeps the profile pending until a later read-back is recorded', async () => {
- const fake=await bothServing();
- try {
-  const name=companyProfile(two);
-  await provideProfile(install(fake),{name,soul:'',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
-  const failing=workerDatabase([row(two,{attach:false,tools_confirmed:true,tools_pending:true})],{failRecord:true});
-  await keepCompanyProfiles(failing,{});
-  assert.equal(failing.rows[0].tools_pending,true,'marked before writing, never cleared');
-  const db=workerDatabase(failing.rows);
-  assert.equal((await keepCompanyProfiles(db,{})).configured,1);
-  assert.deepEqual(db.calls.map(call=>call.name),['company_profile_work','begin_company_tools','record_company_profile']);
-  assert.equal(db.rows[0].tools_pending,false);
-  assert.equal(toolsDiffer((await readToolsets({address:fake.address,profile:name,key:'test-only-key'})).toolsets),false);
- } finally { await fake.close(); }
-});
-
-// Each Agent's own profile (ADR 0016), as the worker sees it: the profiles it never confirmed and those marked as
-// changing, the mark before a change, the recorded read-back, and tool health forgetting a lost profile. `log` is shared
-// with the driver, so the order of marks, writes and records shows.
+// Each Agent's own profile (ADR 0016), as the worker sees it: the profiles it never made and those an old loop marked
+// as changing, the one write it makes (the start folder), and the record of a profile made. `log` is shared with the
+// driver, so the order of provides and records shows.
 function agentWorkerDatabase(rows,{log=[],failRecord=false,record=true}={}) {
  if(record) onRecord();
  const lags=row=>!row.tools_confirmed||row.tools_pending;
@@ -826,111 +567,68 @@ function agentWorkerDatabase(rows,{log=[],failRecord=false,record=true}={}) {
   log.push({name,args});
   const row=rows.find(found=>found.agent_id===(args?.agent));
   if(name==='agent_profile_work') return {data:rows.filter(lags).sort((a,b)=>Number(a.tools_confirmed)-Number(b.tools_confirmed)).map(found=>({...found})),error:null};
-  if(name==='begin_agent_tools') { row.tools_pending=true; return {data:null,error:null}; }
-  if(name==='record_agent_profile') {
-   if(failRecord||args.engine_profile!==row.profile||args.subagents_written!==row.subagents) return {data:null,error:{message:'agentProfileInvalid'}};
+  if(name==='record_agent_profile_made') {
+   if(failRecord||args.engine_profile!==row.profile) return {data:null,error:{message:'agentProfileInvalid'}};
    Object.assign(row,{tools_confirmed:true,tools_pending:false}); return {data:null,error:null};
   }
-  if(name==='forget_company_profile') { const lost=rows.find(found=>found.profile===args.engine_profile); Object.assign(lost,{tools_confirmed:false,tools_pending:false}); return {data:true,error:null}; }
   return {data:null,error:{message:`unexpected ${name}`}};
  }};
 }
 const [writer,critic]=['a0000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000002'];
-const agentRow=(agent,extra={})=>({agent_id:agent,company_id:two,profile:`ag-${agent.replaceAll('-','')}`,tools_confirmed:true,tools_pending:false,subagents:false,instructions:`You are ${agent}.`,...extra});
+const agentRow=(agent,extra={})=>({agent_id:agent,company_id:two,profile:`ag-${agent.replaceAll('-','')}`,tools_confirmed:true,tools_pending:false,instructions:`You are ${agent}.`,...extra});
 // A driver that records what it is asked in the database's log, and answers as `answer` says.
-const recordingDriver=(log,answer=()=>({state:'configured',toolsets:[]}))=>({
- provide:async(hermes,profile)=>{ log.push({name:'provide',args:profile}); return answer('provide',profile); },
- configure:async(hermes,profile)=>{ log.push({name:'configure',args:profile}); return answer('configure',profile); }});
+const recordingDriver=(log,answer=()=>({state:'configured'}))=>(
+ {provide:async(hermes,profile)=>{ log.push({name:'provide',args:profile}); return answer('provide',profile); }});
 const hermesOf={address:'http://hermes:8642',profile:'default',key:'test-only-key'};
 // The worker's Companies' Engine record; each test answers the Engine's profile writes itself.
 const onRecord=()=>{ for(const company of [two,three]) engineRecord(company,hermesOf); };
 
-test('every Agent profile the database lists is written the fixed set, each marked before the write and recorded after its read-back', async () => {
- const db=agentWorkerDatabase([agentRow(writer,{tools_pending:true}),agentRow(critic,{tools_pending:true})]);
- assert.deepEqual(await withDriver(DRIVER,recordingDriver(db.log),()=>keepAgentProfiles(db,{})),{provided:0,configured:2});
+test('an Agent profile the database lists as unmade is made with its start folder, and one marked as changing is only recorded', async () => {
+ const db=agentWorkerDatabase([agentRow(writer,{tools_confirmed:false}),agentRow(critic,{tools_pending:true})]);
+ assert.deepEqual(await withDriver(DRIVER,recordingDriver(db.log),()=>keepAgentProfiles(db,{})),{provided:1,settled:1});
  assert.deepEqual(db.log.map(({name,args})=>`${name} ${args?.agent||args?.name||''}`.trim()),['agent_profile_work',
-  `begin_agent_tools ${writer}`,`configure ag-${writer.replaceAll('-','')}`,`record_agent_profile ${writer}`,
-  `begin_agent_tools ${critic}`,`configure ag-${critic.replaceAll('-','')}`,`record_agent_profile ${critic}`]);
- for(const call of db.log.filter(({name})=>name==='configure')) assert.deepEqual(call.args,{name:call.args.name,config:toolConfig({profile:call.args.name}),forbidden:toolConfig().agent.disabled_toolsets});
- assert.deepEqual(db.log.filter(({name})=>name==='record_agent_profile').map(({args})=>args),[writer,critic].map(agent=>({agent,engine_profile:`ag-${agent.replaceAll('-','')}`,subagents_written:false})));
+  `provide ag-${writer.replaceAll('-','')}`,`record_agent_profile_made ${writer}`,`record_agent_profile_made ${critic}`]);
+ const made=db.log.find(({name})=>name==='provide').args;
+ assert.deepEqual(made,{name:`ag-${writer.replaceAll('-','')}`,config:profileConfig(made.name),soul:db.rows.find(row=>row.agent_id===writer).instructions,mainAgent:companyProfile(two)});
+ assert.deepEqual(db.log.filter(({name})=>name==='record_agent_profile_made').map(({args})=>args),[writer,critic].map(agent=>({agent,engine_profile:`ag-${agent.replaceAll('-','')}`})));
  assert.ok(db.rows.every(row=>row.tools_confirmed&&!row.tools_pending));
  db.log.length=0;
- assert.deepEqual(await withDriver(DRIVER,recordingDriver(db.log),()=>keepAgentProfiles(db,{})),{provided:0,configured:0});
+ assert.deepEqual(await withDriver(DRIVER,recordingDriver(db.log),()=>keepAgentProfiles(db,{})),{provided:0,settled:0});
  assert.deepEqual(db.log.map(({name})=>name),['agent_profile_work']);
- assert.deepEqual(await noEngines(()=>keepAgentProfiles(db)),{provided:0,configured:0});
+ assert.deepEqual(await noEngines(()=>keepAgentProfiles(db)),{provided:0,settled:0});
 });
 
-test('the worker writes an Agent\'s sub-agents choice with the delegation variant and records the read-back with it', async () => {
- const db=agentWorkerDatabase([agentRow(writer,{tools_pending:true,subagents:true})]);
- assert.deepEqual(await withDriver(DRIVER,recordingDriver(db.log),()=>keepAgentProfiles(db,{})),{provided:0,configured:1});
- const written=db.log.find(({name})=>name==='configure');
- assert.deepEqual(written.args.config,toolConfig({subagents:true,profile:written.args.name}));
- assert.ok(written.args.config.platform_toolsets.api_server.includes('delegation'));
- assert.deepEqual(db.log.find(({name})=>name==='record_agent_profile').args,{agent:writer,engine_profile:`ag-${writer.replaceAll('-','')}`,subagents_written:true});
-});
-
-test('a write the Engine did not apply leaves its profile marked and unrecorded, so no Run starts on it, and the next profile is still kept', async () => {
- const db=agentWorkerDatabase([agentRow(writer,{tools_pending:true}),agentRow(critic,{tools_pending:true})]);
- const driver=recordingDriver(db.log,(step,profile)=>({state:profile.name===agentRow(writer).profile?'failed':'configured',toolsets:null}));
- assert.deepEqual(await withDriver(DRIVER,driver,()=>keepAgentProfiles(db,{})),{provided:0,configured:1});
- assert.deepEqual(db.rows.map(row=>[row.tools_confirmed,row.tools_pending]),[[true,true],[true,false]]);
- assert.ok(!db.log.some(({name,args})=>name==='record_agent_profile'&&args.agent===writer));
- const refusing=agentWorkerDatabase([agentRow(writer,{tools_pending:true})],{failRecord:true});
+test('a make or a record that fails leaves its profile pending, and the next pass makes or records it', async () => {
+ const db=agentWorkerDatabase([agentRow(writer,{tools_confirmed:false}),agentRow(critic,{tools_pending:true})]);
+ const failing=recordingDriver(db.log,(step,profile)=>({state:profile.name===agentRow(writer).profile?'failed':'configured'}));
  const logged=[]; const error=console.error; console.error=(...args)=>{ logged.push(args.join(' ')); };
- try { assert.deepEqual(await withDriver(DRIVER,recordingDriver(refusing.log),()=>keepAgentProfiles(refusing,{})),{provided:0,configured:0}); }
+ try { assert.deepEqual(await withDriver(DRIVER,failing,()=>keepAgentProfiles(db,{})),{provided:0,settled:1}); }
+ finally { console.error=error; }
+ assert.deepEqual(db.rows.map(row=>[row.tools_confirmed,row.tools_pending]),[[false,false],[true,false]]);
+ assert.deepEqual(logged,[],'a make the Engine refused is not an error to log: its row waits for the next pass');
+ const refusing=agentWorkerDatabase([agentRow(writer,{tools_pending:true})],{failRecord:true});
+ const refused=[]; console.error=(...args)=>{ refused.push(args.join(' ')); };
+ try { assert.deepEqual(await withDriver(DRIVER,recordingDriver(refusing.log),()=>keepAgentProfiles(refusing,{})),{provided:0,settled:0}); }
  finally { console.error=error; }
  assert.equal(refusing.rows[0].tools_pending,true);
- assert.deepEqual(logged,[`Agent profile not kept: ${writer} agentProfileInvalid`]);
-});
-
-test('a lost Agent profile is made again first, empty, with the Agent\'s instructions as its soul, or the Company profile\'s', async () => {
- const db=agentWorkerDatabase([agentRow(writer,{tools_pending:true}),agentRow(critic,{tools_confirmed:false,instructions:null})]);
- assert.deepEqual(await withDriver(DRIVER,recordingDriver(db.log),()=>keepAgentProfiles(db,{})),{provided:1,configured:1});
- assert.deepEqual(db.log.map(({name})=>name),['agent_profile_work','provide','record_agent_profile','begin_agent_tools','configure','record_agent_profile']);
- const made=db.log.find(({name})=>name==='provide').args;
- // It starts with the main Agent's Fallback model, the Company profile's (#937).
- assert.deepEqual(made,{name:`ag-${critic.replaceAll('-','')}`,config:toolConfig({profile:made.name}),forbidden:toolConfig().agent.disabled_toolsets,soul:made.soul,mainAgent:companyProfile(two)});
- assert.match(made.soul,/^You are a marketing agent working for one company in gtmworks\./);
- db.rows[1].tools_confirmed=false; db.rows[1].tools_pending=false; db.rows[1].instructions='You are the ad critic.'; db.log.length=0;
- await withDriver(DRIVER,recordingDriver(db.log),()=>keepAgentProfiles(db,{}));
- assert.equal(db.log.find(({name})=>name==='provide').args.soul,'You are the ad critic.');
-});
-
-test('an Agent profile the Engine no longer serves is forgotten by tool health and made again, empty, with its soul and the install key', async () => {
- const fake=await bothServing();
- try {
-  const name=`ag-${writer.replaceAll('-','')}`;
-  // The main Agent's profile, whose Fallback model a profile made again starts with (#937).
-  fake.settings.profiles.set(companyProfile(two),{soul:'',provider:'openai-codex',model:'gpt-5.5',key:'test-only-key',config:{fallback_providers:[{provider:'anthropic',model:'claude-sonnet-4-6'}]},credentials:{}});
-  await provideProfile(install(fake),{name,soul:'You are the writer.',config:toolConfig(),forbidden:toolConfig().agent.disabled_toolsets});
-  fake.settings.profiles.get(name).credentials['openai-codex']='its-own-sign-in';
-  assert.deepEqual(await engineFor(install(fake)).removeAgent(name),{state:'removed'});
-  const db=agentWorkerDatabase([agentRow(writer,{instructions:'You are the writer.'})],{record:false});
-  const tools={rpc:async(rpc,args)=>rpc==='engine_tools_due'?{data:[{profile:name,company_id:two}],error:null}:db.rpc(rpc,args)};
-  assert.equal(await checkAgentTools(tools,{}),0);
-  assert.deepEqual(db.log.map(({name:called,args})=>[called,args]),[['forget_company_profile',{engine_profile:name}]]);
-  fake.settings.managementRequests.length=0;
-  assert.deepEqual(await keepAgentProfiles(db,{}),{provided:1,configured:0});
-  const created=fake.settings.managementRequests.find(request=>request.method==='POST'&&request.path==='/api/profiles');
-  assert.deepEqual(created.body,{name,soul:'You are the writer.'},'made, never cloned from another profile');
-  const profile=fake.settings.profiles.get(name);
-  assert.deepEqual([profile.key,profile.credentials,profile.config],['test-only-key',{},{...toolConfig({profile:name}),fallback_providers:[{provider:'anthropic',model:'claude-sonnet-4-6'}]}]);
-  assert.deepEqual(db.rows[0],{...agentRow(writer,{instructions:'You are the writer.'})});
- } finally { await fake.close(); }
+ assert.deepEqual(refused,[`Agent profile not kept: ${writer} agentProfileInvalid`]);
+ const db2=agentWorkerDatabase(refusing.rows);
+ assert.deepEqual(await withDriver(DRIVER,recordingDriver(db2.log),()=>keepAgentProfiles(db2,{})),{provided:0,settled:1});
+ assert.equal(refusing.rows[0].tools_pending,false);
 });
 
 // #937: a new Agent's profile starts with the main Agent's Fallback model, read from the Engine; nothing stored gives it.
 test('a new Agent profile starts with the main Agent\'s Fallback model, and waits when the main Agent cannot be read', async () => {
  const fake=await bothServing();
  try {
-  const main=companyProfile(two); const name=`ag-${'b'.repeat(32)}`; const config=toolConfig({profile:name});
+  const main=companyProfile(two); const name=`ag-${'b'.repeat(32)}`;
   const chain=[{provider:'anthropic',model:'claude-sonnet-4-6'},{provider:'openrouter',model:'gpt-5.5'}];
   fake.settings.profiles.set(main,{soul:'',provider:'openai-codex',model:'gpt-5.5',key:'test-only-key',config:{fallback_providers:chain},credentials:{}});
   // The main Agent's profile does not answer: the new profile is not confirmed, so the worker makes it again later.
   fake.settings.profileStatus.set(main,503);
-  assert.equal((await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets,mainAgent:main})).state,'unreachable');
+  assert.equal((await provideProfile(install(fake),{name,soul:'',config:profileConfig(name),mainAgent:main})).state,'unreachable');
   fake.settings.profileStatus.clear();
-  assert.equal((await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets,mainAgent:main})).state,'configured');
+  assert.equal((await provideProfile(install(fake),{name,soul:'',config:profileConfig(name),mainAgent:main})).state,'configured');
   assert.deepEqual(fake.settings.profiles.get(name).config.fallback_providers,chain);
   assert.deepEqual(fake.settings.profiles.get(main).config,{fallback_providers:chain},'the main Agent\'s profile is only read');
  } finally { await fake.close(); }
@@ -941,9 +639,9 @@ test('a new Agent profile starts with the main Agent\'s Fallback model, and wait
 test('a new Agent profile starts with the main Agent\'s model and learning mode', async () => {
  const fake=await bothServing();
  try {
-  const main=companyProfile(two); const name=`ag-${'c'.repeat(32)}`; const config=toolConfig({profile:name});
+  const main=companyProfile(two); const name=`ag-${'c'.repeat(32)}`;
   fake.settings.profiles.set(main,{soul:'',provider:'anthropic',model:'claude-sonnet-4-6',key:'test-only-key',config:{memory:{write_approval:true},skills:{write_approval:true}},credentials:{}});
-  assert.equal((await provideProfile(install(fake),{name,soul:'',config,forbidden:config.agent.disabled_toolsets,mainAgent:main})).state,'configured');
+  assert.equal((await provideProfile(install(fake),{name,soul:'',config:profileConfig(name),mainAgent:main})).state,'configured');
   const made=fake.settings.profiles.get(name);
   assert.deepEqual([made.provider,made.model],['anthropic','claude-sonnet-4-6']);
   assert.deepEqual([made.config.memory?.write_approval,made.config.skills?.write_approval],[true,true]);
@@ -951,7 +649,7 @@ test('a new Agent profile starts with the main Agent\'s model and learning mode'
   // A main Agent that learns by itself (both approvals off) gives that mode as it holds it.
   fake.settings.profiles.get(main).config={memory:{write_approval:false},skills:{write_approval:false}};
   const other=`ag-${'d'.repeat(32)}`;
-  assert.equal((await provideProfile(install(fake),{name:other,soul:'',config:toolConfig({profile:other}),forbidden:config.agent.disabled_toolsets,mainAgent:main})).state,'configured');
+  assert.equal((await provideProfile(install(fake),{name:other,soul:'',config:profileConfig(other),mainAgent:main})).state,'configured');
   assert.deepEqual([fake.settings.profiles.get(other).config.memory?.write_approval,fake.settings.profiles.get(other).config.skills?.write_approval],[false,false]);
  } finally { await fake.close(); }
 });

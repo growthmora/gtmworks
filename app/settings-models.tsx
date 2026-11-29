@@ -9,16 +9,15 @@ import { AppTile } from '@/components/app-tile';
 import { markOf, modelMarkOf } from '@/lib/app-mark.mjs';
 import { send, useSave, useSaved, type Answer } from './settings-saved';
 import { ApplyBar, useCompanyApply } from './company-apply';
-import { settingsReads } from '@/lib/settings-part-queue.mjs';
 
 // The "Subscription and models" section's defaults and speech-to-text (#29; its Providers are settings-providers.tsx) and an Agent's "Thinks with" rows: the Engine's model options for the
-// Company's space and for each Agent's own profile, the model written to that profile and read back, and the Owner's
-// switch for sub-agents. A model is provider/model as the Engine lists and takes it. No control here carries a key, and
+// Company's space and for each Agent's own profile, the model written to that profile and read back, and its sub-agent
+// settings. A model is provider/model as the Engine lists and takes it. No control here carries a key, and
 // a key the Owner types goes straight to the route that hands it to the Engine and is then cleared from the page.
 
 export type ModelOption={provider:string,providerName:string,model:string};
 type ModelSetting={key:string,type:'string'|'number'|'boolean'|'select',choices:string[]|null,default:unknown,value:unknown,limits:{min?:number,max?:number,integer?:boolean}|null,label:string};
-export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,subagents:boolean,options:ModelOption[],effort:string|null,learning?:'auto'|'ask'|'mixed'|null,settings:ModelSetting[],fallback?:{model:string|null}|null};
+export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,options:ModelOption[],effort:string|null,learning?:'auto'|'ask'|'mixed'|null,settings:ModelSetting[],fallback?:{model:string|null}|null};
 export type ModelsData={default:{options:ModelOption[]},agents:AgentModels[]};
 import type { Named } from './settings-providers';
 
@@ -39,7 +38,7 @@ function moveChoice(event:KeyboardEvent<HTMLButtonElement>,rtl:boolean) {
 // that keeps the Company profile says why, and anything else is that control's own retry line.
 function reasonKey(code:string) {
  if(code==='settingNotAllowed') return 'settingsModelsOwnerOnly';
- if(code==='settingAgentShared'||code==='settingSubagentsOff') return 'settingsModelsShared';
+ if(code==='settingAgentShared') return 'settingsModelsShared';
  if(code==='settingNoEngine') return 'settingsModelsNoChoice';
  if(code==='settingModelNotEnabled') return 'settingsModelsNotEnabled';
  return 'settingsModelsError';
@@ -265,8 +264,8 @@ export function AgentModel({company,agent,name,model,options:listed,choosable,ow
  </div>;
 }
 
-// Each Agent's model, with the Owner's sub-agents switch and the Engine's sub-agent settings while it is on. A member
-// below Owner reads the value and no control.
+// Each Agent's model and its sub-agent settings. Every Agent has sub-agents (#1055), so the Engine's settings for them
+// are drawn for each, under Advanced. A member below Owner reads the value and no control.
 export function EachAgent({company,owner,models,readAt}:{company:string,owner:boolean,models:ModelsData,readAt:number}) {
  const {t}=useI18n();
  return <section className="dp-sec" aria-labelledby="md-h-each"><Label id="md-h-each" info={t('settingsModelsEachHint')}>{t('settingsModelsEach')}</Label>
@@ -275,41 +274,16 @@ export function EachAgent({company,owner,models,readAt}:{company:string,owner:bo
  </section>;
 }
 
-// One Agent's sub-agent settings as its own profile holds them (GET /api/agent-settings), or null when they cannot be read.
-// `readAt` is the server's time that read started, so it stands over the fields' saves held from before it.
-async function subagentSettings(company:string,agent:string):Promise<{settings:ModelSetting[],readAt:number}|null> {
- try {
-  // One of the page's Engine reads, in Settings' queue of four (#898).
-  const response=await settingsReads(()=>fetch(`/api/agent-settings?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`));
-  const read=response.ok?await response.json() as {agents?:{settings?:unknown}[],readAt?:unknown}:null;
-  return Array.isArray(read?.agents?.[0]?.settings)&&typeof read.readAt==='number'?{settings:read.agents[0].settings as ModelSetting[],readAt:read.readAt}:null;
- } catch { return null; }
-}
-
 function AgentRow({company,owner,agent,readAt}:{company:string,owner:boolean,agent:AgentModels,readAt:number}) {
  const {t}=useI18n();
  const model=useSave<HeldModel>(agentModelKey(company,agent.id),{model:agent.model},readAt);
- // Turning sub-agents on reads that Agent's sub-agent settings alone, which a profile without them never read (#661).
- const sub=useSave<{on:boolean,settings:ModelSetting[],readAt:number}>(`subagents:${company}:${agent.id}`,{on:agent.subagents,settings:agent.settings,readAt},readAt);
  const chooseModel=async(value:string)=>{
   const optimistic={model:value};
   const answer=await model.save(optimistic,()=>send('/api/agent-settings',{company,agent:agent.id,setting:'model',value}),found=>heldModelOf(found,optimistic));
   if(answer.ok&&answer.newest) toast(t('settingsModelsSaved'));
  };
- const switchSubagents=async()=>{
-  const next={...sub.value,on:!sub.value.on};
-  const answer=await sub.save(next,async()=>{
-   const written=await send('/api/agent-settings',{company,agent:agent.id,setting:'subagents',value:next.on});
-   if(!written.ok||!next.on) return written;
-   const read=await subagentSettings(company,agent.id);
-   return read?{...written,data:{...written.data,settings:read.settings.filter(setting=>setting.key.startsWith('delegation.')),readAt:read.readAt}}:written;
-  },answer=>({on:next.on,settings:Array.isArray(answer.data?.settings)?answer.data.settings as ModelSetting[]:next.settings,readAt:typeof answer.data?.readAt==='number'?answer.data.readAt:next.readAt}));
-  if(answer.ok&&answer.newest) toast(t('settingsSubagentsSaved'));
- };
  const held=model.value;
  const choices=withHeld(agent.options,held.model);
- const subagents=sub.value.on;
- const error=model.error||sub.error;
  return <div className="md-agent" id={`mdl-agent-${agent.id}`}>
   <div className="panel-row">
    <span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi></span>
@@ -323,16 +297,9 @@ function AgentRow({company,owner,agent,readAt}:{company:string,owner:boolean,age
     </select></label>
    :<span className="panel-row__meta"><bdi dir="ltr">{held.model||t('settingsModelsNoModel')}</bdi></span>}
   </div>
-  {agent.choosable&&<div className="panel-row">
-   <span className="panel-row__text"><span className="panel-row__t" id={`mdl-sub-${agent.id}-t`}>{t('settingsSubagents')}</span>
-    <span className="panel-row__d" id={`mdl-sub-${agent.id}-state`}>{t(sub.saving?'settingsSaving':subagents?'settingsSubagentsOn':'settingsSubagentsOff')}</span></span>
-   {owner?<button type="button" className="switch" role="switch" id={`mdl-sub-${agent.id}`} aria-checked={subagents} aria-busy={sub.saving||undefined} aria-labelledby={`mdl-sub-${agent.id}-t`} onClick={switchSubagents}/>
-    :<span className="panel-row__meta">{t(subagents?'settingsSubagentsOn':'settingsSubagentsOff')}</span>}
-  </div>}
-  {/* The sub-agents' own model, provider, limits and level are rarely changed (#614): under Advanced, closed at first.
-      Drawn once the switch is confirmed on, with the settings that profile holds. */}
-  {subagents&&!sub.saving&&<Advanced id={`mdl-sub-${agent.id}-advanced`}><SubagentFields company={company} owner={owner} agent={agent} settings={sub.value.settings} readAt={Math.max(readAt,sub.value.readAt)}/></Advanced>}
-  {error&&<p className="set-err" role="alert">{t(reasonKey(error))}</p>}
+  {/* The sub-agents' own model, provider, limits and level are rarely changed (#614): under Advanced, closed at first. */}
+  <Advanced id={`mdl-sub-${agent.id}-advanced`}><SubagentFields company={company} owner={owner} agent={agent} settings={agent.settings} readAt={readAt}/></Advanced>
+  {model.error&&<p className="set-err" role="alert">{t(reasonKey(model.error))}</p>}
   {!agent.choosable&&<p className="set-hint">{t('settingsModelsShared')}</p>}
  </div>;
 }

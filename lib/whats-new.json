@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1055,
+  "date": "2026-11-29",
+  "en": { "title": "Every agent now has sub-agents", "body": "The sub-agents switch is gone: every agent can hand part of its work to sub-agents, which spend the subscription or key faster, and every agent keeps the tools, apps, company knowledge and rule it had." },
+  "ar": { "title": "كل وكيل بقى عنده وكلاء فرعيين", "body": "زرار الوكلاء الفرعيين اتشال: كل وكيل بقى يقدر يسلّم جزء من شغله لوكلاء فرعيين، وده بيستهلك الاشتراك أو المفتاح أسرع، وكل وكيل لسه عنده أدواته وتطبيقاته ومعرفة الشركة والقاعدة اللي كان عليها." }
+ },
+ {
   "issue": 1034,
   "date": "2026-11-29",
   "en": { "title": "The Projects page was removed", "body": "The Projects page is gone: a project is the name a Card’s work goes under, which you give when you make or change a Card, and the board, the list and the calendar still filter by it; an old link to the Projects page opens the board." },

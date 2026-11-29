@@ -14,7 +14,7 @@ import { applyCompanySetting } from '@/lib/company-apply.mjs';
 // for one Agent, with the same Owner check, read-back and log rows. For the whole Company, the default model and the
 // learning mode are applied to every Agent's profile at once and nothing is stored (#938, lib/company-apply.mjs): the
 // answer names each Agent's outcome (written, unchanged, refused, unreachable). No Agent follows the Company.
-const loggedSettings=new Set<unknown>(['subagents',...engineSettings.map(entry=>entry.key)]);
+const loggedSettings=new Set<unknown>(engineSettings.map(entry=>entry.key));
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 // The service answers an outcome, and this route decides its status and error code: a refused Role, an Agent not there,
@@ -29,7 +29,6 @@ function outcomeReply(result:Record<string,unknown>&{state?:string}) {
  if(state==='agentUnknown') return reply({error:'settingAgentUnknown'},404);
  if(state==='noEngine') return reply({error:'settingNoEngine'},409);
  if(state==='shared') return reply({error:'settingAgentShared'},409);
- if(state==='subagentsOff') return reply({error:'settingSubagentsOff'},409);
  if(state==='notEnabled') return reply({error:'settingModelNotEnabled'},409);
  if(state==='unknown') return reply({error:'settingUnknown'},400);
  if(state==='installOnly') return reply({error:'settingInstallOnly'},409);
