@@ -422,6 +422,20 @@ test('a failed command server Add leaves no key, and a failed replacement keeps 
  } finally { await fake.close(); }
 });
 
+// #1037: a replacement whose old entry the Engine refuses to delete keeps that entry as it was and leaves no staged key.
+test('a refused delete of the old entry during a replacement keeps it and deletes the staged keys', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'old-value'}]}),null);
+  const before={env:{...profile.env},entry:JSON.stringify(servers().odoo)};
+  fake.settings.serverDeleteFail.add(`${target.profile}:odoo`);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'new-value'}]}),'failed');
+  assert.equal(JSON.stringify(servers().odoo),before.entry,'the old entry is as it was');
+  assert.deepEqual(profile.env,before.env,'only the old generation is left: the staged one is gone');
+ } finally { await fake.close(); }
+});
+
 // #1037: a transport error during a replacement puts the old entry back and leaves its generation untouched.
 test('a transport error while replacing a keyed server puts the old entry and its keys back', async () => {
  const {fake,target,servers}=await companyEngine();
