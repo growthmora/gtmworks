@@ -130,10 +130,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  const opened=make?await target.engine.botChat.open({name:row.name,speciality}):await target.engine.botChat.find();
  if(opened.state!=='found') return opened.state==='missing'?{state:'missing'}:{state:'unread',agent:row};
  if(opened.created) await lockCompanyKnowledge(target.engine,{company});
- // The newest page read is the reader opening the chat (#1028): the page's first draw and each of its reads while it is
- // shown, so the sidebar's mark goes and stays gone while they have it open. An open that cannot be written leaves the mark.
- const [read]=await Promise.all([target.engine.botChat.read(opened.session,{offset,limit:50}),
-  offset===0?db.rpc('open_team_chat',{c:company,agent}).then(()=>{},()=>{}):null]);
+ const read=await target.engine.botChat.read(opened.session,{offset,limit:50});
  if(read.state!=='found') return {state:'unread',agent:row};
  const deliveries=[...new Set(read.messages.flatMap(message=>{ const delivery=deliveryOf(message); return delivery?[delivery]:[]; }))];
  const messages=drawn({messages:read.messages,names:await writerNames(db,{company,agent,deliveries}),agentName:row.name});
@@ -197,6 +194,13 @@ export async function recordTeamChatWriter(db:Database,engine:{runs:{read:(run:s
   }
   await new Promise(resolve=>setTimeout(resolve,attempt<20?500:5000));
  }
+}
+
+/** The reader saw the chat (#1028): the mounted page read its newest messages while it was shown (app/api/team-chat GET),
+ * never a server draw, which a prefetch of the sidebar's link also makes, and never a read that failed. An open that
+ * cannot be written leaves the mark. @param {Database} db */
+export async function sawTeamChat(db:Database,{company,agent}:{company:string,agent:string}) {
+ await db.rpc('open_team_chat',{c:company,agent}).then(()=>{},()=>{});
 }
 
 /** The reader's team chats that hold something new (#1028): each Agent whose chat's last message is newer than when the

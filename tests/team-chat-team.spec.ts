@@ -128,6 +128,14 @@ test('the entry is marked when another Member wrote since the reader last opened
  await expect(entry(page,'Mona')).toHaveClass(/is-unread/);
  await expect(entry(page,'Mona')).toContainText('New messages');
  await expect(entry(second,'Mona').locator('[data-new]')).toHaveCount(0);
+ // Pointing at the entry prefetches the chat; that is no open, and the mark stays.
+ const openedOf=()=>String(rows(`select opened_at from public.team_chat_opens where agent_id='${lead}' and person_id='${omar}'`)[0]?.opened_at);
+ const before=openedOf();
+ await entry(page,'Mona').hover();
+ await entry(page,'Mona').focus();
+ await page.waitForTimeout(3000);
+ expect(openedOf()).toBe(before);
+ await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(1);
  // Opening it takes the mark away, and it stays away after Omar leaves.
  await entry(page,'Mona').click();
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'News for the team'})).toBeVisible();
