@@ -1792,8 +1792,10 @@ test('a plugin-only release recreates the Engine, the old profile copy goes befo
  const installer=readFileSync('scripts/install.sh','utf8');
  assert.match(installer,/write_plugin_revisions\(\)/);
  assert.match(installer,/ENGINE_PLUGIN_REVISION=/);
- assert.match(installer,/remove_old_profile_plugin\(\)/,'the old profile copy is removed by the installer');
- assert.match(installer,/remove_old_profile_plugin "\$1" \|\| return 1/,'before the Engine starts');
+ assert.match(installer,/stash_old_profile_plugin\(\)/,'the old profile copy is moved aside by the installer');
+ assert.match(installer,/stash_old_profile_plugin "\$1" \|\| return 1/,'before the Engine starts');
+ assert.match(installer,/drop_stashed_profile_plugins/,'the stash is dropped once this release\'s Engines run');
+ assert.match(installer,/restore_stashed_profile_plugins/,'a rollback puts the per-profile plugin back');
  assert.match(installer,/\.install-lock\/previous-engine\/gtmworks-plugin/,'the previous plugin is kept with the Engine files');
  assert.match(installer,/previous-engine\/plugin-revisions/,'each Engine\'s previous revision is kept');
  assert.match(installer,/ENGINE_PLUGIN_REVISION=%s/,'the rollback writes the kept revision back');

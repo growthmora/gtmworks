@@ -94,9 +94,11 @@ main_agent_plugin_settled() {
 gateway_starts_count() {
   docker exec "$1" sh -ec 'wc -l < /opt/data/gateway-starts.log' 2> /dev/null | tr -d '[:space:]'
 }
-plugin_gateway_started_once() {
+plugin_gateway_no_restart() {
   local before=$1 after=$2
-  [ -n "$before" ] && [ -n "$after" ] && [ "$((after-before))" -eq 1 ]
+  # Same revision: Compose may leave the healthy Engine running (0). A changed service/plugin: it starts once (1). Two or
+  # more, or a count falling, is a restart or a lost ledger.
+  [ -n "$before" ] && [ -n "$after" ] && [ "$after" -ge "$before" ] && [ "$((after-before))" -le 1 ]
 }
 # The app image a source install runs, from its compose file's `web` service: CI loads the run's one build under this
 # tag and the release areas tag their test releases from it, so a tag change is made in that file alone (#411).

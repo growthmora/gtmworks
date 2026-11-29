@@ -123,7 +123,7 @@ test('the team\'s lessons Skill keeps its last text after an upkeep pass, its lo
   }
   const db=sharedDatabase({[rs]:{profiles:[lead,made],rules:[{body:'No emojis',suggestion:'approved'},{body:'Sign every post',suggestion:'approved'}]},[aleem]:{profiles:[aleemLead],rules:[]}});
   for(const [company,at] of spaces) db.spaces.set(company,at);
-  const listing={from:(/** @type {string} */ table)=>({select:async()=>table==='hermes_agents'?{data:[{company_id:rs,profile:lead},{company_id:rs,profile:made},{company_id:aleem,profile:aleemLead}],error:null}:{data:[{company_id:rs,profile:lead}],error:null}})};
+  const listing={rpc:async name=>name==='engine_tools_due'?{data:[{company_id:rs,profile:lead},{company_id:rs,profile:made},{company_id:aleem,profile:aleemLead}],error:null}:{data:null,error:null}};
   const released=new Set();
   for(let pass=0;pass<2;pass++) { await keepSharedSkills(db,{memory:{marks:new Map(),drift:0}}); await releaseTeamLessons(listing,{released}); }
   assert.equal(skillOf(fake,rs,'team-lessons'),last,'its last text is kept, word for word');

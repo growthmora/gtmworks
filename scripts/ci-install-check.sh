@@ -853,7 +853,7 @@ gateway_before=$(gateway_starts_count "$(first_engine_id)") || fail "the Engine'
 sh scripts/install.sh update "$INSTALL_REF" > plugin-update.log 2>&1 || { tail -n 40 plugin-update.log >&2; fail 'gtmworks update of the agents install'; }
 main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the update"
 gateway_after=$(gateway_starts_count "$(first_engine_id)") || fail "the Engine's gateway starts are read after the update"
-plugin_gateway_started_once "$gateway_before" "$gateway_after" || fail "gtmworks restarts no gateway after the update"
+plugin_gateway_no_restart "$gateway_before" "$gateway_after" || fail "gtmworks restarts no gateway after the update"
 engine_healthy "$(first_engine_id)" 120 || fail 'the Engine is healthy after the update'
 engine_node "$engine_key" - make "$plugin_marker-update" < scripts/check-install-main-agent.mjs || { engine_errors; fail "the main Agent's tool is offered after gtmworks update, makes an Agent for an Owner and refuses anyone else"; }
 scan_engines
@@ -1797,7 +1797,7 @@ sh install.sh update || fail 'release update'
 no_mailbox
 main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the update"
 gateway_after=$(gateway_starts_count "$(first_engine_id)") || fail "the Engine's gateway starts are read after the update"
-plugin_gateway_started_once "$gateway_before" "$gateway_after" || fail "gtmworks restarts no gateway after the update"
+plugin_gateway_no_restart "$gateway_before" "$gateway_after" || fail "gtmworks restarts no gateway after the update"
 EXPECTED_SOUL_B64="$staged_soul_b64" engine_node "$(first_engine_key)" - < "$root/scripts/check-install-update-first-start.mjs" \
   || fail "the update's first start takes out the old plugin copy, the line enabling it and the section, and keeps the person's instructions byte for byte"
 [[ $(first_engine_key) == "$key" ]] || fail 'the update adopted the Engine key'
@@ -1989,7 +1989,7 @@ gateway_before=$(gateway_starts_count "$engine_before") || fail "the previous En
 sh install.sh update || fail "the update from $stable to this release"
 main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the update"
 gateway_after=$(gateway_starts_count "$(first_engine_id)") || fail "the updated Engine's gateway starts are read after the update"
-plugin_gateway_started_once "$gateway_before" "$gateway_after" || fail "gtmworks restarts no gateway after the update"
+plugin_gateway_no_restart "$gateway_before" "$gateway_after" || fail "gtmworks restarts no gateway after the update"
 engine_node "$(first_engine_key)" - < "$root/scripts/check-install-update-first-start.mjs" \
   || fail "the update's first start leaves no copy of the plugin, no line enabling it and no section in any profile"
 [[ $(cat .install-release) == "$first" ]] || fail 'the update records this release'

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { cleanUpProfiles } from '../lib/profile-cleanup.mjs';
+import { engineProfiles } from '../lib/engine-profiles.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 
 // #1056 (spec #1054), the first start after the update, once: the section gtmworks kept in an Agent's instructions is taken
@@ -14,10 +15,9 @@ const moneyRule='Publish or spend, on your screen or with any tool, only when a 
 const section=`<!-- gtmworks:rules -->\n## Publishing and spending\n${moneyRule}\n<!-- /gtmworks:rules -->`;
 const person='You write launch posts for the install check.\nKeep every line short.';
 const profile=()=>({soul:'',provider:'auto',model:'',key:'test-only-key',config:{},credentials:{}});
-const database=(agents,companies,at=company)=>({from:table=>({select:async()=>
- table==='hermes_agents'?{data:agents.map(name=>({company_id:at,profile:name})),error:null}
- :table==='company_profiles'?{data:companies.map(name=>({company_id:at,profile:name})),error:null}
- :{data:null,error:{message:`unexpected ${table}`}}})});
+const database=(agents,companies,at=company)=>({rpc:async name=>name==='engine_tools_due'
+ ?{data:[...agents.map(profile=>({company_id:at,profile})),...companies.map(profile=>({company_id:at,profile}))],error:null}
+ :{data:null,error:{message:`unexpected ${name}`}}});
 const soulOf=(fake,name)=>fake.settings.profiles.get(name).soul;
 const pluginFiles=(fake,name)=>{
  const folder=`/opt/data/profiles/${name}/plugins/gtmworks`;
@@ -26,6 +26,12 @@ const pluginFiles=(fake,name)=>{
  fake.settings.files.set(`/opt/data/profiles/${name}/plugins`,[{name:'gtmworks',isFolder:true}]);
 };
 const writes=(fake,method,path)=>fake.settings.managementRequests.filter(request=>request.method===method&&request.path.startsWith(path)).length;
+
+test('the profile listing is the worker\'s granted RPC, never a select on the revoked table', async () => {
+ const calls=[]; const db={rpc:async name=>{ calls.push(name); return {data:[{company_id:company,profile:main}],error:null}; }};
+ assert.deepEqual(await engineProfiles(db),[{company,profile:main}]);
+ assert.deepEqual(calls,['engine_tools_due']);
+});
 
 test('the section gtmworks kept is taken out of every Agent\'s instructions, the rest of the text byte for byte', async () => {
  const fake=await engineServing(company);

@@ -43,10 +43,15 @@ const loop=async(name,work,every=1000)=>{ while(!stopping) { try { await engineP
 const selfHosted=isSelfHosted();
 // The first start after the update takes gtmworks's old plugin copy and instructions' section out of every profile once
 // (#1056); a profile found clean is not written again, so later starts do nothing. The update starts this worker before
-// the app writes the Company's Engine record, so a profile not reached yet is retried for a minute within this start.
-if(selfHosted) await cleanUpProfiles(db,{waitMs:60000}).then(({pending})=>{
- if(pending) console.error(`Profile cleanup: ${pending} profile(s) left for the next start`);
-}).catch(error=>console.error('Profile cleanup:',error.message));
+// the app writes the Company's Engine record, and an Engine can be slow or briefly unavailable: cleanup retries those
+// profiles within its first two minutes, and keeps trying every minute beside the loops until every profile is clean.
+if(selfHosted) {
+ const cleanUp=async()=>{
+  const done=await cleanUpProfiles(db,{waitMs:120000}).catch(error=>{ console.error('Profile cleanup:',error.message); return {pending:1}; });
+  if(done.pending) setTimeout(cleanUp,60000);
+ };
+ cleanUp();
+}
 const waiting=new Map(); const moving=new Map(); const keyWaits=new Map(); const providerAccounts=new Map();
 await Promise.all([loop('Handovers',()=>driveHandovers(db,{})),
  // Each archived or restored Conversation's session takes the same mark in its Engine once the Engine answers (#674).

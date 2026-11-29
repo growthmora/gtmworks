@@ -497,19 +497,53 @@ drop_install_env_key() {
 plugin_release_revision() {
   sed -n 's/.*Revision \([0-9a-f]\{12\}\)\..*/\1/p' lib/engine/gtmworks-plugin/plugin.yaml 2> /dev/null | head -n 1
 }
-# A main Agent's own copy of gtmworks's plugin, from a release before #1056, is removed from its profile before the Engine
+# A main Agent's own copy of gtmworks's plugin, from a release before #1056, is moved out of its profile before the Engine
 # starts: a profile's plugin folder takes precedence over the install's mounted one, and an Engine that loads the old copy
-# keeps it registered after the files go (spec #1054, #1056). The volume is the Engine's own; the installer's node image
-# runs it, so no host path is needed. A volume with no profile (a fresh install) is left as it is.
-remove_old_profile_plugin() {
+# keeps it registered after the files go (spec #1054, #1056). It is kept in the profile's home, not under plugins/ which
+# the Engine scans, until the update succeeds; a rollback to the previous release puts it back. The volume is the Engine's
+# own; the installer's node image runs it, so no host path is needed.
+stash_old_profile_plugin() {
   volume=$(sed -n 's/^ENGINE_VOLUME=//p' "$(engine_folder "$1")/.env" 2> /dev/null)
   [ -n "$volume" ] || return 0
   docker run --rm --user 0 -v "$volume:/data" --entrypoint sh "$node_image" -ec '
-    for dir in /data/profiles/co-*/plugins/gtmworks; do
-      [ -e "$dir" ] || continue
-      rm -rf "$dir"
+    for profile in /data/profiles/co-*; do
+      [ -d "$profile" ] || continue
+      rm -rf "$profile/.gtmworks-plugin"
+      if [ -d "$profile/plugins/gtmworks" ]; then
+        mv "$profile/plugins/gtmworks" "$profile/.gtmworks-plugin"
+      fi
     done
   ' || return 1
+}
+# The per-profile copies a successful update took out are dropped once this release's Engines run; their new Engines use
+# the installed mount (#1056).
+drop_stashed_profile_plugins() {
+  for name in $(engine_names); do
+    volume=$(sed -n 's/^ENGINE_VOLUME=//p' "$(engine_folder "$name")/.env" 2> /dev/null)
+    [ -n "$volume" ] || continue
+    docker run --rm --user 0 -v "$volume:/data" --entrypoint sh "$node_image" -ec '
+      for stashed in /data/profiles/co-*/.gtmworks-plugin; do
+        [ -e "$stashed" ] || continue
+        rm -rf "$stashed"
+      done
+    ' || return 1
+  done
+}
+# A failed update that goes back to a release before #1056 puts each main Agent's copy back where its Engine loads it.
+restore_stashed_profile_plugins() {
+  for name in $(engine_names); do
+    volume=$(sed -n 's/^ENGINE_VOLUME=//p' "$(engine_folder "$name")/.env" 2> /dev/null)
+    [ -n "$volume" ] || continue
+    docker run --rm --user 0 -v "$volume:/data" --entrypoint sh "$node_image" -ec '
+      for stashed in /data/profiles/co-*/.gtmworks-plugin; do
+        [ -e "$stashed" ] || continue
+        profile=${stashed%/.gtmworks-plugin}
+        mkdir -p "$profile/plugins"
+        rm -rf "$profile/plugins/gtmworks"
+        mv "$stashed" "$profile/plugins/gtmworks"
+      done
+    ' || return 1
+  done
 }
 # One Engine's own file, written the moment it is complete (#378, C7): under a temporary name, owner-only, then moved into
 # place, so a run ended in the middle of it leaves no half file and no Engine without the key it was given.
@@ -618,8 +652,9 @@ engine_start() {
   # The Engine's own key pair and its sandbox's host key are made or read before anything starts, so the sandbox it
   # starts with accepts exactly this Engine and its known_hosts already trusts the host key it will meet.
   sandbox_keys "$1" || return 1
-  # A main Agent's copy of the plugin from a release before #1056 goes before this Engine's start reads plugins (#1056).
-  remove_old_profile_plugin "$1" || return 1
+  # A main Agent's copy of the plugin from a release before #1056 goes before this Engine's start reads plugins (#1056);
+  # it is kept for a rollback to that release.
+  stash_old_profile_plugin "$1" || return 1
   raise_sandbox_memory "$1" || return 1
   engine "$1" up -d --wait --wait-timeout "$wait" || return 1
   container=$(engine_project "$1")
@@ -868,6 +903,8 @@ restore_old_engine() {
     chmod 600 .install-lock/env.tmp || return 1
     mv .install-lock/env.tmp .env.install || return 1
   fi
+  # A release before #1056 loads a main Agent's plugin from its profile: put back what this update moved out (#1056).
+  restore_stashed_profile_plugins || return 1
   rm -rf "$(engine_folder first)"
   rmdir .engines 2> /dev/null || true
   rm -f .install-lock/old-engine
@@ -891,6 +928,9 @@ restore_previous_engine() {
   # by digest, and a source build kept it under the -previous name before rebuilding the tag. The files this release
   # brought stay until every Engine runs from the previous ones, as an Engine of this release may restart meanwhile.
   previous_engine_files_kept_back || return 1
+  # A release before #1056 loads its plugin from the profile; the copy this update took out goes back before its Engine
+  # starts (#1056).
+  restore_stashed_profile_plugins || return 1
   restored=0
   for name in $(engine_names); do
     # Each sandbox gets its own Engine's key again, as engine_start gives it: the key last read belongs to another Company.
@@ -1810,6 +1850,8 @@ if ! engines_up; then
 fi
 # Every Engine started from this release's files, which stay whatever fails next.
 engine_files=
+# The per-profile copies the update took out are no longer needed: a rollback cannot follow this point.
+drop_stashed_profile_plugins || echo 'The old per-profile plugin copies could not all be removed: remove .gtmworks-plugin under each profile.' >&2
 if [ "$operation" = update ] && [ -z "$release_image" ]; then
   # auth is recreated when its settings changed (password rules, session length) and must be healthy.
   compose up -d --no-deps --wait --wait-timeout 300 auth web worker
