@@ -44,7 +44,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  if(section==='work/new'||section==='work/board') return <Page title={title}><main className="content"><Board key={company.id} company={company.id} slug={slug} writer={canCreate} reviewer={manage} me={user.id} creating={section==='work/new'}/></main></Page>;
  // The list and the calendar read the same board (#845): their frame is drawn here and their Cards are the board's read.
  if(section==='work/list'||section==='work/calendar') return <Page title={title}><main className="content"><BoardViews key={`${company.id}:${section}`} company={company.id} slug={slug} view={section==='work/list'?'list':'calendar'} writer={canCreate}/></main></Page>;
- const {data:members}=section==='settings/members'?await db.from('members').select('person_id,role,grant_publishing,grant_money_figures,grant_customer_data,people(name)').eq('company_id',company.id).order('role'): {data:[]};
+ const {data:members}=section==='settings/members'?await db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).order('role'): {data:[]};
  // The Owner's Invite link form on the legacy Members page (#953): the Agents they may show beside the main one.
  const {data:inviteAgents}=section==='settings/members'&&canOwner?await db.from('hermes_agents').select('id,connection_id,name,is_default').eq('company_id',company.id).order('is_default',{ascending:false}).order('name'):{data:[]};
  const {data:companyHermesAgents}=section==='agents'?await db.from('hermes_agents').select('id,connection_id,name,speciality,is_default').eq('company_id',company.id).order('name'):{data:[]};

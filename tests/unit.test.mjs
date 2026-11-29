@@ -76,10 +76,15 @@ test('app motion contains no broad transitions or the old page entrances', () =>
   assert.doesNotMatch(readFileSync(`app/${file}`, 'utf8'), /transition\s*:\s*all\b|work-enter|work-in|view-transition|420ms|veil-out|card-close|modal-wrap\.closing/, file);
  }
 });
-test('the four roles and independent grants are documented', () => {
+// Spec #926 (#931): the Grants are gone. The four Roles keep their fixed meanings: no Grant term, and no Company changes
+// what a Role may do.
+test('the four roles are documented with fixed meanings, and no Grant', () => {
  const glossary=readFileSync('GLOSSARY.md','utf8');
  assert.ok(!/reviewer/i.test(glossary),'the reviewer Role is gone');
- for(const value of ['Administrator, Manager, Contributor, or Viewer','publishing, money figures, or customer data']) assert.ok(glossary.includes(value));
+ assert.ok(glossary.includes('Administrator, Manager, Contributor, or Viewer'));
+ assert.ok(!glossary.includes('**Grant /'),'Grant has left the glossary');
+ assert.doesNotMatch(glossary,/\bgrants?\b|money figures|customer data|صلاحية منفصلة/i,'no term names a Grant');
+ assert.doesNotMatch(glossary,/may change what every role/i,'no Company changes a Role\'s permissions');
 });
 test('schema prevents contributor and viewer approval', () => {
  const sql=readFileSync('supabase/migrations/20261104000000_foundation.sql','utf8');

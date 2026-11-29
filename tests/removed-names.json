@@ -40,5 +40,14 @@
    "release_agent_change",
    "renew_agent_change"
   ]
+ },
+ "grants": {
+  "issue": 931,
+  "tables": ["role_permissions"],
+  "columns": {
+   "members": ["grant_publishing", "grant_money_figures", "grant_customer_data"],
+   "member_invitations": ["grant_publishing", "grant_money_figures", "grant_customer_data"]
+  },
+  "functions": []
  }
 }

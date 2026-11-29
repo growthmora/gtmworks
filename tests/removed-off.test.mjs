@@ -8,9 +8,11 @@ import { namedIn, productAndScripts } from './switched-off.mjs';
 // stay, unread, until the removal spec drops them (ADR 0036 item 6). That spec reads the same list,
 // tests/removed-names.json, one entry per feature with the ticket that switched it off. Migrations, the generated schema
 // file and database tests are outside the check. A function of a kept feature that also reads a removed table (the list
-// of "Waiting on you", the shared Skills' work) is not listed: it changes with the drop.
+// of "Waiting on you", the shared Skills' work) is not listed: it changes with the drop. A feature that kept columns on a
+// table that stays (the Grants on a Member and on an invitation) lists them by table, and the check finds each by name.
+/** @type {Record<string,{issue:number,tables:string[],functions:string[],columns?:Record<string,string[]>}>} */
 const features=JSON.parse(readFileSync('tests/removed-names.json','utf8'));
-const names=Object.values(features).flatMap(({tables,functions})=>[...tables,...functions]);
+const names=[...new Set(Object.values(features).flatMap(({tables,functions,columns={}})=>[...tables,...functions,...Object.values(columns).flat()]))];
 /** @param {string} text */
 const removedNames=text=>namedIn(names,text);
 // Every database function the schema makes, and each listed function the schema does not have.
@@ -37,10 +39,26 @@ test('the three request queues (#930) list their tables and every database funct
  assert.deepEqual(unmade(functions),[],'a listed function the schema does not have');
 });
 
+test('the Grants (#931) list role_permissions and the three Grant columns of a Member and an invitation', () => {
+ const { tables, columns, functions } = features.grants;
+ assert.deepEqual(tables,['role_permissions']);
+ assert.deepEqual(functions,[]);
+ const grants=['grant_publishing','grant_money_figures','grant_customer_data'];
+ assert.deepEqual(columns,{members:grants,member_invitations:grants});
+ // Each listed column is one the schema makes on its table.
+ const schema=readFileSync('supabase/schema.sql','utf8');
+ for(const [table,listed] of Object.entries(columns)) {
+  const body=schema.match(new RegExp(`^CREATE TABLE public\\.${table} \\(([\\s\\S]*?)^\\);`,'m'))?.[1]||'';
+  assert.deepEqual(listed.filter(column=>!new RegExp(`^\\s+${column} `,'m').test(body)),[],`a listed column ${table} does not have`);
+ }
+ assert.match(schema,/^CREATE TABLE public\.role_permissions \(/m);
+});
+
 test('the check finds a removed table or function named in code, and passes names that only hold one', () => {
  assert.deepEqual(removedNames("const {data}=await db.from('agent_rules').select('id');"),[{name:'agent_rules',line:1}]);
  assert.deepEqual(removedNames("a\nawait db.rpc('decide_agent_rule',{c})"),[{name:'decide_agent_rule',line:2}]);
  assert.deepEqual(removedNames("db.from('waiting_items').select('id,agent_rules(body)')"),[{name:'agent_rules',line:1}]);
+ assert.deepEqual(removedNames("db.from('members').update({role,grant_publishing:true})"),[{name:'grant_publishing',line:1}]);
  assert.deepEqual(removedNames("db.from('agent_rules_seen'); my_agent_rules(); // agent_rulesX"),[]);
 });
 
