@@ -455,6 +455,17 @@ test('a failed key cleanup after the server left puts the card back for the next
  } finally { await fake.close(); }
 });
 
+// #1037: a later test of a keyed server has no copy of its values, so its reason is left out rather than guessed at.
+test('a keyed server tested without its values says attention and no reason', async () => {
+ const {fake,target}=await companyEngine();
+ try {
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'odoo-secret'}]}),null);
+  fake.settings.appErrors.odoo='could not start with odoo-secret';
+  assert.deepEqual(await testServer(target,'odoo'),{state:'attention',tools:[]},'no value can be named, so no reason is passed on');
+  assert.deepEqual(await testServer(target,'odoo',{secrets:['odoo-secret']}),{state:'attention',tools:[],reason:'could not start with [redacted]'},'with the value, it is redacted');
+ } finally { await fake.close(); }
+});
+
 // Open Design is the Owner's (decision 0079, ADR 0035): its card is the own-tool form filled in for a command in the work
 // sandbox, and once added under its name it is a command server like any other. No path makes, keys or removes a design
 // profile: nothing gtmworks asks the Engine names an `od-` profile.
