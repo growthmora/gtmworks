@@ -439,6 +439,21 @@ test('a key row can be given as a file, and the card marks which keys are files'
   await expect.element(form.getByText(String(ar['keyFileNote']))).toBeVisible();
 });
 
+// #1022: a value input is marked "as a file" by the picked Agents' own servers only: one Agent's file key never marks
+// another's, and when the picked Agents differ the mark names the ones that take it as a file.
+test('a key value input is marked as a file by the picked agents\' own servers', async () => {
+  vi.stubGlobal('fetch', () => { reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })); });
+  const made: AppItem = { key: 'ga4', name: 'GA4', mark: 'GA', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: [], keys: ['TOKEN'], state: 'off',
+    use: text['use.command'], can: text['can.command'], words: 'ga4', agents: [{ ...agent(lead, 'Lead', true, 'off'), keys: ['TOKEN'] }, { ...agent(writer, 'Writer', true, 'off'), keys: ['TOKEN'], files: ['TOKEN'] }] };
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  const label = () => screen.container.querySelector('#app-key-TOKEN')?.closest('label')?.textContent;
+  expect(label()).toBe('TOKEN');
+  await screen.container.querySelector<HTMLButtonElement>(`#app-pick-${writer}`)!.click();
+  await expect.poll(label).toBe('TOKEN (as a file for Writer)');
+  await screen.container.querySelector<HTMLButtonElement>(`#app-pick-${lead}`)!.click();
+  await expect.poll(label).toBe('TOKEN (as a file)');
+});
+
 // #1037: a keyed command server already added asks for its key values again when it is turned on for an Agent, with one
 // hidden input per name the card reads, and sends nothing until every value is typed.
 test('a keyed command server asks for its key values when it is turned on for an agent', async () => {

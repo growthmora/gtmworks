@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { sandboxServer, sandboxCommandOf, sandboxCommandOk, sandboxKeyRowsOk, sandboxRoute, sandboxSecretName, sandboxSecretOf } from '../lib/sandbox-command.mjs';
-import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -191,16 +191,24 @@ test('a server with a file key keeps its stdio and exit status, and a stop signa
  assert.equal(piped.stdout,'HELLO');
  assert.equal(piped.status,3,'the server\'s own exit status');
  const waiting='require("fs").writeFileSync(process.argv[1],process.env.GOOGLE_APPLICATION_CREDENTIALS);process.on("SIGTERM",()=>process.exit(0));setInterval(()=>{},1000)';
- const at=join(mkdtempSync(join(tmpdir(),'gtmw-')),'path');
+ const scratch=mkdtempSync(join(tmpdir(),'gtmw-')); const at=join(scratch,'path');
  const server=sandboxServer({profile,key:'ga4',command:'node',args:['-e',waiting,at],keys:['GOOGLE_APPLICATION_CREDENTIALS'],files:['GOOGLE_APPLICATION_CREDENTIALS'],token:'0123abcd'});
- const child=spawn('bash',['-c',runnableOf(server)],{env:fileEnv({GOOGLE_APPLICATION_CREDENTIALS:'v'}),stdio:['pipe','pipe','inherit']});
- for(let waited=0;waited<100&&!existsSync(at);waited++) await new Promise(done=>setTimeout(done,50));
- const path=readFileSync(at,'utf8');
- assert.equal(readFileSync(path,'utf8'),'v');
+ assert.ok(server);
+ // The helper and the server run in a process group of their own, so a failure here still ends both.
+ const child=spawn('bash',['-c',runnableOf(server)],{env:fileEnv({GOOGLE_APPLICATION_CREDENTIALS:'v'}),stdio:['pipe','pipe','inherit'],detached:true});
  const ended=new Promise(done=>child.on('exit',(code,signal)=>done({code,signal})));
- child.kill('SIGTERM');
- assert.deepEqual(await ended,{code:0,signal:null},'the server got the signal and ended on its own');
- assert.equal(existsSync(dirname(path)),false,'the file is gone with its server');
+ const within=(promise,ms)=>Promise.race([promise,new Promise((_,fail)=>setTimeout(()=>fail(new Error(`no answer within ${ms} ms`)),ms).unref())]);
+ try {
+  for(let waited=0;waited<100&&!existsSync(at);waited++) await new Promise(done=>setTimeout(done,50));
+  const path=readFileSync(at,'utf8');
+  assert.equal(readFileSync(path,'utf8'),'v');
+  child.kill('SIGTERM');
+  assert.deepEqual(await within(ended,10000),{code:0,signal:null},'the server got the signal and ended on its own');
+  assert.equal(existsSync(dirname(path)),false,'the file is gone with its server');
+ } finally {
+  try { process.kill(-child.pid,'SIGKILL'); } catch {}
+  rmSync(scratch,{recursive:true,force:true});
+ }
 });
 
 test('a file key that did not arrive starts no server and leaves no folder', () => {
