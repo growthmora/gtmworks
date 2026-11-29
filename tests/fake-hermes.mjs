@@ -553,6 +553,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   noAccountText:usageLimitFirstError,
   configDefaults:/** @type {any} */({}),configSchema:/** @type {{fields:Record<string,any>,category_order:string[]}} */({fields:{},category_order:[]}),
   configWriteFail:/** @type {Set<string>} */(new Set()),
+  envWriteFail:/** @type {Set<string>} */(new Set()),serverCreateFail:/** @type {Set<string>} */(new Set()),serverCreateDrop:/** @type {Set<string>} */(new Set()),serverCreateLost:/** @type {Set<string>} */(new Set()),configGarbleAt:/** @type {Map<string,number>} */(new Map()),serverDeleteFail:/** @type {Set<string>} */(new Set()),envDeleteFail:/** @type {Set<string>} */(new Set()),
   // A profile whose every management request is answered with this status (#937): 403 refuses it, 503 does not answer.
   profileStatus:/** @type {Map<string,number>} */(new Map()),
   // Audio (#162; hermes_cli/web_routers/audio.py 223-352): the sound the speak route answers with, the provider's refusal
@@ -1452,14 +1453,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(settings.envDropped.has(named)) { request.socket.destroy(); return; }
     if(request.method==='PUT') {
      if(settings.envHang.has(named)) return;
-     if(settings.failStep==='env'||settings.envFail.has(named)||(named!=='default'&&!target)) return send(response,500,{detail:'Internal Server Error'});
+     if(settings.failStep==='env'||settings.envFail.has(named)||[...settings.envWriteFail].some(suffix=>String(body?.key).endsWith(suffix))||(named!=='default'&&!target)) return send(response,500,{detail:'Internal Server Error'});
      if(typeof body?.value==='string'&&(body.value.includes('...')||body.value.includes('***'))) return send(response,400,{detail:'Refusing to save a redacted credential preview'});
      if(body?.key==='API_SERVER_KEY'&&target) target.key=body.value;
      else envOf()[body?.key]=body?.value;
      return send(response,200,{ok:true,key:body?.key,config_updates:[]});
     }
     if(request.method==='DELETE') {
-     if(settings.envFail.has(named)) return send(response,500,{detail:'Internal Server Error'});
+     if(settings.envFail.has(named)||[...settings.envDeleteFail].some(suffix=>String(body?.key).endsWith(suffix))) return send(response,500,{detail:'Internal Server Error'});
      if(!target) return send(response,404,{detail:`Profile '${named}' does not exist.`});
      const env=envOf();
      if(!env[body?.key]) return send(response,404,{detail:`${body?.key} not found in .env`});
@@ -1495,6 +1496,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(url.pathname==='/api/config'&&['GET','PUT'].includes(request.method)) {
     if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
     if(request.method==='GET') {
+     // The n-th read of a profile's config answers 200 with a body that is no JSON, once (#1037).
+     if(settings.configGarbleAt.has(scoped)) { const left=settings.configGarbleAt.get(scoped)-1; if(left>0) settings.configGarbleAt.set(scoped,left); else { settings.configGarbleAt.delete(scoped); response.writeHead(200,{'content-type':'application/json'}); return response.end('{not json'); } }
      // As get_config answers: saved values over the Engine's defaults, or the saved values alone with
      // include_defaults=false; a dict-form model is flattened and its context length surfaced (web_server_config.py 587-599).
      const merged=url.searchParams.get('include_defaults')==='false'?structuredClone(home.config):merge(settings.configDefaults,merge(settings.managedConfig,home.config));
@@ -1650,12 +1653,16 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // hermes_cli/web_server_mcp.py _normalize_mcp_server_create: exactly one of an address or a command (stdio), and a
     // stdio server takes no HTTP sign-in.
     if(!name||Boolean((body?.url||'').trim())===Boolean((body?.command||'').trim())) return send(response,400,{detail:'Provide exactly one of URL or command'});
+    if(settings.serverCreateFail.has(`${scoped}:${name}`)) { settings.serverCreateFail.delete(`${scoped}:${name}`); return send(response,500,{detail:'Internal Server Error'}); }
+    if(settings.serverCreateDrop.has(`${scoped}:${name}`)) { settings.serverCreateDrop.delete(`${scoped}:${name}`); request.socket.destroy(); return; }
     if(Object.hasOwn(servers,name)) return send(response,409,{detail:`Server '${name}' already exists`});
     const auth=(body.auth||'none').toLowerCase();
     if(!['none','oauth','header'].includes(auth)) return send(response,400,{detail:'Unsupported auth mode'});
     if(body.command) {
      if(auth!=='none'||body.bearer_token!==undefined) return send(response,400,{detail:'HTTP authentication is not supported for stdio MCP servers'});
-     keepServers({...servers,[name]:{command:body.command,...(Array.isArray(body.args)&&body.args.length?{args:[...body.args]}:{})}});
+     keepServers({...servers,[name]:{command:body.command,...(Array.isArray(body.args)&&body.args.length?{args:[...body.args]}:{}),...(body.env&&typeof body.env==='object'&&Object.keys(body.env).length?{env:{...body.env}}:{})}});
+     // The entry is saved and the answer is lost on the way back (#1037).
+     if(settings.serverCreateLost.has(`${scoped}:${name}`)) { settings.serverCreateLost.delete(`${scoped}:${name}`); request.socket.destroy(); return; }
      return send(response,200,{name,transport:'stdio',url:null,command:body.command,args:body.args||[],auth:null,enabled:true,tools:null,source:'config',plugin:null});
     }
     if(auth==='header'&&!body.bearer_token) return send(response,400,{detail:'Bearer token is required'});
@@ -1669,7 +1676,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const name=decodeURIComponent(server[1]);
     if(!home||!servers[name]) return send(response,404,{detail:`Server '${name}' not found`});
     if(server[2]==='enabled'&&request.method==='PUT') { keepServers({...servers,[name]:{...servers[name],enabled:Boolean(body?.enabled)}}); return send(response,200,{ok:true,name,enabled:Boolean(body?.enabled)}); }
-    if(!server[2]&&request.method==='DELETE') { const rest={...servers}; delete rest[name]; keepServers(rest); return send(response,200,{ok:true}); }
+    if(!server[2]&&request.method==='DELETE') { if(settings.serverDeleteFail.has(`${scoped}:${name}`)) { settings.serverDeleteFail.delete(`${scoped}:${name}`); return send(response,500,{detail:'Internal Server Error'}); } const rest={...servers}; delete rest[name]; keepServers(rest); return send(response,200,{ok:true}); }
     if(server[2]==='test'&&request.method==='POST') {
      if(Object.hasOwn(settings.appVerdicts,name)) return send(response,200,settings.appVerdicts[name]);
      if(typeof settings.appErrors[name]==='string') return send(response,200,{ok:false,error:settings.appErrors[name],tools:[]});

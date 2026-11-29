@@ -7431,6 +7431,7 @@ begin
     when new.action='company_knowledge_changed' then jsonb_build_object('part',new.knowledge_part,'cleared',new.knowledge_cleared)
     when new.action in ('app_connected','app_disconnected') then jsonb_build_object('app',new.app)
      ||case when new.agent_id is null then '{}'::jsonb else jsonb_strip_nulls(jsonb_build_object('agent_name',(select a.name from public.hermes_agents a where a.id=new.agent_id))) end
+     ||case when new.env_names is null then '{}'::jsonb else jsonb_build_object('keys',to_jsonb(new.env_names)) end
     when new.action in ('subscription_connected','subscription_disconnected','provider_key_set','provider_key_removed') then jsonb_build_object('provider',new.provider)
     when new.action='provider_switched' then jsonb_build_object('provider',new.provider,'from_name',new.from_name,'to_name',new.to_name)
     when new.action='fallback_model_used' then jsonb_build_object('from_provider',new.from_provider,'from_model',new.from_model,'to_provider',new.to_provider,'to_model',new.to_model)
@@ -9460,6 +9461,25 @@ begin
 end $_$;
 
 ALTER FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid) OWNER TO postgres;
+
+--
+-- Name: record_app_connected(uuid, text, uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
+ if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if env_names is null or (cardinality(env_names) not between 1 and 20 or array_position(env_names,null) is not null
+  or array_to_string(env_names,' ') !~ '^[A-Z_][A-Z0-9_]{0,63}( [A-Z_][A-Z0-9_]{0,63})*$') then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_connected.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names) values (c,auth.uid(),'app_connected',app_key,record_app_connected.agent,record_app_connected.env_names);
+end $_$;
+
+ALTER FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[]) OWNER TO postgres;
 
 --
 -- Name: record_app_disconnected(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13478,7 +13498,9 @@ CREATE TABLE public.company_audit (
     from_model text,
     to_provider text,
     to_model text,
+    env_names text[],
     CONSTRAINT company_audit_action_check CHECK ((action = ANY (ARRAY['company_renamed'::text, 'agent_level_changed'::text, 'company_knowledge_changed'::text, 'app_connected'::text, 'app_disconnected'::text, 'subscription_connected'::text, 'subscription_disconnected'::text, 'provider_key_set'::text, 'provider_key_removed'::text, 'provider_switched'::text, 'fallback_model_used'::text]))),
+    CONSTRAINT company_audit_env_names CHECK (((env_names IS NULL) OR ((action = 'app_connected'::text) AND ((cardinality(env_names) >= 1) AND (cardinality(env_names) <= 20)) AND (array_position(env_names, NULL::text) IS NULL) AND (array_to_string(env_names, ' '::text) ~ '^[A-Z_][A-Z0-9_]{0,63}( [A-Z_][A-Z0-9_]{0,63})*$'::text)))),
     CONSTRAINT company_audit_values CHECK ((((action = 'company_renamed'::text) AND (old_name IS NOT NULL) AND (new_name IS NOT NULL)) OR ((action = 'agent_level_changed'::text) AND ((old_level >= 1) AND (old_level <= 3)) AND ((new_level >= 1) AND (new_level <= 3))) OR ((action = 'company_knowledge_changed'::text) AND (knowledge_part IS NOT NULL) AND (knowledge_cleared IS NOT NULL)) OR ((action = ANY (ARRAY['app_connected'::text, 'app_disconnected'::text])) AND (app IS NOT NULL)) OR ((action = ANY (ARRAY['subscription_connected'::text, 'subscription_disconnected'::text])) AND (provider = ANY (ARRAY['openai-codex'::text, 'anthropic'::text]))) OR ((action = ANY (ARRAY['provider_key_set'::text, 'provider_key_removed'::text])) AND (provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text)) OR ((action = 'provider_switched'::text) AND (actor_id IS NULL) AND (switch_id IS NOT NULL) AND (from_account IS NOT NULL) AND (to_account IS NOT NULL) AND (from_name IS NOT NULL) AND (to_name IS NOT NULL) AND (provider = ANY (ARRAY['openai-codex'::text, 'anthropic'::text])) AND (switch_id ~ '^[0-9a-f]{32}$'::text) AND (from_account ~ '^[A-Za-z0-9_-]{1,64}$'::text) AND (to_account ~ '^[A-Za-z0-9_-]{1,64}$'::text) AND (from_account <> to_account) AND (from_name = btrim(from_name)) AND ((char_length(from_name) >= 1) AND (char_length(from_name) <= 80)) AND (from_name !~ '[[:cntrl:]]'::text) AND (to_name = btrim(to_name)) AND ((char_length(to_name) >= 1) AND (char_length(to_name) <= 80)) AND (to_name !~ '[[:cntrl:]]'::text)) OR ((action = 'fallback_model_used'::text) AND (actor_id IS NULL) AND (run_id IS NOT NULL) AND (from_provider IS NOT NULL) AND (from_model IS NOT NULL) AND (to_provider IS NOT NULL) AND (to_model IS NOT NULL) AND (run_id ~ '^[\w.:-]{1,200}$'::text) AND (from_provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text) AND (to_provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text) AND (from_model ~ '^[^\s[:cntrl:]]{1,200}$'::text) AND (to_model ~ '^[^\s[:cntrl:]]{1,200}$'::text) AND ((from_provider IS DISTINCT FROM to_provider) OR (from_model IS DISTINCT FROM to_model)))))
 );
 
@@ -22483,6 +22505,13 @@ GRANT ALL ON FUNCTION public.record_agent_profile_made(agent uuid, engine_profil
 
 REVOKE ALL ON FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid) TO authenticated;
+
+--
+-- Name: FUNCTION record_app_connected(c uuid, app_key text, agent uuid, env_names text[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[]) TO authenticated;
 
 --
 -- Name: FUNCTION record_app_disconnected(c uuid, app_key text); Type: ACL; Schema: public; Owner: postgres

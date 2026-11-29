@@ -11,6 +11,7 @@ import { CardCallout, CommentField, RunControl } from './card-talk';
 import { PassedLine, ReviewCallout } from './card-review';
 import { CardFileChips, CardFilesRow } from './card-files';
 import { useCardChanges } from './board-live';
+import { OwnWords, ownDirection } from '@/lib/bidi';
 import { DateRow, DescriptionEdit, StatusMenu, TitleEdit, WaitsFor } from './card-window-edit';
 import { ArchivedCallout, CardMore } from './board-archive';
 import en from '@/lib/messages/card-window.en.json';
@@ -269,7 +270,7 @@ export function CardWindow({company,id,seen,writer,reviewer=false,board=[],cardH
   const who='person' in comment.author?comment.author.person:comment.author.agent?.name??c('cwAnAgent');
   const face='person' in comment.author?<Letter name={comment.author.person} size={28}/>:comment.author.agent?<AgentFace agent={comment.author.agent.id} size={28}/>:<NoOne size={28}/>;
   return <li key={comment.id} className="lg-row lg-row--note">{face}<div className="lg-body"><p className="lg-line"><b className="lg-name"><bdi>{who}</bdi></b> <span className="lg-act">{c('cwCommented')}</span></p>
-   {comment.body.trim()&&<div className="lg-note lg-note--md" dir="auto"><CardDescription body={comment.body} ui={ui} c={c}/></div>}{card&&<CardFileChips files={card.files.filter(file=>file.comment===comment.id)} href={file=>fileHref(card.id,file.key)} c={c}/>}<p className="lg-meta"><span className="lg-time num">{time(comment.at)}</span></p></div></li>;
+   {comment.body.trim()&&<div className="lg-note lg-note--md" dir={ownDirection(comment.body)}><CardDescription body={comment.body} ui={ui} c={c}/></div>}{card&&<CardFileChips files={card.files.filter(file=>file.comment===comment.id)} href={file=>fileHref(card.id,file.key)} c={c}/>}<p className="lg-meta"><span className="lg-time num">{time(comment.at)}</span></p></div></li>;
  }):empty('cwNoComments');
  const activity=(list:CompanyCard['activity'])=>list.length?byDay(list,event=>{
   const actor=event.agent?.name??event.by??null;
@@ -279,7 +280,7 @@ export function CardWindow({company,id,seen,writer,reviewer=false,board=[],cardH
  }):empty('cwNoActivity');
  const runs=(list:CompanyCard['runs'])=>list.length?<ol className="cw-runs">{[...list].reverse().map(run=><li key={run.id} className="cw-run">{run.by?<Letter name={run.by.person} size={28}/>:run.agent?<AgentFace agent={run.agent.id} size={28}/>:<NoOne size={28}/>}<div className="od-field">
    <span className="cw-run__t"><span className="num">#{run.n}</span> · <bdi>{run.by?.person??run.agent?.name??c('cwAnAgent')}</bdi> · <span className={`cw-run__o${run.state==='failed'?' is-fail':run.state==='running'?' is-run':''}`}>{run.state==='running'&&<span className="dot dot--working" aria-hidden="true"/>}{c(runKey[run.state])}</span></span>
-   <span className="cw-run__d num">{at(run.startedAt)}{run.endedAt!=null&&<> {ui==='rtl'?'←':'→'} {at(run.endedAt)}</>}</span>{run.summary&&<span className="cw-run__n" dir="auto">{run.summary}</span>}</div></li>)}</ol>:empty('cwNoRuns');
+   <span className="cw-run__d num">{at(run.startedAt)}{run.endedAt!=null&&<> {ui==='rtl'?'←':'→'} {at(run.endedAt)}</>}</span>{run.summary&&<OwnWords className="cw-run__n" text={run.summary}/>}</div></li>)}</ol>:empty('cwNoRuns');
  // A tab the Engine has not answered for yet says so; one it answered before keeps that read and says it is not fresh.
  const panel=!card?<p className="cw-said" role={read.state==='failed'?'alert':'status'}>{read.state==='failed'?c('cwReadFailed'):read.state==='missing'?'':c('cwReading')}</p>
   :tab==='comments'?comments(card.comments):tab==='activity'?activity(card.activity):runs(card.runs);
@@ -305,7 +306,7 @@ export function CardWindow({company,id,seen,writer,reviewer=false,board=[],cardH
      {editable&&card&&<DescriptionEdit key={`description:${card.id}`} company={company} card={card.id} body={card.description} ui={ui} c={c} onSaved={saved}/>}
      {!editable&&card&&card.description.trim()&&<section className="cw-sec cw-desc-sec" aria-labelledby="cw-h-desc"><h3 className="sr-only" id="cw-h-desc">{c('cwDescription')}</h3><CardDescription body={card.description} ui={ui} c={c}/></section>}
      {card&&card.column==='done'&&(card.summary||card.files.some(file=>file.from==='summary')||card.review?.state==='passed')&&<section className="cw-sec" aria-labelledby="cw-h-res"><h3 className="sr-only" id="cw-h-res">{c('cwResult')}</h3><div className="cw-result">
-      {card.summary&&<p className="cw-sum" dir="auto">{card.summary}</p>}<CardFileChips files={card.files.filter(file=>file.from==='summary')} href={file=>fileHref(card.id,file.key)} c={c}/><PassedLine card={card} c={c} sym={sym({kind:'passed'})}/></div></section>}
+      {card.summary&&<OwnWords as="p" className="cw-sum" text={card.summary}/>}<CardFileChips files={card.files.filter(file=>file.from==='summary')} href={file=>fileHref(card.id,file.key)} c={c}/><PassedLine card={card} c={c} sym={sym({kind:'passed'})}/></div></section>}
     </div>
     {read.state!=='missing'&&side}
     {read.state!=='missing'&&<section className="cw-feed" aria-label={c('cwFeed')}>

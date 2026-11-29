@@ -74,8 +74,12 @@ _Avoid_: company model, inherited model, follows the company
 Whether an Agent saves what it learns, its notes and its Skills, by itself or asks first. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator changes one Agent's in Learning, or applies one to every Agent of the Company at once, after a confirmation that names each Agent holding another. It is applied to every Agent, never kept for an Agent to take later: an Agent changed alone stays as it is until the next apply. A new Agent starts with the main Agent's.
 _Avoid_: approval mode, learning setting
 
+**Key / مفتاح**:
+A value an Administrator gives a command MCP server on the apps sheet so it can start: its name is the environment variable the server reads, and its value is hidden while typed and never shown again. A key may be given **as a file / كملف**, for a server that wants a path: the server's variable then holds the path of a file with the value, kept in the sandbox's memory only while the server runs. The value is kept in the Engine, in each Agent profile's own secrets, and reaches the server by name, never on a command line or the work disk; the card lists the names only. A key belongs to one command server on one Agent's profile, and removing the server removes its keys (ADR 0038).
+_Avoid_: token, secret (a token is a remote server's sign-in, ADR 0021)
+
 **Work sandbox / صندوق الشغل**:
-A Company's own machine for its Agents' work: commands, files, code, a Screen with a browser, and video rendering. Every Agent of the Company works in the same one, so anything in it can be seen by any Member who talks to any of the Company's Agents. It holds no key of any kind. From inside it nothing of another Company, of the Engine or of the install can be reached; it reaches the internet only.
+A Company's own machine for its Agents' work: commands, files, code, a Screen with a browser, and video rendering. Every Agent of the Company works in the same one, so anything in it can be seen by any Member who talks to any of the Company's Agents. It holds no key of gtmworks's own; a command server that has keys keeps them in its memory under the names the server reads, for as long as it runs (ADR 0038). From inside it nothing of another Company, of the Engine or of the install can be reached; it reaches the internet only.
 _Avoid_: container, VM, workspace, environment
 
 **Screen / الشاشة**:

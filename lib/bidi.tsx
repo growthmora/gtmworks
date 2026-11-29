@@ -1,7 +1,37 @@
+import { lineDirection } from '@/lib/card-description.mjs';
+
 // A line keeps the interface's direction and isolates the runs of the other script it quotes (design-reference: bx,
-// bxLtr): the Arabic example in English, an Agent's Latin name or an email in Arabic.
-export const isolate=(text:string,rtl:boolean)=>text.split(rtl?/([A-Za-z](?:[A-Za-z0-9 &.@_+-]*[A-Za-z0-9])?)/:/([\u0600-\u06FF](?:[^A-Za-z“”"]*[\u0600-\u06FF])?)/)
- .map((part,index)=>index%2?<bdi key={index} dir={rtl?'ltr':'rtl'}>{part}</bdi>:part);
+// bxLtr): the Arabic example in English, an Agent's Latin name, an email, a link or a file path in Arabic. The two rules
+// mirror each other (#1042). A Latin run starts at a Latin letter, with the digits an id starts with (123abc), and ends
+// on a Latin letter, a digit, a mark or `/`; inside, it crosses anything but an Arabic letter, a line break and «», so a
+// path, a link, an apostrophe (O'Reilly) and any hyphen (Jean‑Luc) stay inside it. An Arabic run keeps its vowel
+// marks, which Unicode counts as Inherited, not Arabic, and crosses anything but a Latin letter, a line break and "“”.
+const latinRun=/([0-9]*\p{Script=Latin}(?:[^\p{Script_Extensions=Arabic}\n«»]*[\p{Script=Latin}0-9\p{M}/])?)/u;
+const arabicRun=/(\p{Script_Extensions=Arabic}(?:[^\p{Script=Latin}“”"\n]*[\p{Script_Extensions=Arabic}\p{M}])?)/u;
+/** The text cut into what keeps the line's direction (even places) and the other script's runs (odd places). */
+export const otherRuns=(text:string,rtl:boolean)=>text.split(rtl?latinRun:arabicRun);
+/** Whether `text` may sit inside one run of the other script, so the runs on either side of it read as one. */
+export const joinsRuns=(text:string,rtl:boolean)=>rtl?/^[^\p{Script_Extensions=Arabic}\n«»]+$/u.test(text):/^[^\p{Script=Latin}“”"\n]+$/u.test(text);
+/** Whether `text` holds a letter of the line's own script, only the other script's, or no letter of either. */
+export const scriptIn=(text:string,rtl:boolean):'own'|'other'|'none'=>{
+ const arabic=/\p{Script_Extensions=Arabic}/u.test(text), latin=/\p{Script=Latin}/u.test(text);
+ return (rtl?arabic:latin)?'own':(rtl?latin:arabic)?'other':'none';
+};
+export const isolate=(text:string,rtl:boolean)=>otherRuns(text,rtl).map((part,index)=>index%2?<bdi key={index} dir={rtl?'ltr':'rtl'}>{part}</bdi>:part);
+// An Agent's or a person's own words on a Card and on its question card (#1042): each line laid out in its main
+// language by word count (lineDirection), never by its first letter, so one English word at the start of an Arabic line
+// does not turn it round, and the other script's runs inside it are isolated so each reads in place. The whole text
+// takes the direction of all its words; a line with no word to count (a number, an emoji) takes the whole text's. Each
+// line keeps its line break, so the text reads as written and a blank line keeps its height.
+export function OwnWords({text,as:Tag='span',className}:{text:string,as?:'span'|'p',className?:string}) {
+ const dir=ownDirection(text);
+ const line=(words:string,whole:'rtl'|'ltr'|'auto')=>{ const own=lineDirection(words)||whole; return own==='auto'?words:isolate(words,own==='rtl'); };
+ const lines=text.split('\n');
+ if(lines.length<2) return <Tag className={className} dir={dir}>{line(text,dir)}</Tag>;
+ return <Tag className={className} dir={dir}>{lines.map((words,index)=><span key={index} className="own-line" dir={lineDirection(words)||dir}>{line(words,dir)}{index<lines.length-1&&'\n'}</span>)}</Tag>;
+}
+// The direction of an Agent's own words, and of the frame that holds them, by the same rule.
+export const ownDirection=(text:string):'rtl'|'ltr'|'auto'=>lineDirection(text)||'auto';
 // A sentence with names in it, each name isolated (and bold where the row's style says so, design-reference:
 // .handoff__t bdi). `say` fills a catalogue key's {0}, {1}… with the names in order.
 export const named=(say:(key:string,...values:unknown[])=>string,key:string,...names:string[])=>

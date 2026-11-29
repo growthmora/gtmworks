@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -131,8 +131,16 @@ export function AppDetail(props:{place:AppsPlace,company:string,owner:boolean,rt
 function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFor}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string}) {
  const say=sayer(text); const router=useRouter(); const reader=useAppsReader(company); const {language}=reader;
  const [run,setRun]=useState<Run>(idle); const [asking,setAsking]=useState(false); const [error,setError]=useState<string|Failure>(failed?'signInFailed':'');
- const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({});
+ const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({}); const [keys,setKeys]=useState<Record<string,string>>({});
  const own=item.agents.filter(agent=>agent.own);
+ // A command server's keys are kept by the Engine only, so turning it on for an agent asks for their values again (#1021,
+ // #1037); the card lists their names and never a stored value. Each Agent's own server names its own keys, so a connect
+ // asks for the names of the Agents it turns the server on for, and sends each Agent its own.
+ const keysOf=(id:string)=>item.auth==='command'?item.agents.find(agent=>agent.id===id)?.keys??item.keys??[]:[];
+ const keyNames=item.auth==='command'?[...new Set([...(item.keys??[]),...own.flatMap(agent=>agent.keys??[])])]:[];
+ // A key given as a file (#1022) is marked as one wherever its name is shown, so the Administrator pastes the file's text:
+ // the card's row by this card's own entry, a value input by any picked Agent's server that takes it as a file.
+ const fileKeys=new Set([...(item.files??[]),...own.flatMap(agent=>agent.files??[])]);
  // The Agent that asked for the app (a connect card, its Connected tools) is the one picked, else the main Agent.
  const [picks,setPicks]=useState<string[]>(()=>own.some(agent=>agent.id===askedFor)?[askedFor!]:own.filter(agent=>agent.main).map(agent=>agent.id)); const [pickError,setPickError]=useState(false);
  const [pending,startTransition]=useTransition();
@@ -199,8 +207,9 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // The vendor's window is opened at the click, before the answer, so the browser lets it open; it is pointed at the
  // vendor once gtmworks has the sign-in page, and never knows this page. A token or no-sign-in server turns on without a
  // window: its reach is the answer.
- const ready=()=>{
+ const ready=(queue:string[])=>{
   if(item.auth==='header'&&!token.trim()) { setError('tokenNeeded'); return false; }
+  if(queue.some(id=>keysOf(id).some(name=>!keys[name]?.length))) { setError('keysNeeded'); return false; }
   const missing=(item.fields||[]).find(field=>field.required&&!values[field.name]?.trim());
   if(missing) { setError('envRequired'); return false; }
   return true;
@@ -209,19 +218,20 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // start, so no window opens; the page says what the install owner adds first.
  const clientNeeded=item.clientNeeded;
  const connect=(queue:string[],one:boolean,done:string[]=[])=>startTransition(async()=>{
-  const agent=queue[0]; if(!agent||!ready()) return;
+  const agent=queue[0]; if(!agent||!ready(queue)) return;
   if(clientNeeded) { setError('error.appsClientNeeded'); return; }
   setError('');
   const body={company,app:item.key,action:'connect',...(item.fields?.length?{fields:values}:{}),...(item.auth==='header'?{token}:{})};
+  const keysFor=(id:string)=>{ const named=keysOf(id); return named.length?{keys:named.map(name=>({name,value:keys[name]??''}))}:{}; };
   if(direct) {
    const doneNow:string[]=[];
    for(const id of queue) {
-    const answer=await ask({...body,agent:id});
+    const answer=await ask({...body,...keysFor(id),agent:id});
     if(!answer.ok) { setError(`error.${String(answer.body.error||'appsFailed')}`); if(doneNow.length) refreshApps(); return; }
     if(answer.body.status!=='connected') { setError({key:'connectAttention',reason:reasonIn(answer.body)}); if(doneNow.length) refreshApps(); return; }
     doneNow.push(id);
    }
-   setToken(''); setRun(idle); refreshApps();
+   setToken(''); setKeys({}); setRun(idle); refreshApps();
    if(one&&queue.length===1) { toast(say('agentCanUse',nameOf(agent),item.name)); focusNext.current=`app-ag-${agent}`; }
    else { toast(say('connectedNames',item.name,names([...done,...doneNow]))); focusNext.current='apps-done'; }
    return;
@@ -229,7 +239,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   // A blocked window starts no sign-in, and the page stays where it is.
   const opened=window.open('about:blank','_blank');
   if(!opened) { setError('popupBlocked'); return; }
-  const answer=await ask({...body,agent});
+  const answer=await ask({...body,...keysFor(agent),agent});
   if(!answer.ok) { opened.close(); setError(`error.${String(answer.body.error||'appsFailed')}`); setRun(done.length?{queue,following:null,done,one}:idle); return; }
   opened.opener=null; opened.location.href=String(answer.body.url); vendor.current=opened; setRun({queue,following:agent,done,one});
  });
@@ -289,10 +299,16 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
    <dl className="kv app-kv">
     <div className="kv__row"><dt>{say('can')}</dt><dd>{item.can}</dd></div>
     <div className="kv__row"><dt>{say('kindTitle')}</dt><dd>{say(item.auth==='header'?'kindHeader':item.auth==='oauth'?'kindOauth':item.auth==='command'?'kindCommand':'kindNone')}</dd></div>
-    {/* A command server (#459) shows the command it runs in the work sandbox, as the Owner typed it. */}
+    {/* A command server (#459) shows the command it runs in the work sandbox, as the Owner typed it, and the names of its
+        keys, never a value (#1021), each marked when it is given as a file (#1022). */}
     {item.auth==='command'&&item.command&&<div className="kv__row"><dt>{say('command')}</dt><dd><code dir="ltr" id="app-command">{[item.command,...item.args??[]].map(word=>word===''||/\s|'/.test(word)?`'${word.replaceAll("'","'\\''")}'`:word).join(' ')}</code></dd></div>}
+    {item.auth==='command'&&item.keys&&item.keys.length>0&&<div className="kv__row"><dt>{say('keys')}</dt><dd id="app-keys">{item.keys.map((name,at)=><Fragment key={name}>{at>0&&' '}<code dir="ltr">{name}</code>{item.files?.includes(name)&&<span className="muted"> ({say('keyFileTag')})</span>}</Fragment>)}</dd></div>}
     {item.auth==='oauth'&&<div className="kv__row"><dt>{say('signIn')}</dt><dd>{named(say('signInLine'),item.name)}</dd></div>}
    </dl>
+   {owner&&item.auth==='command'&&keyNames.length>0&&<section className="apps-sec" aria-labelledby="app-keys-h"><h4 className="apps-sec__h" id="app-keys-h">{say('keys')}</h4>
+    <div className="panel-card">{keyNames.map(name=><label key={name} className="set-field"><span><code dir="ltr">{name}</code>{fileKeys.has(name)&&<span className="muted"> ({say('keyFileTag')})</span>}</span>
+     <textarea id={`app-key-${name}`} rows={1} className="key-value" autoComplete="off" aria-label={`${say('keyValue')} ${name}`} aria-describedby="app-keys-hint" value={keys[name]??''} onChange={event=>setKeys({...keys,[name]:event.target.value})}/></label>)}
+     <p className="set-hint" id="app-keys-hint">{say('keysAgain')}</p></div></section>}
    {owner&&item.auth==='header'&&<section className="apps-sec" aria-labelledby="app-token-h"><h4 className="apps-sec__h" id="app-token-h">{say('token')}</h4>
     <label className="panel-card set-field"><span>{say('tokenHint')}</span><input id="app-token" type="password" autoComplete="off" value={token} onChange={event=>setToken(event.target.value)}/><span className="set-hint">{say('tokenNote')}</span></label></section>}
    {owner&&Boolean(item.fields?.length)&&<section className="apps-sec" aria-labelledby="app-env-h"><h4 className="apps-sec__h" id="app-env-h">{say('env')}</h4>
@@ -352,10 +368,14 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
  const [name,setName]=useState(preset?item.key:''); const [address,setAddress]=useState('');
  const [kind,setKind]=useState<'oauth'|'header'|'none'|'command'>(preset?'command':'oauth'); const [token,setToken]=useState('');
  const [command,setCommand]=useState(preset?.command??''); const [argLines,setArgLines]=useState(preset?.args.join('\n')??'');
+ const [keyRows,setKeyRows]=useState<{name:string,value:string,file:boolean}[]>([]);
  const title=preset?named(say('connectTitle'),item.name):say('ownName'); const intro=preset?item.use:say('ownIntro');
  const sandboxed=kind==='command';
- // One argument per line, each exactly as typed; an empty line is not an argument.
- const serverOf=()=>sandboxed?{kind,command:command.trim(),args:argLines.replace(/\r/g,'').split('\n').filter(line=>line!=='')}:{url:address,kind,token:kind==='header'?token:''};
+ // One argument per line, each exactly as typed; an empty line is not an argument. A key row with neither a name nor a
+ // value is not one; a name only or a value only is refused with the key rule.
+ const keysOf=()=>keyRows.filter(row=>row.name!==''||row.value!=='').map(row=>({name:row.name,value:row.value,...(row.file?{file:true}:{})}));
+ const keyName=/^[A-Z_][A-Z0-9_]{0,63}$/;
+ const serverOf=()=>sandboxed?{kind,command:command.trim(),args:argLines.replace(/\r/g,'').split('\n').filter(line=>line!==''),keys:keysOf()}:{url:address,kind,token:kind==='header'?token:''};
  const [picks,setPicks]=useState<string[]>(()=>own.filter(agent=>agent.main).map(agent=>agent.id)); const [queue,setQueue]=useState<string[]>([]);
  const [tools,setTools]=useState<string[]|null>(null); const [tested,setTested]=useState<{state:string,reason:string}|null>(null);
  const [failed,setFailed]=useState<{agent:string,reason:string}[]>([]);
@@ -402,6 +422,11 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
   if(busy) return;
   if(!name.trim()||(sandboxed?!command.trim():!address.trim())) { setError(sandboxed?'commandRequired':'ownRequired'); return; }
   if(kind==='header'&&!token.trim()) { setError('tokenNeeded'); return; }
+  if(sandboxed) {
+   const rows=keysOf();
+   if(rows.some(row=>!keyName.test(row.name)||row.value.length===0||row.value.includes('\u0000'))) { setError('keyInvalid'); return; }
+   if(new Set(rows.map(row=>row.name)).size!==rows.length) { setError('keyDuplicate'); return; }
+  }
   if(!picks.length) { setError('pickOne'); return; }
   const popup=action==='add'&&kind==='oauth'?window.open('about:blank','_blank'):null;
   if(action==='add'&&kind==='oauth'&&!popup) { setError('popupBlocked'); return; }
@@ -457,6 +482,19 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
      <label className="set-field"><span>{say('command')}</span><input id="own-command" type="text" dir={command?'ltr':undefined} autoComplete="off" spellCheck={false} placeholder={say('commandHint')} aria-invalid={errorKey==='commandRequired'&&!command.trim()||undefined} aria-describedby="own-command-hint own-err" value={command} onChange={event=>setCommand(event.target.value)}/></label>
      <label className="set-field"><span>{say('args')}</span><textarea id="own-args" dir={argLines?'ltr':undefined} rows={3} autoComplete="off" spellCheck={false} aria-describedby="own-args-hint" value={argLines} onChange={event=>setArgLines(event.target.value)}/><span className="set-hint" id="own-args-hint">{say('argsHint')}</span></label>
      <p className="set-hint" id="own-command-hint">{say('commandNote')}</p>
+     <div className="own-keys" role="group" aria-labelledby="own-keys-h">
+      <span className="set-label" id="own-keys-h">{say('keys')} <span className="num muted">{keyRows.length}</span></span>
+      {keyRows.map((row,at)=><div className="own-key" key={at}>
+       <label className="set-field"><span>{say('keyName')}</span><input id={`own-key-name-${at}`} type="text" dir={row.name?'ltr':undefined} autoComplete="off" spellCheck={false} aria-label={`${say('keyName')} ${at+1}`} aria-describedby="own-keys-hint own-err" value={row.name} onChange={event=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,name:event.target.value}:other))}/></label>
+       <label className="set-field"><span>{say('keyValue')}</span><textarea id={`own-key-value-${at}`} rows={1} className="key-value" autoComplete="off" aria-label={`${say('keyValue')} ${at+1}`} aria-describedby="own-keys-hint own-err" value={row.value} onChange={event=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,value:event.target.value}:other))}/></label>
+       {/* "As a file" (#1022): the server gets the path of a file that holds the value, for one that wants a path. */}
+       <span className="own-key__file"><button type="button" className="switch" role="switch" id={`own-key-file-${at}`} aria-checked={row.file} aria-label={`${say('keyAsFile')} ${at+1}`} aria-describedby="own-keys-file-hint" onClick={()=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,file:!other.file}:other))}/><label htmlFor={`own-key-file-${at}`}>{say('keyAsFile')}</label></span>
+       <button type="button" className="link-btn own-key__remove" id={`own-key-remove-${at}`} aria-label={`${say('removeKey')} ${at+1}`} onClick={()=>setKeyRows(keyRows.filter((other,index)=>index!==at))}>{say('removeKey')}</button>
+      </div>)}
+      <div><button type="button" className="link-btn" id="own-key-add" onClick={()=>setKeyRows([...keyRows,{name:'',value:'',file:false}])}>{say('addKey')}</button></div>
+      <p className="set-hint" id="own-keys-hint">{say('keysNote')}</p>
+      {keyRows.length>0&&<p className="set-hint" id="own-keys-file-hint">{say('keyFileNote')}</p>}
+     </div>
     </>:<label className="set-field"><span>{say('address')}</span><input id="own-url" type="url" inputMode="url" autoComplete="off" placeholder={say('addressHint')} aria-invalid={errorKey==='ownRequired'&&!address.trim()||undefined} aria-describedby="own-err" value={address} onChange={event=>setAddress(event.target.value)}/></label>}
     {kind==='header'&&<label className="set-field"><span>{say('token')}</span><input id="own-token" type="password" autoComplete="off" aria-invalid={errorKey==='tokenNeeded'||undefined} aria-describedby="own-token-hint own-err" value={token} onChange={event=>setToken(event.target.value)}/><span className="set-hint" id="own-token-hint">{say('tokenNote')}</span></label>}
    </div>

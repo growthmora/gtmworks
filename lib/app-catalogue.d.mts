@@ -12,12 +12,12 @@ export type OAuthClient={id:string,secret?:string};
 export type AppState='connected'|'attention'|'unchecked'|'off'|'checking';
 /** One visible Agent's view of one app. `state` null: its profile could not be read now. `own` false: the Agent still
  *  runs on the main Agent's profile, so nothing can be turned on for it alone. */
-export type AppAgent={id:string,name:string,connection:string,main:boolean,own:boolean,state:AppState|null,reason?:string};
+export type AppAgent={id:string,name:string,connection:string,main:boolean,own:boolean,state:AppState|null,reason?:string,keys?:string[],files?:string[]};
 /** A field the Engine's catalogue declares for an app, never a stored value. */
 export type AppEnv={name:string,prompt:string,required:boolean};
 /** `state` is mergedState(agents), never stored. `clientNeeded`: the vendor refuses dynamic registration and the install
  *  has no client of its own yet (#914), so nothing can be connected until its Owner adds one; `guide` says how. */
-export type CompanyApp={key:string,name:string,mark:string,category:AppCategory,source:AppSource,url?:string,command?:string,args?:string[],docs?:string,auth?:AppAuth,care?:'customers'|'money',fields?:AppEnv[],preset?:AppPreset,clientNeeded?:{guide:string},state:AppState,agents:AppAgent[]};
+export type CompanyApp={key:string,name:string,mark:string,category:AppCategory,source:AppSource,url?:string,command?:string,args?:string[],keys?:string[],files?:string[],docs?:string,auth?:AppAuth,care?:'customers'|'money',fields?:AppEnv[],preset?:AppPreset,clientNeeded?:{guide:string},state:AppState,agents:AppAgent[]};
 export const appKey:RegExp;
 export const apps:readonly App[];
 export const appByKey:(key:unknown)=>App|undefined;

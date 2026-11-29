@@ -1190,6 +1190,8 @@
 .gw .sender__to::before { content: "·"; margin-inline-end: 6px; }
 
 /* Authored text inside the English interface takes its direction from its own words. */
+/* Each line of an Agent's or a person's own words on a Card, laid out in its own main language (#1042, OwnWords). */
+.own-line { display: block; }
 [dir="ltr"] .gw :is(.head-pill__title, .thread-item .od-truncate) { unicode-bidi: plaintext; text-align: left; }
 /* A reply card sets its direction once from its title (#307), so its texts follow the card and keep the left edge. */
 [dir="ltr"] .gw :is(.reply-card .card__title, .reply-card .card__sub, .reply-card .kv__row dd) { text-align: left; }

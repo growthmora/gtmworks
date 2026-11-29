@@ -1024,6 +1024,7 @@
   "logActFallbackModelUsed": "ردّ على طلب بالموديل البديل",
   "logAppOn": "متوصل",
   "logAppOff": "مش متوصل",
+  "logAppOnWithKeys": "متوصل، بالمفاتيح {0}",
   "sheetClose": "اقفل",
   "agentFiles": "الملفات",
   "agentFilesEmpty": "مفيش ملفات لسه. ملفات بطاقاته ومحادثاتك معاه بتظهر هنا.",
