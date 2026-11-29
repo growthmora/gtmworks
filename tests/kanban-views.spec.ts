@@ -9,7 +9,7 @@ import { signIn } from './sign-in';
 // through the board's own read. A Card made on the board is in the list and, with its publishing date, on that day of
 // the calendar; a change of its date there moves it with no reload of the page's frame. The list's filters by Assignee,
 // status and Project keep the Cards the board holds with that Assignee, in that column or of that Project (the Engine's
-// tenant). An archived Card is in neither view. Both draw their frame in the page's first answer and keep the last good
+// tenant), and the calendar's by Project, its dated Cards in the grid and its undated ones beside it (#1034). An archived Card is in neither view. Both draw their frame in the page's first answer and keep the last good
 // read when the Engine stops (the last case, which ends with an empty Engine). A Viewer reads both and changes no date;
 // a person of another Company finds neither.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -123,6 +123,14 @@ test('the list\'s filters by Assignee, status and Project keep the same Cards as
  await page.getByRole('combobox',{name:'Project'}).selectOption({label:'Spring course'});
  await expect.poll(listed).toEqual(read.filter(card=>card.project==='Spring course').map(card=>card.title).sort());
  expect(await listed()).toEqual(['Email to old subscribers','Meta campaign for the course']);
+ // The calendar filters by the same Project: its dated Cards in the grid, its undated ones beside it.
+ await page.goto('/c/rs-learning/work/calendar');
+ await page.getByRole('combobox',{name:'Project'}).selectOption({label:'Spring course'});
+ await expect(page.locator('.calendar').getByRole('link',{name:'Meta campaign for the course'})).toBeVisible();
+ await expect(page.locator('.calendar').getByText('December ad copy')).toHaveCount(0);
+ const undated=page.getByRole('region',{name:'No publishing date'});
+ await expect(undated.getByRole('link',{name:'Email to old subscribers'})).toBeVisible();
+ await expect(undated.getByRole('link',{name:'Reel: a day in an accountant’s life'})).toHaveCount(0);
 });
 
 test('an archived Card is in neither the list nor the calendar, its date kept',async({page})=>{

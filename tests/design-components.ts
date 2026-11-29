@@ -110,8 +110,8 @@ export const placements: Record<string, Placement> = {
   'button-hover': { path: '/c/rs-learning/settings/members', selector: 'main button[name="op"][value="update"]', hover: true },
   // The work list's toolbar opens New card on the board (#836, #845).
   'button-toolbar-primary': { path: '/c/rs-learning/work/list', selector: 'main [data-toolbar-primary]' },
-  // The calendar's month filter is the plain input of the design system (#808); the Projects page's input left with it (#1034).
-  input: { path: '/c/rs-learning/work/calendar', selector: 'main input[type=month]' },
+  // The Projects page's input left with the page (#1034): the Team page's invite link is a plain input of the design system.
+  input: { path: '/c/rs-learning/settings/members', selector: 'main input#lnk-label', open: page => page.locator('#lnk-toggle').click() },
   panel: { path: '/c/rs-learning/usage', selector: 'main section.panel' },
   'board-card': { path: board, selector: 'main .kcard' },
   'nav-item': { path: '/c/rs-learning/home', selector: '.sb-item:not([aria-current])' },
