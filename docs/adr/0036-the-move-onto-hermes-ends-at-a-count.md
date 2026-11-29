@@ -7,6 +7,8 @@ date: 2026-11-27
 
 Omar's decisions of 2026-11-27 (vault decisions 0081, 0082, 0083 and 0084, a grill of nine questions). It carries [ADR 0033](0033-an-interface-and-a-gatekeeper-over-hermes.md) to its end and supersedes its item 3 (Channels) and the bullet of its item 4 that retires gtmworks's settings screens.
 
+> Item 4 has one exception by [ADR 0037](0037-an-agents-team-chat-is-the-engines-bot-chat.md) (Omar, 2026-11-28): an Agent's team chat is built before the move ends, as its last piece, because it is what lets the Good morning machinery and the Handover leave.
+
 Corrected on 2026-11-27, the day it was written, after the code was read for the specs: there is no tools level to set (every Agent has had one fixed set of tools since #391); the Company's default model and learning mode are held in the Engine's shared space, and gtmworks stores only each Agent's choice to follow the Company or not, while the Fallback model is the one such setting with a table and a worker loop of its own; and the code and Hermes do not disagree about keys. No decision of Omar's changes.
 
 Nothing here is built yet. The code, `GLOSSARY.md` and the tests describe today's product until each spec lands; a spec changes the glossary terms it touches in its own pull request.
