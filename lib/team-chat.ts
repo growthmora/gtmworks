@@ -176,11 +176,13 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
 export async function recordTeamChatWriter(db:Database,engine:{runs:{read:(run:string)=>Promise<{state:string,delivery?:string}>}},{company,agent,run,waitMs=4*60*1000}:{company:string,agent:string,run:string,waitMs?:number}) {
  const end=Date.now()+waitMs;
  // A Run admitted at once answers its delivery in the first read; one queued behind another turn answers it when its turn
- // starts, so the wait falls back to a slower check rather than asking the Engine twice a second for minutes.
+ // starts, so the wait falls back to a slower check rather than asking the Engine twice a second for minutes. A read that
+ // could not reach the Engine proves nothing and is tried again until the deadline; only a Run that ended without a
+ // delivery is let go.
  for(let read=0;;read++) {
   const held=await engine.runs.read(run);
   if(typeof held.delivery==='string') { await db.rpc('write_team_chat_writer',{c:company,agent,delivery:held.delivery}); return; }
-  if(held.state!=='running'||Date.now()>end) return;
+  if(held.state!=='running'&&held.state!=='unreachable'||Date.now()>end) return;
   await new Promise(resolve=>setTimeout(resolve,read<20?500:5000));
  }
 }
