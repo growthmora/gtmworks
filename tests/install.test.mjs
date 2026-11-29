@@ -1801,6 +1801,8 @@ test('a plugin-only release recreates the Engine, the old profile copy goes befo
  assert.match(installer,/ENGINE_PLUGIN_REVISION=%s/,'the rollback writes the kept revision back');
  assert.match(installer,/"\$revision"/,'the kept revision is the one written');
  assert.match(installer,/chmod -R a\+rX lib\/engine\/gtmworks-plugin/,'the rollback plugin is readable by the Engine user');
+ assert.match(installer,/find lib\/engine\/gtmworks-plugin -mindepth 1 -exec rm -rf/,'the rollback clears the mounted folder in place');
+ assert.match(installer,/the exit handler must not put them back again[^\n]*\n[^\n]*\n\s+engine_files=/,'a finished rollback is not repeated over the folders its Engines mount');
  assert.match(installer,/chmod -R a\+rX \.install-lock\/previous-engine\/gtmworks-plugin/,'the kept plugin stays readable');
  assert.match(installer,/worker_stopped=yes\n\s+compose stop worker/,'the previous worker is stopped before the Engines start');
  const template=readFileSync('scripts/engine-template.yml','utf8');

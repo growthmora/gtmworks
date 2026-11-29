@@ -798,12 +798,17 @@ previous_engine_files_kept_back() {
     cp "$file" scripts/ || return 1
   done
   # The plugin the previous release's template mounts comes back with them; a previous release with none takes this
-  # release's out, as its template never mounts one (#1056).
-  rm -rf lib/engine/gtmworks-plugin
+  # release's out, as its template never mounts one (#1056). The files go into the folder itself: an Engine may still
+  # have it bind-mounted (the rollback is repeated after its own failure), and a replaced folder leaves that mount on the
+  # old one, where the new files are not.
   if [ -f .install-lock/previous-engine/plugin-kept ]; then
-    cp -R .install-lock/previous-engine/gtmworks-plugin lib/engine/gtmworks-plugin || return 1
+    mkdir -p lib/engine/gtmworks-plugin || return 1
+    find lib/engine/gtmworks-plugin -mindepth 1 -exec rm -rf {} + || return 1
+    cp -R .install-lock/previous-engine/gtmworks-plugin/. lib/engine/gtmworks-plugin/ || return 1
     # The install's umask 077 must not reach the files the Engine's user reads (#1056).
     chmod -R a+rX lib/engine/gtmworks-plugin || return 1
+  else
+    rm -rf lib/engine/gtmworks-plugin
   fi
   # Each Engine's own file takes its previous plugin revision back, so the rollback starts the previous plugin and a
   # retried update sees the revision change again (#1056).
@@ -1861,6 +1866,9 @@ if ! engines_up; then
     if restore_previous_engine; then
       # The release that serves again is the one the install records (#583).
       previous_release_recorded_again || echo 'The install could not record the previous release again: run the install command with its files.' >&2
+      # Its files are back and its Engines run from them: the exit handler must not put them back again over the folders
+      # those Engines mount (#1056).
+      engine_files=
       echo 'An Engine or a work sandbox did not start, so this update stopped: the previous release keeps serving, with its own Engines again. Nothing of this release serves.' >&2
     else
       echo 'An Engine or a work sandbox did not start, and the previous release could not get its own Engines back: run the install command again.' >&2
