@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { companyEngine } from '@/lib/engine/handle.mjs';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
-import { readModelAccess, offeredModels, modelEnabled } from '@/lib/provider-models.mjs';
+import { readModelAccess, offeredModels, modelOffered } from '@/lib/provider-models.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { uuid } from '@/lib/conversations';
@@ -122,7 +122,7 @@ async function pickModel(db:Database,body:Record<string,unknown>) {
   if((await db.rpc('is_company_owner',{c:body.company})).data!==true) return refuse('conversationNotAllowed',403);
   const access=await readModelAccess(db,{company:body.company as string}).catch(()=>null);
   if(!access) return refuse('conversationFailed',503);
-  if(!modelEnabled(access,{provider:choice.provider,model:choice.model})) return refuse('conversationModelNotEnabled',409);
+  if(!modelOffered(access,{provider:choice.provider,model:choice.model})) return refuse('conversationModelNotEnabled',409);
  }
  const {data,error}=await db.rpc('set_conversation_model',{c:body.company,conversation:body.conversation,choice:body.choice??null});
  if(error) return error.code==='22023'?refuse('conversationFailed',400):refuseFor(error.code);

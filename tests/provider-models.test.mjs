@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
-import { readModelAccess, readProviderModels, offeredModels, modelEnabled } from '../lib/provider-models.mjs';
+import { readModelAccess, readProviderModels, offeredModels, modelOffered } from '../lib/provider-models.mjs';
 import { readCompanyModels, changeCompanySetting } from '../lib/engine-settings.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { setProviderKey } from '../lib/engine/providers.mjs';
@@ -66,7 +66,7 @@ test('every model a switched-on Provider lists is offered once, and a model swit
   assert.deepEqual(picks.company,every,'one choice for each model, though two Providers offer it, and the switched-off ones are back');
   assert.deepEqual(picks.agent,every,'on the Agent too');
   const sonnet={provider:'anthropic',model:'claude-sonnet-4-6'};
-  assert.equal(modelEnabled(await access(db,fake),sonnet),true);
+  assert.equal(modelOffered(await access(db,fake),sonnet),true);
   assert.deepEqual(pairs(offeredModels([sonnet,sonnet,{provider:'openrouter',model:'openai/gpt-5.5'}],await access(db,fake))),['anthropic/claude-sonnet-4-6','openrouter/openai/gpt-5.5'],'in the chat\'s "+" menu, once');
   assert.equal((await changeCompanySetting(db,{company,agent:'a1',setting:'model',value:'anthropic/claude-sonnet-4-6'})).state,'written','an Agent can be given it');
   assert.ok(!tables.includes('company_provider_models'),'the old switches are never read');
@@ -85,9 +85,9 @@ test('a Provider the Company no longer has offers nothing, and an unread Engine 
   const {db}=database({rows:[{entry:'sub-anthropic',model:'claude-opus-4-6',enabled:false}]});
   const found=await access(db,fake);
   assert.deepEqual(found.entries.map(entry=>entry.id),['sub-anthropic','key-openrouter']);
-  assert.equal(modelEnabled(found,{provider:'anthropic',model:'claude-opus-4-6'}),true,'a switch an earlier version kept decides nothing');
-  assert.equal(modelEnabled(found,{provider:'anthropic',model:'claude-sonnet-4-6'}),true);
-  assert.equal(modelEnabled(found,{provider:'deepseek',model:'deepseek-chat'}),false,'a provider no Provider serves is never offered');
+  assert.equal(modelOffered(found,{provider:'anthropic',model:'claude-opus-4-6'}),true,'a switch an earlier version kept decides nothing');
+  assert.equal(modelOffered(found,{provider:'anthropic',model:'claude-sonnet-4-6'}),true);
+  assert.equal(modelOffered(found,{provider:'deepseek',model:'deepseek-chat'}),false,'a provider no Provider serves is never offered');
   assert.deepEqual(offeredModels([{provider:'anthropic',model:'claude-opus-4-6'}],null),[],'unread, nothing is offered');
   fake.settings.modelOptionsFail=true;
   assert.equal(await readProviderModels(db,{company}),null);
@@ -151,12 +151,12 @@ test('a model listed only by a Provider that is switched off is offered nowhere,
   // The Engine does not list the root's accounts, so a Claude account switched off switches the subscription off.
   fake.settings.poolNamedFail=true;
   const sonnet={provider:'anthropic',model:'claude-sonnet-4-6'}; const opus={provider:'anthropic',model:'claude-opus-4-6'};
-  assert.ok(modelEnabled(await access(database().db,fake),sonnet),'on the subscription, Sonnet is offered');
+  assert.ok(modelOffered(await access(database().db,fake),sonnet),'on the subscription, Sonnet is offered');
   const {db}=database({order:[{provider:'anthropic',account:'c1aude',place:null,enabled:false}],rows:[{entry:'key-anthropic',model:opus.model,enabled:false}]});
   const found=await access(db,fake);
   assert.deepEqual(found.entries.map(entry=>entry.id).sort(),['key-anthropic','key-openrouter'],'the subscription is switched off');
-  assert.equal(modelEnabled(found,sonnet),false,'the key does not keep Sonnet offered');
-  assert.equal(modelEnabled(found,opus),true,'Opus, which the key lists, stays, whatever switch an earlier version kept for it');
+  assert.equal(modelOffered(found,sonnet),false,'the key does not keep Sonnet offered');
+  assert.equal(modelOffered(found,opus),true,'Opus, which the key lists, stays, whatever switch an earlier version kept for it');
   assert.deepEqual(pairs(offeredModels([sonnet,opus],found)),['anthropic/claude-opus-4-6'],'not in the chat\'s "+" menu');
   const picks=await ownerPicks(db,fake);
   assert.ok(!picks.company.includes('anthropic/claude-sonnet-4-6')&&!picks.agent.includes('anthropic/claude-sonnet-4-6'),'nor on Agents');
@@ -178,7 +178,7 @@ test('a Provider the Owner switched off offers nothing, and a subscription goes 
   assert.deepEqual(await ids([off('anthropic','c1aude')]),['key-anthropic','key-openrouter','sub-anthropic'],'one Claude account off: the other still serves');
   const found=await access(database({order:[off('anthropic','c1aude'),off('anthropic','c2aude'),off('anthropic','key')]}).db,fake);
   assert.deepEqual(found.entries.map(entry=>entry.id),['key-openrouter'],'both accounts and the key off: no Claude choice is offered');
-  assert.equal(modelEnabled(found,{provider:'anthropic',model:'claude-opus-4-6'}),false);
+  assert.equal(modelOffered(found,{provider:'anthropic',model:'claude-opus-4-6'}),false);
   // The details still list every Provider's models, switched off or not.
   assert.deepEqual(Object.keys(await readProviderModels(database({order:[off('anthropic','key')]}).db,{company})).sort(),['key-anthropic','key-openrouter','sub-anthropic']);
  } finally { await fake.close(); }
