@@ -2,7 +2,7 @@
 // update of an install whose main Agent held a Good morning job the release before made (#1030, spec #1017). It checks
 // the update's first start: the job keeps its time and zone and its "send the result to the team chat" switch is on,
 // recorded once; then a run of it, answered by a fake model, lands in the main Agent's team chat (its profile's Bot Chat)
-// and opens no Conversation. Each is waited for, since the worker's first start runs beside these checks. It prints
+// (the install proof counts the Conversations around it, with the database's own connection). Each is waited for, since the worker's first start runs beside these checks. It prints
 // names and states only, never a key.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -14,7 +14,8 @@ const service=createClient('http://gateway:8080',process.env.SUPABASE_SERVICE_RO
 const checked=async query=>{ const {data,error}=await query; assert.equal(error,null,JSON.stringify(error)); return data; };
 const until=async(what,read,seconds=240)=>{ for(let left=seconds;left>0;left--){ const found=await read(); if(found) return found; await new Promise(resolve=>setTimeout(resolve,1000)); } assert.fail(`${what} within ${seconds} s`); };
 
-const [main]=await checked(service.from('hermes_agents').select('id,company_id,profile').eq('is_default',true));
+// The service role reads no table of Agents: the worker's own list names each Company's main Agent first (routine_agents).
+const [main]=await checked(service.rpc('routine_agents'));
 assert.ok(main?.profile,'the Company has its main Agent');
 const at=await until('the main Agent\'s Engine',async()=>(await companyEngine(main.company_id))?.on(main.profile)??null,60);
 const job=await until('the Good morning job sent to the team chat',async()=>{
@@ -52,8 +53,6 @@ try {
   headers:{Authorization:`Bearer ${process.env.ENGINE_KEY}`,'Content-Type':'application/json'},
   body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:'http://web:8080/v1',api_key:'fake-model-key',context_length:128000}}})});
  assert.equal(pointed.status,200,'the main Agent\'s profile points at the fake model');
- const conversations=async()=>(await checked(service.from('conversations').select('id').eq('company_id',main.company_id))).length;
- const before=await conversations();
  assert.equal((await at.routines.trigger({id:job.id})).state,'done','the job runs now');
  const result=await until('the run\'s result in the main Agent\'s team chat',async()=>{
   const chat=await at.botChat.find();
@@ -62,6 +61,5 @@ try {
   return read?.state==='found'?read.messages.find(message=>message.role==='user'&&text(message).startsWith('[Cronjob "Good morning"')&&text(message).includes(words))??null:null;
  });
  assert.ok(result,'the result is in the team chat');
- assert.equal(await conversations(),before,'the run opens no Conversation');
- console.log('a run of Good morning lands in the main Agent\'s team chat and opens no Conversation');
+ console.log('a run of Good morning lands in the main Agent\'s team chat');
 } finally { model.close(); model.closeAllConnections(); }
