@@ -6,7 +6,7 @@ import { conversationTitle } from './conversation-title.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Translate=(key:string,...values:unknown[])=>string;
-type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,good_morning_day:string|null,created_at:string,last_message_at:string|null,archived_at:string|null};
+type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,created_at:string,last_message_at:string|null,archived_at:string|null};
 
 // One of the person's Conversations as the sidebar and All conversations list it (#881): its row joined with its
 // session in the Engine's list. The title is the session's title, else its preview (the opening words of its first
@@ -134,7 +134,7 @@ const rowPage=1000;
 async function rowsOf(db:Database,company:string):Promise<Row[]|null> {
  const rows:Row[]=[];
  for(let from=0;;from+=rowPage) {
-  const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,good_morning_day,created_at,last_message_at,archived_at').eq('company_id',company).not('agent_id','is',null)
+  const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,created_at,last_message_at,archived_at').eq('company_id',company).not('agent_id','is',null)
    .order('created_at',{ascending:false}).order('id',{ascending:false}).range(from,from+rowPage-1);
   if(error) return null;
   rows.push(...(data||[]) as Row[]);
@@ -179,8 +179,7 @@ export async function personConversations(db:Database,company:string,t:Translate
   const profile=profiles.get(row.agent_id!)??null;
   const session=sessionOf(row);
   const named=session?session.title||session.preview:'';
-  // A morning's Conversation is named by its day until the person renames it.
-  const title=session?.title||(row.good_morning_day?conversationTitle({morningDay:row.good_morning_day,agent:row.agent_name},t,language):named||row.agent_name);
+  const title=session?.title||named||conversationTitle({agent:row.agent_name});
   const last=row.last_message_at&&Number.isFinite(Date.parse(row.last_message_at))?row.last_message_at:row.created_at;
   const at=session?.at??last;
   return {id:row.id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at:new Date(at).toISOString(),

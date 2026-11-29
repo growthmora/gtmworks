@@ -71,8 +71,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  // The Agent's details are handed over unread: the chat is drawn without waiting for them, and they take their place
  // when read (decision 0042). The title and the archived mark are the session's own (#881), as the lists' last read of
  // the Engine holds them; a session it holds nothing of yet is named by its Agent, as the lists name it.
- const sessionTitle=held?.title||(conversation.good_morning_day?null:held?.preview);
- const title=sessionTitle||conversationTitle({morningDay:conversation.good_morning_day,agent:conversation.agent_name},t,language);
+ const title=held?.title||held?.preview||conversationTitle({agent:conversation.agent_name});
  const archived=held?held.archived:!!conversation.archived_at;
  return <Page title={t('chats')} agent={conversation.agent_id||undefined}>
   {/* Opening the Conversation wakes its Agent and sees a failure there, for this reader (#699). */}

@@ -20,12 +20,12 @@ async function engine() { const fake=await engineServing(company); profileOn(fak
 const running=(fake,profile,routine,startedAt)=>fake.settings.sessions.set(`cron_${routine.id}_${startedAt.getTime()}`,{profile,started_at:startedAt.getTime()/1000,active:true,messages:[]});
 const ended=(fake,profile,routine,startedAt)=>fake.settings.sessions.set(`cron_${routine.id}_${startedAt.getTime()}`,{profile,started_at:startedAt.getTime()/1000,ended_at:startedAt.getTime()/1000+1,messages:[]});
 
-// The worker's database: each Company's main Agent, its Agents, and each set kept for a profile.
+// The worker's database: every Agent on a profile of its own (routine_agents, its own list since #1030), and each set
+// kept for a profile.
 function service({agents=[{id:lead,profile:leadProfile,is_default:true,name:'Lead'},{id:ads,profile:adsProfile,is_default:false,name:'Ads'}]}={}) {
  const kept=[];
  const db={kept,rpc:async(name,args)=>{
-  if(name==='good_morning_work') return {data:[{company_id:company,agent_id:lead,profile:leadProfile,last_ran_at:null}],error:null};
-  if(name==='good_morning_agents') return db.agentsFail?{data:null,error:{message:'agents refused'}}:{data:agents,error:null};
+  if(name==='routine_agents') return db.agentsFail?{data:null,error:{message:'agents refused'}}:{data:agents.map(agent=>({company_id:company,agent_id:agent.id,profile:agent.profile})),error:null};
   if(name==='keep_running_routines') { kept.push(args); return {data:args.running.length,error:null}; }
   throw new Error(`unexpected ${name}`);
  }};
@@ -90,7 +90,7 @@ test('a profile the Engine did not answer for keeps nothing, so its last set age
   assert.deepEqual(db.kept,[],'a Company with no Engine keeps nothing');
   engineRecord(company,fake);
   db.agentsFail=true;
-  await keepRunningRoutines(db);
+  await assert.rejects(keepRunningRoutines(db),/agents refused/,'a list the database did not give fails the pass, which the worker says');
   assert.deepEqual(db.kept,[],'nor one whose Agents the database did not list');
  } finally { await fake.close(); }
 });

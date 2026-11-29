@@ -7,6 +7,6 @@ export type RoutineAction = 'create' | 'change' | 'pause' | 'resume' | 'run' | '
 export type RoutineChangeState = { state: 'done', routine: Routine | null, logged: boolean }
  | { state: 'missing' | 'invalid' | 'notAllowed' | 'noEngine' | 'busy' | 'refused' | 'unreachable' | 'failed' };
 export function readCompanyRoutines(db: unknown, request: { company: string }): Promise<CompanyRoutines>;
-export function changeAgentRoutine(db: unknown, request: { company: string, agent: unknown, action: unknown, routine?: unknown, name?: unknown, prompt?: unknown, schedule?: unknown, timezone?: unknown, toTeamChat?: unknown, openTeamChat?: () => Promise<string>, leaseWait?: number }): Promise<RoutineChangeState>;
+export function changeAgentRoutine(db: unknown, request: { company: string, agent: unknown, action: unknown, routine?: unknown, name?: unknown, prompt?: unknown, schedule?: unknown, timezone?: unknown, toTeamChat?: unknown, openTeamChat?: () => Promise<string> }): Promise<RoutineChangeState>;
 export function readAgentRoutines(db: unknown, request: { company: string, agent: unknown }): Promise<OneAgentRoutines>;
 export function readRoutineLastResult(db: unknown, request: { company: string, agent: unknown, routine: unknown }): Promise<RoutineLastResult | { state: 'invalid' | 'noEngine' }>;

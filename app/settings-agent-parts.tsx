@@ -1,14 +1,12 @@
 'use client';
-import { useEffect, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { AgentAbout as AboutRead } from '@/lib/agent-about.mjs';
 import type { AgentVoice as VoiceRead } from '@/lib/agent-voice.mjs';
-import type { MorningRead } from '@/lib/agent-morning.mjs';
 import type { StandingPermission } from '@/lib/standing-permissions.mjs';
 import type { AgentSkillRow } from './settings-agent-form';
 import { StandingPermissions } from './standing-permissions';
-import { AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentMorning, AgentVoiceSpeed, AgentModel, AgentFallbackModel, AgentLearningFact } from './settings-lazy';
-import { focusWhenDrawn } from './settings-overlay-frame';
+import { AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentVoiceSpeed, AgentModel, AgentFallbackModel, AgentLearningFact } from './settings-lazy';
 import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, PartReading, type PartRead } from './settings-part-read';
 
 // The parts of an Agent's page in Settings that its own Engine profile keeps (#161, #162, #166, #176, #179, #180, #182,
@@ -45,22 +43,6 @@ export function HowPart({company,agent,name,owner,asked}:{company:string,agent:s
   :<AgentInstructionsReadOnly instructions={how?.state==='found'?how.instructions:''} empty={how?.state==='found'?t('settingsHowEmpty'):'—'}/>;
 }
 
-// Good morning (#182), the main Agent's one row of How it works. "Change the time" on the morning's card (#183) opens the
-// page with `focus`: once the row is read, Time takes the focus, or the switch while the message is off and Time cannot.
-export function MorningPart({company,agent,canManage,focus,asked}:{company:string,agent:string,canManage:boolean,focus:boolean,asked:number}) {
- const read=useAgentPart<MorningRead|{state:'failed'}>(company,agent,'morning',asked);
- const morning=read.data?.state==='found'?read.data as Extract<MorningRead,{state:'found'}>:null;
- const target=focus&&canManage&&morning?(morning.routine?.on?'set-ck-time':'set-ck-on'):null;
- // A person who has moved into a field meanwhile keeps it; the row's own controls are drawn a moment after the read.
- useEffect(()=>{
-  if(!target) return;
-  const active=document.activeElement;
-  if(active&&/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
-  return focusWhenDrawn(target,{within:3000,center:true});
- },[target]);
- if(reading(read)) return <PartReading/>;
- return <AgentMorning agent={agent} editable={canManage&&!!morning} morning={morning?{made:!!morning.routine,on:morning.routine?.on===true,time:morning.routine?.time??null,expr:morning.routine?.schedule.expr??null,display:morning.routine?.schedule.display??null,timezone:morning.routine?.timezone??null,quietYesterday:morning.quietYesterday}:null}/>;
-}
 
 // Thinking: the Agent's own model (#29), then its thinking level (#179), the Owner's alone on its own profile once read,
 // then the Fallback model (#937) and the learning mode (#938) its profile holds, facts for every Role.

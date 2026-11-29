@@ -2,7 +2,7 @@ import { checkSettings } from '../lib/settings.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { markConversationSessions } from '../lib/conversation-archive.mjs';
 import { driveHandovers } from '../lib/handovers.mjs';
-import { driveGoodMornings } from '../lib/good-morning-runs.mjs';
+import { switchGoodMornings } from '../lib/good-morning-switch.mjs';
 import { keepRunningRoutines } from '../lib/routine-runs.mjs';
 import { selfHosted as isSelfHosted, enginePass } from '../lib/company-engine.mjs';
 import { keepCompanyProfiles, moveAgentProfiles, releaseKeyWaits, keepLeadSouls } from '../lib/company-profiles.mjs';
@@ -52,12 +52,18 @@ if(selfHosted) {
  };
  cleanUp();
 }
+// Good morning is a Routine of the main Agent with "send the result to the team chat" on (#1030): the first start after
+// the update turns that switch on, once, for each Company's existing Good morning job, and records it. A Company whose
+// Engine does not answer yet is tried again every minute until each is done; a later start finds none to do.
+const switchMornings=async()=>{
+ const done=await switchGoodMornings(db).catch(error=>{ console.error('Good morning switch:',error.message); return {pending:1}; });
+ if(done.pending&&!stopping) setTimeout(switchMornings,60000).unref();
+};
+switchMornings();
 const waiting=new Map(); const moving=new Map(); const keyWaits=new Map(); const providerAccounts=new Map();
 await Promise.all([loop('Handovers',()=>driveHandovers(db,{})),
  // Each archived or restored Conversation's session takes the same mark in its Engine once the Engine answers (#674).
  loop('Conversation archive marks',()=>markConversationSessions(db),5000),
- // Each finished run of a Company's Good morning job becomes that morning's message for its Members (#183).
- loop('Good morning',()=>driveGoodMornings(db),30000),
  // Which Routines each Agent runs now, so its face shows it working (#699); the database counts each set two minutes.
  loop('Running Routines',()=>keepRunningRoutines(db),15000),
  // A new Company's Engine may not answer yet when the Company is made: its shared space and its first profile are made
