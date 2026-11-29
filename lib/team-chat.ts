@@ -81,8 +81,8 @@ async function writerNames(db:Database,{company,agent,deliveries}:{company:strin
 // dropped.
 type Agents=Map<string,{id:string,name:string}>;
 /** One stored message of an exchange between Agents as the thread draws it (#1031), or null when it is none. */
-function agentLines(message:SessionMessage,messages:SessionMessage[],{agents,agentName}:{agents:Agents,agentName:string}):ConversationMessage[]|null {
- const turn=agentTurn(message,messages);
+function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agentName}:{agents:Agents,agentName:string}):ConversationMessage[]|null {
+ const turn=agentTurn(message,context);
  if(!turn) return null;
  const at=atOf(message); const id=idOf(message);
  // This Agent's own message goes under its name with the one it went to; another Agent's message or reply under that
@@ -102,10 +102,12 @@ function agentLines(message:SessionMessage,messages:SessionMessage[],{agents,age
  });
 }
 
-/** @param {{messages:SessionMessage[],names:Map<string,string>,agentName:string,agents:Agents}} read */
-function drawn({messages,names,agentName,agents}:{messages:SessionMessage[],names:Map<string,string>,agentName:string,agents:Agents}):ConversationMessage[] {
+// `context` is the page with the messages read beside it (an ask's answer from the tool may be on the newer page), which
+// are read only to resolve an ask and never drawn.
+/** @param {{messages:SessionMessage[],context:SessionMessage[],names:Map<string,string>,agentName:string,agents:Agents}} read */
+function drawn({messages,context,names,agentName,agents}:{messages:SessionMessage[],context:SessionMessage[],names:Map<string,string>,agentName:string,agents:Agents}):ConversationMessage[] {
  return messages.flatMap((message):ConversationMessage[]=>{
-  const exchanged=agentLines(message,messages,{agents,agentName});
+  const exchanged=agentLines(message,context,{agents,agentName});
   if(exchanged) return exchanged;
   if(message?.role==='user') {
    // What the Engine hides is its own bookkeeping (a compaction summary), never a turn: the Conversation's reader hides it
@@ -195,7 +197,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // name only when the reader may see it, and as a plain line naming its profile otherwise.
  const shown=await seenAgents(db,company)??[];
  const agents:Agents=new Map(shown.flatMap(one=>typeof one.profile==='string'&&one.agent!==row.id?[[one.profile,{id:one.agent,name:one.name}] as const]:[]));
- const messages=drawn({messages:read.messages,names:await writerNames(db,{company,agent,deliveries}),agentName:row.name,agents});
+ const messages=drawn({messages:read.messages,context:[...read.prefix,...read.messages,...read.suffix],names:await writerNames(db,{company,agent,deliveries}),agentName:row.name,agents});
  // A page before the newest is history: the writing line belongs to the chat's newest turn only. A Run the sender names
  // says whether it is still open and whether it ended without a reply; without one (another Member's page), a turn whose
  // last stored message is not the Agent's and is under ten minutes old is taken as open.

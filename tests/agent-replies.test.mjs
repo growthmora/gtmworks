@@ -66,7 +66,7 @@ test('a worker started afresh with a reply still unanswered starts its one Run, 
  } finally { await fake.close(); }
 });
 
-test('a reply that landed before the asking turn stored its last words still starts its one Run',async()=>{
+test('a reply that landed before the asking turn stored its last words, a page of calls back, still starts its one Run',async()=>{
  const fake=await engineServing(rs);
  try {
   for(const profile of [alpha,beta]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
@@ -79,7 +79,10 @@ test('a reply that landed before the asking turn stored its last words still sta
   // The asking turn's reply stored after the notice, as a slow turn would: that turn began before the reply came back.
   const at=messages().findIndex(message=>message.display_kind==='process_complete');
   const [notice]=messages().splice(at,1); const last=messages().pop();
-  messages().push(notice,last);
+  // Its calls and their results after the reply fill more than a page, so the check reads back to its latest user turn.
+  const at2=Date.now()/1000;
+  for(let n=0;n<60;n++) messages().push({role:'tool',tool_call_id:`call_${n}`,tool_name:'terminal',content:'{}',timestamp:at2});
+  messages().splice(at,0,notice); messages().push(last);
   const before=fake.settings.runs.length;
   assert.deepEqual(await wakeAgentReplies(database,{seen:new Map()}),{woken:1});
   assert.equal(fake.settings.runs.length,before+1);
