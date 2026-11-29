@@ -704,6 +704,13 @@ keep_previous_engine() {
   else
     rm -f .install-lock/previous-engine/plugin-kept
   fi
+  # Each Engine's plugin revision, as its file holds it before this release's update overwrites it: the rollback puts it
+  # back with the plugin, so a retried update changes the service definition and recreates the Engine (#1056).
+  : > .install-lock/previous-engine/plugin-revisions || return 1
+  for name in $(engine_names); do
+    revision=$(sed -n 's/^ENGINE_PLUGIN_REVISION=//p' "$(engine_folder "$name")/.env")
+    printf '%s=%s\n' "$name" "$revision" >> .install-lock/previous-engine/plugin-revisions || return 1
+  done
   keep_previous_release || return 1
   keep_sandbox_parts
 }
@@ -735,6 +742,17 @@ previous_engine_files_kept_back() {
   rm -rf lib/engine/gtmworks-plugin
   if [ -f .install-lock/previous-engine/plugin-kept ]; then
     cp -R .install-lock/previous-engine/gtmworks-plugin lib/engine/gtmworks-plugin || return 1
+  fi
+  # Each Engine's own file takes its previous plugin revision back, so the rollback starts the previous plugin and a
+  # retried update sees the revision change again (#1056).
+  if [ -f .install-lock/previous-engine/plugin-revisions ]; then
+    while IFS='=' read -r name revision; do
+      [ -n "$name" ] || continue
+      file=$(engine_folder "$name")/.env
+      [ -f "$file" ] || continue
+      { grep -v '^ENGINE_PLUGIN_REVISION=' "$file" || true; printf 'ENGINE_PLUGIN_REVISION=%s\n' "$revision"; } > "$file.tmp" || return 1
+      chmod 600 "$file.tmp" && mv "$file.tmp" "$file" || return 1
+    done < .install-lock/previous-engine/plugin-revisions
   fi
   rm -f .install-lock/work-sandbox-image
   if [ -f .install-lock/work-sandbox-rebuilt ] && [ "$(cat .work-sandbox-image 2> /dev/null)" = "$work_sandbox_tag" ]; then
