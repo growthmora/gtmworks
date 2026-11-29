@@ -614,6 +614,15 @@ test('turning a keyed server off for one Agent removes that Agent\'s keys only',
   assert.notEqual(theirs.config.mcp_servers.odoo.enabled,false);
   assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'lead-again'}]}),null);
   assert.deepEqual(refsOf(servers().odoo).map(([name])=>mine.env[name]),[b64('lead-again')],'turned on again with the values typed again');
+  // A rotation that comes after the turn-off never turns the server back on: it is off, and its values are asked again.
+  assert.deepEqual(await turnOffApp(target,'odoo'),{state:'disconnected',keys:['ODOO_API_KEY']});
+  assert.equal(await replaceCommandKeys(target,'odoo',[{name:'ODOO_API_KEY',value:'late-rotation'}]),'off');
+  assert.equal(servers().odoo.enabled,false,'still off');
+  assert.deepEqual(Object.keys(mine.env).filter(name=>sandboxSecretOf('odoo',name)),[],'and no value was written');
+  // A leftover key with no entry to read its name from is named whole, a name holding `__` included.
+  mine.env['GTMW_KEY_ODOO__0a1b2c3d__PROBE__TOKEN']=b64('left');
+  servers().odoo={...servers().odoo,enabled:true,env:{},args:['-T','x']};
+  assert.deepEqual(await turnOffApp(target,'odoo'),{state:'disconnected',keys:['PROBE__TOKEN']});
   // A server with no key turns off as before, and names none.
   servers()['my-crm']={url:'https://crm.example/mcp',enabled:true};
   assert.deepEqual(await turnOffApp(target,'my-crm'),{state:'disconnected'});
