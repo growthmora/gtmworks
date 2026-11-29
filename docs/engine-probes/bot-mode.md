@@ -226,6 +226,11 @@ actor"):
   instructions only reach its prompt, the protocol switch is the sender's and takes the team chat with it, and only
   deleting the profile from the live roster stops a delivery. **Marking any profile makes the tool live on the whole
   install, so the team chat itself cannot be built safely as specified. Omar decides.**
+- **#1027 (a Member opens an Agent's team chat, writes in it and sees every name).** Not built, by the ticket's own
+  condition: the verdict for question 8 is **cannot**, and the ticket makes the team chat by marking the Agent's profile
+  as a Bot, which turns `message_agent` on for the whole install. #1028, #1029, #1030 and #1031 wait with it. Omar
+  reopens it with a named change: a plugin-side gate on the tool's targets, or a global off-switch that leaves
+  Agent-to-Agent out.
 - **The loop guard is a further finding for the team chat work.** A bot-to-bot chain is capped at 4 messages
   (`gateway.bot_loop_guard.max_hops`) with a 600 s cooldown, and a person's `internal_notification` message does not end
   the chain. It stops a chain, not one target; the team chat work should know it exists.
