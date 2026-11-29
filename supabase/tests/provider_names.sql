@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(30);
 -- #618 (spec #611), #940 (spec #935). The Administrator names each of the Company's Providers: two ChatGPT subscriptions apart by
 -- the Engine's entry id, and a key by `key`. The name is kept in the Provider's one row, beside its place and its switch
 -- (provider_order). Every Member reads the names, only the Administrator writes one, and no other Company reads or changes them.
@@ -42,11 +42,13 @@ select throws_ok($$select public.name_provider('10000000-0000-0000-0000-00000000
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select lives_ok($$select public.name_provider('10000000-0000-0000-0000-000000000002','openai-codex','86c091','Other Company')$$,'a second Company names an entry of the same id apart');
 select lives_ok($$select public.name_provider('10000000-0000-0000-0000-000000000001','anthropic','key','')$$,'an empty name gives back the kind''s name');
-select lives_ok($$select public.name_provider('10000000-0000-0000-0000-000000000002','openai-codex','86c091','')$$,'and in the second Company');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select is((select jsonb_agg(jsonb_build_array(company_id,provider,account,place,enabled,name) order by provider,account) from public.provider_order),
  '[["10000000-0000-0000-0000-000000000001","anthropic","key",null,false,null],["10000000-0000-0000-0000-000000000001","openai-codex","61b59d",0,true,"ChatGPT · Omar (home)"],["10000000-0000-0000-0000-000000000001","openai-codex","86c091",1,true,"ChatGPT · Said (work)"]]'::jsonb,
  'a Member of the first Company reads its names only, the key switched off with its name given back, and nothing of the second');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select lives_ok($$select public.name_provider('10000000-0000-0000-0000-000000000002','openai-codex','86c091','')$$,'and in the second Company');
+select is((select count(*)::int from public.provider_order where company_id='10000000-0000-0000-0000-000000000002'),0,'the second Company''s row kept for a name alone goes with it');
 
 -- A removed Provider's name goes with its place and its switch.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
@@ -56,6 +58,7 @@ select is((select count(*)::int from public.provider_order where company_id='100
 -- The previous release names through rename_provider while an update runs (ADR 0023): it still reads the name in the old
 -- table, and this release reads the same name beside the order.
 select lives_ok($$select public.rename_provider('10000000-0000-0000-0000-000000000001','openai-codex','61b59d','Named by the previous release')$$,'the previous release still names a Provider');
+select lives_ok($$select public.rename_provider('10000000-0000-0000-0000-000000000002','openai-codex','86c091','Other Company')$$,'and a second Company''s Provider');
 select is((select array[(select name from public.provider_names where company_id='10000000-0000-0000-0000-000000000001' and account='61b59d'),
   (select name from public.provider_order where company_id='10000000-0000-0000-0000-000000000001' and account='61b59d')]),
  array['Named by the previous release','Named by the previous release'],'and both releases read the name it gave');
