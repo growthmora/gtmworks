@@ -179,6 +179,12 @@ test('a Provider the Owner switched off offers nothing, and a subscription goes 
   const found=await access(database({order:[off('anthropic','c1aude'),off('anthropic','c2aude'),off('anthropic','key')]}).db,fake);
   assert.deepEqual(found.entries.map(entry=>entry.id),['key-openrouter'],'both accounts and the key off: no Claude choice is offered');
   assert.equal(modelOffered(found,{provider:'anthropic',model:'claude-opus-4-6'}),false);
+  // With every Claude Provider off, their lists are not needed: one that cannot be read leaves the choice refused, not unread.
+  fake.settings.modelOptionsFail=true;
+  const unread=await access(database({order:[off('anthropic','c1aude'),off('anthropic','c2aude'),off('anthropic','key')]}).db,fake);
+  assert.ok(unread,'no list read was needed');
+  assert.equal(modelOffered(unread,{provider:'anthropic',model:'claude-opus-4-6'}),false);
+  fake.settings.modelOptionsFail=false;
   // The details still list every Provider's models, switched off or not.
   assert.deepEqual(Object.keys(await readProviderModels(database({order:[off('anthropic','key')]}).db,{company})).sort(),['key-anthropic','key-openrouter','sub-anthropic']);
  } finally { await fake.close(); }
