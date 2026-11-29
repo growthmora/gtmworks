@@ -11,8 +11,8 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | people | 18 |
 | install | 5 |
 | exception | 7 |
-| off | 46 |
-| open | 17 |
+| off | 47 |
+| open | 16 |
 
 | Loops | 15 |
 |---|---|
@@ -67,7 +67,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `held_agent_changes` | A memory or Skill change held until the Engine confirms it, so the Activity log gets its row (#370). | When the Engine logs a memory or Skill change itself, or gtmworks reads it from the Engine's own record. |
 | `provider_order` | The Owner's order of a Company's Provider accounts, their switches and names. | When the pinned Engine keeps a "held but not used" state, reorders its pool by a route and takes a name at a sign-in. |
 
-## Tables: off (46)
+## Tables: off (47)
 
 | Table | Why it exists | Guarded by |
 |---|---|---|
@@ -117,8 +117,9 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `work_labels` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
 | `work_stages` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
 | `work_versions` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
+| `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. | `tests/removed-off.test.mjs` |
 
-## Tables: open (17)
+## Tables: open (16)
 
 | Table | Why it exists | The question |
 |---|---|---|
@@ -138,7 +139,6 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `routine_results` | Each finished run of a Routine, copied from the Engine by the Good morning pass so the morning reads its night. | Switched off by #1030 (spec #1017): the Engine delivers the result into the team chat. |
 | `routine_runs_open` | Which Routines each Agent's profile runs now, copied from the Engine every 15 seconds for its face (#699). | Switched off by #1035: the web server reads it from the Engine when a screen asks. |
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes. | The next spec, with the Handover gone (#1031): whether Stop still needs it. |
-| `work_projects` | The Projects page's projects: a name, a goal and a status, not tied to the project names on Cards. | Switched off by #1034: a project is the name on a Card, which the Engine keeps. |
 
 ## Worker loops (15)
 

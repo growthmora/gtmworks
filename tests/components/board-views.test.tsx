@@ -17,8 +17,9 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
 
 // The list and the calendar (spec #831, #845) read the same board answer the board reads (/api/board): the list sorts
-// and filters it by Assignee, status and Project, the calendar places a Card on its publishing date and lists the
-// undated ones beside it. A Card's date is set through the board's own route, and the views draw the answer it gives.
+// and filters it by Assignee, status and Project, the calendar filters it by Project too and places a Card on its
+// publishing date, listing the undated ones beside it (#1034). A Card's date is set through the board's own route, and
+// the views draw the answer it gives.
 // The board's live socket is stood in for by one that never opens: the views read on their own.
 class Socket extends EventTarget { readyState = 0; close() { this.readyState = 3; } }
 // Each test is its own Company's page: the browser keeps the last good read per Company, as the board keeps it.
@@ -123,6 +124,13 @@ test('the calendar places each Card on its publishing day in the month shown, an
  const undated = screen.getByRole('region', { name: 'No publishing date' });
  await expect.element(undated.getByRole('link', { name: 'Shoot at the office' })).toBeVisible();
  expect(document.querySelector('.calendar')!.textContent).not.toContain('Shoot at the office');
+ // The calendar's Project filter keeps its dated Cards in the grid and its undated ones beside it (#1034).
+ await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'Spring course');
+ await expect.element(screen.getByRole('link', { name: 'Launch reel' })).toBeVisible();
+ expect(document.querySelector('.calendar')!.textContent).not.toContain('December ad copy');
+ expect(undated.element().textContent).toContain('Shoot at the office');
+ expect(undated.element().textContent).not.toContain('Ideas for Ramadan');
+ await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'All projects');
  await userEvent.fill(screen.getByLabelText('Month'), '2026-11');
  await expect.poll(() => day('Ideas for Ramadan')).toBe('30');
  await expect.element(screen.getByRole('heading', { name: 'November 2026' })).toBeVisible();

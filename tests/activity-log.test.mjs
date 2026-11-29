@@ -51,6 +51,11 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([handed.act, handed.from, handed.to], [['logActHandedOver'], { text: 'عمر' }, { text: 'وكيل المحتوى' }]);
  const caption = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'caption', old: 'a', new: 'b' } });
  assert.deepEqual([caption.act, caption.from, caption.to], [['logActChanged', { key: 'caption' }], undefined, undefined], 'a caption is named, not quoted');
+ // An old Card's goal change (#1034): the field's name stays because the log names it, though the Projects page that
+ // showed it is gone.
+ const goal = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'goal', old: 'Sell the course', new: 'Sell the spring course' } });
+ assert.deepEqual([goal.act, goal.from, goal.to], [['logActChanged', { key: 'goal' }], { text: 'Sell the course' }, { text: 'Sell the spring course' }]);
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('goal')), ['Goal', 'الهدف']);
  const role = describeEntry({ subject: 'member', action: 'member_changed', details: { person_name: 'سارة', old_role: 'viewer', new_role: 'manager' } });
  assert.deepEqual([role.act, role.obj, role.from, role.to], [['logActMemberRole'], 'سارة', { key: 'viewer' }, { key: 'manager' }]);
  const added = describeEntry({ subject: 'agent', action: 'agent_added', agent_id: lead, details: {} }, { agentName: id => id === lead ? 'Lead' : undefined });

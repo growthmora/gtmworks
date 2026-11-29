@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1034,
+  "date": "2026-11-29",
+  "en": { "title": "The Projects page was removed", "body": "The Projects page is gone: a project is the name a Card’s work goes under, which you give when you make or change a Card, and the board, the list and the calendar still filter by it; an old link to the Projects page opens the board." },
+  "ar": { "title": "صفحة المشاريع اتشالت", "body": "صفحة المشاريع اتشالت: المشروع بقى هو الاسم اللي شغل البطاقة ماشي تحته، وبتديه لما تعمل البطاقة أو تغيّرها، واللوحة والقايمة والتقويم لسه بيفلتروا بيه؛ وأي لينك قديم لصفحة المشاريع بيفتح اللوحة." }
+ },
+ {
   "issue": 1038,
   "date": "2026-11-29",
   "en": { "title": "A Card's comments read their formatting", "body": "A comment in a Card window now shows bold, italic, code, links, lists, headings, quotes and tables as the description does, instead of raw stars and backticks, each line in its own direction; a to-do line in a comment is shown but is not ticked from there." },
