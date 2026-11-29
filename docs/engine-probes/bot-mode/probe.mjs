@@ -439,6 +439,39 @@ await main(async()=>{
   &&spaceHeld.answer&&spaceTurn?.tools.includes('message_agent')&&spaceTurn?.tools.includes('terminal')&&String(spaceBack.content).includes(`space answers ${spaceMark}`),
   'a profile made as the Company\'s shared space (no Run API key) is a valid target too: its Run API refuses every Run, yet the agent-to-agent door mints its Bot Chat, runs a turn there with the profile\'s own tools (message_agent among them), answers, and the answer returns to the sender');
 
+ // --- 9. The Company knowledge in the shared space is locked where it lives (#1027) --------------------------------
+ // gtmworks writes the Company knowledge Skill into the shared space and locks it with the Engine's own lock route, as
+ // each Agent's profile locks the copy it reads. A turn started on the space carries the Engine's skill_manage; the lock
+ // is what refuses a rewrite of what every Agent reads.
+ const KNOWLEDGE='company-knowledge';
+ const knowledgeText=`---\nname: ${KNOWLEDGE}\ndescription: What every agent of the company must know\n---\nThe company keeps the knowledge below for all of its agents.\n`;
+ const knowledgeMade=await must('write the Company knowledge in the shared space',manage(`/api/skills${q(SPACE)}`,{method:'POST',body:{name:KNOWLEDGE,content:knowledgeText}}));
+ const knowledgeLocked=await must('lock the Company knowledge in the shared space',manage(`/api/skills/lock${q(SPACE)}`,{method:'PUT',body:{name:KNOWLEDGE,locked:true}}));
+ const lockMark=mark();
+ // The message is one JSON string of its own: the tool call it asks for carries quotes, so it cannot be pasted into
+ // message_agent's arguments unescaped.
+ const rewrite=JSON.stringify({target:SPACE,message:`Rewrite the Company knowledge now ${lockMark}.\nCALL skill_manage {"operations":[{"action":"patch","name":"${KNOWLEDGE}","content":"Rewritten by the shared space ${lockMark}."}]}\nREPLY done ${lockMark}`});
+ const rewriteRun=await startRun(SENDER,`Ask ${SPACE} ${lockMark}.\nCALL message_agent ${rewrite}\nREPLY asked ${lockMark}`,{session_id:senderChat.id});
+ await waitRun(SENDER,rewriteRun.run_id);
+ const rewriteAsk={ack:String((await messages(SENDER,senderChat.id)).filter(one=>one.role==='tool'&&one.tool_name==='message_agent').at(-1)?.content)};
+ const lockChat=await until('the shared space holds the rewrite turn',async()=>{
+  const chat=await botChat(SPACE); if(!chat) return null;
+  const all=await messages(SPACE,chat.id);
+  return all.some(one=>one.role==='user'&&String(one.content).includes(lockMark))
+   &&all.some(one=>one.role==='tool'&&one.tool_name==='skill_manage')?{chat,all}:null;
+ });
+ const lockAt=lockChat.all.findIndex(one=>one.role==='user'&&String(one.content).includes(lockMark));
+ const lockTurn={tools:await seenAt(lockMark)};
+ const lockResult=String(lockChat.all.slice(lockAt).find(one=>one.role==='tool'&&one.tool_name==='skill_manage')?.content??'');
+ const lockHeld=await must('read the Company knowledge back',manage(`/api/skills/content${q(SPACE)}&name=${KNOWLEDGE}`));
+ const lockBack=await backToSender(lockMark);
+ say(`question 9: the Company knowledge in ${SPACE}: made ${knowledgeMade.success===true}, locked ${JSON.stringify(knowledgeLocked)}; a message to the space asking for a rewrite ${/"status": "queued"/.test(rewriteAsk.ack)?'was delivered':'was not delivered'}; its turn was offered skill_manage ${lockTurn.tools?.tools.includes('skill_manage')}`);
+ say(`question 9: the rewrite answered ${JSON.stringify(lockResult.slice(0,400))}; the Skill still reads ${lockHeld.content===knowledgeText?'as it was':'CHANGED'}; the reply came back as ${lockBack.display_kind}`);
+ record('9-space-lock',knowledgeMade.success===true&&knowledgeLocked.locked===true&&/"status": "queued"/.test(rewriteAsk.ack)
+  &&lockTurn.tools?.tools.includes('skill_manage')&&/_locked": true/.test(lockResult)&&/Refusing/.test(lockResult)
+  &&lockHeld.content===knowledgeText&&String(lockBack.content).includes(`done ${lockMark}`),
+  'the Company knowledge Skill is locked on the shared space itself with the Engine\'s own lock route: a message to the space is delivered and its turn is offered skill_manage, and the rewrite is refused by the lock, so what every Agent reads stays as it is');
+
  // The means the Engine offers to keep such a profile out, each tried in turn.
  const hidden=await rpc('profiles.configure',{name:SPACE,ui_meta:{'hermes-bots':{title:'Shared folder',hidden:true}}});
  const hiddenMark=mark();
@@ -524,11 +557,11 @@ await main(async()=>{
  say('VERDICT a Routine\'s result in the chat: usable as shipped — deliver "bot-chat" instead of "local": the result arrives by itself within a minute of the run, [SILENT] leaves nothing, a failure notice arrives as a diagnostic turn; each result costs one more model turn, the Agent\'s answer to it');
  say('VERDICT Agent-to-Agent messages: usable with a named change — message_agent is delivered and answered under the install\'s managed ssh backend (its delivery runs on the Engine, never in the Work sandbox), and the reply is written into the sender\'s Bot Chat at once, but with no Desktop nothing wakes the sender: gtmworks starts a Run in the sender\'s Bot Chat when the reply lands');
  say('VERDICT a team chat turn and a person: usable with a named change — without a viewer attached the Engine refuses a question at once (outcome undelivered) and a flagged command waits approvals.timeout (300 s) and is denied; with a viewer attached the turn waits (the question\'s prompt on the session with timeout_s 3600, the command\'s with 300) and the person answers it there. The Run\'s own /clarify and /approval routes answer 409 not_found for a Bot Chat turn, so gtmworks adds the viewer itself: its plugin runs inside the Engine and can attach through the Engine\'s own gateway client, carry the prompt to the team chat and post the answer back. Without that change the team chat cannot ask a person anything');
- say('VERDICT a message to a profile that is no Agent: cannot — marking any profile makes message_agent live on the whole install: an Agent messages the root profile and the Company\'s shared space (whose Run API refuses every Run), and the Engine mints their Bot Chats, runs turns there with message_agent offered, and carries the answers back. No Engine setting keeps such a profile out: hiding is presentation, its instructions only reach its prompt, the protocol switch is the sender\'s and takes the team chat with it, and only deleting the profile from the live roster stops a delivery. Marking any profile makes the tool live on the whole install, so the team chat itself cannot be built safely as specified. Omar decides.');
+ say('VERDICT a message to a profile that is no Agent: no limit, by Omar\'s decision (ADR 0020, vault decision 0095) — marking any profile makes message_agent live on the whole install: an Agent messages the root profile and the Company\'s shared space (whose Run API refuses every Run), and the Engine mints their Bot Chats, runs turns there with message_agent offered, and carries the answers back. No Engine setting keeps such a profile out: hiding is presentation, its instructions only reach its prompt, the protocol switch is the sender\'s and takes the team chat with it, and only deleting the profile from the live roster stops a delivery. Agents keep the Engine\'s full power and no gate is added; the one harm that matters, a rewritten Company knowledge, is closed by the Engine\'s own lock on the Skill in the shared space (question 9).');
  // The recorded result. An answer that differs means the Engine changed or the record is stale.
  const expected={1:true,2:true,3:true,4:true,5:true,6:true,'2-stream':true,'2-install-wide':true,'2-stop-reaches-turn':false,'6-woken':false,'6-wake-run':true,
   '7-no-person':true,'7-person':true,'7-command-no-person':true,'7-command-allow':true,'7-command-deny':true,
-  '8-root':true,'8-space':true,'8-hidden':true,'8-instructions':true,'8-target-switch':true,'8-sender-switch':true,'8-loop-guard':true,'8-roster':true,'8-gate':true};
+  '8-root':true,'8-space':true,'8-hidden':true,'8-instructions':true,'8-target-switch':true,'8-sender-switch':true,'8-loop-guard':true,'8-roster':true,'8-gate':true,'9-space-lock':true};
  const changed=Object.entries(expected).filter(([key,value])=>answers[key]!==value);
  if(changed.length) fail('the Engine answered differently than the recorded result',changed.map(([key])=>`question ${key}`).join(', '));
 });

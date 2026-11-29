@@ -1,5 +1,5 @@
 #!/bin/sh
-# Probe of #969 and #1026: prints docs/engine-probes/bot-mode.md's answers again on a throwaway Engine of the pinned image,
+# Probe of #969, #1026 and #1027: prints docs/engine-probes/bot-mode.md's answers again on a throwaway Engine of the pinned image,
 # then removes it. The Engine runs with the install's managed configuration mounted where scripts/engine-template.yml
 # mounts it (the `ssh` terminal backend, the managed .env and the file-sync hook), and its terminal reaches a Work sandbox
 # of the install's own sandbox image on a network of its own, as an install's does. The key the Engine reaches the sandbox
