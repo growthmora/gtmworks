@@ -21,9 +21,9 @@ export async function POST(request:NextRequest) {
   const body=JSON.parse(raw);
   if(typeof body?.company!=='string'||!uuid.test(body.company)) return reply({error:'appsInvalid'},400);
   if(typeof body.agent!=='string'||!uuid.test(body.agent)) return reply({error:'appsInvalid'},400);
-  if(typeof body.name!=='string'||typeof body.kind!=='string'||(body.kind==='command'?typeof body.command!=='string'||!Array.isArray(body.args):typeof body.url!=='string')) return reply({error:'appsServerInvalid'},400);
+  if(typeof body.name!=='string'||typeof body.kind!=='string'||(body.kind==='command'?typeof body.command!=='string'||!Array.isArray(body.args)||body.keys!==undefined&&!Array.isArray(body.keys):typeof body.url!=='string')) return reply({error:'appsServerInvalid'},400);
   if(!await routeAllowed(db,'app/api/company-servers/route.ts','POST',body.company,user.id)) return reply({error:'appsNotAllowed'},403);
-  const result=await changeCompanyServer(db,{company:body.company,person:user.id,agent:body.agent,action:body.action,name:body.name,url:body.url,kind:body.kind,token:body.token,command:body.command,args:body.args});
+  const result=await changeCompanyServer(db,{company:body.company,person:user.id,agent:body.agent,action:body.action,name:body.name,url:body.url,kind:body.kind,token:body.token,command:body.command,args:body.args,keys:body.keys});
   return reply(result.body,result.status);
  } catch { return reply({error:'appsFailed'},500); }
 }

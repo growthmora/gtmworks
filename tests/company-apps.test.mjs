@@ -12,6 +12,7 @@ import { toolConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, readAgentApps, readAgentSession, readAgentTools, readCompanyUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
 import { changeCompanyServer } from '../lib/company-servers.mjs';
 import { mergedState } from '../lib/app-catalogue.mjs';
+import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'read':'apps.read','testApp':'apps.test','session':'sessions.read','usage':'sessions.usage','prepare':'apps.prepare','prepareServer':'apps.prepareServer','prepareCommand':'apps.prepareCommandServer','test':'apps.testServer','start':'apps.startSignIn','poll':'apps.pollSignIn','cancel':'apps.cancelSignIn','finish':'apps.finishSignIn','disconnect':'apps.disconnect','turnOff':'apps.turnOff'};
 
@@ -20,6 +21,8 @@ const DRIVER={'read':'apps.read','testApp':'apps.test','session':'sessions.read'
 // vendor's page and states, never the Engine's flow or a profile; the way back is handed on only for the person's own
 // open sign-in, in its Agent's profile, and each connect and disconnect is logged once with its Agent.
 const company='10000000-0000-0000-0000-000000000002';
+const b64=value=>Buffer.from(value,'utf8').toString('base64');
+const entryKey=(profile,server,key)=>Object.keys(profile.env??{}).find(name=>sandboxSecretOf(server,name)&&name.endsWith(`__${key}`));
 const [owner,member]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000005'];
 const [lead,writer,analyst,helper]=['3a000000-0000-0000-0000-000000000011','3a000000-0000-0000-0000-000000000021','3a000000-0000-0000-0000-000000000031','3a000000-0000-0000-0000-000000000041'];
 const agentProfile=id=>`ag-${id.replaceAll('-','')}`;
@@ -44,7 +47,7 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
    if(name==='start_app_sign_in') { signIns.splice(0,signIns.length,...signIns.filter(row=>row.started_by!==person||row.app!==args.app_key||row.finished_at)); signIns.push({company_id:args.c,agent_id:args.agent,app:args.app_key,flow_id:args.flow,started_by:person,finished_at:null,started_at:signIns.length,companies:{slug:'rs-consultations'}}); return {data:null,error:null}; }
    if(name==='finish_app_sign_in') { const open=signIns.find(row=>row.app===args.app_key&&row.flow_id===args.flow&&row.started_by===person&&!row.finished_at); if(open) { open.finished_at='now'; logged.push(['app_connected',open.app,open.agent_id]); } return {data:open?[{company_id:open.company_id,slug:'rs-consultations'}]:[],error:null}; }
    if(name==='record_app_disconnected') { logged.push(['app_disconnected',args.app_key,args.agent]); return {data:null,error:null}; }
-   if(name==='record_app_connected') { logged.push(['app_connected',args.app_key,args.agent]); return {data:null,error:null}; }
+   if(name==='record_app_connected') { logged.push(['app_connected',args.app_key,args.agent,...(args.env_names?[args.env_names]:[])]); return {data:null,error:null}; }
    return {data:null,error:{message:'unexpected'}};
   },
   from:table=>{
@@ -290,7 +293,7 @@ test('an app turned on for one Agent is in that Agent\'s profile and no other, a
 
   const off=fake.settings.managementRequests.length;
   assert.deepEqual(await change('disconnect',writer),{status:200,body:{status:'off'}});
-  assert.deepEqual(fake.settings.managementRequests.slice(off).map(request=>[request.method,profileOf(request.path)]),[['DELETE',agentProfile(writer)]]);
+  assert.deepEqual(fake.settings.managementRequests.slice(off).map(request=>[request.method,profileOf(request.path)]),[['GET',agentProfile(writer)],['GET',agentProfile(writer)],['DELETE',agentProfile(writer)]],'the entry and the profile\'s env are read, then the server is removed before its keys');
   assert.equal(serversOf(fake,agentProfile(writer)).klaviyo,undefined,'Writer\'s next Run is offered none of its tools');
   assert.deepEqual(omar.logged,[['app_connected','klaviyo',writer],['app_disconnected','klaviyo',writer]]);
 
@@ -395,6 +398,8 @@ test('a command server is handed to the Engine as ssh into the work sandbox, fro
   const card=(await withDriver(DRIVER,{read},()=>readCompanyApps(omar.db,{company})))?.find(app=>app.key==='design-tool');
   assert.deepEqual({source:card?.source,auth:card?.auth,command:card?.command,args:card?.args,url:card?.url},{source:'custom',auth:'command',command:'node',args:['/work/tools/server.mjs','--quiet'],url:undefined});
   assert.deepEqual(card?.agents.map(agent=>[agent.name,agent.state]),[['Lead','off'],['Writer','connected']]);
+  // An Agent whose own server reads no key carries an empty list; one without the server carries none (#1037).
+  assert.deepEqual(card?.agents.map(agent=>agent.keys),[undefined,[]]);
 
   // On for Lead too: Lead's copy starts in Lead's own folder, from the command Writer's profile records.
   assert.deepEqual(await withDriver(DRIVER,{read},()=>changeCompanyApp(omar.db,{company,person:owner,agent:lead,app:'design-tool',action:'connect'})),{status:200,body:{status:'connected'}});
@@ -415,6 +420,154 @@ test('Test probes a command server without leaving it, and a changed command rep
   assert.equal((await ask('add',['mcp'])).status,200);
   assert.equal((await ask('add',['mcp','--daemon-url','http://127.0.0.1:7456'])).status,200);
   assert.match(serversOf(fake,companyProfile(company))['design-tool'].args.at(-1),/exec 'od' 'mcp' '--daemon-url' 'http:\/\/127\.0\.0\.1:7456'$/);
+ } finally { await fake.close(); }
+});
+
+// #1021: a command server's keys go into the Agent profile's own secrets, its entry holds only the references, and no
+// response, log row or card holds a value. Test probes with them under the probe's own names and leaves nothing behind;
+// Remove deletes them from the profile.
+test('a command server\'s keys are saved in the Agent\'s profile and never reach a response, a log row or the card', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  const profile=fake.settings.profiles.get(companyProfile(company));
+  const value='odoo-secret-value';
+  const keys=[{name:'ODOO_API_KEY',value}];
+  const probe=await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'test',name:'Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys});
+  assert.deepEqual(probe,{status:200,body:{key:'odoo',state:'connected',tools:['get_odoo_probe','delete_odoo_probe']}});
+  assert.deepEqual(Object.keys(profile.env??{}).filter(name=>sandboxSecretOf('odoo_probe',name)),[],'a probe leaves no key');
+  assert.equal(serversOf(fake,companyProfile(company)).odoo_probe,undefined);
+  const added=await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys});
+  assert.deepEqual(added,{status:200,body:{key:'odoo',state:'connected'}});
+  assert.equal(profile.env[entryKey(profile,'odoo','ODOO_API_KEY')],b64(value));
+  const server=serversOf(fake,companyProfile(company)).odoo;
+  const refs=Object.entries(server.env);
+  assert.equal(refs.length,1,'the entry holds only the reference');
+  assert.match(refs[0][0],/^GTMW_KEY_ODOO__[a-f0-9]{8}__ODOO_API_KEY$/);
+  assert.equal(refs[0][1],`\${${refs[0][0]}}`);
+  assert.equal(JSON.stringify([probe,added,omar.calls,omar.logged,server]).includes(value),false,'no value in a response, a database call, a log row or the entry');
+  assert.deepEqual(omar.logged,[['app_connected','odoo',lead,['ODOO_API_KEY']]],'the Activity log names the server and its keys, never a value');
+  const card=(await withDriver(DRIVER,driverAt(fake),()=>readCompanyApps(omar.db,{company})))?.find(app=>app.key==='odoo');
+  assert.deepEqual([card?.auth,card?.command,card?.args,card?.keys],['command','uvx',['odoo-mcp'],['ODOO_API_KEY']]);
+  assert.deepEqual(card?.agents.find(one=>one.id===lead)?.keys,['ODOO_API_KEY'],'each Agent carries its own server\'s key names');
+  assert.equal(JSON.stringify(card).includes(value),false,'the card lists the names only');
+  // The Engine's own reason never echoes the value either.
+  const encoded=Buffer.from(value,'utf8').toString('base64');
+  fake.settings.appErrors['echo-odoo']=`the server could not start with ${value} or ${encoded}`;
+  const echoed=await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Echo Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys});
+  assert.equal(echoed.body.reason,'the server could not start with [redacted] or [redacted]');
+  assert.equal(JSON.stringify(echoed).includes(value),false);
+  // A tool's name comes from the server that just received the key, so a name that echoes it is redacted too.
+  fake.settings.appTools['leaky-odoo_probe']=['get_records',`leak-${value}-${encoded}`];
+  const leaky=await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'test',name:'Leaky Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys});
+  assert.deepEqual(leaky.body.tools,['get_records','leak-[redacted]-[redacted]']);
+  assert.equal(JSON.stringify(leaky).includes(value),false,'no tool name carries a value');
+  const driver=driverAt(fake);
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanyApp(omar.db,{company,person:owner,app:'odoo',action:'disconnect'})),{status:200,body:{status:'off'}});
+  assert.equal(entryKey(profile,'odoo','ODOO_API_KEY'),undefined,'Remove deletes the key');
+  assert.equal(serversOf(fake,companyProfile(company)).odoo,undefined);
+  assert.deepEqual(omar.logged.at(-1),['app_disconnected','odoo',lead],'the removal is logged under the server\'s name');
+ } finally { await fake.close(); }
+});
+
+// #1021: a keyed command server is one card across the profiles it is on. Turning it on for another Agent asks for the
+// values again (gtmworks has no copy), and Remove deletes its keys from every profile it was on.
+test('a keyed command server asks for its values again for another Agent, and Remove deletes them from every profile', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
+  const driver=driverAt(fake);
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  const keys=[{name:'ODOO_API_KEY',value:'lead-secret'}];
+  assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys})).status,200);
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'odoo',action:'connect'})),{status:200,body:{needs:'details'}},'the values are asked again');
+  assert.equal(fake.settings.profiles.get(agentProfile(writer)).env,undefined,'nothing is copied to Writer');
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'odoo',action:'connect',keys:[{name:'ODOO_API_KEY',value:'writer-secret'}]})),{status:200,body:{status:'connected'}});
+  assert.equal(fake.settings.profiles.get(agentProfile(writer)).env[entryKey(fake.settings.profiles.get(agentProfile(writer)),'odoo','ODOO_API_KEY')],b64('writer-secret'));
+  assert.equal(fake.settings.profiles.get(companyProfile(company)).env[entryKey(fake.settings.profiles.get(companyProfile(company)),'odoo','ODOO_API_KEY')],b64('lead-secret'));
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanyApp(omar.db,{company,person:owner,app:'odoo',action:'disconnect'})),{status:200,body:{status:'off'}});
+  assert.equal(entryKey(fake.settings.profiles.get(companyProfile(company)),'odoo','ODOO_API_KEY'),undefined);
+  assert.equal(entryKey(fake.settings.profiles.get(agentProfile(writer)),'odoo','ODOO_API_KEY'),undefined);
+ } finally { await fake.close(); }
+});
+
+// #1037: the Test probe's key (`odoo_probe`) and a real server's (`odoo-probe`) never share a secret namespace, so a Test
+// of one never deletes or overwrites the other's keys.
+test('a Test of one command server never touches another whose name reads the same', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  const profile=fake.settings.profiles.get(companyProfile(company));
+  const add=(name,keys)=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name,kind:'command',command:'uvx',args:['odoo-mcp'],keys});
+  assert.equal((await add('odoo-probe',[{name:'REAL_KEY',value:'keep-me'}])).status,200);
+  assert.equal(profile.env[entryKey(profile,'odoo-probe','REAL_KEY')],b64('keep-me'));
+  const tested=await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'test',name:'odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys:[{name:'REAL_KEY',value:'probe-value'}]});
+  assert.deepEqual(tested,{status:200,body:{key:'odoo',state:'connected',tools:['get_odoo_probe','delete_odoo_probe']}});
+  assert.equal(profile.env[entryKey(profile,'odoo-probe','REAL_KEY')],b64('keep-me'),'the other server\'s key is untouched');
+  assert.equal(entryKey(profile,'odoo_probe','REAL_KEY'),undefined,'the probe\'s key is gone with it');
+  assert.equal(serversOf(fake,companyProfile(company))['odoo-probe'].command,'ssh','the other server stays');
+ } finally { await fake.close(); }
+});
+
+// #1037: a real key named like the probe's prefix (`PROBE__TOKEN`) never shares a stored name with the probe's own
+// `TOKEN`, because every save has its own generation after the server's name.
+test('a Test of a server never touches a key named like the probe prefix', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  const profile=fake.settings.profiles.get(companyProfile(company));
+  assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys:[{name:'PROBE__TOKEN',value:'keep-me'}]})).status,200);
+  const real=entryKey(profile,'odoo','PROBE__TOKEN');
+  assert.equal(profile.env[real],b64('keep-me'));
+  const tested=await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'test',name:'odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys:[{name:'TOKEN',value:'probe-value'}]});
+  assert.equal(tested.status,200);
+  assert.equal(profile.env[real],b64('keep-me'),'the key named like the probe prefix is untouched');
+  assert.equal(entryKey(profile,'odoo_probe','TOKEN'),undefined,'the probe\'s key is gone with it');
+ } finally { await fake.close(); }
+});
+
+// #1037: a long key value with spaces is redacted before the reason is cut, so no prefix of it reaches the browser.
+test('a long key value is redacted before a failure reason is cut', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  const value='secret words '.repeat(30);
+  fake.settings.appErrors['long-key']=`could not start: ${value} end`;
+  const added=await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Long Key',kind:'command',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value}]});
+  assert.equal(added.body.state,'attention');
+  const reason=String(added.body.reason);
+  assert.ok(reason.includes('[redacted]'));
+  assert.equal(reason.includes(value),false);
+  for(const prefix of [value.slice(0,40),value.slice(0,60),value.slice(0,100)]) assert.equal(reason.includes(prefix),false,`${prefix.length} characters of the value`);
+  assert.ok(reason.length<=200,`${reason.length} characters`);
+ } finally { await fake.close(); }
+});
+
+// #1021: a key's name outside `[A-Z_][A-Z0-9_]{0,63}`, a duplicate name and a value with a NUL are refused before the
+// Engine is asked, as the command and its arguments are.
+test('a bad key name, a duplicate key or a NUL value is refused before the Engine is asked', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  const add=extra=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],...extra});
+  const mark=fake.settings.managementRequests.length;
+  for(const keys of [
+   [{name:'odoo_api_key',value:'x'}],
+   [{name:'1ODOO',value:'x'}],
+   [{name:'ODOO_API_KEY',value:'a\u0000b'}],
+   [{name:'ODOO_API_KEY',value:''}],
+   [{name:'ODOO_API_KEY',value:'x'},{name:'ODOO_API_KEY',value:'y'}],
+   [{name:['TOKEN'],value:'x'}],
+   'ODOO_API_KEY',
+  ]) assert.deepEqual(await add({keys}),{status:400,body:{error:'appsServerInvalid'}},JSON.stringify(keys));
+  assert.deepEqual(await add({keys:[{name:'ODOO_API_KEY',value:'x'}],url:'https://crm.example/mcp'}),{status:400,body:{error:'appsServerInvalid'}},'a command with an address');
+  assert.deepEqual(await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'My CRM',kind:'none',url:'https://crm.example/mcp',keys:[{name:'ODOO_API_KEY',value:'x'}]}),{status:400,body:{error:'appsServerInvalid'}},'keys on a server that is not a command');
+  assert.equal(fake.settings.managementRequests.length,mark,'the Engine was never asked');
  } finally { await fake.close(); }
 });
 

@@ -893,20 +893,28 @@ second_pwd=$(sed -n 's/.*"pwd":"\/work\/\([^"]*\)".*/\1/p' sandbox-proof.log | t
 if docker exec "$engine_id" sh -ec "test -e /work/$sandbox_marker-terminal.txt -o -e /work/$sandbox_marker-file.txt -o -e /work/$sandbox_marker-code.txt"; then
   fail 'nothing an Agent wrote is on the Engine'
 fi
-# A command MCP server runs in the work sandbox (#459, ADR 0024): a small stdio server placed in the Company's work folder
-# is added as the Owner's own command server and Test lists its tool. The Engine is then restarted, which connects every
-# configured server at its start (its MCP reconcile tick otherwise took from 23 s to over 4 min here), and an Agent calls
-# the tool from a Conversation. While the call holds, the host's Docker lists both containers' processes: the server is a
-# process of the sandbox, and the Engine holds only the ssh client that reaches it. Then the job releases the call and
-# reads where it wrote.
+# A command MCP server runs in the work sandbox (#459, ADR 0024) with a key (#1021, ADR 0038): a small stdio server placed
+# in the Company's work folder is added as the Owner's own command server with a key value that has a line break and Arabic
+# letters, and Test lists its tool. The Engine is then restarted, which connects every configured server at its start (its
+# MCP reconcile tick otherwise took from 23 s to over 4 min here), and an Agent calls the tool from a Conversation. The tool
+# answers a hash of the exact value it received, which must be the job's own hash. While the call holds, the host's Docker
+# lists both containers' processes: the server is a process of the sandbox, the Engine holds only the ssh client that
+# reaches it, no base64 form of the value is on any command line in either container, and nowhere under /work. Then the job
+# releases the call and reads where it wrote.
 mcp_marker="sandbox-mcp-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+# The random part is the key's own single-line mark: the leak checks look for it as well as for the base64 form, so the
+# decoded value is caught too, written whole or one line of it.
+mcp_key_mark="proof-key-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+mcp_key="$mcp_key_mark-$(printf 'سطر\nثاني')"
+mcp_key_hash=$(printf '%s' "$mcp_key" | sha256sum | cut -d' ' -f1)
+mcp_key_b64=$(printf '%s' "$mcp_key" | base64 -w0)
 docker exec -i "$sandbox" sh -ec 'mkdir -p /work/tools; cat > /work/tools/sandbox-proof-mcp.mjs' < scripts/sandbox-proof-mcp.mjs \
   || fail 'place the small MCP server in the work sandbox'
-engine_node "$engine_key" - sandbox-mcp-add "$mcp_marker" < scripts/check-install-profiles.mjs \
-  || fail 'a command server the Owner adds is ssh into the work sandbox, and Test lists its tool'
+GTMW_MCP_KEY="$mcp_key" engine_node "$engine_key" - sandbox-mcp-add "$mcp_marker" < scripts/check-install-profiles.mjs \
+  || fail 'a command server the Owner adds is ssh into the work sandbox with its key, and Test lists its tool'
 docker restart "$engine_id" > /dev/null || fail 'restart the Engine'
 engine_healthy "$engine_id" 60 || fail 'the Engine is healthy after its restart'
-engine_node "$engine_key" - sandbox-mcp "$mcp_marker" < scripts/check-install-profiles.mjs > sandbox-mcp-proof.log 2>&1 &
+GTMW_MCP_KEY="$mcp_key" engine_node "$engine_key" - sandbox-mcp "$mcp_marker" < scripts/check-install-profiles.mjs > sandbox-mcp-proof.log 2>&1 &
 mcp_check=$!
 mcp_calling=''
 for attempt in $(seq 1 420); do
@@ -931,9 +939,25 @@ if awk '$1 != "ssh" && /sandbox-proof-mcp[.]mjs/ {found=1} END {exit !found}' <<
 fi
 awk '$1 == "ssh" && /pn@sandbox/ && /sandbox-proof-mcp[.]mjs/ {found=1} END {exit !found}' <<< "$engine_ps" \
   || { printf '%s\n' "$engine_ps" >&2; fail 'the Engine reaches the command server over ssh into the sandbox'; }
+# The key's value, decoded or base64, is on no command line in either container, and nowhere on the Company's work disk
+# (#1021, ADR 0038). A failure names the place, never the lines that matched, so the value is not printed.
+key_leaks() { awk -v mark="$mcp_key_mark" -v value="$mcp_key_b64" 'index($0,mark) || index($0,value) {found=1} END {exit !found}'; }
+if key_leaks <<< "$sandbox_ps"; then fail 'the key value is on no command line in the work sandbox'; fi
+if key_leaks <<< "$engine_ps"; then fail 'the key value is on no command line in the Engine'; fi
+# grep says 1 only when it read everything and found neither form; a match, a read error or a failed docker exec fails.
+work_scan=$(printf '%s\n%s\n' "$mcp_key_mark" "$mcp_key_b64" | docker exec -i "$sandbox" sh -c 'grep -rFq -f - /work; echo "scan:$?"' 2> /dev/null) || true
+case $work_scan in
+  scan:1) ;;
+  scan:0) fail 'the key value is nowhere under /work' ;;
+  *) fail "the scan of /work for the key value finished (${work_scan:-no answer})" ;;
+esac
 docker exec "$sandbox" touch "/work/$first/$mcp_marker.release" || fail 'release the call'
-wait "$mcp_check" || { cat sandbox-mcp-proof.log >&2; fail 'a command server the Owner adds runs in the work sandbox and an Agent calls its tool'; }
+mcp_status=0; wait "$mcp_check" || mcp_status=$?
+# The log is read for the value before it is printed, so a leak is never shown.
+if grep -Fq -e "$mcp_key_mark" -e "$mcp_key_b64" sandbox-mcp-proof.log; then fail 'the proof log holds no key value'; fi
+(( mcp_status == 0 )) || { cat sandbox-mcp-proof.log >&2; fail 'a command server the Owner adds runs in the work sandbox and an Agent calls its tool'; }
 cat sandbox-mcp-proof.log
+grep -Fq "\"key_hash\":\"$mcp_key_hash\"" sandbox-mcp-proof.log || fail "the command server received the key's exact value under its own name"
 mcp_host=$(sed -n 's/.*"sandbox_host":"\([^"]*\)".*/\1/p' sandbox-mcp-proof.log | tail -n 1)
 [[ -n $mcp_host && $mcp_host == "$(docker exec "$sandbox" hostname)" ]] || fail 'the command server ran in the work sandbox'
 docker exec "$sandbox" grep -q "^$mcp_host /work/$first " "/work/$first/$mcp_marker-mcp.txt" \

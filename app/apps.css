@@ -105,5 +105,13 @@
   background: var(--gw-bg-pane); color: var(--gw-text-1); font: inherit;
 }
 .gw .apps-sheet .own-form { display: grid; gap: 12px; padding: var(--s3); }
+/* #1021: a command server's key rows: a name, a hidden value and its Remove, in the token field's look. */
+.gw :is(.sov-apps, .apps-sheet) .own-keys { display: grid; gap: 10px; }
+.gw :is(.sov-apps, .apps-sheet) .own-keys > .set-label { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw :is(.sov-apps, .apps-sheet) .own-key { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.gw :is(.sov-apps, .apps-sheet) .own-key__remove { justify-self: start; padding-block: 10px; }
+/* #1037: a key value may hold a line break, so it is a textarea; the mask keeps it hidden as the token field is. */
+.gw :is(.sov-apps, .apps-sheet) .key-value { -webkit-text-security: disc; min-height: 40px; resize: vertical; }
+@media (max-width: 560px) { .gw :is(.sov-apps, .apps-sheet) .own-key { grid-template-columns: minmax(0, 1fr); } }
 .gw .apps-sheet .own-tools { display: grid; gap: 4px; margin: 0; padding: var(--s2); list-style: none; }
 .gw .apps-sheet .own-tools code { font-size: var(--gw-fs-xs); color: var(--gw-text-2); overflow-wrap: anywhere; }
