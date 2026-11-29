@@ -58,21 +58,23 @@ const firstLine=text=>String(text??'').split('\n')[0];
 // A Bot Chat turn runs in the Engine's authority FIFO; its prompts show on the session (a viewer's snapshot), not on
 // the Run. The Engine's own Desktop and CLI answer them over the Engine's local gateway socket, through its own client
 // (hermes_cli/gateway_client.py connect_gateway). That socket is inside the Engine's container, so the probe starts
-// person.py there: it attaches, waits for one prompt of the kind, and answers it. Nothing of Hermes is read directly.
-function person(profile,session,kind,value,{timeout=120,delay=0}={}) {
- if(!engine.container) fail('answer a prompt as a person','no ENGINE_CONTAINER'); 
+// person.py there: it attaches, waits for one prompt of the kind, and answers it. The probe itself opens no Hermes file
+// or database; the helper is the Engine's own client, run where that socket lives.
+function person(profile,session,kind,value,{delay=0}={}) {
+ if(!engine.container) fail('answer a prompt as a person','no ENGINE_CONTAINER');
  const child=spawn('docker',['exec','-i','-u','10000',engine.container,'/opt/hermes/.venv/bin/python','-',
-  profile,session,kind,String(value),String(timeout),String(delay)]);
+  profile,session,kind,String(value),'120',String(delay)]);
  let out='';
  child.stdout.on('data',data=>{ out+=data; for(const line of String(data).split('\n')) if(line) say(`  person: ${line}`); });
  child.stderr.on('data',data=>{ out+=data; });
  child.stdin.end(readFileSync(new URL('./person.py',import.meta.url)));
  const done=new Promise(resolve=>child.on('close',code=>resolve({code,out})));
+ const attached=async()=>{ await until('the person attaches to the chat',async()=>out.includes('ATTACHED'),{timeout:120000,every:100}); };
  const prompt=async()=>{
-  for(let tries=0;tries<1200;tries++) { const hit=/PROMPT (\{.*\})/.exec(out); if(hit) return JSON.parse(hit[1]); await sleep(100); }
-  fail(`the person sees the ${kind} prompt`,'nothing within 120 s');
+  const hit=await until(`the person sees the ${kind} prompt`,async()=>/PROMPT (\{.*\})/.exec(out),{timeout:120000,every:100});
+  return JSON.parse(hit[1]);
  };
- return {child,done,prompt};
+ return {done,attached,prompt};
 }
 // The kept model request of a turn started by an agent's message (the target's side), not the sender's own call.
 const targetTurn=async marker=>(await requests()).filter(one=>one.users.some(text=>String(text).startsWith('Message from'))
@@ -308,19 +310,19 @@ await main(async()=>{
  // /clarify route cannot answer it, and the person's answer over the Engine's local gateway socket resolves it.
  const m7b=mark();
  const person7b=person(ALPHA,chat.id,'clarify','Team',{delay:4});
- await sleep(2500);
+ await person7b.attached();
  const t7b=Date.now();
  const asking=await startRun(ALPHA,`Ask ${m7b}.\nCALL clarify {"questions":[{"question":"Which plan ${m7b}?","choices":["Starter","Team"]}]}\nREPLY plan ${m7b}`,{session_id:chat.id});
  const prompt7b=await person7b.prompt();
  const run7b=await readRun(ALPHA,asking.run_id);
  const viaRun7b=await api(`${runs(ALPHA)}/${asking.run_id}/clarify`,{method:'POST',body:{request_id:prompt7b.prompt_id,execution_generation:prompt7b.execution_generation,answer:'Team'}});
  const answered7b=await waitRun(ALPHA,asking.run_id);
- const seen7b=await person7b.done;
+ const helper7b=await person7b.done;
  const result7b=String((await messages(ALPHA,chat.id)).filter(one=>one.role==='tool'&&one.tool_name==='clarify').at(-1)?.content);
  say(`question 7: with a person attached: the question is on the session (kind ${prompt7b.kind}, timeout_s ${prompt7b.timeout_s}, choices ${JSON.stringify(prompt7b.choices)}); while it waits the Run reads ${run7b.status} with pending_controls ${JSON.stringify(run7b.pending_controls)} and approval ${JSON.stringify(run7b.approval)}`);
  say(`question 7: the Run's own /clarify route answered ${viaRun7b.status} ${viaRun7b.json?.error?.code??viaRun7b.text.slice(0,120)}; the person answered and the Run ended ${answered7b.status} after ${seconds(Date.now()-t7b)}, the tool result ${JSON.stringify(result7b.slice(0,300))}`);
  record('7-person',run7b.status==='running'&&run7b.pending_controls===undefined&&prompt7b.kind==='clarify'&&prompt7b.timeout_s===3600
-  &&viaRun7b.status===409&&viaRun7b.json?.error?.code==='not_found'&&seen7b.code===0&&answered7b.status==='completed'
+  &&viaRun7b.status===409&&viaRun7b.json?.error?.code==='not_found'&&helper7b.code===0&&answered7b.status==='completed'
   &&/"outcome": "submitted"/.test(result7b)&&/"user_response": "Team"/.test(result7b),
   'with a local viewer attached (the Desktop or CLI over the Engine gateway socket) the turn waits, the question is on the session with a 3600 s timeout, and the viewer answers it; the Run\'s own /clarify route cannot reach the turn (409 not_found)');
 
@@ -342,33 +344,33 @@ await main(async()=>{
  // answer it either, and the person's "once" runs the command.
  const m7d=mark();
  const person7d=person(ALPHA,chat.id,'approval','once',{delay:4});
- await sleep(2500);
+ await person7d.attached();
  const t7d=Date.now();
  const allowing=await startRun(ALPHA,`Clean ${m7d}.\nCALL terminal {"command":"rm -rf /work/probe-${m7d}"}\nREPLY cleaned ${m7d}`,{session_id:chat.id});
  const prompt7d=await person7d.prompt();
  const run7d=await readRun(ALPHA,allowing.run_id);
  const viaRun7d=await api(`${runs(ALPHA)}/${allowing.run_id}/approval`,{method:'POST',body:{request_id:prompt7d.prompt_id,execution_generation:prompt7d.execution_generation,choice:'once'}});
  const allowedDone=await waitRun(ALPHA,allowing.run_id);
- const seen7d=await person7d.done;
+ const helper7d=await person7d.done;
  const allowedResult=String((await messages(ALPHA,chat.id)).filter(one=>one.role==='tool'&&one.tool_name==='terminal').at(-1)?.content);
  say(`question 7: a flagged command with a person attached: the prompt is on the session (timeout_s ${prompt7d.timeout_s}, choices ${JSON.stringify(prompt7d.choices)}); while it waits the Run reads ${run7d.status} with pending_controls ${JSON.stringify(run7d.pending_controls)}`);
  say(`question 7: the Run's own /approval route answered ${viaRun7d.status} ${viaRun7d.json?.error?.code??viaRun7d.text.slice(0,120)}; the person allowed it and the Run ended ${allowedDone.status} after ${seconds(Date.now()-t7d)}, the terminal result ${JSON.stringify(allowedResult.slice(0,300))}`);
  record('7-command-allow',run7d.status==='running'&&run7d.pending_controls===undefined&&prompt7d.timeout_s===300&&viaRun7d.status===409
-  &&viaRun7d.json?.error?.code==='not_found'&&seen7d.code===0&&allowedDone.status==='completed'
+  &&viaRun7d.json?.error?.code==='not_found'&&helper7d.code===0&&allowedDone.status==='completed'
   &&/"exit_code": 0/.test(allowedResult)&&/approved by the user/.test(allowedResult),
   'with a local viewer attached the command waits on the session (300 s timeout); the Run\'s own /approval route cannot answer it (409 not_found); the viewer\'s "once" runs the command');
 
  // 7e. A person refuses it: the command does not run.
  const m7e=mark();
  const person7e=person(ALPHA,chat.id,'approval','deny',{delay:2});
- await sleep(2500);
+ await person7e.attached();
  const denying=await startRun(ALPHA,`Clean ${m7e}.\nCALL terminal {"command":"rm -rf /work/probe-${m7e}"}\nREPLY cleaned ${m7e}`,{session_id:chat.id});
  await person7e.prompt();
  const deniedDone=await waitRun(ALPHA,denying.run_id);
- const seen7e=await person7e.done;
+ const helper7e=await person7e.done;
  const deniedResult=String((await messages(ALPHA,chat.id)).filter(one=>one.role==='tool'&&one.tool_name==='terminal').at(-1)?.content);
  say(`question 7: the person refuses the same command: the Run ended ${deniedDone.status}, the terminal tool answered ${JSON.stringify(deniedResult.slice(0,300))}`);
- record('7-command-deny',seen7e.code===0&&deniedDone.status==='completed'&&/"status": "blocked"/.test(deniedResult)&&/denied by user|You denied this command/.test(deniedResult),
+ record('7-command-deny',helper7e.code===0&&deniedDone.status==='completed'&&/"status": "blocked"/.test(deniedResult)&&/denied by user|You denied this command/.test(deniedResult),
   'a person can refuse the command; it does not run, and the tool result says so');
 
  // --- 8. A message to a profile that is no Agent -------------------------------------------------------------------
@@ -505,7 +507,7 @@ await main(async()=>{
  say('VERDICT shared permanent chat with names: usable with a named change — the Engine makes, keeps and queues one Bot Chat per Agent with no Desktop, but keeps no person\'s name (gtmworks keeps delivery_id → Member per message), streams nothing live for a Bot Chat turn (only run.completed: the screen reads the turn from the session) and cannot stop one (Stop cancels the Run, the turn finishes)');
  say('VERDICT a Routine\'s result in the chat: usable as shipped — deliver "bot-chat" instead of "local": the result arrives by itself within a minute of the run, [SILENT] leaves nothing, a failure notice arrives as a diagnostic turn; each result costs one more model turn, the Agent\'s answer to it');
  say('VERDICT Agent-to-Agent messages: usable with a named change — message_agent is delivered and answered under the install\'s managed ssh backend (its delivery runs on the Engine, never in the Work sandbox), and the reply is written into the sender\'s Bot Chat at once, but with no Desktop nothing wakes the sender: gtmworks starts a Run in the sender\'s Bot Chat when the reply lands');
- say('VERDICT a team chat turn and a person: cannot — as gtmworks reaches the Engine: a question is refused at once when no local viewer is attached (outcome undelivered) and a flagged command waits approvals.timeout (300 s) and is denied; the Run\'s own /clarify and /approval routes answer 409 not_found for a Bot Chat turn; only the Engine\'s own local viewer (the Desktop or CLI over its gateway socket) can answer a prompt, and gtmworks holds no such socket, so a team chat turn cannot wait on a person through the routes a Conversation uses');
+ say('VERDICT a team chat turn and a person: usable with a named change — without a viewer attached the Engine refuses a question at once (outcome undelivered) and a flagged command waits approvals.timeout (300 s) and is denied; with a viewer attached the turn waits (the question\'s prompt on the session with timeout_s 3600, the command\'s with 300) and the person answers it there. The Run\'s own /clarify and /approval routes answer 409 not_found for a Bot Chat turn, so gtmworks adds the viewer itself: its plugin runs inside the Engine and can attach through the Engine\'s own gateway client, carry the prompt to the team chat and post the answer back. Without that change the team chat cannot ask a person anything');
  say('VERDICT a message to a profile that is no Agent: cannot — marking any profile makes message_agent live on the whole install: an Agent messages the root profile and the Company\'s shared space (whose Run API refuses every Run), and the Engine mints their Bot Chats, runs turns there with message_agent offered, and carries the answers back. No Engine setting keeps such a profile out: hiding is presentation, its instructions only reach its prompt, the protocol switch is the sender\'s and takes the team chat with it, and only deleting the profile from the live roster stops a delivery. Marking any profile makes the tool live on the whole install, so the team chat itself cannot be built safely as specified. Omar decides.');
  // The recorded result. An answer that differs means the Engine changed or the record is stale.
  const expected={1:true,2:true,3:true,4:true,5:true,6:true,'2-stream':true,'2-install-wide':true,'2-stop-reaches-turn':false,'6-woken':false,'6-wake-run':true,
