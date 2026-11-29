@@ -12,6 +12,7 @@ import { PrivateLine } from '@/app/private-line';
 import { conversationTitle } from '@/lib/conversation-title.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { takeSent, type Send } from '@/lib/sending';
+import { useSentIntoNewChat } from '@/lib/arrivals';
 import type { LiveRun } from '@/app/run-activity';
 import type { LiveMade } from '@/lib/made-agents.mjs';
 import type { LiveDelta, LiveLine } from '@/lib/live-steps.mjs';
@@ -151,6 +152,10 @@ function rememberedPage(storage:string):EnginePage|null {
   return Array.isArray(page?.messages)&&Number.isSafeInteger(page.nextOffset)?page:null;
  } catch { return null; }
 }
+// The same question asked by the server's placeholder as the browser parses it (#1072): is there a read this page draws
+// at once? Then the placeholder is marked held and stays out of sight until it does.
+const heldAsk=(storage:string)=>`(function(s){try{var p=JSON.parse(sessionStorage.getItem(${JSON.stringify(storage).replaceAll('<','\\u003c')})||'null');`
+ +`if(p&&Array.isArray(p.messages)&&Number.isSafeInteger(p.nextOffset))s.parentElement.setAttribute('data-held','')}catch(e){}})(document.currentScript)`;
 function rememberPage(storage:string,page:EnginePage) {
  // The last reads of the conversations this tab opened, ten of them: enough to go back to one, never a growing copy.
  if(engineReads.size>=10) { const oldest=engineReads.keys().next().value; if(oldest) { engineReads.delete(oldest); try { sessionStorage.removeItem(oldest); } catch { /* Nothing kept. */ } } }
@@ -161,8 +166,11 @@ function rememberPage(storage:string,page:EnginePage) {
 // read failed), `failed` a read that failed after a good one, and `more` the 50 before the oldest drawn.
 function useEnginePage(company:string,conversation:string) {
  const storage=engineKey(company,conversation);
- const [page,setPage]=useState<EnginePage|null>(null);
- const [mode,setMode]=useState<'reading'|'engine'|'unread'>('reading');
+ // A chat this page just started with its first message (#1072) holds nothing but that message, which the page draws as
+ // it sends: its transcript starts as read and empty, never as the placeholder, and its first read lands in it.
+ const fresh=useSentIntoNewChat(conversation);
+ const [page,setPage]=useState<EnginePage|null>(()=>fresh?{messages:[],nextOffset:0,hasMore:false}:null);
+ const [mode,setMode]=useState<'reading'|'engine'|'unread'>(fresh?'engine':'reading');
  const [failed,setFailed]=useState(false);
  const [older,setOlder]=useState(false);
  const [moreFailed,setMoreFailed]=useState(false);
@@ -585,7 +593,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   }
  };
  // Until the first read lands the placeholder is the transcript, as the frame's own loading state draws it (#172).
- if(!engine.page&&engine.mode==='reading') return <ChatPlaceholder/>;
+ if(!engine.page&&engine.mode==='reading') return <ChatPlaceholder ask={heldAsk(engineKey(company,conversation.id))}/>;
  return <div className="transcript" ref={box} onScroll={event=>{
   const view=event.currentTarget; stick.current=view.scrollHeight-view.scrollTop-view.clientHeight<80;
   if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80&&engine.hasMore&&!engine.older) {

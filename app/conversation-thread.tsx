@@ -5,7 +5,7 @@ import { MorningCard } from './morning-card';
 // (page weight, #55).
 import conversationEn from '@/lib/messages/conversation.en.json';
 import conversationAr from '@/lib/messages/conversation.ar.json';
-import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -84,12 +84,18 @@ const withSending=(record:ConversationRecord,list:Sending[]):ConversationRecord=
  messages:[...record.messages,...list.map(sending=>({id:sending.id,author:'person' as const,author_name:'',body:sending.body,created_at:sending.at,kind:'sending' as const,
   ...(sending.posting?{posting:true as const}:{}),...(sending.run?{run:sending.run}:{}),...(sending.queued?{behind:true as const}:{}),...(sending.files.length?{files:sending.files.map((name,at)=>({id:at,name}))}:{})}))]};
 
+const noChange=()=>()=>{};
 // The transcript while the Conversation is still loading (#172; design-reference: skeletonHTML): the person's message,
 // a reply with its face, and a reply with a card.
-export function ChatPlaceholder() {
+// `ask` is a script the server's HTML runs where the placeholder stands, as it is parsed, before the page's code: it marks
+// the placeholder `data-held` when the browser holds what the page will draw at once, which keeps it out of sight however
+// late that code arrives (#172, #1072). The page drawn in the browser has no such question: it is never rendered there.
+export function ChatPlaceholder({ask}:{ask?:string}) {
  const {c}=useConversationText();
+ const drawnHere=useSyncExternalStore(noChange,()=>true,()=>false);
  const line=(width:number)=><div className="sk sk-line" style={{width:`${width}%`}}/>;
- return <div className="transcript sk-hold" aria-busy="true"><span className="sr-only">{c('chatLoading')}</span><div className="transcript__col" aria-hidden="true">
+ // The mark is the parser's, never React's: the hydrated element keeps it without a mismatch.
+ return <div className="transcript sk-hold" aria-busy="true" suppressHydrationWarning>{ask&&!drawnHere&&<script dangerouslySetInnerHTML={{__html:ask}}/>}<span className="sr-only">{c('chatLoading')}</span><div className="transcript__col" aria-hidden="true">
   <div className="sk-msg" style={{alignSelf:'flex-end',width:'55%'}}>{line(100)}{line(70)}</div>
   <div className="sk-msg" style={{width:'80%'}}><div className="sk" style={{width:20,height:20,borderRadius:'50%'}}/>{line(90)}{line(95)}{line(60)}</div>
   <div className="sk-msg" style={{width:'90%'}}>{line(100)}{line(80)}<div className="sk" style={{height:180,borderRadius:'var(--gw-r-card)',width:'100%'}}/></div>

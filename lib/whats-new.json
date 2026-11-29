@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1072,
+  "date": "2026-11-29",
+  "en": { "title": "A chat shows its messages without a loading flash", "body": "A chat you just started, or one you reload after reading it in this tab, now goes straight to its messages, with no loading placeholder in between, even on a slow device." },
+  "ar": { "title": "الشات بيظهر رسايله من غير وميض تحميل", "body": "الشات اللي لسه بادئه، أو اللي بتعمله ريلود بعد ما قريته في نفس التاب، بيروح على رسايله على طول، من غير شكل التحميل في النص، حتى على جهاز بطيء." }
+ },
+ {
   "issue": 1029,
   "date": "2026-11-29",
   "en": { "title": "A recurring task can send its result to the team chat", "body": "Each recurring task has a switch that sends its result to its Agent's team chat, where the Agent answers it, one more reply for each run; a task that stays silent leaves nothing and one that fails says so. Every task's row also opens its last result." },
