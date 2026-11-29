@@ -14,7 +14,9 @@ const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const reviewer='20000000-0000-0000-0000-000000000003';
 const id=(n:number)=>`93000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
-const [connection,lead,ads,quill,reach,talk]=[1,2,3,4,5,6].map(id);
+const [lead,ads,quill,reach,talk]=[2,3,4,5,6].map(id);
+// Each Agent's own Connection.
+const connection=(agent:string)=>agent.replace(/^93/,'94');
 const asked='I want someone to write our blog every week';
 const reason='Cheaper for drafts, the same quality.';
 // What waiting_list answers Omar, read as him (auth.uid() reads the claims set first).
@@ -28,19 +30,19 @@ test.beforeAll(({},testInfo)=>{
  query(`do $$ begin
   update public.people set language='en' where id='${omar}';
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${connection}','Lead','General',true,'requests-lead'),
-   ('${ads}','${company}','${connection}','Ads','Runs the ads.',false,'requests-ads'),
-   ('${quill}','${company}','${connection}','Quill','Writes the newsletter.',false,'requests-quill');
+   ('${lead}','${company}','${connection(lead)}','Lead','General',true,'requests-lead'),
+   ('${ads}','${company}','${connection(ads)}','Ads','Runs the ads.',false,'requests-ads'),
+   ('${quill}','${company}','${connection(quill)}','Quill','Writes the newsletter.',false,'requests-quill');
   -- Every Member but the Owner sees Ads; nobody but the Owner sees Quill.
   insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${company}' and removed_at is null and role<>'owner';
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${talk}','${company}','${reviewer}','${lead}','Lead');
-  insert into public.lead_agent_requests(id,company_id,conversation_id,run_id,call_id,asked_by,asked_with,agent_name,job,apps) values
+  insert into public.lead_agent_requests(id,company_id,conversation_id,run_id,call_id,asked_by,asked_with,agent_name,job,apps) overriding system value values
    (930001,'${company}','${talk}','request-run-1','call-0','${reviewer}','${asked}','Blog Writer','Writes the blog every week.',array['WordPress']);
-  insert into public.lead_agent_requests(id,company_id,conversation_id,run_id,call_id,asked_by,asked_with,agent_name,job,apps,state,answered_by,answered_at) values
+  insert into public.lead_agent_requests(id,company_id,conversation_id,run_id,call_id,asked_by,asked_with,agent_name,job,apps,state,answered_by,answered_at) overriding system value values
    (930002,'${company}','${talk}','request-run-2','call-0','${reviewer}','Someone to follow up the leads','Reach','Follows up the leads.',array[]::text[],'made','${omar}',now());
   -- The look the request gave Reach before Reach was made: the Agent made from it keeps it (give_agent_look).
   insert into public.agent_looks(agent_id,company_id,request_id,auto_shape,auto_colour,auto_temperament) values ('${reach}','${company}',930002,'squircle','jade','neat');
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${reach}','${company}','${connection}','Reach','Follows up the leads.',false,'requests-reach');
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${reach}','${company}','${connection(reach)}','Reach','Follows up the leads.',false,'requests-reach');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${reviewer}','${reach}');
   insert into public.agent_access_requests(company_id,conversation_id,run_id,call_id,agent_id,asked_by,named_to,state,pressed_at) values
    ('${company}','${talk}','request-run-3','call-0','${quill}','${reviewer}','${omar}','asked',now());
@@ -50,7 +52,7 @@ test.beforeAll(({},testInfo)=>{
    ('${company}','${reviewer}','person','مراجع','agent','${lead}','agent_request_sent',jsonb_build_object('agent_name','Lead','asked_for','Blog Writer'),'hermes_agent_audit',930001,now()),
    ('${company}','${omar}','person','Omar','agent','${reach}','agent_request_made',jsonb_build_object('agent_name','Reach','asked_by','مراجع'),'hermes_agent_audit',930002,now()),
    ('${company}','${omar}','person','Omar','agent','${quill}','agent_kept_hidden',jsonb_build_object('agent_name','Quill','asked_by','مراجع'),'hermes_agent_audit',930003,now()),
-   ('${company}',null,'agent','Ads','agent','${ads}','agent_change_proposed',jsonb_build_object('agent_name','Ads','setting','model','new','openai/gpt-5-mini'),'hermes_agent_audit',930004,now());
+   ('${company}','${ads}','agent','Ads','agent','${ads}','agent_change_proposed',jsonb_build_object('agent_name','Ads','setting','model','new','openai/gpt-5-mini'),'hermes_agent_audit',930004,now());
  end $$;`);
 });
 
@@ -76,7 +78,7 @@ test('Settings draws no waiting badge for a proposal, on Agents or on the Agent\
   const settings=page.getByRole('dialog',{name:'Settings'});
   await expect(settings.locator('.sov-ag').first()).toBeVisible();
   await expect(settings.getByText('Proposal waiting')).toHaveCount(0);
-  await expect(settings.locator('#sov-nav-agents .sov-count, .dot--waiting')).toHaveCount(0);
+  await expect(settings.locator('#sov-nav-agents .sov-count, .panel-row__meta--wait')).toHaveCount(0);
   await page.goto(`/c/rs-learning/settings?agent=${ads}`);
   await expect(page.locator('#sov-agent-panel')).toBeVisible();
   await expect(page.locator('.sov-pend')).toHaveCount(0);
@@ -99,7 +101,7 @@ test('an Agent\'s Look that an old request made still draws',async({page})=>{
  expect(rows(`select request_id::int as request from public.agent_looks where agent_id='${reach}'`)).toEqual([{request:930002}]);
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
  await openNavigation(page);
- const face=page.locator(`.sidebar [data-agent="${reach}"]`).first();
+ const face=page.locator(`.sidebar .face[data-agent="${reach}"]`).first();
  await expect(face).toHaveAttribute('data-shape','squircle');
  await expect(face).toHaveAttribute('data-colour','jade');
  await expect(face).toHaveAttribute('data-temperament','neat');
