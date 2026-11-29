@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testApp, testServer } from '../lib/engine/apps.mjs';
+import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testApp, testServer, replaceCommandKeys } from '../lib/engine/apps.mjs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { apps, openDesignGuide } from '../lib/app-catalogue.mjs';
 import { sandboxCommandOf, sandboxSecretOf } from '../lib/sandbox-command.mjs';
@@ -576,6 +576,97 @@ test('a keyed server tested without its values says attention and no reason', as
   for(const secrets of [['tenant-token','tenant-token-long-private-suffix'],['tenant-token-long-private-suffix','tenant-token']]) {
    assert.deepEqual(await testServer(target,'odoo',{secrets}),{state:'attention',tools:[],reason:'Invalid [redacted]'},secrets.join(' then '));
   }
+ } finally { await fake.close(); }
+});
+
+// #1023: a rotated key replaces its value in the profile under a new name the entry reads, the key not typed again keeps
+// its own value, and the old value is gone; the server keeps its command and stays on.
+test('replacing a key\'s value writes it under a new name, keeps the others, and leaves no old value', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'old-odoo'},{name:'GA4_TOKEN',value:'kept-ga4'}]}),null);
+  const oldName=entryKey(profile,'odoo','ODOO_API_KEY'), keptName=entryKey(profile,'odoo','GA4_TOKEN');
+  const command=servers().odoo.args.at(-1).replace(/GTMW_KEY_\S+/g,'');
+  assert.equal(await replaceCommandKeys(target,'odoo',[{name:'ODOO_API_KEY',value:'new-odoo'}]),null);
+  const newName=entryKey(profile,'odoo','ODOO_API_KEY');
+  assert.notEqual(newName,oldName,'the new value has a name of its own, so the next start reads it');
+  assert.equal(profile.env[oldName],undefined,'the old value is gone from the profile');
+  assert.equal(profile.env[newName],b64('new-odoo'));
+  assert.equal(profile.env[keptName],b64('kept-ga4'),'the key not typed again keeps its value');
+  assert.deepEqual(Object.values(profile.env).sort(),[b64('kept-ga4'),b64('new-odoo')].sort(),'no other value is left');
+  assert.deepEqual(refsOf(servers().odoo).map(([name])=>profile.env[name]).sort(),[b64('kept-ga4'),b64('new-odoo')].sort(),'the entry reads the new value and the kept one');
+  assert.equal(servers().odoo.args.at(-1).replace(/GTMW_KEY_\S+/g,''),command,'the command and its key names are the same');
+  assert.notEqual(servers().odoo.enabled,false,'it stays on');
+  assert.deepEqual(sandboxCommandOf(servers().odoo)?.keys,['ODOO_API_KEY','GA4_TOKEN'],'the card reads the same names in the same order');
+  // A name the server does not read, a server without keys or one not there is refused before anything changes.
+  const before=JSON.stringify([profile.env,servers()]);
+  assert.equal(await replaceCommandKeys(target,'odoo',[{name:'OTHER_KEY',value:'x'}]),'failed');
+  assert.equal(await replaceCommandKeys(target,'odoo',[]),'failed');
+  assert.equal(await replaceCommandKeys(target,'odoo',[{name:'ODOO_API_KEY',value:'a\u0000b'}]),'failed');
+  assert.equal(await replaceCommandKeys(target,'missing',[{name:'ODOO_API_KEY',value:'x'}]),'failed');
+  assert.equal(JSON.stringify([profile.env,servers()]),before,'nothing changed');
+ } finally { await fake.close(); }
+});
+
+// #1023, #1022: a replaced key, and a kept one, stays a value or a file as it was.
+test('a rotation keeps each key a value or a file as it was', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  assert.equal(await prepareCommandServer(target,{key:'ga4',command:'uvx',args:['analytics-mcp'],keys:[{name:'GOOGLE_APPLICATION_CREDENTIALS',value:'old-file',file:true},{name:'GA4_PROPERTY',value:'1'},{name:'OTHER_FILE',value:'kept-file',file:true}]}),null);
+  assert.equal(await replaceCommandKeys(target,'ga4',[{name:'GOOGLE_APPLICATION_CREDENTIALS',value:'new-file'},{name:'GA4_PROPERTY',value:'2'}]),null);
+  assert.deepEqual(sandboxCommandOf(servers().ga4)?.files,['GOOGLE_APPLICATION_CREDENTIALS','OTHER_FILE'],'the replaced file key and the kept one are files still');
+  assert.equal(profile.env[entryKey(profile,'ga4','GOOGLE_APPLICATION_CREDENTIALS')],b64('new-file'));
+  assert.equal(profile.env[entryKey(profile,'ga4','OTHER_FILE')],b64('kept-file'));
+ } finally { await fake.close(); }
+});
+
+// #1023: a rotation the Engine refuses part way keeps the entry and every value it reads, and leaves no staged value.
+test('a failed replacement keeps the old values the entry reads and leaves no new one', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'old-odoo'},{name:'GA4_TOKEN',value:'kept-ga4'}]}),null);
+  const before={env:{...profile.env},entry:JSON.stringify(servers().odoo)};
+  fake.settings.serverCreateFail.add(`${target.profile}:odoo`);
+  assert.equal(await replaceCommandKeys(target,'odoo',[{name:'ODOO_API_KEY',value:'new-odoo'}]),'failed');
+  assert.deepEqual(profile.env,before.env,'the old values are untouched and the new one is gone');
+  assert.deepEqual(refsOf(servers().odoo).map(([name])=>profile.env[name]).sort(),[b64('kept-ga4'),b64('old-odoo')].sort(),'the entry back in place reads the old values');
+ } finally { await fake.close(); }
+});
+
+// #1023: turning a keyed server off for one Agent keeps its card in that Agent's profile, switched off, and deletes that
+// profile's keys only; another Agent's copy keeps its own. Turning it on again asks for the values and writes them anew.
+test('turning a keyed server off for one Agent removes that Agent\'s keys only', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const other={...target,profile:`${target.profile}-writer`};
+  await provideProfile({...target,profile:'default'},{name:other.profile,soul:'',config:profileConfig(other.profile)});
+  const mine=fake.settings.profiles.get(target.profile), theirs=fake.settings.profiles.get(other.profile);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'lead-value'}]}),null);
+  assert.equal(await prepareCommandServer(other,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'writer-value'}]}),null);
+  assert.notEqual(servers().odoo.args.at(-1),theirs.config.mcp_servers.odoo.args.at(-1),'each copy starts from its own Agent\'s folder');
+  assert.deepEqual(await turnOffApp(target,'odoo'),{state:'disconnected',keys:['ODOO_API_KEY']});
+  assert.deepEqual(Object.keys(mine.env).filter(name=>sandboxSecretOf('odoo',name)),[],'this Agent\'s keys are gone');
+  assert.equal(servers().odoo.enabled,false,'its card stays, switched off');
+  assert.deepEqual((await readApps(target,{test:false})).apps.find(app=>app.key==='odoo')?.keys,['ODOO_API_KEY'],'the card still names its keys');
+  assert.deepEqual(refsOf(theirs.config.mcp_servers.odoo).map(([name])=>theirs.env[name]),[b64('writer-value')],'the other Agent keeps its own');
+  assert.notEqual(theirs.config.mcp_servers.odoo.enabled,false);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'lead-again'}]}),null);
+  assert.deepEqual(refsOf(servers().odoo).map(([name])=>mine.env[name]),[b64('lead-again')],'turned on again with the values typed again');
+  // A rotation that comes after the turn-off never turns the server back on: it is off, and its values are asked again.
+  assert.deepEqual(await turnOffApp(target,'odoo'),{state:'disconnected',keys:['ODOO_API_KEY']});
+  assert.equal(await replaceCommandKeys(target,'odoo',[{name:'ODOO_API_KEY',value:'late-rotation'}]),'off');
+  assert.equal(servers().odoo.enabled,false,'still off');
+  assert.deepEqual(Object.keys(mine.env).filter(name=>sandboxSecretOf('odoo',name)),[],'and no value was written');
+  // A leftover key with no entry to read its name from is named whole, a name holding `__` included.
+  mine.env['GTMW_KEY_ODOO__0a1b2c3d__PROBE__TOKEN']=b64('left');
+  servers().odoo={...servers().odoo,enabled:true,env:{},args:['-T','x']};
+  assert.deepEqual(await turnOffApp(target,'odoo'),{state:'disconnected',keys:['PROBE__TOKEN']});
+  // A server with no key turns off as before, and names none.
+  servers()['my-crm']={url:'https://crm.example/mcp',enabled:true};
+  assert.deepEqual(await turnOffApp(target,'my-crm'),{state:'disconnected'});
  } finally { await fake.close(); }
 });
 

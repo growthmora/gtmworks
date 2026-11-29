@@ -6,6 +6,12 @@
   "ar": { "title": "Odoo وGoogle Analytics وMeta Page بقوا بطاقات جاهزة في بطاقة الأمر", "body": "شيت التطبيقات بقى بيعرض Odoo وGoogle Analytics وMeta Page كبطاقات أوامر مليانة، كل واحدة بتقرا بس بالمفتاح للقراية اللي شرحها بيقول إزاي تعمله وفين تحطه." }
  },
  {
+  "issue": 1023,
+  "date": "2026-11-29",
+  "en": { "title": "A command server’s key can be replaced", "body": "A rotated token is replaced from the server’s Keys without removing it: type only the new value and every agent that has the server on uses it from its next start, while turning the server off for one agent removes that agent’s keys only, and the Activity log names each key changed, never its value." },
+  "ar": { "title": "مفتاح سيرفر الأمر بقى ينفع يتغيّر", "body": "التوكن اللي اتجدد بيتغيّر من مفاتيح السيرفر من غير ما تشيله: اكتب القيمة الجديدة بس، وكل وكيل السيرفر شغّال عنده هيستخدمها من أول ما يبدأ تاني، ولما تقفل السيرفر لوكيل واحد بتتشال مفاتيح الوكيل ده بس، وسجل النشاط بيسمّي كل مفتاح اتغيّر من غير قيمته." }
+ },
+ {
   "issue": 1027,
   "date": "2026-11-29",
   "en": { "title": "Every Agent has a team chat", "body": "An Agent's team chat is one chat everyone who works with it reads and writes in: each message carries the sender's name, and the Agent's reply follows it. It opens from the sidebar above your own chats with that Agent, and pressing the Agent still opens your private chat, which keeps live steps and Stop." },

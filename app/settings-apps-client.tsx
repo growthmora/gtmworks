@@ -252,6 +252,27 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   if(run.following) await ask({company,agent:run.following,app:item.key,action:'cancel'});
   setRun(idle); if(run.done.length) refreshApps();
  });
+ // A rotated key (#1023): only the values typed are sent, by name, to each Agent that has the server on and reads that
+ // key, one after the other; a key left empty keeps its value. An Agent with it off is left to its switch, which asks for
+ // every value, since its keys were removed when it was turned off.
+ const holding=own.filter(agent=>agent.state!=='off'&&agent.state!==null);
+ const rotate=()=>startTransition(async()=>{
+  const typed=keyNames.filter(name=>keys[name]?.length);
+  if(!typed.length) { setError('keysReplaceNone'); return; }
+  setError('');
+  const done:string[]=[];
+  for(const agent of holding) {
+   const reads=typed.filter(name=>keysOf(agent.id).includes(name));
+   if(!reads.length) continue;
+   const answer=await ask({company,agent:agent.id,app:item.key,action:'rotate',keys:reads.map(name=>({name,value:keys[name]}))});
+   if(!answer.ok) { setError(`error.${String(answer.body.error||'appsFailed')}`); if(done.length) refreshApps(); return; }
+   if(answer.body.status!=='connected') { setError({key:'connectAttention',reason:reasonIn(answer.body)}); refreshApps(); return; }
+   done.push(agent.id);
+  }
+  setKeys({});
+  if(done.length) toast(say('keysReplaced',typed.join(say('namesSep')),names(done)));
+  refreshApps();
+ });
  const turnOff=(agent:AppAgent)=>startTransition(async()=>{
   setError('');
   const answer=await ask({company,agent:agent.id,app:item.key,action:'disconnect'});
@@ -313,7 +334,9 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
    {owner&&item.auth==='command'&&keyNames.length>0&&<section className="apps-sec" aria-labelledby="app-keys-h"><h4 className="apps-sec__h" id="app-keys-h">{say('keys')}</h4>
     <div className="panel-card">{keyNames.map(name=><label key={name} className="set-field"><span><code dir="ltr">{name}</code>{fileNote[name]&&<span className="muted"> ({fileNote[name]})</span>}</span>
      <textarea id={`app-key-${name}`} rows={1} className="key-value" autoComplete="off" aria-label={`${say('keyValue')} ${name}`} aria-describedby="app-keys-hint" value={keys[name]??''} onChange={event=>setKeys({...keys,[name]:event.target.value})}/></label>)}
-     <p className="set-hint" id="app-keys-hint">{say('keysAgain')}</p></div></section>}
+     <p className="set-hint" id="app-keys-hint">{say('keysAgain')}</p>
+     {holding.length>0&&<><p className="set-hint" id="app-keys-replace-hint">{say('keysReplaceHint')}</p>
+      <div><button type="button" className="btn btn--secondary btn--sm" id="app-keys-replace" aria-describedby="app-keys-replace-hint" aria-disabled={busy} onClick={()=>{ if(!busy) rotate(); }}>{say('keysReplace')}</button></div></>}</div></section>}
    {owner&&item.auth==='header'&&<section className="apps-sec" aria-labelledby="app-token-h"><h4 className="apps-sec__h" id="app-token-h">{say('token')}</h4>
     <label className="panel-card set-field"><span>{say('tokenHint')}</span><input id="app-token" type="password" autoComplete="off" value={token} onChange={event=>setToken(event.target.value)}/><span className="set-hint">{say('tokenNote')}</span></label></section>}
    {owner&&Boolean(item.fields?.length)&&<section className="apps-sec" aria-labelledby="app-env-h"><h4 className="apps-sec__h" id="app-env-h">{say('env')}</h4>
