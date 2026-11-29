@@ -11,7 +11,7 @@ import { CardCallout, CommentField, RunControl } from './card-talk';
 import { PassedLine, ReviewCallout } from './card-review';
 import { CardFileChips, CardFilesRow } from './card-files';
 import { useCardChanges } from './board-live';
-import { OwnWords } from '@/lib/bidi';
+import { OwnWords, ownDirection } from '@/lib/bidi';
 import { DateRow, DescriptionEdit, StatusMenu, TitleEdit, WaitsFor } from './card-window-edit';
 import { ArchivedCallout, CardMore } from './board-archive';
 import en from '@/lib/messages/card-window.en.json';
@@ -264,11 +264,13 @@ export function CardWindow({company,id,seen,writer,reviewer=false,board=[],cardH
   for(const item of list) { const name=day(item.at); days.set(name,[...days.get(name)??[],item]); }
   return <div className="lg-wrap">{[...days].map(([name,items])=><section key={name} className="lg-day" aria-label={name}><h3 className="lg-day__h">{name}</h3><ol className="lg-list">{items.map(draw)}</ol></section>)}</div>;
  };
+ // A comment is Markdown, as an Agent on Hermes writes it (#1038): it is read as the description is, each block in its own
+ // direction, and a to-do line in it is a mark nobody ticks there (no onTick).
  const comments=(list:CompanyCard['comments'])=>list.length?byDay(list,comment=>{
   const who='person' in comment.author?comment.author.person:comment.author.agent?.name??c('cwAnAgent');
   const face='person' in comment.author?<Letter name={comment.author.person} size={28}/>:comment.author.agent?<AgentFace agent={comment.author.agent.id} size={28}/>:<NoOne size={28}/>;
   return <li key={comment.id} className="lg-row lg-row--note">{face}<div className="lg-body"><p className="lg-line"><b className="lg-name"><bdi>{who}</bdi></b> <span className="lg-act">{c('cwCommented')}</span></p>
-   {comment.body&&<OwnWords as="p" className="lg-note" text={comment.body}/>}{card&&<CardFileChips files={card.files.filter(file=>file.comment===comment.id)} href={file=>fileHref(card.id,file.key)} c={c}/>}<p className="lg-meta"><span className="lg-time num">{time(comment.at)}</span></p></div></li>;
+   {comment.body.trim()&&<div className="lg-note lg-note--md" dir={ownDirection(comment.body)}><CardDescription body={comment.body} ui={ui} c={c}/></div>}{card&&<CardFileChips files={card.files.filter(file=>file.comment===comment.id)} href={file=>fileHref(card.id,file.key)} c={c}/>}<p className="lg-meta"><span className="lg-time num">{time(comment.at)}</span></p></div></li>;
  }):empty('cwNoComments');
  const activity=(list:CompanyCard['activity'])=>list.length?byDay(list,event=>{
   const actor=event.agent?.name??event.by??null;

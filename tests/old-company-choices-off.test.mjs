@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { storedChoiceNames } from './switched-off.mjs';
 
 // Spec #935: a Company-wide setting is applied, not stored, and this list is the one the removal spec reads (ADR 0036
 // item 6). Each name stays in the database, untouched, with its rows, until Omar removes it himself there.
@@ -14,9 +15,7 @@ import { join } from 'node:path';
 //   kept one.
 // - #940: a Provider's name is kept beside its order and its switch: no product code reads or writes the old names table
 //   or calls rename_provider, which the previous release calls and which now also writes the name beside the order.
-const storedChoiceNames = ['company_fallback_models', 'set_company_fallback_model', 'fallback_model_work',
- 'model_choice', 'learning_mode_choice', 'set_agent_model', 'set_agent_learning_mode', 'company_learning_modes',
- 'company_provider_models', 'set_provider_model', 'provider_names', 'rename_provider'];
+// The names are listed in tests/switched-off.mjs.
 
 // The product: what the install runs for a person or an Agent. Tests, fixtures, the install proof and migrations are not.
 const product = ['app', 'components', 'lib', 'worker', 'middleware.ts', 'instrumentation.ts', 'server.js', 'scripts/web-server.mjs'];

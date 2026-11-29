@@ -1,6 +1,7 @@
 'use client';
 import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
+import { isolate } from '@/lib/bidi';
 import { lineDirection, numberOf, parseDescription, parseInline, todoRuns, type Block, type Inline } from '@/lib/card-description.mjs';
 
 // A Card's description read drawn (spec #831, #835; design-reference-card: deHTML, deReadHTML, deFold): one block per
@@ -9,16 +10,18 @@ import { lineDirection, numberOf, parseDescription, parseInline, todoRuns, type 
 // drawn as HTML, a link leads only to a web page or an email address, and a picture is drawn as its words, never
 // loaded. A long description folds after about twelve lines.
 
-function Phrasing({parts}:{parts:Inline[]}):ReactNode {
+// `rtl` is the line's own direction when it has one: the other script's runs in its text are isolated, so an English
+// name or id in an Arabic line reads in place (#1042).
+function Phrasing({parts,rtl}:{parts:Inline[],rtl?:boolean}):ReactNode {
  return parts.map((part,index)=>{
-  if(part.t==='text') return <Fragment key={index}>{part.v}</Fragment>;
+  if(part.t==='text') return <Fragment key={index}>{rtl===undefined?part.v:isolate(part.v,rtl)}</Fragment>;
   if(part.t==='code') return <code key={index} className="de-c" dir="ltr">{part.v}</code>;
   if(part.t==='br') return <br key={index}/>;
-  if(part.t==='b') return <b key={index}><Phrasing parts={part.in}/></b>;
-  if(part.t==='s') return <s key={index}><Phrasing parts={part.in}/></s>;
-  if(part.t==='i') return <i key={index}><Phrasing parts={part.in}/></i>;
+  if(part.t==='b') return <b key={index}><Phrasing parts={part.in} rtl={rtl}/></b>;
+  if(part.t==='s') return <s key={index}><Phrasing parts={part.in} rtl={rtl}/></s>;
+  if(part.t==='i') return <i key={index}><Phrasing parts={part.in} rtl={rtl}/></i>;
   if(part.t!=='a') return null;
-  return part.href?<a key={index} className="de-a" href={part.href} target="_blank" rel="noopener noreferrer nofollow"><Phrasing parts={part.in}/></a>:<Fragment key={index}><Phrasing parts={part.in}/></Fragment>;
+  return part.href?<a key={index} className="de-a" href={part.href} target="_blank" rel="noopener noreferrer nofollow"><Phrasing parts={part.in} rtl={rtl}/></a>:<Fragment key={index}><Phrasing parts={part.in} rtl={rtl}/></Fragment>;
  });
 }
 
@@ -58,7 +61,7 @@ export function CardDescription({body,ui,c,onTick}:{body:string,ui:'rtl'|'ltr',c
      else if(block.t==='ul') mark=<span className="de-dot" aria-hidden="true"/>;
      else if(block.t==='ol') mark=<span className="de-num num">{numberOf(blocks,index)}.</span>;
      const heading=block.t==='h1'?{role:'heading','aria-level':3}:block.t==='h2'?{role:'heading','aria-level':4}:{};
-     line=<div {...attrs} {...block.t==='todo'?{'data-c':block.c?'1':'0'}:{}}>{mark&&<span className="de-g">{mark}</span>}<div className="de-t" id={label} {...heading}><Phrasing parts={parseInline(block.x)}/></div></div>;
+     line=<div {...attrs} {...block.t==='todo'?{'data-c':block.c?'1':'0'}:{}}>{mark&&<span className="de-g">{mark}</span>}<div className="de-t" id={label} {...heading}><Phrasing parts={parseInline(block.x)} rtl={own?own==='rtl':undefined}/></div></div>;
     }
     return <Fragment key={index}>{count}{line}</Fragment>;
    })}

@@ -15,7 +15,8 @@ afterEach(() => { vi.unstubAllGlobals(); });
 const question = 'Feature request لـ Owner (عمر): gtmworks مفيهوش اتصال قراءة فقط لـ insights المحتوى العادي';
 const withId = 'طلب من الشات (وكيل المحتوى/SEO، بروفايل ag-8823e92ef312f4867aa523e5d9fd5108).';
 const english = 'Draft the December posts for عمر';
-const twoLines = `${question}\nPlease read https://rs.academy/blog/post-1 first`;
+// A comment is Markdown (#1038): each of its paragraphs is a line of its own, laid out in its own main language.
+const twoLines = `${question}\n\nPlease read https://rs.academy/blog/post-1 first`;
 const withLink = 'راجع https://rs.academy/blog/post-1 النهاردة';
 const withApostrophe = 'اقرا كتاب O’Reilly عن التسويق، والفصل اللي اسمه Don\'t Panic، وابعتلي رأيك فيه النهاردة';
 const agent = { id: 'ag-1', name: 'Content' };
@@ -53,11 +54,11 @@ test('the waiting question and a comment that start with an English word but are
  const first = asked.querySelector('bdi')!.getBoundingClientRect(), box = asked.getBoundingClientRect();
  expect(box.right - first.right, 'its first words, Feature request, stand at its right edge').toBeLessThan(2);
  const notes = [...document.querySelectorAll<HTMLElement>('.lg-note')];
- expect(notes.map(note => [note.textContent, note.getAttribute('dir')])).toEqual([[question, 'rtl'], [english, 'ltr'], [twoLines, 'rtl'], [withLink, 'rtl'], [withApostrophe, 'rtl']]);
- expect(notes.map(note => getComputedStyle(note).direction)).toEqual(['rtl', 'ltr', 'rtl', 'rtl', 'rtl']);
+ expect(notes.map(note => note.getAttribute('dir'))).toEqual(['rtl', 'ltr', 'rtl', 'rtl', 'rtl']);
+ expect(notes.map(note => [...note.querySelectorAll<HTMLElement>('.de-b')].map(line => [line.textContent, line.getAttribute('dir'), getComputedStyle(line).direction])), 'each line in its own main language')
+  .toEqual([[[question, 'rtl', 'rtl']], [[english, 'ltr', 'ltr']], [[question, 'rtl', 'rtl'], ['Please read https://rs.academy/blog/post-1 first', 'ltr', 'ltr']], [[withLink, 'rtl', 'rtl']], [[withApostrophe, 'rtl', 'rtl']]]);
+ expect(runs(notes[0]), 'the English runs in an Arabic comment are isolated').toEqual([['Feature request', 'ltr'], ['Owner', 'ltr'], ['gtmworks', 'ltr'], ['insights', 'ltr']]);
  expect(runs(notes[1]), 'the Arabic name in an English comment is isolated').toEqual([['عمر', 'rtl']]);
- const lines = [...notes[2].querySelectorAll<HTMLElement>(':scope > .own-line')];
- expect(lines.map(line => [line.getAttribute('dir'), getComputedStyle(line).direction, getComputedStyle(line).display]), 'each line in its own main language').toEqual([['rtl', 'rtl', 'block'], ['ltr', 'ltr', 'block']]);
  expect(runs(notes[3]), 'a link inside Arabic is one run').toEqual([['https://rs.academy/blog/post-1', 'ltr']]);
  expect(runs(notes[4]), 'a Latin word with an apostrophe is one run').toEqual([['O’Reilly', 'ltr'], ['Don\'t Panic', 'ltr']]);
 });
@@ -71,4 +72,13 @@ test('a Card\'s summary and a run\'s note that hold an Agent\'s profile id are l
  await screen.getByRole('tab', { name: /^Runs/ }).click();
  const note = screen.getByText(withId, { exact: true }).elements().find(element => element.classList.contains('cw-run__n'));
  expect(note?.getAttribute('dir')).toBe('rtl');
+});
+
+test('a description line that holds an Agent\'s profile id is laid out right to left, its English runs isolated, bold kept', async () => {
+ await opened(card({ description: `Context:\n\n${withId}\n\n**راجع** الـ SEO **Draft**` }));
+ await expect.poll(() => document.querySelectorAll('.cw-desc-sec .de-b').length).toBe(3);
+ const lines = [...document.querySelectorAll<HTMLElement>('.cw-desc-sec .de-b')];
+ expect(lines.map(line => [line.getAttribute('dir'), getComputedStyle(line).direction])).toEqual([['ltr', 'ltr'], ['rtl', 'rtl'], ['rtl', 'rtl']]);
+ expect(runs(lines[1])).toEqual([['SEO', 'ltr'], ['ag-8823e92ef312f4867aa523e5d9fd5108', 'ltr']]);
+ expect(lines[2].querySelector('b:last-of-type bdi')?.textContent, 'a run inside bold is isolated too').toBe('Draft');
 });

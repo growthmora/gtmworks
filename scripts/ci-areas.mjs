@@ -17,9 +17,10 @@ const suites = {
     /^tests\/(motion-table|offline)\.mjs$/, /^postcss\.config\.mjs$/,
   ] },
   // The database tests: migrations replayed and verified, RLS and grants (tests/db.sh, *.verify.sql, check-rls.sql).
+  // The register of tables and worker loops (supabase/register.json, #1033) is read by a node test only.
   database: {
     true: [
-      /^supabase\//,
+      /^supabase\/(?!register\.json$)/,
       /^scripts\/(check-rls\.sql|schema-snapshot\.mjs|verify-db(-session)?\.mjs|local-db\.sh|local-default-privileges\.sql|bootstrap-owner\.mjs|supabase-images\.sh)$/,
       /^tests\/(db\.sh|pgtap\.mjs|verify-db-session-canary\.sql|[^/]*-migration\.mjs|bootstrap-db\.mjs|hosted-default-privileges\.mjs|sql-statements\.mjs)$/,
     ],
@@ -58,7 +59,7 @@ const suites = {
       /^sandbox\//, /^lib\/work-sandbox-image\.mjs$/, /^scripts\/check-work-sandbox\.mjs$/,
       // The install job's profile proof (#126) and its unit test: a change to what it proves runs it.
       /^scripts\/check-install-profiles\.mjs$/, /^tests\/check-install-profiles\.test\.mjs$/,
-      /^supabase\//, /^playwright\.install\.config\.ts$/, /^tests\/install\//, /^\.github\/workflows\/release[^/]*\.ya?ml$/,
+      /^supabase\/(?!register\.json$)/, /^playwright\.install\.config\.ts$/, /^tests\/install\//, /^\.github\/workflows\/release[^/]*\.ya?ml$/,
       // The isolated Docker machine and the image every install area starts from (#406, #411).
       /^\.github\/actions\/install-machine\//,
     ],
