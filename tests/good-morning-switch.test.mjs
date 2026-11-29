@@ -20,8 +20,8 @@ async function engine() {
 }
 // The worker's database: the Companies still to switch (good_morning_switch_work) and each switch recorded.
 function service({failRecord=false}={}) {
- const db={pending:new Set([company]),recorded:[],rpc:async(name,args)=>{
-  if(name==='good_morning_switch_work') return {data:[...db.pending].map(c=>({company_id:c,agent_id:lead,profile:leadProfile,name:'Lead',speciality:' General '})),error:null};
+ const db={pending:new Set([company]),recorded:[],rpc:(name,args)=>{
+  if(name==='good_morning_switch_work') return {range:async(from,to)=>({data:[...db.pending].map(c=>({company_id:c,agent_id:lead,profile:leadProfile,name:'Lead',speciality:' General '})).slice(from,to+1),error:null})};
   if(name==='record_good_morning_switch') {
    if(failRecord) return {data:null,error:{message:'refused'}};
    db.recorded.push(args.c); return {data:db.pending.delete(args.c),error:null};
@@ -97,8 +97,21 @@ test('the worker starts with no Good morning loop: it switches once at its start
  assert.match(worker,/switchGoodMornings\(db\)/);
 });
 
-test('a list of 1,000 Companies, the most the database answers at once, is read again later for the ones behind it', async () => {
- const db={rpc:async name=>name==='good_morning_switch_work'?{data:Array.from({length:1000},()=>({company_id:company,agent_id:lead,profile:'default',name:'Lead',speciality:''})),error:null}:{data:true,error:null}};
- const done=await switchGoodMornings(db);
- assert.ok(done.pending>=1,'tried again');
+test('more than 1,000 Companies to switch are read a page at a time, so the ones behind a page that cannot switch yet are reached', async () => {
+ const fake=await engine();
+ try {
+  await createRoutine(at(fake),{name:'Good morning',prompt:`${marker}\nWrite the morning summary.`,schedule:'0 9 * * *'});
+  // 1,000 Companies whose Engines do not answer, then the one that does.
+  const stuck=Array.from({length:1000},(_,n)=>({company_id:`20000000-0000-4000-8000-${String(n).padStart(12,'0')}`,agent_id:lead,profile:leadProfile,name:'Lead',speciality:''}));
+  const rows=[...stuck,{company_id:company,agent_id:lead,profile:leadProfile,name:'Lead',speciality:''}];
+  const pages=[]; const recorded=[];
+  const db={rpc:name=>name==='good_morning_switch_work'?{range:async(from,to)=>{ pages.push([from,to]); return {data:rows.slice(from,to+1),error:null}; }}
+   :(()=>{ throw new Error(name); })()};
+  db.rpc=new Proxy(db.rpc,{apply:(target,self,[name,args])=>name==='record_good_morning_switch'?(recorded.push(args.c),Promise.resolve({data:true,error:null})):target(name,args)});
+  const done=await switchGoodMornings(db);
+  assert.deepEqual(pages,[[0,999],[1000,1999]]);
+  assert.deepEqual(recorded,[company],'the Company behind the first page is switched');
+  assert.equal(done.switched,1);
+  assert.equal(done.pending,1000);
+ } finally { await fake.close(); }
 });
