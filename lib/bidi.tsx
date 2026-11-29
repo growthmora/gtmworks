@@ -2,9 +2,10 @@ import { lineDirection } from '@/lib/card-description.mjs';
 
 // A line keeps the interface's direction and isolates the runs of the other script it quotes (design-reference: bx,
 // bxLtr): the Arabic example in English, an Agent's Latin name, an email, a link or a file path in Arabic. A Latin run
-// keeps a link's or a path's `/` and `:`, an apostrophe (O'Reilly, don't) and an accented letter inside it; an Arabic
+// keeps the digits an id starts with (123abc), a link's or a path's `/` and `:`, an apostrophe (O'Reilly, don't) and
+// an accented letter inside it; an Arabic
 // run keeps its vowel marks, which Unicode counts as Inherited, not Arabic, and never crosses a line break (#1042).
-const latinRun=/(\p{Script=Latin}(?:[\p{Script=Latin}0-9 &.@_+/:%?=#~'’-]*[\p{Script=Latin}0-9/])?)/u;
+const latinRun=/([0-9]*\p{Script=Latin}(?:[\p{Script=Latin}0-9 &.@_+/:%?=#~'’-]*[\p{Script=Latin}0-9/])?)/u;
 const arabicRun=/(\p{Script_Extensions=Arabic}(?:[^\p{Script=Latin}“”"\n]*[\p{Script_Extensions=Arabic}\p{M}])?)/u;
 /** The text cut into what keeps the line's direction (even places) and the other script's runs (odd places). */
 export const otherRuns=(text:string,rtl:boolean)=>text.split(rtl?latinRun:arabicRun);
