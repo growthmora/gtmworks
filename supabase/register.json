@@ -383,8 +383,8 @@
   },
   "agent_profiles": {
    "group": "open",
-   "why": "Each Agent profile's set-up state in its Engine: its tools, its instructions, whether it is confirmed.",
-   "question": "The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them."
+   "why": "Names each Agent's own profile in its Company's Engine, for the functions that stay: the Company's profiles, a Run's target and the Provider keys. Its set-up flags (tools_confirmed, tools_pending, skills_shared) are read by no product code since #1057: a profile is made once with what is its own, and nothing confirms it (tests/profile-records-off.test.mjs).",
+   "question": "#1058 and the next spec: the list of Agents kept in step with the Engine's profiles, which this row is part of."
   },
   "company_profile_keepers": {
    "group": "open",
@@ -393,13 +393,13 @@
   },
   "company_profiles": {
    "group": "open",
-   "why": "Each Company profile's set-up state in its Engine.",
-   "question": "The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them."
+   "why": "That a Company's own profile, the main Agent's, is made in its Engine, which the one loop that still makes it reads (#1057), and the profile it names for the Company's profiles and the Provider keys. Its set-up flags (tools_confirmed, tools_pending, skills_shared) are read by no product code since #1057 (tests/profile-records-off.test.mjs).",
+   "question": "#1058 and the next spec: whether the Company's profile is named from its Engine instead of a row of gtmworks."
   },
   "company_shared_spaces": {
-   "group": "open",
-   "why": "Each Company's shared Skills folder and whether every profile reads it (#122).",
-   "question": "The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them."
+   "group": "exception",
+   "why": "That a Company's shared Skills space is made, and the profile it names, which the Provider keys' copy reads (company_key_profiles, agent_key_wait_work). Its seen_at is read by no product code since #1057: the space is made once with its Company knowledge, and every profile reads it through what was written into it as it was made.",
+   "goes": "When a Provider's API key can be kept once by the Engine for every profile (probe #936)."
   },
   "conversations": {
    "group": "open",
@@ -473,16 +473,11 @@
   },
   "Hermes": {
    "kind": "pushes to the Engine",
-   "does": "Makes each Company's profile in its Engine, and keeps the main Agent's soul (#434). A profile the Engine lost is not made again; showing it as missing comes with #1058."
+   "does": "Makes each new Company's shared space, with its Company knowledge empty and locked, and its first profile, with the Run key, the start folder, the shared Skills line and its lock, once the Company's Engine answers; and attaches a Company with no Agent to it (#1057). Nothing else: it writes no tools and confirms nothing, and a profile the Engine lost is not made again (#1058)."
   },
   "Agent profiles": {
    "kind": "pushes to the Engine",
-   "does": "Makes each Agent's own profile, moves an Agent onto it (#121) and starts an Agent once its profile has the Company's Provider keys (#660)."
-  },
-  "Shared Skills": {
-   "kind": "pushes to the Engine",
-   "does": "Writes the Company knowledge in each Company's shared Skills folder and the release of the team's lessons when they changed (#772, #1056).",
-   "why": "It goes with #1057, when a profile is made with its shared Skills and nothing polices them."
+   "does": "Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys, and moves an Agent still on its Company's profile onto its own (#121) until #1058 removes the move. It makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057)."
   },
   "Card rows": {
    "kind": "checks and corrects",

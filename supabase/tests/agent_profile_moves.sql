@@ -48,8 +48,9 @@ set local role service_role;
 select is(public.move_agent_profile((select agent from named where name='writer')),false,'it does not move before its profile''s tools are read back and recorded');
 select ok((select recorded from public.agent_move_work() where agent_id=(select agent from named where name='writer')),'the worker reads that its record exists');
 select public.record_agent_profile(agent,'ag-'||replace(agent::text,'-',''),false) from named where name='writer';
-select is(public.move_agent_profile((select agent from named where name='writer')),false,'nor before its profile reads the Company''s shared folder, confirmed');
 reset role;
+-- #1057: a profile is made reading the shared folder and no worker confirms it, so a move waits for no confirmation.
+select ok(not public.shared_skills_active('10000000-0000-0000-0000-000000000001'),'a move waits for no shared folder confirmation (#1057)');
 update public.agent_profiles set skills_shared=true where agent_id=(select agent from named where name='writer');
 
 -- Each blocker alone, with nothing else in flight: the move is refused and the Agent is off the worker's list; once it

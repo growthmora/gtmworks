@@ -97,7 +97,8 @@ test('every rpc call names parameters the migrations create, so PostgREST finds 
 
 test('the worker records a profile it made with no sub-agents parameter', () => {
  const worker=readFileSync(`${root}lib/company-profiles.mjs`,'utf8');
- assert.match(worker,/record:\['record_agent_profile_made',\{agent:row\.agent_id,engine_profile:row\.profile\}\]/);
+ assert.match(worker,/'record_agent_profile_made',\{agent:row\.agent_id,engine_profile:row\.profile\}/);
+ assert.match(worker,/'record_company_profile_made',\{c:company,engine_profile:profile\}/);
  const record=signatures().get('record_agent_profile_made').at(-1);
  assert.deepEqual(record,['agent','engine_profile'],'the migration takes the Agent and its Engine profile only');
 });

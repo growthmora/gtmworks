@@ -109,7 +109,7 @@ export type Engine={
  steps?(run:string,read?:{signal?:AbortSignal}):AsyncIterable<RunEvent>,
  createAgent(agent:AgentRequest):Promise<CreatedAgent>,
  readAgent(name:string):Promise<FoundAgent>,
- provideAgent(agent:{name:string,instructions:string,mainAgent?:string|null}):Promise<ProvidedAgent>,
+ provideAgent(agent:{name:string,instructions:string,mainAgent?:string|null,shared?:{folder:string,skill:string}|null}):Promise<ProvidedAgent>,
  giveProviders?(target:{name:string}&CompanyProviders):Promise<ProvidedAgent>,
  removeAgent(name:string):Promise<RemovedAgent>,
  readKeys?(space:string):Promise<ProviderKeys>,

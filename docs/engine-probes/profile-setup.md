@@ -175,13 +175,17 @@ every answer is the recorded one
 What this means for the worker's loops (`worker/index.mjs`): **Agent tools** (`checkAgentTools`) is gone, with the
 per-Agent sub-agents switch and its two stored choices (#1055, ADR 0040); **Main Agent plugin** (`keepMainAgentPlugins`) and
 the instructions' upkeep (`keepSoulSections`) are gone (#1056: the plugin arrives with the install and the rule lives in
-it), and the first start after the update takes their old writings out once; **Shared Skills** (`keepSharedSkills`) stays
-until a profile is made with its shared Skills (#1057); **Hermes** (`keepCompanyProfiles`) and **Agent profiles**
-(`keepAgentProfiles`) keep only making a profile once, with its Run key, start folder, shared folder line and lock, and
-recording it made. **Made Agents** adds the Agents the main Agent made to gtmworks's list, which is not a profile
-setting. Nothing a
-profile holds has to be checked again: an Agent cannot change its own config, since its terminal, file and code tools run
-in the Work sandbox, and only an Administrator, through the Engine's dashboard, can remove a written-once line. Not checking again after that is a product choice, not something the Engine measures: today's loops put such a line back, and the spec decides whether an Administrator's own change in the Engine's dashboard is drift to undo or a choice to keep.
+it), and the first start after the update takes their old writings out once; **Shared Skills** (`keepSharedSkills`) is
+gone (#1057): the make-Agent tool writes an Agent's Run key, start folder, shared folder line and lock as it makes the
+profile, and the first start after the update lets go of the team's lessons' lock once; **Hermes**
+(`keepCompanyProfiles`) only makes a new Company's shared space and its main Agent's profile, with the same four, once its
+Engine answers, recording each made; **Agent profiles** (`keepAgentProfiles`) makes no profile any more and keeps only the
+exception for Provider keys (and the move of #121 until #1058). **Made Agents** adds the Agents the main Agent made to
+gtmworks's list, which is not a profile setting. Nothing a profile holds has to be checked again: an Agent cannot change
+its own config, since its terminal, file and code tools run in the Work sandbox, and only an Administrator, through the
+Engine's dashboard, can remove a written-once line. Not checking again after that is a product choice, not something the
+Engine measures: Omar chose it on 2026-11-29 (vault decision 0094), so a line an Administrator removes in the Engine's
+dashboard stays removed.
 
 Measured after the first record, on the run in section 4: a managed `platform_toolsets.cli`. A board worker takes the
 profile's `cli` list (`hermes_cli/kanban_db_dispatch.py:2642`), and the probe's managed file now names the same list for
