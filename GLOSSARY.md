@@ -122,6 +122,10 @@ _Avoid_: integration, account, credential, token
 
 ### What a company sells, and to whom
 
+**Business line / خط عمل**:
+A lasting part of one Company's business with its own audience, Offerings, prices and currency, rules, language, look, monthly target and way of being measured, under the same Company and the same accounts. It has no end. An Administrator makes one; what it is, is written as one of the Company's shared Skills. Every Card belongs to at most one, given when the Card is made: a Card an Agent makes while working on another Card belongs to the same line, and a Card that belongs to none is work for the whole Company. Work with a start and an end inside a line is a Card with Cards under it. RS Academy has two: RS Learning (the platform) and the offline and live courses; an event or a workshop is an Offering inside a line, never a line.
+_Avoid_: project, brand, sub-company, division, event, نشاط (the Activity log is «سجل النشاط»), قطاع, فرع, مسار, قسم
+
 **Offering / عرض**:
 The thing a company's content promotes, named the way its marketing names it: a course, a service, a collection. Each company's team writes its own list, and an offering may be linked to one or more of the company's Odoo products so its sales and dates can be read.
 _Avoid_: product, offer, workshop, service, SKU
@@ -160,7 +164,7 @@ _Avoid_: approval, sign-off, version
 The engine's own stop inside a run before an action: the agent waits until the conversation's person answers "Allow once", "Always allow" or "Don't allow", or the engine stops waiting, which counts as not allowed. It is not a Review of a Card. "Always allow" stays with Administrators and Managers, and only on an agent's own engine profile.
 
 **Project / مشروع**:
-The name a Card's work goes under: the Engine's `tenant` of the Card, given when the Card is made or changed, by which the board, the list and the calendar filter. A Card has at most one. A project is not an Ad campaign.
+The name a Card's work goes under: the Engine's `tenant` of the Card, given only when the Card is made, by which the board, the list and the calendar filter. A Card has at most one. A project is not an Ad campaign. It leaves the product with spec #1050 (ADR 0038): the `tenant` becomes the Card's Business line.
 
 **Routine / مهمة متكررة**:
 Recurring work specifying who, what and when; each occurrence creates an ordinary card. The team may pause or reschedule it; three untouched occurrences raise an alert.
