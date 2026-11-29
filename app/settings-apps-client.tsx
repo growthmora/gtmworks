@@ -131,8 +131,11 @@ export function AppDetail(props:{place:AppsPlace,company:string,owner:boolean,rt
 function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFor}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string}) {
  const say=sayer(text); const router=useRouter(); const reader=useAppsReader(company); const {language}=reader;
  const [run,setRun]=useState<Run>(idle); const [asking,setAsking]=useState(false); const [error,setError]=useState<string|Failure>(failed?'signInFailed':'');
- const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({});
+ const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({}); const [keys,setKeys]=useState<Record<string,string>>({});
  const own=item.agents.filter(agent=>agent.own);
+ // A command server's keys are kept by the Engine only, so turning it on for an agent asks for their values again (#1021,
+ // #1037); the card lists their names and never a stored value.
+ const keyNames=item.auth==='command'?item.keys??[]:[];
  // The Agent that asked for the app (a connect card, its Connected tools) is the one picked, else the main Agent.
  const [picks,setPicks]=useState<string[]>(()=>own.some(agent=>agent.id===askedFor)?[askedFor!]:own.filter(agent=>agent.main).map(agent=>agent.id)); const [pickError,setPickError]=useState(false);
  const [pending,startTransition]=useTransition();
@@ -201,6 +204,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // window: its reach is the answer.
  const ready=()=>{
   if(item.auth==='header'&&!token.trim()) { setError('tokenNeeded'); return false; }
+  if(keyNames.some(name=>!keys[name]?.length)) { setError('keysNeeded'); return false; }
   const missing=(item.fields||[]).find(field=>field.required&&!values[field.name]?.trim());
   if(missing) { setError('envRequired'); return false; }
   return true;
@@ -212,7 +216,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   const agent=queue[0]; if(!agent||!ready()) return;
   if(clientNeeded) { setError('error.appsClientNeeded'); return; }
   setError('');
-  const body={company,app:item.key,action:'connect',...(item.fields?.length?{fields:values}:{}),...(item.auth==='header'?{token}:{})};
+  const body={company,app:item.key,action:'connect',...(item.fields?.length?{fields:values}:{}),...(item.auth==='header'?{token}:{}),...(keyNames.length?{keys:keyNames.map(name=>({name,value:keys[name]??''}))}:{})};
   if(direct) {
    const doneNow:string[]=[];
    for(const id of queue) {
@@ -221,7 +225,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
     if(answer.body.status!=='connected') { setError({key:'connectAttention',reason:reasonIn(answer.body)}); if(doneNow.length) refreshApps(); return; }
     doneNow.push(id);
    }
-   setToken(''); setRun(idle); refreshApps();
+   setToken(''); setKeys({}); setRun(idle); refreshApps();
    if(one&&queue.length===1) { toast(say('agentCanUse',nameOf(agent),item.name)); focusNext.current=`app-ag-${agent}`; }
    else { toast(say('connectedNames',item.name,names([...done,...doneNow]))); focusNext.current='apps-done'; }
    return;
@@ -295,6 +299,10 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
     {item.auth==='command'&&item.keys&&item.keys.length>0&&<div className="kv__row"><dt>{say('keys')}</dt><dd><code dir="ltr" id="app-keys">{item.keys.join(' ')}</code></dd></div>}
     {item.auth==='oauth'&&<div className="kv__row"><dt>{say('signIn')}</dt><dd>{named(say('signInLine'),item.name)}</dd></div>}
    </dl>
+   {owner&&item.auth==='command'&&keyNames.length>0&&<section className="apps-sec" aria-labelledby="app-keys-h"><h4 className="apps-sec__h" id="app-keys-h">{say('keys')}</h4>
+    <div className="panel-card">{keyNames.map(name=><label key={name} className="set-field"><span><code dir="ltr">{name}</code></span>
+     <input id={`app-key-${name}`} type="password" autoComplete="off" aria-label={`${say('keyValue')} ${name}`} aria-describedby="app-keys-hint" value={keys[name]??''} onChange={event=>setKeys({...keys,[name]:event.target.value})}/></label>)}
+     <p className="set-hint" id="app-keys-hint">{say('keysAgain')}</p></div></section>}
    {owner&&item.auth==='header'&&<section className="apps-sec" aria-labelledby="app-token-h"><h4 className="apps-sec__h" id="app-token-h">{say('token')}</h4>
     <label className="panel-card set-field"><span>{say('tokenHint')}</span><input id="app-token" type="password" autoComplete="off" value={token} onChange={event=>setToken(event.target.value)}/><span className="set-hint">{say('tokenNote')}</span></label></section>}
    {owner&&Boolean(item.fields?.length)&&<section className="apps-sec" aria-labelledby="app-env-h"><h4 className="apps-sec__h" id="app-env-h">{say('env')}</h4>

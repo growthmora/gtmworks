@@ -477,6 +477,25 @@ test('a keyed command server asks for its values again for another Agent, and Re
  } finally { await fake.close(); }
 });
 
+// #1037: the Test probe's key (`odoo_probe`) and a real server's (`odoo-probe`) never share a secret namespace, so a Test
+// of one never deletes or overwrites the other's keys.
+test('a Test of one command server never touches another whose name reads the same', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  const profile=fake.settings.profiles.get(companyProfile(company));
+  const add=(name,keys)=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name,kind:'command',command:'uvx',args:['odoo-mcp'],keys});
+  assert.equal((await add('odoo-probe',[{name:'REAL_KEY',value:'keep-me'}])).status,200);
+  assert.equal(profile.env.GTMW_KEY_ODOO_PROBE__REAL_KEY,'keep-me');
+  const tested=await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'test',name:'odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys:[{name:'REAL_KEY',value:'probe-value'}]});
+  assert.deepEqual(tested,{status:200,body:{key:'odoo',state:'connected',tools:['get_odoo_probe','delete_odoo_probe']}});
+  assert.equal(profile.env.GTMW_KEY_ODOO_PROBE__REAL_KEY,'keep-me','the other server\'s key is untouched');
+  assert.equal(profile.env.GTMW_KEY_ODOO__PROBE__REAL_KEY,undefined,'the probe\'s key is gone with it');
+  assert.equal(serversOf(fake,companyProfile(company))['odoo-probe'].command,'ssh','the other server stays');
+ } finally { await fake.close(); }
+});
+
 // #1021: a key's name outside `[A-Z_][A-Z0-9_]{0,63}`, a duplicate name and a value with a NUL are refused before the
 // Engine is asked, as the command and its arguments are.
 test('a bad key name, a duplicate key or a NUL value is refused before the Engine is asked', async () => {

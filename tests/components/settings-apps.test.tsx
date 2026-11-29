@@ -378,8 +378,9 @@ test('the command card takes key rows with hidden values, and an added server\'s
   const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY'], state: 'connected',
     use: text['use.command'], can: text['can.command'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'connected')] };
   const page = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
-  await expect.element(page.getByText('Keys')).toBeVisible();
-  await expect.element(page.getByText('ODOO_API_KEY')).toBeVisible();
+  await expect.element(page.getByRole('heading', { name: 'Keys' })).toBeVisible();
+  expect(page.container.querySelector('#app-keys')?.textContent).toBe('ODOO_API_KEY');
+  expect(page.container.querySelector<HTMLInputElement>('#app-key-ODOO_API_KEY')?.type).toBe('password');
   expect(page.container.textContent).not.toContain('odoo-secret-value');
   await page.unmount();
   // The same rows in Egyptian Arabic.
@@ -389,6 +390,33 @@ test('the command card takes key rows with hidden values, and an added server\'s
   await expect.element(arabic.getByRole('textbox', { name: `${ar['keyName']} 1` })).toBeVisible();
   await expect.element(arabic.getByRole('textbox', { name: `${ar['keyValue']} 1` })).toHaveAttribute('type', 'password');
   await expect.element(arabic.getByText(String(ar['keysNote']))).toBeVisible();
+});
+
+// #1037: a keyed command server already added asks for its key values again when it is turned on for an Agent, with one
+// hidden input per name the card reads, and sends nothing until every value is typed.
+test('a keyed command server asks for its key values when it is turned on for an agent', async () => {
+  const sent: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url === '/api/company-apps' && init?.body) {
+      const body = JSON.parse(String(init.body)); sent.push(body);
+      return Promise.resolve(new Response(JSON.stringify({ status: 'connected' }), { status: 200 }));
+    }
+    reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+  });
+  const made: AppItem = { key: 'odoo', name: 'Odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY', 'GA4_TOKEN'], state: 'off',
+    use: text['use.command'], can: text['can.command'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'off'), agent(writer, 'Writer', true, 'off')] };
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  await expect.element(screen.getByText(text['keysAgain'])).toBeVisible();
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect.element(screen.getByText(text['keysNeeded'])).toBeVisible();
+  expect(sent).toEqual([]);
+  const first = screen.getByRole('textbox', { name: 'Value ODOO_API_KEY' }), second = screen.getByRole('textbox', { name: 'Value GA4_TOKEN' });
+  expect((first.element() as HTMLInputElement).type).toBe('password');
+  await first.fill('odoo-again');
+  await second.fill('ga-again');
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect.poll(() => sent.at(-1)).toMatchObject({ company: 'c-1', agent: lead, app: 'odoo', action: 'connect', keys: [{ name: 'ODOO_API_KEY', value: 'odoo-again' }, { name: 'GA4_TOKEN', value: 'ga-again' }] });
+  await expect.poll(() => toast.mock.calls).toEqual([['Odoo connected · Lead']]);
 });
 
 // #458: a server added but not reached (an address that does not answer, a refused token) keeps the form, with the reason.

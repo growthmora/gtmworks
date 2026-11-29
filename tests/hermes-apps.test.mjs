@@ -361,10 +361,10 @@ test('a command server probed with keys leaves neither the server nor its keys b
   const profile=fake.settings.profiles.get(target.profile);
   const keys=[{name:'ODOO_API_KEY',value:'probe-secret-value'}];
   assert.equal(await prepareCommandServer(target,{key:'odoo_probe',command:'uvx',args:['odoo-mcp'],keys}),null);
-  assert.equal(profile.env.GTMW_KEY_ODOO_PROBE__ODOO_API_KEY,'probe-secret-value');
+  assert.equal(profile.env.GTMW_KEY_ODOO__PROBE__ODOO_API_KEY,'probe-secret-value');
   assert.deepEqual(await testServer(target,'odoo_probe'),{state:'connected',tools:['get_odoo_probe','delete_odoo_probe']});
   assert.deepEqual(await disconnectApp(target,'odoo_probe'),{state:'disconnected'});
-  assert.equal(profile.env.GTMW_KEY_ODOO_PROBE__ODOO_API_KEY,undefined);
+  assert.equal(profile.env.GTMW_KEY_ODOO__PROBE__ODOO_API_KEY,undefined);
   assert.equal(servers().odoo_probe,undefined);
  } finally { await fake.close(); }
 });

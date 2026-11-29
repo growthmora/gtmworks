@@ -62,6 +62,9 @@ test('a command server\'s keys are passed by name, never on a command line, and 
  // The value never travels in the entry either: only the name it is saved under and its reference.
  assert.equal(JSON.stringify(server).includes('secret-value'),false);
  assert.equal(sandboxSecretName('odoo','ODOO_API_KEY'),'GTMW_KEY_ODOO__ODOO_API_KEY');
+ // A server's hyphen and a probe's underscore never share a namespace: `odoo-probe` and `odoo_probe` are two servers.
+ assert.equal(sandboxSecretName('odoo_probe','ODOO_API_KEY'),'GTMW_KEY_ODOO__PROBE__ODOO_API_KEY');
+ assert.notEqual(sandboxSecretName('odoo-probe','ODOO_API_KEY'),sandboxSecretName('odoo_probe','ODOO_API_KEY'));
  // In the sandbox's shell the values arrive in the client's environment: each is read under its own name and the
  // prefixed one is gone before the server starts.
  const runnable=server.args.at(-1).replace(/^builtin cd -- \S+ \|\| exit 126; /,'').replace(/exec 'uvx' 'odoo-mcp'$/,"printf '%s\\n' \"$ODOO_API_KEY\" \"$GA4_TOKEN\" \"${GTMW_KEY_ODOO__ODOO_API_KEY-unset}\"");

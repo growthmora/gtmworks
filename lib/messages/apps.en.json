@@ -368,6 +368,8 @@
  "addKey": "Add a key",
  "removeKey": "Remove key",
  "keysNote": "The engine keeps each value and never shows it again; this card lists the names only.",
+ "keysAgain": "gtmworks keeps no copy of a key: type each value again to turn the server on for an agent.",
+ "keysNeeded": "Fill in every key’s value.",
  "keyInvalid": "Each key needs a name of A–Z, 0–9 and _ (up to 64), and a value.",
  "keyDuplicate": "Two keys have the same name.",
  "commandRequired": "Name and command are required.",
