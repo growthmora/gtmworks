@@ -6,10 +6,22 @@
   "ar": { "title": "المهمة المتكررة تقدر تبعت نتيجتها لشات الفريق", "body": "كل مهمة متكررة بقى ليها زرار بيبعت نتيجتها لشات الفريق بتاع الوكيل بتاعها، والوكيل بيرد عليها، يعني رد زيادة في كل مرة تشتغل فيها؛ المهمة اللي بتفضل ساكتة مبتسيبش حاجة، واللي بتفشل بتقول كده. وكل مهمة بقت بتفتح آخر نتيجة ليها من مكانها في القايمة." }
  },
  {
+  "issue": 1028,
+  "date": "2026-11-29",
+  "en": { "title": "The team chat shows when something new arrived", "body": "An Agent’s team chat in the sidebar is marked when someone wrote in it since you last opened it, and the mark goes when you open it." },
+  "ar": { "title": "شات الفريق بيقولك لما يوصل جديد", "body": "شات الفريق بتاع الوكيل في الشريط الجانبي بتظهر عليه علامة لما حد يكتب فيه من آخر مرة فتحته، والعلامة بتروح أول ما تفتحه." }
+ },
+ {
   "issue": 1019,
   "date": "2026-11-29",
   "en": { "title": "Odoo, Google Analytics and the Meta Page are ready entries of the command card", "body": "The apps sheet now offers Odoo, Google Analytics and Meta Page as command cards already filled in, each reading only with the read-only key its guide says how to make and where to paste." },
   "ar": { "title": "Odoo وGoogle Analytics وMeta Page بقوا بطاقات جاهزة في بطاقة الأمر", "body": "شيت التطبيقات بقى بيعرض Odoo وGoogle Analytics وMeta Page كبطاقات أوامر مليانة، كل واحدة بتقرا بس بالمفتاح للقراية اللي شرحها بيقول إزاي تعمله وفين تحطه." }
+ },
+ {
+  "issue": 1023,
+  "date": "2026-11-29",
+  "en": { "title": "A command server’s key can be replaced", "body": "A rotated token is replaced from the server’s Keys without removing it: type only the new value and every agent that has the server on uses it from its next start, while turning the server off for one agent removes that agent’s keys only, and the Activity log names each key changed, never its value." },
+  "ar": { "title": "مفتاح سيرفر الأمر بقى ينفع يتغيّر", "body": "التوكن اللي اتجدد بيتغيّر من مفاتيح السيرفر من غير ما تشيله: اكتب القيمة الجديدة بس، وكل وكيل السيرفر شغّال عنده هيستخدمها من أول ما يبدأ تاني، ولما تقفل السيرفر لوكيل واحد بتتشال مفاتيح الوكيل ده بس، وسجل النشاط بيسمّي كل مفتاح اتغيّر من غير قيمته." }
  },
  {
   "issue": 1027,

@@ -386,8 +386,18 @@ test('a command server connected with its keys names them, and nothing but a key
  const row = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'odoo', agent_name: 'Writer', keys: ['ODOO_API_KEY', 'GA4_TOKEN', 'not a name', 7] } });
  assert.deepEqual([row.act, row.obj, row.from, row.to], [['logActAppConnectedFor', { text: 'Writer' }], 'Odoo', { key: 'logAppOff' }, { key: 'logAppOnWithKeys', values: ['ODOO_API_KEY, GA4_TOKEN'] }]);
  assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'odoo', keys: [] } }).to, { key: 'logAppOn' });
- assert.deepEqual(describeEntry({ subject: 'company', action: 'app_disconnected', details: { app: 'odoo', keys: ['ODOO_API_KEY'] } }).to, { key: 'logAppOff' });
  assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logAppOnWithKeys', 'ODOO_API_KEY')), ['Connected, with the keys ODOO_API_KEY', 'متوصل، بالمفاتيح ODOO_API_KEY']);
+});
+
+// #1023: a key replaced for an Agent and the keys a turn-off removed are named by key name only, in both languages.
+test('a replaced key and the keys a turn-off removed are named, never a value', () => {
+ const replaced = describeEntry({ subject: 'company', action: 'app_keys_replaced', details: { app: 'odoo', agent_name: 'Writer', keys: ['ODOO_API_KEY', 'not a name'] } });
+ assert.deepEqual([replaced.act, replaced.obj, replaced.from, replaced.to], [['logActAppKeysReplacedFor', { text: 'Writer' }], 'Odoo', undefined, { key: 'logAppKeysReplaced', values: ['ODOO_API_KEY'] }]);
+ assert.deepEqual(describeEntry({ subject: 'company', action: 'app_keys_replaced', details: { app: 'odoo' } }).act, ['logActAppKeysReplaced']);
+ const off = describeEntry({ subject: 'company', action: 'app_disconnected', details: { app: 'odoo', agent_name: 'Writer', keys: ['ODOO_API_KEY', 'ODOO_URL'] } });
+ assert.deepEqual([off.act, off.from, off.to], [['logActAppDisconnectedFor', { text: 'Writer' }], { key: 'logAppOn' }, { key: 'logAppOffKeysRemoved', values: ['ODOO_API_KEY, ODOO_URL'] }]);
+ assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActAppKeysReplacedFor', 'Writer'), i18n(language).t('logAppKeysReplaced', 'ODOO_API_KEY'), i18n(language).t('logAppOffKeysRemoved', 'ODOO_API_KEY')]),
+  [['gave Writer new key values for', 'New values for ODOO_API_KEY', 'Not connected, its keys ODOO_API_KEY removed'], ['ادّى Writer قيم مفاتيح جديدة لـ', 'قيم جديدة لـ ODOO_API_KEY', 'مش متوصل، واتشالت مفاتيحه ODOO_API_KEY']]);
 });
 
 test('a subscription connected or disconnected names ChatGPT or Claude and its state before and after', () => {

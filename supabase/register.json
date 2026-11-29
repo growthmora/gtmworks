@@ -69,6 +69,10 @@
    "group": "people",
    "why": "Each person who signs in: their name, their language and their account."
   },
+  "team_chat_opens": {
+   "group": "people",
+   "why": "When each Member last opened each Agent's team chat (#1028), so the sidebar marks a chat with a newer message: no message, text or session of the chat."
+  },
   "team_chat_writers": {
    "group": "people",
    "why": "Who wrote each message a person sends in an Agent's team chat (#1027): the Engine's delivery id and the Member, and no text of any message."

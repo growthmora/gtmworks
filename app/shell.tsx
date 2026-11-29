@@ -8,7 +8,6 @@ import { shellNav } from '@/lib/navigation';
 import { recentChats } from '@/lib/sidebar-chats';
 import { companyAgents, isNewFor } from '@/lib/sidebar.mjs';
 import { Birth } from '@/components/face-moments';
-import { AgentFace } from '@/components/agent-face';
 import ApprovalsCount from './approvals-count';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
@@ -34,6 +33,8 @@ import type { ReactNode } from 'react';
 import { cache } from 'react';
 import { ShellPlace } from './shell-place';
 import { SidebarEntry } from './sidebar-entry';
+import TeamChatEntries from './team-chat-entries';
+import { teamChatMarks } from '@/lib/team-chat';
 
 // The sidebar's reads, once per request: they go out together, as a page's own do, each one round trip (decision 0042).
 // Every Agent's state for this reader (#699) is read in one call beside the Agents themselves; a failed read leaves them
@@ -48,6 +49,8 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
   companyLooks(db,id),
   // The steps handed to this reader on an Agent's Screen (#714): those the page is drawn with are no arrival for the toast.
   id?screenHands(db,id):[],
+  // The team chats with something new for this reader (#1028), from the same session-list reads as the recent chats.
+  id?teamChatMarks(db,id).catch(()=>null):null,
  ]);
 });
 type Company = {id:string,slug:string,name:string};
@@ -65,7 +68,7 @@ type Company = {id:string,slug:string,name:string};
 export default async function Shell({company,companies,personId,personName,role,owner=false,manage=false,canWrite=false,children,approvalCount=0}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,approvalCount?:number|Promise<number|undefined>}) { const {t,theme,language}=await getI18n();
  const slug=company?.slug;
  const id=company?.id;
- const [[agents,states],chats,workMode,looks,handed]=await sidebarReads(id);
+ const [[agents,states],chats,workMode,looks,handed,team]=await sidebarReads(id);
  const writer=!!id&&(owner||canWrite);
  markOpen('sidebar');
  const asksForAgents=writer&&!owner;
@@ -104,15 +107,11 @@ export default async function Shell({company,companies,personId,personName,role,
     {(owner||asksForAgents)&&<li><Link className="agent-tile agent-tile--new" href={`/c/${slug}/chat?new=agent`}><span className="agent-tile__plus"><ShellIcon name="plus"/></span><span className="agent-tile__name">{t(owner?'newAgent':'settingsAskAgent')}</span></Link></li>}</AgentGrid>
    </section>
    {/* An Agent's team chat (#1027, ADR 0037): one fixed entry per Agent this Member sees, above the person's own
-       Conversations. Pressing the Agent's own tile still opens the person's private Conversation with it. */}
+       Conversations, marked when something new arrived since they last opened it (#1028). Pressing the Agent's own tile
+       still opens the person's private Conversation with it. */}
    {!!id&&!!agents.length&&<section className="sb-sec" id="sb-team" aria-label={t('teamChat')}>
     <h2 className="sb-label" id="lbl-team">{t('teamChat')}</h2>
-    <ul aria-labelledby="lbl-team">{agents.map(agent=><li key={agent.id} className="thread-row">
-     <SidebarEntry className="sb-item thread-item" entry={`team/${agent.id}`} href={`/c/${slug}/team/${agent.id}`} title={t('teamChatWith',agent.name)}>
-      <span className="thread-item__team" aria-hidden="true"><AgentFace agent={agent.id} size={18}/></span>
-      <span className="od-truncate"><bdi>{agent.name}</bdi></span>
-     </SidebarEntry>
-    </li>)}</ul>
+    <TeamChatEntries slug={slug} agents={agents.map(({id,name})=>({id,name}))} marks={team??{}}/>
    </section>}
   <section className="sb-sec" id="sb-recent" aria-label={t('recentChats')}>
     {/* design-reference-card: the sidebar's "All conversations" row, over the recent chats (#673). */}
