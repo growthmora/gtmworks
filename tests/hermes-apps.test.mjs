@@ -436,6 +436,24 @@ test('a failed Remove leaves the server and its keys, and a retry removes both',
  } finally { await fake.close(); }
 });
 
+// #1037: a key cleanup that fails after the server left puts the card back, so the next Remove can finish.
+test('a failed key cleanup after the server left puts the card back for the next Remove', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'keep-me'}]}),null);
+  const at=entryKey(profile,'odoo','ODOO_API_KEY');
+  fake.settings.envDeleteFail.add('__ODOO_API_KEY');
+  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'failed'});
+  assert.equal(servers().odoo.command,'ssh','the card is back for a retry');
+  assert.equal(profile.env[at],b64('keep-me'),'the key is still there');
+  fake.settings.envDeleteFail.clear();
+  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected'});
+  assert.equal(servers().odoo,undefined);
+  assert.equal(profile.env[at],undefined);
+ } finally { await fake.close(); }
+});
+
 // Open Design is the Owner's (decision 0079, ADR 0035): its card is the own-tool form filled in for a command in the work
 // sandbox, and once added under its name it is a command server like any other. No path makes, keys or removes a design
 // profile: nothing gtmworks asks the Engine names an `od-` profile.

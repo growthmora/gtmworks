@@ -552,7 +552,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   noAccountText:usageLimitFirstError,
   configDefaults:/** @type {any} */({}),configSchema:/** @type {{fields:Record<string,any>,category_order:string[]}} */({fields:{},category_order:[]}),
   configWriteFail:/** @type {Set<string>} */(new Set()),
-  envWriteFail:/** @type {Set<string>} */(new Set()),serverCreateFail:/** @type {Set<string>} */(new Set()),serverCreateDrop:/** @type {Set<string>} */(new Set()),serverDeleteFail:/** @type {Set<string>} */(new Set()),
+  envWriteFail:/** @type {Set<string>} */(new Set()),serverCreateFail:/** @type {Set<string>} */(new Set()),serverCreateDrop:/** @type {Set<string>} */(new Set()),serverDeleteFail:/** @type {Set<string>} */(new Set()),envDeleteFail:/** @type {Set<string>} */(new Set()),
   // A profile whose every management request is answered with this status (#937): 403 refuses it, 503 does not answer.
   profileStatus:/** @type {Map<string,number>} */(new Map()),
   // Audio (#162; hermes_cli/web_routers/audio.py 223-352): the sound the speak route answers with, the provider's refusal
@@ -1453,7 +1453,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      return send(response,200,{ok:true,key:body?.key,config_updates:[]});
     }
     if(request.method==='DELETE') {
-     if(settings.envFail.has(named)) return send(response,500,{detail:'Internal Server Error'});
+     if(settings.envFail.has(named)||[...settings.envDeleteFail].some(suffix=>String(body?.key).endsWith(suffix))) return send(response,500,{detail:'Internal Server Error'});
      if(!target) return send(response,404,{detail:`Profile '${named}' does not exist.`});
      const env=envOf();
      if(!env[body?.key]) return send(response,404,{detail:`${body?.key} not found in .env`});
