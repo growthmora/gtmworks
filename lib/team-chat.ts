@@ -7,6 +7,8 @@ import type { SessionMessage } from './engine.mjs';
 import { agentEngine } from './engine/handle.mjs';
 import { uuid } from './conversations';
 import { logActionFailure } from './diagnostics.mjs';
+import { teamChatTimes } from './conversation-list';
+import { teamChatNews } from './team-chat-news.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 
@@ -46,19 +48,18 @@ const idOf=(message:{message_uid?:unknown,id?:unknown,role?:unknown,timestamp?:u
 // What a page draws: the Agent's frame, the chat's messages as the Conversation thread draws them, whether a turn is
 // open (the last stored turn has no reply yet, so the Agent is writing it), and whether a page of older messages is
 // still to be read (`more`, from `nextOffset`).
-export type TeamChatPage={state:'found',agent:{id:string,name:string},session:string,record:ConversationRecord,writing:boolean,failed:boolean,writer:boolean,more:boolean,nextOffset:number}
+// `readAt`: when the read of the chat's messages began, the most an open can say the reader has seen (#1028).
+export type TeamChatPage={state:'found',agent:{id:string,name:string},session:string,record:ConversationRecord,writing:boolean,failed:boolean,writer:boolean,more:boolean,nextOffset:number,readAt:string}
  |{state:'missing'}|{state:'unread',agent:{id:string,name:string}}|{state:'failed'};
 
 /** The name over each person's message, by the Engine's delivery id: the row gtmworks keeps, read only for the messages
- * on this page (PostgREST answers 1,000 rows at most, and a chat may be longer). @param {Database} db */
+ * on this page (PostgREST answers 1,000 rows at most, and a chat may be longer). The name is read through the row
+ * (team_chat_writer_names), so a Member who left the Company keeps it over what they wrote (#1028). @param {Database} db */
 async function writerNames(db:Database,{company,agent,deliveries}:{company:string,agent:string,deliveries:string[]}) {
  if(!deliveries.length) return new Map<string,string>();
- const {data,error}=await db.from('team_chat_writers').select('delivery_id,person_id').eq('company_id',company).eq('agent_id',agent).in('delivery_id',deliveries);
+ const {data,error}=await db.rpc('team_chat_writer_names',{c:company,agent,deliveries});
  if(error||!Array.isArray(data)) return new Map<string,string>();
- const ids=[...new Set(data.flatMap(row=>typeof row.person_id==='string'?[row.person_id]:[]))];
- const named=ids.length?await db.from('people').select('id,name').in('id',ids):{data:[] as {id:string,name:string}[]};
- const names=new Map((named.data??[]).flatMap(row=>typeof row?.id==='string'&&typeof row?.name==='string'?[[row.id,row.name] as [string,string]]:[]));
- return new Map(data.flatMap(row=>typeof row.delivery_id==='string'&&typeof row.person_id==='string'&&names.has(row.person_id)?[[row.delivery_id,names.get(row.person_id)!] as [string,string]]:[]));
+ return new Map((data as {delivery_id:unknown,name:unknown}[]).flatMap(row=>typeof row?.delivery_id==='string'&&typeof row?.name==='string'?[[row.delivery_id,row.name] as [string,string]]:[]));
 }
 
 // The messages as the thread draws them: the person's words with the Member's name over them, the Agent's own reply, and
@@ -130,6 +131,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  const opened=make?await target.engine.botChat.open({name:row.name,speciality}):await target.engine.botChat.find();
  if(opened.state!=='found') return opened.state==='missing'?{state:'missing'}:{state:'unread',agent:row};
  if(opened.created) await lockCompanyKnowledge(target.engine,{company});
+ const readAt=new Date().toISOString();
  const read=await target.engine.botChat.read(opened.session,{offset,limit:50});
  if(read.state!=='found') return {state:'unread',agent:row};
  const deliveries=[...new Set(read.messages.flatMap(message=>{ const delivery=deliveryOf(message); return delivery?[delivery]:[]; }))];
@@ -139,7 +141,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // last stored message is not the Agent's and is under ten minutes old is taken as open.
  const held=offset===0&&typeof run==='string'?await target.engine.runs.read(run).catch(()=>null):null;
  const unanswered=!!held&&['failed','stopped','lost'].includes(held.state)&&messages.at(-1)?.author!=='agent';
- return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,
+ return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
   writing:offset===0&&(held?held.state==='running':openTurn(messages)),failed:unanswered,
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false}};
 }
@@ -194,4 +196,24 @@ export async function recordTeamChatWriter(db:Database,engine:{runs:{read:(run:s
   }
   await new Promise(resolve=>setTimeout(resolve,attempt<20?500:5000));
  }
+}
+
+/** The reader saw the chat (#1028): the mounted page read its newest messages while it was shown (app/api/team-chat GET),
+ * never a server draw, which a prefetch of the sidebar's link also makes, and never a read that failed. The open says
+ * they saw up to when that read began (`readAt`), so a message that arrived during it stays new. An open that cannot be
+ * written leaves the mark. @param {Database} db */
+export async function sawTeamChat(db:Database,{company,agent,readAt}:{company:string,agent:string,readAt:string}) {
+ await db.rpc('open_team_chat',{c:company,agent,seen:readAt}).then(()=>{},()=>{});
+}
+
+/** The reader's team chats that hold something new (#1028): each Agent whose chat's last message is newer than when the
+ * reader last opened it, with that message's time. The time is read from the Engine with the sidebar's own session-list
+ * reads (lib/conversation-list.ts); gtmworks keeps only when each Member opened each chat. Null when either read failed,
+ * so the sidebar keeps the marks it shows. @param {Database} db @param {string} company */
+export async function teamChatMarks(db:Database,company:string):Promise<Record<string,string>|null> {
+ if(!uuid.test(company)) return null;
+ const [chats,opens]=await Promise.all([teamChatTimes(db,company).catch(()=>null),db.rpc('team_chat_opened',{c:company})]);
+ if(!chats||opens.error||!Array.isArray(opens.data)) return null;
+ const opened=new Map((opens.data as {agent:unknown,opened_at:unknown}[]).flatMap(row=>typeof row?.agent==='string'&&typeof row?.opened_at==='string'?[[row.agent,row.opened_at] as [string,string]]:[]));
+ return teamChatNews({chats,opened});
 }
