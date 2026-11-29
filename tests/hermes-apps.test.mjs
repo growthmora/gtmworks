@@ -543,6 +543,11 @@ test('a keyed server tested without its values says attention and no reason', as
   fake.settings.appErrors.odoo='could not start with odoo-secret';
   assert.deepEqual(await testServer(target,'odoo'),{state:'attention',tools:[]},'no value can be named, so no reason is passed on');
   assert.deepEqual(await testServer(target,'odoo',{secrets:['odoo-secret']}),{state:'attention',tools:[],reason:'could not start with [redacted]'},'with the value, it is redacted');
+  // Two values where one holds the other: the longer goes whole, in whichever order they were given.
+  fake.settings.appErrors.odoo='Invalid tenant-token-long-private-suffix';
+  for(const secrets of [['tenant-token','tenant-token-long-private-suffix'],['tenant-token-long-private-suffix','tenant-token']]) {
+   assert.deepEqual(await testServer(target,'odoo',{secrets}),{state:'attention',tools:[],reason:'Invalid [redacted]'},secrets.join(' then '));
+  }
  } finally { await fake.close(); }
 });
 
