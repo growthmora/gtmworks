@@ -14,10 +14,11 @@ select json_build_object(
   is false
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='company_profiles' and column_name='tools_confirmed')
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='agent_profiles' and column_name='tools_confirmed'),
- 'a_run_waits_for_the_fixed_set',position('tools_confirmed' in pg_get_functiondef('public.company_profile_ready(uuid)'::regprocedure))>0
-  and position('tools_pending' in pg_get_functiondef('public.company_profile_ready(uuid)'::regprocedure))>0
+ -- Since #1057 the fixed set is the managed configuration's and a made profile waits for no confirmation of it
+ -- (20270508000001); a Run still waits for an Agent's Provider keys.
+ 'a_run_waits_for_the_fixed_set',position('tools_confirmed' in pg_get_functiondef('public.company_profile_ready(uuid)'::regprocedure))=0
   and position('agentToolsPending' in pg_get_functiondef('public.agent_profile_refusal(text,uuid,uuid)'::regprocedure))>0
-  and position('tools_confirmed' in pg_get_functiondef('public.agent_profile_refusal(text,uuid,uuid)'::regprocedure))>0
+  and position('tools_confirmed' in pg_get_functiondef('public.agent_profile_refusal(text,uuid,uuid)'::regprocedure))=0
   and position('agentToolsPending' in pg_get_functiondef('public.reserve_conversation_run(uuid,uuid,uuid,uuid,text)'::regprocedure))>0
   and position('agentToolsPending' in pg_get_functiondef('public.claim_conversation_turn(uuid)'::regprocedure))>0,
  'health_reads_the_sub_agents_choice',position('subagents' in pg_get_function_result('public.engine_tools_due()'::regprocedure))>0,

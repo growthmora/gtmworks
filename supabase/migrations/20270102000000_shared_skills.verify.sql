@@ -11,11 +11,13 @@ select json_build_object(
  'unconfirmed_by_default',(select count(*)=2 and bool_and(a.attnotnull and pg_get_expr(d.adbin,d.adrelid)='false') from pg_attribute a join pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum
   where a.attname='skills_shared' and not a.attisdropped and a.attrelid in ('public.company_profiles'::regclass,'public.agent_profiles'::regclass)),
  'guarded_both_tables',exists(select 1 from pg_trigger where tgrelid='public.hermes_agents'::regclass and tgname='shared_space_agent' and tgenabled='O'),
- 'runs_wait_for_shared_folder',position('skills_shared' in pg_get_functiondef('public.company_profile_ready(uuid)'::regprocedure))>0
-  and (select bool_and(position(t in pg_get_functiondef('public.agent_profile_refusal(text,uuid,uuid)'::regprocedure))>0) from unnest(array['skills_shared','^cs-[0-9a-f]{32}$']) t),
+ -- Since #1057 a profile is made reading the shared folder, and no Run waits for a confirmation of it (20270508000001);
+ -- the shared space itself still serves no Run.
+ 'runs_wait_for_shared_folder',position('skills_shared' in pg_get_functiondef('public.company_profile_ready(uuid)'::regprocedure))=0
+  and position('skills_shared' in pg_get_functiondef('public.agent_profile_refusal(text,uuid,uuid)'::regprocedure))=0
+  and position('^cs-[0-9a-f]{32}$' in pg_get_functiondef('public.agent_profile_refusal(text,uuid,uuid)'::regprocedure))>0,
  'move_waits_for_shared_folder',position('skills_shared' in pg_get_functiondef('public.move_agent_profile(uuid)'::regprocedure))>0,
- 'wait_only_with_a_live_worker',(select bool_and(position('shared_skills_active(' in pg_get_functiondef(f))>0) from unnest(array['public.company_profile_ready(uuid)'::regprocedure,
-   'public.agent_profile_refusal(text,uuid,uuid)'::regprocedure,'public.move_agent_profile(uuid)'::regprocedure]) f)
+ 'wait_only_with_a_live_worker',position('shared_skills_active(' in pg_get_functiondef('public.move_agent_profile(uuid)'::regprocedure))>0
   and position('seen_at=now()' in pg_get_functiondef('public.shared_skills_work()'::regprocedure))>0,
  'lost_profile_confirmed_again',position('skills_shared=false' in pg_get_functiondef('public.forget_company_profile(text)'::regprocedure))>0,
  'worker_only',(select bool_and(has_function_privilege('service_role',f,'execute') and not has_function_privilege('authenticated',f,'execute') and not has_function_privilege('anon',f,'execute'))

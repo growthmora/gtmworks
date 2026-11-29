@@ -5,7 +5,7 @@
 -- knowledge empty and locked. Nothing confirms any of it afterwards, so the records of what was written and confirmed
 -- decide nothing any more. This first step adds company_profile_make_work, which lists each Company whose shared space or
 -- own profile is not made yet, and the attach and move of the old `default` profile as before, with no flag but "made"
--- (the row of each record). Its cutover (20270507000001_profiles_made_with_their_skills_cutover.sql) stops the readers
+-- (the row of each record). Its cutover (20270508000001_profiles_made_with_their_skills_cutover.sql) stops the readers
 -- that decide whether a Run starts from waiting for a confirmation, once the previous release no longer serves.
 -- A row of company_shared_spaces stays the record that the space is made, because the Provider keys' exception names the
 -- space by it (company_key_profiles, agent_key_wait_work); its seen_at and the profiles' skills_shared, tools_confirmed
