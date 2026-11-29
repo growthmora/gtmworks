@@ -163,6 +163,9 @@ _Avoid_: approval, sign-off, version
 **Permission request / طلب موافقة**:
 The engine's own stop inside a run before an action: the agent waits until the conversation's person answers "Allow once", "Always allow" or "Don't allow", or the engine stops waiting, which counts as not allowed. It is not a Review of a Card. "Always allow" stays with Administrators and Managers, and only on an agent's own engine profile.
 
+**Project / مشروع**:
+The name a Card's work goes under: the Engine's `tenant` of the Card, given only when the Card is made, by which the board, the list and the calendar filter. A Card has at most one. Work › Projects keeps each Company's projects with a name, a goal and a status (active, paused or done); it is not yet tied to the board's names. A project is not an Ad campaign. It leaves the product with spec #1050 (ADR 0038): the `tenant` becomes the Card's Business line.
+
 **Routine / مهمة متكررة**:
 Recurring work specifying who, what and when; each occurrence creates an ordinary card. The team may pause or reschedule it; three untouched occurrences raise an alert.
 
