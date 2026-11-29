@@ -1,7 +1,7 @@
 'use client';
 import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
-import { isolate } from '@/lib/bidi';
+import { joinsRuns, otherRuns, scriptIn } from '@/lib/bidi';
 import { lineDirection, numberOf, parseDescription, parseInline, todoRuns, type Block, type Inline } from '@/lib/card-description.mjs';
 
 // A Card's description read drawn (spec #831, #835; design-reference-card: deHTML, deReadHTML, deFold): one block per
@@ -10,19 +10,40 @@ import { lineDirection, numberOf, parseDescription, parseInline, todoRuns, type 
 // drawn as HTML, a link leads only to a web page or an email address, and a picture is drawn as its words, never
 // loaded. A long description folds after about twelve lines.
 
-// `rtl` is the line's own direction when it has one: the other script's runs in its text are isolated, so an English
-// name or id in an Arabic line reads in place (#1042).
+const flat=(parts:Inline[]):string=>parts.map(part=>part.t==='text'||part.t==='code'?part.v:part.t==='br'?'\n':flat(part.in)).join('');
+
+// `rtl` is the line's own direction when it has one: the other script's runs in it are isolated, so an English name or
+// id in an Arabic line reads in place (#1042). A run is found across bold, struck, italic and links, so «راجع **Google**
+// Ads» isolates "Google Ads" as one run and never reads it reversed; inline code is its own isolate already.
 function Phrasing({parts,rtl}:{parts:Inline[],rtl?:boolean}):ReactNode {
- return parts.map((part,index)=>{
-  if(part.t==='text') return <Fragment key={index}>{rtl===undefined?part.v:isolate(part.v,rtl)}</Fragment>;
+ const drawn=(part:Inline,index:number|string,inside?:boolean):ReactNode=>{
+  if(part.t==='text') return <Fragment key={index}>{part.v}</Fragment>;
   if(part.t==='code') return <code key={index} className="de-c" dir="ltr">{part.v}</code>;
   if(part.t==='br') return <br key={index}/>;
-  if(part.t==='b') return <b key={index}><Phrasing parts={part.in} rtl={rtl}/></b>;
-  if(part.t==='s') return <s key={index}><Phrasing parts={part.in} rtl={rtl}/></s>;
-  if(part.t==='i') return <i key={index}><Phrasing parts={part.in} rtl={rtl}/></i>;
+  if(part.t==='b') return <b key={index}><Phrasing parts={part.in} rtl={inside}/></b>;
+  if(part.t==='s') return <s key={index}><Phrasing parts={part.in} rtl={inside}/></s>;
+  if(part.t==='i') return <i key={index}><Phrasing parts={part.in} rtl={inside}/></i>;
   if(part.t!=='a') return null;
-  return part.href?<a key={index} className="de-a" href={part.href} target="_blank" rel="noopener noreferrer nofollow"><Phrasing parts={part.in} rtl={rtl}/></a>:<Fragment key={index}><Phrasing parts={part.in} rtl={rtl}/></Fragment>;
+  return part.href?<a key={index} className="de-a" href={part.href} target="_blank" rel="noopener noreferrer nofollow"><Phrasing parts={part.in} rtl={inside}/></a>:<Fragment key={index}><Phrasing parts={part.in} rtl={inside}/></Fragment>;
+ };
+ if(rtl===undefined) return parts.map((part,index)=>drawn(part,index));
+ // Each piece of the line: a run of the other script, a piece that may join two runs, or one that keeps the line's own.
+ const pieces:{kind:'run'|'join'|'own',node:ReactNode}[]=[];
+ parts.forEach((part,index)=>{
+  if(part.t==='text') { otherRuns(part.v,rtl).forEach((bit,at)=>{ if(bit) pieces.push({kind:at%2?'run':joinsRuns(bit,rtl)?'join':'own',node:<Fragment key={`${index}.${at}`}>{bit}</Fragment>}); }); return; }
+  if(part.t==='code'||part.t==='br') { pieces.push({kind:'own',node:drawn(part,index)}); return; }
+  const text=flat(part.in), script=scriptIn(text,rtl);
+  pieces.push(script==='other'?{kind:'run',node:drawn(part,index)}:script==='none'&&joinsRuns(text,rtl)?{kind:'join',node:drawn(part,index)}:{kind:'own',node:drawn(part,index,rtl)});
  });
+ const out:ReactNode[]=[];
+ for(let at=0;at<pieces.length;at+=1) {
+  if(pieces[at].kind!=='run') { out.push(pieces[at].node); continue; }
+  let last=at;
+  for(let next=at+1;next<pieces.length&&pieces[next].kind!=='own';next+=1) if(pieces[next].kind==='run') last=next;
+  out.push(<bdi key={`run${at}`} dir={rtl?'ltr':'rtl'}>{pieces.slice(at,last+1).map(piece=>piece.node)}</bdi>);
+  at=last;
+ }
+ return out;
 }
 
 // A Member who may write ticks a to-do in place (#837; design-reference-card: deReadHTML's is-w, the tick box a button):

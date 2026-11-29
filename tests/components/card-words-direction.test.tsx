@@ -74,11 +74,21 @@ test('a Card\'s summary and a run\'s note that hold an Agent\'s profile id are l
  expect(note?.getAttribute('dir')).toBe('rtl');
 });
 
-test('a description line that holds an Agent\'s profile id is laid out right to left, its English runs isolated, bold kept', async () => {
- await opened(card({ description: `Context:\n\n${withId}\n\n**راجع** الـ SEO **Draft**` }));
- await expect.poll(() => document.querySelectorAll('.cw-desc-sec .de-b').length).toBe(3);
+test('a description line that holds an Agent\'s profile id is laid out right to left, its English runs isolated across bold', async () => {
+ await opened(card({ description: `Context:\n\n${withId}\n\n**راجع** الـ SEO **Draft**\n\nراجع **Google** Ads النهاردة` }));
+ await expect.poll(() => document.querySelectorAll('.cw-desc-sec .de-b').length).toBe(4);
  const lines = [...document.querySelectorAll<HTMLElement>('.cw-desc-sec .de-b')];
- expect(lines.map(line => [line.getAttribute('dir'), getComputedStyle(line).direction])).toEqual([['ltr', 'ltr'], ['rtl', 'rtl'], ['rtl', 'rtl']]);
+ expect(lines.map(line => [line.getAttribute('dir'), getComputedStyle(line).direction])).toEqual([['ltr', 'ltr'], ['rtl', 'rtl'], ['rtl', 'rtl'], ['rtl', 'rtl']]);
  expect(runs(lines[1])).toEqual([['SEO', 'ltr'], ['ag-8823e92ef312f4867aa523e5d9fd5108', 'ltr']]);
- expect(lines[2].querySelector('b:last-of-type bdi')?.textContent, 'a run inside bold is isolated too').toBe('Draft');
+ expect(runs(lines[2]), 'a run that goes on into bold is one run').toEqual([['SEO Draft', 'ltr']]);
+ expect(lines[2].querySelector('bdi > b')?.textContent).toBe('Draft');
+ expect(runs(lines[3]), 'an English phrase split by bold is one run, never read reversed').toEqual([['Google Ads', 'ltr']]);
+ const google = lines[3].querySelector('b')!.getBoundingClientRect(), ads = [...lines[3].querySelectorAll('bdi')][0].getBoundingClientRect();
+ expect(google.left - ads.left, 'Google stands left of Ads').toBeLessThan(2);
+});
+
+test('an Arabic name with its vowel marks is one run in an English comment, its last mark kept on its letter', async () => {
+ await opened(card({ comments: [{ id: 1, author: { agent }, body: 'Read عُمَرُ now', at: 1764400000000 }] }));
+ await expect.poll(() => document.querySelectorAll('.lg-note').length).toBe(1);
+ expect(runs(document.querySelector('.lg-note')!)).toEqual([['عُمَرُ', 'rtl']]);
 });

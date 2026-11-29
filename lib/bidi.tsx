@@ -2,9 +2,20 @@ import { lineDirection } from '@/lib/card-description.mjs';
 
 // A line keeps the interface's direction and isolates the runs of the other script it quotes (design-reference: bx,
 // bxLtr): the Arabic example in English, an Agent's Latin name, an email, a link or a file path in Arabic. A Latin run
-// keeps a link's or a path's `/` and `:`, an apostrophe (O'Reilly, don't) and an accented letter inside it; an Arabic run never crosses a line break.
-export const isolate=(text:string,rtl:boolean)=>text.split(rtl?/(\p{Script=Latin}(?:[\p{Script=Latin}0-9 &.@_+/:%?=#~'’-]*[\p{Script=Latin}0-9/])?)/u:/(\p{Script=Arabic}(?:[^\p{Script=Latin}“”"\n]*\p{Script=Arabic})?)/u)
- .map((part,index)=>index%2?<bdi key={index} dir={rtl?'ltr':'rtl'}>{part}</bdi>:part);
+// keeps a link's or a path's `/` and `:`, an apostrophe (O'Reilly, don't) and an accented letter inside it; an Arabic
+// run keeps its vowel marks, which Unicode counts as Inherited, not Arabic, and never crosses a line break (#1042).
+const latinRun=/(\p{Script=Latin}(?:[\p{Script=Latin}0-9 &.@_+/:%?=#~'’-]*[\p{Script=Latin}0-9/])?)/u;
+const arabicRun=/(\p{Script_Extensions=Arabic}(?:[^\p{Script=Latin}“”"\n]*[\p{Script_Extensions=Arabic}\p{M}])?)/u;
+/** The text cut into what keeps the line's direction (even places) and the other script's runs (odd places). */
+export const otherRuns=(text:string,rtl:boolean)=>text.split(rtl?latinRun:arabicRun);
+/** Whether `text` may sit inside one run of the other script, so the runs on either side of it read as one. */
+export const joinsRuns=(text:string,rtl:boolean)=>rtl?/^[0-9 &.@_+/:%?=#~'’-]+$/.test(text):/^[^\p{Script=Latin}“”"\n]+$/u.test(text);
+/** Whether `text` holds a letter of the line's own script, only the other script's, or no letter of either. */
+export const scriptIn=(text:string,rtl:boolean):'own'|'other'|'none'=>{
+ const arabic=/\p{Script_Extensions=Arabic}/u.test(text), latin=/\p{Script=Latin}/u.test(text);
+ return (rtl?arabic:latin)?'own':(rtl?latin:arabic)?'other':'none';
+};
+export const isolate=(text:string,rtl:boolean)=>otherRuns(text,rtl).map((part,index)=>index%2?<bdi key={index} dir={rtl?'ltr':'rtl'}>{part}</bdi>:part);
 // An Agent's or a person's own words on a Card and on its question card (#1042): each line laid out in its main
 // language by word count (lineDirection), never by its first letter, so one English word at the start of an Arabic line
 // does not turn it round, and the other script's runs inside it are isolated so each reads in place. The whole text
