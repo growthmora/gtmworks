@@ -162,6 +162,22 @@ test('an Agent whose sign-in needs attention gets its own Reconnect', async () =
   expect(opened.close).toHaveBeenCalledTimes(1);
 });
 
+// #947, #1025: the Engine's own short reason a server refused a test stands beside the Agent it refused.
+test('a refused test shows the Engine’s own short reason beside the affected Agent', async () => {
+  const refused = { ...item('notion'), agents: item('notion').agents.map((agent, index) => index === 0 ? { ...agent, reason: 'Invalid key' } : agent) };
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={refused} text={text} failed={false}/>);
+  await expect.element(screen.getByText('Invalid key')).toBeVisible();
+});
+
+// #1025: a missing OAuth client blocks only a sign-in; checking the existing connection is still offered.
+test('an unchecked app whose install has no OAuth client still offers its retry, never Reconnect', async () => {
+  const meta = item('meta-ads');
+  const unchecked = { ...meta, state: 'unchecked' as const, clientNeeded: { guide: 'https://example.test/meta' }, agents: meta.agents.map(agent => ({ ...agent, state: 'unchecked' as const })) };
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={unchecked} text={text} failed={false}/>);
+  await expect.element(screen.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+  await expect.element(screen.getByRole('button', { name: 'Reconnect', exact: true })).not.toBeInTheDocument();
+});
+
 test('who gets access: none picked is said and nothing is sent; each picked Agent after the first signs in at its own click', async () => {
   const opened = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
   vi.stubGlobal('open', vi.fn(() => opened));

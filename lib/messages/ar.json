@@ -389,6 +389,7 @@
   "agentToolOff": "مقفول عليه",
   "agentToolChecking": "بنتأكد…",
   "agentToolAttention": "محتاج يتوصل تاني",
+  "agentToolUnchecked": "معرفناش نتأكد",
   "agentToolMissing": "مش متوصل",
   "agentToolMissingLine": "مش متوصل · {0}",
   "agentToolDisconnect": "افصل",

@@ -59,11 +59,15 @@ test('the config written for an app turns it on and brings an OAuth sign-in back
  }
 });
 
-test('an app is off until installed, connected once the Engine reaches it, and needs attention otherwise', () => {
- assert.equal(appState(false,false),'off');
- assert.equal(appState(false,true),'off');
- assert.equal(appState(true,true),'connected');
- assert.equal(appState(true,false),'attention');
+// #1025: only a server that answered and refused is attention; a test the Engine never answered says nothing about the app.
+test('an app is off until installed, connected once the Engine reaches it, needs attention when the server refused, and is unchecked when the Engine gave no answer', () => {
+ assert.equal(appState(false,'connected'),'off');
+ assert.equal(appState(false,'attention'),'off');
+ assert.equal(appState(true,'connected'),'connected');
+ assert.equal(appState(true,'attention'),'attention');
+ assert.equal(appState(true,'refused'),'unchecked');
+ assert.equal(appState(true,'failed'),'unchecked');
+ assert.equal(appState(true,'unreachable'),'unchecked');
 });
 
 test('a server key is the name’s own words, and a known app is found by its name in any case', () => {
