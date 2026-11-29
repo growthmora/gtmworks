@@ -526,6 +526,24 @@ test('a Test of a server never touches a key named like the probe prefix', async
  } finally { await fake.close(); }
 });
 
+// #1037: a long key value with spaces is redacted before the reason is cut, so no prefix of it reaches the browser.
+test('a long key value is redacted before a failure reason is cut', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  const value='secret words '.repeat(30);
+  fake.settings.appErrors['long-key']=`could not start: ${value} end`;
+  const added=await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Long Key',kind:'command',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value}]});
+  assert.equal(added.body.state,'attention');
+  const reason=String(added.body.reason);
+  assert.ok(reason.includes('[redacted]'));
+  assert.equal(reason.includes(value),false);
+  for(const prefix of [value.slice(0,40),value.slice(0,60),value.slice(0,100)]) assert.equal(reason.includes(prefix),false,`${prefix.length} characters of the value`);
+  assert.ok(reason.length<=200,`${reason.length} characters`);
+ } finally { await fake.close(); }
+});
+
 // #1021: a key's name outside `[A-Z_][A-Z0-9_]{0,63}`, a duplicate name and a value with a NUL are refused before the
 // Engine is asked, as the command and its arguments are.
 test('a bad key name, a duplicate key or a NUL value is refused before the Engine is asked', async () => {

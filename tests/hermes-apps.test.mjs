@@ -446,6 +446,7 @@ test('a failed key cleanup after the server left puts the card back for the next
   fake.settings.envDeleteFail.add('__ODOO_API_KEY');
   assert.deepEqual(await disconnectApp(target,'odoo'),{state:'failed'});
   assert.equal(servers().odoo.command,'ssh','the card is back for a retry');
+  assert.equal(servers().odoo.enabled,false,'and switched off, so no Run starts it without its key');
   assert.equal(profile.env[at],b64('keep-me'),'the key is still there');
   fake.settings.envDeleteFail.clear();
   assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected'});
