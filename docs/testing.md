@@ -33,7 +33,8 @@ starts the local Supabase stack first reserves its ports (`scripts/ci-runner.mjs
   `tests/ci-draft.test.mjs` evaluates the real workflow and area script for each of these events.
 - `fast` runs on every change, as one job (#258): the `node --test` files, lint, types, the unused-code check (`knip`,
   `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, and the screens as components in headless
-  Chromium (Vitest browser mode, `vitest.config.mts`, `tests/components/`, in one run, no shards). `./ci.sh fast`
+  Chromium (Vitest browser mode, `vitest.config.mts`, `tests/components/`, in one run, no shards). The files share one
+  browser tab, so each test starts with its session and local storage empty (`tests/components/fresh-storage.ts`, #1001). `./ci.sh fast`
   starts them all at once (`scripts/ci-fast.mjs`), prints each one's output whole when it ends and lists each one's
   result; `check` lists them again, so a red lint shows beside the green rest. `./ci.sh static` is the same without
   the component tests and `./ci.sh components` is the component tests alone. The job restores `node_modules` by the
