@@ -99,9 +99,11 @@ test('a refused send takes the drawn message out, puts its words and file back i
 test('the message the session holds takes the drawn one\'s place once read: one bubble, in the same place, no second rise', async () => {
  const stored = { id: 3, author: 'person' as const, author_name: 'Omar', body: 'Plan the December campaign', created_at: at };
  let answer: (response: Response) => void = () => {};
- // The first read is the session before the send; once the Run ends, the read holds the message and its reply.
- const reads = [[before, hello], [before, hello, stored, { id: 4, author: 'agent' as const, author_name: 'Mona', body: 'Here is the plan.', created_at: at }]];
- routes({ post: () => new Promise<Response>(resolve => { answer = resolve; }), read: async () => found(reads.length > 1 ? reads.shift()! : reads[0]), ends: true });
+ // The session holds the message and its reply once the send is answered; a read before that (the page's first, or one
+ // a tab that comes back asks for) holds neither.
+ let held = false;
+ const after = [before, hello, stored, { id: 4, author: 'agent' as const, author_name: 'Mona', body: 'Here is the plan.', created_at: at }];
+ routes({ post: () => new Promise<Response>(resolve => { answer = response => { held = true; resolve(response); }; }), read: async () => found(held ? after : [before, hello]), ends: true });
  const screen = await conversation(talk([before, hello]));
  await expect.element(screen.getByText('Hi, Omar.')).toBeVisible();
  await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Plan the December campaign');

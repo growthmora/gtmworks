@@ -92,21 +92,21 @@ const frame = (): ConversationRecord => ({
 });
 type Messages = ConversationRecord['messages'];
 const found = (messages: Messages) => Response.json({ state: 'found', messages, nextOffset: messages.length, hasMore: false });
-// The Engine's side as gtmworks's routes answer it (#875, #876): the first read of the session's messages waits until
-// `arrive` (later ones answer `later`, or the same), the usage read answers none, the open Run's live read ends at once,
-// and a send (a POST) is answered by `post`.
+// The Engine's side as gtmworks's routes answer it (#875, #876): every read of the session's messages waits until
+// `arrive`; one begun after a send was answered answers `later` (or the same), as the session then holds that send. The
+// usage read answers none, the open Run's live read ends at once, and a send (a POST) is answered by `post`.
 function held({ post = async () => Response.json({}), later }: { post?: (init: RequestInit) => Promise<Response>, later?: Messages } = {}) {
  let arrive!: (messages: Messages) => void;
  const first = new Promise<Messages>(resolve => { arrive = resolve; });
- const reads: string[] = [];
+ let answered = false;
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-  if (init?.method === 'POST') return post(init);
-  if (url.includes('&intent=read')) { reads.push(url); const messages = await first; return found(reads.length > 1 && later ? later : messages); }
+  if (init?.method === 'POST') { const response = await post(init); answered = true; return response; }
+  if (url.includes('&intent=read')) { const holds = answered; const messages = await first; return found(holds && later ? later : messages); }
   if (url.startsWith('/api/conversation-live?')) return new Response(`${JSON.stringify({ end: 'ended' })}\n`);
   if (url.includes('&intent=usage')) return Response.json({});
   return new Promise<Response>(() => {});
  });
- return { arrive, reads };
+ return { arrive };
 }
 const chatPage = (initial: ConversationRecord) => <LanguageProvider language="en"><div className="gw" style={{ height: 900 }}>
  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="Draft the long launch plan" writer><EngineLoaded initial={initial} team={false}/></ConversationView>

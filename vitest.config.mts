@@ -20,7 +20,7 @@ export default defineConfig({
   resolve: { alias: { '@': import.meta.dirname, 'server-only': 'next/dist/compiled/server-only/empty.js' } },
   test: {
     include: ['tests/components/**/*.test.tsx'],
-    setupFiles: ['tests/components/offline-setup.ts'],
+    setupFiles: ['tests/components/offline-setup.ts', 'tests/components/fresh-storage.ts'],
     browser: {
       enabled: true, headless: true, provider: playwright({ launchOptions: { proxy: nowhere } }), instances: [{ browser: 'chromium' }],
       commands: {

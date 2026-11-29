@@ -1,0 +1,1 @@
+| `components/fresh-storage.ts` | component setup: each component test starts with the tab's session and local storage empty, so no test opens on what another file's page kept there (#1001) | — | components/fresh-storage.test.tsx | helper, new |
