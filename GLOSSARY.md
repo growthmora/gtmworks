@@ -184,8 +184,12 @@ A kind of content a company publishes, with a target share of its posts (RS: pro
 _Avoid_: content type, category
 
 **Diagnosis / تشخيص**:
-The monthly read of last month's results and the data the team entered, written by the AI and approved inside the company before the monthly plan is made.
+The monthly read of a Company's business and marketing, from its connected sources and what the team entered, written by an Agent and naming its Weak points; approved inside the company before the monthly plan is made.
 _Avoid_: POV, audit, report
+
+**Weak point / نقطة ضعف**:
+One problem a Diagnosis names: the number that shows it, the fix proposed, and the number the fix should move. Each becomes a Card for the Agent whose job it is.
+_Avoid_: finding, issue, insight, problem
 
 **Monthly plan / خطة شهرية**:
 A company's posts for one month, each with a date, pillar, offering, segment and hook, built from the approved diagnosis and shown as the calendar.
