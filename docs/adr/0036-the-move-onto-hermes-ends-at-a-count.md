@@ -40,7 +40,7 @@ Nothing here is built yet. The code, `GLOSSARY.md` and the tests describe today'
 6. **A table is dropped only on Omar's yes to the removal spec that names it**, after a full backup that was checked. Each removal has two stages: the code is switched off, then the tables are dropped ([ADR 0023](0023-a-change-the-previous-release-cannot-run-against-is-staged.md)). There are up to four: the old board, the old Conversation record, Channels, and the features ADR 0033 item 6 removes.
 7. **gtmworks edits the Engine's own code in three places and no more**, at the Engine's start (`scripts/engine-template.yml`): the work sandbox's file sync (#393), and the two that let a Company hold several ChatGPT accounts and go on with the next when one runs out (#618, #621). Each is offered to Hermes's maintainers, from Omar's account and only after he has read the request. An edit Hermes takes is removed here.
 8. **A Company-wide setting is an action, not a record.** For the default model, the Fallback model, the learning mode and any other setting gtmworks writes into every profile for the Company, the Administrator picks a value and gtmworks writes it into every Agent's profile at that moment, keeping nothing. Each Agent's page shows its real value, read from the Engine. A new Agent starts as a copy of the main Agent.
-9. **gtmworks invents no setting for Agents' work that Hermes does not have.** One that is really needed is asked of Hermes's maintainers. Two leave now: the switch for each model of a Provider, and renaming a Provider after it is added. The order of accounts and switching one off stay, carried by the edits of item 7.
+9. **gtmworks invents no setting for Agents' work that Hermes does not have.** One that is really needed is asked of Hermes's maintainers. Two leave now: the switch for each model of a Provider, and renaming a Provider after it is added (renaming was kept by vault decision 0086 on 2026-11-27; see Exceptions to item 3). The order of accounts and switching one off stay, carried by the edits of item 7.
 
 Technical calls of the grill, put to Omar in its closing summary and confirmed with it:
 
@@ -64,7 +64,13 @@ Technical calls of the grill, put to Omar in its closing summary and confirmed w
 
 - A team has no group chat with Agents. People talk in a Card's comments on the board, and each person in their own Conversation.
 - No Agent follows the Company by itself. One changed alone stays changed until the Administrator applies the Company's value again, and applying writes over each Agent's own choice; the screen says so before it is confirmed.
-- Model menus list every model of the connected Providers, so they are longer. A Provider's name is written once, when it is added.
+- Model menus list every model of the connected Providers, so they are longer. A Provider's name is given and changed by an Administrator, beside its order and its switch (vault decision 0086, #940).
 - Each bump of the Hermes pin checks the three edits again, and the Engine still refuses to start when the text one of them edits has moved.
 - Requests to Hermes's maintainers are public and carry Omar's name.
 - No new feature reaches the team until the four conditions hold.
+
+## Exceptions to item 3
+
+Item 3's first condition lets the database hold a table beyond people and the install's plumbing only when it is written down with its reason; this is that record. Each entry leaves this list when Hermes carries what it keeps.
+
+- **A Provider's record, `provider_order`**, and **the worker's "Provider accounts" loop** (`lib/provider-switches.mjs`, `worker/index.mjs`) (spec #935, #940; vault decision 0086). One row per Provider holds its place in the Administrators' order, whether it is switched on, and the name an Administrator gave it; no credential, token preview or Engine label. The loop gives the order and the switches to the Engine and copies each move to the next account into the Activity log, naming both accounts. The reason: the pinned Engine (Hermes v0.23.0) keeps no "held but not used" state for a credential, reorders its pool from its command line only (`hermes auth priority`), and takes no name at a sign-in, so none of the three can be saved into Hermes. The row and the loop go with the edits of item 7 once Hermes takes the requests. Naming and renaming a Provider stay (vault decision 0086, which takes renaming out of item 9's removals). The old names table, `provider_names`, is kept with its rows, unread, for the removal spec (item 6).
