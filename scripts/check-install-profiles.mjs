@@ -332,7 +332,8 @@ try {
  assert.deepEqual(seen,[true,false]);
  // The memory written in the company profile stayed with the main Agent; the moved Agent starts with an empty one.
  const afterAsks=[await ask(first,first.agent,first.profile),await ask(first,first.second,first.secondProfile)];
- assert.deepEqual(afterAsks.map(one=>one.remembered),[true,false]);
+ const after=afterAsks.map(one=>one.remembered);
+ assert.deepEqual(after,[true,false]);
 
  // #1056: gtmworks's plugin arrives with the install and puts the publishing-and-spending rule in every session's system
  // prompt, so a Run, a Routine's run and a board worker's run carry it on the main Agent and on another Agent, and no
