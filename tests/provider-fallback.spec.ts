@@ -55,8 +55,9 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.defaultPool.anthropic=[{id:'c1aude',label:'team@example.com',auth_type:'oauth',source:'claude_code',priority:0,access_token:'claude-token-playwright-fallback-0123'}];
  // Both ChatGPT accounts have no quota left; Claude has.
  fake.settings.outOfQuota=new Set(['c0dex1','c0dex2']);
- // The Owner named the second ChatGPT account (#618); the first reads under its kind's name.
- query(`insert into public.provider_names(company_id,provider,account,name) values ('${company}','openai-codex','c0dex2','Omar’s ChatGPT') on conflict do nothing`);
+ // The Administrator named the second ChatGPT account (#618), in its one row beside its place and switch (#940); the first reads
+ // under its kind's name.
+ query(`insert into public.provider_order(company_id,provider,account,ordered,name) values ('${company}','openai-codex','c0dex2',false,'Omar’s ChatGPT') on conflict do nothing`);
  query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${co}');

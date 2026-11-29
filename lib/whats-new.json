@@ -1,5 +1,11 @@
 [
  {
+  "issue": 940,
+  "date": "2026-11-29",
+  "en": { "title": "A disconnected provider's name goes with it", "body": "When you disconnect a provider that holds one account, the name you gave that account goes too, as it already did when you removed one account of several; if you sign the same account in again, it reads under its kind's name until you name it again." },
+  "ar": { "title": "اسم المزوّد بيتشال معاه لما تفصله", "body": "لما تفصل مزوّد فيه حساب واحد، الاسم اللي إديته للحساب ده بيتشال معاه، زي ما كان بيحصل لما تشيل حساب من كذا حساب؛ ولو دخلت بنفس الحساب تاني، هيظهر باسم نوعه لحد ما تسميه من جديد." }
+ },
+ {
   "issue": 930,
   "date": "2026-11-29",
   "en": { "title": "Requests for agents and change proposals were removed", "body": "Conversations no longer show a request for an agent, a request to open an agent or a proposed change to an agent's settings, Waiting on you no longer lists or counts them, also the ones left from before, and Settings no longer marks an agent with a proposal waiting. If you want a new agent, an agent opened for you or an agent's setting changed, tell an Administrator; they still choose which agents each member talks to." },

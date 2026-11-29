@@ -41,7 +41,8 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 const openModels=(page:Page,email:string)=>signIn(page,email,'/c/rs-learning/settings?section=models');
 const rows=(page:Page)=>page.locator('#md-providers .pv-row').evaluateAll(found=>found.map(row=>(row as HTMLElement).innerText.replace(/\s+/g,' ').trim()));
-const names=()=>JSON.parse(query(`select provider,account,name from public.provider_names where company_id='${company}' order by provider,account`)) as {provider:string,account:string,name:string}[];
+// The names are kept in each Provider's one row, beside its place and its switch (#940).
+const names=()=>JSON.parse(query(`select provider,account,name from public.provider_order where company_id='${company}' and name is not null order by provider,account`)) as {provider:string,account:string,name:string}[];
 
 test('the Owner names two subscriptions of one kind and a key apart, and the names stay after a reload', async({page},testInfo)=>{
  await openModels(page,'omar@example.com');

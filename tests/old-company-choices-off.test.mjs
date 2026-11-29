@@ -12,9 +12,11 @@ import { join } from 'node:path';
 //   the one that listed the learning choices. company_agent_models still answers a model_choice column, unread.
 // - #939: a model of a Provider has no switch: no product code reads the per-model switches or calls the function that
 //   kept one.
+// - #940: a Provider's name is kept beside its order and its switch: no product code reads or writes the old names table
+//   or calls rename_provider, which the previous release calls and which now also writes the name beside the order.
 const storedChoiceNames = ['company_fallback_models', 'set_company_fallback_model', 'fallback_model_work',
  'model_choice', 'learning_mode_choice', 'set_agent_model', 'set_agent_learning_mode', 'company_learning_modes',
- 'company_provider_models', 'set_provider_model'];
+ 'company_provider_models', 'set_provider_model', 'provider_names', 'rename_provider'];
 
 // The product: what the install runs for a person or an Agent. Tests, fixtures, the install proof and migrations are not.
 const product = ['app', 'components', 'lib', 'worker', 'middleware.ts', 'instrumentation.ts', 'server.js', 'scripts/web-server.mjs'];
@@ -52,7 +54,14 @@ test('the check finds the per-model switches of a Provider named in code (#939)'
  assert.deepEqual(namedOld("db.rpc('order_providers'); db.from('company_provider_order'); readProviderModels()"), []);
 });
 
-test('no product code names a stored Company-wide choice (#937, #938, #939)', () => {
+test('the check finds the old names table of the Providers named in code (#940)', () => {
+ assert.deepEqual(namedOld("db.from('provider_names').select('provider,account,name')\nawait db.rpc('rename_provider',{c})"),
+  [{ name: 'provider_names', line: 1 }, { name: 'rename_provider', line: 2 }]);
+ // The one row that keeps a Provider's name beside its order and its switch, and its writer, are not listed.
+ assert.deepEqual(namedOld("db.from('provider_order').select('provider,account,name'); db.rpc('name_provider'); readProviderNames()"), []);
+});
+
+test('no product code names a stored Company-wide choice (#937, #938, #939, #940)', () => {
  assert.deepEqual(foundIn(product), []);
 });
 
