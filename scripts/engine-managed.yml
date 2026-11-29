@@ -1,8 +1,9 @@
-# The Engine's managed configuration (ADR 0018, #393): the work sandbox's `ssh` backend, pinned, and a board worker's
-# approval of a dangerous command (spec #831). The managed scope is applied after a profile's own config and after both
-# settings routes (hermes_cli/managed_scope.py, tools/terminal_scope.py), so no profile write and no Settings write can
-# move an Agent's terminal, files or code back onto the Engine's own disk. The path is the one
-# scripts/engine-template.yml mounts it at.
+# The Engine's managed configuration (ADR 0018, #393; ADR 0040, #1055): what is the same for every Agent, held once by the
+# Engine. The managed scope is applied after a profile's own config, so no profile write moves it: a profile's tools, the
+# tools no Agent gets, running code unattended, the Screen starting by itself and the Company knowledge in every session
+# are every profile's, the main Agent's and one made later in the Engine's dashboard included
+# (hermes_cli/managed_scope.py, docs/engine-probes/profile-setup.md). The path is the one scripts/engine-template.yml
+# mounts it at.
 #
 # It is pinned to the values the sandbox image builds (sandbox/Dockerfile, sandbox/sshd_config) and the probe measured
 # (docs/engine-probes/work-sandbox-ssh.md, section 5): user pn, port 2222, the Engine's own key in its data volume.
@@ -18,21 +19,49 @@ terminal:
   # scripts/engine-ssh-sync-files.sh adds `terminal.ssh_sync_files` and passes it there (default true, so an install that
   # sets nothing behaves as the release does). With it false nothing is copied in and nothing back; Agents see /work only.
   ssh_sync_files: false
+# The tools every Agent gets, held once (ADR 0040): the Run API's platform and `cli`, the platform a board worker and a
+# team chat turn use, name the same fixed list (lib/agent-toolsets.mjs, everyAgentGets), sub-agents included, with
+# gtmworks's own plugin's toolset beside it. The plugin registers its tool on the main Agent's profile only, so naming its
+# toolset everywhere offers it there alone (probe, questions 1 and 3). A managed list replaces a profile's own list, and
+# an Agent's Apps' MCP servers still join its Runs beside it, from the profile's own config.
+# tests/agent-toolsets.test.mjs holds this to lib/agent-toolsets.mjs.
+platform_toolsets:
+  api_server: [web, vision, image_gen, skills, todo, memory, session_search, clarify, cronjob, terminal, file,
+    code_execution, computer_use, kanban, delegation, gtmworks]
+  cli: [web, vision, image_gen, skills, todo, memory, session_search, clarify, cronjob, terminal, file,
+    code_execution, computer_use, kanban, delegation, gtmworks]
 # A board worker's dangerous command runs (spec #831, ADR 0033 item 2, ADR 0020). The dispatcher runs a Card's worker as a
 # single-query Run (gateway/session_kanban.py), and a single-query Run refuses a command Hermes flags as dangerous
 # (tools/approval_detection.py) with no person present to approve it, unless this says approve
 # (docs/engine-probes/kanban-board.md, section 3). The command runs in the Company's work sandbox, which holds no key.
-# The managed scope merges per leaf, so a profile's own approvals (unattended_mode, lib/agent-toolsets.mjs) stay its
-# own, and no profile write changes this one. The dispatcher and the review dispatch are not named here: they stay as
-# Hermes ships them, on.
+# `unattended_mode` lets an Agent's `execute_code` and terminal run on the Run API's surface with no person present (probe,
+# question 2); without it every Agent's code is refused. The dispatcher and the review dispatch are not named here: they
+# stay as Hermes ships them, on.
 approvals:
+  unattended_mode: approve
   single_query_mode: approve
+# The Screen (#711) starts by itself when the Agent needs it. It sleeps after the Engine's own idle stop
+# (`bot_desktop.idle_stop_minutes`, 30 by default), which gtmworks does not write.
+bot_desktop:
+  auto_start: true
+# The Company knowledge Skill (#344) loads in every session of every profile (#1055). The folder it is read from is each
+# profile's own line (`skills.external_dirs`), written once when the profile is made (#1057): a managed `external_dirs` is
+# ignored by the Engine's skills scanner (probe, question 5), while a managed `auto_load` is honoured.
+skills:
+  auto_load: [company-knowledge]
 # The tools no Agent gets (ADR 0018, lib/agent-toolsets.mjs noAgentGets), pinned so a write from the Owner's Hermes
 # dashboard (#871) cannot turn one on: the dashboard's toolset switch takes a toolset it turns on out of the profile's
 # disabled list (hermes_cli/tools_config.py _save_platform_tools), and its config pages write any key. This list is
 # applied after everything else (tools_config.py _get_platform_tools), and a managed key is never saved into a profile,
-# so it is every profile's whole list: each Agent's own tools stay its own in its platform list
-# (platform_toolsets.api_server), which gtmworks writes and the dashboard changes.
+# so it is every profile's whole list.
 # The board's tools (kanban) are not here: every Agent gets them, a board worker included (spec #831).
 agent:
   disabled_toolsets: [browser, tts, video, video_gen, project, desktop_ui, catalog, onboarding, connections]
+# gtmworks's plugin for every Agent (#1056, spec #1054): it is mounted read-only where the Engine scans its bundled
+# plugins (scripts/engine-template.yml), and this names it, which a bundled plugin of its kind needs (probe #1039,
+# docs/engine-probes/profile-setup.md, questions 3 and 4). `disabled` pinned empty keeps a profile's own list from
+# switching it off, and a profile's own `enabled` list is replaced by this one, so nothing in a profile enables or
+# disables it. The Engine loads it at its start: no upload, no profile write and no gateway restart by gtmworks.
+plugins:
+  enabled: [gtmworks]
+  disabled: []

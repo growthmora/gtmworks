@@ -473,19 +473,16 @@
   },
   "Hermes": {
    "kind": "pushes to the Engine",
-   "does": "Makes each Company's profile in its Engine, again if the Engine lost it, and keeps the main Agent's soul (#434)."
+   "does": "Makes each Company's profile in its Engine, and keeps the main Agent's soul (#434). A profile the Engine lost is not made again; showing it as missing comes with #1058."
   },
   "Agent profiles": {
    "kind": "pushes to the Engine",
    "does": "Makes each Agent's own profile, moves an Agent onto it (#121) and starts an Agent once its profile has the Company's Provider keys (#660)."
   },
-  "Agent upkeep": {
+  "Shared Skills": {
    "kind": "pushes to the Engine",
-   "does": "Writes the shared Skills, the money rule in each profile's soul and the release of the team's lessons when they changed (#772)."
-  },
-  "Agent tools": {
-   "kind": "checks and corrects",
-   "does": "Reads every profile's tools every five minutes and writes the fixed set again where the Engine reports others."
+   "does": "Writes the Company knowledge in each Company's shared Skills folder and the release of the team's lessons when they changed (#772, #1056).",
+   "why": "It goes with #1057, when a profile is made with its shared Skills and nothing polices them."
   },
   "Card rows": {
    "kind": "checks and corrects",
@@ -498,10 +495,6 @@
   "Held Conversation Runs": {
    "kind": "checks and corrects",
    "does": "Lets go of a Run a Conversation's row holds once the Engine says it ended (#882)."
-  },
-  "Main Agent plugin": {
-   "kind": "pushes to the Engine",
-   "does": "Writes gtmworks's plugin into each main Agent's profile when it lacks this release's, and restarts its Engine once to load it (#884)."
   },
   "Made Agents": {
    "kind": "copies from the Engine",

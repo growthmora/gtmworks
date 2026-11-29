@@ -51,7 +51,7 @@ first_engine_key() { engine_value .engines/first KEY 2> /dev/null || true; }
 # (#378, #408). The check is one of scripts/check-install-*.mjs, its input on stdin or in its argument.
 engine_node() {
   ENGINE_KEY="$1" compose exec -T -e ENGINE_KEY -e HERMES_ADDRESS="$engine_address" \
-    -e HERMES_MANAGEMENT_ADDRESS="$engine_management" -e GTMW_MCP_KEY -e GTMW_MCP_FILE \
+    -e HERMES_MANAGEMENT_ADDRESS="$engine_management" -e GTMW_MCP_KEY -e GTMW_MCP_FILE ${EXPECTED_SOUL_B64:+-e EXPECTED_SOUL_B64} \
     web node --input-type=module "${@:2}"
 }
 # Wait, up to the given seconds, for the named Engine container to be healthy; the caller names the step it waited for
@@ -76,9 +76,9 @@ engine_listen_ports() {
 # where the output goes; an area running a release's own installer names that script instead.
 # Any argument after the installer's path is passed to `company add`, such as the sandbox limits (#396).
 second_company() { sh "${1:-scripts/install.sh}" company add --name 'Second Company' --owner proxy-owner@example.com "${@:2}" && main_agent_plugin_settled; }
-# The worker places the main Agent's plugin in each Company's main Agent's profile and restarts that Engine once to load
-# it (#884): every check after first run, after a Company is added and after an update to this release waits for it, so
-# none meets the Engine mid-restart.
+# gtmworks's plugin arrives with the install, mounted read-only where the Engine scans its bundled plugins, and the managed
+# configuration enables it (#1056): every check after first run, after a Company is added and after an update waits until
+# the Engine's own start has loaded it, so none meets it mid-start.
 # An install of a release without the plugin (the release areas' older ones) has nothing to wait for.
 main_agent_plugin_settled() {
   local check="${root:-$PWD}/scripts/check-install-main-agent.mjs"
@@ -86,6 +86,19 @@ main_agent_plugin_settled() {
   local web; web=$(compose ps -q web 2> /dev/null) || return 0
   [ -n "$web" ] && docker exec "$web" test -f /app/lib/engine/gtmworks-plugin/plugin.yaml 2> /dev/null || return 0
   engine_node "$(first_engine_key)" - settled < "$check"
+}
+# #1056: gtmworks never restarts a gateway. The Engine records each gateway start in /opt/data/gateway-starts.log, in its
+# own volume; the count is read before the installer and again after it: exactly one more is the updated Engine's own
+# start at the update, and two or more include a restart by gtmworks (or a crashing Engine). The plugin offered at this
+# release's revision is checked by main_agent_plugin_settled's settled step.
+gateway_starts_count() {
+  docker exec "$1" sh -ec 'wc -l < /opt/data/gateway-starts.log' 2> /dev/null | tr -d '[:space:]'
+}
+plugin_gateway_no_restart() {
+  local before=$1 after=$2
+  # Same revision: Compose may leave the healthy Engine running (0). A changed service/plugin: it starts once (1). Two or
+  # more, or a count falling, is a restart or a lost ledger.
+  [ -n "$before" ] && [ -n "$after" ] && [ "$after" -ge "$before" ] && [ "$((after-before))" -le 1 ]
 }
 # The app image a source install runs, from its compose file's `web` service: CI loads the run's one build under this
 # tag and the release areas tag their test releases from it, so a tag change is made in that file alone (#411).

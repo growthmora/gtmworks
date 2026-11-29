@@ -558,7 +558,7 @@ Next: the first real Company goes live on gtmworks, then keys for sandbox tools,
 - 🟡 Stop ends a whole Handover chain
 - 🟡 Numbers from connected apps (page built, no live source yet)
 - ⚪ RS Academy on gtmworks: first Agents, deep knowledge
-- ⚪ A key for command MCP servers in the sandbox
+- ✅ A key for command MCP servers in the sandbox
 - ⚪ Ready-made connections: Google Drive (one folder), GitHub, Odoo
 - ⚪ Event door: a webhook wakes the right Agent
 - ⚪ Routine check before the model wakes, and a cheaper model for routines

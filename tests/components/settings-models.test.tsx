@@ -10,9 +10,9 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
 
-// #29: Subscription and models as components. The Owner gives a key without it ever being drawn back, chooses the
-// Company's default and each Agent's model, and turns sub-agents on for one Agent; a member reads every value and has no
-// control.
+// #29: Subscription and models as components. The Owner gives a key without it ever being drawn back and chooses the
+// Company's default and each Agent's model; every Agent has sub-agents (#1055), so its Engine settings are drawn for each;
+// a member reads every value and has no control.
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
 afterEach(() => { refresh.mockReset(); vi.unstubAllGlobals(); });
@@ -25,7 +25,7 @@ const options: ModelOption[] = [
 ];
 const agent = (extra: Partial<AgentModels> = {}): AgentModels => ({
   id: 'a-1', name: 'Writer', own: true, choosable: true, model: 'openrouter/openai/gpt-5.5',
-  subagents: false, options, effort: 'medium', settings: [], ...extra,
+  options, effort: 'medium', settings: [], ...extra,
 });
 const stub = (body: object = { ok: true }) => {
   const sent: { url: string, body: object }[] = [];
@@ -163,16 +163,8 @@ test('each Agent\'s model is chosen from its own profile\'s list, and there is n
   expect(document.body.textContent).not.toContain('Follows');
 });
 
-test('sub-agents are off until the Owner turns them on: the switch is sent, and then the Engine\'s settings show', async () => {
+test('every Agent has sub-agents: no switch is drawn, and the Engine\'s settings show under Advanced', async () => {
   const sent = stub();
-  const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent()] }}/>);
-  const toggle = screen.getByRole('switch', { name: en.settingsSubagents });
-  await expect.element(toggle).toHaveAttribute('aria-checked', 'false');
-  expect(document.getElementById('mdl-sub-a-1-settings')).toBeNull();
-  await toggle.click();
-  await expect.poll(() => sent.length).toBe(1);
-  expect(sent[0].body).toEqual({ company, agent: 'a-1', setting: 'subagents', value: true });
-  await screen.unmount();
   const settings = [
     { key: 'delegation.model', type: 'string' as const, choices: null, default: '', value: '', limits: null, label: 'settingSubagentModel' },
     { key: 'delegation.provider', type: 'string' as const, choices: null, default: '', value: '', limits: null, label: 'settingSubagentProvider' },
@@ -180,25 +172,36 @@ test('sub-agents are off until the Owner turns them on: the switch is sent, and 
     { key: 'delegation.reasoning_effort', type: 'select' as const, choices: ['', 'low', 'high'], default: '', value: 'high', limits: null, label: 'settingSubagentEffort' },
     { key: 'delegation.max_spawn_depth', type: 'number' as const, choices: null, default: 1, value: 1, limits: { min: 1, integer: true }, label: 'settingSubagentDepth' },
   ];
-  const on = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent({ subagents: true, settings })] }}/>, 'ar');
+  const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent({ settings })] }}/>, 'ar');
+  expect(document.querySelectorAll('[role=switch]')).toHaveLength(0);
+  expect(document.getElementById('mdl-sub-a-1-state')).toBeNull();
   // The Engine's sub-agent settings are rarely changed: under Advanced, closed until opened (#614).
   expect((document.getElementById('mdl-sub-a-1-advanced') as HTMLDetailsElement).open).toBe(false);
-  await on.getByText(ar.settingsAdvanced, { exact: true }).click();
-  await expect.element(on.getByText(ar.settingSubagentEffort)).toBeVisible();
+  await screen.getByText(ar.settingsAdvanced, { exact: true }).click();
+  await expect.element(screen.getByText(ar.settingSubagentEffort)).toBeVisible();
   expect((document.getElementById('mdl-sub-a-1-max_concurrent_children') as HTMLInputElement).value).toBe('10');
-  await expect.element(on.getByText(ar.settingsSubagentsAtOnce.replace('{0}', '10'))).toBeVisible();
+  await expect.element(screen.getByText(ar.settingsSubagentsAtOnce.replace('{0}', '10'))).toBeVisible();
   expect(document.getElementById('mdl-sub-a-1-effort')).not.toBeNull();
+  expect(sent).toEqual([]);
 });
 
-test('a member below Owner reads every model and the sub-agents state with no control', async () => {
+test('a member below Owner reads every model and the sub-agent settings with no control', async () => {
   const settings = [{ key: 'delegation.max_concurrent_children', type: 'number' as const, choices: null, default: 10, value: 4, limits: { min: 1, integer: true }, label: 'settingSubagentLimit' }];
-  await renderNode(<EachAgent readAt={Date.now()} company={company} owner={false} models={{ default: { options }, agents: [agent({ subagents: true, settings })] }}/>);
+  await renderNode(<EachAgent readAt={Date.now()} company={company} owner={false} models={{ default: { options }, agents: [agent({ settings })] }}/>);
   expect(document.querySelectorAll('[role=switch]')).toHaveLength(0);
   expect(document.querySelectorAll('select')).toHaveLength(0);
-  expect(document.querySelector('#mdl-sub-a-1-state')?.textContent).toBe(en.settingsSubagentsOn);
+  expect(document.querySelector('#mdl-sub-a-1-state')).toBeNull();
   expect(document.body.textContent).not.toContain('Follows');
-  expect(document.body.textContent).toContain('4');
   expect(document.body.textContent).not.toContain(key);
+});
+
+test('an Agent on a shared profile draws no sub-agent controls, since the server refuses every write there', async () => {
+  const settings = [{ key: 'delegation.max_concurrent_children', type: 'number' as const, choices: null, default: 10, value: 4, limits: { min: 1, integer: true }, label: 'settingSubagentLimit' }];
+  await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent({ choosable: false, own: false, options: [], settings })] }}/>);
+  expect(document.querySelector('#mdl-sub-a-1-advanced')).toBeNull();
+  expect(document.querySelector('#mdl-sub-a-1-settings')).toBeNull();
+  expect(document.querySelectorAll('select')).toHaveLength(0);
+  expect(document.body.textContent).toContain(en.settingsModelsShared);
 });
 
 test('an Agent\'s "Thinks with" rows change its own profile\'s model, and an Agent on the Company profile only reads', async () => {
@@ -288,7 +291,7 @@ test('a sub-agent model is one choice that saves the provider and the bare model
   { key: 'delegation.model', type: 'string' as const, choices: null, default: '', value: 'openai/gpt-5.5', limits: null, label: 'settingSubagentModel' },
   { key: 'delegation.provider', type: 'string' as const, choices: null, default: '', value: '', limits: null, label: 'settingSubagentProvider' },
  ];
- const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent({ subagents: true, settings })] }}/>);
+ const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent({ settings })] }}/>);
  await screen.getByText(en.settingsAdvanced, { exact: true }).click();
  await screen.getByRole('combobox', { name: en.settingSubagentModel }).selectOptions('openrouter/openai/gpt-5.5');
  await expect.poll(() => sent.length).toBe(1);
@@ -361,31 +364,6 @@ test('a model save that fails puts the row back on the old model and says why', 
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsModelsError);
   await expect.element(screen.getByRole('radio', { name: /gpt-5.5/ })).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByRole('radio', { name: /claude-opus-4-6/ }).element().getAttribute('aria-checked')).toBe('false');
-  expect(refresh).not.toHaveBeenCalled();
-});
-
-test('turning sub-agents on reads that Agent\'s sub-agent settings alone, and a failed switch goes back off', async () => {
-  const sent: { url: string, method: string }[] = [];
-  const settings = [{ key: 'delegation.max_concurrent_children', type: 'number' as const, choices: null, default: 10, value: 3, limits: { min: 1, integer: true }, label: 'settingSubagentLimit' }, { key: 'agent.reasoning_effort', type: 'select' as const, choices: null, default: '', value: '', limits: null, label: 'x' }];
-  let fail = false;
-  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-    sent.push({ url, method: init?.method ?? 'GET' });
-    if (init?.method === 'POST') return Promise.resolve(new Response(JSON.stringify(fail ? { error: 'settingFailed' } : { setting: 'subagents', savedAt: Date.now() }), { status: fail ? 502 : 200 }));
-    return Promise.resolve(new Response(JSON.stringify({ agents: [{ id: 'a-sub', settings }], readAt: Date.now() }), { status: 200 }));
-  });
-  const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent({ id: 'a-sub' })] }}/>);
-  const toggle = screen.getByRole('switch', { name: en.settingsSubagents });
-  await toggle.click();
-  await expect.element(toggle).toHaveAttribute('aria-checked', 'true');
-  await expect.element(page.getByText(en.settingsAdvanced, { exact: true })).toBeVisible();
-  expect(sent.map(request => request.method)).toEqual(['POST', 'GET']);
-  expect(sent[1].url).toBe(`/api/agent-settings?company=${company}&agent=a-sub`);
-  await screen.getByText(en.settingsAdvanced, { exact: true }).click();
-  expect((document.getElementById('mdl-sub-a-sub-max_concurrent_children') as HTMLInputElement).value).toBe('3');
-  fail = true;
-  await toggle.click();
-  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsModelsError);
-  await expect.element(toggle).toHaveAttribute('aria-checked', 'true');
   expect(refresh).not.toHaveBeenCalled();
 });
 

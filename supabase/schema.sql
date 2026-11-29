@@ -9450,6 +9450,21 @@ end $$;
 ALTER FUNCTION public.record_agent_profile(agent uuid, engine_profile text, subagents_written boolean) OWNER TO postgres;
 
 --
+-- Name: record_agent_profile_made(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_agent_profile_made(agent uuid, engine_profile text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if engine_profile is distinct from public.agent_engine_profile(agent) then raise exception 'agentProfileInvalid' using errcode='22023'; end if;
+ update public.agent_profiles set tools_confirmed=true,tools_pending=false where agent_id=agent;
+end $$;
+
+ALTER FUNCTION public.record_agent_profile_made(agent uuid, engine_profile text) OWNER TO postgres;
+
+--
 -- Name: record_app_connected(uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9539,6 +9554,22 @@ begin
 end $$;
 
 ALTER FUNCTION public.record_company_profile(c uuid, engine_profile text, subagents_written boolean) OWNER TO postgres;
+
+--
+-- Name: record_company_profile_made(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_company_profile_made(c uuid, engine_profile text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if engine_profile is distinct from public.company_engine_profile(c) then raise exception 'companyProfileInvalid' using errcode='22023'; end if;
+ insert into public.company_profiles(company_id,profile,tools_confirmed,tools_pending) values (c,engine_profile,true,false)
+  on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
+end $$;
+
+ALTER FUNCTION public.record_company_profile_made(c uuid, engine_profile text) OWNER TO postgres;
 
 --
 -- Name: record_conversation_turn(uuid, uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -22653,6 +22684,13 @@ REVOKE ALL ON FUNCTION public.record_agent_profile(agent uuid, engine_profile te
 GRANT ALL ON FUNCTION public.record_agent_profile(agent uuid, engine_profile text, subagents_written boolean) TO service_role;
 
 --
+-- Name: FUNCTION record_agent_profile_made(agent uuid, engine_profile text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_agent_profile_made(agent uuid, engine_profile text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_agent_profile_made(agent uuid, engine_profile text) TO service_role;
+
+--
 -- Name: FUNCTION record_app_connected(c uuid, app_key text, agent uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22686,6 +22724,13 @@ GRANT ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text, agent
 
 REVOKE ALL ON FUNCTION public.record_company_profile(c uuid, engine_profile text, subagents_written boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.record_company_profile(c uuid, engine_profile text, subagents_written boolean) TO service_role;
+
+--
+-- Name: FUNCTION record_company_profile_made(c uuid, engine_profile text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_company_profile_made(c uuid, engine_profile text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_company_profile_made(c uuid, engine_profile text) TO service_role;
 
 --
 -- Name: FUNCTION record_conversation_turn(conversation uuid, message_key uuid, run text, started_on uuid); Type: ACL; Schema: public; Owner: postgres

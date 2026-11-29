@@ -90,7 +90,8 @@ test('the shared space\'s lock is read back, so one the Engine refused is placed
  } finally { fake.settings.skillLockFail=false; await fake.close(); }
 });
 
-test('the main Agent\'s, a new Agent\'s and a moved Agent\'s profiles read their Company\'s folder alone, auto-load the Skill and lock it', async () => {
+test('the main Agent\'s, a new Agent\'s and a moved Agent\'s profiles read their Company\'s folder alone and lock the Company knowledge', async () => {
+
  const fake=await bothServing();
  try {
   fake.settings.seedModel={provider:'openai-codex',model:'gpt-5.5'};
@@ -106,9 +107,9 @@ test('the main Agent\'s, a new Agent\'s and a moved Agent\'s profiles read their
   for(const [company,profiles] of [[rs,[made,moved,lead]],[aleem,[aleemLead]]]) for(const profile of profiles) {
    const asked=passed.filter(request=>request.method==='PUT'&&request.path.endsWith(`?profile=${profile}`));
    assert.deepEqual(asked.map(request=>[request.path.split('?')[0],request.body]),[
-    ['/api/config',{config:{skills:{external_dirs:[folder(company)],auto_load:['company-knowledge']}}}],
+    ['/api/config',{config:{skills:{external_dirs:[folder(company)]}}}],
     ['/api/skills/lock',{name:'company-knowledge',locked:true}]],profile);
-   assert.deepEqual(fake.settings.profiles.get(profile).config.skills,{external_dirs:[folder(company)],auto_load:['company-knowledge']},profile);
+   assert.deepEqual(fake.settings.profiles.get(profile).config.skills,{external_dirs:[folder(company)]},profile,'the folder is a profile\'s own; the Skill loads everywhere from the managed configuration');
    assert.ok(fake.settings.skillLocks.has(`${profile}:company-knowledge`),profile);
    assert.ok(!fake.settings.skillLocks.has(`${profile}:team-lessons`),profile);
   }
@@ -142,7 +143,7 @@ test('the team\'s lessons Skill keeps its last text after an upkeep pass, its lo
   }
   const db=sharedDatabase({[rs]:{profiles:[lead,made],rules:[{body:'No emojis',suggestion:'approved'},{body:'Sign every post',suggestion:'approved'}]},[aleem]:{profiles:[aleemLead],rules:[]}});
   for(const [company,at] of spaces) db.spaces.set(company,at);
-  const listing={from:(/** @type {string} */ table)=>({select:async()=>table==='hermes_agents'?{data:[{company_id:rs,profile:lead},{company_id:rs,profile:made},{company_id:aleem,profile:aleemLead}],error:null}:{data:[{company_id:rs,profile:lead}],error:null}})};
+  const listing={rpc:async name=>name==='engine_tools_due'?{data:[{company_id:rs,profile:lead},{company_id:rs,profile:made},{company_id:aleem,profile:aleemLead}],error:null}:{data:null,error:null}};
   const released=new Set();
   for(let pass=0;pass<2;pass++) { await keepSharedSkills(db,{memory:{marks:new Map(),drift:0}}); await releaseTeamLessons(listing,{released}); }
   assert.equal(skillOf(fake,rs,'team-lessons'),last,'its last text is kept, word for word');
@@ -197,14 +198,14 @@ test('a profile with its own company-knowledge keeps it and stays unconfirmed, a
  } finally { await fake.close(); }
 });
 
-test('every profile auto-loads the Company knowledge, company-knowledge, and holds it locked; the worker makes it empty once and never rewrites what people saved', async () => {
+test('every profile reads the Company\'s shared folder and holds the Company knowledge locked; the worker makes it empty once and never rewrites what people saved', async () => {
  const fake=await bothServing();
  try {
   profilesOn(fake,[lead]);
   const db=sharedDatabase({[rs]:{profiles:[lead],rules:[]}});
   await keepSharedSkills(db,{});
   assert.equal(fake.settings.skills.get(space(rs)).get('company-knowledge'),knowledgeSkill({}));
-  assert.deepEqual(fake.settings.profiles.get(lead).config.skills,{external_dirs:[folder(rs)],auto_load:['company-knowledge']});
+  assert.deepEqual(fake.settings.profiles.get(lead).config.skills,{external_dirs:[folder(rs)]},'the folder is written once; skills.auto_load is the managed configuration\'s');
   assert.ok(fake.settings.skillLocks.has(`${lead}:company-knowledge`));
   assert.deepEqual([...db.shared],[lead]);
   const people={rpc:async(name,args)=>name==='check_company_knowledge'?{data:args.body,error:null}:name==='company_engine_target'?{data:[{profile:lead,profiles:[lead]}],error:null}:{data:null,error:null}};

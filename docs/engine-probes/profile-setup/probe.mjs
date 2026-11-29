@@ -253,6 +253,11 @@ const ownSoul=await mentions('OWN-SOUL')>0;
 
  // --- 4. A rule in every Agent's prompt, on every surface -------------------------------------------------------------
  await rpc('profiles.configure',{name:AGENT,ui_meta:{'hermes-bots':{title:'Agent A'}},description:'the probe\'s Agent'});
+ // A profile's own `cli` list, by the dashboard's route and straight into its file, cannot change the managed one: the
+ // board worker below is offered the managed list, not [web] (#1055).
+ const cliPut=await manage(`/api/config${q(AGENT)}`,{method:'PUT',body:{config:{platform_toolsets:{cli:['web']}}}});
+ editOwnFile(AGENT,config=>{ config.platform_toolsets={...(config.platform_toolsets??{}),cli:['web']}; });
+ const cliOwn=await raw(AGENT);
  const surfaces={};
  for(const profile of [MAIN,AGENT,PLAIN]) {
   const row=surfaces[profile]={};
@@ -271,6 +276,11 @@ const ownSoul=await mentions('OWN-SOUL')>0;
  const minus=(names,drop)=>names.filter(name=>name!==drop);
  const sameTools=[MAIN,AGENT].every(profile=>{ const o=surfaces[profile].offered; return same(minus(o.botChat,'message_agent'),o.run)&&same(o.worker,o.run)&&same(o.routine,minus(o.run,'clarify')); });
  record('question 1 surfaces',sameTools,'every surface is offered the same tools: a Bot Chat turn adds message_agent, and a Routine, with no person, has no clarify');
+ const cliWorker=surfaces[AGENT].offered.worker;
+ const mainWorker=surfaces[MAIN].offered.worker;
+ say(`question 1: ${short(AGENT)}'s own platform_toolsets.cli [web], by the dashboard's route (${cliPut.status}) and in its file (${JSON.stringify(cliOwn.platform_toolsets)}): its board worker is offered ${cliWorker.join(',')}`);
+ record('question 1 cli',cliPut.status===200&&JSON.stringify(cliOwn.platform_toolsets?.cli)==='["web"]'&&same(cliWorker,mainWorker)&&cliWorker.includes('delegate_task')&&cliWorker.includes('terminal'),
+  'a managed cli list is every board worker\'s list: a profile\'s own cli list, by the dashboard\'s route or in its file, changes neither the Run API\'s list nor the board worker\'s');
  const plugin='## RULE-PLUGIN revision r3';
  const everywhere=Object.values(surfaces).every(row=>[row.botChat,row.routine,row.worker,Array.isArray(row.run)?row.run:null].filter(Boolean).every(list=>list.includes(plugin)));
  const hintFor={run:'api_server',botChat:'cli',routine:'cron',worker:'kanban'};

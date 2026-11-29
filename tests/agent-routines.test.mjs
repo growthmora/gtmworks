@@ -6,7 +6,7 @@ import { startRun } from '../lib/engine/runs.mjs';
 import { readToolsets } from '../lib/engine/agents.mjs';
 import { readCompanyRoutines, readAgentRoutines, changeAgentRoutine } from '../lib/agent-routines.mjs';
 import { cronOf, formOf, scheduleLabel, whenOf } from '../lib/routine-schedule.mjs';
-import { toolConfig, noAgentGets } from '../lib/agent-toolsets.mjs';
+import { profileConfig, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { i18n } from '../lib/i18n.mjs';
 
 // An Agent's Routines (#31) are the cron jobs of its own Engine profile (ADR 0016, decision of 2026-11-16): the contract
@@ -167,7 +167,7 @@ test('a Contributor or a Viewer changes nothing: the database refuses before the
 test('a Routine asked for in chat is made in the Agent\'s own profile with the scheduling tool every Agent is offered, and the section lists it', async () => {
  const fake=await engineServing(company);
  try {
-  profileOn(fake,adsProfile,toolConfig({profile:adsProfile})); profileOn(fake,seoProfile,toolConfig({profile:seoProfile}));
+  profileOn(fake,adsProfile,profileConfig(adsProfile)); profileOn(fake,seoProfile,profileConfig(seoProfile));
   fake.settings.routineAsks=input=>input.includes('every day at 9')?{name:'Lead summary',prompt:'Send me the lead summary',schedule:'0 9 * * *'}:null;
   const offered=await readToolsets({...at(fake,adsProfile)});
   assert.ok(offered.toolsets.includes('cronjob'),'the fixed set offers the scheduling tool');

@@ -32,7 +32,7 @@ function database({owner=true,rows=[],order=[]}={}) {
    if(name==='is_company_owner') return {data:owner,error:null};
    if(name==='company_engine_target') return {data:[{profile:main,profiles:[main]}],error:null};
    if(name==='company_key_profiles') return {data:[{profile:space,kind:'space',agent:null,name:null},{profile:main,kind:'company',agent:'a1',name:'Lead'}],error:null};
-   if(name==='company_agent_models') return {data:[{agent:'a1',name:'Lead',profile:main,own:true,choosable:true,subagents:false}],error:null};
+   if(name==='company_agent_models') return {data:[{agent:'a1',name:'Lead',profile:main,own:true,choosable:true}],error:null};
    if(name==='log_engine_setting') return {data:null,error:null};
    return {data:null,error:{message:`unexpected ${name}`}};
   },

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readAgentInstructions, writeAgentInstructions, keepSoulSection } from '../lib/engine/souls.mjs';
+import { readAgentInstructions, writeAgentInstructions } from '../lib/engine/souls.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
 
 // #176: an Agent's standing instructions are the text of its own profile's SOUL.md outside gtmworks's section (#345,
@@ -59,8 +59,9 @@ test('the section the worker writes between the page load and the save is kept',
  try {
   profileOn(fake,{soul:'The words the page read.\n'});
   assert.equal((await readAgentInstructions(connection(fake),ads)).instructions,'The words the page read.');
-  // The worker writes its section, the money rule, while the Owner has the page open.
-  assert.equal((await keepSoulSection(connection(fake),{profile:ads})).state,'written');
+  // A section gtmworks wrote before #1056 lands while the Owner has the page open (a write the release before this one
+  // made; nothing writes it now).
+  fake.settings.profiles.get(ads).soul=`The words the page read.\n${section}\n`;
   assert.match(fake.settings.profiles.get(ads).soul,/## Publishing and spending/);
   // The Owner's save re-reads just before writing: the new section is kept, the owner's text replaces the old.
   const written=await writeAgentInstructions(connection(fake),{profile:ads,instructions:'The words the Owner saved.'});

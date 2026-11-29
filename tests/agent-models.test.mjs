@@ -36,9 +36,9 @@ const seed=fake=>{
 // own and choosable (#425, ADR 0016), the writer and the critic their own. The function still answers each Agent's old
 // stored choice, which gtmworks no longer reads (#938): the critic's says another model than its profile holds.
 const rows=()=>[
- {agent:lead,name:'Lead',profile:companyProfileName,own:true,choosable:true,model_choice:null,subagents:false},
- {agent:writer,name:'Writer',profile:own(writer),own:true,choosable:true,model_choice:null,subagents:false},
- {agent:critic,name:'Critic',profile:own(critic),own:true,choosable:true,model_choice:'openrouter/openai/gpt-5.5',subagents:false},
+ {agent:lead,name:'Lead',profile:companyProfileName,own:true,choosable:true,model_choice:null},
+ {agent:writer,name:'Writer',profile:own(writer),own:true,choosable:true,model_choice:null},
+ {agent:critic,name:'Critic',profile:own(critic),own:true,choosable:true,model_choice:'openrouter/openai/gpt-5.5'},
 ];
 function database({owner=true,rowsFor=rows(),refuse={}}={}) {
  const calls=[];
@@ -53,7 +53,7 @@ function database({owner=true,rowsFor=rows(),refuse={}}={}) {
    ...rowsFor.filter(row=>row.choosable).map(row=>({profile:row.profile,kind:'agent',agent:row.agent,name:row.name}))],error:null};
   if(name==='settle_provider_key_holds'||name==='forget_agent_profile_leftovers') return {data:null,error:null};
   if(name==='company_key_unfinished_profiles') return {data:[],error:null};
-  if(name==='log_engine_setting'||name==='set_agent_subagents') return {data:null,error:null};
+  if(name==='log_engine_setting') return {data:null,error:null};
   return {data:null,error:{message:`unexpected ${name}`}};
  }};
  // No Provider is switched off (#619, provider_order).
@@ -148,14 +148,15 @@ test('a Company reads each Agent\'s model as its profile holds it, with the Engi
   // A member who is not the Owner gets the values and no choices to make.
   const member=await withDriver(DRIVER,driver(fake),()=>readCompanyModels(database({owner:false}).db,{company,owner:false}));
   assert.deepEqual(member.models.agents.map(agent=>agent.options),[[],[],[]]);
-  // Sub-agent settings are read for an Agent only when sub-agents are on for it.
+  // Every Agent has sub-agents (#1055), so its sub-agent settings are read for each; the Engine's defaults show where the
+  // profile states none.
   fake.settings.profiles.get(own(writer)).config={delegation:{max_concurrent_children:4,reasoning_effort:'high'}};
-  const on=rows(); on[1]={...on[1],subagents:true};
-  const withSubagents=await withDriver(DRIVER,driver(fake),()=>readCompanyModels(database({rowsFor:on}).db,{company,owner:false}));
+  const withSubagents=await withDriver(DRIVER,driver(fake),()=>readCompanyModels(database().db,{company,owner:false}));
   const row=withSubagents.models.agents.find(agent=>agent.name==='Writer');
   assert.deepEqual(row.settings.filter(setting=>setting.key.startsWith('delegation.')).map(setting=>[setting.key,setting.value]),
    [['delegation.model',''],['delegation.provider',''],['delegation.max_concurrent_children',4],['delegation.reasoning_effort','high'],['delegation.max_spawn_depth',1]]);
-  assert.deepEqual(withSubagents.models.agents.find(agent=>agent.name==='Lead').settings,[]);
+  const leadSettings=withSubagents.models.agents.find(agent=>agent.name==='Lead').settings;
+  assert.deepEqual(leadSettings.map(setting=>[setting.key,setting.default]),[['delegation.model',''],['delegation.provider',''],['delegation.max_concurrent_children',10],['delegation.reasoning_effort',''],['delegation.max_spawn_depth',1]]);
  } finally { await fake.close(); }
 });
 
@@ -218,38 +219,6 @@ test('only the Owner changes a model, and a refused or unknown Agent changes not
  } finally { await fake.close(); }
 });
 
-test('the Owner turns sub-agents on for one Agent, logged, and its settings are written only while it is on', async () => {
- const fake=await engineServing(company);
- try {
-  seed(fake); schema(fake);
-  const {db,calls,logged}=database();
-  const on=await changeCompanySetting(db,{company,agent:writer,setting:'subagents',value:true});
-  assert.deepEqual(on,{state:'written',setting:'subagents',agent:writer,subagents:true});
-  assert.deepEqual(calls.filter(call=>call.name==='set_agent_subagents').map(call=>call.args),[{agent:writer,enabled:true}]);
-  assert.deepEqual(logged().map(row=>[row.agent,row.setting,row.old_value,row.new_value]),[[writer,'subagents',false,true]]);
-  // The main Agent on the Company profile has its own switch too (#425); an Agent sharing a profile it does not keep has
-  // none; only a boolean is a value.
-  assert.deepEqual(await changeCompanySetting(db,{company,agent:lead,setting:'subagents',value:true}),{state:'written',setting:'subagents',agent:lead,subagents:true});
-  const sharing=rows(); sharing[1]={...sharing[1],own:false,choosable:false};
-  assert.equal((await changeCompanySetting(database({rowsFor:sharing}).db,{company,agent:writer,setting:'subagents',value:true})).state,'shared');
-  // While the worker still moves another Agent off the main Agent's profile, the profile is shared: refused, as every
-  // other per-Agent write is, until the move finishes.
-  const moving=[...rows(),{agent:'3a000000-0000-0000-0000-000000000041',name:'Mover',profile:companyProfileName,own:false,choosable:false,model_choice:null,subagents:false}];
-  assert.equal((await changeCompanySetting(database({rowsFor:moving}).db,{company,agent:lead,setting:'subagents',value:true})).state,'shared');
-  assert.equal((await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(database({rowsFor:moving}).db,{company,agent:lead,setting:'model',value:'openrouter/openai/gpt-5.5'}))).state,'shared');
-  assert.equal((await changeCompanySetting(db,{company,agent:writer,setting:'subagents',value:'yes'})).state,'invalid');
-  assert.equal((await changeCompanySetting(database({owner:false}).db,{company,agent:writer,setting:'subagents',value:true})).state,'notAllowed');
-  // A delegation setting is refused while sub-agents are off, and written through #125's route when they are on.
-  const off=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:writer,setting:'delegation.reasoning_effort',value:'high'}));
-  assert.deepEqual(off,{state:'subagentsOff'});
-  assert.equal(requestsTo(fake,'/api/config').length,0);
-  const enabled=rows(); enabled[1]={...enabled[1],subagents:true};
-  const written=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(database({rowsFor:enabled}).db,{company,agent:writer,setting:'delegation.max_concurrent_children',value:4}));
-  assert.equal(written.state,'written',JSON.stringify(written));
-  assert.deepEqual(fake.settings.profiles.get(own(writer)).config.delegation,{max_concurrent_children:4});
- } finally { await fake.close(); }
-});
-
 test('no key, its preview or a token reaches the models page payload or a log line', async () => {
  const fake=await engineServing(company);
  try {
@@ -272,9 +241,8 @@ test('a sub-agent\'s model is one save of the provider and the bare model id the
  const fake=await engineServing(company);
  try {
   seed(fake); schema(fake);
-  enabled: {
-   const on=rows(); on[1]={...on[1],subagents:true};
-   const {db}=database({rowsFor:on});
+  {
+   const {db}=database();
    const before=fake.settings.managementRequests.length;
    const saved=await withDriver(DRIVER,driver(fake),()=>changeCompanySettings(db,{company,agent:writer,settings:{'delegation.provider':'openrouter','delegation.model':'anthropic/claude-opus-4.6'}}));
    assert.equal(saved.state,'written',JSON.stringify(saved));

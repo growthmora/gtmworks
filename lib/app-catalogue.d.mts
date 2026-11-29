@@ -1,7 +1,7 @@
 export type AppCategory='ads'|'content'|'communication'|'analytics'|'sales'|'more';
 export type AppSource='engine'|'remote'|'own'|'custom';
 /** What the own-tool card is filled with for a command server the Owner runs (decision 0079). */
-export type AppPreset={readonly command:string,readonly args:readonly string[]};
+export type AppPreset={readonly command:string,readonly args:readonly string[],readonly keys?:readonly {readonly name:string,readonly file?:true}[]};
 /** `command`: a command server the Owner added, which runs in the Company's work sandbox (#459). */
 export type AppAuth='oauth'|'header'|'none'|'command';
 /** A vendor that refuses OAuth dynamic client registration (#914): the install settings that hold its own client, and the
@@ -23,6 +23,9 @@ export const apps:readonly App[];
 export const appByKey:(key:unknown)=>App|undefined;
 export const offeredApp:(key:unknown)=>App|undefined;
 export const openDesignGuide:string;
+export const odooGuide:string;
+export const googleAnalyticsGuide:string;
+export const metaPageGuide:string;
 export const customApp:(key:string,kind?:{command?:boolean})=>App;
 export const presetOf:(key:unknown)=>App|undefined;
 export const serverKeyOf:(name:unknown)=>string;

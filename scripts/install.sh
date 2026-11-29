@@ -35,6 +35,8 @@ mkdir .install-lock
 fi
 resume=no
 worker_stopped=no
+# The Engines that started in this run; a failed run rejoins only their networks after it starts the worker again (#1056).
+started_engines=
 # Whether this run puts the previous release's Engine files back if it fails (#554): `kept` from when an update kept
 # them, `rollback` while its Engines start (a rollback puts them back first), and empty once every Engine started from
 # this release's files, or for any other run.
@@ -47,6 +49,9 @@ cleanup() {
   if [ "$resume" = yes ]; then compose up -d --wait --wait-timeout 300 || status=1; if [ -f "$(engine_folder first)/.env" ]; then engines_up || status=1; fi; fi
   # A run that stopped the worker for a gateway change and failed before the app started leaves it running again.
   if [ "$worker_stopped" = yes ]; then compose start worker || status=1; fi
+  # It joins the network of every Engine that started, now that it runs (a restore or a failed update may have left it
+  # stopped during the Engines' start, #1056).
+  join_started_engine_networks || status=1
   # An update that failed before its Engines all started: the previous release keeps serving, so its own Engine files
   # go back on disk in place of the ones the update copied, whichever step failed. After a rollback this copies the kept
   # ones again, in case the rollback stopped before it did.
@@ -492,6 +497,59 @@ drop_install_env_key() {
   chmod 600 .install-lock/env.tmp || return 1
   mv .install-lock/env.tmp .env.install || return 1
 }
+# The plugin's revision, as plugin.yaml states it (lib/engine/gtmworks-plugin): a release whose plugin changed gets a new
+# one, and every Engine's file names it so Compose recreates the Engine and Hermes loads the new code (#1056).
+plugin_release_revision() {
+  sed -n 's/.*Revision \([0-9a-f]\{12\}\)\..*/\1/p' lib/engine/gtmworks-plugin/plugin.yaml 2> /dev/null | head -n 1
+}
+# A main Agent's own copy of gtmworks's plugin, from a release before #1056, is moved out of its profile before the Engine
+# starts: a profile's plugin folder takes precedence over the install's mounted one, and an Engine that loads the old copy
+# keeps it registered after the files go (spec #1054, #1056). It is kept in the profile's home, not under plugins/ which
+# the Engine scans, until the update succeeds; a rollback to the previous release puts it back. The volume is the Engine's
+# own; the installer's node image runs it, so no host path is needed.
+stash_old_profile_plugin() {
+  volume=$(sed -n 's/^ENGINE_VOLUME=//p' "$(engine_folder "$1")/.env" 2> /dev/null)
+  [ -n "$volume" ] || return 0
+  docker run --rm --user 0 -v "$volume:/data" --entrypoint sh "$node_image" -ec '
+    for profile in /data/profiles/co-*; do
+      [ -d "$profile" ] || continue
+      rm -rf "$profile/.gtmworks-plugin"
+      if [ -d "$profile/plugins/gtmworks" ]; then
+        mv "$profile/plugins/gtmworks" "$profile/.gtmworks-plugin"
+      fi
+    done
+  ' || return 1
+}
+# The per-profile copies a successful update took out are dropped once this release's Engines run; their new Engines use
+# the installed mount (#1056).
+drop_stashed_profile_plugins() {
+  for name in $(engine_names); do
+    volume=$(sed -n 's/^ENGINE_VOLUME=//p' "$(engine_folder "$name")/.env" 2> /dev/null)
+    [ -n "$volume" ] || continue
+    docker run --rm --user 0 -v "$volume:/data" --entrypoint sh "$node_image" -ec '
+      for stashed in /data/profiles/co-*/.gtmworks-plugin; do
+        [ -e "$stashed" ] || continue
+        rm -rf "$stashed"
+      done
+    ' || return 1
+  done
+}
+# A failed update that goes back to a release before #1056 puts each main Agent's copy back where its Engine loads it.
+restore_stashed_profile_plugins() {
+  for name in $(engine_names); do
+    volume=$(sed -n 's/^ENGINE_VOLUME=//p' "$(engine_folder "$name")/.env" 2> /dev/null)
+    [ -n "$volume" ] || continue
+    docker run --rm --user 0 -v "$volume:/data" --entrypoint sh "$node_image" -ec '
+      for stashed in /data/profiles/co-*/.gtmworks-plugin; do
+        [ -e "$stashed" ] || continue
+        profile=${stashed%/.gtmworks-plugin}
+        mkdir -p "$profile/plugins"
+        rm -rf "$profile/plugins/gtmworks"
+        mv "$stashed" "$profile/plugins/gtmworks"
+      done
+    ' || return 1
+  done
+}
 # One Engine's own file, written the moment it is complete (#378, C7): under a temporary name, owner-only, then moved into
 # place, so a run ended in the middle of it leaves no half file and no Engine without the key it was given.
 write_engine_env() {
@@ -506,10 +564,22 @@ write_engine_env() {
     printf 'ENGINE_KEY=%s\n' "$key" &&
     printf 'ENGINE_VOLUME=%s\n' "$volume" &&
     printf 'ENGINE_NETWORK=%s\n' "$network" &&
+    printf 'ENGINE_PLUGIN_REVISION=%s\n' "$(plugin_release_revision)" &&
     { [ -z "$kept" ] || printf '%s\n' "$kept"; }
   } > "$folder/.env.tmp" || return 1
   chmod 600 "$folder/.env.tmp" || return 1
   mv "$folder/.env.tmp" "$folder/.env" || return 1
+}
+# The release's plugin revision written into every Engine's file before its start: Compose recreates an Engine whose
+# environment changed, so a release that changes only the plugin still loads it (#1056). A fresh install has no Engine file
+# yet; write_engine_env writes the same value when it makes one.
+write_plugin_revisions() {
+  revision=$(plugin_release_revision)
+  for name in $(engine_names); do
+    file=$(engine_folder "$name")/.env
+    { grep -v '^ENGINE_PLUGIN_REVISION=' "$file" || true; printf 'ENGINE_PLUGIN_REVISION=%s\n' "$revision"; } > "$file.tmp" || return 1
+    chmod 600 "$file.tmp" && mv "$file.tmp" "$file" || return 1
+  done
 }
 # A container from the one-Hermes install (before ADR 0018) is not part of this compose file any more. It must stop
 # before the Engine template uses the same volume, and its volume is the first Engine's data. It is stopped, never
@@ -555,6 +625,7 @@ join_engine_network() {
   # Compose command that reads it keeps the app and the worker on it.
   write_engines_file || return 1
   for service in web worker; do
+    # A stopped service is joined by the caller after it starts (the Engines' start stops the worker, #1056).
     id=$(compose ps -q "$service") || return 1
     [ -n "$id" ] || continue
     container_name=$(docker inspect -f '{{.Name}}' "$id") || return 1
@@ -580,6 +651,13 @@ join_engine_networks() {
     join_engine_network "$(engine_network_of "$name")" || return 1
   done
 }
+# The app and the worker join the network of each Engine this run started; one that did not start has nothing to reach
+# (#1056).
+join_started_engine_networks() {
+  for name in $started_engines; do
+    join_engine_network "$(engine_network_of "$name")" || return 1
+  done
+}
 # An Engine counts as started only once its container reports healthy. Compose's --wait is not trusted alone: some Compose
 # releases end it at the timeout with success while the Engine is still starting.
 engine_start() {
@@ -587,6 +665,9 @@ engine_start() {
   # The Engine's own key pair and its sandbox's host key are made or read before anything starts, so the sandbox it
   # starts with accepts exactly this Engine and its known_hosts already trusts the host key it will meet.
   sandbox_keys "$1" || return 1
+  # A main Agent's copy of the plugin from a release before #1056 goes before this Engine's start reads plugins (#1056);
+  # it is kept for a rollback to that release.
+  stash_old_profile_plugin "$1" || return 1
   raise_sandbox_memory "$1" || return 1
   engine "$1" up -d --wait --wait-timeout "$wait" || return 1
   container=$(engine_project "$1")
@@ -637,14 +718,24 @@ first_engine_up() {
 # does not hide the others (#378, C8): every Engine is tried, the app and the worker join the network of each that
 # started, and the run fails if any did not.
 engines_up() {
+  # A previous release's worker can still write the per-profile plugin copy this update removes before an Engine starts
+  # (#1056): it is stopped for the Engines' start, and the app start below brings this release's worker back. A failed run
+  # starts it again in the exit handler.
+  if [ -n "$(compose ps -q worker 2> /dev/null)" ]; then
+    worker_stopped=yes
+    compose stop worker || return 1
+  fi
   failed=0
-  if ! first_engine_up; then
+  if first_engine_up; then
+    started_engines="$started_engines first"
+  else
     echo "The Engine $(engine_project first) did not start." >&2
     failed=1
   fi
   for name in $(engine_names); do
     [ "$name" != first ] || continue
     if engine_start "$name"; then
+      started_engines="$started_engines $name"
       join_engine_network "$(engine_network_of "$name")" || failed=1
     else
       echo "The Engine $(engine_project "$name") did not start." >&2
@@ -661,6 +752,24 @@ keep_previous_engine() {
   for file in scripts/engine-*; do
     [ -f "$file" ] || continue
     cp "$file" .install-lock/previous-engine/ || return 1
+  done
+  # The plugin the previous release mounts comes back with its Engine files on a rollback (#1056): the new image's lib
+  # replaces it on disk, and the old template mounts the old plugin.
+  rm -rf .install-lock/previous-engine/gtmworks-plugin
+  if [ -d lib/engine/gtmworks-plugin ]; then
+    cp -R lib/engine/gtmworks-plugin .install-lock/previous-engine/gtmworks-plugin || return 1
+    # The installer runs under umask 077; the Engine's user (10000) must read the plugin its Engine mounts.
+    chmod -R a+rX .install-lock/previous-engine/gtmworks-plugin || return 1
+    : > .install-lock/previous-engine/plugin-kept || return 1
+  else
+    rm -f .install-lock/previous-engine/plugin-kept
+  fi
+  # Each Engine's plugin revision, as its file holds it before this release's update overwrites it: the rollback puts it
+  # back with the plugin, so a retried update changes the service definition and recreates the Engine (#1056).
+  : > .install-lock/previous-engine/plugin-revisions || return 1
+  for name in $(engine_names); do
+    revision=$(sed -n 's/^ENGINE_PLUGIN_REVISION=//p' "$(engine_folder "$name")/.env")
+    printf '%s=%s\n' "$name" "$revision" >> .install-lock/previous-engine/plugin-revisions || return 1
   done
   keep_previous_release || return 1
   keep_sandbox_parts
@@ -688,6 +797,30 @@ previous_engine_files_kept_back() {
     [ -f "$file" ] || continue
     cp "$file" scripts/ || return 1
   done
+  # The plugin the previous release's template mounts comes back with them; a previous release with none takes this
+  # release's out, as its template never mounts one (#1056). The files go into the folder itself: an Engine may still
+  # have it bind-mounted (the rollback is repeated after its own failure), and a replaced folder leaves that mount on the
+  # old one, where the new files are not.
+  if [ -f .install-lock/previous-engine/plugin-kept ]; then
+    mkdir -p lib/engine/gtmworks-plugin || return 1
+    find lib/engine/gtmworks-plugin -mindepth 1 -exec rm -rf {} + || return 1
+    cp -R .install-lock/previous-engine/gtmworks-plugin/. lib/engine/gtmworks-plugin/ || return 1
+    # The install's umask 077 must not reach the files the Engine's user reads (#1056).
+    chmod -R a+rX lib/engine/gtmworks-plugin || return 1
+  else
+    rm -rf lib/engine/gtmworks-plugin
+  fi
+  # Each Engine's own file takes its previous plugin revision back, so the rollback starts the previous plugin and a
+  # retried update sees the revision change again (#1056).
+  if [ -f .install-lock/previous-engine/plugin-revisions ]; then
+    while IFS='=' read -r name revision; do
+      [ -n "$name" ] || continue
+      file=$(engine_folder "$name")/.env
+      [ -f "$file" ] || continue
+      { grep -v '^ENGINE_PLUGIN_REVISION=' "$file" || true; printf 'ENGINE_PLUGIN_REVISION=%s\n' "$revision"; } > "$file.tmp" || return 1
+      chmod 600 "$file.tmp" && mv "$file.tmp" "$file" || return 1
+    done < .install-lock/previous-engine/plugin-revisions
+  fi
   rm -f .install-lock/work-sandbox-image
   if [ -f .install-lock/work-sandbox-rebuilt ] && [ "$(cat .work-sandbox-image 2> /dev/null)" = "$work_sandbox_tag" ]; then
     docker tag "$work_sandbox_tag-previous" "$work_sandbox_tag" || return 1
@@ -791,6 +924,8 @@ restore_old_engine() {
     chmod 600 .install-lock/env.tmp || return 1
     mv .install-lock/env.tmp .env.install || return 1
   fi
+  # A release before #1056 loads a main Agent's plugin from its profile: put back what this update moved out (#1056).
+  restore_stashed_profile_plugins || return 1
   rm -rf "$(engine_folder first)"
   rmdir .engines 2> /dev/null || true
   rm -f .install-lock/old-engine
@@ -814,6 +949,9 @@ restore_previous_engine() {
   # by digest, and a source build kept it under the -previous name before rebuilding the tag. The files this release
   # brought stay until every Engine runs from the previous ones, as an Engine of this release may restart meanwhile.
   previous_engine_files_kept_back || return 1
+  # A release before #1056 loads its plugin from the profile; the copy this update took out goes back before its Engine
+  # starts (#1056).
+  restore_stashed_profile_plugins || return 1
   restored=0
   for name in $(engine_names); do
     # Each sandbox gets its own Engine's key again, as engine_start gives it: the key last read belongs to another Company.
@@ -1545,6 +1683,10 @@ elif [ "$operation" = restore ]; then
   # first, as an install records it: a release pins it, a checkout builds it once.
   work_sandbox_image || return 1
   engines_up
+  # The Engines' start stops the worker so a previous release's plugin loop cannot write a profile (#1056); a restore has
+  # already started the app, so the worker starts again here and joins the networks of the Engines that started.
+  compose start worker || return 1
+  join_started_engine_networks || return 1
   # The database now has this release's schema and every Company names one Engine, or names none (an archive made by an
   # earlier release): the record is settled in one transaction, as an update does (#378).
   ENGINE_ADDRESS="$engine_address" ENGINE_KEY="$(engine_key)" compose exec -T -e ENGINE_ADDRESS -e ENGINE_KEY web node scripts/install-engine.mjs || return 1
@@ -1715,12 +1857,18 @@ fi
 # Engines back and stops before its app or worker is replaced (ADR 0023); the release before ADR 0018 had no Engine
 # files, and the exit handler removes this release's after its rollback.
 if [ -n "$engine_files" ]; then engine_files=rollback; fi
+# The release's plugin revision reaches every Engine's file before its start, so a plugin-only release recreates the Engine
+# and Hermes loads it (#1056).
+write_plugin_revisions || exit 1
 if ! engines_up; then
   # A plain install run on the release before ADR 0018 moves its Engine as an update does, and puts it back the same way.
   if [ "$operation" = update ] || [ -f .install-lock/old-engine ]; then
     if restore_previous_engine; then
       # The release that serves again is the one the install records (#583).
       previous_release_recorded_again || echo 'The install could not record the previous release again: run the install command with its files.' >&2
+      # Its files are back and its Engines run from them: the exit handler must not put them back again over the folders
+      # those Engines mount (#1056).
+      engine_files=
       echo 'An Engine or a work sandbox did not start, so this update stopped: the previous release keeps serving, with its own Engines again. Nothing of this release serves.' >&2
     else
       echo 'An Engine or a work sandbox did not start, and the previous release could not get its own Engines back: run the install command again.' >&2
@@ -1730,6 +1878,8 @@ if ! engines_up; then
 fi
 # Every Engine started from this release's files, which stay whatever fails next.
 engine_files=
+# The per-profile copies the update took out are no longer needed: a rollback cannot follow this point.
+drop_stashed_profile_plugins || echo 'The old per-profile plugin copies could not all be removed: remove .gtmworks-plugin under each profile.' >&2
 if [ "$operation" = update ] && [ -z "$release_image" ]; then
   # auth is recreated when its settings changed (password rules, session length) and must be healthy.
   compose up -d --no-deps --wait --wait-timeout 300 auth web worker

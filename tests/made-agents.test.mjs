@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing, engineRecord } from './engine-records.mjs';
-import { companyProfile, toolConfig } from '../lib/agent-toolsets.mjs';
+import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { keepMainAgentPlugins } from '../lib/main-agent-plugin.mjs';
 import { adoptMadeAgents, keepMadeAgents, madeAgentTool } from '../lib/made-agents.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
@@ -21,12 +20,11 @@ const lead='a8850000-0000-0000-0000-000000000001';
 const faye='a8850000-0000-0000-0000-000000000002';
 const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
 const asked={name:'SEO',speciality:'Writes the blog for search.',instructions:'You write the blog for search.'};
-/** A main Agent's profile with the plugin loaded, as the worker leaves it. */
+/** A main Agent's profile, with gtmworks's plugin loaded as the install loads it (#1056). */
 async function withPlugin(fake) {
- const config=toolConfig({profile:main});
- assert.equal((await provideProfile(install(fake),{name:main,soul:'',config,forbidden:config.agent.disabled_toolsets})).state,'configured');
- const due={rpc:async name=>name==='engine_tools_due'?{data:[{company_id:company,profile:main,subagents:false}],error:null}:{data:null,error:null}};
- await keepMainAgentPlugins(due,{});
+ const config=profileConfig(main);
+ assert.equal((await provideProfile(install(fake),{name:main,soul:'',config})).state,'configured');
+ fake.settings.bundledPlugin=true;
  fake.settings.agentAsks=input=>input.startsWith('Make')?asked:null;
 }
 /** The database the adoption asks: it records each call and answers the profiles' ids, as adopt_engine_agents does. */
@@ -128,7 +126,7 @@ test('the slow check adds what was missed, naming no one, every five minutes, an
   fake.settings.profiles.set('ag-b8850000000000000000000000000002',{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{},display_name:'Ads',description:'Runs the ads.'});
   // A profile gtmworks made itself has no name shown, and is not one the main Agent made.
   fake.settings.profiles.set('ag-b8850000000000000000000000000003',{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{},display_name:null,description:''});
-  const db=adopting(); const rows=[{company_id:company,profile:main,subagents:false}];
+  const db=adopting(); const rows=[{company_id:company,profile:main}];
   const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
   let at=1_800_000_000_000; const memory={drift:0}; const now=()=>at;
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:1});
@@ -136,7 +134,7 @@ test('the slow check adds what was missed, naming no one, every five minutes, an
   at+=60000;
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0},'not again within five minutes');
   // A second Company on the same Engine: neither is read.
-  engineRecord(other,fake); rows.push({company_id:other,profile:companyProfile(other),subagents:false});
+  engineRecord(other,fake); rows.push({company_id:other,profile:companyProfile(other)});
   at+=300000; db.calls.length=0;
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0});
   assert.deepEqual(db.calls,[]);

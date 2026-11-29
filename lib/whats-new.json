@@ -6,10 +6,22 @@
   "ar": { "title": "شات الفريق بيقولك لما يوصل جديد", "body": "شات الفريق بتاع الوكيل في الشريط الجانبي بتظهر عليه علامة لما حد يكتب فيه من آخر مرة فتحته، والعلامة بتروح أول ما تفتحه." }
  },
  {
+  "issue": 1019,
+  "date": "2026-11-29",
+  "en": { "title": "Odoo, Google Analytics and the Meta Page are ready entries of the command card", "body": "The apps sheet now offers Odoo, Google Analytics and Meta Page as command cards already filled in, each reading only with the read-only key its guide says how to make and where to paste." },
+  "ar": { "title": "Odoo وGoogle Analytics وMeta Page بقوا بطاقات جاهزة في بطاقة الأمر", "body": "شيت التطبيقات بقى بيعرض Odoo وGoogle Analytics وMeta Page كبطاقات أوامر مليانة، كل واحدة بتقرا بس بالمفتاح للقراية اللي شرحها بيقول إزاي تعمله وفين تحطه." }
+ },
+ {
   "issue": 1027,
   "date": "2026-11-29",
   "en": { "title": "Every Agent has a team chat", "body": "An Agent's team chat is one chat everyone who works with it reads and writes in: each message carries the sender's name, and the Agent's reply follows it. It opens from the sidebar above your own chats with that Agent, and pressing the Agent still opens your private chat, which keeps live steps and Stop." },
   "ar": { "title": "بقى لكل وكيل شات فريق", "body": "شات الفريق بتاع الوكيل هو شات واحد كل اللي بيشتغلوا معاه بيقروه ويكتبوا فيه: كل رسالة عليها اسم اللي بعتها، ورد الوكيل بييجي بعدها. بتفتحه من الشريط الجانبي فوق محادثاتك مع الوكيل ده، ولسه لما تدوس على الوكيل بتفتح محادثتك الخاصة اللي فيها الخطوات الحية وزر الإيقاف." }
+ },
+ {
+  "issue": 1055,
+  "date": "2026-11-29",
+  "en": { "title": "Every agent now has sub-agents", "body": "The sub-agents switch is gone: every agent can hand part of its work to sub-agents, which spend the subscription or key faster, and every agent keeps the tools, apps, company knowledge and rule it had." },
+  "ar": { "title": "كل وكيل بقى عنده وكلاء فرعيين", "body": "زرار الوكلاء الفرعيين اتشال: كل وكيل بقى يقدر يسلّم جزء من شغله لوكلاء فرعيين، وده بيستهلك الاشتراك أو المفتاح أسرع، وكل وكيل لسه عنده أدواته وتطبيقاته ومعرفة الشركة والقاعدة اللي كان عليها." }
  },
  {
   "issue": 1022,

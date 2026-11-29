@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testApp, testServer } from '../lib/engine/apps.mjs';
-import { toolConfig, companyProfile } from '../lib/agent-toolsets.mjs';
+import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { apps, openDesignGuide } from '../lib/app-catalogue.mjs';
 import { sandboxCommandOf, sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -19,7 +19,7 @@ async function companyEngine() {
  const fake=await fakeHermes();
  const name=companyProfile(company);
  const install={address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'};
- await provideProfile(install,{name,soul:'',config:toolConfig({profile:name}),forbidden:toolConfig().agent.disabled_toolsets});
+ await provideProfile(install,{name,soul:'',config:profileConfig(name)});
  return {fake,target:{...install,profile:name},servers:()=>fake.settings.profiles.get(name).config.mcp_servers||{}};
 }
 const states=async target=>Object.fromEntries((await readApps(target)).apps.map(app=>[app.key,app.state]));
@@ -302,9 +302,16 @@ test('a state never carries the Engine\'s error text, a path or a token', async 
  try {
   fake.settings.appsUnreachable.add('klaviyo');
   await prepareApp(target,'klaviyo',back('klaviyo'));
+  const token='hdr-value-7391';
+  assert.equal(await prepareServer(target,{key:'my-crm',url:'https://crm.example/mcp',auth:'header',token,redirectUri:null}),null);
   const read=await readApps(target);
   assert.equal(read.apps.find(app=>app.key==='klaviyo').state,'attention');
-  assert.doesNotMatch(JSON.stringify(read),/opt|secret|hermes|token/i);
+  assert.equal(read.apps.find(app=>app.key==='my-crm')?.auth,'header');
+  // A preset carries its key names, one of which holds the word TOKEN; its value, and no secret field, Engine path or name, does.
+  const state=JSON.stringify(read);
+  assert.doesNotMatch(state,/\/opt|secret|hermes/i);
+  assert.equal(state.includes(token),false,'no token value');
+  assert.doesNotMatch(state,/"token"\s*:/i);
  } finally { await fake.close(); }
 });
 

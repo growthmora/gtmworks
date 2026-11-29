@@ -40,6 +40,15 @@ names() {
   fi
   ENGINE_IP=$STACK_SUBNET.10
   MODEL_IP=$STACK_SUBNET.20
+  # Rootless Docker gives an `--internal` network no route from the host, so a probe that speaks to its Engine and its
+  # fake model from the host publishes their ports on loopback instead (STACK_PUBLISH=1). On a rootful daemon the
+  # default keeps the addresses the stack's own network gives them.
+  if [ "${STACK_PUBLISH:-0}" = 1 ]; then
+    RUN_PORT=${STACK_RUN_PORT:-18642}; MANAGE_PORT=${STACK_MANAGE_PORT:-19119}; MODEL_PORT=${STACK_MODEL_PORT:-18080}
+    RUN_ADDRESS=http://127.0.0.1:$RUN_PORT; MANAGE_ADDRESS=http://127.0.0.1:$MANAGE_PORT; MODEL_ADDRESS=http://127.0.0.1:$MODEL_PORT
+  else
+    RUN_ADDRESS=http://$ENGINE_IP:8642; MANAGE_ADDRESS=http://$ENGINE_IP:9119; MODEL_ADDRESS=http://$MODEL_IP:8080
+  fi
   ENV_FILE=$STATE/$NAME.env
 }
 
@@ -57,36 +66,47 @@ up() {
   mkdir -p "$STATE"
   # Whatever an earlier stack of this name left is removed first, and a start that fails removes what it made.
   down "$1"
-  trap 'down "$NAME"' EXIT
+  if [ "${KEEP:-0}" = 1 ]; then trap - EXIT; else trap 'down "$NAME"' EXIT; fi
   docker image inspect "$ENGINE" >/dev/null 2>&1 || docker pull -q "$ENGINE" >/dev/null
   docker image inspect "$NODE" >/dev/null 2>&1 || docker pull -q "$NODE" >/dev/null
   KEY=probe-$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
-  # No route out: the Engine reaches the fake model on this network and nothing else (ADR 0018).
-  docker network create --internal --subnet "$STACK_SUBNET.0/24" "$NET" >/dev/null
+  # No route out: the Engine reaches the fake model on this network and nothing else (ADR 0018). A rootless Docker gives
+  # an internal network no host route and no published port, so a probe run on one sets STACK_INTERNAL=0 and
+  # STACK_PUBLISH=1: the Engine reaches its fake model as an install's does, and the probe reaches it on loopback.
+  NET_FLAG=--internal
+  if [ "${STACK_INTERNAL:-1}" = 0 ]; then NET_FLAG=; fi
+  # shellcheck disable=SC2086
+  docker network create $NET_FLAG --subnet "$STACK_SUBNET.0/24" "$NET" >/dev/null
   docker volume create "$VOL" >/dev/null
-  docker run -d --name "$MODEL" --network "$NET" --ip "$MODEL_IP" --network-alias fake-model \
+  MODEL_PORTS=
+  if [ "${STACK_PUBLISH:-0}" = 1 ]; then MODEL_PORTS="-p 127.0.0.1:$MODEL_PORT:8080"; fi
+  # shellcheck disable=SC2086
+  docker run -d --name "$MODEL" --network "$NET" --ip "$MODEL_IP" --network-alias fake-model $MODEL_PORTS \
     -v "$HERE/fake-model.mjs:/fake-model.mjs:ro" "$NODE" node /fake-model.mjs >/dev/null
   extra=$(mktemp)
   printf '%s\n' "${STACK_ENV:-}" | while IFS= read -r line; do if [ -n "$line" ]; then printf -- '-e\n%s\n' "$line"; fi; done > "$extra"
   printf '%s\n' "${STACK_MOUNTS:-}" | while IFS= read -r line; do if [ -n "$line" ]; then printf -- '-v\n%s\n' "$line"; fi; done >> "$extra"
   # The install's Engine environment (scripts/engine-template.yml), with the listeners bound to this network's address.
-  set -- -d --name "$ENG" --network "$NET" --ip "$ENGINE_IP" \
+  ENGINE_PORTS=
+  if [ "${STACK_PUBLISH:-0}" = 1 ]; then ENGINE_PORTS="-p 127.0.0.1:$RUN_PORT:8642 -p 127.0.0.1:$MANAGE_PORT:9119"; fi
+  # shellcheck disable=SC2086
+  set -- -d --name "$ENG" --network "$NET" --ip "$ENGINE_IP" $ENGINE_PORTS \
     -e API_SERVER_PORT=8642 -e API_SERVER_HOST="$ENGINE_IP" -e API_SERVER_KEY="$KEY" \
     -e HERMES_DASHBOARD=1 -e HERMES_DASHBOARD_HOST="$ENGINE_IP" -e HERMES_DASHBOARD_SESSION_TOKEN="$KEY" \
-    -e HERMES_DASHBOARD_PUBLIC_URL="http://$ENGINE_IP:9119" -e HERMES_WRITE_SAFE_ROOT=/work \
+    -e HERMES_DASHBOARD_PUBLIC_URL="$MANAGE_ADDRESS" -e HERMES_WRITE_SAFE_ROOT=/work \
     -v "$VOL:/opt/data"
   while IFS= read -r flag && IFS= read -r value; do set -- "$@" "$flag" "$value"; done < "$extra"
   rm -f "$extra"
   docker run "$@" "$ENGINE" sh -ec 'exec hermes gateway run' >/dev/null
   cat > "$ENV_FILE" <<ENV
-ENGINE_RUN=http://$ENGINE_IP:8642
-ENGINE_MANAGE=http://$ENGINE_IP:9119
+ENGINE_RUN=$RUN_ADDRESS
+ENGINE_MANAGE=$MANAGE_ADDRESS
 ENGINE_KEY=$KEY
 ENGINE_CONTAINER=$ENG
 ENGINE_VOLUME=$VOL
 ENGINE_NETWORK=$NET
 ENGINE_IMAGE=$ENGINE
-MODEL_ADDRESS=http://$MODEL_IP:8080
+MODEL_ADDRESS=$MODEL_ADDRESS
 ENV
   ready "$NAME" >/dev/null
   # The model the Engine and every profile made on it uses, written where scripts/ci-install-lib.sh writes it, after the
@@ -104,15 +124,23 @@ YAML
   trap - EXIT
 }
 
-# Both listeners answer 200 with the key, read from the host as a probe reads them.
+# Both listeners answer 200 with the key, read from the stack's own network. A machine whose host route to a private
+# bridge is not there (this one routes 10.231.x through its physical gateway) reaches the Engine's network address only
+# from a container on that network, so the check runs one; the Engine binds its listeners there, as an install's does.
 ready() {
   names "$1"
   # shellcheck disable=SC1090
   . "$ENV_FILE"
+  try_http() {
+    docker run --rm --network "$NET" --entrypoint node "$NODE" -e \
+      'fetch(process.argv[1],{headers:process.argv[2]?{Authorization:"Bearer "+process.argv[2]}:{},signal:AbortSignal.timeout(15000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))' \
+      "$1" "${2:-}" > /dev/null 2>&1
+  }
   tries=90
   while :; do
-    run=$(curl -s -o /dev/null -w '%{http_code}' -m 5 "$ENGINE_RUN/health" || true)
-    manage=$(curl -s -o /dev/null -w '%{http_code}' -m 5 -H "Authorization: Bearer $ENGINE_KEY" "$ENGINE_MANAGE/api/profiles" || true)
+    run=000; manage=000
+    try_http "$ENGINE_RUN/health" && run=200
+    try_http "$ENGINE_MANAGE/api/profiles" "$ENGINE_KEY" && manage=200
     [ "$run" = 200 ] && [ "$manage" = 200 ] && break
     tries=$((tries - 1))
     [ "$tries" -gt 0 ] || { echo "the Engine did not answer: Run API $run, management $manage" >&2; docker logs "$ENG" 2>&1 | tail -40 >&2; exit 1; }

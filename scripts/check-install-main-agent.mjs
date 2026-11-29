@@ -1,11 +1,12 @@
 // CI runs this on stdin inside /app in the installed web container (scripts/ci-install-lib.sh engine_node), against the
 // first Engine of the install (HERMES_ADDRESS, HERMES_MANAGEMENT_ADDRESS, ENGINE_KEY), with the Engine's network closed
-// to the install as every install's is (ADR 0018). It checks gtmworks's plugin of the main Agent's profile on the pinned
-// Engine (#884), in steps. It prints names and states only, never a key.
-//   settled: every Company of the install has its main Agent's plugin offered, so the one Engine restart that loads
-//     it is behind the checks that follow (scripts/ci-install-lib.sh complete_setup and second_company).
-//   offered: the worker has placed the plugin in the main Agent's profile of the Company on this Engine and the Engine
-//     offers its toolset to that profile's Runs, and to no Agent's own profile; the plugin's route refuses a call with no
+// to the install as every install's is (ADR 0018). It checks gtmworks's plugin (#884; #1056, spec #1054) on the pinned
+// Engine, in steps. It prints names and states only, never a key.
+//   settled: every Company of the install has its main Agent's plugin offered, so the Engine's own start that loaded it is
+//     behind the checks that follow (scripts/ci-install-lib.sh complete_setup and second_company).
+//   offered: the plugin arrives with the install, is offered to the main Agent's profile at this release's revision, and
+//     to no Agent's own profile; the main Agent's profile and another Agent's hold no copy of the plugin, no line enabling
+//     or disabling it, and no section written by gtmworks in their instructions; the plugin's route refuses a call with no
 //     key and with a wrong one. The agents area runs it after the install and again after `gtmworks update`.
 //   make <marker>: a Run on a session marked as an Owner's calls the tool through the Engine's own tool search, which
 //     makes a profile that answers a Run at once, with no restart; a Run on a session nobody marked is refused with a
@@ -17,7 +18,7 @@ import { createServer } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile,forbiddenOf,fixedToolsets}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
-const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readMainAgentPlugin,readOfferedPlugin}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
+const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
 
 const [step,marker]=process.argv.slice(2);
 const service=createClient('http://gateway:8080',process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -27,8 +28,8 @@ const until=async(what,read,seconds)=>{
  throw new Error(`${what} within ${seconds}s`);
 };
 
-// Every Company's main Agent's profile, on its own Engine, offers the plugin's toolset: the worker placed it and its one
-// restart is over. A Company still waiting for its profile is waited for too.
+// Every Company's main Agent's profile, on its own Engine, offers the plugin's toolset: the Engine's own start loaded the
+// mounted plugin. A Company still waiting for its profile is waited for too.
 if(step==='settled') {
  // Only a Company with an Owner gets its profile (company_profile_work); one held behind its first-Owner link has none.
  const {data:owners,error:failed}=await service.from('members').select('company_id').eq('role','owner').is('removed_at',null);
@@ -39,7 +40,8 @@ if(step==='settled') {
   await until(`the main Agent's plugin offered on ${main}`,async()=>{
    const at=await engineOf(one.id,service);
    if(!at) return false;
-   // This release's revision, not only the toolset: an earlier one still loaded means a restart is still to come.
+   // This release's revision, not only the toolset: an earlier one still loaded means the Engine's start has not read the
+   // install's new files yet.
    return (await readOfferedPlugin({address:at.address,managementAddress:at.address.replace(/:\d+$/,':9119'),key:at.key,profile:main})).current===true;
   },300);
  }
@@ -65,21 +67,37 @@ const toolsets=async name=>(await (await api(`/p/${encodeURIComponent(name)}/v1/
 const profiles=async()=>(await (await manage('/api/profiles')).json()).profiles;
 const route=`/api/plugins/gtmworks/owner-sessions?profile=${profile}`;
 
-// The plugin in place, file for file as this release ships it, and its toolset offered to the main Agent's Runs.
+// The install's plugin is loaded for every profile at the Engine's start, offered to the main Agent's profile at this
+// release's revision, and no profile holds a copy or a line of its own (#1056). The cleanup at the first start after an
+// update removes an old copy, a line and a section; it is waited for, never written by a check.
+const cleanOf=name=>readProfilePluginState({...connection,profile:name});
 const offered=async()=>{
- await until(`the worker places the plugin in ${profile}`,async()=>(await readMainAgentPlugin(connection)).state==='placed',240);
- // Offered at this release's revision: the running Engine loaded these files (lib/engine/plugin.mjs pluginRevision).
+ const listed=await profiles();
+ const agents=listed.map(one=>one.name).filter(isAgentProfile);
+ // Offered at this release's revision: the running Engine loaded the mounted plugin (lib/engine/plugin.mjs
+ // pluginRevision), not an earlier release's.
  await until(`the Engine offers this release's plugin to ${profile}`,async()=>(await readOfferedPlugin(connection)).current===true,240);
+ for(const name of [profile,...agents]) {
+  await until(`${name} holds nothing of an older plugin`,async()=>{
+   const clean=await cleanOf(name);
+   return clean.state==='found'&&clean.copy==='absent'&&!clean.enabled&&!clean.disabled&&!clean.section?clean:null;
+  },240);
+  const clean=await cleanOf(name);
+  assert.equal(clean.copy,'absent',`${name} holds no copy of the plugin`);
+  assert.ok(!clean.enabled,`${name} holds no line enabling the plugin`);
+  assert.ok(!clean.disabled,`${name} holds no line disabling the plugin`);
+  assert.ok(!clean.section,`${name} holds no section written by gtmworks in its instructions`);
+  if(name!==profile) assert.ok(!(await toolsets(name)).includes('gtmworks'),`${name} is offered no plugin tool`);
+ }
  const files=(await releasePlugin()).map(file=>file.path);
  assert.ok(files.includes('__init__.py')&&files.includes('dashboard/plugin_api.py'),'the release ships the plugin');
- for(const other of (await profiles()).map(one=>one.name).filter(isAgentProfile)) assert.ok(!(await toolsets(other)).includes('gtmworks'),`${other} is offered no plugin tool`);
  for(const [label,key] of [['no key',''],['a wrong key','install-check-wrong-key']]) {
   const answer=await manage(route,{method:'POST',body:JSON.stringify({session_id:'forged',person:'nobody'})},key);
   assert.equal(answer.status,401,`the plugin's route refuses ${label}`);
   assert.equal((await manage(route,{},key)).status,401,`the plugin's route refuses a read with ${label}`);
  }
  assert.ok(!(await readOwnerSessions(connection)).sessions.some(one=>one.session==='forged'),'a refused call marks nothing');
- console.log(`main Agent plugin: offered on ${profile}, ${files.length} files, its route refuses no key and a wrong key`);
+ console.log(`main Agent plugin: offered on ${profile} with no copy or line in any profile, ${files.length} files, its route refuses no key and a wrong key`);
 };
 
 // The fake model: a message naming the tool has the model call it through the Engine's tool search bridge (the plugin's

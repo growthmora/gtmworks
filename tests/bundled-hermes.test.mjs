@@ -10,7 +10,7 @@ import { hermesVersion } from '../lib/engine/version.mjs';
 import { isHermesAddressAllowed } from '../lib/engine/transport.mjs';
 import { selfHosted } from '../lib/company-engine.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
-import { noAgentGets } from '../lib/agent-toolsets.mjs';
+import { managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { engineRecord } from './engine-records.mjs';
 import { installJob } from './install-job.mjs';
 
@@ -76,6 +76,9 @@ test('an Engine publishes no host port, joins its install network and its work n
  // and nothing on the Engine may write what its Agents made (#395).
  assert.ok(engine.volumes.includes('work:/opt/data/work:ro'));
  assert.ok(engine.volumes.includes('./engine-managed.yml:/etc/hermes/config.yaml:ro'));
+ // #1056: gtmworks's plugin arrives with the install, read-only, where the Engine scans its bundled plugins; the managed
+ // configuration enables it for every profile and pins its disabled list empty.
+ assert.ok(engine.volumes.includes('../lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro'),'the plugin is mounted where the Engine scans its bundled plugins');
  assert.ok(engine.volumes.includes('./engine-listener-address.py:/etc/hermes/listener-address.py:ro'));
  assert.equal(template.volumes.data.name,'${ENGINE_VOLUME:?Run scripts/install.sh}');
  assert.equal(template.networks.engine.name,'${ENGINE_NETWORK:?Run scripts/install.sh}');
@@ -118,12 +121,18 @@ test('an Engine publishes no host port, joins its install network and its work n
  // worker's dangerous command runs (spec #831, ADR 0033 item 2): a worker's Run is single-query, which refuses one by
  // default. The dispatcher and the review dispatch are not named, so they stay as Hermes ships them, on.
  const managed=load(readFileSync('scripts/engine-managed.yml','utf8'));
- // And the tools ADR 0018 keeps out of the Engine's own container (#871): a write from the Owner's Hermes dashboard turns
- // none of them on. Only that list is pinned, so each Agent's own tools stay the Owner's to change. The board (kanban)
+ // #1055 (ADR 0040): the tools every Agent gets, for the Run API and for a board worker and team chat turn, are the
+ // install's once; the Engine applies them after every profile's own config, and no profile write changes them. The list
+ // is lib/agent-toolsets.mjs's, its test holds the two together. The tools ADR 0018 keeps out of the Engine's own
+ // container (#871) are pinned too, so a write from the Owner's Hermes dashboard turns none of them on. The board (kanban)
  // is not among them: every Agent gets it (spec #831).
  assert.deepEqual(managed,{terminal:{backend:'ssh',ssh_host:'sandbox',ssh_user:'pn',ssh_port:2222,ssh_key:'/opt/data/ssh/id_ed25519',ssh_sync_files:false},
-  approvals:{single_query_mode:'approve'},
-  agent:{disabled_toolsets:['browser','tts','video','video_gen','project','desktop_ui','catalog','onboarding','connections']}});
+  platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets]},
+  approvals:{unattended_mode:'approve',single_query_mode:'approve'},
+  bot_desktop:{auto_start:true},
+  skills:{auto_load:['company-knowledge']},
+  agent:{disabled_toolsets:['browser','tts','video','video_gen','project','desktop_ui','catalog','onboarding','connections']},
+  plugins:{enabled:['gtmworks'],disabled:[]}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');
  // Nothing is copied between the Engine and the sandbox (#393): ssh_sync_files is false in the managed scope, and the
  // cont-init hook that adds that key to the pinned Engine runs before anything starts and fails the start if the pinned
@@ -354,7 +363,7 @@ test('an update moves the Engine key a previous release left in .env.install int
  // worker joins under its container name only.
  assert.match(run,/network connect --alias web gtmworks-engine-first web-id/);
  assert.match(run,/network connect gtmworks-engine-first worker-id/);
- assert.equal(install.engineEnv(),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${previous.HERMES_API_KEY}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\n`);
+ assert.equal(install.engineEnv(),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${previous.HERMES_API_KEY}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\nENGINE_PLUGIN_REVISION=\n`);
  // The address and key reach the registration script, and no line of the app or the worker carries them.
  const registration=run.split('\n').find(line=>line.includes('scripts/install-engine.mjs'));
  assert.ok(registration,run);
