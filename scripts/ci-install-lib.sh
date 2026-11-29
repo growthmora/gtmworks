@@ -90,7 +90,7 @@ main_agent_plugin_settled() {
 # tag and the release areas tag their test releases from it, so a tag change is made in that file alone (#411).
 web_image_tag() { sed -n '/^  web:$/,/^  [a-z]/s/^    image: //p' docker-compose.install.yml | head -n 1; }
 # The data a backup must bring back (#349), written and read through the engine contract inside the installed web
-# container: a rule in an Agent's SOUL.md and each Company's knowledge live only in the Engine's volume, not in the
+# container: a line of an Agent's SOUL.md and each Company's knowledge live only in the Engine's volume, not in the
 # database, so the backup area writes them before its archive and reads them back after the restore.
 lifecycle() { engine_node "$(first_engine_key)" - "$1" < scripts/check-install.mjs; }
 # Each Engine is its own Compose project (ADR 0018), so removing the install removes every one of them: the first

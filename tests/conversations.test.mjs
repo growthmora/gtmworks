@@ -2,36 +2,31 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handTurn, latestEnd, offeredChoices, queuedWaiting, questionParts, replyCardOf, shown, stepsOfReplies, waiting, withDecisions, withTeamWork } from '../lib/conversations.ts';
 
-// A Contributor's Conversation in a team (#25): the line under the Agent's reply says who their rule was sent to as a
-// suggestion, and the Owner's or a Manager's decision on it shows where it happened among the messages.
+// A Conversation's decisions (an Owner's answer to a request) show where they happened among the messages and notes.
+// The line under a reply that said a rule was saved or suggested, and a decision on a rule, left with the rule record
+// (#929).
 const at=(/** @type {number} */ minute)=>`2026-06-10T18:${String(minute).padStart(2,'0')}:00+00:00`;
-const rule='From now on, no emojis';
 const messages=[
- {id:1,author:/** @type {const} */('person'),author_name:'Youssef',body:rule,run_id:'r1',created_at:at(1)},
- {id:2,author:/** @type {const} */('agent'),author_name:'Ads',body:'Done: no emojis in my work with you, and I suggested it for the team.',run_id:'r1',created_at:at(2)},
+ {id:1,author:/** @type {const} */('person'),author_name:'Youssef',body:'I want an agent for the blog',run_id:'r1',created_at:at(1)},
+ {id:2,author:/** @type {const} */('agent'),author_name:'Lead',body:'I sent your request to Omar.',run_id:'r1',created_at:at(2)},
  {id:3,author:/** @type {const} */('person'),author_name:'Youssef',body:'Draft the post',run_id:'r2',created_at:at(10)},
- {id:4,author:/** @type {const} */('agent'),author_name:'Ads',body:'Here it is.',run_id:'r2',created_at:at(11)},
+ {id:4,author:/** @type {const} */('agent'),author_name:'Lead',body:'Here it is.',run_id:'r2',created_at:at(11)},
 ];
-const suggested={id:'rule-1',agent:'ads',removed:false,said_at:at(2),sentTo:['Omar','Sara']};
 const order=(/** @type {import('../lib/conversations.ts').ConversationMessage[]} */ record)=>record.map(message=>message.kind?`${message.kind}`:message.id);
 
-test('the suggested line follows the reply of the run that told the rule, naming who it was sent to',()=>{
- const record=shown(messages,[],[],'Ads',[{run_id:'r1',rule:suggested}]);
- assert.deepEqual(order(record),[1,2,'saved',3,4]);
- assert.deepEqual(record[2].saved,[suggested]);
-});
-
 test('a decision shows at its time among the messages and notes, and one after them all comes last',()=>{
- const approved={approved:true,by:'Omar',rule,at:at(5)};
- const record=withDecisions(shown(messages,[],[],'Ads',[{run_id:'r1',rule:suggested}]),[approved],'Ads');
- assert.deepEqual(order(record),[1,2,'saved','decided',3,4]);
- assert.deepEqual(record[3],{id:0,author:'agent',author_name:'Ads',body:'',created_at:at(5),kind:'decided',decided:approved});
- const declined={approved:false,by:'Sara',rule:'From now on, sign every reply',at:at(20)};
- const later=withDecisions(shown(messages),[declined,approved],'Ads');
- assert.deepEqual(later.filter(message=>message.kind==='decided').map(message=>message.decided),[approved,declined]);
+ const made={kind:/** @type {const} */('request'),by:'Omar',name:'Blog',at:at(5),made:/** @type {const} */(true)};
+ const record=withDecisions(shown(messages),[made],'Lead');
+ assert.deepEqual(order(record),[1,2,'decided',3,4]);
+ assert.deepEqual(record[2],{id:0,author:'agent',author_name:'Lead',body:'',created_at:at(5),kind:'decided',decided:made});
+ const declined={kind:/** @type {const} */('request'),by:'Sara',name:'Ads',at:at(20),made:/** @type {const} */(false),reason:'Not now'};
+ const later=withDecisions(shown(messages),[declined,made],'Lead');
+ assert.deepEqual(later.filter(message=>message.kind==='decided').map(message=>message.decided),[made,declined]);
  assert.equal(later.at(-1)?.decided,declined);
  const withNote=withTeamWork(later,[{id:9,author_name:'Youssef',addressed_name:'Omar',body:'See this',created_at:at(4)}]);
  assert.deepEqual(order(withNote),[1,2,'note','decided',3,4,'decided']);
+ // No message of the record is a saved rule's line.
+ assert.ok(!later.some(message=>/** @type {string|undefined} */(message.kind)==='saved'));
 });
 
 const asking=[
@@ -272,6 +267,6 @@ test('each reply carries the steps of its own turn in the session, and a turn of
  const turns=[{at:time(1)+2,seconds:41,steps:[search]},{at:time(10)+1,seconds:5,steps:[failed]},{at:time(20)+1,seconds:7,steps:[sheet]},{at:time(30)+1,seconds:2,steps:[]}];
  const steps=stepsOfReplies(chat,turns);
  assert.deepEqual(steps,[{run_id:'r1',steps:[search],seconds:41},{run_id:'r3',steps:[sheet],seconds:7}]);
- assert.deepEqual(shown(chat,[],[],'Ads',[],steps).filter(message=>message.steps).map(message=>[message.id,message.steps]),[[2,{list:[search],seconds:41}],[5,{list:[sheet],seconds:7}]]);
+ assert.deepEqual(shown(chat,[],[],'Ads',steps).filter(message=>message.steps).map(message=>[message.id,message.steps]),[[2,{list:[search],seconds:41}],[5,{list:[sheet],seconds:7}]]);
  assert.deepEqual(stepsOfReplies(chat,null),[],'a session that cannot be read shows no steps');
 });

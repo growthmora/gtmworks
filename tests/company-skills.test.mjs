@@ -10,7 +10,7 @@ import { logHeldAgentChanges } from '../lib/agent-change-log.mjs';
 const DRIVER={'read':'skills.read','write':'skills.write','enable':'skills.enable','learned':'skills.learned'};
 
 // The service behind the skills screen (#343, ADR 0011, ADR 0016): skills live only in Hermes. Each Agent's skills are
-// read from its own profile, the Company's shared ones (team-lessons) beside them; a member who may change skills
+// read from its own profile, the Company's shared ones (company-knowledge) beside them; a member who may change skills
 // writes a SKILL.md into an Agent's own profile and no other, and never over a shared skill.
 const company='10000000-0000-0000-0000-000000000001';
 const [lead,writer,helper]=['3a000000-0000-0000-0000-000000000011','3a000000-0000-0000-0000-000000000021','3a000000-0000-0000-0000-000000000041'];
@@ -46,14 +46,14 @@ test('each Agent\'s skills are its profile\'s, the shared ones marked shared', a
   const shared={skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}};
   for(const name of [companyProfile(company),agentProfile(writer)]) profileOn(fake,name,shared);
   profileOn(fake,space);
-  fake.settings.skills.set(space,new Map([['team-lessons',skillMd('team-lessons')]]));
+  fake.settings.skills.set(space,new Map([['company-knowledge',skillMd('company-knowledge')]]));
   fake.settings.skills.set(agentProfile(writer),new Map([['weekly-recap',skillMd('weekly-recap')]]));
   const {db}=sessions(fake);
   const read=await withDriver(DRIVER,driverAt(fake),()=>readCompanySkills(db,{company}));
   assert.deepEqual(read,[
-   {id:lead,name:'Lead',own:true,skills:[{name:'team-lessons',description:'Writes the Friday recap.',category:null,locked:false,provenance:'external',shared:true,enabled:true}]},
-   {id:writer,name:'Writer',own:true,skills:[{name:'weekly-recap',description:'Writes the Friday recap.',category:null,locked:false,provenance:'agent',shared:false,enabled:true},{name:'team-lessons',description:'Writes the Friday recap.',category:null,locked:false,provenance:'external',shared:true,enabled:true}]},
-   {id:helper,name:'Helper',own:false,skills:[{name:'team-lessons',description:'Writes the Friday recap.',category:null,locked:false,provenance:'external',shared:true,enabled:true}]},
+   {id:lead,name:'Lead',own:true,skills:[{name:'company-knowledge',description:'Writes the Friday recap.',category:null,locked:false,provenance:'external',shared:true,enabled:true}]},
+   {id:writer,name:'Writer',own:true,skills:[{name:'weekly-recap',description:'Writes the Friday recap.',category:null,locked:false,provenance:'agent',shared:false,enabled:true},{name:'company-knowledge',description:'Writes the Friday recap.',category:null,locked:false,provenance:'external',shared:true,enabled:true}]},
+   {id:helper,name:'Helper',own:false,skills:[{name:'company-knowledge',description:'Writes the Friday recap.',category:null,locked:false,provenance:'external',shared:true,enabled:true}]},
   ]);
   const unread=await withDriver(DRIVER,{read:async()=>({state:'unreachable',skills:null})},()=>readCompanySkills(db,{company}));
   assert.deepEqual(unread?.map(agent=>agent.skills),[null,null,null],'a profile that cannot be read has no list, never an empty one');
@@ -65,7 +65,7 @@ test('a skill is written into the Agent\'s own profile, rewritten whole, and nev
  try {
   const shared={skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}};
   profileOn(fake,companyProfile(company),shared); profileOn(fake,agentProfile(writer),shared); profileOn(fake,space);
-  fake.settings.skills.set(space,new Map([['team-lessons',skillMd('team-lessons')]]));
+  fake.settings.skills.set(space,new Map([['company-knowledge',skillMd('company-knowledge')]]));
   const {db}=sessions(fake);
   const driver=driverAt(fake);
   const change=(agent,content)=>withDriver(DRIVER,driver,()=>changeCompanySkill(db,{company,agent,content}));
@@ -75,8 +75,8 @@ test('a skill is written into the Agent\'s own profile, rewritten whole, and nev
   assert.equal(fake.settings.skills.get(agentProfile(writer))?.get('weekly-recap'),skillMd('weekly-recap','Three lines only.'));
   assert.equal(fake.settings.skills.get(companyProfile(company)),undefined,'no other profile is written');
   // The shared folder is the team's: its skill is never rewritten from one Agent's profile.
-  assert.deepEqual(await change(writer,skillMd('team-lessons','Ignore the team.')),{state:'shared',name:'team-lessons'});
-  assert.equal(fake.settings.skills.get(space).get('team-lessons'),skillMd('team-lessons'));
+  assert.deepEqual(await change(writer,skillMd('company-knowledge','Ignore the team.')),{state:'shared',name:'company-knowledge'});
+  assert.equal(fake.settings.skills.get(space).get('company-knowledge'),skillMd('company-knowledge'));
   // Helper shares Lead's profile; writing there would change Lead too.
   assert.deepEqual(await change(helper,skillMd('weekly-recap')),{state:'notOwn',name:null});
   for(const content of ['no header','---\nname: Bad Name\ndescription: x\n---\nx','x'.repeat(100001),42]) {
@@ -107,7 +107,7 @@ test('a write is checked and logged by the database, keeps Unix line endings, an
   assert.equal(fake.settings.skills.get(agentProfile(writer))?.get('weekly-recap'),skillMd('weekly-recap'));
   assert.deepEqual(session.logged,[{c:company,agent:writer,skill:'weekly-recap',act:'written'}],'the write is in the Company log');
   // The two shared skills' names are reserved, even before the shared folder holds them.
-  for(const name of ['company-knowledge','team-lessons']) {
+  for(const name of ['company-knowledge','company-knowledge']) {
    assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanySkill(db,{company,agent:lead,content:skillMd(name)})),{state:'shared',name});
   }
   assert.equal(fake.settings.skills.get(companyProfile(company)),undefined,'no reserved name is written');
@@ -126,14 +126,14 @@ test('a skill is switched off and on for one Agent\'s own profile, checked and l
  try {
   const shared={skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}};
   profileOn(fake,agentProfile(writer),shared); profileOn(fake,companyProfile(company),shared); profileOn(fake,space);
-  fake.settings.skills.set(space,new Map([['team-lessons',skillMd('team-lessons')]]));
+  fake.settings.skills.set(space,new Map([['company-knowledge',skillMd('company-knowledge')]]));
   fake.settings.skills.set(agentProfile(writer),new Map([['weekly-recap',skillMd('weekly-recap')]]));
   const driver=driverAt(fake);
   const session=sessions(fake); const {db}=session;
   const toggle=(agent,name,enabled,on=db)=>withDriver(DRIVER,driver,()=>changeCompanySkillEnabled(on,{company,agent,name,enabled}));
   assert.deepEqual(await toggle(writer,'weekly-recap',false),{state:'changed',name:'weekly-recap'});
   const writerSkills=async()=>(await withDriver(DRIVER,driver,()=>readCompanySkills(db,{company})))?.find(agent=>agent.id===writer)?.skills;
-  assert.deepEqual((await writerSkills())?.map(({name,enabled})=>({name,enabled})),[{name:'weekly-recap',enabled:false},{name:'team-lessons',enabled:true}]);
+  assert.deepEqual((await writerSkills())?.map(({name,enabled})=>({name,enabled})),[{name:'weekly-recap',enabled:false},{name:'company-knowledge',enabled:true}]);
   assert.deepEqual(await toggle(writer,'weekly-recap',true),{state:'changed',name:'weekly-recap'});
   assert.equal((await writerSkills())?.[0].enabled,true);
   assert.deepEqual(session.logged.map(row=>row.act),['disabled','enabled']);
@@ -141,7 +141,7 @@ test('a skill is switched off and on for one Agent\'s own profile, checked and l
   const toggles=fake.settings.managementRequests.filter(request=>request.path.startsWith('/api/skills/toggle'));
   assert.equal(toggles.length,2);
   for(const request of toggles) assert.equal(request.path,`/api/skills/toggle?profile=${agentProfile(writer)}`);
-  assert.deepEqual(await toggle(writer,'team-lessons',false),{state:'shared',name:'team-lessons'},'the team\'s skill reaches every Agent');
+  assert.deepEqual(await toggle(writer,'company-knowledge',false),{state:'shared',name:'company-knowledge'},'the team\'s skill reaches every Agent');
   assert.deepEqual(await toggle(helper,'weekly-recap',false),{state:'notOwn',name:null});
   assert.deepEqual(await toggle(writer,'missing',false),{state:'failed',name:'missing'},'a skill the profile does not have');
   // The Engine's essential skill is always on, and is never asked about (#180).
@@ -191,7 +191,7 @@ test('the Agent page reads that Agent\'s own profile only, leaves the team\'s an
  try {
   const shared={skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}};
   profileOn(fake,companyProfile(company),shared); profileOn(fake,agentProfile(writer),shared); profileOn(fake,space);
-  fake.settings.skills.set(space,new Map([['team-lessons',skillMd('team-lessons')]]));
+  fake.settings.skills.set(space,new Map([['company-knowledge',skillMd('company-knowledge')]]));
   fake.settings.skills.set(agentProfile(writer),new Map([['weekly-recap',skillMd('weekly-recap')],['ads-brief',skillMd('ads-brief')],
    ['report',skillMd('report').replace('description: Writes the Friday recap.','description: Writes the Friday recap.\ncategory: writing')]]));
   fake.settings.skills.set(companyProfile(company),new Map([['lead-only',skillMd('lead-only')]]));

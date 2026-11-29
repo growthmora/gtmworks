@@ -25,7 +25,7 @@ afterEach(() => { vi.useRealTimers(); saveLanguage.mockReset(); saveTheme.mockCl
 
 // The Owner's Settings open on Your account, as the server draws them.
 const account = (language: Language, theme = 'light') => render(<LanguageProvider language={language}>
- <OverlayChrome t={i18n(language).t} slug="rs-learning" companyName="RS Learning" role="owner" installOwner readOnly={false} section="account" learningWaiting={0}>
+ <OverlayChrome t={i18n(language).t} slug="rs-learning" companyName="RS Learning" role="owner" installOwner readOnly={false} section="account">
   <AccountChoicesView theme={theme} saveTheme={saveTheme} saveLanguage={saveLanguage}/>
  </OverlayChrome>
 </LanguageProvider>);
@@ -85,7 +85,7 @@ test('the sections sit in their groups, and the breadcrumb names the group and t
 test('in Arabic the breadcrumb reads Settings, the group, then the page', async () => {
  await page.viewport(1440, 900);
  const arabic = render(<LanguageProvider language="ar">
-  <OverlayChrome t={i18n('ar').t} slug="rs-learning" companyName="RS Learning" role="owner" readOnly={false} section="members" learningWaiting={0}><p>Members</p></OverlayChrome>
+  <OverlayChrome t={i18n('ar').t} slug="rs-learning" companyName="RS Learning" role="owner" readOnly={false} section="members"><p>Members</p></OverlayChrome>
  </LanguageProvider>);
  const trail = (await arabic).getByRole('navigation', { name: 'مسار التنقل' }).getByRole('listitem');
  expect(trail.elements().map(crumb => crumb.textContent)).toEqual(['الإعدادات', 'الشركة', 'الأعضاء']);
@@ -275,7 +275,7 @@ test('a choice made with the keyboard keeps the focus while it is saved, and the
 // #616: About names the installed version, lists What's new from the shipped release notes in the interface language,
 // newest first, and opens the licenses.
 const about = (language: Language, version?: string) => render(<LanguageProvider language={language}>
- <OverlayChrome t={i18n(language).t} slug="rs-learning" companyName="RS Learning" role="viewer" readOnly section="about" learningWaiting={0}>
+ <OverlayChrome t={i18n(language).t} slug="rs-learning" companyName="RS Learning" role="viewer" readOnly section="about">
   <AboutSection t={i18n(language).t} language={language} locale={i18n(language).locale} version={version}/>
  </OverlayChrome>
 </LanguageProvider>);

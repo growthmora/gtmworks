@@ -33,7 +33,7 @@ const agentPage = (description = 'Runs the Meta ads.', skills: AgentSkillRow[] =
  const agent = `ag-${++count}`;
  const view = render(<LanguageProvider language="en">
   <ToastHost />
-  <OverlayChrome t={i18n('en').t} slug="rs-learning" companyName="RS Learning" role="owner" readOnly={false} section="agents" learningWaiting={0}>
+  <OverlayChrome t={i18n('en').t} slug="rs-learning" companyName="RS Learning" role="owner" readOnly={false} section="agents">
    <BackLink className="link-btn sov-back" id="sov-back" slug="rs-learning" agent={agent}>All agents</BackLink>
    <AgentTabs slug="rs-learning" agent={agent} tab="settings" label="Lead"/>
    <div id="sov-agent-panel"><AgentAbout agent={agent} name="Lead" description={description}/><AgentSkills agent={agent} name="Lead" slug="rs-learning" learning skills={skills} editable={editable}/></div>

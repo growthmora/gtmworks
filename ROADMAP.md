@@ -110,14 +110,14 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ⚪ **Search.** The sidebar's Search says "not available yet". [`lib/navigation.ts` placeholders]
 - ⚪ **Monthly plan.** A month of Posts with date, pillar, offering, segment and hook, built from the approved Diagnosis and shown as the calendar. [GLOSSARY.md Monthly plan, Post, Pillar; no code in app/ or lib/]
 
-## 5. Knowledge, skills and lessons
+## 5. Knowledge and skills
 
 - ✅ **gtmworks stores nothing Hermes already keeps.** Skills, knowledge, rules, run steps and usage live in the Engine and are read from it. [#340, #343, #344, #345, #346, #347, ADR 0017, ADR 0022]
 - ✅ **Company knowledge.** What every Agent's Run is given, kept as the shared Skill `company-knowledge`. [#27, #111, #344]
-- ✅ **The Company's shared Skills folder.** One folder every Agent reads; approved lessons land there. [#122, #222]
+- ✅ **The Company's shared Skills folder.** One folder every Agent reads; the Company knowledge is kept there. [#122, #222, #929]
 - ✅ **Skills per Agent.** Switch a Skill on or off, write one into an Agent's profile, "See before and after". [#180, #181, #343]
-- ✅ **Lessons.** An Agent saves a lasting rule it is told; a Contributor's rule is suggested to the team and waits for an Administrator or Manager. [#18, #25, #106, #110]
-- 🟡 **Learning mode, "Forget this", "Restore the previous version".** Merged; waiting for the release (#572). An Administrator applies a learning mode to every Agent at once and gtmworks keeps none of it; no Agent follows the Company (#938). [#28, #436, #938]
+- ✅ **Lessons.** An Agent saved a lasting rule it was told, and a Contributor's rule was suggested to the team and waited for an Administrator or Manager. Ended by #929 (spec #926, ADR 0033 item 6): the rule record and the approval of a lesson were removed, and a person tells an Agent what to remember, which it keeps in its own memory, while what the whole team shares is written in Company knowledge; the rules an Agent held stay in its instructions, and the rule table is kept, unread, until the removal spec drops it. [#18, #25, #106, #110, #926, #929]
+- 🟡 **Learning mode, "Forget this", "Restore the previous version".** Merged; waiting for the release (#572). An Administrator applies a learning mode to every Agent at once and gtmworks keeps none of it; no Agent follows the Company (#938). "Forget this" on a rule left with the rule record (#929). [#28, #436, #938]
 - 🟡 **Agent memory.** The Memory tab: read, edit in place, search, forget with undo, reset; a change the Engine holds always gets its log row. Merged; waiting for the release (#572). [#191, #192, #193, #350, #353, #370]
 - ✅ **Usage.** Token use read from Hermes. [#32, #347]
 - 🟡 **Settings writes that cannot go stale.** A conditional write for an Agent's settings, and removing one standing permission atomically. [#486, #503]

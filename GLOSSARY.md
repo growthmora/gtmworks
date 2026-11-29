@@ -169,19 +169,15 @@ The name a Card's work goes under: the Engine's `tenant` of the Card, given when
 Recurring work specifying who, what and when; each occurrence creates an ordinary card. The team may pause or reschedule it; three untouched occurrences raise an alert.
 
 **Skill / مهارة**:
-Instructions in SKILL.md, kept only in the Engine (ADR 0017): in an Agent's own profile, or in the Company's shared Skills. An Administrator or a Manager writes one into an Agent's own profile or switches it off or on for that Agent; each change is checked on the server and written in the company's log. The shared Skills' names (`team-lessons`, `company-knowledge`) are never taken by an Agent's own skill.
+Instructions in SKILL.md, kept only in the Engine (ADR 0017): in an Agent's own profile, or in the Company's shared Skills. An Administrator or a Manager writes one into an Agent's own profile or switches it off or on for that Agent; each change is checked on the server and written in the company's log. The shared Skill's name (`company-knowledge`) is never taken by an Agent's own skill.
 
 **Company's shared Skills / مهارات الشركة المشتركة**:
-One folder of Skills per Company, kept in the Company's shared space (`cs-<company id>`), which every Agent of that Company reads. A lesson approved for the whole team lands there. No Run ever starts on the shared space.
+One folder of Skills per Company, kept in the Company's shared space (`cs-<company id>`), which every Agent of that Company reads. The Company knowledge is kept there: what the whole team shares. No Run ever starts on the shared space.
 _Avoid_: team skills, global skills
 
 **Install-wide / للتثبيت كله**:
 A setting the install holds once for every Company, such as the address people reach it at. Changing it changes it for every Company. A model sign-in is never install-wide: each Company signs in on its own Engine.
 _Avoid_: global, system-wide, default
-
-**Lesson / درس**:
-A lasting rule a Contributor taught an agent, suggested for the whole team. It waits in "Waiting on you" for the company's Administrators and Managers; nothing reaches any agent until one approves it, when it lands in the shared Skill `team-lessons`, and a rejected lesson never does.
-_Avoid_: memory, note, feedback
 
 **Inbox / الوارد**:
 What waits for one person: the Cards of the board that wait on them (a question, a Review they may decide, a Card given to them), agents' questions and requests, and what they were mentioned in. Includes notifications and My work.

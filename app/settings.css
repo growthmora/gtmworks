@@ -245,15 +245,6 @@
 .gw .sov .vc-play { flex: none; --od-icon-size: 14px; }
 .gw .sov .vc-quote { color: var(--gw-text-2); }
 .gw .sov .sov-soon .panel-empty { padding-block: 10px; }
-/* The rules an Agent was told in its chat (#18; design-reference: .rl-list, .rl-row), with an Owner's or a Manager's Remove */
-.gw .sov .rl-list { padding-block: var(--s1); }
-.gw .sov .rl-row { align-items: flex-start; }
-.gw .sov .rl-row .panel-row__icon { margin-top: 2px; }
-/* A rule keeps its own direction and lines up with the page, as the reference's rule rows do */
-[dir="ltr"] .gw .sov .rl-row .panel-row__t { text-align: left; }
-[dir="rtl"] .gw .sov .rl-row .panel-row__t { text-align: right; }
-.gw .sov .rl-said[data-utc] { visibility: hidden; }
-.gw .sov .rl-act { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
 
 /* usage */
 .gw .sov .use-seg { flex: none; }
@@ -341,7 +332,6 @@
 .gw .sov .ln-ic { width: 32px; height: 32px; flex: none; border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); display: inline-flex; align-items: center; justify-content: center; color: var(--gw-text-2); --od-icon-size: 16px; }
 .gw .sov .ln-body { display: grid; gap: 4px; min-width: 0; }
 .gw .sov .ln-t { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.7; color: var(--gw-text-1); overflow-wrap: anywhere; }
-.gw .sov .ln-row.is-off .ln-t { color: var(--gw-text-3); text-decoration: line-through; }
 .gw .sov .ln-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .sov .ln-meta .badge { height: 20px; --od-icon-size: 12px; }
 .gw .sov .ln-who { display: inline-flex; align-items: center; gap: 4px; color: var(--gw-text-2); }

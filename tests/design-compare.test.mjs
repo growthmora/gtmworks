@@ -101,7 +101,7 @@ test('a refused or failed fixture fails the step, so no capture runs on a half-l
 
 test('every screen says how to reach it in the reference and which built page it matches', () => {
   // A floor, not the full list: a screen removed from the map fails here, and adding one never edits this line (#113).
-  for (const name of ['account', 'agent', 'agent-chat', 'agents', 'board', 'home', 'home-alone', 'knowledge', 'learning', 'log', 'made-agent', 'made-card', 'new-agent', 'numbers', 'ready-roles', 'rule-saved', 'settings', 'settings-alone', 'waiting']) {
+  for (const name of ['account', 'agent', 'agent-chat', 'agents', 'board', 'home', 'home-alone', 'knowledge', 'learning', 'log', 'made-agent', 'made-card', 'new-agent', 'numbers', 'ready-roles', 'settings', 'settings-alone', 'waiting']) {
     assert.ok(Object.hasOwn(screens, name), `${name} is still a comparison screen`);
   }
   for (const [name, screen] of Object.entries(screens)) {
@@ -177,8 +177,10 @@ test('every screen says how to reach it in the reference and which built page it
   assert.equal(fixture.connectConversation, '62000000-0000-0000-0000-000000000009');
   assert.ok(readFileSync(fixture.file, 'utf8').includes(`'${fixture.connectConversation}','design-compare-fixture-connect','call-0','connect'`), 'its open connect card');
   assert.equal(screens['made-agent'].builtPath, `/c/rs-learning/settings?agent=${fixture.agent}`);
-  // A lasting rule told to Ads (#18): the saved line in the Conversation; Ads's page above lists the rule.
-  assert.equal(screens['rule-saved'].builtPath, null, 'the Conversation has a uuid path: pass the fixture\'s ruleConversation');
+  // The rule record is gone (#929): no screen compares a saved rule's line, and Learning is compared on its own page.
+  assert.ok(!Object.hasOwn(screens, 'rule-saved'));
+  assert.equal(screens.learning.builtPath, '/c/rs-learning/settings?section=learning');
+  assert.ok(!readFileSync(fixture.file, 'utf8').includes('agent_rules'), 'the fixture writes no rule');
   // The keyboard (#173): Arrow Down in the open account menu, and "N" on the board, pressed where the focus is.
   assert.deepEqual(screens['account-menu-keys'].builtSteps.at(-1), { press: 'ArrowDown' });
   assert.deepEqual(screens['account-menu-keys'].reference.steps.at(-1), { press: 'ArrowDown' });

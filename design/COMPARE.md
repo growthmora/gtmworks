@@ -95,8 +95,7 @@ The prototype has no URL routes. Its sidebar switches between four views (`data-
 | `standing-activity` | Always allow on the SEO article chat's approval (`th-seo`), then SEO's details on Activity: its standing permission at the end (#166) | none (pass `--built-path /c/rs-learning/chat/<agent>` of an Agent whose own profile keeps an entry an Always allow put there) |
 | `standing-settings` | The same Always allow, then Settings, Agents, SEO: its standing permission after Tools (#166) | none (pass `--built-path /c/rs-learning/settings?section=agents&agent=<agent>` of that Agent) |
 | `run-steps` | Sidebar, the Meta campaign chat (`th-meta`): Ads's reply with "Used 4 tools · 41 sec" pressed open, its four steps, one skipped (#141) | none (a uuid path; with the fixture pass `--built-path /c/rs-learning/conversations/62000000-0000-0000-0000-000000000007`; the steps are pressed open on both) |
-| `made-agent` | Settings, Agents, Ads: the page of an Agent Lead made, with when and at whose request, and the rules it was told (#18) | `/c/rs-learning/settings?agent=61000000-0000-0000-0000-000000000002` (the fixture's Ads) |
-| `rule-saved` | Sidebar, the chat in which Omar told Ads a lasting rule (`th-rule-ads`), with the saved line under Ads's reply (#18) | none (a uuid path; with the fixture pass `--built-path /c/rs-learning/conversations/62000000-0000-0000-0000-000000000003`) |
+| `made-agent` | Settings, Agents, Ads: the page of an Agent Lead made, with when and at whose request (#13). The reference also lists the rules it was told; the product has no Rules list (#929) | `/c/rs-learning/settings?agent=61000000-0000-0000-0000-000000000002` (the fixture's Ads) |
 | `chat-on-board` | Sidebar, the chat with Ads about the Meta campaign (`th-meta`), with the corner pill "On the board" (#144) | none (a uuid path; pass `--built-path /c/rs-learning/conversations/<id>` of a chat with an Agent other than the main one whose first reply put its Card on the board) |
 | `ask-agent` | Viewing as Youssef (team), his "Ask for an agent" tile: Lead's chat with the Member's hint (#17) | `/c/rs-learning/chat?new=agent` (with `--sign-in reviewer@example.com`) |
 | `request-sent` | Viewing as Youssef, his chat with Lead (`th-wa`) holding his request, not made yet (#17) | none (no built fixture: its set-up was a state of the compared screens removed by #257; set it up by hand before comparing) |
@@ -110,9 +109,9 @@ The prototype has no URL routes. Its sidebar switches between four views (`data-
 | `plus-menu` | The Conversation with Lead, the composer's "+" pressed: "Call an agent" and "Commands" (#153) | `/c/rs-learning/chat`, its "+" pressed |
 | `plus-menu-model` | The Conversation with Lead, the composer's "+" pressed and scrolled to its end: "Connect apps" with its count and the Owner's "Model" with the one in use checked (#158) | none (a uuid path; pass `--built-path /c/rs-learning/conversations/<id>` of the Owner's Conversation, its Agent on an Engine that lists models) |
 | `plus-apps` | The Conversation with Lead, the composer's "+" pressed, then Connect apps: the apps sheet over the chat, the keyboard in its search (#202) | `/c/rs-learning/chat`, its "+" pressed, then Connect apps (needs a Company profile in the Engine for the apps; without one the sheet says they can't be read) |
-| `learning` | Settings, Learning: Youssef's rule for Ads in "Learning suggestions", with Decline and Make it team-wide (#25). The product decides it where it waits | `/c/rs-learning/approvals` (needs the fixture's suggestion) |
+| `learning` | Settings, Learning: the learning mode (#28). The reference also lists Youssef's rule for Ads as a learning suggestion; the product has no rule or lesson (#929) | `/c/rs-learning/settings?section=learning` |
 
-The built settings overlay is route-backed: `/c/<slug>/settings` opens it, `?section=<name>` opens a section and `?agent=<id>` one Agent's page, so each state has one address. The `agent`, `made-card`, `made-agent`, `ready-roles`, `rule-saved` and `learning` rows need the comparison fixture (below); on the seed alone the overlay shows the Agents list. "none" means the product has no equivalent page yet. Pass `--built-path` once a ticket builds one, and add it to the table in the same change.
+The built settings overlay is route-backed: `/c/<slug>/settings` opens it, `?section=<name>` opens a section and `?agent=<id>` one Agent's page, so each state has one address. The `agent`, `made-card`, `made-agent` and `ready-roles` rows need the comparison fixture (below); on the seed alone the overlay shows the Agents list. "none" means the product has no equivalent page yet. Pass `--built-path` once a ticket builds one, and add it to the table in the same change.
 
 Every screen starts from the prototype's default state. The "viewing as" switcher is touched only by the alone screens and by `ask-agent`, `request-sent`, `request-made` and the `access-` screens, which show Youssef, a Contributor (#17, #167). To add a screen, add a row in `scripts/design-compare-lib.mjs` with its steps (`click`, `waitFor` or `scrollTo`, each with a CSS selector) and its built path.
 
@@ -153,10 +152,8 @@ gh workflow run design-compare.yml --ref <branch> -f screen=agent-chat -f fixtur
 gh workflow run design-compare.yml --ref <branch> -f screen=made-card -f fixture=true -f built_path=/c/rs-learning/conversations/62000000-0000-0000-0000-000000000002
 # The ready-made gallery over Lead's New agent chat (#14)
 gh workflow run design-compare.yml --ref <branch> -f screen=ready-roles -f fixture=true
-# The chat in which Omar told Ads a lasting rule, with the saved line (#18)
-gh workflow run design-compare.yml --ref <branch> -f screen=rule-saved -f fixture=true -f built_path=/c/rs-learning/conversations/62000000-0000-0000-0000-000000000003
-# The first Contributor's rule for the team waiting in Omar's "Waiting on you", against the reference's Learning suggestions (#25)
-gh workflow run design-compare.yml --ref <branch> -f screen=learning -f fixture=true
+# Settings, Learning: the learning mode (#28, #929)
+gh workflow run design-compare.yml --ref <branch> -f screen=learning
 # Ads's open question card, the angle of the Meta campaign, waiting on Omar's answer (#138)
 gh workflow run design-compare.yml --ref <branch> -f screen=question-card -f fixture=true -f built_path=/c/rs-learning/conversations/62000000-0000-0000-0000-000000000005
 # Ads's hand card, the article to publish on WordPress, waiting on Omar's Done it (#139)

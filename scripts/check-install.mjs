@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 const {hermesEngine:engineFor}=await import(`${process.cwd()}/lib/engine/contract.mjs`);
 const {registerEngine}=await import(`${process.cwd()}/lib/engine-record.mjs`);
-const {writeSoulRules}=await import(`${process.cwd()}/lib/engine/souls.mjs`);
 const {provideSharedSpace,writeSharedSkill,readSharedSkill}=await import(`${process.cwd()}/lib/engine/skills.mjs`);
 const {knowledgeSkill}=await import(`${process.cwd()}/lib/company-knowledge-skill.mjs`);
 
@@ -13,12 +12,13 @@ const origin='http://gateway:8080';
 const admin=createClient(origin,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false}});
 const credentials={email:'restore@example.com',password:'Install-restore-239!'};
 const checked=async query=>{const {data,error}=await query; assert.equal(error,null,JSON.stringify(error)); return data;};
-// The Agents' profiles, rules, knowledge, skills, memory and history live only in the bundled Engine's volume (#349): a
-// rule and the Company knowledge are written through the engine contract before the backup and read back after the
-// restore, so a backup that left the volume out fails here.
+// The Agents' profiles, instructions, knowledge, skills, memory and history live only in the bundled Engine's volume
+// (#349): an Agent's instruction and the Company knowledge are written through the engine contract before the backup and
+// read back after the restore, so a backup that left the volume out fails here.
 assert.ok(process.env.ENGINE_KEY,'the install key is in the web container');
 const engine={address:process.env.HERMES_ADDRESS||'http://gtmworks-engine-first:8642',profile:'default',key:process.env.ENGINE_KEY};
-// An Agent profile the worker writes no rules into, so only the Engine's volume can give the rule back after a restore.
+// An Agent profile no Agent of the database names, so only the Engine's volume can give its instruction back after a
+// restore.
 const ruleProfile='ag-00000000000000000000000000000349';
 const rule='Always close the install check with the line keep this rule.';
 const knowledge='The install check calls its customers partners.';
@@ -43,11 +43,10 @@ if(seed) {
   const creative=await checked(admin.from('work_creatives').insert({company_id:company,card_id:card.id,name:'keep.txt'}).select('id').single());
   await checked(admin.from('work_versions').insert({company_id:company,card_id:card.id,creative_id:creative.id,path}));
  }
- // An Agent with a rule in its SOUL.md, and each Company's knowledge in its shared space (ADR 0016, #344).
- const agent=await engineFor(engine).createAgent({name:ruleProfile,instructions:'You are the install check Agent.'});
+ // An Agent with a line of its instructions in its SOUL.md, and each Company's knowledge in its shared space (ADR 0016,
+ // #344).
+ const agent=await engineFor(engine).createAgent({name:ruleProfile,instructions:`You are the install check Agent.\n${rule}`});
  assert.ok(['created','exists'].includes(agent.state),`the Agent profile: ${agent.state}`);
- const ruled=await writeSoulRules(engine,{profile:ruleProfile,rules:[rule]});
- assert.ok(['written','unchanged'].includes(ruled.state),`the Agent rule: ${ruled.state}`);
  for(const company of companies) {
   // The worker makes a shared space only for a Company with a recorded profile, which these have not: the check makes it.
   const space=await provideSharedSpace(engine,{name:spaceOf(company)});
@@ -59,7 +58,7 @@ if(seed) {
 // Read back from the Engine's volume: the seed reads what it just wrote, and verify reads the volume a restore put back.
 const kept=await engineFor(engine).readAgent(ruleProfile);
 assert.equal(kept.state,'found','the restored volume holds the Agent profile');
-assert.ok(kept.agent.instructions.includes(rule),'the restored volume holds the Agent rule');
+assert.ok(kept.agent.instructions.includes(rule),'the restored volume holds the Agent\'s instruction');
 const person=createClient(origin,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,{auth:{persistSession:false}});
 const {user}=await checked(person.auth.signInWithPassword(credentials));
 assert.equal((await checked(person.from('people').select('name').eq('id',user.id).single())).name,'Restore Person');

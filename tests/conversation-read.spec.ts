@@ -115,7 +115,7 @@ test('each reply lists the tool calls its own turn holds, with no matching by ti
   {role:'assistant',content:'Let me check.',tool_calls:[call('call_1','web_search',{query:'accounting courses Cairo'})],timestamp:101},
   {role:'tool',tool_call_id:'call_1',tool_name:'web_search',content:'{"results":[]}',timestamp:102},
   // The reply's own stamp is before its turn began: it is still the reply of the turn its session order puts it after.
-  replied(90,'Here is the plan.\n\n```gtmworks-tool\n{"name":"save_rule","arguments":{"rule":"Audit the ads"}}\n```\n\nMEDIA:/work/co-rs-learning/plan.pdf'),
+  replied(90,'Here is the plan.\n\n```gtmworks-tool\n{"name":"hand_to_agent","arguments":{"agent":"Ads","goal":"Audit the ads"}}\n```\n\nMEDIA:/work/co-rs-learning/plan.pdf'),
   user(200,'And the budget?'),replied(201,'15,000 a month.')]);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await open(page,conversation);

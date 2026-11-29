@@ -587,7 +587,7 @@ test('the install job leaves the successful update to issue 52 and keeps the fai
 // The Agents' profiles, rules, knowledge, skills, memory and history live only in the bundled Engine's volume (#349), so
 // the install job writes a rule and the Company knowledge through the engine contract before the backup and reads both
 // back after the restore: a backup that left the volume out fails there.
-test('the install job writes an Agent rule and the Company knowledge before the backup and reads both back after the restore', () => {
+test('the install job writes an Agent\'s instruction and the Company knowledge before the backup and reads both back after the restore', () => {
  const run=installJob().steps.find(step=>step.env?.INSTALL_REF).run;
  const lines=run.split('\n');
  const at=pattern=>lines.findIndex(line=>pattern.test(line));
@@ -596,7 +596,7 @@ test('the install job writes an Agent rule and the Company knowledge before the 
  for(const [index,name] of [[seed,'seed'],[backup,'backup'],[restore,'restore'],[verify,'verify']]) assert.ok(index>=0,`the job runs ${name}`);
  assert.ok(seed<backup&&backup<restore&&restore<verify,lines.join('\n'));
  const script=readFileSync('scripts/check-install.mjs','utf8');
- for(const call of ['writeSoulRules','writeSharedSkill','readSharedSkill']) assert.match(script,new RegExp(`${call}\\(`),`check-install.mjs ${call}`);
+ for(const call of ['createAgent','writeSharedSkill','readSharedSkill']) assert.match(script,new RegExp(`${call}\\(`),`check-install.mjs ${call}`);
  assert.match(script,/knowledgeSkill\(/);
 });
 

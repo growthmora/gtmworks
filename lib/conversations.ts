@@ -13,12 +13,8 @@ export type { PermissionChoice };
 // Agent shows with its reply (#136) is placed the same way. A job the chat's Agent handed another Agent (#317, #475) is a
 // quiet row under that reply (`kind` handed), drawn from gtmworks's own record of the handover, and the other Agent's
 // answer is its own message after it (withHandoverAnswers).
-// A lasting rule the Agent saved in a run (#18) shows as a saved line (`kind` saved) after the Agent's reply of that run,
-// or after the message that told it when the reply was nothing but the call. A rule since removed keeps its line, since
-// the Conversation is the record as people saw it; only its way to the Agent's page goes, with the Agent's.
-// A Contributor's rule is a suggestion (#25): its line names who it was sent to (`sentTo`), and the Owner's or a
-// Manager's decision shows as its own line (`kind` decided) at the time it was made, as an Owner's answer to a request
-// does.
+// An Owner's answer to a request shows as its own line (`kind` decided) at the time it was made. The rule record is gone
+// (#929): no line says a lasting rule was saved, suggested or decided.
 export type MadeAgent={id:string,connection_id:string,name:string,job:string,apps:string[],fresh:boolean,created_at:string};
 // `owners` names whom a waiting request waits on ("When Omar says yes"); a made request's `agent` is null once removed.
 type RequestBase={id:number,name:string,job:string,apps:string[],askedBy:string,askedWith:string};
@@ -94,11 +90,9 @@ export type AgentAccessView={id:number,named:{first:string,name:string,role:stri
 export type LeadCard={kind:'made',agent:MadeAgent}|{kind:'request',request:AgentRequestView}|{kind:'change',change:ChangeProposalView}|{kind:'access',access:AgentAccessView}|{kind:'reply',card:ReplyCard}|{kind:'handed',from:{name:string,face:string},name:string,face:string,goal:string,failed?:true,stopped?:true}
  // The morning's card (#183) sits under the main Agent's greeting in a Conversation the morning opened.
  |{kind:'morning',morning:import('./good-morning-card').MorningCard};
-export type SavedRule={id:string,agent:string|null,removed:boolean,said_at:string,sentTo?:string[]};
-type RuleDecision={approved:boolean,by:string,rule:string,at:string};
 // An Owner's or a Manager's answer to a request for a hidden Agent (#167): opened, naming the Agent the person now sees
 // (null when they no longer do), or no, naming nothing of it.
-export type Decision=({kind:'rule'}&RuleDecision)|({kind:'request',by:string,name:string,at:string}&({made:true}|{made:false,reason:string}))
+export type Decision=({kind:'request',by:string,name:string,at:string}&({made:true}|{made:false,reason:string}))
  |({kind:'access',by:string,at:string}&({opened:true,agent:{id:string,connection_id:string,name:string}|null}|{opened:false}));
 // The tool calls the Engine made for the Run of an Agent's reply (#141), in the Engine's order, and the Run's length in
 // seconds, read from the Agent's session when the chat opens (#346). A call whose result never came is `started`; one
@@ -131,7 +125,7 @@ export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'n
 // A message its person just sent is drawn by the page before its record holds it (`sending`, #756, lib/sending.ts),
 // `posting` until the send is answered; no record the server reads has one. On the Engine (#877) it names its Run once
 // the Engine took it (`run`), and is `behind` while the Engine says it waits its turn behind another.
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'saved'|'decided'|'asked'|'answer'|'handed'|'handedOn'|'sending'|'summary',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,model_refused?:boolean,agent_id?:string|null,face?:string,cards?:LeadCard[],saved?:SavedRule[],decided?:Decision,steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string};
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'decided'|'asked'|'answer'|'handed'|'handedOn'|'sending'|'summary',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,model_refused?:boolean,agent_id?:string|null,face?:string,cards?:LeadCard[],decided?:Decision,steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string};
 type StoredMessage=ConversationMessage&{run_id:string,hand_card?:number|null,missed_files?:string[]|null};
 export const conversationColumns='id,agent_id,kept_agent_id,agent_name,hermes_session_id,good_morning,good_morning_day,hermes_agents(connection_id,is_default)';
 // A card of a run as the record places it. A question (#138) also carries the answer its person gave, drawn as their
@@ -163,14 +157,13 @@ const isAsked=(row:PlacedCard)=>row.card.kind==='reply'&&(row.card.card.kind==='
 // still in its text (a reply kept before) is taken out and named the same way, so no path is ever shown.
 export type StoredFile={id:number,name:string,message_id:number|null,send_key:string|null,position:number,content_type?:string};
 const messageFiles=(rows:{id:number,name:string,content_type?:string}[]):MessageFile[]=>rows.map(({id,name,content_type})=>({id,name,...(content_type&&isThumbnail(content_type)?{image:true as const}:{})}));
-export const shown=(messages:StoredMessage[],ends:RunEnd[]=[],leadCards:PlacedCard[]=[],agentName='',saved:{run_id:string,rule:SavedRule}[]=[],runSteps:RunStepsRow[]=[],files:StoredFile[]=[]):ConversationMessage[]=>messages.flatMap(message=>{
+export const shown=(messages:StoredMessage[],ends:RunEnd[]=[],leadCards:PlacedCard[]=[],agentName='',runSteps:RunStepsRow[]=[],files:StoredFile[]=[]):ConversationMessage[]=>messages.flatMap(message=>{
  const sent=messageFiles(files.filter(row=>row.message_id===message.id));
  const text=message.author==='agent'?replyShown(message.body,message.missed_files):{body:message.body};
  const plain={id:message.id,author:message.author,author_name:message.author_name,...text,lost:message.author==='person'&&ends.some(run=>run.run_id===message.run_id&&run.outcome==='lost'),created_at:message.created_at,...(message.agent_id?{agent_id:message.agent_id}:{}),...(sent.length?{files:sent}:{})};
  const replied=message.author==='agent'||messages.some(other=>other.author==='agent'&&other.run_id===message.run_id);
  // A connect card (#203) sits right under the reply's text, before the run's other cards (design-reference: msgHTML).
  const ofRun=leadCards.filter(row=>row.run_id===message.run_id&&!isAsked(row)).sort((a,b)=>Number(isConnect(b))-Number(isConnect(a))); const cards=ofRun.map(row=>row.card);
- const rules=saved.filter(row=>row.run_id===message.run_id).map(row=>row.rule);
  const asked=message.author==='person'?leadCards.filter(row=>row.run_id===message.run_id&&isAsked(row)).flatMap((row):ConversationMessage[]=>{
   const id=row.card.kind==='reply'?row.card.card.id:0;
   return [{id,author:'agent',author_name:agentName,body:row.said??'',created_at:row.at,kind:'asked',cards:[row.card]},
@@ -181,8 +174,7 @@ export const shown=(messages:StoredMessage[],ends:RunEnd[]=[],leadCards:PlacedCa
  const reply={...plain,...(cards.length?{cards}:{}),...(steps?{steps:{list:steps.steps.map(({tool,preview,state,sandbox,routine})=>({tool,preview,state,...(sandbox?{sandbox}:{}),...(routine?{routine}:{})})),seconds:steps.seconds}}:{})};
  const turn:ConversationMessage[]=message.author==='agent'?[reply]
   :replied||!cards.length?[...own,...asked]:[...own,...asked,{id:message.id,author:'agent',author_name:agentName,body:'',created_at:ofRun[0].at,kind:'made',cards}];
- const last=message.author==='agent'||!replied;
- return last&&rules.length?[...turn,{id:message.id,author:'agent',author_name:agentName,body:'',created_at:rules[0].said_at,kind:'saved',saved:rules}]:turn;
+ return turn;
 });
 // #475: the asked Agent's answer to a handover, drawn as that Agent's own message, with "to {asking Agent}" on its
 // sender line (`kind` handed, `to`), where it came in: after the reply that handed the job over and before the asking

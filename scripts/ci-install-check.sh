@@ -794,7 +794,7 @@ done
 }
 
 # agents: Agents on their Engines (#378, #408): an Agent made and run through the contract, the Engine management listener
-# never public, the profile of each Company with the terminal, files and code execution on, its memory and lessons kept
+# never public, the profile of each Company with the terminal, files and code execution on, its memory and knowledge kept
 # to its own Company, the apps, and the scan that neither the Engine nor the sandbox holds a key of gtmworks. The area
 # makes the install it starts from, its first run and its second Company itself, so first-install no longer runs it
 # (#408). What an Agent runs in its Company's work sandbox is the agents-sandbox area's, on a machine of its own (#553).
@@ -822,8 +822,8 @@ if docker run --rm --network host curlimages/curl:8.12.1 -sS -o /dev/null --max-
 # their Company's profiles, with terminal, files and code execution off in the profile's config and absent from
 # its Runs' toolsets, with the terminal, files and code execution on and run in the Company's work sandbox.
 # A run on each answers across the two Engines, and a memory written in the first Engine reaches its run and never an
-# Agent of the other Company. A lesson its Owner approves reaches the runs of the
-# first Company's Agents only, which cannot change it (#122).
+# Agent of the other Company. The Company knowledge its Owner writes reaches the runs of the
+# first Company's Agents only, which cannot change it (#122, #344).
 engine_node "$engine_key" - prepare < scripts/check-install-profiles.mjs | tee prepare-profiles.log || fail 'two companies get two profiles on two Engines with the work tools on, each with one shared space'
 first=$(tail -n 1 prepare-profiles.log)
 [[ $first =~ ^co-[0-9a-f]{32}$ ]] || fail "the first company's profile name"
@@ -833,7 +833,7 @@ if db -c "insert into public.hermes_agents(company_id,profile,name,speciality) v
 grep -q hermesProfileNotShared profile-refusal.log || { cat profile-refusal.log >&2; fail 'the database refuses a profile of another company, by its guard'; }
 marker="memory-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker exec -i "$engine_id" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$first" "$marker" || fail "write a memory in the first company's profile"
-engine_node "$engine_key" - verify "$marker" < scripts/check-install-profiles.mjs || fail "runs on each company profile answer, and a company's memory and approved lessons stay in its own runs"
+engine_node "$engine_key" - verify "$marker" < scripts/check-install-profiles.mjs || fail "runs on each company profile answer, and a company's memory and knowledge stay in its own runs"
 # Apps (#30, #458), on the first company's profile with no vendor sign-in: every entry of the pinned Engine's catalogue is
 # offered; connecting a catalogue app writes no tool filter and comes back through gtmworks; and the Owner's own server is
 # added, tested, turned on for one Agent and removed through the same driver, for no sign-in, a token and OAuth, against a
@@ -1113,7 +1113,7 @@ complete_setup || fail 'first run before the backup'
 cp .env.install .env.install.before
 # The migration history the fresh install must bring back with the archive.
 db -c 'select name from gtmworks_install.schema_migrations order by name' > before || fail 'read the migrations before the backup'
-# The source install's own backup and restore (#402, #409): seed also writes an Agent's rule and each Company's
+# The source install's own backup and restore (#402, #409): seed also writes an Agent's instruction and each Company's
 # knowledge through the engine contract, and verify reads both back after the restore: they live only in the Hermes
 # volume the backup now holds (#349). Identities, the encryption and signing keys, and the migration history come back
 # into a fresh empty install from the one archive.

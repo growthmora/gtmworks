@@ -68,8 +68,8 @@ export function AgentSkills({agent,name,slug,learning,skills,editable}:{agent:st
  </section>;
 }
 
-// How it works is the Agent's profile SOUL.md outside the team's rules section (#176), with the reference's tall field,
-// its hint and a counter of the whole file against the size the Engine loads (the rules section counts). The field takes
+// How it works is the Agent's profile SOUL.md outside gtmworks's section (#176), with the reference's tall field,
+// its hint and a counter of the whole file against the size the Engine loads (the section counts). The field takes
 // no text that would push the file past that size; there is no placeholder (the reference's name demo Agents).
 export function AgentInstructions({agent,name,instructions,sectionChars,limit}:{agent:string,name:string,instructions:string,sectionChars:number,limit:number}) {
  const {t,locale}=useI18n();

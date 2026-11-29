@@ -1,6 +1,5 @@
 'use client';
-import { useState, useTransition, type KeyboardEvent } from 'react';
-import { useRouter } from 'next/navigation';
+import { type KeyboardEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { LearningAgent } from '@/lib/company-learning.mjs';
 import { SettingsIcon } from './settings-icons';
@@ -8,16 +7,9 @@ import { Label } from './settings-overlay-parts';
 import { send, useSave, type Answer } from './settings-saved';
 import { ApplyBar, useCompanyApply } from './company-apply';
 
-// The Learning section's controls (#28, #938): the Owner's mode applied to every Agent or chosen for one Agent, and an Owner's or a
-// Manager's "Forget this" and "Bring it back" on a rule. Each sends one request to a route that checks the Role again
-// (/api/agent-settings, /api/agent-rules). A mode is marked at once and says "Saving" while the Engine writes it, and is
-// then held on the page (app/settings-saved.ts, #663); a rule's change reads the page again.
-async function sendRule(method:'POST'|'PUT',body:object) {
- try {
-  const response=await fetch('/api/agent-rules',{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  return response.ok;
- } catch { return false; }
-}
+// The Learning section's controls (#28, #938): the Owner's mode applied to every Agent or chosen for one Agent. Each
+// sends one request to a route that checks the Role again (/api/agent-settings). A mode is marked at once and says
+// "Saving" while the Engine writes it, and is then held on the page (app/settings-saved.ts, #663).
 type Mode='auto'|'ask';
 type Read=Mode|'mixed'|null;
 const modeLabels=['auto','ask'] as const;
@@ -126,21 +118,4 @@ export function AgentLearningMode({agent,labelId,mode,busy=false,onChoose}:{agen
    <button type="button" key={choice} role="radio" id={idOf(choice)} aria-checked={chosen===choice} tabIndex={chosen===choice||(chosen===null&&index===0)?0:-1}
     onClick={()=>choose(choice)} onKeyDown={event=>move(event,index)}>{t(modeName[choice])}</button>)}
   </div>;
-}
-
-// "Forget this" on a rule, and "Bring it back" on one that was forgotten (reference: ln-forget, ln-unforget). The
-// server checks the Role again (remove_agent_rule, restore_agent_rule); the focus moves to the next rule's control, or
-// to the list's heading when none is left.
-export function RuleActions({company,rule,body,removed}:{company:string,rule:string,body:string,removed:boolean}) {
- const {t}=useI18n(); const router=useRouter(); const [pending,startTransition]=useTransition(); const [failed,setFailed]=useState(false);
- const act=(button:HTMLButtonElement)=>startTransition(async()=>{
-  setFailed(false);
-  if(!await sendRule(removed?'PUT':'POST',{company,rule})) { setFailed(true); return; }
-  const buttons=[...document.querySelectorAll<HTMLButtonElement>('.ln-rule-act')]; const at=buttons.indexOf(button);
-  (buttons[at+1]||buttons[at-1]||document.getElementById('ln-h-rec'))?.focus();
-  router.refresh();
- });
- const name=body.length>40?`${body.slice(0,40)}…`:body;
- return <span className="ln-acts">{failed&&<span className="set-err" role="alert">{t(removed?'settingsLearnBringBackFailed':'settingsLearnForgetFailed')}</span>}
-  <button type="button" className="link-btn ln-rule-act" disabled={pending} aria-label={t(removed?'settingsLearnBringBackLabel':'settingsLearnForgetLabel',name)} onClick={event=>act(event.currentTarget)}>{t(removed?'settingsLearnBringBack':'settingsLearnForget')}</button></span>;
 }

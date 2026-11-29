@@ -51,7 +51,7 @@ const parts:Record<string,{section:string,agent?:boolean,skill?:boolean,read:(as
  sandbox:{section:'company',read:async({company})=>{ try { return await (await companyEngine(company))?.on('default')?.files.sandbox()??{state:'unreachable'}; } catch { return {state:'unreachable'}; } }},
  // The token use of the period of every Company the reader manages (#347, #32).
  usage:{section:'usage',read:({person,days})=>managedUsage(person,days)},
- learning:{section:'learning',read:({db,company})=>readCompanyLearning(db,{company}).catch(()=>({state:'failed',agents:null,rules:null,lessons:null}))},
+ learning:{section:'learning',read:({db,company})=>readCompanyLearning(db,{company}).catch(()=>({state:'failed',agents:null}))},
  skillPage:{section:'learning',agent:true,skill:true,read:({db,company,agent,skill,person})=>readCompanySkillPage(db,{company,agent,name:skill,person}).catch(()=>null)},
  routines:{section:'routines',read:({db,company})=>readCompanyRoutines(db,{company}).catch(()=>({state:'failed',agents:null}))},
  knowledge:{section:'knowledge',read:({db,company})=>readKnowledge(db,company).catch(()=>({state:'failed',parts:null}))},

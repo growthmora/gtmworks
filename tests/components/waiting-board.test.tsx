@@ -11,7 +11,7 @@ import '@/app/shell.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/approvals', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
-vi.mock('@/app/c/[slug]/[[...section]]/skill-actions', () => ({ answerAgentAccess: vi.fn(), decideAgentRule: vi.fn(), answerAgentRequest: vi.fn(), answerAgentChange: vi.fn() }));
+vi.mock('@/app/c/[slug]/[[...section]]/skill-actions', () => ({ answerAgentAccess: vi.fn(), answerAgentRequest: vi.fn(), answerAgentChange: vi.fn() }));
 
 // "Waiting on you" (/approvals, spec #831, #846) is the Engine's board opened on its first column, which holds the reader's
 // own list: the board's Cards that wait on them and their other rows. The board's other waiting Cards are not drawn there,

@@ -1,0 +1,1 @@
+| `removed-names.json` | The tables and database functions of each feature spec #926 switches off, one entry per feature with the ticket that switched it off: the rule record's `agent_rules` and its functions (#929). Kept beside the check that keeps them out of the product; the removal spec reads it to name what it drops (ADR 0036 item 6). | — | removed-off.test.mjs | new |

@@ -60,8 +60,9 @@ export function UsagePart({slug,company,period,asked}:{slug:string,company:strin
   </>}</>;
 }
 
-// How each Agent learns, and what it learned (#28): the rules and lessons the database holds (`stored`, drawn with the
-// page), then each Agent's mode and the Skills the Engine's learning graph marks, from its own Engine profile. A read
+// How each Agent learns, and what it learned (#28): the Agents and their mode choices the database holds (`stored`,
+// drawn with the page), then each Agent's mode and the Skills the Engine's learning graph marks, from its own Engine
+// profile. A read
 // that fails leaves the service's own refusal on the page, never an empty mode.
 export function LearningPart({slug,company,canManage,owner,stored,asked}:{slug:string,company:string,canManage:boolean,owner:boolean,stored:CompanyLearning|null,asked:number}) {
  const {t}=useI18n();

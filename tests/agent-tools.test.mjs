@@ -6,7 +6,7 @@ import { fakeEngine } from './fake-engine.mjs';
 
 const profile='co-10000000000000000000000000000001';
 // `answer` is the database's answer to every call.
-function harness(/** @type {object} */ engineOverride={},/** @type {object} */ answer={state:'saved',rule:'rule-1'}) {
+function harness(/** @type {object} */ engineOverride={},/** @type {object} */ answer={state:'shown',card:1}) {
  const fake=fakeEngine(); const engine={...fake.engineFor({}),...engineOverride}; const rpcs=/** @type {[string,object][]} */([]);
  const db={rpc:async(/** @type {string} */ name,/** @type {object} */ args)=>{ rpcs.push([name,args]); return {data:answer,error:null}; }};
  const call=(/** @type {string} */ name,/** @type {unknown} */ args)=>runToolCall({db,engine,profile,conversation:'conversation-1',run:'run-1'},{id:'call-0',name,arguments:args});
@@ -35,44 +35,17 @@ test('no Run is offered a tool that makes, asks for or opens an Agent or propose
  assert.deepEqual([fake.agentReads,fake.appReads.count,rpcs],[[],0,[]]);
 });
 
-test('a save_rule call whose rule does not read is ignored, and nothing is asked of the database',async()=>{
+// #929: the rule record is gone. A person tells an Agent what to remember and it keeps it in its own memory, so no Run is
+// offered a tool that saves or suggests a rule, no tool text names one, and a reply that writes a call to one asks
+// neither the Engine nor the database.
+test('no Run is offered a rule tool, and a call to one saves nothing',async()=>{
+ const gone=['save_rule','suggest_rule','suggest_team_rule'];
+ const texts=toolSpecTexts();
+ for(const name of gone) assert.ok(!Object.hasOwn(texts,name),`${name} is offered to no Run`);
+ for(const text of Object.values(texts)) assert.doesNotMatch(text,/lasting rule|save_rule|suggest_rule|suggest_team_rule/,'no tool text names a rule tool');
  const {fake,rpcs,call}=harness();
- for(const args of /** @type {unknown[]} */([null,{},{rule:'  '},{rule:7},{rule:'x'.repeat(501)},{rule:'من دلوقتي\u0000'}]))
-  assert.deepEqual(await call('save_rule',args),{state:'ignored'},JSON.stringify(args)?.slice(0,60));
+ for(const name of gone) assert.deepEqual(await call(name,{rule:'From now on, no emojis'}),{state:'ignored'},name);
  assert.deepEqual([fake.agentReads,rpcs],[[],[]]);
-});
-
-test('save_rule asks the database with the trimmed rule, whatever the Engine\'s profile, and answers what it saved',async()=>{
- const {fake,rpcs,call}=harness({},{state:'saved',rule:'rule-1'});
- assert.deepEqual(await call('save_rule',{rule:' من دلوقتي ما تبعتش حاجة للعميل من غير ما أشوفها\n'}),{state:'saved',rule:'rule-1'});
- assert.deepEqual(rpcs,[['agent_save_rule',{conversation:'conversation-1',run:'run-1',call:'call-0',rule:'من دلوقتي ما تبعتش حاجة للعميل من غير ما أشوفها'}]]);
- assert.deepEqual(fake.agentReads,[]);
- await call('save_rule',{rule:'y'.repeat(500)});
- assert.equal(rpcs.length,2);
-});
-
-test('suggest_rule reads its rule as save_rule does, asks the database the same, and answers the suggestion it kept',async()=>{
- const {fake,rpcs,call}=harness({},{state:'suggested',rule:'rule-2'});
- for(const args of /** @type {unknown[]} */([null,{},{rule:'  '},{rule:'x'.repeat(501)}])) assert.deepEqual(await call('suggest_rule',args),{state:'ignored'},JSON.stringify(args)?.slice(0,60));
- assert.deepEqual(await call('suggest_rule',{rule:' From now on, no emojis\n'}),{state:'suggested',rule:'rule-2'});
- assert.deepEqual(rpcs,[['agent_save_rule',{conversation:'conversation-1',run:'run-1',call:'call-0',rule:'From now on, no emojis'}]]);
- assert.deepEqual(fake.agentReads,[]);
- const specs=toolSpecTexts();
- assert.deepEqual(JSON.parse(specs.suggest_rule).parameters,JSON.parse(specs.save_rule).parameters,'the model gives the same argument to either');
- assert.match(JSON.parse(specs.suggest_rule).description,/suggestion for the whole team/);
-});
-
-// The version a Contributor's new run is offered (review of #340): the rule waits for an OK before it reaches the Agent.
-test('suggest_team_rule keeps a rule as suggest_rule does, and says it reaches the Agent only once approved',async()=>{
- const {rpcs,call}=harness({},{state:'suggested',rule:'rule-3'});
- assert.deepEqual(await call('suggest_team_rule',{rule:' From now on, no emojis\n'}),{state:'suggested',rule:'rule-3'});
- assert.deepEqual(rpcs,[['agent_save_rule',{conversation:'conversation-1',run:'run-1',call:'call-0',rule:'From now on, no emojis'}]]);
- const specs=toolSpecTexts();
- assert.deepEqual(JSON.parse(specs.suggest_team_rule).parameters,JSON.parse(specs.suggest_rule).parameters);
- const {description}=JSON.parse(specs.suggest_team_rule);
- assert.match(description,/suggestion for the whole team/);
- assert.match(description,/once one of them approves it/);
- assert.doesNotMatch(description,/at once/,'it never says the rule reaches the teller before it is approved');
 });
 
 test('show_draft asks the database to show the draft as the model wrote it, trimmed and without NUL or a lone surrogate, and the Engine is not asked',async()=>{
@@ -202,10 +175,6 @@ test('an Engine is ready for a new Agent only when it has the Company\'s profile
 test('the tool texts a run may already be pinned with stay byte for byte as they were',()=>{
  const sha=(/** @type {string} */ value)=>createHash('sha256').update(value).digest('hex');
  const specs=toolSpecTexts();
- assert.deepEqual({save_rule:sha(specs.save_rule),suggest_rule:sha(specs.suggest_rule)},{
-  save_rule:'57d671d0e25a566996b232a7502f7b5701de124fde7d637072b73d0148797093',
-  suggest_rule:'b968872c1d39b12cceba952c080a66432d778dba12b77f1e155c032495a3ac2c',
- });
  assert.equal(sha(specs.show_draft),'14f3e489f8903145db328693857952e95f34678a9071a2b50a48f1180ff4754c','show_draft (#136)');
  assert.equal(sha(specs.show_review),'5370ac820042bd31ca7cb07dc9a1b7e7002a9e43427ed9ebb33fd6fd926dc9e1','show_review (#137)');
  // #714 gave it the optional "on my screen" with the button it stopped at, and the step the Agent wants its person to

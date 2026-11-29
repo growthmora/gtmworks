@@ -43,6 +43,16 @@ test('the glossary holds no Channel, and no term names a channel', () => {
  assert.match(entry('Run'),/a Card's work is a Run on that Card\./);
  assert.match(entry('Archived'),/Said of a Card \(the Engine's own archived status, which stops its open Run first, after one confirmation\) or a Conversation; neither is deleted\./);
 });
+// Spec #926 (#929): the rule record and the approval of a lesson are gone. The glossary holds no Lesson, and the
+// Company's shared Skills carry the Company knowledge, not a lesson: what the whole team shares is written there.
+test('the glossary holds no Lesson, and the Company\'s shared Skills name no lesson', () => {
+ const glossary=readFileSync('GLOSSARY.md','utf8');
+ const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
+ assert.ok(!glossary.includes('**Lesson /'),'Lesson has left the glossary');
+ assert.doesNotMatch(glossary,/\blessons?\b|team-lessons|درس/i,'no term names a lesson');
+ assert.match(entry('Company\'s shared Skills'),/The Company knowledge is kept there/);
+ assert.doesNotMatch(entry('Skill'),/team-lessons/);
+});
 test('UI source uses the glossary term for cards', () => {
  for(const directory of ['app','lib','components','src','worker','supabase/migrations'].filter(existsSync)) {
   for(const file of readdirSync(directory,{recursive:true}).filter(file=>/\.(?:[cm]?[jt]sx?|css|html|json|sql)$/.test(file))) {

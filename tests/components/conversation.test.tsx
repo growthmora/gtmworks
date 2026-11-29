@@ -526,20 +526,6 @@ test('the made card moved from its own turn into the Agent\'s reply does not ris
  expect(document.querySelector('.ac-card')!.className).toBe('ac-card');
 });
 
-test('a saved rule\'s line moved from under the person\'s message to under the reply does not rise again', async () => {
- const rule = { id: 'r-1', agent: 'ag-1', removed: false, said_at: at };
- const early = { id: 1, author: 'agent' as const, author_name: 'Mona', body: '', created_at: at, kind: 'saved' as const, saved: [rule] };
- const reply = { id: 2, author: 'agent' as const, author_name: 'Mona', body: 'Noted.', created_at: at };
- const late = { id: 2, author: 'agent' as const, author_name: 'Mona', body: '', created_at: at, kind: 'saved' as const, saved: [rule] };
- const screen = await render(inShell(talk([sent], { pending: true })));
- const line = () => document.querySelector('[data-kind="saved"]');
- await screen.rerender(inShell(talk([sent, early], { pending: true })));
- await expect.poll(() => line()?.classList.contains('msg-in')).toBe(true);
- await screen.rerender(inShell(talk([sent, reply, late])));
- await expect.poll(() => turnOf('Noted.')).toBeTruthy();
- expect(line()!.classList.contains('msg-in')).toBe(false);
-});
-
 // #520: the server draws the page in UTC and the reader is in Cairo, two hours ahead in November. Each message's time
 // is drawn in UTC, hidden, until the page hydrates, then in the reader's own zone, with no hydration mismatch.
 test('a message\'s time the server drew in UTC shows in the reader\'s own zone once the page hydrates, with no hydration error', async () => {

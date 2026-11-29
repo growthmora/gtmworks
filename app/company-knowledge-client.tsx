@@ -68,8 +68,8 @@ export default function KnowledgeEditor({company,part,title,body,children}:{comp
  </article>;
 }
 
-// When the part was last edited, in the reader's own time zone once the page has hydrated (as RuleSaid in
-// settings-overlay-client.tsx): today and yesterday with the time, an older day without it.
+// When the part was last edited, in the reader's own time zone once the page has hydrated (as the made line in
+// app/agent-made.tsx): today and yesterday with the time, an older day without it.
 export function KnowledgeEditedAt({at}:{at:string}) {
  const {t,language}=useI18n(); const zone=useZone();
  const day=dayOf(at,zone); const today=dayOf(new Date().toISOString(),zone);

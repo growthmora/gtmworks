@@ -14,12 +14,12 @@ const DRIVER={'config':'config.read','saved':'config.readSaved','schema':'config
 
 // The Learning section (#28): a mode is the Engine's memory.write_approval and skills.write_approval. The Company's mode
 // is applied to every Agent profile, never the shared space, and nothing is stored (#938, lib/learning-mode.mjs); one
-// Agent's mode is its own profile only, and stays until the next apply; each Agent's mode is read back from its profile. What an Agent learned is its rules (agent_rules), the Skills the Engine's
-// learning graph says it wrote on its own (#180), and the Company's approved lessons once for the Company.
+// Agent's mode is its own profile only, and stays until the next apply; each Agent's mode is read back from its profile.
+// What an Agent learned is the Skills the Engine's learning graph says it wrote on its own (#180); the rules an Agent was
+// told and the Company's lessons left with the rule record (#929), so the reader reads no table.
 const fixture=JSON.parse(readFileSync(new URL('./engine-schema.json',import.meta.url),'utf8'));
 const company='10000000-0000-0000-0000-000000000001';
 const [lead,writer,helper]=['3a000000-0000-0000-0000-000000000011','3a000000-0000-0000-0000-000000000021','3a000000-0000-0000-0000-000000000041'];
-const omar='20000000-0000-0000-0000-000000000001';
 const hex=id=>id.replaceAll('-','');
 const space=`cs-${hex(company)}`;
 const agentProfile=id=>`ag-${hex(id)}`;
@@ -33,12 +33,7 @@ const setup=fake=>{ fake.settings.configDefaults=fixture.defaults; fake.settings
 const profileOn=(fake,name,config={})=>fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config,credentials:{}});
 const skillMd=(name,description='Writes the Friday recap.')=>`---\nname: ${name}\ndescription: ${description}\n---\n\nDo the thing.\n`;
 
-const ruleRows=[
- {id:'c0000000-0000-0000-0000-000000000001',agent_id:lead,body:'Answer in short points',said_by:omar,said_at:'2026-11-18T10:00:00Z',removed_at:null,suggestion:null,teller:{name:'Omar'}},
- {id:'c0000000-0000-0000-0000-000000000002',agent_id:writer,body:'No emojis',said_by:omar,said_at:'2026-11-17T10:00:00Z',removed_at:'2026-11-18T11:00:00Z',suggestion:'approved',teller:{name:'Omar'}},
- {id:'c0000000-0000-0000-0000-000000000003',agent_id:writer,body:'Send the price list only when asked',said_by:omar,said_at:'2026-11-16T10:00:00Z',removed_at:null,suggestion:'approved',teller:{name:'Omar'}},
-];
-function database({owner=true,agents=rows,rules=ruleRows}={}) {
+function database({owner=true,agents=rows}={}) {
  const logged=[];
  const db={rpc:async(name,args)=>{
   if(name==='is_company_owner') return {data:owner,error:null};
@@ -46,11 +41,7 @@ function database({owner=true,agents=rows,rules=ruleRows}={}) {
   if(name==='company_app_agents') return {data:agents,error:null};
   if(name==='log_engine_setting') { logged.push(args); return {data:null,error:null}; }
   return {data:null,error:{message:`unexpected ${name}`}};
- },from:(table)=>{
-  if(table!=='agent_rules') return {select:()=>({eq:()=>({or:()=>({order:async()=>({data:null,error:{message:'unexpected'}})})})})};
-  const query={select:()=>query,eq:()=>query,or:()=>query,order:async()=>({data:rules,error:null})};
-  return query;
- }};
+ },from:(table)=>{ throw new Error(`the Learning section reads no table: ${table}`); }};
  return {db,logged};
 }
 const settingsDriver=fake=>({
@@ -152,7 +143,7 @@ test('the mode changes for the Owner only, before the Engine is asked; "follow",
  } finally { await fake.close(); }
 });
 
-test('what an Agent learned is read beside its mode: its rules including a removed one, its learned Skills, and the Company\'s lessons once', async () => {
+test('what an Agent learned is read beside its mode: its learned Skills, and no rule or lesson', async () => {
  const fake=await engineServing(company);
  try {
   setup(fake);
@@ -167,22 +158,15 @@ test('what an Agent learned is read beside its mode: its rules including a remov
   assert.equal(read.state,'found',JSON.stringify(read));
   assert.deepEqual(read.agents.map(agent=>[agent.name,agent.own,agent.shared,agent.mode]),[['Lead',true,true,'ask'],['Writer',true,false,'mixed'],['Helper',false,true,'ask']],'the main Agent profile is shared with Helper; Writer has one approval on and one off');
   assert.deepEqual(read.agents.find(agent=>agent.id===writer).learned,[{name:'weekly-recap',description:'Writes the Friday recap.'}],'only the Skill the learning graph marks is learned');
-  assert.deepEqual(read.rules.map(rule=>[rule.id,rule.agent,rule.body,rule.removed,rule.shared]),[
-   ['c0000000-0000-0000-0000-000000000001',lead,'Answer in short points',false,false],
-   ['c0000000-0000-0000-0000-000000000002',writer,'No emojis',true,true],
-   ['c0000000-0000-0000-0000-000000000003',writer,'Send the price list only when asked',false,true],
-  ],'a removed rule is still listed for bringing back, and an approved rule is the team\'s');
-  assert.deepEqual(read.lessons.map(lesson=>lesson.id),['c0000000-0000-0000-0000-000000000003'],'the Company\'s lessons are its approved rules that are not removed, once');
-  // An Engine that cannot be read leaves the modes and the learned Skills unknown, never empty; the rules stay readable.
+  assert.deepEqual(Object.keys(read).sort(),['agents','state'],'no rule and no lesson is read (#929)');
+  // An Engine that cannot be read leaves the modes and the learned Skills unknown, never empty.
   const unread=await withDriver(DRIVER,{...driverAt(fake),read:async()=>({state:'unreachable',skills:null})},()=>withNoEngine(company,()=>readCompanyLearning(db,{company})));
   assert.deepEqual(unread.agents.map(agent=>[agent.name,agent.mode,agent.learned]),[['Lead',null,null],['Writer',null,null],['Helper',null,null]]);
-  assert.equal(unread.rules.length,3,'the rules are the database\'s, readable without the Engine');
-  // What the database holds is read on its own, before the Engine (#898): the same Agents and rules, and no Engine call.
+  // What the database holds is read on its own, before the Engine (#898): the same Agents, and no Engine call.
   const asked=fake.settings.managementRequests.length;
   const stored=await withDriver(DRIVER,driverAt(fake),()=>readStoredLearning(db,{company}));
   assert.deepEqual(stored.agents.map(agent=>[agent.name,agent.own,agent.shared,agent.mode,agent.learned]),[['Lead',true,true,null,null],['Writer',true,false,null,null],['Helper',false,true,null,null]]);
-  assert.deepEqual(stored.rules,read.rules);
-  assert.deepEqual(stored.lessons,read.lessons);
+  assert.deepEqual(Object.keys(stored).sort(),['agents','state']);
   assert.equal(fake.settings.managementRequests.length,asked,'the Engine is not asked');
  } finally { await fake.close(); }
 });

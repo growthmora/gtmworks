@@ -1,5 +1,11 @@
 [
  {
+  "issue": 929,
+  "date": "2026-11-28",
+  "en": { "title": "Rules and lessons were removed", "body": "An agent's page no longer lists the rules it was told, Learning no longer shows rules or lessons, and Waiting on you no longer asks you to approve a lesson. To have an agent remember something, tell it in your Conversation and it keeps it in its own memory; what the whole team should follow, write in Company knowledge. The rules an agent already had stay in its instructions, where you can edit them." },
+  "ar": { "title": "القواعد والدروس اتشالت", "body": "صفحة الوكيل مبقتش بتعرض القواعد اللي اتقالتله، والتعلّم مبقاش بيعرض قواعد أو دروس، و«مستنيك» مبقاش بيطلب منك توافق على درس. عشان الوكيل يفتكر حاجة، قوله في محادثتك وهو بيحفظها في ذاكرته؛ واللي التيم كله لازم يمشي عليه، اكتبه في معرفة الشركة. والقواعد اللي كانت عند الوكيل قبل كده فاضلة في تعليماته، وتقدر تعدّلها." }
+ },
+ {
   "issue": 938,
   "date": "2026-11-28",
   "en": { "title": "The default model and the learning mode are applied to every agent", "body": "In Providers and in Learning you pick a default model or a learning mode and press Apply to every agent, after a confirmation that names each agent it writes over; no agent follows the company any more, so each agent's page shows the model and mode it really runs on, an agent you change on its own keeps its choice until you apply again, and a new agent starts with the main agent's." },

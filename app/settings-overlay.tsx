@@ -12,11 +12,10 @@ import { pickSection, pageReadAt, overlayHref, agentsMainFirst, agentTab, agentT
 import { OverlayChrome } from './settings-overlay-chrome';
 import { Group, Head, Label, SubLabel } from './settings-overlay-parts';
 import { BackLink, FocusReturn } from './settings-overlay-frame';
-import { AccountChoices, MakeMain, DeleteAgent, CompanyName, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable, RuleSaid, RemoveRule } from './settings-overlay-client';
+import { AccountChoices, MakeMain, DeleteAgent, CompanyName, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-overlay-client';
 import { EndedInvitations, type TeamEndedInvitation } from './team-table';
 import { SettingsIcon } from './settings-icons';
 import { LookRow } from './agent-look-window';
-import { InfoTip } from './settings-info';
 import PasswordSettings from './password-settings';
 import { readProviderNames } from '@/lib/provider-names.mjs';
 import { readProviderOrder } from '@/lib/provider-order.mjs';
@@ -46,7 +45,6 @@ import { readStoredLearning } from '@/lib/company-learning.mjs';
 type Agent={id:string,connection_id:string,name:string,speciality:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown,lead_made_agents:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null};
 type InviteLink={id:string,label:string,role:string,made_by_name:string|null,ends_at:string};
-type Rule={id:string,body:string,said_by:string,said_at:string,teller:{name:string|null}|null};
 type T=Awaited<ReturnType<typeof getI18n>>['t'];
 
 // The settings overlay (#26; reference: dialog#sov in design-reference/app.js, renderSov). It is route-backed:
@@ -90,10 +88,6 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  const tab:AgentTab=agentTab(query.tab);
  // Each Agent's state for this reader, read in one call as the sidebar reads it (#699).
  const stateOf=section==='agents'?(await agentFaceStates(db,company.id)).of:()=>({state:'idle' as const});
- // The Agent's rules in force for the team (#18), newest first as the reference lists them: a suggestion only once it is
- // approved (#25).
- // Learning suggestions waiting for this Owner's or Manager's OK (#25): their open items in "Waiting on you".
- const learningWaiting=canManage?(await db.from('waiting_items').select('id',{count:'exact',head:true}).eq('company_id',company.id).eq('kind','rule_suggestion').is('resolved_at',null)).count||0:0;
  // The changes Agents proposed for their own settings that wait for the Owner (#19, #178): every one for an Owner, and for
  // anyone else only one made in their own Conversation while they see both Agents (the database's agent_change_proposals_read).
  // An Owner's number on "Agents" is counted on every section; the Owner's rows are the Agents with one, read on the list,
@@ -107,10 +101,9 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  const change=agent?await readWaitingChange(db,company.id,agent.id).catch(failed('waiting proposal',null)):null;
  const owners=change&&!owner?await ownerNames(db,company.id).catch(failed<string[]>('Owners',[])):[];
  const pend=change&&<ProposalNote change={change} owner={owner} owners={owners} href={waitingChangeHref(slug,change,{person:userId,owner})}/>;
- const rules:Rule[]=agent?(((await db.from('agent_rules').select('id,body,said_by,said_at,teller:people!said_by(name)').eq('agent_id',agent.id).is('removed_at',null).or('suggestion.is.null,suggestion.eq.approved').order('said_at',{ascending:false})).data||[]) as unknown as Rule[]):[];
- // What the database holds of Learning (#28): its Agents, their mode choices, the rules and the lessons, drawn before the
- // Engine's modes and learned Skills arrive (#898). A read that fails leaves the section's own unread lines.
- const storedLearning=section==='learning'?await readStoredLearning(db,{company:company.id}).catch(()=>({state:'failed' as const,agents:null,rules:null,lessons:null})):null;
+ // What the database holds of Learning (#28): its Agents and their mode choices, drawn before the Engine's modes and
+ // learned Skills arrive (#898). A read that fails leaves the section's own unread lines.
+ const storedLearning=section==='learning'?await readStoredLearning(db,{company:company.id}).catch(()=>({state:'failed' as const,agents:null})):null;
  // Company knowledge's chosen part as gtmworks stores it: its last edit and the Agents that read it (#27).
  const knowledge=section==='knowledge'?await readKnowledgeStored(db,company.id,query.part):null;
  // Every read this page awaits is the database's (ADR 0030), and all of them are done here.
@@ -121,7 +114,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  const skillAsked=!!(query.agent&&query.skill);
  const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt}/>
   :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} agents={agents} allowed={allowed} candidates={candidates} userId={userId} owner={owner} canManage={canManage} roleNames={roleNames} ro={ro}/>
-  :section==='agents'?(agent?<AgentPage t={t} rtl={rtl} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} main={agents[0]} rules={rules} readAt={readAt} morningFocus={query.focus==='time'} owner={owner} canManage={canManage} canWrite={canWrite} learning={role!=='viewer'} pend={pend}/>:<AgentsSection t={t} rtl={rtl} slug={slug} agents={agents} stateOf={agent=>stateOf(agent).state} canManage={canManage} canWrite={canWrite} owner={owner} waiting={waitingAgents}/>)
+  :section==='agents'?(agent?<AgentPage t={t} rtl={rtl} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} main={agents[0]} readAt={readAt} morningFocus={query.focus==='time'} owner={owner} canManage={canManage} canWrite={canWrite} learning={role!=='viewer'} pend={pend}/>:<AgentsSection t={t} rtl={rtl} slug={slug} agents={agents} stateOf={agent=>stateOf(agent).state} canManage={canManage} canWrite={canWrite} owner={owner} waiting={waitingAgents}/>)
   :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'}/>
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
   :section==='voice'&&canManage?<><Head title={t('settingsVoicePage')} info={t('settingsVoicePageSub')}/><VoiceSettings company={company.id} slug={slug} owner={owner}/></>
@@ -137,7 +130,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
   :<SoonSection t={t} section={section} ro={ro} models={<ModelsParts company={company.id} companyName={company.name} owner={owner} names={names} order={order} asked={readAt}/>}/>;
  // Nothing is left to wait for: the page's first bytes leave next.
  markSettingsOpen('firstByte');
- return <OverlayChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} learningWaiting={learningWaiting} agentsWaiting={agentsWaiting} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/>{page}</OverlayChrome>;
+ return <OverlayChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} agentsWaiting={agentsWaiting} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/>{page}</OverlayChrome>;
 }
 
 // A part of the reference whose feature is not built yet: drawn in its place, empty, and saying "Soon".
@@ -208,7 +201,7 @@ function AgentsSection({t,rtl,slug,agents,stateOf,canManage,canWrite,owner,waiti
    :<p className="panel-empty">{t('noAgentsYet')}</p>}</div><FocusReturn/></>;
 }
 
-function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,main,rules,readAt,morningFocus,owner,canManage,canWrite,learning,pend}:{t:T,rtl:boolean,slug:string,company:string,userId:string,personName:string,agent:Agent,tab:AgentTab,status:AgentFaceState,main?:Agent,rules:Rule[],readAt:number,morningFocus:boolean,owner:boolean,canManage:boolean,canWrite:boolean,learning:boolean,pend:ReactNode}) {
+function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,main,readAt,morningFocus,owner,canManage,canWrite,learning,pend}:{t:T,rtl:boolean,slug:string,company:string,userId:string,personName:string,agent:Agent,tab:AgentTab,status:AgentFaceState,main?:Agent,readAt:number,morningFocus:boolean,owner:boolean,canManage:boolean,canWrite:boolean,learning:boolean,pend:ReactNode}) {
  const isMain=agent.is_default; const made=madeOf(agent,userId,slug);
  // The handle gtmworks calls the Agent by in messages, which a change of the Engine's name would not touch
  // (lib/composer-mentions.mjs: @ and the name, lowercased).
@@ -254,15 +247,14 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,main,r
      <section className="dp-sec" aria-labelledby="set-h-about"><SubLabel id="set-h-about" info={t('settingsAboutHint')} infoId="set-desc-hint">{t('settingsAbout')}</SubLabel>
       <AboutPart company={company} agent={agent.id} name={agent.name} canManage={canManage} asked={readAt}/></section>
     </Group>
-    {/* How it works is the profile SOUL.md outside the team's rules section (#176): the Owner edits it, every other Role
+    {/* How it works is the profile SOUL.md outside gtmworks's section (#176): the Owner edits it, every other Role
         reads it with its line breaks; an Engine that could not be read shows no text at all. A Manager reads it
-        read-only, and its own line says why. Good morning (#182) is the main Agent's one row here, and the rules it was
-        told in its chat (#18) close the group. */}
+        read-only, and its own line says why. Good morning (#182) is the main Agent's one row here. The rules it was told
+        left with the rule record (#929): an Agent keeps what it is told in its own memory, on the Memory tab. */}
     <Group id="set-h-how" title={t('settingsHow')} info={t('settingsHowHint',agent.name)} infoId="set-instr-hint">
      {!owner&&<p className="set-hint">{t('settingsHowRO')}</p>}
      <HowPart company={company} agent={agent.id} name={agent.name} owner={owner} asked={readAt}/>
      {isMain&&<MorningPart company={company} agent={agent.id} canManage={canManage} focus={morningFocus} asked={readAt}/>}
-     <AgentRules t={t} company={company} userId={userId} rules={rules} canManage={canManage} info={talkText(t('settingsTalkTipAgent',agent.name),rtl)}/>
     </Group>
     {/* Thinking: the Agent's own Engine profile's model (#29), written there and read back, then its thinking level
         (#179): the eight the Engine accepts, saved with the same bar, read as text by every other Role. */}
@@ -301,17 +293,6 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,main,r
       the Owner and the Managers have a field it saves. */}
   {canManage&&<AgentSaveBar company={company} agent={agent.id} name={agent.name}/>}
  </>;
-}
-
-// The rules the Agent was told in its chat and keeps (#18; design-reference: rulesHTML): each in its own direction, who
-// said it ("you" for the reader, as the reference's firstName) and when. An Owner or a Manager may remove one; the server
-// checks that again (remove_agent_rule).
-function AgentRules({t,company,userId,rules,canManage,info}:{t:T,company:string,userId:string,rules:Rule[],canManage:boolean,info:ReactNode}) {
- return <section className="dp-sec sov-rules" aria-labelledby="rl-h-t"><h5 className="dp-label" id="rl-h" tabIndex={-1}><span><span id="rl-h-t">{t('settingsRules')} <span className="muted num">{rules.length}</span></span><InfoTip about={t('settingsRules')} id="rl-h-info">{info}</InfoTip></span></h5>
-  {rules.length?<ul className="panel-card rl-list">{rules.map(rule=><li key={rule.id} className="panel-row rl-row"><span className="panel-row__icon"><SettingsIcon name="check"/></span>
-   <span className="panel-row__text"><span className="panel-row__t" dir="auto">{rule.body}</span><RuleSaid by={rule.said_by===userId?t('settingsRuleYou'):rule.teller?.name||t('member')} at={rule.said_at}/></span>
-   {canManage&&<RemoveRule company={company} rule={rule.id} body={rule.body}/>}</li>)}</ul>
-  :<div className="panel-card"><p className="panel-empty">{t('settingsRulesEmpty')}</p></div>}</section>;
 }
 
 function AccountSection({t,theme,personName,role,roleName,companyName,company,memberNote}:{t:T,theme:string,personName:string,role:string,roleName:string,companyName:string,company:string,memberNote:string}) {

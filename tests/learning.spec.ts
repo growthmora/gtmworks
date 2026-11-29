@@ -8,21 +8,18 @@ import { signIn } from './sign-in';
 
 // #28: Settings › Learning reads how each Agent learns from its own Engine profile (memory.write_approval and
 // skills.write_approval), applies the Company's mode to every Agent profile and never the shared space (#938), and writes
-// one Agent's own mode to its profile alone, which stays until the Company's mode is applied again; nothing is stored. What an Agent learned is its rules and the Skills the Engine's learning graph marks;
-// the Owner and a Manager forget and bring back a rule, a Contributor reads with no control, and no Skill is offered a
-// restore (the pinned Engine has no management route over its Skill ledger).
+// one Agent's own mode to its profile alone, which stays until the Company's mode is applied again; nothing is stored.
+// What an Agent learned is the Skills the Engine's learning graph marks, and no Skill is offered a restore (the pinned
+// Engine has no management route over its Skill ledger); a Manager and a Contributor read the mode with no control. The
+// rules an Agent was told and the Company's lessons left with the rule record (#929).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const fixture=JSON.parse(readFileSync('tests/engine-schema.json','utf8'));
 const company='10000000-0000-0000-0000-000000000001';
-const omar='20000000-0000-0000-0000-000000000001';
 const lead=randomUUID();
 const writer=randomUUID();
-const conversation=randomUUID();
 const profile=`co-${company.replaceAll('-','')}`;
 const writerProfile=`ag-${writer.replaceAll('-','')}`;
 const space=`cs-${company.replaceAll('-','')}`;
-const rule='من دلوقتي ما تبعتش حاجة للعميل من غير ما أشوفها';
-const otherRule='Answer every comment within the day';
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
@@ -44,10 +41,6 @@ test.beforeAll(async({browser},testInfo)=>{
     ('${writer}','${company}','${randomUUID()}','Writer','Writing',false,'${writerProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${company}','${omar}','${lead}','Lead');
-   insert into public.agent_rules(company_id,agent_id,body,said_by,conversation_id,run_id,call_id) values
-    ('${company}','${lead}','${rule}','${omar}','${conversation}','learning-run-1','call-0'),
-    ('${company}','${lead}','${otherRule}','${omar}','${conversation}','learning-run-2','call-0');
   end $$;`);
  } finally { await page.close(); }
 });
@@ -55,7 +48,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 const learning=(email:string,page:import('@playwright/test').Page)=>signIn(page,email,'/c/rs-learning/settings?section=learning');
 const group=(page:import('@playwright/test').Page,name:string)=>page.getByRole('dialog',{name:'Settings'}).getByRole('radiogroup',{name});
-const ruleRow=(page:import('@playwright/test').Page,text:string)=>page.locator('.ln-row').filter({hasText:text});
+const learnedRow=(page:import('@playwright/test').Page,text:string)=>page.locator('.ln-row').filter({hasText:text});
 // The server writes both write approvals to a profile, memory first, and answers the save once both read back: wait for
 // each exact value the test reads (#420).
 const reread={timeout:15000};
@@ -101,11 +94,6 @@ const applyMode=async(page:import('@playwright/test').Page,name:RegExp,over:stri
 };
 const unwritten=(name:string)=>{ const config=fake.settings.profiles.get(name)!.config; return [config.memory?.write_approval,config.skills?.write_approval]; };
 
-// A rule's button does nothing until React hydrated it: wait for the first one's handlers.
-const hydrated=(page:import('@playwright/test').Page)=>page.waitForFunction(()=>{
- const button=document.querySelector('.ln-row button');
- return !!button&&Object.getOwnPropertyNames(button).some(name=>name.startsWith('__reactFiber$')||name.startsWith('__reactProps$'));
-});
 
 test('the Owner applies the Company\'s mode and changes one Agent\'s, and each profile reads back its two values', async ({page}) => {
  await learning('omar@example.com',page);
@@ -119,7 +107,7 @@ test('the Owner applies the Company\'s mode and changes one Agent\'s, and each p
  await expect(group(page,'Writer').getByRole('radio')).toHaveCount(2);
  await expect(overlay).not.toContainText('Follow the company');
  // The Owner applies "Asks first" to every Agent: both write approvals, on every Agent profile, never the shared space.
- // A radio does nothing until React hydrated it: wait for its handlers, as for the rules below.
+ // A radio does nothing until React hydrated it: wait for its handlers.
  await page.waitForFunction(()=>{
   const radio=document.getElementById('ln-co-ask');
   return !!radio&&Object.getOwnPropertyNames(radio).some(name=>name.startsWith('__reactProps$'));
@@ -151,32 +139,20 @@ test('the Owner applies the Company\'s mode and changes one Agent\'s, and each p
  expect(unwritten(space)).toEqual([undefined,undefined]);
 });
 
-test('the Owner forgets a rule and brings it back, both written in the log, and a learned Skill has no restore', async ({page}) => {
+test('a Skill an Agent learned on its own is listed with its mark and no restore', async ({page}) => {
  await learning('omar@example.com',page);
  const overlay=page.getByRole('dialog',{name:'Settings'});
  // A Skill the Engine says the Agent wrote on its own is listed with its mark and no control at all.
- const skill=ruleRow(page,'weekly-recap');
+ const skill=learnedRow(page,'weekly-recap');
  await expect(skill).toContainText('Learned on its own');
  await expect(skill.locator('button')).toHaveCount(0);
  await expect(overlay.getByRole('button',{name:/Restore|previous version/})).toHaveCount(0);
- // Forget this marks the rule removed and the worker's list drops it; the log says so once.
- await hydrated(page);
- const row=ruleRow(page,rule);
- await row.getByRole('button',{name:/^Forget the rule:/}).click();
- await expect(ruleRow(page,rule)).toContainText('Forgotten');
- expect(JSON.parse(query(`select removed_at is not null as removed from public.agent_rules where body='${rule}'`))[0].removed).toBe(true);
- expect(JSON.parse(query(`select count(*) as n from public.company_log where action='agent_rule_removed' and details->>'rule'='${rule}'`))[0].n).toBe(1);
- // Bring it back clears the removal, and the second row names it in the log.
- await ruleRow(page,rule).getByRole('button',{name:/^Bring back the rule:/}).click();
- await expect(ruleRow(page,rule)).not.toContainText('Forgotten');
- await expect(ruleRow(page,rule).getByRole('button',{name:/^Forget the rule:/})).toBeVisible();
- expect(JSON.parse(query(`select removed_at is null as kept from public.agent_rules where body='${rule}'`))[0].kept).toBe(true);
- expect(JSON.parse(query(`select count(*) as n from public.company_log where action='agent_rule_restored' and details->>'rule'='${rule}'`))[0].n).toBe(1);
+ // It is the section's one learned row: no rule an Agent was told and no lesson is drawn (#929).
+ await expect(page.locator('.ln-row')).toHaveCount(1);
 });
 
-test('a Manager reads the mode and forgets a rule; a Contributor reads both with no control', async ({page}) => {
+test('a Manager and a Contributor read the mode with no control', async ({page}) => {
  await learning('manager@example.com',page);
- const overlay=page.getByRole('dialog',{name:'Settings'});
  // The Owner's Company mode stands: a Manager reads it and cannot change it, and has no per-Agent switch.
  await expect(group(page,'For the whole company').getByRole('radio',{name:/^Asks first/})).toHaveAttribute('aria-disabled','true');
  await expect(group(page,'Writer')).toHaveCount(0);
@@ -185,11 +161,9 @@ test('a Manager reads the mode and forgets a rule; a Contributor reads both with
  const refused=await page.evaluate(async company=>(await fetch('/api/agent-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,mode:'auto'})})).status,company);
  expect(refused).toBe(403);
  expect(fake.settings.profiles.get(profile)!.config.memory?.write_approval).toBe(true);
- await expect(ruleRow(page,otherRule).getByRole('button',{name:/^Forget the rule:/})).toBeVisible();
  await page.context().clearCookies();
  await learning('reviewer@example.com',page);
  await expect(page.getByText('This is changed by an Administrator only. You see it read only.')).toBeVisible();
- await expect(page.getByRole('button',{name:/Forget the rule:|Bring back the rule:/})).toHaveCount(0);
  await expect(page.getByRole('button',{name:/Restore|previous version/})).toHaveCount(0);
  await expect(group(page,'For the whole company').getByRole('radio',{name:/^Asks first/})).toHaveAttribute('aria-disabled','true');
 });
