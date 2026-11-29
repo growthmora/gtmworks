@@ -297,8 +297,10 @@ function AgentRow({company,owner,agent,readAt}:{company:string,owner:boolean,age
     </select></label>
    :<span className="panel-row__meta"><bdi dir="ltr">{held.model||t('settingsModelsNoModel')}</bdi></span>}
   </div>
-  {/* The sub-agents' own model, provider, limits and level are rarely changed (#614): under Advanced, closed at first. */}
-  <Advanced id={`mdl-sub-${agent.id}-advanced`}><SubagentFields company={company} owner={owner} agent={agent} settings={agent.settings} readAt={readAt}/></Advanced>
+  {/* The sub-agents' own model, provider, limits and level are rarely changed (#614): under Advanced, closed at first.
+      An Agent on a shared profile has no settings of its own to change, and the server refuses every write: it reads
+      its state and gets no control, as a member below Owner does. */}
+  {agent.choosable&&<Advanced id={`mdl-sub-${agent.id}-advanced`}><SubagentFields company={company} owner={owner} agent={agent} settings={agent.settings} readAt={readAt}/></Advanced>}
   {model.error&&<p className="set-err" role="alert">{t(reasonKey(model.error))}</p>}
   {!agent.choosable&&<p className="set-hint">{t('settingsModelsShared')}</p>}
  </div>;

@@ -124,6 +124,9 @@ const checkProfile=async(engine,profile)=>{
  assert.deepEqual([...enabled].sort(),[...fixedToolsets(),...plugin].sort(),`${profile} offers exactly the fixed set${plugin.length?' and the main Agent\'s tool':''}`);
  assert.equal(profileSettingsDiffer(config,profile),false,`${profile} starts in its own folder and needs no approval for code`);
 };
+// The tools a Run on the managed list is offered, the board's own (kanban_*) and the tool bridge (tool_*) aside, as
+// docs/engine-probes/profile-setup.md records on the pinned Engine. A bump of the pin re-runs the probe and updates this.
+const fixedRunTools=['clarify','delegate_task','execute_code','memory','patch','read_file','search_files','skill_manage','skill_view','skills_list','terminal','vision_analyze','web_extract','web_search','write_file'];
 const spaceOf=entry=>`cs-${entry.company.replaceAll('-','')}`;
 const shown=entry=>({company:entry.company,profile:entry.profile,space:entry.space,agent:entry.agent,second:entry.secondProfile});
 // The fake model: one Arabic reply, streamed or not, the tool calls a step scripts, and every request it was sent. A
@@ -573,6 +576,11 @@ try {
  assert.equal(profileWrite.status,200,`a profile write is answered as stored (HTTP ${profileWrite.status})`);
  const settingsWrite=await manage(firstEngine,`/api/env?profile=${encodeURIComponent(first.profile)}`,{method:'PUT',body:JSON.stringify({key:'TERMINAL_ENV',value:'local'})});
  assert.equal(settingsWrite.status,200,`a settings write is answered as stored (HTTP ${settingsWrite.status})`);
+ // A write of the tool list through the Engine's dashboard answers and saves nothing: the managed list is still the
+ // one its Run API offers (ADR 0040, probe question 1).
+ const listWrite=await manage(firstEngine,`/api/config?profile=${encodeURIComponent(first.profile)}`,{method:'PUT',body:JSON.stringify({config:{platform_toolsets:{api_server:['web']}}})});
+ assert.equal(listWrite.status,200,`a tool-list write is answered as stored (HTTP ${listWrite.status})`);
+ await checkProfile(firstEngine,first.profile);
  const after=await ask(first.agent,first.profile,`SANDBOX-PWD ${marker}: where do I start?`);
  const [afterHost,afterPwd]=String(parsed(after.tools[0])?.output??'').trim().split('\n');
  assert.equal(afterHost,host,'a profile write and a settings write cannot move a command off the sandbox');
@@ -639,8 +647,9 @@ if(step==='sandbox-mcp-add') {
 // by name (mcp__<server>__<tool>) and `tool_call` invokes it (model_tools.py, get_tool_definitions). A tool the Run lists
 // directly is called directly.
 const textOf=messages=>messages.filter(message=>message.role==='user').map(message=>typeof message.content==='string'?message.content:JSON.stringify(message.content)).join('\n');
-let offered=null;
+let offered=null; let otherTools=null;
 const plan=(messages,body)=>{
+ if(textOf(messages).includes(`SANDBOX-MCP-OTHER ${marker}`)) { otherTools=otherTools??(body?.tools??[]).map(tool=>tool?.function).filter(Boolean); return null; }
  if(!textOf(messages).includes(`SANDBOX-MCP ${marker}`)||messages.some(message=>message.role==='tool')) return null;
  const tools=(body?.tools||[]).map(tool=>tool?.function).filter(Boolean);
  const direct=tools.find(tool=>typeof tool.name==='string'&&tool.name.endsWith('__prove'))?.name;
@@ -684,6 +693,18 @@ try {
  assert.equal(mode,'600','the key file is the work user\'s alone');
  assert.equal(owner,'pn','the work user owns the key file');
  assert.ok(path,'the key file is in a fresh folder of the sandbox\'s memory');
+ // The App is the first Agent's own: a Run on the second Agent is sent no tool of the server (#30, probe question 1).
+ assert.ok(first.second&&first.secondProfile,'the first Company has a second Agent on a profile of its own');
+ await pointAtFakeModel(firstEngine,first.secondProfile);
+ const otherConversation=randomUUID();
+ const otherSend={person:user.id,company:first.company,conversation:otherConversation,sendKey:randomUUID(),agent:first.second,message:`SANDBOX-MCP-OTHER ${marker}: which tools do you have?`};
+ const otherSent=await until('the second Agent ready for a run',async()=>{ const result=await startConversationRun(person,service,otherSend); return result.state==='started'?result:null; },180);
+ assert.equal(otherSent.conversation,otherConversation);
+ const otherAnswer=await until('the second Agent\'s reply',async()=>sessionReply(person,otherConversation,reply),240);
+ assert.ok(otherAnswer.body.includes(reply),otherAnswer.body);
+ assert.ok(otherTools,'the second Agent was sent its tools');
+ assert.equal(JSON.stringify(otherTools).includes('mcp__sandbox-proof__'),false,'the App reaches the first Agent\'s Run only');
+ assert.equal(otherTools.some(tool=>String(tool?.name??'').endsWith('__prove')),false,'the second Agent is offered no tool of the App');
  assert.equal((await disconnectApp(target,key)).state,'disconnected','Remove takes the server out of the profile');
  writeProof({step:'sandbox-mcp',marker,sandbox_host:host,profile:first.profile,cwd,key_hash:hash,file_hash:heldHash,key_file:path});
 } finally { if(model) { model.close(); model.closeAllConnections(); } await disconnectApp(target,key).catch(()=>{}); }
@@ -840,7 +861,13 @@ const spent=new Promise(resolve=>{ setTimeout(resolve,clock.left()*1000).unref()
 // The fake model's script (lib/install-kanban.mjs) reads what each session was told in its user turns only: Hermes's
 // system prompt lists the bundled Skills, sdlc-review among them, for every session, and a reviewer is told so by the
 // preloaded skill's line of its own first turn. Card A's reviewer waits for the person, or the step's end.
-const {plan,tag,results,seen}=kanbanPlan({marker,worker,person,hold:()=>Promise.race([acted,spent])});
+const {plan:boardPlan,tag,results,seen}=kanbanPlan({marker,worker,person,hold:()=>Promise.race([acted,spent])});
+let workerTools=null;
+const plan=(messages,body)=>{
+ if(!workerTools&&Array.isArray(body?.tools)&&JSON.stringify(messages).includes(tag.card))
+  workerTools=body.tools.map(tool=>tool?.function?.name).filter(Boolean);
+ return boardPlan(messages,body);
+};
 const parsed=value=>{ try { return JSON.parse(value); } catch { return null; } };
 const cards={};
 // The Cards as the board reads them, by id, status, Agent, each Run's profile and outcome and the latest events' kinds:
@@ -872,9 +899,9 @@ try {
  // Joined with the other two below; until then a failed read of it waits there, not as an unhandled rejection.
  triage.catch(()=>{});
  // A profile's own write cannot turn the board worker's setting off: the managed scope is applied after it, per leaf.
- const denied=await manage(firstEngine,`/api/config?profile=${encodeURIComponent(worker)}`,{method:'PUT',body:JSON.stringify({config:{approvals:{single_query_mode:'deny'}}})});
+ const denied=await manage(firstEngine,`/api/config?profile=${encodeURIComponent(worker)}`,{method:'PUT',body:JSON.stringify({config:{approvals:{single_query_mode:'deny'},platform_toolsets:{cli:['web']}}})});
  assert.equal(denied.status,200,`a profile write is answered as stored (HTTP ${denied.status})`);
- clock.phase('the second Agent\'s profile wrote single_query_mode deny');
+ clock.phase('the second Agent\'s profile wrote single_query_mode deny and a cli tool list');
  // Card A, given to the second Agent through the board's routes: ready, and nothing runs until a tick.
  const card=await make({title:tag.card,body:`Write a short brief for the launch. ${marker}`,assignee:worker});
  cards.a=card.id;

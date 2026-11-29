@@ -195,6 +195,15 @@ test('a member below Owner reads every model and the sub-agent settings with no 
   expect(document.body.textContent).not.toContain(key);
 });
 
+test('an Agent on a shared profile draws no sub-agent controls, since the server refuses every write there', async () => {
+  const settings = [{ key: 'delegation.max_concurrent_children', type: 'number' as const, choices: null, default: 10, value: 4, limits: { min: 1, integer: true }, label: 'settingSubagentLimit' }];
+  await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent({ choosable: false, own: false, options: [], settings })] }}/>);
+  expect(document.querySelector('#mdl-sub-a-1-advanced')).toBeNull();
+  expect(document.querySelector('#mdl-sub-a-1-settings')).toBeNull();
+  expect(document.querySelectorAll('select')).toHaveLength(0);
+  expect(document.body.textContent).toContain(en.settingsModelsShared);
+});
+
 test('an Agent\'s "Thinks with" rows change its own profile\'s model, and an Agent on the Company profile only reads', async () => {
   const sent = stub();
   const screen = await renderNode(<AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model="openrouter/openai/gpt-5.5" options={options} choosable owner/>);
