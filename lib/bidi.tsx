@@ -1,16 +1,17 @@
 import { lineDirection } from '@/lib/card-description.mjs';
 
 // A line keeps the interface's direction and isolates the runs of the other script it quotes (design-reference: bx,
-// bxLtr): the Arabic example in English, an Agent's Latin name, an email, a link or a file path in Arabic. A Latin run
-// keeps the digits an id starts with (123abc), a link's or a path's `/` and `:`, an apostrophe (O'Reilly, don't) and
-// an accented letter inside it; an Arabic
-// run keeps its vowel marks, which Unicode counts as Inherited, not Arabic, and never crosses a line break (#1042).
-const latinRun=/([0-9]*\p{Script=Latin}(?:[\p{Script=Latin}0-9 &.@_+/:%?=#~'’-]*[\p{Script=Latin}0-9/])?)/u;
+// bxLtr): the Arabic example in English, an Agent's Latin name, an email, a link or a file path in Arabic. The two rules
+// mirror each other (#1042). A Latin run starts at a Latin letter, with the digits an id starts with (123abc), and ends
+// on a Latin letter, a digit, a mark or `/`; inside, it crosses anything but an Arabic letter, a line break and «», so a
+// path, a link, an apostrophe (O'Reilly) and any hyphen (Jean‑Luc) stay inside it. An Arabic run keeps its vowel
+// marks, which Unicode counts as Inherited, not Arabic, and crosses anything but a Latin letter, a line break and "“”.
+const latinRun=/([0-9]*\p{Script=Latin}(?:[^\p{Script_Extensions=Arabic}\n«»]*[\p{Script=Latin}0-9\p{M}/])?)/u;
 const arabicRun=/(\p{Script_Extensions=Arabic}(?:[^\p{Script=Latin}“”"\n]*[\p{Script_Extensions=Arabic}\p{M}])?)/u;
 /** The text cut into what keeps the line's direction (even places) and the other script's runs (odd places). */
 export const otherRuns=(text:string,rtl:boolean)=>text.split(rtl?latinRun:arabicRun);
 /** Whether `text` may sit inside one run of the other script, so the runs on either side of it read as one. */
-export const joinsRuns=(text:string,rtl:boolean)=>rtl?/^[0-9 &.@_+/:%?=#~'’-]+$/.test(text):/^[^\p{Script=Latin}“”"\n]+$/u.test(text);
+export const joinsRuns=(text:string,rtl:boolean)=>rtl?/^[^\p{Script_Extensions=Arabic}\n«»]+$/u.test(text):/^[^\p{Script=Latin}“”"\n]+$/u.test(text);
 /** Whether `text` holds a letter of the line's own script, only the other script's, or no letter of either. */
 export const scriptIn=(text:string,rtl:boolean):'own'|'other'|'none'=>{
  const arabic=/\p{Script_Extensions=Arabic}/u.test(text), latin=/\p{Script=Latin}/u.test(text);
