@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1038,
+  "date": "2026-11-29",
+  "en": { "title": "A Card's comments read their formatting", "body": "A comment in a Card window now shows bold, italic, code, links, lists, headings, quotes and tables as the description does, instead of raw stars and backticks, each line in its own direction; a to-do line in a comment is shown but is not ticked from there." },
+  "ar": { "title": "تعليقات الكارت بقت بتظهر بتنسيقها", "body": "التعليق في شباك الكارت بقى بيظهر فيه البولد والمائل والكود واللينكات والقوايم والعناوين والاقتباسات والجداول زي الوصف بالظبط، بدل النجوم والعلامات اللي كانت بتظهر زي ما هي، وكل سطر في اتجاهه؛ وسطر المهمة في التعليق بيظهر بس مبيتعلّمش من هناك." }
+ },
+ {
   "issue": 931,
   "date": "2026-11-29",
   "en": { "title": "The publishing, money figures and customer data switches were removed", "body": "The Members page no longer shows or sets whether a member may publish, see money figures or see customer data, since those switches decided nothing; you still change a member's role and remove a member there, and Administrator, Manager, Contributor and Viewer mean what they always did." },
