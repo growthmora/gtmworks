@@ -6,21 +6,21 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 
 ## Counts
 
-| Tables | 95 |
+| Tables | 96 |
 |---|---|
 | people | 20 |
-| install | 5 |
-| exception | 7 |
-| off | 47 |
-| open | 16 |
+| install | 6 |
+| exception | 8 |
+| off | 51 |
+| open | 11 |
 
-| Loops | 13 |
+| Loops | 11 |
 |---|---|
-| pushes to the Engine | 4 |
+| pushes to the Engine | 3 |
 | checks and corrects | 3 |
 | serves the Activity log | 1 |
 | drives Runs | 1 |
-| copies from the Engine | 4 |
+| copies from the Engine | 3 |
 
 ## Tables: people (20)
 
@@ -47,17 +47,18 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `team_chat_writers` | Who wrote each message a person sends in an Agent's team chat (#1027): the Engine's delivery id and the Member, and no text of any message. |
 | `waiting_items` | "Waiting on you": what is addressed to one Member, by kind, until they act where it came from. |
 
-## Tables: install (5)
+## Tables: install (6)
 
 | Table | Why it exists |
 |---|---|
 | `company_app_sign_ins` | An App's sign-in a person started for a Company, so its answer is handed on only for that sign-in and that person. |
 | `company_engines` | Each Company's Engine: where it answers and the key gtmworks reaches it with. |
+| `good_morning_switches` | That the first start after #1030 turned on "send the result to the team chat" for the Good morning job of each Company there was at the update, or found none, so it is done once and a switch a person turns off afterwards stays off. |
 | `install_owner` | Which account is the install owner, the one person who reaches the Engine's own dashboard (#915). |
 | `install_updates` | Update now: that an Owner asked for an update, what the host's updater did, and the install owner's two switches (#443). |
 | `setup_claim` | That first run is done for this install, so deleting product rows never reopens setup. |
 
-## Tables: exception (7)
+## Tables: exception (8)
 
 | Table | Why it exists | What lets it go |
 |---|---|---|
@@ -68,8 +69,9 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `company_key_unfinished` | The profiles a Provider key's copy has still to reach, so an interrupted copy is finished. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 | `held_agent_changes` | A memory or Skill change held until the Engine confirms it, so the Activity log gets its row (#370). | When the Engine logs a memory or Skill change itself, or gtmworks reads it from the Engine's own record. |
 | `provider_order` | The Owner's order of a Company's Provider accounts, their switches and names. | When the pinned Engine keeps a "held but not used" state, reorders its pool by a route and takes a name at a sign-in. |
+| `company_shared_spaces` | That a Company's shared Skills space is made, and the profile it names, which the Provider keys' copy reads (company_key_profiles, agent_key_wait_work). Its seen_at is read by no product code since #1057: the space is made once with its Company knowledge, and every profile reads it through what was written into it as it was made. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 
-## Tables: off (47)
+## Tables: off (51)
 
 | Table | Why it exists | Guarded by |
 |---|---|---|
@@ -119,40 +121,37 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `work_labels` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
 | `work_stages` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
 | `work_versions` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
+| `agent_morning_leases` | The lease an Owner or a Manager took while the Good morning job was settled on the main Agent, switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent. | `tests/removed-off.test.mjs` |
+| `good_morning_results` | The Routine results a morning's message was drawn from, switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat. | `tests/removed-off.test.mjs` |
+| `good_mornings` | Each morning's Good morning message and the Conversation it opened for each Member (#183), switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat. | `tests/removed-off.test.mjs` |
+| `routine_results` | Each finished run of a Routine, once copied from the Engine by the Good morning pass, switched off by #1030 (spec #1017): the Engine delivers a result into the team chat, and the face's read of it stays in the database until the removal spec. | `tests/removed-off.test.mjs` |
 | `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. | `tests/removed-off.test.mjs` |
 
-## Tables: open (16)
+## Tables: open (11)
 
 | Table | Why it exists | The question |
 |---|---|---|
 | `agent_handovers` | Each Handover from one Agent to another, its Runs and how each ended. | Switched off by #1031 (spec #1017): Agents message each other from their team chats. |
-| `agent_morning_leases` | The lease an Owner or a Manager takes while the Good morning job is settled on the main Agent. | Switched off by #1030 (spec #1017): Good morning becomes a Routine of the main Agent. |
 | `agent_profile_leftovers` | A removed Agent's profile in the Engine, by name, until no key is left in it. | The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them. |
-| `agent_profiles` | Each Agent profile's set-up state in its Engine: its tools, its instructions, whether it is confirmed. | The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them. |
+| `agent_profiles` | Names each Agent's own profile in its Company's Engine, for the functions that stay: the Company's profiles, a Run's target and the Provider keys. Its set-up flags (tools_confirmed, tools_pending, skills_shared) are read by no product code since #1057: a profile is made once with what is its own, and nothing confirms it (tests/profile-records-off.test.mjs). | #1058 and the next spec: the list of Agents kept in step with the Engine's profiles, which this row is part of. |
 | `company_profile_keepers` | Which Agent keeps its Company's profile after the first move to profiles of their own (#121). | The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them. |
-| `company_profiles` | Each Company profile's set-up state in its Engine. | The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them. |
-| `company_shared_spaces` | Each Company's shared Skills folder and whether every profile reads it (#122). | The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them. |
+| `company_profiles` | That a Company's own profile, the main Agent's, is made in its Engine, which the one loop that still makes it reads (#1057), and the profile it names for the Company's profiles and the Provider keys. Its set-up flags (tools_confirmed, tools_pending, skills_shared) are read by no product code since #1057 (tests/profile-records-off.test.mjs). | #1058 and the next spec: whether the Company's profile is named from its Engine instead of a row of gtmworks. |
 | `conversations` | Each Conversation of a Member with an Agent, and the Engine session it is. | The next spec: which of its columns copy what the Engine holds, and whether they go. |
-| `good_morning_results` | The Routine results a morning's message was drawn from, copied when it was recorded. | Switched off by #1030 (spec #1017): Good morning becomes a Routine of the main Agent. |
-| `good_mornings` | Each morning's Good morning message of a Company, and the Conversation it opened for each Member (#183). | Switched off by #1030 (spec #1017): Good morning becomes a Routine of the main Agent. |
 | `hermes_agents` | Each Agent of a Company: its name, its speciality, its profile and who asked for it. | The next spec: which of its columns copy what the Engine holds, and whether they go. |
 | `note_runs` | The one Run of a note that called an Agent; written by nothing now, last read by the Handover's code. | Switched off by #1031 (spec #1017), whose Handover code is its last reader. |
 | `reply_cards` | The cards an Agent's reply shows a person, and what became of each. | The next spec: the cards an Agent shows a person, and whether the Engine keeps them. |
-| `routine_results` | Each finished run of a Routine, copied from the Engine by the Good morning pass so the morning reads its night. | Switched off by #1030 (spec #1017): the Engine delivers the result into the team chat. |
 | `routine_runs_open` | Which Routines each Agent's profile runs now, copied from the Engine every 15 seconds for its face (#699). | Switched off by #1035: the web server reads it from the Engine when a screen asks. |
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes. | The next spec, with the Handover gone (#1031): whether Stop still needs it. |
 
-## Worker loops (13)
+## Worker loops (11)
 
 | Loop | Kind | What it does | Why it copies |
 |---|---|---|---|
 | Handovers | drives Runs | Starts and closes the Runs of each Handover from one Agent to another, until #1031 removes it. |  |
 | Conversation archive marks | pushes to the Engine | Gives each archived or restored Conversation's session the same mark in its Engine once the Engine answers (#674). |  |
-| Good morning | copies from the Engine | Copies each Routine's finished runs into routine_results and turns the Good morning job's run into that morning's message (#183). | The Engine keeps only a job's last results, so a morning would lose its night; it goes with #1030, when the Engine delivers the result into the team chat. |
 | Running Routines | copies from the Engine | Copies which Routines each Agent's profile runs now into routine_runs_open, so its face shows it working (#699). | The face is computed in the database, which cannot ask the Engine; it goes with #1035, when the web server reads it from the Engine when a screen asks. |
-| Hermes | pushes to the Engine | Makes each Company's profile in its Engine, and keeps the main Agent's soul (#434). A profile the Engine lost is not made again; showing it as missing comes with #1058. |  |
-| Agent profiles | pushes to the Engine | Makes each Agent's own profile, moves an Agent onto it (#121) and starts an Agent once its profile has the Company's Provider keys (#660). |  |
-| Shared Skills | pushes to the Engine | Writes the Company knowledge in each Company's shared Skills folder and the release of the team's lessons when they changed (#772, #1056). | It goes with #1057, when a profile is made with its shared Skills and nothing polices them. |
+| Hermes | pushes to the Engine | Makes each new Company's shared space, with its Company knowledge empty and locked, and its first profile, with the Run key, the start folder, the shared Skills line and its lock, once the Company's Engine answers; and attaches a Company with no Agent to it (#1057). Nothing else: it writes no tools and confirms nothing, and a profile the Engine lost is not made again (#1058). |  |
+| Agent profiles | pushes to the Engine | Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys, and moves an Agent still on its Company's profile onto its own (#121) until #1058 removes the move. It makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057). |  |
 | Card rows | checks and corrects | Forgets the row kept beside a Card whose task is gone from its Company's Engine (#836). |  |
 | Conversation rows | checks and corrects | Forgets a Conversation's row whose session is gone from its Engine (#881). |  |
 | Held Conversation Runs | checks and corrects | Lets go of a Run a Conversation's row holds once the Engine says it ended (#882). |  |

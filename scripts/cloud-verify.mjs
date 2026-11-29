@@ -146,10 +146,9 @@ async function journey(page) {
  await screenshot(page,'first-run-done');
  step(`first run created the Administrator ${owner.email} and the Company "${owner.company}" (/c/${slug}); the database has them as owner (the Administrator Role)`);
 
- // The worker's step on an install with the bundled Engine: the Company's own profile, and Lead on it. The fake Engine
- // answers every profile with its one key, so the step is the database function the worker calls.
- localStatement(`insert into public.company_profiles(company_id,profile,tools_confirmed,tools_pending,skills_shared)
-  select id,public.company_engine_profile(id),true,false,true from public.companies where id=${quote(company.id)}`,origin);
+ // The worker's step on an install with the bundled Engine: the Company's own profile recorded made, and Lead on it. The
+ // fake Engine answers every profile with its one key, so the step is the database functions the worker calls (#1057).
+ localStatement(`select public.record_company_profile_made(id,public.company_engine_profile(id)) from public.companies where id=${quote(company.id)}`,origin);
  expect(query(`select public.attach_company_profile(${quote(company.id)}) attached`)).toEqual([{attached:true}]);
 
  // 2. Signed out, the Owner signs in with that email and password and answers the first question.

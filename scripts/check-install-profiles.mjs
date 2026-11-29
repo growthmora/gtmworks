@@ -2,7 +2,8 @@
 // (#382, ADR 0018). It prints names, states and counts only, never a key or any other value of the install's environment
 // (lib/install-proof.mjs).
 //   prepare: the install's two Companies, each already made on its own Engine by the installer and `gtmworks company
-//     add`. The worker gives each its own Hermes profile on its own Engine; the check asserts the two Engines differ, each
+//     add`. The worker gives each its shared space and its own Hermes profile reading it, on its own Engine, once; the
+//     check asserts the two Engines differ, each
 //     profile is its Company's own, and each profile's saved config turns terminal, files and code execution off and its
 //     Run API offers none of them. Each profile is pointed at the fake model, standing in for a sign-in. It also proves
 //     one Engine refuses the other's key. It prints the first Company's profile, whose memory CI then writes, and both
@@ -182,8 +183,8 @@ const previousReleaseRun=async(client,conversation,message='Install check')=>{
 const askerFor=({asked,reply,person})=>async(entry,agent,label,message='مرحباً، اكتب عنواناً قصيراً.',client=person)=>{
  const before=asked.length;
  const conversation=randomUUID();
- // A profile the worker has not yet confirmed (its tools, its shared Skills folder) is none the Engine handle offers:
- // the send is refused with nothing started, so the same send is made again until it is ready (#282).
+ // A profile the worker has not made yet is none the Engine handle offers: the send is refused with nothing started, so
+ // the same send is made again until it is ready (#282). Nothing waits for a confirmation of a made profile (#1057).
  const send={person:entry.person,company:entry.company,conversation,sendKey:randomUUID(),agent,message};
  const sent=await until(`${label} ready for a run`,async()=>{ const result=await startConversationRun(client,service,send); return result.state==='started'?result:null; },180);
  assert.equal(sent.conversation,conversation);
@@ -242,14 +243,14 @@ for(const [index,entry] of pair.entries()) {
  assert.deepEqual((await checked(person.from('hermes_agents').select('profile').eq('company_id',entry.id))).map(found=>found.profile),[entry.profile]);
  await checkProfile(engine,entry.profile);
  await pointAtFakeModel(engine,entry.profile);
- // One shared space per Company, its own, holding the folder its Agent profiles read. The worker lists it once made.
- const space=await until(`${entry.profile}'s shared space`,async()=>{
-  const spaces=await checked(service.rpc('shared_skills_work'));
-  return (spaces||[]).find(found=>found.company_id===entry.id&&typeof found.folder==='string');
- },180);
- assert.equal(space.profile,spaceOf(entry));
- assert.match(space.folder,new RegExp(`/${space.profile}/skills$`));
- entry.space=space.profile; entry.folder=space.folder;
+ // One shared space per Company, its own, holding the folder its Agent profiles read: the worker makes it once, before
+ // the Company's own profile, which is made reading it (#1057). The Engine's own list of profiles names its home.
+ const space=await until(`${entry.profile}'s shared space`,async()=>(await (await manage(engine,'/api/profiles')).json()).profiles.find(found=>found.name===spaceOf(entry)),180);
+ const folder=`${space.path}/skills`;
+ assert.match(folder,new RegExp(`/${spaceOf(entry)}/skills$`));
+ const own=await (await manage(engine,`/api/config?profile=${encodeURIComponent(entry.profile)}&include_defaults=false`)).json();
+ assert.deepEqual(own.skills?.external_dirs,[folder],`${entry.profile} was made reading its Company's shared folder`);
+ entry.space=space.name; entry.folder=folder;
 }
 assert.notEqual(pair[0].profile,pair[1].profile);
 assert.notEqual(pair[0].space,pair[1].space);
@@ -300,7 +301,9 @@ try {
  const call='install-second';
  const plan=await checked(service.rpc('lead_agent_profile',{conversation:other.conversation,run:secondRun,call,instructions:null}));
  assert.ok(plan?.profile,JSON.stringify(plan));
- const provided=await provideProfile({...otherEngine},{name:plan.profile,soul:plan.soul||baselineSoul,config:profileConfig(plan.profile)});
+ // Made as an Agent's profile is made (#1057): its start folder, the line that reads its Company's shared folder and its
+ // lock on the Company knowledge, written once.
+ const provided=await provideProfile({...otherEngine},{name:plan.profile,soul:plan.soul||baselineSoul,config:profileConfig(plan.profile),shared:{folder:other.folder,skill:'company-knowledge'}});
  assert.equal(provided.state,'configured',plan.profile);
  await pointAtFakeModel(otherEngine,plan.profile);
  const second=await checked(service.rpc('lead_create_agent',{conversation:other.conversation,run:secondRun,call,agent_name:'Install second',job:'Writes the install check.',apps:[],template:null,instructions:null,own_profile:true}));

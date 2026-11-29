@@ -78,14 +78,14 @@ export default function ConversationView({slug,agent,details,tab,company,convers
 // old board, which is switched off (#846); a Card an Agent makes from a chat is its own row in the transcript (#844).
 // `titled`: the title is the session's own (#881, renamed or titled by the Engine), which the record's first words never replace.
 function ChatHead({panel,agent,conversation,title,titled}:{panel:DetailsPanel,agent:DetailsAgent|null,conversation:ThreadConversation,title:string,titled:boolean}) {
- const {live:store}=useView(); const {t,language}=useI18n();
+ const {live:store}=useView();
  const live=useSyncExternalStore(store.subscribe,store.get,()=>undefined);
  const record=live?.record;
  // The head's face shows the Agent's state as the sidebar's tile does (app/sidebar-live), with what this chat knows.
  const state=useAgentState(conversation.agent_id??'');
  // The Engine's messages are a page of the end, not the Conversation's first words: its title stays the database's.
  const named=record&&!live?.engine&&!titled;
- return <><Greeting agent={conversation.agent_id}/><HeadPill panel={panel} agent={agent?.name} face={<span aria-hidden="true" data-greet><AgentFace agent={conversation.face} name={conversation.agent_name} size={32} state={state} live/></span>} title={named?conversationTitle({morningDay:record.morningDay,body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name},t,language):title} titleDir="auto"/></>;
+ return <><Greeting agent={conversation.agent_id}/><HeadPill panel={panel} agent={agent?.name} face={<span aria-hidden="true" data-greet><AgentFace agent={conversation.face} name={conversation.agent_name} size={32} state={state} live/></span>} title={named?conversationTitle({body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name}):title} titleDir="auto"/></>;
 }
 
 // The chat head's own menu (#674; design-reference-card: #chat-more, popHTML 'chat'): rename the Conversation (#881),

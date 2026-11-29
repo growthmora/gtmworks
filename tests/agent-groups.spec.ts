@@ -5,8 +5,8 @@ import { signIn } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // #615: an Agent's page in Settings in five groups, Identity, How it works, Thinking, Voice, and Tools and skills, then
-// Advanced, closed until opened, with the voice's speed, Pause and Delete. Good morning is one row of How it works with its
-// switch and time. Every control is the one it was: the Owner changes one of each kind, saves once with the bar, and the
+// Advanced, closed until opened, with the voice's speed, Pause and Delete. Good morning is a Routine since #1030, so the main
+// Agent's page has no row of it. Every control is the one it was: the Owner changes one of each kind, saves once with the bar, and the
 // Engine and the reopened page hold them; Pause stays Soon and Delete asks for the name; a Manager has the speed but not
 // Pause or Delete; a Viewer on a phone opens Advanced with a tap and reads every group with no control. RS Learning: Lead, the main Agent, and Ads. The Engine is
 // the fake.
@@ -54,7 +54,7 @@ const agentPage=(agent:string)=>`/c/rs-learning/settings?section=agents&agent=${
 const groups=['Identity','How it works','Thinking','Voice','Tools and skills','Advanced'];
 // The page's group headings, read as a person's screen reader lists them: the five groups, then Advanced.
 const groupHeadings=(page:Page,name='Settings')=>page.getByRole('dialog',{name}).getByRole('heading',{level:4});
-// A press before React hydrated the page's controls does nothing: wait until Good morning's switch has its handlers.
+// A press before React hydrated the page's controls does nothing: wait until a control has its handlers.
 const hydrated=(page:Page,selector:string)=>page.waitForFunction(found=>{
  const control=document.querySelector(found);
  return !!control&&Object.getOwnPropertyNames(control).some(name=>name.startsWith('__reactFiber$')||name.startsWith('__reactProps$'));
@@ -64,24 +64,23 @@ test('the Owner finds every control in its group, changes one of each, saves onc
  await signIn(page,'omar@example.com',agentPage(lead));
  const view=overlay(page);
  await expect(groupHeadings(page)).toHaveText(groups);
- // Good morning is named once on the page, one row with its switch and time, inside How it works.
+ // Good morning is a Routine since #1030: the main Agent's page has no row of it.
  const how=view.locator('section.set-group[aria-labelledby="set-h-how"]');
- await expect(how.locator('#set-checkin .panel-row')).toHaveCount(1);
- await expect(view.getByText('Good morning',{exact:true})).toHaveCount(1);
+ await expect(view.locator('#set-desc')).toBeVisible();
+ await expect(view.locator('#set-checkin')).toHaveCount(0);
+ await expect(view.getByText('Good morning',{exact:true})).toHaveCount(0);
  // The rules it was told left with the rule record (#929): How it works lists none.
  await expect(how.locator('#rl-h, .sov-rules')).toHaveCount(0);
  // Advanced is closed: the speed, Pause and Delete are there but not shown until it is opened.
  await expect(view.locator('#set-advanced')).not.toHaveAttribute('open');
  await expect(view.locator('#danger-pause')).toBeHidden();
  await expect(view.locator('#set-speed-2')).toBeHidden();
- await hydrated(page,'#set-ck-on');
+ await hydrated(page,'#set-desc');
  await hydrated(page,'#set-speed-2');
 
  // One change in each group, and the speed in Advanced: one bar, one Save.
  await view.locator('#set-desc').fill('Runs the team and the weekly plan.');
  await view.locator('#set-instr').fill('Lead the team.\nKeep posts short.');
- await how.getByRole('switch',{name:'Good morning'}).click();
- await how.getByRole('combobox',{name:'Time'}).selectOption('8:30');
  await view.locator('#set-effort-high').click();
  await view.getByText('Advanced',{exact:true}).click();
  await expect(view.locator('#set-advanced')).toHaveAttribute('open','');
@@ -97,17 +96,14 @@ test('the Owner finds every control in its group, changes one of each, saves onc
  expect(held.soul).toContain('Lead the team.\nKeep posts short.');
  expect(held.config?.agent?.reasoning_effort).toBe('high');
  expect(held.config?.tts?.speed).toBe(1.25);
- const jobs=(fake.settings.cron.get(profile)??[]).filter(job=>job.name==='Good morning');
- expect(jobs.map(job=>[job.schedule.expr,job.state])).toEqual([['30 8 * * *','scheduled']]);
- expect(rows(`select count(*)::int as n from public.company_log where company_id='${company}' and action='agent_setting_changed' and agent_id='${lead}'`)[0].n).toBeGreaterThanOrEqual(5);
+ expect(fake.settings.cron.get(profile)??[],'the page makes no job').toEqual([]);
+ expect(rows(`select count(*)::int as n from public.company_log where company_id='${company}' and action='agent_setting_changed' and agent_id='${lead}'`)[0].n).toBeGreaterThanOrEqual(4);
 
  // Reopened, the page reads them back, and Advanced is closed again.
  await page.reload();
- await hydrated(page,'#set-ck-on');
+ await hydrated(page,'#set-desc');
  await expect(view.locator('#set-desc')).toHaveValue('Runs the team and the weekly plan.');
  await expect(view.locator('#set-instr')).toHaveValue('Lead the team.\nKeep posts short.');
- await expect(how.getByRole('switch',{name:'Good morning'})).toHaveAttribute('aria-checked','true');
- await expect(how.getByRole('combobox',{name:'Time'})).toHaveValue('8:30');
  await expect(view.locator('#set-effort-high')).toHaveAttribute('aria-checked','true');
  await expect(view.locator('#set-advanced')).not.toHaveAttribute('open');
  await view.getByText('Advanced',{exact:true}).click();
@@ -117,7 +113,7 @@ test('the Owner finds every control in its group, changes one of each, saves onc
 test('Advanced opens from the keyboard; Pause stays Soon, the main Agent cannot be deleted, and Delete asks for the name',async({page})=>{
  await signIn(page,'omar@example.com',agentPage(lead));
  const view=overlay(page);
- await hydrated(page,'#set-ck-on');
+ await hydrated(page,'#set-desc');
  await view.locator('#set-g-advanced').focus();
  await page.keyboard.press('Enter');
  await expect(view.locator('#set-advanced')).toHaveAttribute('open','');
@@ -186,7 +182,8 @@ test('in Arabic the groups and Advanced are named in the catalogue\'s words, rig
   const view=page.getByRole('dialog',{name:'الإعدادات'});
   await expect(groupHeadings(page,'الإعدادات')).toHaveText(['الهوية','طريقة الشغل','التفكير','الصوت','الأدوات والمهارات','متقدم']);
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');
-  await expect(view.getByText('صباح الخير',{exact:true})).toHaveCount(1);
+  // No Good morning row in Arabic either (#1030).
+  await expect(view.getByText('صباح الخير',{exact:true})).toHaveCount(0);
  } finally {
   query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  }

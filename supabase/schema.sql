@@ -700,8 +700,6 @@ CREATE FUNCTION public.agent_profile_refusal(engine_profile text, c uuid, agent 
   when coalesce(engine_profile,'') !~ '^ag-[0-9a-f]{32}$' then null
   when not exists(select 1 from public.agent_profiles p where p.profile=engine_profile and p.agent_id=agent and p.company_id=c) then 'hermesProfileNotShared'
   when exists(select 1 from public.agent_key_waits w where w.agent_id=agent and w.company_id=c) and public.company_holds_provider_key(c) then 'agentToolsPending'
-  when not exists(select 1 from public.agent_profiles p
-   where p.agent_id=agent and p.company_id=c and p.tools_confirmed and not p.tools_pending and (p.skills_shared or not public.shared_skills_active(c))) then 'agentToolsPending'
  end;
 $_$;
 
@@ -4493,6 +4491,30 @@ $$;
 ALTER FUNCTION public.company_profile_keeper(c uuid) OWNER TO postgres;
 
 --
+-- Name: company_profile_make_work(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.company_profile_make_work() RETURNS TABLE(company_id uuid, profile text, made boolean, space_made boolean, attach boolean, move boolean)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+ select w.id,public.company_engine_profile(w.id),w.made,w.space_made,w.attach,w.move from (
+  select c.id,
+   exists(select 1 from public.company_profiles p where p.company_id=c.id) as made,
+   exists(select 1 from public.company_shared_spaces s where s.company_id=c.id) as space_made,
+   not exists(select 1 from public.hermes_agents a where a.company_id=c.id) as attach,
+   exists(select 1 from public.hermes_agents a where a.company_id=c.id and a.profile<>public.company_engine_profile(c.id) and a.profile !~ '^ag-[0-9a-f]{32}$') as move
+  from public.companies c
+  where exists(select 1 from public.members m where m.company_id=c.id and m.role='owner' and m.removed_at is null)) w
+ where not w.made or not w.space_made or w.attach or w.move
+ order by (w.made and w.space_made and not w.attach),
+  case when w.made and w.space_made and not w.attach then md5(w.id::text||date_trunc('minute',now())::text) end,w.id
+ limit 100;
+$_$;
+
+ALTER FUNCTION public.company_profile_make_work() OWNER TO postgres;
+
+--
 -- Name: company_profile_ready(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -4500,8 +4522,7 @@ CREATE FUNCTION public.company_profile_ready(c uuid) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select exists(select 1 from public.company_profiles p
-  where p.company_id=c and p.tools_confirmed and not p.tools_pending and (p.skills_shared or not public.shared_skills_active(c)));
+ select exists(select 1 from public.company_profiles p where p.company_id=c);
 $$;
 
 ALTER FUNCTION public.company_profile_ready(c uuid) OWNER TO postgres;
@@ -5996,6 +6017,21 @@ CREATE FUNCTION public.good_morning_seen(c uuid, sessions text[]) RETURNS SETOF 
 $$;
 
 ALTER FUNCTION public.good_morning_seen(c uuid, sessions text[]) OWNER TO postgres;
+
+--
+-- Name: good_morning_switch_work(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.good_morning_switch_work() RETURNS TABLE(company_id uuid, agent_id uuid, profile text, name text, speciality text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+ select s.company_id,a.id,a.profile,a.name,a.speciality from public.good_morning_switches s
+ join public.hermes_agents a on a.company_id=s.company_id and a.is_default and a.profile ~ '^(co|ag)-[0-9a-f]{32}$'
+ where s.done_at is null order by s.company_id;
+$_$;
+
+ALTER FUNCTION public.good_morning_switch_work() OWNER TO postgres;
 
 --
 -- Name: good_morning_waits(uuid); Type: FUNCTION; Schema: public; Owner: authenticated
@@ -9727,6 +9763,20 @@ end $$;
 ALTER FUNCTION public.record_good_morning(c uuid, agent uuid, session text, greeting_day date, ran timestamp with time zone, greeting text, results jsonb) OWNER TO postgres;
 
 --
+-- Name: record_good_morning_switch(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_good_morning_switch(c uuid) RETURNS boolean
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ with done as (update public.good_morning_switches s set done_at=now() where s.company_id=c and s.done_at is null returning 1)
+ select exists(select 1 from done);
+$$;
+
+ALTER FUNCTION public.record_good_morning_switch(c uuid) OWNER TO postgres;
+
+--
 -- Name: record_lead_soul(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11112,6 +11162,20 @@ end $$;
 ALTER FUNCTION public.retry_conversation_turn(conversation uuid, c uuid, message_key uuid) OWNER TO postgres;
 
 --
+-- Name: routine_agents(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.routine_agents() RETURNS TABLE(company_id uuid, agent_id uuid, profile text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+ select a.company_id,a.id,a.profile from public.hermes_agents a where a.profile ~ '^(co|ag)-[0-9a-f]{32}$'
+ order by a.company_id,a.is_default desc,a.name,a.id;
+$_$;
+
+ALTER FUNCTION public.routine_agents() OWNER TO postgres;
+
+--
 -- Name: routine_results_seen(uuid, text, text[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11845,7 +11909,7 @@ CREATE FUNCTION public.shared_skills_active(c uuid) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select exists(select 1 from public.company_shared_spaces s where s.company_id=c and s.seen_at>now()-interval '10 minutes');
+ select false;
 $$;
 
 ALTER FUNCTION public.shared_skills_active(c uuid) OWNER TO postgres;
@@ -14128,6 +14192,17 @@ ALTER TABLE public.good_morning_results ALTER COLUMN id ADD GENERATED ALWAYS AS 
 );
 
 --
+-- Name: good_morning_switches; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.good_morning_switches (
+    company_id uuid NOT NULL,
+    done_at timestamp with time zone
+);
+
+ALTER TABLE public.good_morning_switches OWNER TO postgres;
+
+--
 -- Name: good_mornings; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -15624,6 +15699,13 @@ ALTER TABLE ONLY public.conversations
 
 ALTER TABLE ONLY public.good_morning_results
     ADD CONSTRAINT good_morning_results_pkey PRIMARY KEY (id);
+
+--
+-- Name: good_morning_switches good_morning_switches_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.good_morning_switches
+    ADD CONSTRAINT good_morning_switches_pkey PRIMARY KEY (company_id);
 
 --
 -- Name: good_mornings good_mornings_company_id_session_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
@@ -17886,6 +17968,13 @@ ALTER TABLE ONLY public.good_morning_results
     ADD CONSTRAINT good_morning_results_morning_id_company_id_fkey FOREIGN KEY (morning_id, company_id) REFERENCES public.good_mornings(id, company_id) ON DELETE CASCADE;
 
 --
+-- Name: good_morning_switches good_morning_switches_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.good_morning_switches
+    ADD CONSTRAINT good_morning_switches_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
 -- Name: good_mornings good_mornings_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -19300,6 +19389,12 @@ ALTER TABLE public.good_morning_results ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY good_morning_results_read ON public.good_morning_results FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_see_agent(company_id, agent_id)));
+
+--
+-- Name: good_morning_switches; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.good_morning_switches ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: good_mornings; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -21101,6 +21196,13 @@ REVOKE ALL ON FUNCTION public.company_needs_engine() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.company_profile_keeper(c uuid) FROM PUBLIC;
 
 --
+-- Name: FUNCTION company_profile_make_work(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.company_profile_make_work() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.company_profile_make_work() TO service_role;
+
+--
 -- Name: FUNCTION company_profile_ready(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21595,6 +21697,13 @@ GRANT ALL ON FUNCTION public.good_morning_night(c uuid, since timestamp with tim
 
 REVOKE ALL ON FUNCTION public.good_morning_seen(c uuid, sessions text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.good_morning_seen(c uuid, sessions text[]) TO service_role;
+
+--
+-- Name: FUNCTION good_morning_switch_work(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.good_morning_switch_work() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.good_morning_switch_work() TO service_role;
 
 --
 -- Name: FUNCTION good_morning_waits(c uuid); Type: ACL; Schema: public; Owner: authenticated
@@ -22822,6 +22931,13 @@ REVOKE ALL ON FUNCTION public.record_good_morning(c uuid, agent uuid, session te
 GRANT ALL ON FUNCTION public.record_good_morning(c uuid, agent uuid, session text, greeting_day date, ran timestamp with time zone, greeting text, results jsonb) TO service_role;
 
 --
+-- Name: FUNCTION record_good_morning_switch(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_good_morning_switch(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_good_morning_switch(c uuid) TO service_role;
+
+--
 -- Name: FUNCTION record_lead_soul(c uuid, engine_profile text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23229,6 +23345,13 @@ GRANT ALL ON FUNCTION public.retry_channel_run(ch uuid, message bigint, ordinal 
 
 REVOKE ALL ON FUNCTION public.retry_conversation_turn(conversation uuid, c uuid, message_key uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.retry_conversation_turn(conversation uuid, c uuid, message_key uuid) TO authenticated;
+
+--
+-- Name: FUNCTION routine_agents(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.routine_agents() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.routine_agents() TO service_role;
 
 --
 -- Name: FUNCTION routine_results_seen(c uuid, at_profile text, sessions text[]); Type: ACL; Schema: public; Owner: postgres

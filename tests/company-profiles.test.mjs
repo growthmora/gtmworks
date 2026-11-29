@@ -6,7 +6,8 @@ import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { provideProfile, readToolsets } from '../lib/engine/agents.mjs';
 import { readSignIns, startSignIn, pollSignIn, cancelSignIn, disconnectSignIn, readSubscriptionAccounts, removeSubscriptionAccount, removeProviderKey } from '../lib/engine/providers.mjs';
 import { prepareApp } from '../lib/engine/apps.mjs';
-import { keepCompanyProfiles, keepAgentProfiles, keepLeadSouls, leadSoul, baselineSoul } from '../lib/company-profiles.mjs';
+import { keepCompanyProfiles, keepLeadSouls, leadSoul, baselineSoul } from '../lib/company-profiles.mjs';
+import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
 import { changeCompanySignIn, readCompanySignIns } from '../lib/company-sign-in.mjs';
 import { describeEntry } from '../lib/activity-log.mjs';
@@ -63,50 +64,114 @@ test('a capacity profile can be made without the Engine\'s bundled Skills, as th
  } finally { await fake.close(); }
 });
 
-// A service-role client stand-in for the worker: the work the database lists, and the calls the worker makes.
+// A service-role client stand-in for the worker: the work the database lists (company_profile_make_work), and the calls
+// the worker makes. A row is listed while its shared space or its profile is not made, or while it is to be attached or
+// moved; "made" is the one flag (#1057).
 function workerDatabase(rows,{failRecord=false}={}) {
  const calls=[];
  return {calls,rows,rpc:async(name,args)=>{
   calls.push({name,args});
-  if(name==='company_profile_work') return {data:rows.filter(row=>row.attach||row.move||!row.tools_confirmed||row.tools_pending).map(row=>({...row})),error:null};
+  if(name==='company_profile_make_work') return {data:rows.filter(row=>row.attach||row.move||!row.made||!row.space_made).map(row=>({...row})),error:null};
+  if(name==='record_shared_space') { const row=rows.find(found=>found.company_id===args.c); row.space_made=true; row.folder=args.folder; return {data:args.folder,error:null}; }
   if(name==='record_company_profile_made') {
    if(failRecord) return {data:null,error:{message:'record failed'}};
-   const row=rows.find(found=>found.company_id===args.c); Object.assign(row,{tools_confirmed:true,tools_pending:false}); return {data:null,error:null};
+   const row=rows.find(found=>found.company_id===args.c); row.made=true; return {data:null,error:null};
   }
   if(name==='attach_company_profile') { const row=rows.find(found=>found.company_id===args.c); row.attach=false; return {data:true,error:null}; }
   if(name==='move_company_profile') { const row=rows.find(found=>found.company_id===args.c); row.move=false; return {data:1,error:null}; }
   return {data:null,error:{message:`unexpected ${name}`}};
  }};
 }
-const row=(company,extra={})=>({company_id:company,profile:companyProfile(company),tools_confirmed:false,tools_pending:false,attach:true,move:false,...extra});
+const row=(company,extra={})=>({company_id:company,profile:companyProfile(company),made:false,space_made:false,attach:true,move:false,...extra});
+const spaceOf=company=>`cs-${company.replaceAll('-','')}`;
+const folderOf=company=>`/opt/data/profiles/${spaceOf(company)}/skills`;
+// What a Company's own profile holds once made: its start folder and the one line that reads its shared Skills folder.
+const madeConfig=company=>({...profileConfig(companyProfile(company)),skills:{external_dirs:[folderOf(company)]}});
 
-test('two companies get two different profiles, each made with its own start folder, before either is attached', async () => {
+test('two companies get two different profiles, each made after its own shared space and reading it, before either is attached', async () => {
  const fake=await bothServing();
  try {
   const db=workerDatabase([row(two),row(three)]);
   const done=await keepCompanyProfiles(db,{});
-  assert.deepEqual(done,{provided:2,settled:0,attached:2,moved:0});
+  assert.deepEqual(done,{spaces:2,provided:2,attached:2,moved:0});
   const profiles=[companyProfile(two),companyProfile(three)];
-  assert.deepEqual([...fake.settings.profiles.keys()].sort(),profiles.sort());
-  for(const name of profiles) assert.deepEqual(fake.settings.profiles.get(name).config,profileConfig(name),'what is an Agent\'s own: its start folder');
+  assert.deepEqual([...fake.settings.profiles.keys()].sort(),[...profiles,spaceOf(two),spaceOf(three)].sort());
+  for(const company of [two,three]) {
+   const name=companyProfile(company);
+   assert.deepEqual(fake.settings.profiles.get(name).config,madeConfig(company),'what is its own: its start folder and its shared Skills line');
+   assert.ok(fake.settings.skillLocks.has(`${name}:company-knowledge`),'and its own lock on the Company knowledge');
+   assert.ok(fake.settings.skillLocks.has(`${spaceOf(company)}:company-knowledge`),'the space holds it locked too');
+   assert.equal(fake.settings.skills.get(spaceOf(company)).get('company-knowledge'),knowledgeSkill({}),'made empty');
+  }
   const names=db.calls.map(call=>call.name);
-  assert.deepEqual(names,['company_profile_work','record_company_profile_made','attach_company_profile','record_company_profile_made','attach_company_profile']);
+  assert.deepEqual(names,['company_profile_make_work','record_shared_space','record_company_profile_made','attach_company_profile','record_shared_space','record_company_profile_made','attach_company_profile']);
   const attached=db.calls.filter(call=>call.name==='attach_company_profile');
   assert.deepEqual(attached.map(call=>call.args.c),[two,three]);
   // The attach names the Company only: the key stays in the install's environment (#342).
   for(const call of attached) assert.deepEqual(Object.keys(call.args),['c']);
   // Each company's Runs use its own profile: the attach tested that profile's Run API, not the shared one.
   assert.deepEqual(fake.settings.requests.filter(request=>request.path.endsWith('/health')).map(request=>request.path),profiles.map(name=>`/p/${name}/health`));
-  // Nothing is left to do: asking again makes nothing.
-  assert.equal(await keepCompanyProfiles(db,{}).then(result=>result.provided),0);
+  // Nothing is left to do: asking again asks the Engine nothing.
+  const asked=fake.settings.managementRequests.length;
+  assert.deepEqual(await keepCompanyProfiles(db,{}),{spaces:0,provided:0,attached:0,moved:0});
+  assert.equal(fake.settings.managementRequests.length,asked);
   // #434: a new Company's main Agent starts as the manager of its team.
   for(const name of profiles) assert.equal(fake.settings.profiles.get(name).soul,leadSoul);
  } finally { await fake.close(); }
 });
 
+// #1057: a new Company's Engine may not answer yet when the Company is made; its space and profile are made once it does.
+test('a Company whose Engine did not answer when it was made gets its space and profile once the Engine answers', async () => {
+ const fake=await bothServing();
+ try {
+  const db=workerDatabase([row(two,{attach:false})]);
+  assert.deepEqual(await noEngines(()=>keepCompanyProfiles(db,{})),{spaces:0,provided:0,attached:0,moved:0},'no Engine record yet');
+  // The Company's Engine is recorded but does not answer yet.
+  engineRecord(two,{address:'http://127.0.0.1:9',managementAddress:'http://127.0.0.1:9'});
+  for(let pass=0;pass<2;pass++) assert.deepEqual(await keepCompanyProfiles(db,{}),{spaces:0,provided:0,attached:0,moved:0},'an Engine that does not answer fails no pass');
+  assert.deepEqual([db.rows[0].space_made,db.rows[0].made],[false,false]);
+  engineRecord(two,fake);
+  assert.deepEqual(await keepCompanyProfiles(db,{}),{spaces:1,provided:1,attached:0,moved:0});
+  assert.deepEqual(fake.settings.profiles.get(companyProfile(two)).config,madeConfig(two));
+ } finally { await fake.close(); }
+});
+
+// The space is recorded made before the profile: a profile make that fails is tried again, and the space is not made twice.
+test('a space recorded made is not made again, and a profile whose record failed is made again with the same settings', async () => {
+ const fake=await bothServing();
+ try {
+  const db=workerDatabase([row(two,{attach:false})],{failRecord:true});
+  const logged=[]; const error=console.error; console.error=(...args)=>{ logged.push(args.join(' ')); };
+  try { await keepCompanyProfiles(db,{}); } finally { console.error=error; }
+  assert.deepEqual([db.rows[0].space_made,db.rows[0].made],[true,false]);
+  assert.deepEqual(logged,[`Company profile not made: ${two} record failed`]);
+  const again=workerDatabase(db.rows);
+  assert.deepEqual(await keepCompanyProfiles(again,{}),{spaces:0,provided:1,attached:0,moved:0});
+  assert.deepEqual(fake.settings.profiles.get(companyProfile(two)).config,madeConfig(two));
+ } finally { await fake.close(); }
+});
+
+// Vault decision 0094: a line an Administrator removes by hand in the Engine's own dashboard stays removed.
+test('with the shared Skills line removed from a made profile by hand, nothing puts it back', async () => {
+ const fake=await bothServing();
+ try {
+  const db=workerDatabase([row(two)]);
+  await keepCompanyProfiles(db,{});
+  const name=companyProfile(two);
+  delete fake.settings.profiles.get(name).config.skills;
+  fake.settings.skillLocks.delete(`${name}:company-knowledge`);
+  const asked=fake.settings.managementRequests.length;
+  for(let pass=0;pass<3;pass++) await keepCompanyProfiles(db,{});
+  assert.equal(fake.settings.profiles.get(name).config.skills,undefined,'the line stays removed');
+  assert.ok(!fake.settings.skillLocks.has(`${name}:company-knowledge`),'and so does the lock');
+  assert.equal(fake.settings.managementRequests.length,asked,'no pass asks the Engine anything');
+ } finally { await fake.close(); }
+});
+
 // #434: Lead's identity is the manager's. A main Agent whose profile still holds the old default text gets the new one,
 // its team's rules section kept; one whose Owner edited the text, or that already has the new one, is left as it is. Each
-// profile read is recorded, so it is read once; one the Engine cannot read is asked again on a later pass.
+// profile read is recorded, so it is read once; one the Engine cannot read is counted pending, for the first start to ask
+// again (#1057).
 test('the old default soul of a main Agent becomes the manager identity, an edited one is untouched, each profile is checked once', async () => {
  const fake=await bothServing();
  try {
@@ -120,10 +185,12 @@ test('the old default soul of a main Agent becomes the manager identity, an edit
   fake.settings.profiles.set(current,profile(leadSoul));
   const calls=[]; const work=companies.map(company=>({company_id:company,profile:companyProfile(company)}));
   const db={rpc:async(name,args)=>{ calls.push([name,args]); return name==='lead_soul_work'?{data:work,error:null}:name==='record_lead_soul'?{data:true,error:null}:{data:null,error:{message:`unexpected ${name}`}}; }};
-  assert.deepEqual(await keepLeadSouls(db,{}),{upgraded:1,checked:3});
+  const first=await keepLeadSouls(db,{});
+  assert.deepEqual([first.upgraded,first.checked],[1,3]);
   assert.equal(fake.settings.profiles.get(old).soul,`${leadSoul}\n${rules}`);
   assert.equal(fake.settings.profiles.get(edited).soul,'You write for a bakery in Cairo.');
   assert.equal(fake.settings.profiles.get(current).soul,leadSoul);
+  assert.equal(fake.settings.profiles.has(lost),false);
   assert.deepEqual(calls.filter(([name])=>name==='record_lead_soul').map(([,args])=>args),companies.slice(0,3).map(company=>({c:company,engine_profile:companyProfile(company)})));
   assert.notEqual(leadSoul,baselineSoul);
   assert.match(leadSoul,/manage/); assert.match(leadSoul,/hand_to_agent/);
@@ -133,20 +200,20 @@ test('the old default soul of a main Agent becomes the manager identity, an edit
   const before='You are the main agent of one company in gtmworks, and you manage its team of agents. When a job belongs to an agent on the team, hand it to that agent with hand_to_agent. When recurring or specialist work comes up that no agent on the team does, offer to make an agent for it. Do small one-off jobs yourself: you read, research and draft. Nothing is published or spent without a person\'s approval.';
   fake.settings.profiles.set(current,profile(`${before}\n${rules}`));
   const again={rpc:async(name,args)=>name==='lead_soul_work'?{data:[{company_id:companies[2],profile:current}],error:null}:db.rpc(name,args)};
-  assert.deepEqual(await keepLeadSouls(again,{}),{upgraded:1,checked:1});
+  assert.deepEqual(await keepLeadSouls(again,{}),{upgraded:1,checked:1,pending:0});
   assert.equal(fake.settings.profiles.get(current).soul,`${leadSoul}\n${rules}`);
   for(const company of companies) engineRecord(company,null);
-  assert.deepEqual(await keepLeadSouls(db),{upgraded:0,checked:0},'with no Engine, nothing is checked');
+  assert.deepEqual(await keepLeadSouls(db),{upgraded:0,checked:0,pending:4},'with no Engine, nothing is checked and every profile is asked again');
  } finally { await fake.close(); }
 });
 
-test('a company on the old default profile moves once its Engine holds a sign-in on the root profile, and a pending change is recorded without a write', async () => {
+test('a company on the old default profile moves once its Engine holds a sign-in on the root profile, and nothing is asked once it moved', async () => {
  const fake=await bothServing();
  try {
   let clock=0; const waiting=new Map();
   const db=workerDatabase([row(three,{attach:false,move:true})]);
   const options={waiting,now:()=>clock};
-  assert.deepEqual(await keepCompanyProfiles(db,options),{provided:1,settled:0,attached:0,moved:0});
+  assert.deepEqual(await keepCompanyProfiles(db,options),{spaces:1,provided:1,attached:0,moved:0});
   assert.ok(!db.calls.some(call=>call.name==='move_company_profile'),'no model sign-in yet: the company keeps running where it was');
   // The Owner's sign-in is on the Engine's root profile (#384), which the Engine lends to the company profile too, so
   // the move never leaves its Agents without a model.
@@ -156,33 +223,10 @@ test('a company on the old default profile moves once its Engine holds a sign-in
   clock+=59000;
   assert.equal((await keepCompanyProfiles(db,options)).moved,1,'the root profile\'s sign-in lets the company move');
   delete fake.settings.defaultCredentials['openai-codex'];
-  // A profile an old loop marked as changing is recorded as made, with nothing written into it: the Engine holds every
-  // Agent's tools, and no profile write changes them (ADR 0040).
-  db.rows[0].tools_confirmed=true; db.rows[0].tools_pending=true;
+  // A made Company is not listed again: nothing is written into its profile and nothing is read back (ADR 0040, #1057).
   const writes=fake.settings.managementRequests.length;
-  assert.deepEqual(await keepCompanyProfiles(db,options),{provided:0,settled:1,attached:0,moved:0});
+  assert.deepEqual(await keepCompanyProfiles(db,options),{spaces:0,provided:0,attached:0,moved:0});
   assert.equal(fake.settings.managementRequests.length,writes,'nothing is written');
-  assert.equal(db.rows[0].tools_pending,false);
-  // With no Engine for the Company, its row waits for a later pass.
-  assert.deepEqual(await noEngines(()=>keepCompanyProfiles(db,{...options})),{provided:0,settled:0,attached:0,moved:0});
- } finally { await fake.close(); }
-});
-
-test('every profile a Company serves is made with its own start folder, and nothing else is written into it', async () => {
- const fake=await bothServing();
- try {
-  const db=workerDatabase([row(two)]);
-  assert.equal((await keepCompanyProfiles(db,{})).provided,1);
-  const agent='a5000000-0000-4000-8000-000000000001';
-  const own=`ag-${agent.replaceAll('-','')}`;
-  const agents={rows:[{agent_id:agent,company_id:two,profile:own,instructions:'Writes.',tools_confirmed:false,tools_pending:false}],
-   rpc:async(name,args)=>{
-    if(name==='agent_profile_work') return {data:agents.rows,error:null};
-    if(name==='record_agent_profile_made') { Object.assign(agents.rows[0],{tools_confirmed:true,tools_pending:false}); return {data:null,error:null}; }
-    return {data:null,error:{message:`unexpected ${name}`}};
-   }};
-  assert.deepEqual(await keepAgentProfiles(agents,{}),{provided:1,settled:0});
-  for(const profile of [companyProfile(two),own]) assert.deepEqual(fake.settings.profiles.get(profile).config,profileConfig(profile),`${profile} starts in its own folder and is written nothing else`);
  } finally { await fake.close(); }
 });
 
@@ -556,66 +600,6 @@ test('the install job proves profiles per company on the pinned release, after t
  assert.match(script,/assert\.deepEqual\(\[await listsSkill\(otherEngine,other\.profile\),await listsSkill\(otherEngine,other\.secondProfile\)\],\[false,false\]/);
 });
 
-
-// Each Agent's own profile (ADR 0016), as the worker sees it: the profiles it never made and those an old loop marked
-// as changing, the one write it makes (the start folder), and the record of a profile made. `log` is shared with the
-// driver, so the order of provides and records shows.
-function agentWorkerDatabase(rows,{log=[],failRecord=false,record=true}={}) {
- if(record) onRecord();
- const lags=row=>!row.tools_confirmed||row.tools_pending;
- return {log,rows,rpc:async(name,args)=>{
-  log.push({name,args});
-  const row=rows.find(found=>found.agent_id===(args?.agent));
-  if(name==='agent_profile_work') return {data:rows.filter(lags).sort((a,b)=>Number(a.tools_confirmed)-Number(b.tools_confirmed)).map(found=>({...found})),error:null};
-  if(name==='record_agent_profile_made') {
-   if(failRecord||args.engine_profile!==row.profile) return {data:null,error:{message:'agentProfileInvalid'}};
-   Object.assign(row,{tools_confirmed:true,tools_pending:false}); return {data:null,error:null};
-  }
-  return {data:null,error:{message:`unexpected ${name}`}};
- }};
-}
-const [writer,critic]=['a0000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000002'];
-const agentRow=(agent,extra={})=>({agent_id:agent,company_id:two,profile:`ag-${agent.replaceAll('-','')}`,tools_confirmed:true,tools_pending:false,instructions:`You are ${agent}.`,...extra});
-// A driver that records what it is asked in the database's log, and answers as `answer` says.
-const recordingDriver=(log,answer=()=>({state:'configured'}))=>(
- {provide:async(hermes,profile)=>{ log.push({name:'provide',args:profile}); return answer('provide',profile); }});
-const hermesOf={address:'http://hermes:8642',profile:'default',key:'test-only-key'};
-// The worker's Companies' Engine record; each test answers the Engine's profile writes itself.
-const onRecord=()=>{ for(const company of [two,three]) engineRecord(company,hermesOf); };
-
-test('an Agent profile the database lists as unmade is made with its start folder, and one marked as changing is only recorded', async () => {
- const db=agentWorkerDatabase([agentRow(writer,{tools_confirmed:false}),agentRow(critic,{tools_pending:true})]);
- assert.deepEqual(await withDriver(DRIVER,recordingDriver(db.log),()=>keepAgentProfiles(db,{})),{provided:1,settled:1});
- assert.deepEqual(db.log.map(({name,args})=>`${name} ${args?.agent||args?.name||''}`.trim()),['agent_profile_work',
-  `provide ag-${writer.replaceAll('-','')}`,`record_agent_profile_made ${writer}`,`record_agent_profile_made ${critic}`]);
- const made=db.log.find(({name})=>name==='provide').args;
- assert.deepEqual(made,{name:`ag-${writer.replaceAll('-','')}`,config:profileConfig(made.name),soul:db.rows.find(row=>row.agent_id===writer).instructions,mainAgent:companyProfile(two)});
- assert.deepEqual(db.log.filter(({name})=>name==='record_agent_profile_made').map(({args})=>args),[writer,critic].map(agent=>({agent,engine_profile:`ag-${agent.replaceAll('-','')}`})));
- assert.ok(db.rows.every(row=>row.tools_confirmed&&!row.tools_pending));
- db.log.length=0;
- assert.deepEqual(await withDriver(DRIVER,recordingDriver(db.log),()=>keepAgentProfiles(db,{})),{provided:0,settled:0});
- assert.deepEqual(db.log.map(({name})=>name),['agent_profile_work']);
- assert.deepEqual(await noEngines(()=>keepAgentProfiles(db)),{provided:0,settled:0});
-});
-
-test('a make or a record that fails leaves its profile pending, and the next pass makes or records it', async () => {
- const db=agentWorkerDatabase([agentRow(writer,{tools_confirmed:false}),agentRow(critic,{tools_pending:true})]);
- const failing=recordingDriver(db.log,(step,profile)=>({state:profile.name===agentRow(writer).profile?'failed':'configured'}));
- const logged=[]; const error=console.error; console.error=(...args)=>{ logged.push(args.join(' ')); };
- try { assert.deepEqual(await withDriver(DRIVER,failing,()=>keepAgentProfiles(db,{})),{provided:0,settled:1}); }
- finally { console.error=error; }
- assert.deepEqual(db.rows.map(row=>[row.tools_confirmed,row.tools_pending]),[[false,false],[true,false]]);
- assert.deepEqual(logged,[],'a make the Engine refused is not an error to log: its row waits for the next pass');
- const refusing=agentWorkerDatabase([agentRow(writer,{tools_pending:true})],{failRecord:true});
- const refused=[]; console.error=(...args)=>{ refused.push(args.join(' ')); };
- try { assert.deepEqual(await withDriver(DRIVER,recordingDriver(refusing.log),()=>keepAgentProfiles(refusing,{})),{provided:0,settled:0}); }
- finally { console.error=error; }
- assert.equal(refusing.rows[0].tools_pending,true);
- assert.deepEqual(refused,[`Agent profile not kept: ${writer} agentProfileInvalid`]);
- const db2=agentWorkerDatabase(refusing.rows);
- assert.deepEqual(await withDriver(DRIVER,recordingDriver(db2.log),()=>keepAgentProfiles(db2,{})),{provided:0,settled:1});
- assert.equal(refusing.rows[0].tools_pending,false);
-});
 
 // #937: a new Agent's profile starts with the main Agent's Fallback model, read from the Engine; nothing stored gives it.
 test('a new Agent profile starts with the main Agent\'s Fallback model, and waits when the main Agent cannot be read', async () => {

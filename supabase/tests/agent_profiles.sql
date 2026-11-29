@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(66);
+select plan(62);
 -- RS Learning (1): Lead on the Company's own profile, an Owner's (Omar's) and a Manager's Conversation with Lead.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('a7000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','a7000000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001');
 insert into public.company_profiles(company_id,profile,skills_shared,tools_confirmed) values ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true,true);
@@ -108,10 +108,11 @@ select public.begin_agent_tools((select agent from own));
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
-select throws_ok($$select public.reserve_conversation_run('a7200000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',(select agent from own),'a7300000-0000-0000-0000-000000000002','Hello')$$,
- '55000','agentToolsPending','none while its tools are being changed');
-select throws_ok($$select public.reserve_conversation_run('a7200000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',(select agent from own),'a7300000-0000-0000-0000-000000000001','Hello')$$,
- '55000','agentToolsPending','and a held reservation is checked again on retry');
+-- #1057: what is an Agent's own is written once as its profile is made, and no Run waits for a confirmation of it.
+select is(public.reserve_conversation_run('a7200000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',(select agent from own),'a7300000-0000-0000-0000-000000000002','Hello'),
+ (select connection from own),'a profile the previous release marked as changing still takes Runs (#1057)');
+select is(public.reserve_conversation_run('a7200000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',(select agent from own),'a7300000-0000-0000-0000-000000000001','Hello'),
+ (select connection from own),'and so does a held reservation on retry');
 reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
@@ -125,8 +126,8 @@ reset role;
 update public.agent_profiles set tools_pending=false;
 update public.agent_profiles set tools_confirmed=false;
 set local role authenticated;
-select throws_ok($$select public.reserve_conversation_run('a7200000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',(select agent from own),'a7300000-0000-0000-0000-000000000003','Hello')$$,
- '55000','agentToolsPending','none while its fixed tools were never confirmed');
+select is(public.reserve_conversation_run('a7200000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',(select agent from own),'a7300000-0000-0000-0000-000000000003','Hello'),
+ (select connection from own),'and one whose tools were never confirmed: a recorded profile was made with what is its own (#1057)');
 reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
@@ -180,31 +181,28 @@ reset role;
 select ok((select failed_at is not null from public.conversation_queued_turns where send_key='a7300000-0000-0000-0000-000000000021'),'the turn is failed, as on another Company''s profile');
 set local role service_role;
 select public.begin_agent_tools((select agent from own));
--- A retry whose first start's answer was lost is still not sent to the profile: its tools are changing now.
+-- A retry whose first start's answer was lost waits for nothing of its profile's tools, marked as changing by the
+-- previous release (#1057).
 reset role;
 insert into public.conversation_run_reservations(conversation_id,send_key,company_id,connection_id,person_id,agent_id,message,profile,start_unknown_at)
  values ('a7200000-0000-0000-0000-000000000002','a7300000-0000-0000-0000-000000000022','10000000-0000-0000-0000-000000000001',(select connection from own),
   '20000000-0000-0000-0000-000000000001',(select agent from own),'Hello',(select profile from made where name='own'),now());
 set local role service_role;
-select is((select count(*)::int from public.claim_conversation_turn('a7200000-0000-0000-0000-000000000002')),0,'the Agent''s own turn waits while its tools change');
-select is((select count(*)::int from public.claim_conversation_turn('a7200000-0000-0000-0000-000000000002')),0,'and a retry whose first start was lost waits too, never sent to a profile whose tools are changing');
-select is((select count(*)::int from public.begin_channel_start(-2)),0,'and so does its channel Run');
-select is((select count(*)::int from public.begin_note_start(-2)),0,'and its note Run');
 reset role;
 select ok((select failed_at is null from public.conversation_queued_turns where send_key='a7300000-0000-0000-0000-000000000022'),'its turn is not failed');
 set local role service_role;
-select public.record_agent_profile((select agent from own),(select profile from made where name='own'),false);
-select results_eq($$select connection from public.claim_conversation_turn('a7200000-0000-0000-0000-000000000002')$$,$$select connection from own$$,'then its turn starts on its own profile');
+select results_eq($$select connection from public.claim_conversation_turn('a7200000-0000-0000-0000-000000000002')$$,$$select connection from own$$,'its turn starts on its own profile while it is marked as changing');
 select results_eq($$select profile from public.begin_channel_start(-2)$$,$$select profile from made where name='own'$$,'and its channel Run');
 select results_eq($$select profile from public.begin_note_start(-2)$$,$$select profile from made where name='own'$$,'and its note Run');
+select public.record_agent_profile((select agent from own),(select profile from made where name='own'),false);
 
 select ok(public.forget_company_profile((select profile from made where name='own')),'tool health forgets the lost profile');
 reset role;
 select results_eq($$select tools_confirmed,tools_pending from public.agent_profiles$$,$$values (false,false)$$,'its record stays, with no confirmed tools');
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
-select throws_ok($$select public.reserve_conversation_run('a7200000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',(select agent from own),'a7300000-0000-0000-0000-000000000004','Hello')$$,
- '55000','agentToolsPending','no Run starts on it until it is made again');
+select is(public.reserve_conversation_run('a7200000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',(select agent from own),'a7300000-0000-0000-0000-000000000004','Hello'),
+ (select connection from own),'its Run is not held for a remake: a profile the Engine lost is not made again (#1057, #1058)');
 reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
