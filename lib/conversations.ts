@@ -70,9 +70,7 @@ const replyReaders:{[K in ReplyCard['kind']]:(row:ReplyCardRow,apps:AppStates)=>
 export const offeredChoices=(card:Extract<ReplyCard,{kind:'permission'}>,may:readonly PermissionChoice[]):PermissionChoice[]=>
  (['deny','always','once'] as const).filter(choice=>card.choices.includes(choice)&&may.includes(choice));
 export const replyCardOf=(row:ReplyCardRow,apps:AppStates=null):ReplyCard|null=>Object.hasOwn(replyReaders,row.kind)?replyReaders[row.kind as ReplyCard['kind']](row,apps):null;
-export type LeadCard={kind:'made',agent:MadeAgent}|{kind:'reply',card:ReplyCard}|{kind:'handed',from:{name:string,face:string},name:string,face:string,goal:string,failed?:true,stopped?:true}
- // The morning's card (#183) sits under the main Agent's greeting in a Conversation the morning opened.
- |{kind:'morning',morning:import('./good-morning-card').MorningCard};
+export type LeadCard={kind:'made',agent:MadeAgent}|{kind:'reply',card:ReplyCard}|{kind:'handed',from:{name:string,face:string},name:string,face:string,goal:string,failed?:true,stopped?:true};
 // The tool calls the Engine made for the Run of an Agent's reply (#141), in the Engine's order, and the Run's length in
 // seconds, read from the Agent's session when the chat opens (#346). A call whose result never came is `started`; one
 // the Engine could not run because the Company's work sandbox is down is `failed` with `sandbox` (#398).
@@ -106,7 +104,7 @@ export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'n
 // the Engine took it (`run`), and is `behind` while the Engine says it waits its turn behind another.
 export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'handed'|'handedOn'|'sending'|'summary'|'plain'|'routine'|'routineFailed',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,model_refused?:boolean,agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string};
 type StoredMessage=ConversationMessage&{run_id:string,hand_card?:number|null,missed_files?:string[]|null};
-export const conversationColumns='id,agent_id,kept_agent_id,agent_name,hermes_session_id,good_morning,good_morning_day,hermes_agents(connection_id,is_default)';
+export const conversationColumns='id,agent_id,kept_agent_id,agent_name,hermes_session_id,hermes_agents(connection_id,is_default)';
 // A card of a run as the record places it. A question (#138) also carries the answer its person gave, drawn as their
 // own message though none is stored; the main Agent's question is drawn as the reference's chip card by its Agent's
 // name (lib/conversation-record.ts), and any other Agent's as the lettered card (#143).

@@ -1828,6 +1828,12 @@ docker cp "$staged_plugin/gtmworks" "gtmworks-install-hermes-1:/opt/data/profile
 docker exec -u 0 gtmworks-install-hermes-1 sh -ec "chown -R 10000:10000 /opt/data/profiles/$profile/plugins /opt/data/profiles/$profile/SOUL.md /opt/data/profiles/$profile/config.yaml" \
   || fail 'the old plugin and the staged instructions belong to the Engine user'
 rm -rf "$staged_plugin"
+# #1030, before the update: the Good morning job the release before made on the main Agent's profile (its marker at the
+# head of the prompt, a daily time, delivered to the job's own record), made through the Engine's own route while the
+# old worker is stopped. The update's first start must send it to the main Agent's team chat with its time kept.
+docker run --rm --network gtmworks-install_default curlimages/curl:8.12.1 -sf -X POST -H "Authorization: Bearer $key" -H 'Content-Type: application/json' \
+  -d '{"name":"Good morning","prompt":"[gtmworks: good morning]\nWrite the morning summary for the team: what is waiting on people today and what ran overnight.","schedule":"30 8 * * *","deliver":"local","timezone":"Africa/Cairo"}' \
+  "http://hermes:9119/api/cron/jobs?profile=$profile" > /dev/null || fail "stage the previous release's Good morning job"
 staged_soul_b64=$(printf '%s' "$staged_person" | base64 -w0) || fail 'encode the staged instructions'
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
 gateway_before=$(gateway_starts_count gtmworks-install-hermes-1) || fail "the previous Engine's gateway starts are read before the update"
@@ -1838,6 +1844,11 @@ gateway_after=$(gateway_starts_count "$(first_engine_id)") || fail "the Engine's
 plugin_gateway_no_restart "$gateway_before" "$gateway_after" || fail "gtmworks restarts no gateway after the update"
 EXPECTED_SOUL_B64="$staged_soul_b64" engine_node "$(first_engine_key)" - < "$root/scripts/check-install-update-first-start.mjs" \
   || fail "the update's first start takes out the old plugin copy, the line enabling it and the section, and keeps the person's instructions byte for byte"
+conversations_before=$(db -c 'select count(*) from public.conversations') || fail 'count the Conversations before the Good morning run'
+engine_node "$(first_engine_key)" - < "$root/scripts/check-install-good-morning.mjs" \
+  || fail "the update's first start sends the Good morning job to the main Agent's team chat with its time, and a run of it lands there"
+[[ $(db -c 'select count(*) from public.conversations') == "$conversations_before" ]] || fail 'a run of Good morning opens no Conversation'
+[[ $(db -c "select count(*) from public.good_morning_switches where done_at is not null") == 1 ]] || fail "the update's first start records the Company's Good morning switch once"
 [[ $(first_engine_key) == "$key" ]] || fail 'the update adopted the Engine key'
 # The Engine the update brought up has gtmworks's theme as its dashboard's default (#872).
 [[ $(dashboard_theme "$key") == gtmworks ]] || fail "the updated Engine's dashboard shows gtmworks's theme by default"

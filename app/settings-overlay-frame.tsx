@@ -64,7 +64,7 @@ export function OverlayFrame({slug,initialFocus,children}:{slug:string,initialFo
  // Opening moves focus into the overlay: to the element the page names (an Agent's page: its Settings tab, as the
  // reference's openSov and sov-agent do, also when a row of the list opens it), else the dialog itself, so Tab starts at
  // its close button and section list. Focus already inside (a list row taking it back) stays.
- // A field a lazy section draws a moment later (Good morning's Time, #183's "Change the time") is waited for, briefly,
+ // A field a lazy section draws a moment later is waited for, briefly,
  // and focused once it is there.
  useEffect(()=>{
   // The same overlay drawn again for the next address keeps the focus on the control that had it.
@@ -128,7 +128,7 @@ export function FocusReturn({prefix='sov-ag-'}:{prefix?:string}={}) {
 
 // Focuses the element with this id now, or once it is drawn: a part the Engine backs draws its rows when its read lands
 // (#898, ADR 0030). The wait ends after `within` ms, or as soon as the person moves into a field of their own.
-export function focusWhenDrawn(id:string,{within=15000,center=false}:{within?:number,center?:boolean}={}) {
+function focusWhenDrawn(id:string,{within=15000,center=false}:{within?:number,center?:boolean}={}) {
  const focus=()=>{ const element=document.getElementById(id); if(!element) return false; element.focus(); if(center) element.scrollIntoView({block:'center'}); return true; };
  if(focus()) return ()=>{};
  // Entering a field ends the wait for good, even when the person then moves on to a button.

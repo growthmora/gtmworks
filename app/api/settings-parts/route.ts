@@ -20,12 +20,11 @@ import { readAgentSkills } from '@/lib/company-skills.mjs';
 import { readAgentInstructions } from '@/lib/agent-instructions.mjs';
 import { readAgentVoice } from '@/lib/agent-voice.mjs';
 import { readAgentPermissions } from '@/lib/standing-permissions.mjs';
-import { readAgentMorning } from '@/lib/agent-morning.mjs';
 
 // One part of Settings that the Engine backs (#791, #898, ADR 0030), read by the browser after its section is drawn, so
 // no Settings page waits on the Engine: Models' sign-ins, model choices, provider keys, each Provider's models and
 // speech-to-text; the work sandbox, usage, learning, a learned Skill's page, Routines and the Company knowledge text; and
-// on an Agent's page its About, Skills, How it works, voice, standing permissions, model choices and Good morning. Each
+// on an Agent's page its About, Skills, How it works, voice, standing permissions, model choices. Each
 // part is its own request, so one the Engine is slow to answer holds up no other, and the browser sends at most four at
 // once (lib/settings-part-queue.mjs). Each part is read by the Roles its section opens for (lib/settings-overlay.mjs),
 // with the reader's own session, so an Agent the reader is not shown reads as not found. `readAt` is when the read
@@ -61,7 +60,6 @@ const parts:Record<string,{section:string,agent?:boolean,skill?:boolean,read:(as
  voice:{section:'agents',agent:true,read:({db,company,agent})=>readAgentVoice(db,{company,agent})},
  permissions:{section:'agents',agent:true,read:({db,company,agent})=>readAgentPermissions(db,{company,agent}).catch(()=>({state:'failed',permissions:null}))},
  agentModel:{section:'agents',agent:true,read:({db,company,agent,role})=>readCompanyModels(db,{company,agent,owner:role==='owner'}).catch(()=>({models:null}))},
- morning:{section:'agents',agent:true,read:({db,company,agent})=>readAgentMorning(db,{company,agent}).catch(()=>({state:'failed'}))},
 };
 export async function GET(request:NextRequest) {
  try {

@@ -178,11 +178,10 @@ test('a Routine\'s row opens its last result for anyone shown the Agent; a silen
  expect(hidden.status()).toBe(404);
 });
 
-// routine_results is the Good morning worker's older copy of every Routine's result line (#183), which #1030 removes with
-// the rest of that machinery; it is the one place left out, and nothing of this ticket writes to it.
+// Since #1030 no table is left out: the Good morning worker that copied every result line into routine_results is gone.
 test('the database holds no delivery setting and no result',()=>{
  for(const marker of ['Three new leads came in overnight','Spend 806 EGP','bot-chat']) expect(()=>query(`do $$ declare r record; n bigint; bad text[]:='{}'; begin
-  for r in select table_name,column_name from information_schema.columns where table_schema='public' and data_type in ('text','character varying','jsonb') and table_name<>'routine_results' loop
+  for r in select table_name,column_name from information_schema.columns where table_schema='public' and data_type in ('text','character varying','jsonb') loop
    execute format('select count(*) from public.%I where %I::text like %L',r.table_name,r.column_name,'%${marker}%') into n;
    if n>0 then bad:=bad||(r.table_name||'.'||r.column_name); end if;
   end loop;
