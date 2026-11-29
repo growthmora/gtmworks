@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useTransition } from 'react';
+import { useCallback, useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -90,13 +90,24 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  const [editing,setEditing]=useState(false);
  const [lastResult,setLastResult]=useState<LastRead|null>(null);
  const title=routine.name||routine.prompt;
+ const readLast=useCallback(async()=>{
+  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine.id)}`,{cache:'no-store'}).catch(()=>null);
+  const body=await response?.json().catch(()=>null) as {result?:Extract<LastRead,{state:'found'}>['result']}|null;
+  return response?.ok&&body&&'result' in body?{state:'found' as const,result:body.result??null}:{state:'unread' as const};
+ },[company,agent,routine.id]);
  const showLast=async()=>{
   if(lastResult) { if(lastResult.state!=='loading') setLastResult(null); return; }
   setLastResult({state:'loading'});
-  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine.id)}`,{cache:'no-store'}).catch(()=>null);
-  const body=await response?.json().catch(()=>null) as {result?:Extract<LastRead,{state:'found'}>['result']}|null;
-  setLastResult(response?.ok&&body&&'result' in body?{state:'found',result:body.result??null}:{state:'unread'});
+  setLastResult(await readLast());
  };
+ // A run still going is read again until it ends, so the result it promises shows without reopening.
+ const stillRunning=lastResult?.state==='found'&&lastResult.result?.outcome==='running';
+ useEffect(()=>{
+  if(!stillRunning) return;
+  let live=true;
+  const timer=setTimeout(()=>{ void readLast().then(read=>{ if(live) setLastResult(current=>current?read:current); }); },5000);
+  return ()=>{ live=false; clearTimeout(timer); };
+ },[stillRunning,lastResult,readLast]);
  const id=`${idPrefix}-${routine.id}`;
  const at=new Date(now);
  const act=(action:RoutineAction,fields:Record<string,unknown>={},done?:()=>void)=>startTransition(async()=>{

@@ -113,8 +113,9 @@ function drawn({messages,names,agentName}:{messages:SessionMessage[],names:Map<s
 const openSeconds=10*60*1000;
 const openTurn=(messages:ConversationMessage[])=>{
  const last=messages.at(-1);
- // A failed Routine's notice is not answered: the Engine mutes the Agent's reply to it.
- if(!last||last.author==='agent'||last.kind==='routineFailed') return false;
+ // A failed Routine's notice is not answered: the Engine mutes the Agent's reply to it. A Routine's result is drawn as
+ // the Agent's words, but the Agent's answer to it is still to come, so its turn is open.
+ if(!last||last.kind==='routineFailed'||(last.author==='agent'&&last.kind!=='routine')) return false;
  const at=Date.parse(last.created_at);
  return !Number.isFinite(at)||Date.now()-at<openSeconds;
 };
