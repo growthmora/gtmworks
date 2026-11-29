@@ -403,6 +403,22 @@ test('a failed command server Add leaves no key, and a failed replacement keeps 
  } finally { await fake.close(); }
 });
 
+// #1037: a transport error during a replacement puts the old entry back and leaves its generation untouched.
+test('a transport error while replacing a keyed server puts the old entry and its keys back', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  const old=[{name:'ODOO_API_KEY',value:'old-secret'}];
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:old}),null);
+  const oldName=entryKey(profile,'odoo','ODOO_API_KEY'), oldValue=profile.env[oldName];
+  fake.settings.serverCreateDrop.add(`${target.profile}:odoo`);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp','--v2'],keys:[{name:'NEW_KEY',value:'new-secret'}]}),'unreachable');
+  assert.equal(servers().odoo.args.at(-1).includes("'--v2'"),false,'the old command is back');
+  assert.equal(profile.env[oldName],oldValue,'the old value is untouched');
+  assert.equal(entryKey(profile,'odoo','NEW_KEY'),undefined,'the staged name is gone');
+ } finally { await fake.close(); }
+});
+
 // Open Design is the Owner's (decision 0079, ADR 0035): its card is the own-tool form filled in for a command in the work
 // sandbox, and once added under its name it is a command server like any other. No path makes, keys or removes a design
 // profile: nothing gtmworks asks the Engine names an `od-` profile.
