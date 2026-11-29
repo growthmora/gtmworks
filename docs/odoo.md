@@ -26,14 +26,20 @@ The card runs `/home/pn/.local/bin/uvx`. If the sandbox image does not have it, 
 the work user's home. The home is on the Company work disk and kept across a sandbox restart and an update, out of the
 Library; it is not in a backup, so after restoring one run this step again.
 
-The sandbox has no curl guarantee, so fetch the release with Node and extract the two programs:
+The sandbox has no curl guarantee, so fetch the release with Node and extract the two programs. The sandbox runs on amd64
+or arm64; the commands pick the release with `uname -m`:
 
 ```sh
 mkdir -p /home/pn/.local/bin
-node -e 'fetch(process.argv[1]).then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer()}).then(b=>require("fs").writeFileSync("/tmp/uv.tar.gz",Buffer.from(b)))' https://github.com/astral-sh/uv/releases/download/0.13.10/uv-x86_64-unknown-linux-gnu.tar.gz
+case "$(uname -m)" in
+  x86_64) uv_name=uv-x86_64-unknown-linux-gnu ;;
+  aarch64) uv_name=uv-aarch64-unknown-linux-gnu ;;
+  *) echo "unsupported machine $(uname -m): the sandbox runs on amd64 or arm64" >&2; exit 1 ;;
+esac
+node -e 'fetch(process.argv[1]).then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer()}).then(b=>require("fs").writeFileSync("/tmp/uv.tar.gz",Buffer.from(b)))' "https://github.com/astral-sh/uv/releases/download/0.13.10/$uv_name.tar.gz"
 tar -xzf /tmp/uv.tar.gz -C /tmp
-cp /tmp/uv-x86_64-unknown-linux-gnu/uv /tmp/uv-x86_64-unknown-linux-gnu/uvx /home/pn/.local/bin/
-rm -rf /tmp/uv.tar.gz /tmp/uv-x86_64-unknown-linux-gnu
+cp "/tmp/$uv_name/uv" "/tmp/$uv_name/uvx" /home/pn/.local/bin/
+rm -rf /tmp/uv.tar.gz "/tmp/$uv_name"
 /home/pn/.local/bin/uvx --version
 ```
 
