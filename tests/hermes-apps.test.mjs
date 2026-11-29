@@ -4,7 +4,7 @@ import { provideProfile } from '../lib/engine/agents.mjs';
 import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testApp, testServer } from '../lib/engine/apps.mjs';
 import { toolConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { apps, openDesignGuide } from '../lib/app-catalogue.mjs';
-import { sandboxCommandOf, sandboxSecretPrefix } from '../lib/sandbox-command.mjs';
+import { sandboxCommandOf, sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
 
 // The app driver (#30, #458) against a fake of the pinned release's MCP routes: the catalogued apps, a ready-made remote
@@ -12,7 +12,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 // no answer carries the Engine's text, a path or a token, but the reason a failed Test gives, redacted by the Engine (#947).
 const company='10000000-0000-0000-0000-000000000002';
 const b64=value=>Buffer.from(value,'utf8').toString('base64');
-const entryKey=(profile,server,key)=>Object.keys(profile.env??{}).find(name=>name.startsWith(sandboxSecretPrefix(server))&&name.endsWith(`__${key}`));
+const entryKey=(profile,server,key)=>Object.keys(profile.env??{}).find(name=>sandboxSecretOf(server,name)&&name.endsWith(`__${key}`));
 const refsOf=entry=>Object.entries(entry?.env??{});
 const back=key=>`http://127.0.0.1:3000/api/apps/callback/${key}`;
 async function companyEngine() {
@@ -372,6 +372,25 @@ test('a command server probed with keys leaves neither the server nor its keys b
   assert.deepEqual(await disconnectApp(target,'odoo_probe'),{state:'disconnected'});
   assert.equal(entryKey(profile,'odoo_probe','ODOO_API_KEY'),undefined);
   assert.equal(servers().odoo_probe,undefined);
+ } finally { await fake.close(); }
+});
+
+// #1037: two servers whose names begin alike (one a 63-letter name, the other that name and a hyphen) keep their own keys:
+// removing or saving the first leaves the second's keys and entry untouched.
+test('removing a server leaves the keys of another server whose name begins with its own', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  const first='a'.repeat(63); const second=`${first}-`;
+  assert.equal(await prepareCommandServer(target,{key:second,command:'uvx',args:['second'],keys:[{name:'TOKEN',value:'second-value'}]}),null);
+  assert.equal(await prepareCommandServer(target,{key:first,command:'uvx',args:['first'],keys:[{name:'TOKEN',value:'first-value'}]}),null);
+  assert.equal(await prepareCommandServer(target,{key:first,command:'uvx',args:['first'],keys:[{name:'TOKEN',value:'first-again'}]}),null);
+  assert.equal(profile.env[entryKey(profile,second,'TOKEN')],b64('second-value'),'a save of the first keeps the second\'s key');
+  assert.deepEqual(await disconnectApp(target,first),{state:'disconnected'});
+  assert.equal(entryKey(profile,first,'TOKEN'),undefined);
+  assert.equal(servers()[first],undefined);
+  assert.equal(profile.env[entryKey(profile,second,'TOKEN')],b64('second-value'),'removing the first keeps the second\'s key');
+  assert.deepEqual(refsOf(servers()[second]).map(([name])=>profile.env[name]),[b64('second-value')],'the second entry still reads its key');
  } finally { await fake.close(); }
 });
 

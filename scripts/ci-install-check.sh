@@ -902,7 +902,10 @@ fi
 # reaches it, no base64 form of the value is on any command line in either container, and nowhere under /work. Then the job
 # releases the call and reads where it wrote.
 mcp_marker="sandbox-mcp-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
-mcp_key="proof-key-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')-$(printf 'سطر\nثاني')"
+# The random part is the key's own single-line mark: the leak checks look for it as well as for the base64 form, so the
+# decoded value is caught too, written whole or one line of it.
+mcp_key_mark="proof-key-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+mcp_key="$mcp_key_mark-$(printf 'سطر\nثاني')"
 mcp_key_hash=$(printf '%s' "$mcp_key" | sha256sum | cut -d' ' -f1)
 mcp_key_b64=$(printf '%s' "$mcp_key" | base64 -w0)
 docker exec -i "$sandbox" sh -ec 'mkdir -p /work/tools; cat > /work/tools/sandbox-proof-mcp.mjs' < scripts/sandbox-proof-mcp.mjs \
@@ -936,19 +939,25 @@ if awk '$1 != "ssh" && /sandbox-proof-mcp[.]mjs/ {found=1} END {exit !found}' <<
 fi
 awk '$1 == "ssh" && /pn@sandbox/ && /sandbox-proof-mcp[.]mjs/ {found=1} END {exit !found}' <<< "$engine_ps" \
   || { printf '%s\n' "$engine_ps" >&2; fail 'the Engine reaches the command server over ssh into the sandbox'; }
-# The key's value is on no command line in either container, and nowhere on the Company's work disk (#1021, ADR 0038).
-if awk -v value="$mcp_key_b64" 'index($0,value) {found=1} END {exit !found}' <<< "$sandbox_ps"; then
-  printf '%s\n' "$sandbox_ps" >&2; fail 'the key value is on no command line in the work sandbox'
-fi
-if awk -v value="$mcp_key_b64" 'index($0,value) {found=1} END {exit !found}' <<< "$engine_ps"; then
-  printf '%s\n' "$engine_ps" >&2; fail 'the key value is on no command line in the Engine'
-fi
-if printf '%s\n' "$mcp_key_b64" | docker exec -i "$sandbox" grep -rFq -f - /work 2> /dev/null; then fail 'the key value is nowhere under /work'; fi
+# The key's value, decoded or base64, is on no command line in either container, and nowhere on the Company's work disk
+# (#1021, ADR 0038). A failure names the place, never the lines that matched, so the value is not printed.
+key_leaks() { awk -v mark="$mcp_key_mark" -v value="$mcp_key_b64" 'index($0,mark) || index($0,value) {found=1} END {exit !found}'; }
+if key_leaks <<< "$sandbox_ps"; then fail 'the key value is on no command line in the work sandbox'; fi
+if key_leaks <<< "$engine_ps"; then fail 'the key value is on no command line in the Engine'; fi
+# grep says 1 only when it read everything and found neither form; a match, a read error or a failed docker exec fails.
+work_scan=$(printf '%s\n%s\n' "$mcp_key_mark" "$mcp_key_b64" | docker exec -i "$sandbox" sh -c 'grep -rFq -f - /work; echo "scan:$?"' 2> /dev/null) || true
+case $work_scan in
+  scan:1) ;;
+  scan:0) fail 'the key value is nowhere under /work' ;;
+  *) fail "the scan of /work for the key value finished (${work_scan:-no answer})" ;;
+esac
 docker exec "$sandbox" touch "/work/$first/$mcp_marker.release" || fail 'release the call'
-wait "$mcp_check" || { cat sandbox-mcp-proof.log >&2; fail 'a command server the Owner adds runs in the work sandbox and an Agent calls its tool'; }
+mcp_status=0; wait "$mcp_check" || mcp_status=$?
+# The log is read for the value before it is printed, so a leak is never shown.
+if grep -Fq -e "$mcp_key_mark" -e "$mcp_key_b64" sandbox-mcp-proof.log; then fail 'the proof log holds no key value'; fi
+(( mcp_status == 0 )) || { cat sandbox-mcp-proof.log >&2; fail 'a command server the Owner adds runs in the work sandbox and an Agent calls its tool'; }
 cat sandbox-mcp-proof.log
 grep -Fq "\"key_hash\":\"$mcp_key_hash\"" sandbox-mcp-proof.log || fail "the command server received the key's exact value under its own name"
-if grep -Fq "$mcp_key_b64" sandbox-mcp-proof.log; then fail 'the proof log holds no key value'; fi
 mcp_host=$(sed -n 's/.*"sandbox_host":"\([^"]*\)".*/\1/p' sandbox-mcp-proof.log | tail -n 1)
 [[ -n $mcp_host && $mcp_host == "$(docker exec "$sandbox" hostname)" ]] || fail 'the command server ran in the work sandbox'
 docker exec "$sandbox" grep -q "^$mcp_host /work/$first " "/work/$first/$mcp_marker-mcp.txt" \

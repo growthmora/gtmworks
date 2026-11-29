@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { sandboxServer, sandboxCommandOf, sandboxCommandOk, sandboxKeyRowsOk, sandboxRoute, sandboxSecretName } from '../lib/sandbox-command.mjs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { sandboxServer, sandboxCommandOf, sandboxCommandOk, sandboxKeyRowsOk, sandboxRoute, sandboxSecretName, sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { readFileSync } from 'node:fs';
 
 // A command MCP server (#459, ADR 0024) is handed to the Engine as ssh into the Company's work sandbox, never as the
@@ -65,8 +65,8 @@ test('a command server\'s keys are carried base64 by name, decoded to the names 
  assert.equal(JSON.stringify(server).includes('secret-value'),false);
  assert.equal(sandboxSecretName('odoo','ODOO_API_KEY'),'GTMW_KEY_ODOO__ODOO_API_KEY');
  // A server's hyphen and a probe's underscore never share a namespace: `odoo-probe` and `odoo_probe` are two servers.
- assert.equal(sandboxSecretName('odoo_probe','ODOO_API_KEY'),'GTMW_KEY_ODOO__PROBE__ODOO_API_KEY');
- assert.notEqual(sandboxSecretName('odoo-probe','ODOO_API_KEY'),sandboxSecretName('odoo_probe','ODOO_API_KEY'));
+ assert.equal(sandboxSecretName('odoo_probe','ODOO_API_KEY'),'GTMW_KEY_ODOO_UPROBE__ODOO_API_KEY');
+ assert.equal(sandboxSecretName('odoo-probe','ODOO_API_KEY'),'GTMW_KEY_ODOO_HPROBE__ODOO_API_KEY');
  // A generation token also keeps a real key named like a probe prefix apart from the probe's own key.
  assert.notEqual(sandboxSecretName('odoo','PROBE__TOKEN','aaaaaaaa'),sandboxSecretName('odoo_probe','TOKEN','bbbbbbbb'));
  // The sandbox's helper decodes each base64 value into the name the server reads, whatever its bytes, and leaves no
@@ -75,6 +75,29 @@ test('a command server\'s keys are carried base64 by name, decoded to the names 
  const env={...process.env}; env[sandboxSecretName('odoo','ODOO_API_KEY',token)]=Buffer.from(values.ODOO_API_KEY).toString('base64'); env[sandboxSecretName('odoo','GA4_TOKEN',token)]=Buffer.from(values.GA4_TOKEN).toString('base64');
  const printed=execFileSync('bash',['-c',runnable],{encoding:'utf8',env});
  assert.deepEqual(JSON.parse(printed),[values.ODOO_API_KEY,values.GA4_TOKEN,'unset']);
+});
+
+// #1037: no server's stored names begin with another server's, so a removal or a later save of one never takes another's.
+test('a server\'s stored key names are its own, whatever another server is called', () => {
+ const long='a'.repeat(63);
+ const servers=['odoo','odoo-','odoo_','odoo-probe','odoo_probe','odoo__probe','odoo-1','odoo_0123abcd',long,`${long}-`,`${long}_`];
+ const names=servers.flatMap(server=>['TOKEN','PROBE__TOKEN','_X'].map(name=>[server,sandboxSecretName(server,name,'0123abcd')]));
+ for(const server of servers) for(const [owner,stored] of names) assert.equal(sandboxSecretOf(server,stored),owner===server,`${server} reads ${stored}`);
+ assert.equal(sandboxSecretOf('odoo','GTMW_KEY_ODOO__ODOO_API_KEY'),false,'a name with no generation is no stored key');
+});
+
+test('a key that did not reach the sandbox stops the helper before the server starts', () => {
+ const token='0123abcd';
+ const server=sandboxServer({profile,key:'odoo',command:'node',args:['-e','process.stdout.write("started")'],keys:['ODOO_API_KEY','GA4_TOKEN'],token});
+ const env={...process.env,[sandboxSecretName('odoo','ODOO_API_KEY',token)]:Buffer.from('odoo-secret-value').toString('base64')};
+ const ran=spawnSync('bash',['-c',server.args.at(-1).replace(/^builtin cd -- \S+ \|\| exit 126; /,'')],{encoding:'utf8',env});
+ assert.notEqual(ran.status,0);
+ assert.equal(ran.stdout,'','the server never started');
+ assert.match(ran.stderr,/GA4_TOKEN/);
+ assert.equal(ran.stderr.includes('odoo-secret-value')||ran.stderr.includes(Buffer.from('odoo-secret-value').toString('base64')),false,'the refusal names the key, never a value');
+ const bad=spawnSync('bash',['-c',server.args.at(-1).replace(/^builtin cd -- \S+ \|\| exit 126; /,'')],{encoding:'utf8',env:{...env,[sandboxSecretName('odoo','GA4_TOKEN',token)]:'not base64!'}});
+ assert.notEqual(bad.status,0);
+ assert.equal(bad.stdout,'','a value that is no base64 starts no server');
 });
 
 test('a key named UID, or one named like a prefixed name, reaches the server whole', () => {
@@ -106,6 +129,9 @@ test('only an entry gtmworks wrote reads back as a sandbox command', () => {
  assert.equal(sandboxCommandOf({command:'npx',args:['-y','server']}),null,'a command in the Engine\'s own container is not one');
  assert.equal(sandboxCommandOf({...server,args:server.args.map(word=>word==='pn@sandbox'?'root@elsewhere':word)}),null);
  assert.equal(sandboxCommandOf({...server,args:[...server.args.slice(0,-1),'od mcp']}),null);
+ // A shell step before exec is no command gtmworks wrote: reading it back would drop the step (#1037).
+ const remoteOf=server.args.at(-1);
+ assert.equal(sandboxCommandOf({...server,args:[...server.args.slice(0,-1),remoteOf.replace('exec ','export X=1; exec ')]}),null,'a setup step before exec');
  assert.equal(sandboxCommandOf(null),null);
  // A keyed entry: its env must hold exactly the references its command maps, each under its own key's name.
  const keyed=sandboxServer({profile,key:'odoo',command:'uvx',args:['odoo-mcp'],keys:['ODOO_API_KEY'],token:'0123abcd'});

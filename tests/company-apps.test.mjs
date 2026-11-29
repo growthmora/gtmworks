@@ -12,7 +12,7 @@ import { toolConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, readAgentApps, readAgentSession, readAgentTools, readCompanyUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
 import { changeCompanyServer } from '../lib/company-servers.mjs';
 import { mergedState } from '../lib/app-catalogue.mjs';
-import { sandboxSecretPrefix } from '../lib/sandbox-command.mjs';
+import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'read':'apps.read','testApp':'apps.test','session':'sessions.read','usage':'sessions.usage','prepare':'apps.prepare','prepareServer':'apps.prepareServer','prepareCommand':'apps.prepareCommandServer','test':'apps.testServer','start':'apps.startSignIn','poll':'apps.pollSignIn','cancel':'apps.cancelSignIn','finish':'apps.finishSignIn','disconnect':'apps.disconnect','turnOff':'apps.turnOff'};
 
@@ -22,7 +22,7 @@ const DRIVER={'read':'apps.read','testApp':'apps.test','session':'sessions.read'
 // open sign-in, in its Agent's profile, and each connect and disconnect is logged once with its Agent.
 const company='10000000-0000-0000-0000-000000000002';
 const b64=value=>Buffer.from(value,'utf8').toString('base64');
-const entryKey=(profile,server,key)=>Object.keys(profile.env??{}).find(name=>name.startsWith(sandboxSecretPrefix(server))&&name.endsWith(`__${key}`));
+const entryKey=(profile,server,key)=>Object.keys(profile.env??{}).find(name=>sandboxSecretOf(server,name)&&name.endsWith(`__${key}`));
 const [owner,member]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000005'];
 const [lead,writer,analyst,helper]=['3a000000-0000-0000-0000-000000000011','3a000000-0000-0000-0000-000000000021','3a000000-0000-0000-0000-000000000031','3a000000-0000-0000-0000-000000000041'];
 const agentProfile=id=>`ag-${id.replaceAll('-','')}`;
@@ -47,7 +47,7 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
    if(name==='start_app_sign_in') { signIns.splice(0,signIns.length,...signIns.filter(row=>row.started_by!==person||row.app!==args.app_key||row.finished_at)); signIns.push({company_id:args.c,agent_id:args.agent,app:args.app_key,flow_id:args.flow,started_by:person,finished_at:null,started_at:signIns.length,companies:{slug:'rs-consultations'}}); return {data:null,error:null}; }
    if(name==='finish_app_sign_in') { const open=signIns.find(row=>row.app===args.app_key&&row.flow_id===args.flow&&row.started_by===person&&!row.finished_at); if(open) { open.finished_at='now'; logged.push(['app_connected',open.app,open.agent_id]); } return {data:open?[{company_id:open.company_id,slug:'rs-consultations'}]:[],error:null}; }
    if(name==='record_app_disconnected') { logged.push(['app_disconnected',args.app_key,args.agent]); return {data:null,error:null}; }
-   if(name==='record_app_connected') { logged.push(['app_connected',args.app_key,args.agent]); return {data:null,error:null}; }
+   if(name==='record_app_connected') { logged.push(['app_connected',args.app_key,args.agent,...(args.key_names?[args.key_names]:[])]); return {data:null,error:null}; }
    return {data:null,error:{message:'unexpected'}};
   },
   from:table=>{
@@ -434,7 +434,7 @@ test('a command server\'s keys are saved in the Agent\'s profile and never reach
   const keys=[{name:'ODOO_API_KEY',value}];
   const probe=await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'test',name:'Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys});
   assert.deepEqual(probe,{status:200,body:{key:'odoo',state:'connected',tools:['get_odoo_probe','delete_odoo_probe']}});
-  assert.equal(profile.env.GTMW_KEY_ODOO_PROBE__ODOO_API_KEY,undefined,'a probe leaves no key');
+  assert.deepEqual(Object.keys(profile.env??{}).filter(name=>sandboxSecretOf('odoo_probe',name)),[],'a probe leaves no key');
   assert.equal(serversOf(fake,companyProfile(company)).odoo_probe,undefined);
   const added=await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys});
   assert.deepEqual(added,{status:200,body:{key:'odoo',state:'connected'}});
@@ -445,7 +445,7 @@ test('a command server\'s keys are saved in the Agent\'s profile and never reach
   assert.match(refs[0][0],/^GTMW_KEY_ODOO__[a-f0-9]{8}__ODOO_API_KEY$/);
   assert.equal(refs[0][1],`\${${refs[0][0]}}`);
   assert.equal(JSON.stringify([probe,added,omar.calls,omar.logged,server]).includes(value),false,'no value in a response, a database call, a log row or the entry');
-  assert.deepEqual(omar.logged,[['app_connected','odoo',lead]],'the Activity log names the server, never a value');
+  assert.deepEqual(omar.logged,[['app_connected','odoo',lead,['ODOO_API_KEY']]],'the Activity log names the server and its keys, never a value');
   const card=(await withDriver(DRIVER,driverAt(fake),()=>readCompanyApps(omar.db,{company})))?.find(app=>app.key==='odoo');
   assert.deepEqual([card?.auth,card?.command,card?.args,card?.keys],['command','uvx',['odoo-mcp'],['ODOO_API_KEY']]);
   assert.equal(JSON.stringify(card).includes(value),false,'the card lists the names only');

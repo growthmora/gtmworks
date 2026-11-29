@@ -611,7 +611,7 @@ if(step==='sandbox-mcp-add') {
   assert.ok(config.mcp_servers[key].args.includes('pn@sandbox'),'over the terminal backend\'s own route');
   const refs=Object.entries(config.mcp_servers[key].env??{});
   assert.equal(refs.length,1,'the entry holds only the reference');
-  assert.match(refs[0][0],/^GTMW_KEY_SANDBOX_PROOF__[a-f0-9]{8}__PROOF_KEY$/);
+  assert.match(refs[0][0],/^GTMW_KEY_SANDBOX_HPROOF__[a-f0-9]{8}__PROOF_KEY$/);
   assert.equal(refs[0][1],`\${${refs[0][0]}}`);
   assert.equal(JSON.stringify(config).includes(secret),false,'the Engine\'s read of the config holds no value');
   assert.equal(JSON.stringify(config).includes(Buffer.from(secret,'utf8').toString('base64')),false,'nor the base64 the profile stores');
