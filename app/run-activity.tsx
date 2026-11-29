@@ -41,16 +41,16 @@ export function useLanding<Id>({working,live,newest}:{working:boolean,live:LiveR
 // One element across them, so the first view read does not rise in over "Thinking". A turn that waits behind another
 // person's Run says whom the Agent works for (`working`), after the line.
 const beforeTheRun:LiveView={run:'',steps:[],now:null};
-export function WorkingLine({view,working,agent,face,c,cb}:{view:LiveView|null,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
- return <ActivityLine view={view??beforeTheRun} working={working} agent={agent} face={face} c={c} cb={cb}/>;
+export function WorkingLine({view,writing,working,agent,face,c,cb}:{view:LiveView|null,writing?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
+ return <ActivityLine view={view??beforeTheRun} writing={writing} working={working} agent={agent} face={face} c={c} cb={cb}/>;
 }
 
 // The live line (design-reference: .activity): the working dot, the Agent's face and name, then its step now: the tool
 // and the Engine's preview as the steps list reads them, "Writing the reply" between calls and after the last one, and
 // "Thinking" before the first. Each new step rises in and breathes (`is-swap`); the first does not rise.
-function ActivityLine({view,working,agent,face,c,cb}:{view:LiveView,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
+function ActivityLine({view,writing,working,agent,face,c,cb}:{view:LiveView,writing?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
  const now=view.now;
- const said=now?(now.preview?cb('stepLine',now.tool,now.preview):[<bdi key="tool">{now.tool}</bdi>]):[c(view.steps.length?'activityWriting':'activityThinking')];
+ const said=now?(now.preview?cb('stepLine',now.tool,now.preview):[<bdi key="tool">{now.tool}</bdi>]):[c(view.steps.length||writing?'activityWriting':'activityThinking')];
  const key=now?`${view.steps.length}:${now.tool}:${now.preview??''}`:`${view.steps.length}:none`;
  const [first]=useState(key);
  return <p className="activity convo-status" role="status" aria-live="polite" data-live>

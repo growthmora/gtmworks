@@ -69,6 +69,10 @@
    "group": "people",
    "why": "Each person who signs in: their name, their language and their account."
   },
+  "team_chat_writers": {
+   "group": "people",
+   "why": "Who wrote each message a person sends in an Agent's team chat (#1027): the Engine's delivery id and the Member, and no text of any message."
+  },
   "waiting_items": {
    "group": "people",
    "why": "\"Waiting on you\": what is addressed to one Member, by kind, until they act where it came from."

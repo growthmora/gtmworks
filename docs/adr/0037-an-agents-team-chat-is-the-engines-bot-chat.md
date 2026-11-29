@@ -7,7 +7,7 @@ date: 2026-11-29
 
 Omar's decisions of 2026-11-28 (vault decisions 0088 and 0089, a grill of five questions after the probe of #969). It changes item 6 of [ADR 0033](0033-an-interface-and-a-gatekeeper-over-hermes.md), where an Agent only makes a Card for another Agent, and item 4 of [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md) for this one feature.
 
-Nothing here is built yet. The code, `GLOSSARY.md` and the tests describe today's product until the spec lands; it adds the term Team chat in its own pull requests.
+Nothing here is built yet but the first ticket of its spec (#1027), which adds an Agent's team chat. The rest of the code, `GLOSSARY.md` and the tests describe today's product until the spec lands; it adds the term Team chat in its own pull requests.
 
 ## Context
 
@@ -40,6 +40,7 @@ Technical calls of the grill, told to Omar:
 - gtmworks also keeps when each Member last opened each team chat, so the entry can show that something new arrived. It is about a person, as the first row is.
 - The team chat is made when it is first needed (a Member opens it, a Routine's switch is turned on, or an Agent is messaged), not for every Agent at the update.
 - Before the screens are built, the Engine is asked two more things the probe did not ask: what a Bot Chat turn does when the Agent asks a question or needs a permission, and what an Agent's message to a profile that is no Agent (the root profile, the Company's shared space) does.
+- **No limit on which profile an Agent may message** (Omar, 2026-11-29; vault decision 0095; ADR 0020). Marking any profile makes the Engine's message tool live on the whole install, and no setting keeps the root profile or the Company's shared space out. Agents keep the Engine's full power, and no hook, gate or switch is added. The one harm that matters is closed by the Engine's own lock: the Company knowledge Skill is locked on the Company's shared space itself, as it is on each Agent's profile, so a turn started there cannot rewrite what every Agent reads (`docs/engine-probes/bot-mode.md`, question 9).
 
 ## Considered options
 

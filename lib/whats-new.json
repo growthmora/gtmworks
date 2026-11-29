@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1027,
+  "date": "2026-11-29",
+  "en": { "title": "Every Agent has a team chat", "body": "An Agent's team chat is one chat everyone who works with it reads and writes in: each message carries the sender's name, and the Agent's reply follows it. It opens from the sidebar above your own chats with that Agent, and pressing the Agent still opens your private chat, which keeps live steps and Stop." },
+  "ar": { "title": "بقى لكل وكيل شات فريق", "body": "شات الفريق بتاع الوكيل هو شات واحد كل اللي بيشتغلوا معاه بيقروه ويكتبوا فيه: كل رسالة عليها اسم اللي بعتها، ورد الوكيل بييجي بعدها. بتفتحه من الشريط الجانبي فوق محادثاتك مع الوكيل ده، ولسه لما تدوس على الوكيل بتفتح محادثتك الخاصة اللي فيها الخطوات الحية وزر الإيقاف." }
+ },
+ {
   "issue": 1038,
   "date": "2026-11-29",
   "en": { "title": "A Card's comments read their formatting", "body": "A comment in a Card window now shows bold, italic, code, links, lists, headings, quotes and tables as the description does, instead of raw stars and backticks, each line in its own direction; a to-do line in a comment is shown but is not ticked from there." },
