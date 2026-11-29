@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1042,
+  "date": "2026-11-29",
+  "en": { "title": "Arabic on a card reads right to left", "body": "A card's question, comments, result and run notes, and an agent's question in the chat, now read in the language most of their words are in, so an Arabic line that starts with an English word or holds an id no longer turns left to right, and each English name inside it stays in place." },
+  "ar": { "title": "العربي في البطاقة بيتقري من اليمين للشمال", "body": "سؤال البطاقة وتعليقاته ونتيجته وملاحظات الشغل، وسؤال الوكيل في الشات، بقوا بيتقروا باللغة اللي أغلب كلامهم بيها، فالسطر العربي اللي بيبدأ بكلمة إنجليزي أو فيه id مبقاش بيتقلب شمال ليمين، وكل اسم إنجليزي جواه بيفضل في مكانه." }
+ },
+ {
   "issue": 1034,
   "date": "2026-11-29",
   "en": { "title": "The Projects page was removed", "body": "The Projects page is gone: a project is the name a Card’s work goes under, which you give when you make or change a Card, and the board, the list and the calendar still filter by it; an old link to the Projects page opens the board." },
@@ -17,6 +23,11 @@
   "en": { "title": "An app the Engine could not test no longer asks for a new sign-in", "body": "When the Engine did not answer an app's test, its card now says it could not check and offers Try again, instead of reading Needs attention with Reconnect; only a server that answered and refused still needs attention, and the Engine's own short reason for it is kept." },
   "ar": { "title": "تطبيق المحرك معرفش يختبره مبقاش بيطلب دخول جديد", "body": "لما المحرك ميردّش على اختبار تطبيق، بطاقة التطبيق بقت تقول إننا معرفناش نتأكد وبتقدّم «جرّب تاني»، بدل ما تقول «محتاج يتوصل تاني» مع «وصّله تاني»؛ اللي محتاج يتوصل تاني فعلاً هو السيرفر اللي ردّ ورفض، وسبب المحرك نفسه لسه بيظهر." }
  },
+ {
+  "issue": 1021,
+  "date": "2026-11-29",
+  "en": { "title": "A command server can take its key", "body": "In the command card, an Administrator adds one or more keys, each a name and a value hidden as it is typed and never shown again; Test and Add start the server with them, the card lists only their names, and removing the server removes its keys from every agent it was on." },
+  "ar": { "title": "سيرفر الأوامر بقى يقدر ياخد مفتاحه", "body": "في بطاقة الأمر، الأدمن بيضيف مفتاح أو أكتر، كل واحد اسم وقيمة مخفية وهو بيكتبها وعمرها ما بتظهر تاني؛ و«اختبر» و«ضيف» بيشغّلوا السيرفر بيهم، والبطاقة بتعرض أسمائهم بس، ولما تشيل السيرفر مفاتيحه بتتشال من كل وكيل كان عليه." } },
  {
   "issue": 931,
   "date": "2026-11-29",

@@ -61,7 +61,7 @@ test('the main Agent\'s own copy of the plugin and its line in the profile\'s se
  } finally { await fake.close(); }
 });
 
-test('a profile the Engine no longer holds is left for the next start, and one Company\'s Engine never serves another\'s profile', async () => {
+test('a profile the Engine no longer holds is left for the next start, written nothing', async () => {
  const fake=await engineServing(company);
  try {
   // No profile in the fake: every read is the Engine's 404, and nothing throws or is written.

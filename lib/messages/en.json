@@ -1024,6 +1024,7 @@
   "logActFallbackModelUsed": "answered a request with the Fallback model",
   "logAppOn": "Connected",
   "logAppOff": "Not connected",
+  "logAppOnWithKeys": "Connected, with the keys {0}",
   "sheetClose": "Close",
   "agentFiles": "Files",
   "agentFilesEmpty": "No files yet. Files from its cards and from your chats with it show here.",

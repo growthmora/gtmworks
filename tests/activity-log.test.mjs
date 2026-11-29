@@ -381,6 +381,15 @@ test('an app connected or disconnected for one Agent names the Agent as it was c
   [['let Writer use', 'stopped Writer using'], ['خلّى Writer يستخدم', 'منع Writer من استخدام']]);
 });
 
+// #1021: a keyed command server's connect names its keys, by name only, in both languages.
+test('a command server connected with its keys names them, and nothing but a key name is read from the row', () => {
+ const row = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'odoo', agent_name: 'Writer', keys: ['ODOO_API_KEY', 'GA4_TOKEN', 'not a name', 7] } });
+ assert.deepEqual([row.act, row.obj, row.from, row.to], [['logActAppConnectedFor', { text: 'Writer' }], 'odoo', { key: 'logAppOff' }, { key: 'logAppOnWithKeys', values: ['ODOO_API_KEY, GA4_TOKEN'] }]);
+ assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'odoo', keys: [] } }).to, { key: 'logAppOn' });
+ assert.deepEqual(describeEntry({ subject: 'company', action: 'app_disconnected', details: { app: 'odoo', keys: ['ODOO_API_KEY'] } }).to, { key: 'logAppOff' });
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logAppOnWithKeys', 'ODOO_API_KEY')), ['Connected, with the keys ODOO_API_KEY', 'متوصل، بالمفاتيح ODOO_API_KEY']);
+});
+
 test('a subscription connected or disconnected names ChatGPT or Claude and its state before and after', () => {
  assert.deepEqual(describeEntry({ subject: 'company', action: 'subscription_connected', details: { provider: 'openai-codex' } }),
   { act: ['logActAppConnected'], obj: 'ChatGPT', from: { key: 'logAppOff' }, to: { key: 'logAppOn' }, note: undefined });

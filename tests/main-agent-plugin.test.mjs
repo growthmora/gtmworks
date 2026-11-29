@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { engineServing } from './engine-records.mjs';
-import { companyProfile, toolConfig } from '../lib/agent-toolsets.mjs';
+import { companyProfile, publishingRule, toolConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { releasePlugin, pluginRevision, readOfferedPlugin } from '../lib/engine/plugin.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
@@ -38,6 +39,31 @@ test('the install\'s plugin is offered on the main Agent\'s profile alone, at th
   const on=(await companyEngine(company)).on(main);
   assert.equal((await on.plugin.markOwner({session:'conversation-1',person:'owner-1',seconds:60})).state,'marked');
   assert.deepEqual((await on.plugin.ownerSessions()).sessions.map(one=>[one.session,one.person]),[['conversation-1','owner-1']]);
+ } finally { await fake.close(); }
+});
+
+test('the plugin\'s rule is the one the install checks hold, so a wording change cannot leave them asserting stale text', () => {
+ const source=readFileSync('lib/engine/gtmworks-plugin/__init__.py','utf8');
+ const block=/RULE = \(([\s\S]*?)\)\n/.exec(source)?.[1]??'';
+ const text=[...block.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(found=>JSON.parse(`"${found[1]}"`)).join('');
+ assert.equal(text,`## Publishing and spending\n${publishingRule}`,'the plugin\'s RULE and lib/agent-toolsets.mjs publishingRule say the same');
+});
+
+test('only the main Agent\'s profile gets the plugin, and its tool is no difference from the fixed set there', async () => {
+ const fake=await engineServing(company);
+ try {
+  await provided(fake,main);
+  await provided(fake,own);
+  fake.settings.bundledPlugin=true;
+  // The tool check reads both profiles and corrects neither: the main Agent's profile may offer its plugin's toolset.
+  const writes=()=>fake.settings.managementRequests.filter(request=>request.method==='PUT'&&request.path.startsWith('/api/config')).length;
+  const before=writes();
+  const calls=[];
+  const db={rpc:async(name,args)=>{ calls.push(name); return name==='engine_tools_due'?{data:[{company_id:company,profile:main,subagents:false},{company_id:company,profile:own,subagents:false}],error:null}:{data:null,error:null}; }};
+  const {checkAgentTools}=await import('../lib/company-profiles.mjs');
+  assert.equal(await checkAgentTools(db,{}),2);
+  assert.equal(writes(),before,'a main profile offering the plugin\'s toolset is not corrected');
+  assert.deepEqual(calls,['engine_tools_due']);
  } finally { await fake.close(); }
 });
 

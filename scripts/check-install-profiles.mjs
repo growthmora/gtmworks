@@ -53,13 +53,13 @@
 //     it on a Company `company add` made, and reads the host's Docker for which sandbox holds the file.
 // The companies and their Owner's sign-in are kept between the steps in a file of this container only.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 const {startConversationRun}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
 const {agentEngine}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
-const {companyProfile,toolConfig,noAgentGets,fixedToolsets,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
+const {companyProfile,toolConfig,noAgentGets,fixedToolsets,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
 const {writeProof,writeName,stepClock}=await import(`${process.cwd()}/lib/install-proof.mjs`);
@@ -335,7 +335,7 @@ try {
  // profile's own instructions or settings remove it.
  const promptOf=raw=>{ try { const body=JSON.parse(raw); const system=body.messages?.find(message=>message.role==='system')?.content;
   return {body,text:typeof system==='string'?system:Array.isArray(system)?system.map(part=>part?.text||'').join('\n'):''}; } catch { return null; } };
- const rule='Publish or spend, on your screen or with any tool, only when a member in this conversation asks you for that exact thing with its amount.';
+ const rule=publishingRule;
  const turns=()=>asked.map(promptOf).filter(one=>one?.body?.tools?.length);
  assert.ok(turns().length>=4,'every Agent\'s Run asked the model');
  assert.ok(turns().every(one=>one.text.includes(rule)),'the rule is in every Run\'s prompt, on the main Agent and on another Agent');
@@ -608,15 +608,20 @@ try {
  writeProof({step:'sandbox',marker,sandbox_host:host,user:userName,profile:first.profile,cwd,pwd:secondPwd,file:written?.resolved_path,code:code?.status});
 } finally { model.close(); model.closeAllConnections(); }
 } else if(step==='sandbox-mcp-add'||step==='sandbox-mcp') {
-// A command server the Owner adds runs in the Company's work sandbox (#459, ADR 0024), in two steps around an Engine
-// restart the install job makes. `sandbox-mcp-add`: added through gtmworks's driver as the Owner's form adds it, the
-// Engine holds ssh into the sandbox and never the command itself, Test lists its tool and its card reads the command
-// back as typed. The job then restarts the Engine, which connects every configured server when it starts, so the call
-// does not wait on the Engine's MCP reconcile tick (gateway/run_profile_reconcile.py, measured at 23 s to over 4 min in
-// CI). `sandbox-mcp`: an Agent calls the tool from a Conversation; the tool holds until the install job, which reads
-// the processes of both containers from the host's Docker while the call runs, creates its release file in the
-// sandbox. A tool's own answer cannot fake where it ran.
+// A command server the Owner adds runs in the Company's work sandbox (#459, ADR 0024), with its key (#1021, ADR 0038), in
+// two steps around an Engine restart the install job makes. `sandbox-mcp-add`: added through gtmworks's driver as the
+// Owner's form adds it, the Engine holds ssh into the sandbox and never the command, the key's base64 value is in the
+// profile's own secrets and its entry holds only the reference, Test lists its tool and its card reads the command and key
+// names back. The job then restarts the Engine, which connects every configured server when it starts, so the call does not
+// wait on the Engine's MCP reconcile tick (gateway/run_profile_reconcile.py, measured at 23 s to over 4 min in CI).
+// `sandbox-mcp`: an Agent calls the tool from a Conversation; the tool says where it ran and the hash of the key it
+// received, and holds until the install job, which reads the processes of both containers and the work folder from the
+// host's Docker while the call runs, creates its release file in the sandbox. A tool's own answer cannot fake where it
+// ran, and only the hash of the value comes back.
 assert.match(marker||'',/^[a-z0-9-]{8,64}$/);
+const secret=process.env.GTMW_MCP_KEY;
+assert.ok(typeof secret==='string'&&secret.length>=16,'the install job gives the server a key value');
+const keyHash=createHash('sha256').update(secret).digest('hex');
 const pair=JSON.parse(readFileSync(state,'utf8'));
 const first=pair[0];
 const firstEngine=await engineFor(first.company);
@@ -624,18 +629,26 @@ const {prepareCommandServer,testServer,readApps,disconnectApp}=await import(`${p
 const target={...firstEngine,profile:first.profile};
 const key='sandbox-proof';
 const command={command:'node',args:['/work/tools/sandbox-proof-mcp.mjs']};
+const keys=[{name:'PROOF_KEY',value:secret}];
 if(step==='sandbox-mcp-add') {
  await pointAtFakeModel(firstEngine,first.profile);
  // A failed add leaves nothing behind; a good one stays for the call.
  let added=false;
  try {
-  assert.equal(await prepareCommandServer(target,{key,...command}),null,'the command server is added and on');
-  const config=await (await manage(firstEngine,`/api/config?profile=${encodeURIComponent(first.profile)}`)).json();
+  assert.equal(await prepareCommandServer(target,{key,...command,keys}),null,'the command server with its key is added and on');
+  // The saved config (`include_defaults=false`) is the one gtmworks reads: the default read expands `${…}`.
+  const config=await (await manage(firstEngine,`/api/config?profile=${encodeURIComponent(first.profile)}&include_defaults=false`)).json();
   assert.equal(config.mcp_servers?.[key]?.command,'ssh','the Engine starts ssh into the sandbox, never the command');
   assert.ok(config.mcp_servers[key].args.includes('pn@sandbox'),'over the terminal backend\'s own route');
+  const refs=Object.entries(config.mcp_servers[key].env??{});
+  assert.equal(refs.length,1,'the entry holds only the reference');
+  assert.match(refs[0][0],/^GTMW_KEY_SANDBOX_HPROOF__[a-f0-9]{8}__PROOF_KEY$/);
+  assert.equal(refs[0][1],`\${${refs[0][0]}}`);
+  assert.equal(JSON.stringify(config).includes(secret),false,'the Engine\'s read of the config holds no value');
+  assert.equal(JSON.stringify(config).includes(Buffer.from(secret,'utf8').toString('base64')),false,'nor the base64 the profile stores');
   assert.deepEqual(await testServer(target,key),{state:'connected',tools:['prove']},'Test lists the tool of the server in the sandbox');
   const card=(await readApps(target)).apps?.find(app=>app.key===key);
-  assert.deepEqual([card?.source,card?.auth,card?.command,card?.args,card?.state],['custom','command',command.command,command.args,'connected']);
+  assert.deepEqual([card?.source,card?.auth,card?.command,card?.args,card?.keys,card?.state],['custom','command',command.command,command.args,['PROOF_KEY'],'connected']);
   added=true;
   writeProof({step:'sandbox-mcp-add',marker,profile:first.profile,state:'added'});
  } finally { if(!added) await disconnectApp(target,key).catch(()=>{}); }
@@ -679,12 +692,13 @@ try {
  assert.ok(answered?.body.includes(reply),answered?.body);
  assert.ok(offered,'a Run offers the server\'s tool once the Engine has started with it');
  assert.ok(results.length>=1,'the tool\'s answer reached the model');
- // The answer comes back as the Engine wraps a tool's result ({"result": "<host> <folder> <pid>"} inside its
- // untrusted-result block): only the host name and the /work path are read out of it.
- const [,host,cwd]=String(results[0]).match(/([a-z0-9][a-z0-9.-]*) (\/work\/[a-z0-9_-]+) \d+/)??[];
+ // The answer comes back as the Engine wraps a tool's result ({"result": "<host> <folder> <pid> key=<hash>"} inside its
+ // untrusted-result block): only the host name, the /work path and the key's hash are read out of it.
+ const [,host,cwd,hash]=String(results[0]).match(/([a-z0-9][a-z0-9.-]*) (\/work\/[a-z0-9_-]+) \d+ key=([0-9a-f]{64})/)??[];
  assert.equal(cwd,`/work/${first.profile}`,'the server starts in the Agent\'s own folder of the Company\'s work folder');
+ assert.equal(hash,keyHash,'the server received the key\'s exact value under its own name');
  assert.equal((await disconnectApp(target,key)).state,'disconnected','Remove takes the server out of the profile');
- writeProof({step:'sandbox-mcp',marker,sandbox_host:host,profile:first.profile,cwd});
+ writeProof({step:'sandbox-mcp',marker,sandbox_host:host,profile:first.profile,cwd,key_hash:hash});
 } finally { if(model) { model.close(); model.closeAllConnections(); } await disconnectApp(target,key).catch(()=>{}); }
 }
 } else if(step==='sandbox-key') {
@@ -988,7 +1002,7 @@ try {
  // The three side by side: the first to fail fails the step at once.
  const [a,job,ideaAfter]=await Promise.all([cardFlow,jobFlow,triage]);
  // #1056: every board session's prompt carries gtmworks's rule, the second Agent's worker and its reviewer included.
- const rule='Publish or spend, on your screen or with any tool, only when a member in this conversation asks you for that exact thing with its amount.';
+ const rule=publishingRule;
  assert.ok(seen.prompts.length>=3,`board sessions asked the model: ${seen.prompts.length}`);
  assert.ok(seen.prompts.every(text=>text.includes(rule)),'the rule is in every board session\'s prompt');
  writeProof({step:'kanban',marker,sandbox_host:a.host,pwd:a.pwd,profile:worker,attachment_path:attachment.stored_path,attachment_write:a.written,board:{

@@ -13,14 +13,12 @@
 //     reason the Agent can say, and makes no profile. Needs the Engine pointed at the fake model (the agents area).
 //   tell <marker>: a session marked as an Owner's for the plugin's longest life, before a backup.
 //   told <marker>: after the restore, the plugin is in place and offered, and what it was told before the backup is there.
-//   quiet: gtmworks restarted no gateway since the update, and the plugin the Engine loaded is this release's (the update
-//     areas run it 20 s after the new worker started).
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile,forbiddenOf,fixedToolsets}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
-const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePlugin}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
+const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
 
 const [step,marker]=process.argv.slice(2);
 const service=createClient('http://gateway:8080',process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -72,15 +70,7 @@ const route=`/api/plugins/gtmworks/owner-sessions?profile=${profile}`;
 // The install's plugin is loaded for every profile at the Engine's start, offered to the main Agent's profile at this
 // release's revision, and no profile holds a copy or a line of its own (#1056). The cleanup at the first start after an
 // update removes an old copy, a line and a section; it is waited for, never written by a check.
-const cleanOf=async name=>{
- const at={...connection,profile:name};
- const copy=(await readProfilePlugin(at)).state;
- const raw=await (await manage(`/api/config?profile=${encodeURIComponent(name)}&include_defaults=false`)).json().catch(()=>({}));
- const soul=await (await manage(`/api/profiles/${encodeURIComponent(name)}/soul`)).json().catch(()=>({}));
- return {copy,enabled:Array.isArray(raw?.plugins?.enabled)&&raw.plugins.enabled.includes('gtmworks'),
-  disabled:Array.isArray(raw?.plugins?.disabled)&&raw.plugins.disabled.includes('gtmworks'),
-  section:String(soul?.content??'').includes('<!-- gtmworks:rules -->')};
-};
+const cleanOf=name=>readProfilePluginState({...connection,profile:name});
 const offered=async()=>{
  const listed=await profiles();
  const agents=listed.map(one=>one.name).filter(isAgentProfile);
@@ -109,9 +99,6 @@ const offered=async()=>{
  assert.ok(!(await readOwnerSessions(connection)).sessions.some(one=>one.session==='forged'),'a refused call marks nothing');
  console.log(`main Agent plugin: offered on ${profile} with no copy or line in any profile, ${files.length} files, its route refuses no key and a wrong key`);
 };
-
-// The update's own start of the Engine loaded this release's plugin (#1056): gtmworks never restarts a gateway for it, and
-// the shell that runs this step reads the gateway's process before and after to prove it.
 
 // The fake model: a message naming the tool has the model call it through the Engine's tool search bridge (the plugin's
 // tool is deferred, docs/engine-probes/plugin-tool.md section 3), and the model says what the tool answered.
@@ -234,9 +221,4 @@ if(step==='told') {
  assert.equal(told.state,'found');
  assert.ok(told.sessions.some(one=>one.session===`install-owner-${marker}`&&one.person===`owner-${marker}`),'the restore brings back what the plugin was told');
  console.log('main Agent plugin: in place after the restore, with what it was told before the backup');
-}
-
-if(step==='quiet') {
- await offered();
- console.log('main Agent plugin: this release\'s plugin is loaded, with no copy in a profile and no gateway restart by gtmworks');
 }

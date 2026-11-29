@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
-const {readProfilePlugin,readOfferedPlugin}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
+const {readProfilePluginState,readOfferedPlugin}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
 
 const service=createClient('http://gateway:8080',process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
 const {data:owned,error}=await service.from('members').select('company_id').eq('role','owner').is('removed_at',null);
@@ -25,15 +25,7 @@ const manage=path=>fetch(`${connection.managementAddress}${path}`,{headers});
 const until=async(what,read)=>{ for(let left=240;left>0;left--){ const found=await read(); if(found) return found; await new Promise(resolve=>setTimeout(resolve,1000)); } assert.fail(`${what} within 240 s`); };
 const listed=(await (await manage('/api/profiles')).json()).profiles.map(one=>one.name).filter(name=>name===company||isAgentProfile(name));
 assert.ok(listed.includes(company),`${company} is one of the Engine's profiles`);
-const cleanOf=async name=>{
- const at={...connection,profile:name};
- const copy=(await readProfilePlugin(at)).state;
- const raw=await (await manage(`/api/config?profile=${encodeURIComponent(name)}&include_defaults=false`)).json();
- const soul=await (await manage(`/api/profiles/${encodeURIComponent(name)}/soul`)).json();
- return {copy,enabled:Array.isArray(raw?.plugins?.enabled)&&raw.plugins.enabled.includes('gtmworks'),
-  disabled:Array.isArray(raw?.plugins?.disabled)&&raw.plugins.disabled.includes('gtmworks'),section:String(soul?.content??'').includes('<!-- gtmworks:rules -->'),
-  soul:String(soul?.content??'')};
-};
+const cleanOf=name=>readProfilePluginState({...connection,profile:name});
 for(const name of listed) {
  const clean=await until(`${name} holds nothing of an older plugin`,async()=>{
   const state=await cleanOf(name);

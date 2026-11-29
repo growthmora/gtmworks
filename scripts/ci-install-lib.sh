@@ -51,7 +51,8 @@ first_engine_key() { engine_value .engines/first KEY 2> /dev/null || true; }
 # (#378, #408). The check is one of scripts/check-install-*.mjs, its input on stdin or in its argument.
 engine_node() {
   ENGINE_KEY="$1" compose exec -T -e ENGINE_KEY -e HERMES_ADDRESS="$engine_address" \
-    -e HERMES_MANAGEMENT_ADDRESS="$engine_management" ${EXPECTED_SOUL_B64:+-e EXPECTED_SOUL_B64} web node --input-type=module "${@:2}"
+    -e HERMES_MANAGEMENT_ADDRESS="$engine_management" -e GTMW_MCP_KEY ${EXPECTED_SOUL_B64:+-e EXPECTED_SOUL_B64} \
+    web node --input-type=module "${@:2}"
 }
 # Wait, up to the given seconds, for the named Engine container to be healthy; the caller names the step it waited for
 # (#382). Fails when it never is.
@@ -87,19 +88,21 @@ main_agent_plugin_settled() {
   engine_node "$(first_engine_key)" - settled < "$check"
 }
 # #1056: the update's own start of the Engine loaded this release's plugin, and gtmworks restarted no gateway for it. The
-# gateway's identity (the pid and start time it writes to /opt/data/gateway_state.json) is read, the worker is given the
-# 15 s the removed plugin loop waited, and read again: the same process means no restart. The plugin offered at this
-# release's revision is checked by check-install-main-agent.mjs's quiet step.
-gateway_identity() {
-  docker exec "$1" cat /opt/data/gateway_state.json \
-    | node -e 'let s="";process.stdin.on("data",chunk=>s+=chunk).on("end",()=>{const state=JSON.parse(s);console.log(state.pid,state.start_time)})'
+# Engine records each gateway start in /opt/data/gateway-starts.log; one start since the container began is its own, and a
+# later start is a restart. gtmworks never restarts one, so the count stays one; the plugin offered at this release's
+# revision is checked by main_agent_plugin_settled's settled step.
+gateway_starts() {
+  docker exec "$1" sh -ec 'cat /opt/data/gateway-starts.log 2>/dev/null || true' \
+    | node -e 'let text="";process.stdin.on("data",chunk=>text+=chunk).on("end",()=>{const since=Date.parse(process.argv[1])/1000;
+       console.log(text.split("\n").map(Number).filter(value=>Number.isFinite(value)&&value>=since).length)})' \
+      "$(docker inspect -f '{{.State.StartedAt}}' "$1")"
 }
 plugin_gateway_same() {
-  local engine=$1 before after
-  before=$(gateway_identity "$engine") || return 1
+  local engine=$1 starts
+  starts=$(gateway_starts "$engine") || return 1
+  [ "$starts" = 1 ] || return 1
   sleep 20
-  after=$(gateway_identity "$engine") || return 1
-  [ -n "$before" ] && [ "$before" = "$after" ]
+  [ "$(gateway_starts "$engine")" = "$starts" ]
 }
 # The app image a source install runs, from its compose file's `web` service: CI loads the run's one build under this
 # tag and the release areas tag their test releases from it, so a tag change is made in that file alone (#411).

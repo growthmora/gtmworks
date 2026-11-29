@@ -19,6 +19,9 @@ AuthorizedKeysFile .ssh/authorized_keys
 PrintMotd no
 PrintLastLog no
 AcceptEnv LANG LC_*
+# A command MCP server's keys (#1021, ADR 0038): the Engine's ssh names each one and carries its value in its own
+# environment, so a value never travels in a command line. Only gtmworks's prefixed names are accepted.
+AcceptEnv GTMW_KEY_*
 # Every session the Engine opens reaches the internet through the Company's exit and nothing else (#394): the same values
 # as the image's environment (sandbox/Dockerfile), which sshd does not pass on by itself.
 SetEnv HTTP_PROXY=http://exit:3128 HTTPS_PROXY=http://exit:3128 http_proxy=http://exit:3128 https_proxy=http://exit:3128 NO_PROXY=localhost,127.0.0.1,::1 no_proxy=localhost,127.0.0.1,::1 NODE_USE_ENV_PROXY=1
