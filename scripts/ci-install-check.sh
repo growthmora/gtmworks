@@ -418,8 +418,13 @@ cat company-sandbox-failed.log
 grep -Fq 'Company "Second Company" was not made: its Engine or its work sandbox did not start. Nothing was left behind; run the same command again.' company-sandbox-failed.log || fail 'a failed sandbox is one plain line'
 nothing_left 'the add whose sandbox did not start'
 # Running it again, on an Engine that becomes healthy, succeeds, with the memory, CPU and disk limit it is given (#396,
-# #507).
-second_company scripts/install.sh --memory 1536m --cpus 1.5 --disk 3g || fail 'company add makes the second Company'
+# #507). #1057: making a Company's first profile is the one thing the worker still retries, because a new Company's
+# Engine may not answer yet. The worker is held while the Company is added and its Engine is stopped before the worker
+# comes back: nothing is made while the Engine is down, and its shared space and main Agent's profile are made, reading
+# the space, once it answers.
+compose stop worker > /dev/null || fail 'hold the worker while the second Company is added'
+sh scripts/install.sh company add --name 'Second Company' --owner proxy-owner@example.com --memory 1536m --cpus 1.5 --disk 3g \
+  || fail 'company add makes the second Company'
 second_folder=$(ls -d .engines/* | grep -v '/first$')
 second_container=$(engine_value "$second_folder" NAME)
 second_network=$(engine_value "$second_folder" NETWORK)
@@ -427,6 +432,39 @@ second_key=$(engine_value "$second_folder" KEY)
 second_address=http://$second_container:8642
 second_company=$(db -c "select id from public.companies where name='Second Company'") || fail 'read the second Company'
 [[ -n $second_company ]] || fail 'the second Company exists'
+docker stop -t 30 "$second_container" > /dev/null || fail "stop the second Company's Engine"
+docker compose --env-file .env.install -f docker-compose.install.yml -f docker-compose.engines.yml up -d --no-deps --wait --wait-timeout 300 worker \
+  || fail 'the worker starts again, on every Engine network'
+sleep 20
+[[ $(compose ps -q worker) && $(db -c "select count(*) from public.company_profiles where company_id='$second_company'") == 0 \
+   && $(db -c "select count(*) from public.company_shared_spaces where company_id='$second_company'") == 0 ]] \
+  || fail "nothing of the second Company is made while its Engine is down, and the worker keeps running"
+docker start "$second_container" > /dev/null || fail "start the second Company's Engine again"
+engine_healthy "$second_container" 180 || fail "the second Company's Engine is healthy again"
+for attempt in $(seq 1 180); do
+  [[ $(db -c "select count(*) from public.company_profiles where company_id='$second_company'") == 1 \
+     && $(db -c "select count(*) from public.company_shared_spaces where company_id='$second_company'") == 1 ]] && break
+  [[ $attempt == 180 ]] && fail "the second Company's shared space and main Agent's profile are made once its Engine answers"
+  sleep 1
+done
+main_agent_plugin_settled || fail "the second Company's main Agent is offered the plugin"
+# Vault decision 0094: a line an Administrator removes in the Engine's own dashboard stays removed. The shared Skills line
+# is taken out of the second Company's main Agent's settings through the Engine's settings route, and no worker pass puts
+# it back; the check then puts it back by hand for the steps after it.
+second_main="co-${second_company//-/}"
+second_settings() {
+  compose exec -T -e KEY="$second_key" -e AT="http://$second_container:9119/api/config?profile=$second_main" -e BODY="${1:-}" web node --input-type=module -e "
+    const headers={Authorization:'Bearer '+process.env.KEY,'Content-Type':'application/json'};
+    if(process.env.BODY) { const put=await fetch(process.env.AT,{method:'PUT',headers,body:process.env.BODY}); if(!put.ok) process.exit(1); }
+    const read=await (await fetch(process.env.AT+'&include_defaults=false',{headers})).json();
+    console.log(JSON.stringify(read.skills?.external_dirs??[]));" < /dev/null
+}
+second_line=$(second_settings) || fail "read the second Company's shared Skills line"
+[[ $second_line == '["/opt/data/profiles/cs-'"${second_company//-/}"'/skills"]' ]] || fail "the second Company's main Agent reads its shared Skills folder alone: $second_line"
+[[ $(second_settings '{"config":{"skills":{"external_dirs":[]}}}') == '[]' ]] || fail 'the shared Skills line is removed by hand'
+sleep 20
+[[ $(second_settings) == '[]' ]] || fail 'no worker pass puts a removed shared Skills line back'
+[[ $(second_settings "{\"config\":{\"skills\":{\"external_dirs\":$second_line}}}") == "$second_line" ]] || fail 'the check puts the line back'
 [[ $(db -c "select count(*) from public.company_engines where id=(select engine_id from public.companies where name='Second Company') and address='$second_address'") == 1 ]] || fail 'the second Company names its own Engine record'
 [[ $(db -c "select m.role from public.members m join public.companies c on c.id=m.company_id join auth.users u on u.id=m.person_id where c.name='Second Company' and u.email='proxy-owner@example.com'") == owner ]] || fail "the existing Person is the second Company's Owner"
 # The second Engine is the template's own: pinned image, its own volume, key and network, no host port, and the
@@ -2738,11 +2776,8 @@ compose exec -T -e LEVEL_ROW="$level_before" web node --input-type=module -e "co
   | grep -qxF '[["logActAgentLevel"],{"key":"agentLevel1"},{"key":"agentLevel2"}]' || fail 'the past level change still reads in the log'
 [[ $(db -c "select count(*) from pg_proc where pronamespace='public'::regnamespace and proname in ('set_agent_level','engine_tool_policy')") == 0 ]] \
   || fail "the cutover removes the previous release's level functions"
-for attempt in $(seq 1 240); do
-  [[ $(db -c "select count(*) from public.company_profiles where company_id='$company' and tools_confirmed and not tools_pending") == 1 ]] && break
-  [[ $attempt == 240 ]] && fail 'the worker confirms the Company profile with the fixed set after the cutover'
-  sleep 1
-done
+# The Company's profile stays recorded made: nothing confirms it again (#1057).
+[[ $(db -c "select count(*) from public.company_profiles where company_id='$company'") == 1 ]] || fail 'the Company profile stays recorded after the cutover'
 compose exec -T web node --input-type=module -e "
   const {engineOf}=await import('/app/lib/company-engine.mjs'); const {readToolsets}=await import('/app/lib/engine/agents.mjs'); const {fixedToolsets,forbiddenOf,mainAgentToolset,companyProfile}=await import('/app/lib/agent-toolsets.mjs');
   const engine=await engineOf('$company'); const read=await readToolsets({address:engine.address,key:engine.key,profile:companyProfile('$company')});

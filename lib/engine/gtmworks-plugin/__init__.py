@@ -6,6 +6,10 @@ engine-template.yml), and the managed configuration enables it for every profile
 loads it for every profile at its start, so no profile holds a copy and no worker restarts a gateway for it
 (docs/engine-probes/profile-setup.md, questions 3 and 4).
 
+The tool writes what is the new Agent's own once, as it makes the profile (#1057): its Run key, its start folder in the
+Work sandbox, the line that reads the Company's shared Skills folder and its lock on the shared Skill. Nothing in gtmworks
+writes or checks them again.
+
 The rule is a section of every session's system prompt (#1056), so it reaches a Run, a team chat turn, a Routine and a
 board worker on every profile, and no profile's own settings or instructions remove it. gtmworks tells the plugin, through
 its route (dashboard/plugin_api.py), that a session is an Owner's; the tool reads that mark from the plugin's data in the
@@ -113,6 +117,36 @@ def _same_tools(path) -> None:
     atomic_yaml_write(target, config, sort_keys=False)
 
 
+# The Company's shared Skill every Agent reads (lib/shared-skills.mjs), held in the Company's shared space cs-<company id>.
+SHARED_SKILL = "company-knowledge"
+
+
+def _shared_skills(path) -> None:
+    """What is the new Agent's own beside its start folder and Run key (#1057, spec #1054), written once as it is made:
+    the one line that reads the Company's shared Skills folder, the Skills folder of the shared space cs-<company id> of
+    the main Agent's profile co-<company id>, and the profile's own lock on the shared Skill, so its skill_manage refuses
+    to rewrite what every Agent reads. The Skill loads in every session from the managed configuration (skills.auto_load).
+    Nothing writes either again (docs/engine-probes/profile-setup.md, question 5)."""
+    from pathlib import Path
+    from hermes_cli.config import read_user_config_raw
+    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from tools import skill_usage
+    from utils import atomic_yaml_write
+    home = Path(str(path))
+    folder = home.parent / f"cs-{_profile()[3:]}" / "skills"
+    target = home / "config.yaml"
+    config = read_user_config_raw(target)
+    config["skills"] = {**(config.get("skills") or {}), "external_dirs": [str(folder)]}
+    atomic_yaml_write(target, config, sort_keys=False)
+    # The lock is kept in the profile's own skills/.usage.json (tools/skill_usage.py), read under its home.
+    token = set_hermes_home_override(str(home))
+    try:
+        if not skill_usage.set_locked(SHARED_SKILL, True):
+            raise RuntimeError("the Company knowledge could not be locked")
+    finally:
+        reset_hermes_home_override(token)
+
+
 def make_agent(args: dict, **kwargs) -> str:
     if not marks.read(str(kwargs.get("session_id") or "")):
         return _refused(NOT_OWNER)
@@ -141,6 +175,7 @@ def make_agent(args: dict, **kwargs) -> str:
         made = profile
         profiles.seed_profile_skills(path, quiet=True)
         _same_tools(path)
+        _shared_skills(path)
         profiles.set_profile_display_name(profile, name)
         # The new profile takes Runs on the Engine's own key, as gtmworks gives every profile (lib/engine/agents.mjs).
         key = os.environ.get("API_SERVER_KEY", "")

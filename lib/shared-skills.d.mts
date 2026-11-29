@@ -1,4 +1,5 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+export const knowledge:string;
 export const sharedSkillNames:string[];
-export function keepSharedSkills(db:SupabaseClient,options?:{memory?:{marks:Map<string,string>,drift:number},health?:ReturnType<typeof import('./upkeep-schedule.mjs').upkeepSchedule>,now?:()=>number}):Promise<{made:number,written:number,shared:number}>;
-export function releaseTeamLessons(db:SupabaseClient,options?:{released?:Set<string>,health?:ReturnType<typeof import('./upkeep-schedule.mjs').upkeepSchedule>}):Promise<{released:number}>;
+export const teamLessons:string;
+export function sharedSpace(company:string):string;
+export function provideSharedSpace(engine:{on(profile:string):{skills?:{provideCompanySpace(space:{name:string,skill:string,content:string}):Promise<{state:string,folder:string|null}>}}|null}|null|undefined,company:string):Promise<{state:'provided',folder:string}|{state:string,folder:null}>;

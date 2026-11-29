@@ -700,8 +700,6 @@ CREATE FUNCTION public.agent_profile_refusal(engine_profile text, c uuid, agent 
   when coalesce(engine_profile,'') !~ '^ag-[0-9a-f]{32}$' then null
   when not exists(select 1 from public.agent_profiles p where p.profile=engine_profile and p.agent_id=agent and p.company_id=c) then 'hermesProfileNotShared'
   when exists(select 1 from public.agent_key_waits w where w.agent_id=agent and w.company_id=c) and public.company_holds_provider_key(c) then 'agentToolsPending'
-  when not exists(select 1 from public.agent_profiles p
-   where p.agent_id=agent and p.company_id=c and p.tools_confirmed and not p.tools_pending and (p.skills_shared or not public.shared_skills_active(c))) then 'agentToolsPending'
  end;
 $_$;
 
@@ -4493,6 +4491,30 @@ $$;
 ALTER FUNCTION public.company_profile_keeper(c uuid) OWNER TO postgres;
 
 --
+-- Name: company_profile_make_work(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.company_profile_make_work() RETURNS TABLE(company_id uuid, profile text, made boolean, space_made boolean, attach boolean, move boolean)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+ select w.id,public.company_engine_profile(w.id),w.made,w.space_made,w.attach,w.move from (
+  select c.id,
+   exists(select 1 from public.company_profiles p where p.company_id=c.id) as made,
+   exists(select 1 from public.company_shared_spaces s where s.company_id=c.id) as space_made,
+   not exists(select 1 from public.hermes_agents a where a.company_id=c.id) as attach,
+   exists(select 1 from public.hermes_agents a where a.company_id=c.id and a.profile<>public.company_engine_profile(c.id) and a.profile !~ '^ag-[0-9a-f]{32}$') as move
+  from public.companies c
+  where exists(select 1 from public.members m where m.company_id=c.id and m.role='owner' and m.removed_at is null)) w
+ where not w.made or not w.space_made or w.attach or w.move
+ order by (w.made and w.space_made and not w.attach),
+  case when w.made and w.space_made and not w.attach then md5(w.id::text||date_trunc('minute',now())::text) end,w.id
+ limit 100;
+$_$;
+
+ALTER FUNCTION public.company_profile_make_work() OWNER TO postgres;
+
+--
 -- Name: company_profile_ready(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -4500,8 +4522,7 @@ CREATE FUNCTION public.company_profile_ready(c uuid) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select exists(select 1 from public.company_profiles p
-  where p.company_id=c and p.tools_confirmed and not p.tools_pending and (p.skills_shared or not public.shared_skills_active(c)));
+ select exists(select 1 from public.company_profiles p where p.company_id=c);
 $$;
 
 ALTER FUNCTION public.company_profile_ready(c uuid) OWNER TO postgres;
@@ -20998,6 +21019,13 @@ REVOKE ALL ON FUNCTION public.company_needs_engine() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION public.company_profile_keeper(c uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION company_profile_make_work(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.company_profile_make_work() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.company_profile_make_work() TO service_role;
 
 --
 -- Name: FUNCTION company_profile_ready(c uuid); Type: ACL; Schema: public; Owner: postgres

@@ -9,8 +9,10 @@
 //     or disabling it, and no section written by gtmworks in their instructions; the plugin's route refuses a call with no
 //     key and with a wrong one. The agents area runs it after the install and again after `gtmworks update`.
 //   make <marker>: a Run on a session marked as an Owner's calls the tool through the Engine's own tool search, which
-//     makes a profile that answers a Run at once, with no restart; a Run on a session nobody marked is refused with a
-//     reason the Agent can say, and makes no profile. Needs the Engine pointed at the fake model (the agents area).
+//     makes a profile that answers a Run at once, with no restart and no worker pass: it starts its terminal in its own
+//     folder, lists the Company knowledge, shared and locked, carries its text in a Run, and cannot rewrite it or make a
+//     Skill of its name (#1057); a Run on a session nobody marked is refused with a reason the Agent can say, and makes no
+//     profile. Needs the Engine pointed at the fake model (the agents area).
 //   tell <marker>: a session marked as an Owner's for the plugin's longest life, before a backup.
 //   told <marker>: after the restore, the plugin is in place and offered, and what it was told before the backup is there.
 import assert from 'node:assert/strict';
@@ -31,7 +33,7 @@ const until=async(what,read,seconds)=>{
 // Every Company's main Agent's profile, on its own Engine, offers the plugin's toolset: the Engine's own start loaded the
 // mounted plugin. A Company still waiting for its profile is waited for too.
 if(step==='settled') {
- // Only a Company with an Owner gets its profile (company_profile_work); one held behind its first-Owner link has none.
+ // Only a Company with an Owner gets its profile (company_profile_make_work); one held behind its first-Owner link has none.
  const {data:owners,error:failed}=await service.from('members').select('company_id').eq('role','owner').is('removed_at',null);
  assert.equal(failed,null,JSON.stringify(failed));
  const all=[...new Set(owners.map(row=>row.company_id))].map(id=>({id}));
@@ -50,7 +52,7 @@ if(step==='settled') {
 }
 
 // The Company whose Engine is the first one, and its main Agent's profile there, from the records the worker reads.
-// Only a Company with an active Owner has a main Agent's profile (company_profile_work); the backup area's seed adds
+// Only a Company with an active Owner has a main Agent's profile (company_profile_make_work); the backup area's seed adds
 // Companies on the same Engine with none.
 const {data:owned,error}=await service.from('members').select('company_id').eq('role','owner').is('removed_at',null);
 assert.equal(error,null,JSON.stringify(error));
@@ -116,7 +118,11 @@ const fakeModel=async()=>{
    // The arguments are the one line after MAKE; anything the Engine added around the message is left out.
    const asked=last?.role==='user'?/MAKE (\{[^\n]*?\})(?:\s|$)/.exec(text):null;
    let args=null; try { args=asked?JSON.parse(asked[1]):null; } catch { args=null; }
-   const call=args?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:tool,arguments:args})}}:null;
+   // `CALL <tool> <arguments>` has the model call one of the Run's own tools directly (#1057's checks of a made Agent).
+   const direct=last?.role==='user'?/CALL ([a-z_]+) (\{[^\n]*\})(?:\s|$)/.exec(text):null;
+   let directArgs=null; try { directArgs=direct?JSON.parse(direct[2]):null; } catch { directArgs=null; }
+   const call=args?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:tool,arguments:args})}}
+    :directArgs?{id:`call_${results.length}`,type:'function',function:{name:direct[1],arguments:JSON.stringify(directArgs)}}:null;
    const reply=call?null:`done: ${String(last?.content??'').slice(0,200)}`;
    const finish=call?'tool_calls':'stop', usage={prompt_tokens:20,completion_tokens:8,total_tokens:28};
    if(!body.stream) { response.writeHead(200,{'Content-Type':'application/json'}); return response.end(JSON.stringify({id:'fake',object:'chat.completion',created:0,model:body.model,choices:[{index:0,message:call?{role:'assistant',content:null,tool_calls:[call]}:{role:'assistant',content:reply},finish_reason:finish}],usage})); }
@@ -182,8 +188,37 @@ if(step==='make') {
   assert.deepEqual([...tools].sort(),[...fixedToolsets()].sort(),`${made.profile} offers exactly the fixed set`);
   // The new profile answers a Run at once, with no restart: it is pointed at the fake model as the check points each.
   assert.equal((await pointAtFakeModel(made.profile)).status,200);
+  const asking=requests.length;
   const first=await run(made.profile,'Hello, new Agent.');
   assert.equal(first.status,'completed',JSON.stringify(first).slice(0,400));
+  // #1057: what is the new Agent's own was written once by the tool as it made the profile, with no worker pass in
+  // between: its start folder, the one line that reads the Company's shared Skills folder, and its lock on the Company
+  // knowledge. Its Run's request carries the Company knowledge, which the managed configuration loads in every session.
+  const space=`cs-${profile.slice(3)}`;
+  const spaceHome=(await profiles()).find(one=>one.name===space)?.path;
+  assert.ok(spaceHome,`${space} is one of the Engine's profiles`);
+  const own=await (await manage(`/api/config?profile=${encodeURIComponent(made.profile)}&include_defaults=false`)).json();
+  assert.equal(own.terminal?.cwd,`/work/${made.profile}`,`${made.profile} starts in its own folder`);
+  assert.deepEqual(own.skills?.external_dirs,[`${spaceHome}/skills`],`${made.profile} reads its Company's shared Skills folder alone`);
+  const knowledge=(await (await manage(`/api/skills?profile=${encodeURIComponent(made.profile)}`)).json()).find(one=>one.name==='company-knowledge');
+  assert.deepEqual([knowledge?.provenance,knowledge?.locked],['external',true],`${made.profile} lists the Company knowledge, shared and locked`);
+  const shared=async()=>(await (await manage(`/api/skills/content?profile=${space}&name=company-knowledge`)).json()).content;
+  const text=await shared();
+  assert.ok(typeof text==='string'&&text.includes('company-knowledge'),'the Company knowledge is in its space');
+  const body=text.split('\n---\n').slice(1).join('\n---\n').trim().split('\n')[0];
+  assert.ok(requests.slice(asking).some(raw=>raw.includes(JSON.stringify(body).slice(1,-1))),`${made.profile}'s Run carries the Company knowledge`);
+  // Its terminal starts in its own folder of the Company's work folder.
+  const before1=results.length;
+  assert.equal((await run(made.profile,'CALL terminal {"command":"pwd"}')).status,'completed');
+  assert.ok(results.slice(before1).some(out=>out.includes(`/work/${made.profile}`)),`${made.profile}'s terminal starts in /work/${made.profile}: ${results.slice(before1).join(' ').slice(0,300)}`);
+  // It cannot rewrite the Company knowledge with its own skill tools, nor make a Skill of that name.
+  const before2=results.length;
+  assert.equal((await run(made.profile,`CALL skill_manage ${JSON.stringify({operations:[{action:'patch',name:'company-knowledge',old_string:body,new_string:'Changed by an agent.'}]})}`)).status,'completed');
+  assert.equal((await run(made.profile,`CALL skill_manage ${JSON.stringify({operations:[{action:'create',name:'company-knowledge',content:'---\nname: company-knowledge\ndescription: Mine.\n---\nMine.\n'}]})}`)).status,'completed');
+  const answers=results.slice(before2);
+  assert.ok(answers.some(out=>/Refusing patch|locked/i.test(out)),`the patch is refused as locked: ${answers.join(' ').slice(0,400)}`);
+  assert.ok(answers.some(out=>/already exists/.test(out)),`a Skill of that name is refused: ${answers.join(' ').slice(0,400)}`);
+  assert.equal(await shared(),text,'the Company knowledge is unchanged');
   // The same name again is refused with its reason.
   const again=await asked(owner,{name:name.toUpperCase(),speciality:'Writes it twice.',instructions:''});
   assert.equal(again.success,false);

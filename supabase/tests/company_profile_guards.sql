@@ -74,7 +74,7 @@ set local role service_role;
 select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),1,'once it ended, the company moves');
 reset role;
 
--- 3. No new run until the worker confirmed the fixed tools again.
+-- 3. A profile the previous release marked as changing still takes Runs: nothing waits for its tools (#1057).
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 select public.begin_company_tools('10000000-0000-0000-0000-000000000003');
@@ -82,8 +82,8 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select throws_ok($$select public.reserve_conversation_run('c2000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000003',(select agent from aleem),'c3000000-0000-0000-0000-000000000004','Hello')$$,'55000','agentToolsPending',
- 'no run starts until the worker applied the fixed tools');
+select ok(public.reserve_conversation_run('c2000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000003',(select agent from aleem),'c3000000-0000-0000-0000-000000000004','Hello') is not null,
+ 'a run starts on a made profile marked as changing');
 reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
@@ -91,7 +91,7 @@ select public.record_company_profile('10000000-0000-0000-0000-000000000003','co-
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
-select ok(public.reserve_conversation_run('c2000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000003',(select agent from aleem),'c3000000-0000-0000-0000-000000000004','Hello') is not null,'once applied, runs start again');
+select ok(public.reserve_conversation_run('c2000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000003',(select agent from aleem),'c3000000-0000-0000-0000-000000000004','Hello') is not null,'and again once recorded');
 reset role;
 set local role anon;
 select throws_ok($$select public.reserve_conversation_run('c2000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000003',null,'c3000000-0000-0000-0000-000000000004','Hello')$$,'42501',null,'a visitor reserves nothing');

@@ -74,7 +74,7 @@ insert into public.company_audit(company_id,actor_id,action,old_level,new_level)
 select is((select details->>'old_level'||'>'||(details->>'new_level') from public.company_log where company_id='10000000-0000-0000-0000-000000000003' and action='agent_level_changed' order by id desc limit 1),
  '1>2','a past level change is still in the log with both levels');
 update public.company_profiles set tools_confirmed=false where company_id='10000000-0000-0000-0000-000000000003';
-select ok(not public.company_profile_ready('10000000-0000-0000-0000-000000000003'),'and an unconfirmed profile serves no Run');
+select ok(public.company_profile_ready('10000000-0000-0000-0000-000000000003'),'and a made profile serves Runs with no confirmation of its tools (#1057)');
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);

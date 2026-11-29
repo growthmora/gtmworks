@@ -825,6 +825,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(main.config?.agent?{agent:{...main.config.agent}}:{}),terminal:{cwd:`/work/${profile}`},
     ...Object.fromEntries(['fallback_providers','fallback_model'].filter(key=>main.config?.[key]&&typeof main.config[key]==='object').map(key=>[key,structuredClone(main.config[key])])),
     ...Object.fromEntries(['memory','skills'].filter(key=>typeof main.config?.[key]?.write_approval==='boolean').map(key=>[key,{write_approval:main.config[key].write_approval}]))};
+   // As the plugin's _shared_skills (#1057): the line that reads the Company's shared Skills folder, and the profile's own
+   // lock on the Company knowledge.
+   config.skills={...(config.skills||{}),external_dirs:[`/opt/data/profiles/cs-${run.profile.slice(3)}/skills`]};
+   settings.skillLocks.add(`${profile}:company-knowledge`);
    settings.profiles.set(profile,{soul:String(asked.instructions||'').trim(),provider:main.provider||'auto',model:main.model||'',key:settings.key,config,credentials:{},
     display_name:name,description:String(asked.speciality).split(/\s+/).filter(Boolean).join(' '),description_auto:true,bot_title:null,env:{API_SERVER_KEY:settings.key}});
    settings.agentsMade.push(profile);

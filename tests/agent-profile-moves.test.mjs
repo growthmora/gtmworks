@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEngineContract } from '../lib/engine/handle.mjs';
+import { withEngineCapabilities, withEngineContract as withRuns } from '../lib/engine/handle.mjs';
 import { engineRecord, engineServing, withNoEngine } from './engine-records.mjs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { moveAgentProfiles } from '../lib/company-profiles.mjs';
@@ -31,6 +31,9 @@ function moveDatabase(rows,{log=[],begun=true,fail={}}={}) {
   return {data:null,error:{message:`unexpected ${name}`}};
  }};
 }
+// The Company's shared space, which a moved Agent's profile is made reading (#1057), as the Engine answers it here.
+const shared={folder:`/opt/data/profiles/cs-${company.replaceAll('-','')}/skills`,skill:'company-knowledge'};
+const withEngineContract=(contract,work)=>withRuns(contract,()=>withEngineCapabilities(()=>({skills:{provideCompanySpace:async()=>({state:'provided',folder:shared.folder})}}),work));
 const answering=(log,state=()=>'provided')=>({provideAgent:async agent=>{ log.push(`provideAgent ${agent.name}`); return {state:state(agent)}; }});
 
 test('the worker begins, has the Agent\'s own profile provided, records it and moves it, one Agent after another',async()=>{
@@ -42,7 +45,7 @@ test('the worker begins, has the Agent\'s own profile provided, records it and m
   `begin_agent_profile_move ${writer}`,`provideAgent ${own(writer)}`,`record_agent_profile_made ${writer}`,`move_agent_profile ${writer}`,
   `provideAgent ${own(critic)}`,`record_agent_profile_made ${critic}`,`move_agent_profile ${critic}`]);
  // It starts with the main Agent's Fallback model, the Company profile's (#937).
- assert.deepEqual(asked[0],{name:own(writer),instructions:`You are ${writer}.`,mainAgent:companyProfile(company)});
+ assert.deepEqual(asked[0],{name:own(writer),instructions:`You are ${writer}.`,mainAgent:companyProfile(company),shared},'made reading the Company\'s shared Skills (#1057)');
  assert.match(asked[1].instructions,/^You are a marketing agent working for one company in gtmworks\./,'an Agent with no instructions gets the Company profile\'s soul');
  assert.deepEqual(db.calls.filter(call=>call.name==='record_agent_profile_made').map(call=>call.args),[writer,critic].map(agent=>({agent,engine_profile:own(agent)})));
  assert.deepEqual(await withNoEngine(company,()=>withEngineContract(()=>driver,()=>moveAgentProfiles(db))),{moved:0});
@@ -98,10 +101,11 @@ test('on the Engine server a move asks about the Agent\'s own profile only: the 
   // with (#937); nothing is written there.
   assert.deepEqual(requests.filter(request=>request.includes(kept)),[`GET /api/config?profile=${kept}&include_defaults=false`],'the keeper\'s profile is only read');
   assert.deepEqual(fake.settings.managementRequests.filter(request=>request.method==='DELETE'),[]);
-  assert.deepEqual(fake.settings.managementRequests.find(request=>request.method==='POST').body,{name:own(writer),soul:`You are ${writer}.`},'made, never cloned');
+  assert.deepEqual(fake.settings.managementRequests.find(request=>request.method==='POST'&&request.body?.name===own(writer)).body,{name:own(writer),soul:`You are ${writer}.`},'made, never cloned');
   assert.ok(requests.includes(`GET /api/model/options?profile=${own(writer)}`),'the Engine is asked whether the Agent\'s own profile can answer');
   assert.deepEqual(fake.settings.profiles.get(kept),before,'the keeper\'s profile is as it was');
-  assert.deepEqual(fake.settings.profiles.get(own(writer)).config,profileConfig(own(writer)));
+  assert.deepEqual(fake.settings.profiles.get(own(writer)).config,{...profileConfig(own(writer)),skills:{external_dirs:[shared.folder]}});
+  assert.ok(fake.settings.skillLocks.has(`${own(writer)}:company-knowledge`),'and holding the Company knowledge locked');
  } finally { await fake.close(); }
 });
 

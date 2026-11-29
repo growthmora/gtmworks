@@ -10,7 +10,7 @@ update public.company_profiles set skills_shared=true where company_id='10000000
 set local role service_role;
 select public.attach_company_profile('10000000-0000-0000-0000-000000000002');
 
--- 2. Changing tools is marked first: until the read-back matches and is recorded, no run starts.
+-- 2. The previous release marks changing tools first; since #1057 a made profile takes runs whatever it marked.
 reset role;
 create temporary table rs as select id as agent from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000002';
 grant select on rs to authenticated;
@@ -23,8 +23,8 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select throws_ok($$select public.reserve_conversation_run('c4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',(select agent from rs),'c5000000-0000-0000-0000-000000000002','Hi')$$,'55000','agentToolsPending',
- 'a change written but not recorded starts nothing, though the tools read back would agree');
+select ok(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',(select agent from rs),'c5000000-0000-0000-0000-000000000002','Hi') is not null,
+ 'a made profile marked as changing still starts runs (#1057)');
 reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
@@ -34,7 +34,7 @@ set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select ok(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',(select agent from rs),'c5000000-0000-0000-0000-000000000002','Hi') is not null,'once the read-back is recorded, runs start');
 
--- 3. A retry passes the same checks as a new reservation: none while the profile's tools are pending.
+-- 3. A retry passes the same checks as a new reservation, which wait for no tools (#1057).
 reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
@@ -43,8 +43,8 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select throws_ok($$select public.reserve_conversation_run('c4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',(select agent from rs),'c5000000-0000-0000-0000-000000000002','Hi')$$,'55000','agentToolsPending',
- 'a retry of an existing reservation is refused while the tools are pending');
+select ok(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',(select agent from rs),'c5000000-0000-0000-0000-000000000002','Hi') is not null,
+ 'a retry of an existing reservation is not refused while the tools are marked pending');
 reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
