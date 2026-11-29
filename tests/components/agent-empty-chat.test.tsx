@@ -23,7 +23,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 const lead = { id: 'ag-1', connection_id: 'c-1', name: 'Lead', speciality: 'General', main: true };
 const metaAds = { id: 'ag-2', connection_id: 'c-2', name: 'Meta Ads', speciality: 'Runs the Meta ads', main: false };
-const made = { at: '2026-06-10T09:01:00Z', by: 'Omar', mine: false, ask: '/c/rs-learning/conversations/x' };
+const made = { at: '2026-06-10T09:01:00Z', by: 'Omar', mine: false };
 const metaLine = 'Plans Facebook and Instagram campaigns, watches cost per lead every day, and proposes pausing ads that waste spend.';
 const metaRole: EmptyChat = { state: 'new', works: 'team', made, line: metaLine,
  handoff: 'It leaves the article as a draft, and you publish it.',
@@ -144,7 +144,7 @@ test('a new Agent made from a role says whom it works with, when it was made, it
  await expect.element(screen.getByText('Runs the Meta ads · Works with the whole team', { exact: true })).toBeVisible();
  await expect.element(screen.getByText(/at the request of Omar$/)).toBeVisible();
  expect(screen.container.querySelector('.born--empty')).not.toBeNull();
- expect(screen.container.querySelector('.born a'), 'no "See the ask" in the empty chat').toBeNull();
+ expect(screen.container.querySelector('.born a'), 'no link in the made line').toBeNull();
  await expect.element(screen.getByText(metaLine, { exact: true })).toBeVisible();
  await expect.element(screen.getByText('It leaves the article as a draft, and you publish it.', { exact: true })).toBeVisible();
  expect(screen.container.querySelector('.empty-chat__hand svg')).not.toBeNull();

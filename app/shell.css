@@ -1009,8 +1009,6 @@
 .gw .born[data-utc] { visibility: hidden; }
 .gw .born--empty { justify-content: center; }
 .gw .born--sov { margin-top: 2px; }
-.gw .born__link { display: inline-flex; align-items: center; padding: 2px 6px; margin-inline-start: -6px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
-@media (hover: hover) { .gw .born__link:hover { background: var(--gw-bg-hover); } }
 
 /* A card an Agent's reply carries (#136; design-reference: .card, .card__head, .card__sub, .kv, .card--draft,
    .tool-tile--ink, .card-in): one frame for every kind, after the reply's words. Named reply-card, since .card is the
@@ -1248,8 +1246,6 @@
      makes them 44px. */
   .gw :is(.ac-actions, .reply-card .card__actions) .btn { position: relative; }
   .gw :is(.ac-actions, .reply-card .card__actions) .btn::before { content: ""; position: absolute; inset: -4px 0; }
-  .gw .born__link { position: relative; }
-  .gw .born__link::before { content: ""; position: absolute; inset: -11px 0; }
   .gw .note__link { position: relative; }
   .gw .note__link::before { content: ""; position: absolute; inset: -11px 0; }
   /* The gallery's link, chips, search and buttons keep the reference's sizes, each with a 44px tap area. */

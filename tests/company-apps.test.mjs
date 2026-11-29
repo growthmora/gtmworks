@@ -158,7 +158,12 @@ test('the list is read without a test, each app on reads checking, and its own t
   assert.equal(klaviyo?.state,'checking');
   assert.equal(listed?.find(app=>app.key==='canva')?.state,'off');
   const tested=await withDriver(DRIVER,driver,()=>testCompanyApp(someone.db,{company,app:'klaviyo'}));
-  assert.deepEqual(tested,{state:'connected',agents:[{id:lead,state:'connected'},{id:writer,state:'attention'},{id:analyst,state:'off'},{id:helper,state:'connected'}]});
+  assert.deepEqual(tested,{state:'connected',agents:[{id:lead,state:'connected'},{id:writer,state:'attention',reason:'OAuth authentication required — no token found.'},{id:analyst,state:'off'},{id:helper,state:'connected'}]});
+  // A refused server carries the Engine's own short reason beside each Agent it refused (#947, #1025).
+  fake.settings.appErrors.klaviyo='Invalid key';
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>testCompanyApp(someone.db,{company,app:'klaviyo'})),{state:'attention',agents:[
+   {id:lead,state:'attention',reason:'Invalid key'},{id:writer,state:'attention',reason:'Invalid key'},{id:analyst,state:'off'},{id:helper,state:'attention',reason:'Invalid key'}]});
+  fake.settings.appErrors={};
   assert.equal(await withDriver(DRIVER,driver,()=>testCompanyApp(someone.db,{company,app:'not a key'})),null);
   // A test no Agent's own profile answered is no answer: the app reads checking and is tested again, never off.
   const silent={...driver,read:async()=>({state:'unreachable',apps:null})};
@@ -243,7 +248,7 @@ test('an Agent\'s connected tools are its own profile\'s apps with their states,
   // #770: listed without the tests, an app that is on reads checking, and its own test answers its state.
   assert.deepEqual((await withDriver(DRIVER,driver,()=>readAgentTools(db,{company,agent:writer,test:false}))).map(tool=>tool.state),['checking','checking','missing','turnedOff','missing']);
   assert.deepEqual(await withDriver(DRIVER,driver,()=>testAgentTool(db,{company,agent:writer,app:'canva'})),{state:'connected'});
-  assert.deepEqual(await withDriver(DRIVER,driver,()=>testAgentTool(db,{company,agent:writer,app:'klaviyo'})),{state:'attention'});
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>testAgentTool(db,{company,agent:writer,app:'klaviyo'})),{state:'attention',reason:'OAuth authentication required — no token found.'});
   assert.equal(await withDriver(DRIVER,driver,()=>testAgentTool(db,{company,agent:analyst,app:'canva'})),null,'an Agent not listed for the person');
  } finally { await fake.close(); }
 });
@@ -255,6 +260,9 @@ test('the card\'s state is connected when any Agent of its own is, else attentio
  assert.equal(mergedState(of([true,'off'],[true,null],[false,'connected'])),'off','an Agent on the main profile adds nothing of its own');
  assert.equal(mergedState([]),'off');
  assert.equal(mergedState(of([true,'attention'],[true,'checking'])),'checking','an Agent still being tested may yet be connected (#898)');
+ assert.equal(mergedState(of([true,'attention'],[true,'unchecked'])),'attention','a refusal is a real problem beside a test that never ran (#1025)');
+ assert.equal(mergedState(of([true,'off'],[true,'unchecked'])),'unchecked','one Agent the Engine did not test is not off (#1025)');
+ assert.equal(mergedState(of([true,'checking'],[true,'unchecked'])),'checking','a test still running may yet connect (#898)');
 });
 
 test('an app turned on for one Agent is in that Agent\'s profile and no other, and off removes it from there', async () => {

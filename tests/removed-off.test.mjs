@@ -54,6 +54,16 @@ test('the Grants (#931) list role_permissions and the three Grant columns of a M
  assert.match(schema,/^CREATE TABLE public\.role_permissions \(/m);
 });
 
+test('the dead tables (#1033) list the four tables no code a person or an Agent reaches writes any more', () => {
+ const { tables, functions } = features.dead;
+ assert.deepEqual(tables,['agent_requests','lead_agent_temperaments','invitation_agent_access','lead_made_agents']);
+ // Their kept functions (agent_work, which also reads the requests, and the old made Agents' readers) change with the
+ // drop, as the other kept functions do.
+ assert.deepEqual(functions,[]);
+ const schema=readFileSync('supabase/schema.sql','utf8');
+ for(const table of tables) assert.match(schema,new RegExp(`^CREATE TABLE public\\.${table} \\(`,'m'),table);
+});
+
 test('the check finds a removed table or function named in code, and passes names that only hold one', () => {
  assert.deepEqual(removedNames("const {data}=await db.from('agent_rules').select('id');"),[{name:'agent_rules',line:1}]);
  assert.deepEqual(removedNames("a\nawait db.rpc('decide_agent_rule',{c})"),[{name:'decide_agent_rule',line:2}]);

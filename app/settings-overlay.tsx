@@ -39,7 +39,7 @@ import { addablePeople } from '@/lib/addable-people.mjs';
 import { markSettingsOpen } from '@/lib/settings-open-timing';
 import { readStoredLearning } from '@/lib/company-learning.mjs';
 
-type Agent={id:string,connection_id:string,name:string,speciality:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown,lead_made_agents:unknown};
+type Agent={id:string,connection_id:string,name:string,speciality:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null};
 type InviteLink={id:string,label:string,role:string,made_by_name:string|null,ends_at:string};
 type T=Awaited<ReturnType<typeof getI18n>>['t'];
@@ -189,7 +189,7 @@ function AgentsSection({t,rtl,slug,agents,stateOf,canManage,canWrite,owner}:{t:T
 }
 
 function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,main,readAt,morningFocus,owner,canManage,canWrite,learning}:{t:T,rtl:boolean,slug:string,company:string,userId:string,personName:string,agent:Agent,tab:AgentTab,status:AgentFaceState,main?:Agent,readAt:number,morningFocus:boolean,owner:boolean,canManage:boolean,canWrite:boolean,learning:boolean}) {
- const isMain=agent.is_default; const made=madeOf(agent,userId,slug);
+ const isMain=agent.is_default; const made=madeOf(agent,userId);
  // The handle gtmworks calls the Agent by in messages, which a change of the Engine's name would not touch
  // (lib/composer-mentions.mjs: @ and the name, lowercased).
  const handle=`@${agent.name.trim().toLowerCase()}`;
