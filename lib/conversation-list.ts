@@ -1,7 +1,7 @@
 import 'server-only';
 import type { supabase } from './supabase';
 import type { SessionListed } from './engine.mjs';
-import { companyEngine, seenAgents } from './engine/handle.mjs';
+import { companyEngine, listedBotChat, seenAgents } from './engine/handle.mjs';
 import { conversationTitle } from './conversation-title.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -27,7 +27,9 @@ export type PersonConversation={id:string,agent:string,agentName:string,title:st
 // was never asked for is not taken for gone.
 // `missing`: sessions the Engine answered not found for on their own read; the paged list's absence alone proves nothing,
 // since a session that moved between pages while it was read is missing from it.
-type Kept={at:number,began:number,tried:number,sessions:Map<string,SessionListed>,complete:boolean,gone:boolean,missing:Set<string>,confirmed:Set<string>,wanted:Map<string,number>,reading:Promise<void>|null,noted:Map<string,{at:number,change:Partial<SessionListed>}>};
+// `chat`: the profile's team chat, its Bot Chat (#1028), as the pages read held it: the sidebar marks it from its last
+// activity. Null when the pages read did not hold it.
+type Kept={chat:SessionListed|null,at:number,began:number,tried:number,sessions:Map<string,SessionListed>,complete:boolean,gone:boolean,missing:Set<string>,confirmed:Set<string>,wanted:Map<string,number>,reading:Promise<void>|null,noted:Map<string,{at:number,change:Partial<SessionListed>}>};
 const memory=((globalThis as {[key:symbol]:unknown})[Symbol.for('gtmworks.sessionLists')]??=new Map<string,Kept>()) as Map<string,Kept>;
 const freshFor=15000;
 // A list waits for a first read of an Agent this long, and for a read that may hold a Conversation just started (one
@@ -47,13 +49,14 @@ const keyOf=(company:string,profile:string)=>`${company}:${profile}`;
 type Profile=NonNullable<Awaited<ReturnType<typeof companyEngine>>> extends {on:(profile:string)=>infer P}?NonNullable<P>:never;
 
 async function readList(kept:Kept,on:Profile) {
- const sessions=new Map<string,SessionListed>(); let complete=false, gone=false; const began=Date.now();
+ const sessions=new Map<string,SessionListed>(); let complete=false, gone=false, chat:SessionListed|null=null; const began=Date.now();
  for(let page=0;page<listPages;page++) {
   const read=await on.sessions.list({offset:page*listPage,limit:listPage});
   // A profile the Engine does not know holds no session: its Agent was deleted there.
   if(read.state==='missing') { complete=true; gone=true; break; }
   if(read.state!=='found') return;
   for(const session of read.sessions) if(kept.wanted.has(session.id)) sessions.set(session.id,session);
+  chat??=listedBotChat(read.sessions);
   if(read.sessions.length<listPage||(page+1)*listPage>=read.total) { complete=true; break; }
   if([...kept.wanted.keys()].every(id=>sessions.has(id))) break;
  }
@@ -71,7 +74,7 @@ async function readList(kept:Kept,on:Profile) {
   for(const [id,answer] of answers) if(answer==='missing') missing.add(id); else if(answer==='found') confirmed.add(id);
  }
  for(const [id,{at,change}] of kept.noted) { if(at<began) kept.noted.delete(id); else { const held=sessions.get(id); if(held) Object.assign(held,change); } }
- Object.assign(kept,{at:Date.now(),began,sessions,complete,gone,missing,confirmed});
+ Object.assign(kept,{at:Date.now(),began,sessions,complete,gone,missing,confirmed,chat});
 }
 
 // The sessions of one Agent's profile that `wanted` names, from the last good read, read again when it is stale or does
@@ -79,7 +82,7 @@ async function readList(kept:Kept,on:Profile) {
 async function profileSessions(company:string,profile:string,on:Profile|null,wanted:string[],now:number):Promise<Kept|null> {
  const key=keyOf(company,profile);
  let kept=memory.get(key);
- if(!kept) { kept={at:0,began:0,tried:0,sessions:new Map(),complete:false,gone:false,missing:new Set(),confirmed:new Set(),wanted:new Map(),reading:null,noted:new Map()}; memory.set(key,kept); }
+ if(!kept) { kept={chat:null,at:0,began:0,tried:0,sessions:new Map(),complete:false,gone:false,missing:new Set(),confirmed:new Set(),wanted:new Map(),reading:null,noted:new Map()}; memory.set(key,kept); }
  const unheld=wanted.filter(id=>!kept.wanted.has(id));
  for(const id of unheld) kept.wanted.set(id,now);
  const good=kept.at>0;
@@ -183,4 +186,18 @@ export async function personConversations(db:Database,company:string,t:Translate
   return {id:row.id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at:new Date(at).toISOString(),
    archived:session?session.archived:!!row.archived_at,session:row.hermes_session_id,profile};
  }).sort((a,b)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id));
+}
+
+// Each Agent's team chat the reader sees, as its profile's list last held it (#1028): the read the sidebar's Conversations
+// already make, kept in the same memory, with no read of its own. Every Agent the reader is shown has its profile's list
+// read, those they have no Conversation with too, since the team chat is everyone's.
+// shortcut: the Bot Chat is taken from the pages a read already reads (the first 100 sessions by newest activity, more
+// only while a Conversation asked for is older); a Bot Chat older than those is not marked. Upgrade if a profile with
+// that many newer sessions is seen to hide a team chat's new message.
+export async function teamChatTimes(db:Database,company:string,{now=Date.now()}:{now?:number}={}):Promise<Map<string,{at:string|null,messages:number|null}>|null> {
+ const [seen,engine]=await Promise.all([seenAgents(db,company),companyEngine(company).catch(()=>null)]);
+ if(!seen) return null;
+ const rows=seen.filter((row):row is typeof row&{profile:string}=>typeof row.profile==='string');
+ const reads=await Promise.all(rows.map(async row=>[row.agent,await profileSessions(company,row.profile,engine?.on(row.profile)??null,[],now)] as const));
+ return new Map(reads.flatMap(([agent,kept])=>kept?.chat?[[agent,{at:kept.chat.at,messages:kept.chat.messages}] as const]:[]));
 }

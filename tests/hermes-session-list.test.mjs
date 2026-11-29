@@ -24,8 +24,8 @@ test('a profile\'s sessions are listed newest activity first, archived ones besi
   const read=await readSessionList(connection(fake));
   assert.equal(read.state,'found');
   assert.deepEqual(read.state==='found'&&read.sessions,[
-   {id:'newer',title:'Newsletter',preview:'Write the newsletter',at:new Date(2002000).toISOString(),archived:false},
-   {id:'older',title:null,preview:'Plan the spring ads with a long second line',at:new Date(1001000).toISOString(),archived:true}]);
+   {id:'newer',title:'Newsletter',preview:'Write the newsletter',at:new Date(2002000).toISOString(),archived:false,messages:2},
+   {id:'older',title:null,preview:'Plan the spring ads with a long second line',at:new Date(1001000).toISOString(),archived:true,messages:2}]);
   assert.equal(read.state==='found'&&read.total,2);
   assert.ok(fake.settings.managementRequests.some(request=>request.path===`/api/sessions?profile=${profile}&order=recent&archived=include&limit=100&offset=0`),'one read of the profile, archived ones included');
  } finally { await fake.close(); }

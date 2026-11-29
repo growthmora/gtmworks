@@ -1,0 +1,168 @@
+import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { laneHermes } from './lane-hermes';
+import { signIn } from './sign-in';
+
+// #1028 (spec #1017, ADR 0037): the team chat for a whole team. Who reads and writes in it follows the Role and whether
+// the Member is shown the Agent; two people's messages sent at the same moment are answered one after the other, each
+// turn whole, as the Engine queues them; the sidebar's entry is marked when the chat's last message is newer than when the
+// Member last opened it; a Member who left keeps their name over what they wrote; and nobody archives, renames or deletes
+// it. The fake Engine plays the Bot Chat as the probe measured it (tests/fake-hermes.mjs), its Runs on one session queued
+// one behind the other.
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[];
+const company='10000000-0000-0000-0000-000000000001';
+const omar='20000000-0000-0000-0000-000000000001';
+const manager='20000000-0000-0000-0000-000000000002';
+const profileOf=(id:string)=>`ag-${id.replaceAll('-','')}`;
+let fake:Awaited<ReturnType<typeof laneHermes>>;
+let lead='';
+let hidden='';
+const chatOf=()=>fake.settings.botChats.get(profileOf(lead))!;
+const runsIn=()=>fake.settings.runs.filter(run=>run.session===chatOf()?.id);
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ query(`update public.people set name=case id when '${omar}' then 'Omar' when '${manager}' then 'Nour' else name end,language='en' where id in ('${omar}','${manager}')`);
+ query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
+ query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
+  on conflict (company_id) do update set tools_confirmed=true,tools_pending=false`);
+ // Mona is the Company's default Agent, shown to every Member; Sami is shown to the Owner only.
+ lead=randomUUID(); hidden=randomUUID();
+ query(`do $$ begin
+  insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${lead}','${company}',true),('${hidden}','${company}',true);
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
+   ('${lead}','${company}','${randomUUID()}','Mona','Marketing',true,'${profileOf(lead)}'),
+   ('${hidden}','${company}','${randomUUID()}','Sami','Sales',false,'${profileOf(hidden)}');
+ end $$;`);
+ for(const id of [lead,hidden]) fake.settings.profiles.set(profileOf(id),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ fake.settings.reply=(input:string)=>{ const said=/^Message from ([^:]+): (.*)$/s.exec(input); return said?`Got it, ${said[1]}: ${said[2]}`:'Got it.'; };
+});
+test.afterAll(async()=>{ await fake?.close(); });
+test.afterEach(()=>{
+ fake.settings.liveHold=false;
+ for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id);
+});
+const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
+const entry=(page:Page,name:string)=>page.locator('#sb-team .thread-item').filter({hasText:name});
+
+test('a Member who is not shown the Agent finds no team chat for it, on the page and on its routes',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'manager@example.com','/c/rs-learning/chat');
+ await expect(entry(page,'Mona')).toBeVisible();
+ await expect(entry(page,'Sami')).toHaveCount(0);
+ const opened=await page.goto(`/c/rs-learning/team/${hidden}`);
+ expect(opened?.status()).toBe(404);
+ const read=await page.request.get(`/api/team-chat?company=${company}&agent=${hidden}`);
+ expect(read.status()).toBe(404);
+ const sent=await page.request.post('/api/team-chat',{data:{company,agent:hidden,message:'Hello Sami',sendKey:randomUUID()}});
+ expect(sent.status()).toBe(404);
+ // No chat was made for them, no Run started, and no open was kept for them.
+ expect(fake.settings.botChats.has(profileOf(hidden))).toBe(false);
+ expect(fake.settings.runs.some(run=>String(run.input).includes('Hello Sami'))).toBe(false);
+ expect(rows(`select 1 from public.team_chat_opens where agent_id='${hidden}'`)).toHaveLength(0);
+ // The Owner, who is shown Sami, has its team chat.
+ const owner=await page.context().browser()!.newPage();
+ await signIn(owner,'omar@example.com',`/c/rs-learning/team/${hidden}`);
+ await expect(owner.locator('main .chat__h').filter({hasText:'Team chat with Sami'})).toBeVisible();
+ await owner.close();
+});
+
+test('two messages sent at the same moment are answered one after the other, each turn whole',async({page,browser})=>{
+ test.setTimeout(120000);
+ fake.settings.liveHold=true;
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const second=await browser.newPage();
+ await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await Promise.all([send(page,'Plan the launch'),send(second,'Write the ad')]);
+ // Each sender sees their own message at once, before its turn starts.
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the launch'})).toBeVisible();
+ await expect(second.locator('.msg[data-author=person]').filter({hasText:'Write the ad'})).toBeVisible();
+ await expect.poll(()=>runsIn().length,{timeout:15000}).toBe(2);
+ // The Engine works one turn and queues the other behind it.
+ await expect.poll(()=>runsIn().filter(run=>run.turnStarted).length).toBe(1);
+ const first=runsIn().find(run=>run.turnStarted)!;
+ const next=runsIn().find(run=>run!==first)!;
+ expect(next.turnStarted).toBeFalsy();
+ fake.settings.release(first.id);
+ // Only once the first turn ended does the second start.
+ await expect.poll(()=>next.turnStarted===true,{timeout:15000}).toBe(true);
+ expect(first.liveEnded).toBe(true);
+ fake.settings.release(next.id);
+ await expect.poll(()=>next.liveEnded===true,{timeout:15000}).toBe(true);
+ // Each sender sees their own reply when its turn ended, each with its own words, and the other's message too.
+ await expect(page.locator('.msg[data-author=agent] .bubble').filter({hasText:'Got it, Omar: Plan the launch'})).toBeVisible({timeout:15000});
+ await expect(second.locator('.msg[data-author=agent] .bubble').filter({hasText:'Got it, Nour: Write the ad'})).toBeVisible({timeout:15000});
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Write the ad'})).toBeVisible({timeout:15000});
+ await expect(second.locator('.msg[data-author=person]').filter({hasText:'Plan the launch'})).toBeVisible({timeout:15000});
+ // The session holds each turn whole: a message, then its own reply, then the other message and its reply.
+ const held=fake.settings.sessions.get(chatOf().id)!.messages.slice(-4).map(message=>`${message.role}:${String(message.content)}`);
+ const [a,b]=first.input.includes('Omar')?['Omar: Plan the launch','Nour: Write the ad']:['Nour: Write the ad','Omar: Plan the launch'];
+ expect(held).toEqual([`user:Message from ${a}`,`assistant:Got it, ${a}`,`user:Message from ${b}`,`assistant:Got it, ${b}`]);
+ // On a reload each page draws both, each name over its own message.
+ await page.reload();
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Write the ad'}).locator('.sender--user')).toHaveText('Nour');
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the launch'}).locator('.sender--user')).toHaveText('Omar');
+ await second.close();
+});
+
+test('the entry is marked when another Member wrote since the reader last opened the chat, and the mark goes when they open it',async({page,browser})=>{
+ test.setTimeout(150000);
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
+ // The chat open now is never marked.
+ await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(0);
+ await page.locator('.sb-icons a[href="/c/rs-learning/chat"]').click();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);
+ // gtmworks keeps when Omar opened it, and no text or session of the chat.
+ expect(rows(`select person_id from public.team_chat_opens where agent_id='${lead}' and person_id='${omar}'`)).toHaveLength(1);
+ const second=await browser.newPage();
+ await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await send(second,'News for the team');
+ await expect(second.locator('.msg[data-author=agent] .bubble').filter({hasText:'News for the team'})).toBeVisible({timeout:15000});
+ // The sidebar's own reads bring the mark: the writer, who has the chat open, is not marked.
+ await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(1,{timeout:45000});
+ await expect(entry(page,'Mona')).toHaveClass(/is-unread/);
+ await expect(entry(page,'Mona')).toContainText('New messages');
+ await expect(entry(second,'Mona').locator('[data-new]')).toHaveCount(0);
+ // Opening it takes the mark away, and it stays away after Omar leaves.
+ await entry(page,'Mona').click();
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'News for the team'})).toBeVisible();
+ await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(0);
+ await page.locator('.sb-icons a[href="/c/rs-learning/chat"]').click();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);
+ // Two of the sidebar's polls and a fresh read of the Engine's list later, the mark has not come back.
+ await page.waitForTimeout(20000);
+ await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(0);
+ await page.reload();
+ await expect(entry(page,'Mona')).toBeVisible();
+ await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(0);
+ await second.close();
+});
+
+test('the team chat offers no archive, rename or delete',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
+ // The sidebar's entry has no menu, as a Conversation's row does, and the page has no such control.
+ await expect(entry(page,'Mona').locator('xpath=..').locator('.thread-more')).toHaveCount(0);
+ await expect(page.locator('main').getByRole('button',{name:/archive|rename|delete/i})).toHaveCount(0);
+ await expect(page.locator('main').getByRole('menuitem')).toHaveCount(0);
+ // Nor is it one of the person's Conversations, where those controls are.
+ await page.goto('/c/rs-learning/conversations');
+ await expect(page.locator('main')).toBeVisible();
+ await expect(page.locator('main').getByText('Bot Chat')).toHaveCount(0);
+});
+
+test('a Member removed from the Company still has their name over their earlier messages',async({page})=>{
+ test.setTimeout(120000);
+ query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${manager}'`);
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const theirs=page.locator('.msg[data-author=person]').filter({hasText:'News for the team'});
+ await expect(theirs).toBeVisible();
+ await expect(theirs.locator('.sender--user')).toHaveText('Nour');
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Write the ad'}).locator('.sender--user')).toHaveText('Nour');
+});

@@ -7,6 +7,8 @@ import type { SessionMessage } from './engine.mjs';
 import { agentEngine } from './engine/handle.mjs';
 import { uuid } from './conversations';
 import { logActionFailure } from './diagnostics.mjs';
+import { teamChatTimes } from './conversation-list';
+import { teamChatNews } from './team-chat-news.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 
@@ -130,7 +132,10 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  const opened=make?await target.engine.botChat.open({name:row.name,speciality}):await target.engine.botChat.find();
  if(opened.state!=='found') return opened.state==='missing'?{state:'missing'}:{state:'unread',agent:row};
  if(opened.created) await lockCompanyKnowledge(target.engine,{company});
- const read=await target.engine.botChat.read(opened.session,{offset,limit:50});
+ // The newest page read is the reader opening the chat (#1028): the page's first draw and each of its reads while it is
+ // shown, so the sidebar's mark goes and stays gone while they have it open. An open that cannot be written leaves the mark.
+ const [read]=await Promise.all([target.engine.botChat.read(opened.session,{offset,limit:50}),
+  offset===0?db.rpc('open_team_chat',{c:company,agent}).then(()=>{},()=>{}):null]);
  if(read.state!=='found') return {state:'unread',agent:row};
  const deliveries=[...new Set(read.messages.flatMap(message=>{ const delivery=deliveryOf(message); return delivery?[delivery]:[]; }))];
  const messages=drawn({messages:read.messages,names:await writerNames(db,{company,agent,deliveries}),agentName:row.name});
@@ -194,4 +199,16 @@ export async function recordTeamChatWriter(db:Database,engine:{runs:{read:(run:s
   }
   await new Promise(resolve=>setTimeout(resolve,attempt<20?500:5000));
  }
+}
+
+/** The reader's team chats that hold something new (#1028): each Agent whose chat's last message is newer than when the
+ * reader last opened it, with that message's time. The time is read from the Engine with the sidebar's own session-list
+ * reads (lib/conversation-list.ts); gtmworks keeps only when each Member opened each chat. Null when either read failed,
+ * so the sidebar keeps the marks it shows. @param {Database} db @param {string} company */
+export async function teamChatMarks(db:Database,company:string):Promise<Record<string,string>|null> {
+ if(!uuid.test(company)) return null;
+ const [chats,opens]=await Promise.all([teamChatTimes(db,company).catch(()=>null),db.rpc('team_chat_opened',{c:company})]);
+ if(!chats||opens.error||!Array.isArray(opens.data)) return null;
+ const opened=new Map((opens.data as {agent:unknown,opened_at:unknown}[]).flatMap(row=>typeof row?.agent==='string'&&typeof row?.opened_at==='string'?[[row.agent,row.opened_at] as [string,string]]:[]));
+ return teamChatNews({chats,opened});
 }
