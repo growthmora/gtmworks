@@ -85,7 +85,7 @@ export function QuestionCard({card,fresh,answer,chips=false}:{card:Question,fres
    <div className="card__outcome"><ShellIcon name="check"/><OwnWords text={typeof said==='string'?said:said.join('\n')}/></div>
   </div>;
   const row=(text:string,at:number)=><div key={at} className={`opt is-chosen${at<0?' opt--typed':''}`}>
-   {at>=0&&<span className="opt__key" aria-hidden="true">{keys[at]}</span>}{at>=0?<span className="opt__t">{card.choices[at]}</span>:<OwnWords className="opt__t" text={text}/>}<ShellIcon name="check" className="opt__check"/>
+   {at>=0&&<span className="opt__key" aria-hidden="true">{keys[at]}</span>}<OwnWords className="opt__t" text={at>=0?card.choices[at]:text}/><ShellIcon name="check" className="opt__check"/>
   </div>;
   const at=(text:string)=>lettered?card.choices.findIndex(choice=>choice.trim()===text.trim()):-1;
   return <div className={`${frame} is-resolved${just?' is-just':''}`} {...place} role="group" aria-label={`${card.question}: ${t('questionAnswered')}`} dir={dir}>
@@ -104,20 +104,20 @@ export function QuestionCard({card,fresh,answer,chips=false}:{card:Question,fres
   return <div className={frame} {...place} role="group" aria-label={card.question} dir={dir}>
    {head(wait)}
    {lettered&&<div className="qcard__opts">{card.choices.map((choice,index)=><div key={index} className="opt opt--static">
-    <span className="opt__key" aria-hidden="true">{keys[index]}</span><span className="opt__t">{choice}</span>
+    <span className="opt__key" aria-hidden="true">{keys[index]}</span><OwnWords className="opt__t" text={choice}/>
    </div>)}</div>}
   </div>;
  }
  if(chipCard) return <div className={frame} {...place} role="group" aria-label={card.question} dir={dir}>
   {ask1Head}
-  {lettered&&<div className="ask1__opts">{card.choices.map((choice,index)=><button key={index} type="button" className="chip" onClick={()=>void pick(index)}>{choice}</button>)}</div>}
+  {lettered&&<div className="ask1__opts">{card.choices.map((choice,index)=><button key={index} type="button" className="chip" onClick={()=>void pick(index)}><OwnWords text={choice}/></button>)}</div>}
   <p className="ask1__or">{t(lettered?'questionOrType':'questionHintWords')}</p>
   {error&&<p className="qcard__error" role="alert">{t(error)}</p>}
  </div>;
  if(several) return <div className={frame} {...place} role="group" aria-label={card.question} dir={dir}>
   {head(t('questionHintPicks'))}
   <div className="qcard__opts">{card.choices.map((choice,index)=><button key={index} type="button" className="opt" aria-pressed={toggled.includes(index)} disabled={picked!==null} onClick={()=>toggle(index)}>
-   <span className="opt__key" aria-hidden="true">{keys[index]}</span><span className="opt__t">{choice}</span>{toggled.includes(index)&&<ShellIcon name="check" className="opt__check"/>}
+   <span className="opt__key" aria-hidden="true">{keys[index]}</span><OwnWords className="opt__t" text={choice}/>{toggled.includes(index)&&<ShellIcon name="check" className="opt__check"/>}
   </button>)}</div>
   {error&&<p className="qcard__error" role="alert">{t(error)}</p>}
   <div className="card__actions"><button type="button" className="btn btn--primary" disabled={!toggled.length||picked!==null} onClick={()=>void send()}>{t('questionSendPicks')}</button></div>
@@ -125,7 +125,7 @@ export function QuestionCard({card,fresh,answer,chips=false}:{card:Question,fres
  return <div className={frame} {...place} role="group" aria-label={card.question} dir={dir}>
   {head(t(lettered?'questionHint':'questionHintWords'))}
   {lettered&&<div className="qcard__opts">{card.choices.map((choice,index)=><button key={index} type="button" className="opt" onClick={()=>void pick(index)}>
-   <span className="opt__key" aria-hidden="true">{keys[index]}</span><span className="opt__t">{choice}</span>
+   <span className="opt__key" aria-hidden="true">{keys[index]}</span><OwnWords className="opt__t" text={choice}/>
   </button>)}</div>}
   {error&&<p className="qcard__error" role="alert">{t(error)}</p>}
  </div>;

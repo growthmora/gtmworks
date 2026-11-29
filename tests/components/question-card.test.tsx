@@ -350,3 +350,11 @@ test.each<[string, Partial<Question>, boolean]>([
  expect(question.textContent).toBe(startsInEnglish);
  expect([...question.querySelectorAll('bdi')].map(run => [run.textContent, run.getAttribute('dir')])).toEqual([['Feature request', 'ltr'], ['Owner', 'ltr'], ['gtmworks', 'ltr'], ['insights', 'ltr']]);
 });
+
+// #1042: each choice is the Engine's own words too, laid out in its own main language inside the question's card.
+test('an English choice on an Arabic question is laid out left to right inside the right-to-left card', async () => {
+ await drawn(asked(['Excel وOdoo في كورس واحد', 'Post the reel on Instagram first']), 'ar', async () => null);
+ const group = document.querySelector<HTMLElement>('.reply-card--question')!;
+ expect(group.getAttribute('dir')).toBe('rtl');
+ expect([...group.querySelectorAll('.opt__t')].map(choice => choice.getAttribute('dir'))).toEqual(['rtl', 'ltr']);
+});
