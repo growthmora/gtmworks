@@ -8406,6 +8406,34 @@ end $$;
 ALTER FUNCTION public.move_work_card_to_column(c uuid, card bigint, target text, evidence text) OWNER TO postgres;
 
 --
+-- Name: name_provider(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.name_provider(c uuid, provider text, account text, name text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare given text := btrim(coalesce(name,''));
+begin
+ if not public.is_company_owner(c) then raise exception 'providerNotAllowed' using errcode='42501'; end if;
+ if coalesce(provider,'') !~ '^[a-z0-9][a-z0-9._-]{0,63}$' or coalesce(account,'') !~ '^[A-Za-z0-9_-]{1,64}$'
+  or char_length(given)>60 or given ~ '[[:cntrl:]]' then
+  raise exception 'providerNameInvalid' using errcode='22023';
+ end if;
+ if given='' then
+  delete from public.provider_order p where p.company_id=c and p.provider=name_provider.provider and p.account=name_provider.account and not p.ordered;
+  update public.provider_order p set name=null,named_by=auth.uid(),named_at=now()
+   where p.company_id=c and p.provider=name_provider.provider and p.account=name_provider.account;
+  return;
+ end if;
+ insert into public.provider_order(company_id,provider,account,ordered,name,named_by,named_at)
+  values (c,name_provider.provider,name_provider.account,false,given,auth.uid(),now())
+  on conflict on constraint provider_order_pkey do update set name=excluded.name,named_by=excluded.named_by,named_at=excluded.named_at;
+end $_$;
+
+ALTER FUNCTION public.name_provider(c uuid, provider text, account text, name text) OWNER TO postgres;
+
+--
 -- Name: note_member_invitation(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -8608,8 +8636,8 @@ begin
    and not exists(select 1 from jsonb_array_elements(entries) e where e->>'provider'=p.provider and e->>'account'=p.account);
  insert into public.provider_order(company_id,provider,account,place,changed_by)
   select c,e->>'provider',e->>'account',(n-1)::int,auth.uid() from jsonb_array_elements(entries) with ordinality as x(e,n)
-  on conflict on constraint provider_order_pkey do update set place=excluded.place,changed_by=excluded.changed_by,changed_at=now()
-   where provider_order.place is distinct from excluded.place;
+  on conflict on constraint provider_order_pkey do update set place=excluded.place,ordered=true,changed_by=excluded.changed_by,changed_at=now()
+   where provider_order.place is distinct from excluded.place or not provider_order.ordered;
 end $_$;
 
 ALTER FUNCTION public.order_providers(c uuid, entries jsonb) OWNER TO postgres;
@@ -9156,12 +9184,9 @@ CREATE FUNCTION public.provider_accounts_work() RETURNS TABLE(company_id uuid, a
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select c.id,coalesce((select jsonb_agg(jsonb_build_object('provider',k.provider,'account',k.account,'ordered',o.company_id is not null,'place',o.place,'enabled',coalesce(o.enabled,true),'name',n.name)
-   order by k.provider,k.account)
-  from (select p.provider,p.account from public.provider_order p where p.company_id=c.id
-   union select n.provider,n.account from public.provider_names n where n.company_id=c.id) k
-  left join public.provider_order o on o.company_id=c.id and o.provider=k.provider and o.account=k.account
-  left join public.provider_names n on n.company_id=c.id and n.provider=k.provider and n.account=k.account),'[]'::jsonb)
+ select c.id,coalesce((select jsonb_agg(jsonb_build_object('provider',o.provider,'account',o.account,'ordered',o.ordered,'place',o.place,'enabled',o.enabled,'name',o.name)
+   order by o.provider,o.account)
+  from public.provider_order o where o.company_id=c.id),'[]'::jsonb)
  from public.companies c where c.engine_id is not null order by c.id;
 $$;
 
@@ -10217,14 +10242,11 @@ ALTER FUNCTION public.rename_company(c uuid, company_name text) OWNER TO postgre
 CREATE FUNCTION public.rename_provider(c uuid, provider text, account text, name text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
-    AS $_$
+    AS $$
 declare given text := btrim(coalesce(name,''));
 begin
  if not public.is_company_owner(c) then raise exception 'providerNotAllowed' using errcode='42501'; end if;
- if coalesce(provider,'') !~ '^[a-z0-9][a-z0-9._-]{0,63}$' or coalesce(account,'') !~ '^[A-Za-z0-9_-]{1,64}$'
-  or char_length(given)>60 or given ~ '[[:cntrl:]]' then
-  raise exception 'providerNameInvalid' using errcode='22023';
- end if;
+ perform public.name_provider(c,rename_provider.provider,rename_provider.account,rename_provider.name);
  if given='' then
   delete from public.provider_names p where p.company_id=c and p.provider=rename_provider.provider and p.account=rename_provider.account;
   return;
@@ -10232,7 +10254,7 @@ begin
  insert into public.provider_names(company_id,provider,account,name,named_by)
   values (c,rename_provider.provider,rename_provider.account,given,auth.uid())
   on conflict on constraint provider_names_pkey do update set name=excluded.name,named_by=excluded.named_by,named_at=now();
-end $_$;
+end $$;
 
 ALTER FUNCTION public.rename_provider(c uuid, provider text, account text, name text) OWNER TO postgres;
 
@@ -12198,7 +12220,7 @@ begin
  end if;
  insert into public.provider_order(company_id,provider,account,enabled,changed_by)
   values (c,switch_provider.provider,switch_provider.account,turned_on,auth.uid())
-  on conflict on constraint provider_order_pkey do update set enabled=excluded.enabled,changed_by=excluded.changed_by,changed_at=now();
+  on conflict on constraint provider_order_pkey do update set enabled=excluded.enabled,ordered=true,changed_by=excluded.changed_by,changed_at=now();
  return turned_on;
 end $_$;
 
@@ -14285,7 +14307,12 @@ CREATE TABLE public.provider_order (
     enabled boolean DEFAULT true NOT NULL,
     changed_by uuid,
     changed_at timestamp with time zone DEFAULT now() NOT NULL,
+    name text,
+    named_by uuid,
+    named_at timestamp with time zone,
+    ordered boolean DEFAULT true NOT NULL,
     CONSTRAINT provider_order_account_check CHECK ((account ~ '^[A-Za-z0-9_-]{1,64}$'::text)),
+    CONSTRAINT provider_order_name_check CHECK (((name IS NULL) OR ((name = btrim(name)) AND ((char_length(name) >= 1) AND (char_length(name) <= 60)) AND (name !~ '[[:cntrl:]]'::text)))),
     CONSTRAINT provider_order_place_check CHECK (((place >= 0) AND (place <= 63))),
     CONSTRAINT provider_order_provider_check CHECK ((provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text))
 );
@@ -17870,6 +17897,13 @@ ALTER TABLE ONLY public.provider_order
 
 ALTER TABLE ONLY public.provider_order
     ADD CONSTRAINT provider_order_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: provider_order provider_order_named_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.provider_order
+    ADD CONSTRAINT provider_order_named_by_fkey FOREIGN KEY (named_by) REFERENCES public.people(id) ON DELETE SET NULL;
 
 --
 -- Name: reply_cards reply_cards_addressed_to_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -22119,6 +22153,13 @@ GRANT ALL ON FUNCTION public.move_work_card(c uuid, card bigint, stage bigint, e
 
 REVOKE ALL ON FUNCTION public.move_work_card_to_column(c uuid, card bigint, target text, evidence text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.move_work_card_to_column(c uuid, card bigint, target text, evidence text) TO authenticated;
+
+--
+-- Name: FUNCTION name_provider(c uuid, provider text, account text, name text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.name_provider(c uuid, provider text, account text, name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.name_provider(c uuid, provider text, account text, name text) TO authenticated;
 
 --
 -- Name: FUNCTION note_member_invitation(); Type: ACL; Schema: public; Owner: postgres

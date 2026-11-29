@@ -68,3 +68,9 @@ Technical calls of the grill, put to Omar in its closing summary and confirmed w
 - Each bump of the Hermes pin checks the three edits again, and the Engine still refuses to start when the text one of them edits has moved.
 - Requests to Hermes's maintainers are public and carry Omar's name.
 - No new feature reaches the team until the four conditions hold.
+
+## Exceptions to item 3
+
+Item 3 counts the move done only when every table beyond people and the install's plumbing is written down here with its reason, and every worker loop that copies from the Engine is gone. These are written down; each leaves this list when Hermes carries what it keeps.
+
+- **A Provider's record, `provider_order`**, and **the worker's "Provider accounts" loop** (`lib/provider-switches.mjs`, `worker/index.mjs`) (spec #935, #940; vault decision 0086). One row per Provider holds its place in the Administrators' order, whether it is switched on, and the name an Administrator gave it; no credential, token preview or Engine label. The loop gives the order and the switches to the Engine and copies each move to the next account into the Activity log, naming both accounts. The reason: the pinned Engine (Hermes v0.23.0) keeps no "held but not used" state for a credential, reorders its pool from its command line only (`hermes auth priority`), and takes no name at a sign-in, so none of the three can be saved into Hermes. The row and the loop go with the edits of item 7 once Hermes takes the requests. Naming and renaming a Provider stay (vault decision 0086, which takes renaming out of item 9's removals). The old names table, `provider_names`, is kept with its rows, unread, for the removal spec (item 6).
