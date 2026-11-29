@@ -11,7 +11,7 @@ import { LeadWelcome } from '@/app/lead-welcome';
 import { PrivateLine } from '@/app/private-line';
 import { conversationTitle } from '@/lib/conversation-title.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
-import { takeSent, type Send } from '@/lib/sending';
+import { hasSent, takeSent, type Send } from '@/lib/sending';
 import { useSentIntoNewChat } from '@/lib/arrivals';
 import type { LiveRun } from '@/app/run-activity';
 import type { LiveMade } from '@/lib/made-agents.mjs';
@@ -142,6 +142,7 @@ type EnginePage={messages:ConversationRecord['messages'],nextOffset:number,hasMo
 type Refreshed='read'|'again'|'stop';
 type EngineRead=(EnginePage&{state:'found'})|{state:'none'|'notSeen'|'missing'|'refused'|'unreachable'|'unread'};
 const engineReads=new Map<string,EnginePage>();
+const noChange=()=>()=>{};
 const engineKey=(company:string,conversation:string)=>`gw-conversation:${company}:${conversation}`;
 function rememberedPage(storage:string):EnginePage|null {
  const held=engineReads.get(storage);
@@ -167,15 +168,20 @@ function rememberPage(storage:string,page:EnginePage) {
 function useEnginePage(company:string,conversation:string) {
  const storage=engineKey(company,conversation);
  // A chat this page just started with its first message (#1072) holds nothing but that message, which the page draws as
- // it sends: its transcript starts as read and empty, never as the placeholder, and its first read lands in it.
- const fresh=useSentIntoNewChat(conversation);
- const [page,setPage]=useState<EnginePage|null>(()=>fresh?{messages:[],nextOffset:0,hasMore:false}:null);
- const [mode,setMode]=useState<'reading'|'engine'|'unread'>(fresh?'engine':'reading');
+ // it sends: its transcript starts as read and empty, never as the placeholder, and its first read lands in it. A first
+ // message with files is not handed over (its files are the Engine's), so that chat waits for its read as any other.
+ const sentHere=useSentIntoNewChat(conversation);
+ // A chat reached inside the page (not the server's HTML being hydrated) draws the read this browser kept in its first
+ // frame, rather than after it: the placeholder never stands while the answer is already here.
+ const inPage=useSyncExternalStore(noChange,()=>true,()=>false);
+ const [first]=useState<EnginePage|null>(()=>sentHere&&hasSent(conversation)?{messages:[],nextOffset:0,hasMore:false}:inPage?rememberedPage(storage):null);
+ const [page,setPage]=useState<EnginePage|null>(first);
+ const [mode,setMode]=useState<'reading'|'engine'|'unread'>(first?'engine':'reading');
  const [failed,setFailed]=useState(false);
  const [older,setOlder]=useState(false);
  const [moreFailed,setMoreFailed]=useState(false);
  const [usage,setUsage]=useState<ConversationRecord['usage']>(null);
- const pageRef=useRef<EnginePage|null>(null); const modeRef=useRef(mode); const olderRef=useRef(false); const lastAsk=useRef(0);
+ const pageRef=useRef<EnginePage|null>(page); const modeRef=useRef(mode); const olderRef=useRef(false); const lastAsk=useRef(0);
  useEffect(()=>{ pageRef.current=page; },[page]);
  useEffect(()=>{ modeRef.current=mode; },[mode]);
  const read=async(offset:number):Promise<EngineRead>=>{
