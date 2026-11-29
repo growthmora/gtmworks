@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1027,
+  "date": "2026-11-29",
+  "en": { "title": "Every Agent has a team chat", "body": "An Agent's team chat is one chat everyone who works with it reads and writes in: each message carries the sender's name, and the Agent's reply follows it. It opens from the sidebar above your own chats with that Agent, and pressing the Agent still opens your private chat, which keeps live steps and Stop." },
+  "ar": { "title": "بقى لكل وكيل شات فريق", "body": "شات الفريق بتاع الوكيل هو شات واحد كل اللي بيشتغلوا معاه بيقروه ويكتبوا فيه: كل رسالة عليها اسم اللي بعتها، ورد الوكيل بييجي بعدها. بتفتحه من الشريط الجانبي فوق محادثاتك مع الوكيل ده، ولسه لما تدوس على الوكيل بتفتح محادثتك الخاصة اللي فيها الخطوات الحية وزر الإيقاف." }
+ },
+ {
   "issue": 1022,
   "date": "2026-11-29",
   "en": { "title": "A command tool’s key can be a file", "body": "A key of a command you add as a tool can now be switched to “As a file”: the tool gets the path of a file that holds the key, kept in the work sandbox’s memory only while it runs, for a tool such as Google Analytics that asks for a credentials file." },

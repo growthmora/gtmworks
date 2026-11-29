@@ -8,6 +8,7 @@ import { shellNav } from '@/lib/navigation';
 import { recentChats } from '@/lib/sidebar-chats';
 import { companyAgents, isNewFor } from '@/lib/sidebar.mjs';
 import { Birth } from '@/components/face-moments';
+import { AgentFace } from '@/components/agent-face';
 import ApprovalsCount from './approvals-count';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
@@ -102,7 +103,18 @@ export default async function Shell({company,companies,personId,personName,role,
     </li>;})}
     {(owner||asksForAgents)&&<li><Link className="agent-tile agent-tile--new" href={`/c/${slug}/chat?new=agent`}><span className="agent-tile__plus"><ShellIcon name="plus"/></span><span className="agent-tile__name">{t(owner?'newAgent':'settingsAskAgent')}</span></Link></li>}</AgentGrid>
    </section>
-   <section className="sb-sec" id="sb-recent" aria-label={t('recentChats')}>
+   {/* An Agent's team chat (#1027, ADR 0037): one fixed entry per Agent this Member sees, above the person's own
+       Conversations. Pressing the Agent's own tile still opens the person's private Conversation with it. */}
+   {!!id&&!!agents.length&&<section className="sb-sec" id="sb-team" aria-label={t('teamChat')}>
+    <h2 className="sb-label" id="lbl-team">{t('teamChat')}</h2>
+    <ul aria-labelledby="lbl-team">{agents.map(agent=><li key={agent.id} className="thread-row">
+     <SidebarEntry className="sb-item thread-item" entry={`team/${agent.id}`} href={`/c/${slug}/team/${agent.id}`} title={t('teamChatWith',agent.name)}>
+      <span className="thread-item__team" aria-hidden="true"><AgentFace agent={agent.id} size={18}/></span>
+      <span className="od-truncate"><bdi>{agent.name}</bdi></span>
+     </SidebarEntry>
+    </li>)}</ul>
+   </section>}
+  <section className="sb-sec" id="sb-recent" aria-label={t('recentChats')}>
     {/* design-reference-card: the sidebar's "All conversations" row, over the recent chats (#673). */}
     <SidebarEntry className="sb-item sb-all" href={`/c/${slug}/conversations`} entry="all-conversations"><ShellIcon name="archive"/><span className="od-fill">{t('allConversations')}</span><ShellIcon name="chevron"/></SidebarEntry>
     <RecentChats slug={slug} company={company?.id||''} person={personId} chats={chats} lead={agents[0]?.name||'Lead'}/>
