@@ -87,13 +87,13 @@ test('an Engine that does not answer, or a record the database refuses, leaves t
  } finally { await fake.close(); }
 });
 
-test('the worker starts with no Good morning loop: it switches once at its start, and still keeps the running Routines', async () => {
+test('the worker starts with no Good morning loop: it switches once at its start, and no longer keeps the running Routines', async () => {
  const { readFileSync } = await import('node:fs');
  const { workerLoops } = await import('../scripts/register.mjs');
  const worker=readFileSync('worker/index.mjs','utf8');
  const loops=workerLoops(worker);
  assert.ok(!loops.includes('Good morning'),loops.join(', '));
- assert.ok(loops.includes('Running Routines'));
+ assert.ok(!loops.includes('Running Routines'),'#1035: the web server reads them when a screen asks');
  assert.match(worker,/switchGoodMornings\(db\)/);
 });
 

@@ -3,7 +3,6 @@ import { createClient } from '@supabase/supabase-js';
 import { markConversationSessions } from '../lib/conversation-archive.mjs';
 import { driveHandovers } from '../lib/handovers.mjs';
 import { switchGoodMornings } from '../lib/good-morning-switch.mjs';
-import { keepRunningRoutines } from '../lib/routine-runs.mjs';
 import { selfHosted as isSelfHosted, enginePass } from '../lib/company-engine.mjs';
 import { keepCompanyProfiles, moveAgentProfiles, releaseKeyWaits, keepLeadSouls } from '../lib/company-profiles.mjs';
 import { cleanUpProfiles } from '../lib/profile-cleanup.mjs';
@@ -64,8 +63,6 @@ const waiting=new Map(); const moving=new Map(); const keyWaits=new Map(); const
 await Promise.all([loop('Handovers',()=>driveHandovers(db,{})),
  // Each archived or restored Conversation's session takes the same mark in its Engine once the Engine answers (#674).
  loop('Conversation archive marks',()=>markConversationSessions(db),5000),
- // Which Routines each Agent runs now, so its face shows it working (#699); the database counts each set two minutes.
- loop('Running Routines',()=>keepRunningRoutines(db),15000),
  // A new Company's Engine may not answer yet when the Company is made: its shared space and its first profile are made
  // once it does, and nothing else is done here (#1057).
  selfHosted&&loop('Hermes',()=>keepCompanyProfiles(db,{waiting}),2000),

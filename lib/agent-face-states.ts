@@ -1,4 +1,5 @@
 import type { supabase } from './supabase';
+import { heldRoutines } from './running-routines.mjs';
 import type { FaceState } from '@/components/face-life';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -26,11 +27,17 @@ const placeOf=(row:Row):FailurePlace|null=>row.failed_conversation?{conversation
 // Every Agent the reader sees, from one agent_face_states call as the signed-in reader: the sidebar's poll and every page
 // that draws a face ask it. An Agent the read did not answer for (one hidden from the reader, or a read that failed,
 // `available` false) is idle, never a guess. `states` is each answered Agent's state alone, by id: all the browser is
-// given (app/sidebar-live).
-export async function agentFaceStates(db:Database,company:string):Promise<{available:boolean,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
+// given (app/sidebar-live). The Routines each Agent's profile runs now (#1035) are the web server's held answer for the
+// Company, merged in: an Agent whose Routine runs is working unless something waits on the reader, and the database's
+// state says everything else. An answer older than two minutes counts as none (lib/running-routines.mjs).
+export async function agentFaceStates(db:Database,company:string,routines:Record<string,unknown>=heldRoutines(company)):Promise<{available:boolean,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
  const {data,error}=await db.rpc('agent_face_states',{c:company});
- const faces=new Map(((error?null:data) as Row[]|null||[]).map(row=>[row.agent,{state:row.state,working:row.working,waiting:row.waiting,
-  failedAt:row.failed_at,failedIn:placeOf(row),lastWorkAt:row.last_work_at,createdAt:row.created_at,wokenAt:row.woken_at} satisfies AgentFace]));
+ const faces=new Map(((error?null:data) as Row[]|null||[]).map(row=>{
+  const running=Boolean(routines[row.agent]);
+  const state:AgentFaceState=running&&row.state!=='waiting'?'working':row.state;
+  return [row.agent,{state,working:running||row.working,waiting:row.waiting,
+   failedAt:row.failed_at,failedIn:placeOf(row),lastWorkAt:row.last_work_at,createdAt:row.created_at,wokenAt:row.woken_at} satisfies AgentFace];
+ }));
  return {available:!error,of:agent=>faces.get(agent)??idle,states:Object.fromEntries([...faces].map(([agent,face])=>[agent,face.state]))};
 }
 

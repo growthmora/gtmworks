@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { agentFaceStates, seeAgentFailure, wakeAgent } from '../lib/agent-face-states.ts';
+import { endRoutinesRead, forgetRunningRoutines } from '../lib/running-routines.mjs';
 
 // The database's answer to one call, as the signed-in reader (supabase/tests/agent_face_states.sql proves what it says).
 const database = (/** @type {Record<string, {data:unknown, error:unknown}>} */ answers) => {
@@ -34,6 +35,29 @@ test('a read that fails says so, and every face is idle rather than a guess', as
  assert.equal(faces.available, false);
  assert.equal(faces.of('a1').state, 'idle');
  assert.deepEqual(faces.states, {});
+});
+
+// #1035: a Routine the web server read as running is the Agent's work, merged with what the database computes; what waits
+// on the reader still comes first, and the routine's run is work over a face the database called stuck.
+test('a Routine running now makes its Agent working, unless something waits on the reader (#1035)', async () => {
+ forgetRunningRoutines();
+ endRoutinesRead('co-routine', {
+  a1: [{ routine_id: 'abc123', started_at: '2026-11-30T10:00:00Z' }],
+  a3: [{ routine_id: 'def456', started_at: '2026-11-30T10:00:00Z' }],
+ });
+ const faces = await agentFaceStates(/** @type {any} */ (database({ agent_face_states: { error: null, data: [
+  row({ agent: 'a1', state: 'idle' }),
+  row({ agent: 'a2', state: 'waiting', waiting: true }),
+  row({ agent: 'a3', state: 'stuck', failed_at: '2026-11-29T10:00:00Z', failed_conversation: 'cv-1' }),
+  row({ agent: 'a4', state: 'idle' }),
+ ] } })), 'co-routine');
+ assert.equal(faces.of('a1').state, 'working');
+ assert.equal(faces.of('a1').working, true);
+ assert.equal(faces.of('a2').state, 'waiting', 'what waits on the reader comes first');
+ assert.equal(faces.of('a3').state, 'working', 'a Routine running now is newer than its last failure');
+ assert.equal(faces.of('a3').failedIn?.conversation, 'cv-1', 'and the failure it may open is kept');
+ assert.equal(faces.of('a4').state, 'idle', 'an Agent no Routine runs is what the database said');
+ assert.deepEqual(faces.states, { a1: 'working', a2: 'waiting', a3: 'working', a4: 'idle' });
 });
 
 // #923: Channels are switched off, so a failure the database still places in a Channel names no place to open.

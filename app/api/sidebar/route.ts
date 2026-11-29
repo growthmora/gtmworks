@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { agentFaceStates } from '@/lib/agent-face-states';
+import { refreshCompanyRoutines } from '@/lib/routine-runs.mjs';
 import { uuid } from '@/lib/conversations';
 import type { SidebarNow } from '@/app/sidebar-live';
 import { readScreenHands } from '@/lib/agent-screen.mjs';
@@ -31,6 +32,9 @@ export async function GET(request:NextRequest) {
   const allowed=await routePermission(db,'app/api/sidebar/route.ts','GET',company,user.id);
   if(allowed==='failed') return reply({error:'sidebarUnavailable'},503);
   if(allowed==='refused') return reply({error:'sidebarRefused'},404);
+  // The Routines each Agent's profile runs now (#1035): read behind this answer, at most once per 15 seconds, so the poll
+  // never waits on the Engine. With nobody polling, nothing calls this and the Engine is asked nothing.
+  void refreshCompanyRoutines(company);
   const [faces,handed,chats,waiting,team]=await Promise.all([agentFaceStates(db,company),readScreenHands(db,company),
    recentChats(db,company),approvalQueue(db,company,user.id).then(({rows})=>rows,()=>undefined),teamChatMarks(db,company).catch(()=>null)]);
   // Either of the two that could not be read is an error: the sidebar keeps what it shows, never idle faces or no steps.
