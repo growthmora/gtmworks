@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -177,6 +177,35 @@ test('the rollback removes the new sandbox parts after the previous Engines star
   const cleanup = restore.indexOf('remove_new_sandbox_parts');
   assert.ok(start >= 0 && cleanup >= 0, 'the rollback starts the Engines and removes the new parts');
   assert.ok(start < cleanup);
+});
+
+// #1056: a rollback repeated after its Engines start must not replace the plugin folder they bind-mount: a replaced
+// folder leaves their mount on the old one, where the previous plugin's files are not.
+test('a repeated rollback writes the previous plugin into the folder itself, not over it', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'gtmworks-plugin-rollback-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, '.engines/first'), { recursive: true });
+  writeFileSync(join(dir, '.engines/first/.env'), 'ENGINE_PLUGIN_REVISION=newer\n');
+  mkdirSync(join(dir, '.install-lock/previous-engine/gtmworks-plugin'), { recursive: true });
+  writeFileSync(join(dir, '.install-lock/previous-engine/gtmworks-plugin/__init__.py'), 'previous\n');
+  writeFileSync(join(dir, '.install-lock/previous-engine/plugin-kept'), '');
+  writeFileSync(join(dir, '.install-lock/previous-engine/plugin-revisions'), 'first=older\n');
+  mkdirSync(join(dir, 'lib/engine/gtmworks-plugin'), { recursive: true });
+  writeFileSync(join(dir, 'lib/engine/gtmworks-plugin/__init__.py'), 'newer\n');
+  writeFileSync(join(dir, 'lib/engine/gtmworks-plugin/new-only.py'), 'newer\n');
+  const folder = join(dir, 'lib/engine/gtmworks-plugin');
+  const mounted = statSync(folder).ino;
+  const restore = () => spawnSync('sh', ['-c',
+    `${fn('engine_folder')}${fn('engine_names')}${fn('previous_engine_files_kept_back')}previous_engine_files_kept_back`],
+  { cwd: dir, encoding: 'utf8' });
+  for (const attempt of [1, 2]) {
+    const done = restore();
+    assert.equal(done.status, 0, done.stderr);
+    assert.equal(statSync(folder).ino, mounted, `run ${attempt} keeps the folder an Engine mounts`);
+    assert.equal(readFileSync(join(folder, '__init__.py'), 'utf8'), 'previous\n', `run ${attempt} brings the previous plugin`);
+  }
+  assert.equal(existsSync(join(folder, 'new-only.py')), false, "this release's files do not stay beside the previous plugin");
+  assert.equal(readFileSync(join(dir, '.engines/first/.env'), 'utf8'), 'ENGINE_PLUGIN_REVISION=older\n', 'the previous revision is back');
 });
 
 test('a key made before a later step of its preparation failed is still named, so the rollback takes it out', t => {

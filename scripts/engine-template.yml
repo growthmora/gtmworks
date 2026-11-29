@@ -36,6 +36,9 @@ services:
       # it runs is the sandbox's, over ssh. The screen-driver service below copies the sandbox image's own pinned driver
       # here before the Engine starts, so the Engine never downloads one.
       HERMES_CUA_DRIVER_CMD: /opt/data/screen-driver/cua-driver
+      # The release's plugin revision, written into each Engine's file at install and update: Compose recreates an Engine
+      # whose environment changed, so a release that changes only the plugin still starts Hermes on the new code (#1056).
+      GTMWORKS_PLUGIN_REVISION: ${ENGINE_PLUGIN_REVISION:-none}
       # One short temp folder for every process of the Engine (#833): a board worker runs re-homed to its Agent's
       # profile, and Hermes points TMPDIR at that profile's cache/scratch unless one is set
       # (hermes_constants.apply_scratch_tmp_env). The ssh backend keeps its control socket under it
@@ -55,6 +58,11 @@ services:
       # The backend the Engine's terminal, file and code tools use, pinned so no profile and no Settings write can move
       # them back onto the Engine's own disk (ADR 0018).
       - ./engine-managed.yml:/etc/hermes/config.yaml:ro
+      # gtmworks's plugin for every Agent (#1056, spec #1054): the install's own files, mounted read-only where the Engine
+      # scans its bundled plugins, so the Engine loads it for every profile at its start and no profile holds a copy
+      # (probe #1039, docs/engine-probes/profile-setup.md, question 3). A release's new plugin arrives with the update's
+      # own start of the Engine, and gtmworks restarts no gateway for it.
+      - ../lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro
       # And the file tools' write root, which a profile's .env could otherwise move: the managed .env is loaded last and
       # never saved over (#893).
       - ./engine-managed.env:/etc/hermes/.env:ro
