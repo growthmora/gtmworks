@@ -16,7 +16,7 @@ The order Omar set on 2026-11-21 (rs 0082, rounds 3 and 4):
    - First Agents: Lead, customer problems first, then training manager, leads and follow-up, content and ads as two Agents [rs 0082 round 2].
    - Connections: the platform's MCP server already works as a remote server (`rspaac.com/api/mcp`); Google Drive (one folder), GitHub and Odoo come next [rs 0082 Q11, Q13, Q14].
    - Analysis: an Analyst Agent writes the monthly Diagnosis of the business and the marketing once Odoo, GA4 and the Meta Page are connected, Lead turns each Weak point into a Card for the Agent whose job it is, and a weekly check reads whether each fix moved its number [rs 2026-11-29].
-2. **A key for a command MCP server.** An Administrator gives a command server running in the work sandbox its key or token file, which opens Google Drive (one folder), Odoo, GA4 and the Meta Page through ready-made servers [rs 0082 Q33, rs 2026-11-29].
+2. **A key for a command MCP server.** An Administrator gives a command server running in the work sandbox its key or token file, which opens Google Drive (one folder), Odoo, GA4 and the Meta Page through ready-made servers [spec #1019, rs 0082 Q33, rs 2026-11-29].
 3. **Triggers and efficiency.** The event door, the routine check that runs before the model wakes, and a cheaper model for routine work [rs 0082 Q16, Q20, Q21].
 4. **The rest**, in the order the team's real work asks for it: publishing, presenter videos, ad campaigns, results, the monthly plan.
 5. **Building from gtmworks, last.** After everything is stable [rs 0082 Q18, Q19].
