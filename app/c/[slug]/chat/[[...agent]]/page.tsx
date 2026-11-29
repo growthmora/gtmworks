@@ -17,7 +17,7 @@ import AgentChat from './agent-chat';
 import type { EmptyChat } from '@/app/agent-empty-chat';
 
 // One of the Company's Agents as this page reads it, the details' `made` columns included.
-type AgentRow={id:string,connection_id:string,name:string,speciality:string,is_default:boolean,template:string|null,created_at?:string|null,requested_by?:string|null,requester?:unknown,lead_made_agents?:unknown};
+type AgentRow={id:string,connection_id:string,name:string,speciality:string,is_default:boolean,template:string|null,created_at?:string|null,requested_by?:string|null,requester?:unknown};
 
 // Opening an Agent: its empty Conversation (design-reference: emptyChatHTML). Without an id it is the main Agent, Lead.
 // The first message starts the Conversation and the page moves to it. "New agent" opens it as ?new=agent (#13): for
@@ -67,7 +67,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  const emptyOf=(own:EmptyChatFacts,row:AgentRow):EmptyChat=>own.state==='known'?{state:'known',example:roleSentence(language,row.template)}
   :own.state==='fresh'?{state:'fresh'}
   :own.state==='main'?{state:'main',reader:own.reader,owners:own.owners}
-  :{state:'new',works:own.works,...roleStart(language,alone,row.template),made:madeOf(row,user.id,slug)};
+  :{state:'new',works:own.works,...roleStart(language,alone,row.template),made:madeOf(row,user.id)};
  const empty:EmptyChat=!agent||!facts?{state:'known',example:null}:emptyOf(facts,agent);
  // The picker offers every Agent this reader sees (#171; design-reference: visibleAgents), so an Agent's empty chat can
  // become any of theirs with no navigation: each one's state is read beside the opened Agent's and handed to the client,
@@ -75,14 +75,14 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  const pickers=empty.state==='known'?await Promise.all(visible.map(async row=>{
   const opened=row.id===agent?.id;
   const own=opened&&facts?facts:await emptyChatFacts(db,{company:company.id,agent:row.id,me:user.id,main:!!row.is_default,fresh:false,alone,owner,asks:false});
-  return {agent:{id:row.id,connection_id:row.connection_id,name:row.name,speciality:row.speciality,main:row.is_default,made:madeOf(row,user.id,slug)},
+  return {agent:{id:row.id,connection_id:row.connection_id,name:row.name,speciality:row.speciality,main:row.is_default,made:madeOf(row,user.id)},
    // Only the opened Agent's details are read here; another Agent's are read when it is picked (#769).
    empty:opened?empty:emptyOf(own,row),details:opened?await detailsRead:null};
  })):null;
  const details=pickers?pickers.find(choice=>choice.agent.id===agent?.id)?.details??null:await detailsRead;
  const gallery=mode==='ready'&&newAgent?{company:company.name,alone,roles:readyRoles(language,alone,await readyRoleLooks(db,company.id)),owner,owners:facts?.owners??[]}:null;
  return <Page title={t('chats')} agent={agent?.id}>
-  <main className="convo-page h-full"><AgentChat slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,speciality:agent.speciality,main:agent.is_default,made:madeOf(agent,user.id,slug)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null}/></main>
+  <main className="convo-page h-full"><AgentChat slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,speciality:agent.speciality,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null}/></main>
  </Page>;
 }
 

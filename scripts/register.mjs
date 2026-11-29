@@ -1,0 +1,143 @@
+#!/usr/bin/env node
+// The register of tables and worker loops (#1033, ADR 0036 item 3): supabase/register.json lists every table of the
+// schema snapshot and every loop the worker starts, each with its group or its kind and the reason it exists, so a new
+// table or loop is a line somebody wrote on purpose and a reviewer read. tests/register.test.mjs runs `registerFaults`
+// against the tracked tree; docs/register.md is `registerPage` of the register, with the counts "done" is read from.
+//
+// Usage: node scripts/register.mjs write|--print
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+export const REGISTER = 'supabase/register.json';
+export const PAGE = 'docs/register.md';
+export const groups = ['people', 'install', 'exception', 'off', 'open'];
+// The field a group's entry must also carry, and the column the page shows it under.
+/** @type {Record<string,{field:'goes'|'check'|'question',label:string,fault:string}>} */
+const groupField = {
+ exception: { field: 'goes', label: 'What lets it go', fault: 'is an exception with nothing that lets it go' },
+ off: { field: 'check', label: 'Guarded by', fault: 'is off with no check named' },
+ open: { field: 'question', label: 'The question', fault: 'is open with no question' },
+};
+const copies = 'copies from the Engine';
+export const kinds = ['pushes to the Engine', 'checks and corrects', 'serves the Activity log', 'drives Runs', copies];
+
+/**
+ * @typedef {{group:string,why:string,goes?:string,check?:string,question?:string}} TableEntry
+ * @typedef {{kind:string,does:string,why?:string}} LoopEntry
+ * @typedef {{about?:string,tables:Record<string,TableEntry>,loops:Record<string,LoopEntry>}} Register
+ */
+
+/** @returns {Register} */
+export const readRegister = (path = REGISTER) => JSON.parse(readFileSync(path, 'utf8'));
+/** Every table the schema snapshot makes, in its order. @param {string} schema */
+export const snapshotTables = schema => [...schema.matchAll(/^CREATE TABLE public\.(\w+) \(/gm)].map(match => match[1]);
+/** Every loop the worker starts, by the name it gives `loop(...)`, in any quote. @param {string} worker */
+export const workerLoops = worker => [...worker.matchAll(/(?<![\w.$])loop\s*\(\s*(['"`])((?:(?!\1)[^\\]|\\.)+)\1/g)].map(match => match[2]);
+/**
+ * JSON.parse keeps the last of two equal keys, so a name the register's text holds twice under `part` would hide one
+ * entry: find it in the text itself, whatever its layout. @param {string} text @param {'tables'|'loops'} part
+ */
+export function repeatedKeys(text, part) {
+ /** @type {string[]} */ const path = []; /** @type {string[]} */ const keys = [];
+ let pending = '';
+ for (const [token] of text.matchAll(/"(?:[^"\\]|\\.)*"\s*:|"(?:[^"\\]|\\.)*"|[{}[\]]/g)) {
+  if (token.endsWith(':')) {
+   pending = JSON.parse(token.slice(0, -1).trim());
+   if (path.length === 2 && path[1] === part) keys.push(pending);
+  } else if (token === '{' || token === '[') { path.push(pending); pending = ''; }
+  else if (token === '}' || token === ']') path.pop();
+  else pending = '';
+ }
+ return [...new Set(keys.filter((key, at) => keys.indexOf(key) !== at))];
+}
+
+const said = (/** @type {unknown} */ text) => typeof text === 'string' && text.trim().length > 0;
+const unexplained = (/** @type {LoopEntry} */ entry) => entry.kind === copies && !said(entry.why);
+
+/**
+ * Every way the register and the tree disagree, as sentences; none when it holds.
+ * @param {{register:Register,tables:string[],loops:string[],off:Map<string,string[]>,repeated?:string[]}} tree
+ * `tables` are the snapshot's, `loops` the worker's, `off` each table a switch-off check lists with that check's file.
+ */
+export function registerFaults({ register, tables, loops, off, repeated = [] }) {
+ const faults = repeated.map(name => `${name} is on the register twice`);
+ const entries = register.tables || {}; const running = register.loops || {};
+ for (const name of tables) if (!(name in entries)) faults.push(`${name} is in the schema snapshot and not on the register`);
+ for (const [name, entry] of Object.entries(entries)) {
+  if (!tables.includes(name)) faults.push(`${name} is on the register and not in the schema snapshot`);
+  if (!groups.includes(entry.group)) faults.push(`${name} has no group of ${groups.join(', ')}`);
+  if (!said(entry.why)) faults.push(`${name} has no reason`);
+  const needs = groupField[entry.group];
+  if (needs && !said(entry[needs.field])) faults.push(`${name} ${needs.fault}`);
+  const listed = off.get(name) || [];
+  if (entry.group === 'off' && listed.length === 0) faults.push(`${name} is off on the register and no switch-off check lists it`);
+  if (entry.group !== 'off' && listed.length > 0) faults.push(`${name} is listed by ${listed.join(', ')} and is not off on the register`);
+  if (entry.group === 'off' && listed.length > 0 && said(entry.check) && !listed.includes(entry.check || '')) faults.push(`${name} names ${entry.check}, and ${listed.join(', ')} lists it`);
+ }
+ for (const name of off.keys()) if (!(name in entries) && tables.includes(name)) faults.push(`${name} is listed by ${off.get(name)?.join(', ')} and is not on the register`);
+ for (const name of new Set(loops)) if (!(name in running)) faults.push(`the worker runs the loop ${name}, which the register lacks`);
+ for (const [name, entry] of Object.entries(running)) {
+  if (!loops.includes(name)) faults.push(`the loop ${name} is on the register and the worker does not run it`);
+  if (!kinds.includes(entry.kind)) faults.push(`the loop ${name} has no kind of ${kinds.join(', ')}`);
+  if (!said(entry.does)) faults.push(`the loop ${name} does not say what it does`);
+  if (unexplained(entry)) faults.push(`the loop ${name} copies from the Engine with no written reason`);
+ }
+ return faults;
+}
+
+/** How many tables are in each group and how many loops of each kind. @param {Register} register */
+export function registerCounts(register) {
+ const tables = Object.fromEntries(groups.map(group => [group, Object.values(register.tables).filter(entry => entry.group === group).length]));
+ const loops = Object.fromEntries(kinds.map(kind => [kind, Object.values(register.loops).filter(entry => entry.kind === kind).length]));
+ return { tables, loops };
+}
+
+const cell = (/** @type {string|undefined} */ text) => (text || '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+
+/** docs/register.md, made from the register alone. @param {Register} register */
+export function registerPage(register) {
+ const { tables, loops } = registerCounts(register);
+ const total = Object.values(register.tables).length;
+ const done = tables.off === 0 && tables.open === 0 && !Object.values(register.loops).some(unexplained);
+ const lines = [
+  '# The register of tables and worker loops',
+  '',
+  `Generated from \`${REGISTER}\` by \`node scripts/register.mjs write\`; never edit it by hand. \`tests/register.test.mjs\` fails when the register misses a table of \`supabase/schema.sql\` or a loop of \`worker/index.mjs\`, names one they lack, gives an entry no reason, or calls a table off that no switch-off check lists (#1033).`,
+  '',
+  `The move onto Hermes is done when no table is \`off\` or \`open\` and no loop copies from the Engine without a written reason (ADR 0036 item 3). Today: **${done ? 'done' : 'not done'}**.`,
+  '',
+  `## Counts`,
+  '',
+  `| Tables | ${total} |`,
+  '|---|---|',
+  ...groups.map(group => `| ${group} | ${tables[group]} |`),
+  '',
+  `| Loops | ${Object.values(register.loops).length} |`,
+  '|---|---|',
+  ...kinds.map(kind => `| ${kind} | ${loops[kind]} |`),
+  '',
+ ];
+ for (const group of groups) {
+  const rows = Object.entries(register.tables).filter(([, entry]) => entry.group === group);
+  const extra = groupField[group];
+  lines.push(`## Tables: ${group} (${rows.length})`, '', extra ? `| Table | Why it exists | ${extra.label} |` : '| Table | Why it exists |', extra ? '|---|---|---|' : '|---|---|');
+  for (const [name, entry] of rows) {
+   const more = extra && (extra.field === 'check' ? `\`${entry.check}\`` : entry[extra.field]);
+   lines.push(extra ? `| \`${name}\` | ${cell(entry.why)} | ${cell(more || '')} |` : `| \`${name}\` | ${cell(entry.why)} |`);
+  }
+  lines.push('');
+ }
+ lines.push(`## Worker loops (${Object.values(register.loops).length})`, '', '| Loop | Kind | What it does | Why it copies |', '|---|---|---|---|');
+ for (const [name, entry] of Object.entries(register.loops)) lines.push(`| ${cell(name)} | ${entry.kind} | ${cell(entry.does)} | ${cell(entry.why)} |`);
+ return `${lines.join('\n')}\n`;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+ const register = readRegister();
+ const page = registerPage(register);
+ if (process.argv[2] === 'write') writeFileSync(PAGE, page);
+ else if (process.argv[2] === '--print') process.stdout.write(page);
+ else { console.error('usage: node scripts/register.mjs write|--print'); process.exit(2); }
+ const { tables, loops } = registerCounts(register);
+ if (process.argv[2] === 'write') console.log(`${PAGE}: tables ${JSON.stringify(tables)}, loops ${JSON.stringify(loops)}`);
+}
