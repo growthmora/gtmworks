@@ -971,13 +971,18 @@ cat sandbox-mcp-proof.log
 grep -Fq "\"key_hash\":\"$mcp_key_hash\"" sandbox-mcp-proof.log || fail "the command server received the key's exact value under its own name"
 grep -Fq "\"file_hash\":\"$mcp_file_hash\"" sandbox-mcp-proof.log || fail "the command server read the key file's exact value at the path its name holds"
 # The key file's folder goes when its server ends (ADR 0038). Remove took the server out of the profile; the Engine stops
-# a removed server on its own MCP reconcile tick (23 s to over 4 min here), so the job ends it as a stop does, with SIGTERM
-# to its processes in the sandbox (the helper passes it on and waits), and the folder must then be gone.
+# a removed server on its own MCP reconcile tick (23 s to over 4 min here), so the job ends it as a stop does: SIGTERM to
+# the helper alone, which passes it on to the server and waits, and the folder must then be gone with the server.
 mcp_key_folder=${mcp_key_file%/*}
-docker exec "$sandbox" pkill -TERM -f '/work/tools/sandbox-proof-mcp[.]mjs' || true
+docker exec "$sandbox" pkill -TERM -f '^python3 -c import base64' || true
 for attempt in $(seq 1 30); do
   docker exec "$sandbox" test -e "$mcp_key_folder" || break
   (( attempt < 30 )) || fail "the key file's folder is gone once its server ends"
+  sleep 1
+done
+for attempt in $(seq 1 30); do
+  docker exec "$sandbox" pgrep -f '/work/tools/sandbox-proof-mcp[.]mjs' > /dev/null || break
+  (( attempt < 30 )) || fail 'the helper passed the stop on to the command server'
   sleep 1
 done
 mcp_host=$(sed -n 's/.*"sandbox_host":"\([^"]*\)".*/\1/p' sandbox-mcp-proof.log | tail -n 1)

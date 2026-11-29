@@ -138,7 +138,8 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // asks for the names of the Agents it turns the server on for, and sends each Agent its own.
  const keysOf=(id:string)=>item.auth==='command'?item.agents.find(agent=>agent.id===id)?.keys??item.keys??[]:[];
  const keyNames=item.auth==='command'?[...new Set([...(item.keys??[]),...own.flatMap(agent=>agent.keys??[])])]:[];
- // A key given as a file (#1022) is marked as one wherever its name is shown, so the Administrator pastes the file's text.
+ // A key given as a file (#1022) is marked as one wherever its name is shown, so the Administrator pastes the file's text:
+ // the card's row by this card's own entry, a value input by any picked Agent's server that takes it as a file.
  const fileKeys=new Set([...(item.files??[]),...own.flatMap(agent=>agent.files??[])]);
  // The Agent that asked for the app (a connect card, its Connected tools) is the one picked, else the main Agent.
  const [picks,setPicks]=useState<string[]>(()=>own.some(agent=>agent.id===askedFor)?[askedFor!]:own.filter(agent=>agent.main).map(agent=>agent.id)); const [pickError,setPickError]=useState(false);
@@ -301,7 +302,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
     {/* A command server (#459) shows the command it runs in the work sandbox, as the Owner typed it, and the names of its
         keys, never a value (#1021), each marked when it is given as a file (#1022). */}
     {item.auth==='command'&&item.command&&<div className="kv__row"><dt>{say('command')}</dt><dd><code dir="ltr" id="app-command">{[item.command,...item.args??[]].map(word=>word===''||/\s|'/.test(word)?`'${word.replaceAll("'","'\\''")}'`:word).join(' ')}</code></dd></div>}
-    {item.auth==='command'&&item.keys&&item.keys.length>0&&<div className="kv__row"><dt>{say('keys')}</dt><dd id="app-keys">{item.keys.map((name,at)=><Fragment key={name}>{at>0&&' '}<code dir="ltr">{name}</code>{fileKeys.has(name)&&<span className="muted"> ({say('keyFileTag')})</span>}</Fragment>)}</dd></div>}
+    {item.auth==='command'&&item.keys&&item.keys.length>0&&<div className="kv__row"><dt>{say('keys')}</dt><dd id="app-keys">{item.keys.map((name,at)=><Fragment key={name}>{at>0&&' '}<code dir="ltr">{name}</code>{item.files?.includes(name)&&<span className="muted"> ({say('keyFileTag')})</span>}</Fragment>)}</dd></div>}
     {item.auth==='oauth'&&<div className="kv__row"><dt>{say('signIn')}</dt><dd>{named(say('signInLine'),item.name)}</dd></div>}
    </dl>
    {owner&&item.auth==='command'&&keyNames.length>0&&<section className="apps-sec" aria-labelledby="app-keys-h"><h4 className="apps-sec__h" id="app-keys-h">{say('keys')}</h4>
@@ -487,7 +488,7 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
        <label className="set-field"><span>{say('keyName')}</span><input id={`own-key-name-${at}`} type="text" dir={row.name?'ltr':undefined} autoComplete="off" spellCheck={false} aria-label={`${say('keyName')} ${at+1}`} aria-describedby="own-keys-hint own-err" value={row.name} onChange={event=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,name:event.target.value}:other))}/></label>
        <label className="set-field"><span>{say('keyValue')}</span><textarea id={`own-key-value-${at}`} rows={1} className="key-value" autoComplete="off" aria-label={`${say('keyValue')} ${at+1}`} aria-describedby="own-keys-hint own-err" value={row.value} onChange={event=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,value:event.target.value}:other))}/></label>
        {/* "As a file" (#1022): the server gets the path of a file that holds the value, for one that wants a path. */}
-       <span className="own-key__file"><button type="button" className="switch" role="switch" id={`own-key-file-${at}`} aria-checked={row.file} aria-label={`${say('keyAsFile')} ${at+1}`} aria-describedby="own-keys-file-hint" onClick={()=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,file:!other.file}:other))}/><span aria-hidden="true">{say('keyAsFile')}</span></span>
+       <span className="own-key__file"><button type="button" className="switch" role="switch" id={`own-key-file-${at}`} aria-checked={row.file} aria-label={`${say('keyAsFile')} ${at+1}`} aria-describedby="own-keys-file-hint" onClick={()=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,file:!other.file}:other))}/><label htmlFor={`own-key-file-${at}`}>{say('keyAsFile')}</label></span>
        <button type="button" className="link-btn own-key__remove" id={`own-key-remove-${at}`} aria-label={`${say('removeKey')} ${at+1}`} onClick={()=>setKeyRows(keyRows.filter((other,index)=>index!==at))}>{say('removeKey')}</button>
       </div>)}
       <div><button type="button" className="link-btn" id="own-key-add" onClick={()=>setKeyRows([...keyRows,{name:'',value:'',file:false}])}>{say('addKey')}</button></div>
