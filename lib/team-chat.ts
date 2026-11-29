@@ -16,10 +16,17 @@ type Database=Awaited<ReturnType<typeof supabase>>;
 // missing is shown as a Member's with no name, never under another's.
 //
 // The Engine stores a person's message under the head gtmworks writes into the Run's input, in the shape the Engine uses
-// for a message from another Agent (`Message from <name>: …`), and the screen never shows that head. Any other user turn
-// is one this ticket does not draw yet (a Routine's result, another Agent's message, the Engine's own notice): it is a
-// plain line of the chat, never hidden.
+// for a message from another Agent (`Message from <name>: …`), and the screen never shows that head. A Routine's result
+// is drawn as that Routine's (#1029). Any other user turn is one not drawn yet (another Agent's message, the Engine's own
+// notice): it is a plain line of the chat, never hidden.
 const personHead=/^Message from (?!🤖)([^:\n]{1,200}): ?/;
+// A Routine's result (#1029): the Engine delivers a job that sends to its own Bot Chat as a user turn under this wrapper
+// (v0.23.0 cron/scheduler_delivery.py bot_chat_message), the job's name in it. The screen draws the result as that
+// Routine's, under its name, and never the wrapper. A failed run's notice takes the same lane, marked `diagnostic`
+// (_deliver_to_bot_chat's for_failure), and reads `⚠️ Cron '<name>' failed: …`: it is one line in plain words. A run
+// that stayed silent sends nothing, so there is nothing to draw.
+const routineWrapper=/^\[Cronjob "(.{1,200}?)" output — scheduled job, not the user\. Review it, act on anything that needs action, and summarize for the chat\.\]\s*/;
+const routineFailure=/^⚠️ ?Cron '/u;
 const deliveryLike=/^[a-z0-9]{16,80}$/;
 // The Engine's own marker on a stored user message, from the Run that submitted it (api_server.py): the message a person
 // sent names its delivery there as `bot:<delivery_id>`.
@@ -61,8 +68,9 @@ async function writerNames(db:Database,{company,agent,deliveries}:{company:strin
  return new Map(data.flatMap(row=>typeof row.delivery_id==='string'&&typeof row.person_id==='string'&&names.has(row.person_id)?[[row.delivery_id,names.get(row.person_id)!] as [string,string]]:[]));
 }
 
-// The messages as the thread draws them: the person's words with the Member's name over them, the Agent's own reply, and
-// every other user turn as a plain line. Nothing is dropped.
+// The messages as the thread draws them: the person's words with the Member's name over them, the Agent's own reply, a
+// Routine's result under its name or its failure as one line, and every other user turn as a plain line. Nothing is
+// dropped.
 /** @param {{messages:SessionMessage[],names:Map<string,string>,agentName:string}} read */
 function drawn({messages,names,agentName}:{messages:SessionMessage[],names:Map<string,string>,agentName:string}):ConversationMessage[] {
  return messages.flatMap((message):ConversationMessage[]=>{
@@ -71,6 +79,14 @@ function drawn({messages,names,agentName}:{messages:SessionMessage[],names:Map<s
    // the same way.
    if(message.display_kind==='hidden') return [];
    const raw=textOf(message?.content).toWellFormed();
+   const routine=routineWrapper.exec(raw);
+   if(routine) {
+    const name=clean(routine[1]);
+    const output=clean(raw.slice(routine[0].length));
+    const metadata=message.display_metadata as {notification_category?:unknown}|undefined;
+    if(metadata?.notification_category==='diagnostic'||routineFailure.test(output)) return [{id:idOf(message),author:'engine' as const,author_name:'',body:'',to:name,created_at:atOf(message),kind:'routineFailed' as const}];
+    return output?[{id:idOf(message),author:'agent' as const,author_name:agentName,body:output,to:name,created_at:atOf(message),kind:'routine' as const}]:[];
+   }
    const head=personHead.exec(raw);
    if(head) {
     const delivery=deliveryOf(message);
@@ -94,7 +110,8 @@ function drawn({messages,names,agentName}:{messages:SessionMessage[],names:Map<s
 const openSeconds=10*60*1000;
 const openTurn=(messages:ConversationMessage[])=>{
  const last=messages.at(-1);
- if(!last||last.author==='agent') return false;
+ // A failed Routine's notice is not answered: the Engine mutes the Agent's reply to it.
+ if(!last||last.author==='agent'||last.kind==='routineFailed') return false;
  const at=Date.parse(last.created_at);
  return !Number.isFinite(at)||Date.now()-at<openSeconds;
 };
@@ -142,6 +159,21 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,
   writing:offset===0&&(held?held.state==='running':openTurn(messages)),failed:unanswered,
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false}};
+}
+
+/** The Agent's team chat made if it is missing (#1029): a Routine's switch turned on needs it, because the Engine
+ * delivers a result only into a Bot Chat the profile has. The profile is marked as a Member's open marks it, and the
+ * Company knowledge locked when this is its first. Answers `found` once the chat is there.
+ * @param {Database} db @param {{company:string,agent:string}} target */
+export async function openTeamChat(db:Database,{company,agent}:{company:string,agent:string}):Promise<string> {
+ if(!uuid.test(company)||!uuid.test(agent)) return 'missing';
+ const target=await agentEngine(db,{company,agent});
+ if(target.state==='noEngine') return 'unreachable';
+ if(target.state!=='found') return target.state==='failed'?'failed':'missing';
+ const opened=await target.engine.botChat.open({name:target.agent.name,speciality:await agentSpeciality(db,agent)});
+ if(opened.state!=='found') return opened.state;
+ if(opened.created) await lockCompanyKnowledge(target.engine,{company});
+ return 'found';
 }
 
 /** One person's message as one Run in the chat. The server checks the send as a Conversation's is: an active Member, not a

@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { changeAgentRoutine, readAgentRoutines } from '@/lib/agent-routines.mjs';
+import { changeAgentRoutine, readAgentRoutines, readRoutineLastResult } from '@/lib/agent-routines.mjs';
+import { openTeamChat } from '@/lib/team-chat';
 
 // One change to one Routine (#31): made, rescheduled, paused, resumed, run now or deleted, on the Agent's own Engine
 // profile. The request runs as the signed-in person: company_app_agents lists only the Agents they see, and the database
 // checks the Role again (check_routine_change: an Owner or a Manager) before the Engine is asked; the change the Engine
-// holds is one row of the Company log (log_routine_change). A body that is not JSON, or not the shape asked for, is the
+// holds is one row of the Company log (log_routine_change). The team chat switch (#1029) is one more change, `deliver`,
+// which makes the Agent's team chat first when it is turned on. A body that is not JSON, or not the shape asked for, is the
 // caller's (400); anything else that throws is ours (500).
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 function refused(state:string) {
@@ -20,7 +22,8 @@ function refused(state:string) {
  return reply({error:'routineFailed'},state==='unreachable'||state==='noEngine'?503:502);
 }
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// One Agent's Routines for its details (#205): any Member reads them for an Agent they are shown.
+// One Agent's Routines for its details (#205): any Member reads them for an Agent they are shown. With `routine`, that
+// Routine's last result (#1029), read from the Engine now and kept nowhere.
 export async function GET(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
@@ -28,6 +31,11 @@ export async function GET(request:NextRequest) {
   const company=request.nextUrl.searchParams.get('company'); const agent=request.nextUrl.searchParams.get('agent');
   if(!company||!uuid.test(company)||!agent||!uuid.test(agent)) return reply({error:'routineInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-routines/route.ts','GET',company,user.id)) return reply({error:'routineNotAllowed'},403);
+  const routine=request.nextUrl.searchParams.get('routine');
+  if(routine!==null) {
+   const last=await readRoutineLastResult(db,{company,agent,routine});
+   return last.state==='found'?reply({result:last.result}):refused(last.state);
+  }
   const read=await readAgentRoutines(db,{company,agent});
   return read.state==='found'?reply({routines:read.routines}):refused(read.state);
  } catch { return reply({error:'routineFailed'},500); }
@@ -43,7 +51,9 @@ export async function POST(request:NextRequest) {
   if(!body||typeof body.company!=='string') return reply({error:'routineInvalid'},400);
   if(!uuid.test(body.company)) return reply({error:'routineInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-routines/route.ts','POST',body.company,user.id)) return reply({error:'routineNotAllowed'},403);
-  const changed=await changeAgentRoutine(db,{company:body.company,agent:body.agent,action:body.action,routine:body.routine,name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone});
+  const company=body.company; const agent=body.agent;
+  const changed=await changeAgentRoutine(db,{company,agent,action:body.action,routine:body.routine,name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,
+   toTeamChat:body.toTeamChat,openTeamChat:()=>typeof agent==='string'?openTeamChat(db,{company,agent}):Promise.resolve('missing')});
   return changed.state==='done'?reply({routine:changed.routine,logged:changed.logged}):refused(changed.state);
  } catch { return reply({error:'routineFailed'},500); }
 }
