@@ -67,8 +67,27 @@ test('a Company\'s shared space is made once, also by two workers at once, and n
   assert.equal(skillOf(fake,rs,'team-lessons'),undefined,'no lessons Skill is made');
   const before=requests(fake).length;
   await keepSharedSkills(db,{});
-  assert.deepEqual(requests(fake).slice(before),[`GET /api/skills/content?profile=${space(rs)}&name=company-knowledge`],'a made space is never made again');
+  assert.deepEqual(requests(fake).slice(before),[`GET /api/skills/content?profile=${space(rs)}&name=company-knowledge`,`GET /api/skills?profile=${space(rs)}`],'a made space is never made again, and its Skill\'s lock is read back');
  } finally { await fake.close(); }
+});
+
+test('the shared space\'s lock is read back, so one the Engine refused is placed on the next pass (#1027)', async () => {
+ const fake=await bothServing();
+ try {
+  profilesOn(fake,[lead]);
+  const db=sharedDatabase({[rs]:{profiles:[lead],rules:[]}});
+  await keepSharedSkills(db,{});
+  const key=`${space(rs)}:company-knowledge`;
+  assert.ok(fake.settings.skillLocks.has(key),'the space holds its Skill locked');
+  // A lock taken off the space, and a pass whose write the Engine refuses: the pass is not recorded as done.
+  fake.settings.skillLocks.delete(key);
+  fake.settings.skillLockFail=true;
+  await keepSharedSkills(db,{memory:{marks:new Map(),drift:0}});
+  assert.ok(!fake.settings.skillLocks.has(key),'the refused lock is still not held');
+  fake.settings.skillLockFail=false;
+  await keepSharedSkills(db,{memory:{marks:new Map(),drift:0}});
+  assert.ok(fake.settings.skillLocks.has(key),'the next pass reads the lock and places it');
+ } finally { fake.settings.skillLockFail=false; await fake.close(); }
 });
 
 test('the main Agent\'s, a new Agent\'s and a moved Agent\'s profiles read their Company\'s folder alone, auto-load the Skill and lock it', async () => {
