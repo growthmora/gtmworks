@@ -514,6 +514,12 @@ test('a key is replaced for one Agent by name, and turning the server off for on
   assert.equal(lead$().env[entryKey(lead$(),'odoo','ODOO_URL')],b64('https://odoo.example'),'the key not typed again is kept');
   assert.equal(writer$().env[entryKey(writer$(),'odoo','ODOO_API_KEY')],b64('writer-secret'),'another Agent\'s copy is its own');
   assert.deepEqual(omar.logged,[['app_keys_replaced','odoo',lead,['ODOO_API_KEY']]],'the Activity log names the key replaced');
+  // A reason that echoes a kept key cannot be redacted, since its value was not typed: the state goes back, the words do not.
+  fake.settings.appErrors.odoo='refused https://odoo.example and rotated-again';
+  assert.deepEqual(await change({agent:lead,action:'rotate',keys:[{name:'ODOO_API_KEY',value:'rotated-again'}]}),{status:200,body:{status:'attention'}});
+  delete fake.settings.appErrors.odoo;
+  assert.deepEqual(await change({agent:lead,action:'rotate',keys:[{name:'ODOO_API_KEY',value:'rotated-secret'}]}),{status:200,body:{status:'connected'}});
+  omar.logged.length=0;
   assert.equal(JSON.stringify(omar.calls).includes('rotated-secret'),false,'no database call holds the value');
   // Only the keys this Agent's server reads, and only while it is on, are replaced; the Engine is not asked otherwise.
   assert.deepEqual(await change({agent:lead,action:'rotate',keys:[{name:'OTHER_KEY',value:'x'}]}),{status:400,body:{error:'appsServerInvalid'}});
