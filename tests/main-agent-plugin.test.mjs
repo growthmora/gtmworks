@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { engineServing } from './engine-records.mjs';
 import { companyProfile, publishingRule, toolConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { releasePlugin, pluginRevision, readOfferedPlugin } from '../lib/engine/plugin.mjs';
+import { releasePlugin, pluginRevision, readOfferedPlugin, readProfilePluginState } from '../lib/engine/plugin.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 
 // gtmworks's plugin (#884; #1056, spec #1054) against the Hermes wire fake: it arrives with the install, mounted where the
@@ -47,6 +47,16 @@ test('the plugin\'s rule is the one the install checks hold, so a wording change
  const block=/RULE = \(([\s\S]*?)\)\n/.exec(source)?.[1]??'';
  const text=[...block.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(found=>JSON.parse(`"${found[1]}"`)).join('');
  assert.equal(text,`## Publishing and spending\n${publishingRule}`,'the plugin\'s RULE and lib/agent-toolsets.mjs publishingRule say the same');
+});
+
+test('the install checks read a profile\'s plugin state in one place: no copy, no line, no section, and its soul', async () => {
+ const fake=await engineServing(company);
+ try {
+  await provided(fake,main);
+  fake.settings.bundledPlugin=true;
+  const state=await readProfilePluginState({...install(fake),profile:main});
+  assert.deepEqual([state.copy,state.enabled,state.disabled,state.section,state.soul],['absent',false,false,false,'']);
+ } finally { await fake.close(); }
 });
 
 test('only the main Agent\'s profile gets the plugin, and its tool is no difference from the fixed set there', async () => {
