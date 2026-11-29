@@ -11866,7 +11866,7 @@ CREATE FUNCTION public.shared_skills_active(c uuid) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select exists(select 1 from public.company_shared_spaces s where s.company_id=c and s.seen_at>now()-interval '10 minutes');
+ select false;
 $$;
 
 ALTER FUNCTION public.shared_skills_active(c uuid) OWNER TO postgres;

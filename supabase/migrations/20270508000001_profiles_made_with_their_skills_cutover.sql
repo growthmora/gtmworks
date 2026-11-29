@@ -4,7 +4,9 @@
 -- that reads the shared Skills folder and its lock on the shared Skill), and nothing confirms it afterwards:
 --  - company_profile_ready is the Company's profile made;
 --  - agent_profile_refusal no longer waits for an Agent's profile to be confirmed or to read the shared folder; an Agent
---    waiting for its Company's Provider keys still waits (probe #936).
+--    waiting for its Company's Provider keys still waits (probe #936);
+--  - shared_skills_active, which said a worker was keeping the shared Skills, is false: no worker keeps them, so nothing
+--    that still names it (the move of #121, until #1058 removes it) waits for a profile's skills_shared.
 -- The two keep their signatures and the functions that call them are unchanged. Nothing is dropped.
 
 -- A cutover never lands in the transaction that applied its first step. An installer from before ADR 0023 applies every
@@ -32,3 +34,8 @@ language sql stable security definer set search_path='' as $_$
   when exists(select 1 from public.agent_key_waits w where w.agent_id=agent and w.company_id=c) and public.company_holds_provider_key(c) then 'agentToolsPending'
  end;
 $_$;
+
+create or replace function public.shared_skills_active(c uuid) returns boolean
+language sql stable security definer set search_path='' as $$
+ select false;
+$$;
