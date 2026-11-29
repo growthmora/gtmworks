@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1019,
+  "date": "2026-11-29",
+  "en": { "title": "Odoo, Google Analytics and the Meta Page are ready entries of the command card", "body": "The apps sheet now offers Odoo, Google Analytics and Meta Page as command cards already filled in, each reading only with the read-only key its guide says how to make and where to paste." },
+  "ar": { "title": "Odoo وGoogle Analytics وMeta Page بقوا بطاقات جاهزة في بطاقة الأمر", "body": "شيت التطبيقات بقى بيعرض Odoo وGoogle Analytics وMeta Page كبطاقات أوامر مليانة، كل واحدة بتقرا بس بالمفتاح للقراية اللي شرحها بيقول إزاي تعمله وفين تحطه." }
+ },
+ {
   "issue": 1027,
   "date": "2026-11-29",
   "en": { "title": "Every Agent has a team chat", "body": "An Agent's team chat is one chat everyone who works with it reads and writes in: each message carries the sender's name, and the Agent's reply follows it. It opens from the sidebar above your own chats with that Agent, and pressing the Agent still opens your private chat, which keeps live steps and Stop." },

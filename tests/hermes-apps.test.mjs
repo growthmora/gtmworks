@@ -302,9 +302,16 @@ test('a state never carries the Engine\'s error text, a path or a token', async 
  try {
   fake.settings.appsUnreachable.add('klaviyo');
   await prepareApp(target,'klaviyo',back('klaviyo'));
+  const token='hdr-value-7391';
+  assert.equal(await prepareServer(target,{key:'my-crm',url:'https://crm.example/mcp',auth:'header',token,redirectUri:null}),null);
   const read=await readApps(target);
   assert.equal(read.apps.find(app=>app.key==='klaviyo').state,'attention');
-  assert.doesNotMatch(JSON.stringify(read),/opt|secret|hermes|token/i);
+  assert.equal(read.apps.find(app=>app.key==='my-crm')?.auth,'header');
+  // A preset carries its key names, one of which holds the word TOKEN; its value, and no secret field, Engine path or name, does.
+  const state=JSON.stringify(read);
+  assert.doesNotMatch(state,/\/opt|secret|hermes/i);
+  assert.equal(state.includes(token),false,'no token value');
+  assert.doesNotMatch(state,/"token"\s*:/i);
  } finally { await fake.close(); }
 });
 
