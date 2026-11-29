@@ -301,7 +301,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
    </dl>
    {owner&&item.auth==='command'&&keyNames.length>0&&<section className="apps-sec" aria-labelledby="app-keys-h"><h4 className="apps-sec__h" id="app-keys-h">{say('keys')}</h4>
     <div className="panel-card">{keyNames.map(name=><label key={name} className="set-field"><span><code dir="ltr">{name}</code></span>
-     <input id={`app-key-${name}`} type="password" autoComplete="off" aria-label={`${say('keyValue')} ${name}`} aria-describedby="app-keys-hint" value={keys[name]??''} onChange={event=>setKeys({...keys,[name]:event.target.value})}/></label>)}
+     <textarea id={`app-key-${name}`} rows={1} className="key-value" autoComplete="off" aria-label={`${say('keyValue')} ${name}`} aria-describedby="app-keys-hint" value={keys[name]??''} onChange={event=>setKeys({...keys,[name]:event.target.value})}/></label>)}
      <p className="set-hint" id="app-keys-hint">{say('keysAgain')}</p></div></section>}
    {owner&&item.auth==='header'&&<section className="apps-sec" aria-labelledby="app-token-h"><h4 className="apps-sec__h" id="app-token-h">{say('token')}</h4>
     <label className="panel-card set-field"><span>{say('tokenHint')}</span><input id="app-token" type="password" autoComplete="off" value={token} onChange={event=>setToken(event.target.value)}/><span className="set-hint">{say('tokenNote')}</span></label></section>}
@@ -480,7 +480,7 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
       <span className="set-label" id="own-keys-h">{say('keys')} <span className="num muted">{keyRows.length}</span></span>
       {keyRows.map((row,at)=><div className="own-key" key={at}>
        <label className="set-field"><span>{say('keyName')}</span><input id={`own-key-name-${at}`} type="text" dir={row.name?'ltr':undefined} autoComplete="off" spellCheck={false} aria-label={`${say('keyName')} ${at+1}`} aria-describedby="own-keys-hint own-err" value={row.name} onChange={event=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,name:event.target.value}:other))}/></label>
-       <label className="set-field"><span>{say('keyValue')}</span><input id={`own-key-value-${at}`} type="password" autoComplete="off" aria-label={`${say('keyValue')} ${at+1}`} aria-describedby="own-keys-hint own-err" value={row.value} onChange={event=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,value:event.target.value}:other))}/></label>
+       <label className="set-field"><span>{say('keyValue')}</span><textarea id={`own-key-value-${at}`} rows={1} className="key-value" autoComplete="off" aria-label={`${say('keyValue')} ${at+1}`} aria-describedby="own-keys-hint own-err" value={row.value} onChange={event=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,value:event.target.value}:other))}/></label>
        <button type="button" className="link-btn own-key__remove" id={`own-key-remove-${at}`} aria-label={`${say('removeKey')} ${at+1}`} onClick={()=>setKeyRows(keyRows.filter((other,index)=>index!==at))}>{say('removeKey')}</button>
       </div>)}
       <div><button type="button" className="link-btn" id="own-key-add" onClick={()=>setKeyRows([...keyRows,{name:'',value:''}])}>{say('addKey')}</button></div>

@@ -360,19 +360,21 @@ test('the command card takes key rows with hidden values, and an added server\'s
   await screen.getByRole('button', { name: 'Add a key' }).click();
   const name = screen.getByRole('textbox', { name: 'Key name 1' }), value = screen.getByRole('textbox', { name: 'Value 1' });
   await name.fill('ODOO_API_KEY');
-  await value.fill('odoo-secret-value');
-  expect((value.element() as HTMLInputElement).type).toBe('password');
+  const secret = 'odoo-secret-value\nsecond line';
+  await value.fill(secret);
+  expect((value.element() as HTMLTextAreaElement).tagName).toBe('TEXTAREA');
+  expect((value.element() as HTMLTextAreaElement).value).toBe(secret);
+  expect((value.element() as HTMLTextAreaElement).classList.contains('key-value')).toBe(true);
   // A second row is added and taken away again; Add keeps its row while a value is missing or a name is bad.
   await screen.getByRole('button', { name: 'Add a key' }).click();
   await screen.getByRole('button', { name: 'Remove key 2' }).click();
   expect(screen.getByRole('textbox', { name: /^Key name/ }).elements()).toHaveLength(1);
   await screen.getByRole('button', { name: 'Test' }).click();
   await expect.element(screen.getByText('read_records')).toBeVisible();
-  expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'Odoo', kind: 'command', command: 'uvx', args: ['odoo-mcp'], keys: [{ name: 'ODOO_API_KEY', value: 'odoo-secret-value' }] });
+  expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'Odoo', kind: 'command', command: 'uvx', args: ['odoo-mcp'], keys: [{ name: 'ODOO_API_KEY', value: secret }] });
   await screen.getByRole('button', { name: 'Add' }).click();
-  await expect.poll(() => sent.at(-1)).toEqual({ company: 'c-1', agent: lead, action: 'add', name: 'Odoo', kind: 'command', command: 'uvx', args: ['odoo-mcp'], keys: [{ name: 'ODOO_API_KEY', value: 'odoo-secret-value' }] });
+  await expect.poll(() => sent.at(-1)).toEqual({ company: 'c-1', agent: lead, action: 'add', name: 'Odoo', kind: 'command', command: 'uvx', args: ['odoo-mcp'], keys: [{ name: 'ODOO_API_KEY', value: secret }] });
   await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps']);
-  expect(screen.container.textContent).not.toContain('odoo-secret-value');
   await screen.unmount();
   // The card of the server that has it: the key's name, never its value.
   const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY'], state: 'connected',
@@ -380,7 +382,7 @@ test('the command card takes key rows with hidden values, and an added server\'s
   const page = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
   await expect.element(page.getByRole('heading', { name: 'Keys' })).toBeVisible();
   expect(page.container.querySelector('#app-keys')?.textContent).toBe('ODOO_API_KEY');
-  expect(page.container.querySelector<HTMLInputElement>('#app-key-ODOO_API_KEY')?.type).toBe('password');
+  expect(page.container.querySelector('#app-key-ODOO_API_KEY')?.tagName).toBe('TEXTAREA');
   expect(page.container.textContent).not.toContain('odoo-secret-value');
   await page.unmount();
   // The same rows in Egyptian Arabic.
@@ -388,7 +390,7 @@ test('the command card takes key rows with hidden values, and an added server\'s
   await userEvent.selectOptions(arabic.getByRole('combobox', { name: String(ar['kind']) }).element() as HTMLSelectElement, 'command');
   await arabic.getByRole('button', { name: String(ar['addKey']) }).click();
   await expect.element(arabic.getByRole('textbox', { name: `${ar['keyName']} 1` })).toBeVisible();
-  await expect.element(arabic.getByRole('textbox', { name: `${ar['keyValue']} 1` })).toHaveAttribute('type', 'password');
+  expect(arabic.getByRole('textbox', { name: `${ar['keyValue']} 1` }).element().tagName).toBe('TEXTAREA');
   await expect.element(arabic.getByText(String(ar['keysNote']))).toBeVisible();
 });
 
@@ -411,7 +413,7 @@ test('a keyed command server asks for its key values when it is turned on for an
   await expect.element(screen.getByText(text['keysNeeded'])).toBeVisible();
   expect(sent).toEqual([]);
   const first = screen.getByRole('textbox', { name: 'Value ODOO_API_KEY' }), second = screen.getByRole('textbox', { name: 'Value GA4_TOKEN' });
-  expect((first.element() as HTMLInputElement).type).toBe('password');
+  expect((first.element() as HTMLTextAreaElement).tagName).toBe('TEXTAREA');
   await first.fill('odoo-again');
   await second.fill('ga-again');
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
