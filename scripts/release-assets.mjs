@@ -57,7 +57,8 @@ export function releaseEngineTemplate(text) {
 
 // The Engine template mounts files of its own, so a release that ships the template without them would leave
 // every Engine unable to start: all are beside it wherever it is copied (Dockerfile, /app/install/scripts and
-// /app/release-source).
+// /app/release-source). The plugin is mounted from lib/engine/gtmworks-plugin beside /app/install/scripts (#1056): the
+// install image carries lib/ whole at /app/install/lib, which the installer copies into the install folder.
 const engineBeside = ['scripts/engine-managed.yml', 'scripts/engine-managed.env', 'scripts/engine-listener-address.py', 'scripts/engine-listener-address.sh', 'scripts/engine-ssh-sync-files.sh', 'scripts/engine-codex-accounts.sh', 'scripts/engine-pool-order.sh', 'scripts/engine-dashboard-theme.yaml', 'scripts/engine-dashboard-theme.sh'];
 
 export function writeReleaseAssets(app, directory, sandbox) {

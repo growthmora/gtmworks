@@ -21,6 +21,15 @@ export const modelMissingError='Model \'claude-fable\' isn\'t available on Anthr
 export const usageLimitFirstError='ChatGPT or Codex Subscription rate-limited every one of 3 attempts — its usage limit resets in ~121h. Send /retry after that, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 429: The usage limit has been reached\n\nLimit resets at 19:24 (in 120h 58m).';
 export const usageLimitError='⏱️ The AI model service\'s usage limit is reached; it resets in ~121h. Use /retry after that, or /model to switch models.';
 export const failedRunText='Something else went wrong while the model was answering.';
+// #1056: the main Agent's profile, `co-<company id>` (lib/agent-toolsets.mjs), the one profile the bundled plugin offers its
+// tool on, as the product's plugin registers it.
+const MAIN_PROFILE=/^co-[0-9a-f]{32}$/;
+/** @param {any} settings @param {string} name */
+const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
+/** @param {any} settings @param {string} name */
+const pluginToolOffered=(settings,name)=>pluginLoaded(settings,name)&&MAIN_PROFILE.test(name);
+/** @param {any} settings @param {string} name */
+const pluginDescription=(settings,name)=>settings.bundledPlugin===true?settings.bundledPluginDescription:settings.pluginsLoaded.get(name);
 // #712: one grab of a Screen, as the pinned Engine's display.thumbnail sends it (tools/bot_desktop/thumbnail.py: a JPEG
 // data URL): a 16 by 10 JPEG whose comment names the grab, so every grab is a picture of its own.
 const screenJpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAKABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDGooor6Q8w/9k=','base64');
@@ -504,13 +513,17 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // not 200. A profile made through it has its own Run API key, none until /api/env sets it, as in the pinned release.
   managementStatus:200,profiles:/** @type {Map<string,{soul:string,provider:string,model:string,key:string|null,config:any,credentials:Record<string,string>,display_name?:string|null,description?:string,description_auto?:boolean,bot_title?:string|null,env?:Record<string,string>}>} */(new Map()),failStep:/** @type {''|'model'|'env'|'config'} */(''),modelWriteDelay:0,
   managementRequests:/** @type {{method?:string,path?:string,authorization?:string,range?:string,body:any}[]} */([]),
-  // gtmworks's plugin of the main Agent's profile (#884): a file `/api/files/upload` writes lands in `files` and
-  // `fileBytes` as the Engine's managed files routes write it (web_routers/files.py upload_managed_file); `/api/status`
-  // (the dashboard's one status route, below in dashboardAnswer)
-  // says whether the gateway works a turn now (`gatewayBusy`); `/api/gateway/restart` counts in `restarts` and loads the
-  // plugin of every profile that holds its plugin.yaml and names it in `plugins.enabled` (`pluginsLoaded`), whose Run
-  // API then offers the toolset `gtmworks` with that plugin.yaml's description; the plugin's own route keeps each profile's Owner sessions in `ownerSessions`
-  // and answers 404 Plugin not found on a profile that holds no plugin, as the dashboard does.
+  // gtmworks's plugin (#884; #1056): a file `/api/files/upload` writes lands in `files` and `fileBytes` as the Engine's
+  // managed files routes write it (web_routers/files.py upload_managed_file). `bundledPlugin` says the plugin arrives with
+  // the install, mounted read-only where the Engine scans its bundled plugins and enabled by the managed configuration
+  // (#1039, questions 3 and 4): then it is loaded for every profile at the Engine's start, its toolset is offered to the
+  // main Agent's profile alone (`MAIN_PROFILE`), no profile holds a copy or a line enabling it, and a profile's own
+  // `plugins` write saves nothing (the managed layer pins the lists). Without it, the older per-profile place is modelled:
+  // `/api/status` says whether the gateway works a turn now (`gatewayBusy`), `/api/gateway/restart` counts in `restarts`
+  // and loads the plugin of every profile that holds its plugin.yaml and names it in `plugins.enabled` (`pluginsLoaded`).
+  // Either way the plugin's own route keeps each profile's Owner sessions in `ownerSessions` and answers 404 Plugin not
+  // found on a profile where the plugin is not loaded, as the dashboard does.
+  bundledPlugin:false,bundledPluginDescription:'gtmworks: the plugin loaded with the install.',
   gatewayBusy:false,restarts:0,pluginsLoaded:/** @type {Map<string,string>} */(new Map()),
   ownerSessions:/** @type {Map<string,Map<string,{person:string,until:number}>>} */(new Map()),
   // #885: the Agent a Run asks the plugin's tool to make, chosen from the Run's input: only on a profile whose plugin is
@@ -974,7 +987,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(status!==200) return send(response,status,{error:{message:request.headers.authorization}});
    const toolsetsPath=request.url.match(/^\/p\/([^/]+)\/v1\/toolsets$/);
    if(toolsetsPath&&!profileOf(decodeURIComponent(toolsetsPath[1]))&&settings.unknownProfiles.includes(decodeURIComponent(toolsetsPath[1]))) return send(response,404,{error:'Unknown or unconfigured profile'});
-   if(toolsetsPath) { const enabled=enabledToolsets(profileOf(decodeURIComponent(toolsetsPath[1]))?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(name=>({name,enabled:enabled.includes(name)})),...appToolsets(profileOf(decodeURIComponent(toolsetsPath[1]))?.config),...(settings.pluginsLoaded.has(decodeURIComponent(toolsetsPath[1]))?[{name:'gtmworks',label:'🔌 Gtmworks',description:settings.pluginsLoaded.get(decodeURIComponent(toolsetsPath[1])),enabled:true,tools:['gtmworks_make_agent']}]:[])]}); }
+   if(toolsetsPath) { const name=decodeURIComponent(toolsetsPath[1]); const enabled=enabledToolsets(profileOf(name)?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(toolset=>({name:toolset,enabled:enabled.includes(toolset)})),...appToolsets(profileOf(name)?.config),...(pluginToolOffered(settings,name)?[{name:'gtmworks',label:'🔌 Gtmworks',description:pluginDescription(settings,name),enabled:true,tools:['gtmworks_make_agent']}]:[])]}); }
    // A session's sidebar flag (#674; api_server.py _handle_patch_session): archived on the profile's own sessions, a
    // session the profile does not keep is 404 session_not_found, and a field it does not take is refused.
    const sessionPatch=request.method==='PATCH'&&request.url.match(/^\/p\/([^/]+)\/api\/sessions\/([^/?]+)$/);
@@ -1040,7 +1053,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
       told:(settings.sessions.get(typeof sent.session_id==='string'?sent.session_id:request.headers['x-hermes-session-key'])?.messages??[]).filter(message=>message.role==='user'&&String(message.content).startsWith('[kanban]')).map(message=>message.content)}; settings.runs.push(run);
      const card=enabledToolsets(profileOf(runProfile)?.config).includes('kanban')?settings.kanbanAsks(inputText(sent.input),String(sent.instructions??'')):null;
      if(card) run.card=card;
-     const agent=settings.pluginsLoaded.has(runProfile)&&typeof sent.session_id==='string'?settings.agentAsks(inputText(sent.input)):null;
+     const agent=pluginToolOffered(settings,runProfile)&&typeof sent.session_id==='string'?settings.agentAsks(inputText(sent.input)):null;
      if(agent) run.agent=agent;
      const runProvider=sent.provider??profileOf(runProfile)?.provider;
      const runModel=sent.model??profileOf(runProfile)?.model;
@@ -1228,6 +1241,22 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.fileBytes.set(path,{body:bytes});
     return send(response,200,{ok:true,entry:{name,path,is_directory:false,size:bytes.length},path});
    }
+   // DELETE /api/files (web_routers/files.py 966): a file or a folder, the folder only whole with `recursive`. Used by
+   // #1056's first start to take the main Agent's old copy of the plugin out of its profile.
+   if(url.pathname==='/api/files'&&request.method==='DELETE') {
+    const path=typeof body?.path==='string'?body.path.replace(/\/+$/,''):'';
+    if(!path.startsWith('/opt/data/')||path.split('/').includes('..')) return send(response,403,{detail:'Path outside managed files root'});
+    const folder=settings.files.has(path), file=settings.fileBytes.has(path);
+    if(!folder&&!file) return send(response,404,{detail:'Path not found'});
+    if(folder&&!body?.recursive&&(settings.files.get(path)||[]).length) return send(response,409,{detail:'Directory is not empty'});
+    if(folder) {
+     for(const key of [...settings.files.keys()]) if(key===path||key.startsWith(`${path}/`)) settings.files.delete(key);
+     for(const key of [...settings.fileBytes.keys()]) if(key.startsWith(`${path}/`)) settings.fileBytes.delete(key);
+    } else settings.fileBytes.delete(path);
+    const parent=path.slice(0,path.lastIndexOf('/')), name=path.slice(path.lastIndexOf('/')+1);
+    settings.files.set(parent,(settings.files.get(parent)||[]).filter(entry=>entry.name!==name));
+    return send(response,200,{ok:true,path});
+   }
    if(url.pathname==='/api/gateway/restart'&&request.method==='POST') {
     settings.restarts++;
     // Each loaded plugin's toolset carries the description its plugin.yaml held at the restart, as the Engine reports it.
@@ -1239,7 +1268,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const pluginRoute=url.pathname.match(/^\/api\/plugins\/gtmworks\/(owner-sessions)$/);
    if(pluginRoute) {
     const named=url.searchParams.get('profile')||'default';
-    if(!settings.fileBytes.has(`/opt/data/profiles/${named}/plugins/gtmworks/dashboard/plugin_api.py`)) return send(response,404,{detail:'Plugin not found'});
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
     const held=settings.ownerSessions.get(named)??new Map(); settings.ownerSessions.set(named,held);
     const now=Date.now()/1000;
     if(request.method==='GET') return send(response,200,{sessions:[...held].filter(([,mark])=>mark.until>now).map(([session_id,mark])=>({session_id,...mark}))});
@@ -1533,7 +1562,15 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     }
     if(settings.failStep==='config'||settings.configWriteFail.has(scoped)||!body?.config||typeof body.config!=='object') return send(response,500,{detail:'Internal server error'});
     // A stale Hermes answers the write and keeps the old config.
-    if(!settings.staleConfig) home.config=merge(home.config,body.config);
+    if(!settings.staleConfig) {
+     home.config=merge(home.config,body.config);
+     // #1056: the managed configuration pins `plugins.enabled` and `plugins.disabled`, so the Engine drops them from every
+     // save (_strip_managed_keys_for_save) and the profile's own line is gone after the next write.
+     if(settings.bundledPlugin&&home.config?.plugins&&typeof home.config.plugins==='object') {
+      const kept={...home.config.plugins}; delete kept.enabled; delete kept.disabled;
+      if(Object.keys(kept).length) home.config.plugins=kept; else delete home.config.plugins;
+     }
+    }
     if(scoped==='default') settings.defaultConfig=home.config;
     return send(response,200,{ok:true});
    }

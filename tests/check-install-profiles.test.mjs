@@ -217,7 +217,9 @@ test('the Kanban step\'s fake model reads every tag from the user turns, never t
  const {plan,tag,seen}=kanbanPlan({marker:'m-1',worker:'ag-2',person:'Proxy Owner',hold:()=>assert.fail('no reviewer here')});
  const system=`${skillsListed}\n# Kanban task t_9: ${tag.job}\n${tag.ask}\n${tag.idea}\n[kanban] Task t_9 handed off for review`;
  assert.equal(await plan([{role:'system',content:system},{role:'user',content:'Hello.'}],boardTools),null,'a tag in the system prompt alone is answered by none of the scripts');
- assert.deepEqual(seen,{work:[],reviews:0,decomposer:[],told:false});
+ const {prompts,...read}=seen;
+ assert.deepEqual(read,{work:[],reviews:0,decomposer:[],told:false});
+ assert.ok(prompts.length===1&&prompts[0].includes(tag.ask),'the system prompt is kept for the rule check, never read for a tag');
  assert.equal(answered(await plan([{role:'system',content:system},{role:'user',content:`${tag.ask}: give the job to the second Agent.`}],boardTools))[0],'kanban_create','the main Agent is told by its user turn');
  assert.equal(seen.told,false,'a notice in the system prompt is not the session told');
 });

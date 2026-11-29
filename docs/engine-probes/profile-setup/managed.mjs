@@ -19,6 +19,10 @@ const merge=(base,over)=>{
 };
 export function managed(parts) {
  let config=load(readFileSync(join(repo,'scripts','engine-managed.yml'),'utf8'));
+ // #1056: an install's managed file now names gtmworks's plugin, mounted with the install. The probe's first start is
+ // the Engine with no `plugins` key (question 3), so the install's key is taken out; `plugins` and `plugins-pinned` add
+ // the probe's own back, as the probe changes the file between starts.
+ delete config.plugins;
  if(parts.includes('additions')) config=merge(config,load(readFileSync(join(here,'managed-additions.yaml'),'utf8')));
  if(parts.includes('no-external-dirs')) delete config.skills.external_dirs;
  if(parts.includes('plugins')) config=merge(config,{plugins:{enabled:['gtmworks']}});

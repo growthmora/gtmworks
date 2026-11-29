@@ -61,7 +61,7 @@ async function sheetMatches(page:Page,section:Awaited<ReturnType<typeof catalogu
  await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(section.count);
  await page.locator('#btn-apps').click();
  await expect(sheetOf(page).locator('#apps-q')).toBeFocused();
- await expect(sheetOf(page).locator('.app-card')).toHaveCount(34);
+ await expect(sheetOf(page).locator('.app-card')).toHaveCount(37);
  // The list shows at once and each app that is on reads "Checking…" until its own test answers (#898).
  await expect(sheetOf(page).locator('.app__state',{hasText:'Checking…'})).toHaveCount(0);
  expect(await catalogueOf(sheetOf(page))).toEqual(section);
@@ -82,13 +82,13 @@ test('the apps and their states are the Engine\'s: connected, needing attention 
  await expect(card(page,'Notion').locator('.app__state')).toHaveText('Needs attention');
  await expect(card(page,'Notion').getByRole('link',{name:'Reconnect Notion'})).toBeVisible();
  await expect(card(page,'Canva').locator('.app__state')).toHaveText('Not connected');
- await expect(page.locator('.app__name'),'every app the Engine offers, the ready-made ones and the form').toHaveCount(34);
+ await expect(page.locator('.app__name'),'every app the Engine offers, the ready-made ones and the form').toHaveCount(37);
  const section=await catalogueOf(page.locator('.sov'));
  await page.locator('#apps-q').fill('كانفا');
  await expect(page.locator('.app__name')).toHaveText(['Canva']);
  await page.locator('#apps-q').fill('');
  await page.locator('#apps-cat-analytics').click();
- await expect(page.locator('.app__name')).toHaveText(['Amplitude','Mixpanel','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening']);
+ await expect(page.locator('.app__name')).toHaveText(['Amplitude','Mixpanel','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
  await noEngineText(page);
  await page.locator('#apps-cat-all').click();
  await card(page,'Notion').getByRole('link',{name:'Reconnect Notion'}).click();
@@ -102,7 +102,7 @@ test('the apps and their states are the Engine\'s: connected, needing attention 
  await expect(sheet.locator('.app__name')).toHaveText(['Canva']);
  await sheet.locator('#apps-q').fill('');
  await sheet.locator('#apps-cat-analytics').click();
- await expect(sheet.locator('.app__name')).toHaveText(['Amplitude','Mixpanel','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening']);
+ await expect(sheet.locator('.app__name')).toHaveText(['Amplitude','Mixpanel','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
  await sheet.locator('#apps-cat-all').click();
  await sheet.getByRole('button',{name:'Reconnect Notion'}).click();
  await expect(sheet.locator('.sheet__meta .badge')).toHaveText('Needs attention');
@@ -115,7 +115,7 @@ test('the apps and their states are the Engine\'s: connected, needing attention 
  fake.settings.profiles.get(profile)!.config.mcp_servers={};
  await page.goto('/c/rs-learning/settings?section=apps');
  await expect(page.locator('.apps-count')).toHaveText('0 connected');
- await expect(page.locator('.app__state')).toHaveText(Array(34).fill('Not connected'));
+ await expect(page.locator('.app__state')).toHaveText(Array(37).fill('Not connected'));
  await sheetMatches(page,await catalogueOf(page.locator('.sov')));
 
  // An Engine that does not answer: the button stays, with no count, and the sheet says the apps can't be read.

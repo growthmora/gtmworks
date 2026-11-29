@@ -396,7 +396,7 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
  const [name,setName]=useState(preset?item.key:''); const [address,setAddress]=useState('');
  const [kind,setKind]=useState<'oauth'|'header'|'none'|'command'>(preset?'command':'oauth'); const [token,setToken]=useState('');
  const [command,setCommand]=useState(preset?.command??''); const [argLines,setArgLines]=useState(preset?.args.join('\n')??'');
- const [keyRows,setKeyRows]=useState<{name:string,value:string,file:boolean}[]>([]);
+ const [keyRows,setKeyRows]=useState<{name:string,value:string,file:boolean}[]>(preset?.keys?.map(key=>({name:key.name,value:'',file:!!key.file}))??[]);
  const title=preset?named(say('connectTitle'),item.name):say('ownName'); const intro=preset?item.use:say('ownIntro');
  const sandboxed=kind==='command';
  // One argument per line, each exactly as typed; an empty line is not an argument. A key row with neither a name nor a

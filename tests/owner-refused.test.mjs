@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { engineServing, engineRecord } from './engine-records.mjs';
 import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { keepMainAgentPlugins } from '../lib/main-agent-plugin.mjs';
 import { madeAgentTool } from '../lib/made-agents.mjs';
 import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
 import { liveLines } from '../lib/live-steps.mjs';
@@ -23,13 +22,12 @@ const leadB='a8860000-0000-0000-0000-00000000000b';
 const asked={name:'SEO',speciality:'Writes the blog for search.',instructions:'You write the blog for search.'};
 const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
 
-/** A Company's main Agent's profile with the plugin loaded, as the worker leaves it. */
+/** A Company's main Agent's profile, with gtmworks's plugin loaded as the install loads it (#1056). */
 async function withPlugin(fake,company) {
  const main=companyProfile(company);
  const config=profileConfig(main);
  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config})).state,'configured');
- const due={rpc:async name=>name==='engine_tools_due'?{data:[{company_id:company,profile:main}],error:null}:{data:null,error:null}};
- await keepMainAgentPlugins(due,{});
+ fake.settings.bundledPlugin=true;
  fake.settings.agentAsks=input=>input.startsWith('Make')?asked:null;
 }
 

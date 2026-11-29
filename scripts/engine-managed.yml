@@ -57,3 +57,11 @@ skills:
 # The board's tools (kanban) are not here: every Agent gets them, a board worker included (spec #831).
 agent:
   disabled_toolsets: [browser, tts, video, video_gen, project, desktop_ui, catalog, onboarding, connections]
+# gtmworks's plugin for every Agent (#1056, spec #1054): it is mounted read-only where the Engine scans its bundled
+# plugins (scripts/engine-template.yml), and this names it, which a bundled plugin of its kind needs (probe #1039,
+# docs/engine-probes/profile-setup.md, questions 3 and 4). `disabled` pinned empty keeps a profile's own list from
+# switching it off, and a profile's own `enabled` list is replaced by this one, so nothing in a profile enables or
+# disables it. The Engine loads it at its start: no upload, no profile write and no gateway restart by gtmworks.
+plugins:
+  enabled: [gtmworks]
+  disabled: []

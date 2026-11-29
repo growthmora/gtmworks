@@ -40,8 +40,9 @@ prints the lines in section 4 and removes everything it made. An answer other th
 The probe's plugin (`profile-setup/plugin/`) is not gtmworks's own (`lib/engine/gtmworks-plugin/`): it has the same name,
 toolset and tool name, makes a profile from inside the Engine the same way, and adds the two things the issue asks about,
 a tool registered only on the main Agent's profile and a section of the system prompt. Its tool takes no Administrator mark,
-which is not what this probe measures (`docs/engine-probes/plugin-tool.md` does). Not proven here for the real plugin: its
-`dashboard/` route and its `marks.py` data, served from a read-only bundled folder rather than a profile's `plugins/`.
+which is not what this probe measures (`docs/engine-probes/plugin-tool.md` does). The real plugin's `dashboard/` route and
+its `marks.py` data, served from a read-only bundled folder rather than a profile's `plugins/`, are what the
+plugin-tool probe measured again after #1056 (`docs/engine-probes/plugin-tool.md`, section 9).
 
 # 1. What the Engine answered
 
@@ -172,9 +173,10 @@ every answer is the recorded one
 # 5. What gtmworks writes into a profile today, and its verdict
 
 What this means for the worker's loops (`worker/index.mjs`): **Agent tools** (`checkAgentTools`) is gone, with the
-per-Agent sub-agents switch and its two stored choices (#1055, ADR 0040); **Main Agent plugin** (`keepMainAgentPlugins`)
-has nothing left to do (#1056); **Agent upkeep** loses its soul section (`keepSoulSections`) and its shared Skills pass
-(`keepSharedSkills`) becomes part of making a profile (#1057); **Hermes** (`keepCompanyProfiles`) and **Agent profiles**
+per-Agent sub-agents switch and its two stored choices (#1055, ADR 0040); **Main Agent plugin** (`keepMainAgentPlugins`) and
+the instructions' upkeep (`keepSoulSections`) are gone (#1056: the plugin arrives with the install and the rule lives in
+it), and the first start after the update takes their old writings out once; **Shared Skills** (`keepSharedSkills`) stays
+until a profile is made with its shared Skills (#1057); **Hermes** (`keepCompanyProfiles`) and **Agent profiles**
 (`keepAgentProfiles`) keep only making a profile once, with its Run key, start folder, shared folder line and lock, and
 recording it made. **Made Agents** adds the Agents the main Agent made to gtmworks's list, which is not a profile
 setting. Nothing a

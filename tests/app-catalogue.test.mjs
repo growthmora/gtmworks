@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { apps, appByKey, appKey, appState, appConfig, knownApp, serverKeyOf, offeredApp, presetOf, customApp, openDesignGuide } from '../lib/app-catalogue.mjs';
+import { apps, appByKey, appKey, appState, appConfig, knownApp, serverKeyOf, offeredApp, presetOf, customApp, openDesignGuide, odooGuide, googleAnalyticsGuide, metaPageGuide } from '../lib/app-catalogue.mjs';
 
 // #458: the apps a Company's Agents may use are the pinned Engine's whole catalogue, gtmworks's ready-made remote servers
 // and one card for the Owner's own server. Under ADR 0020 each app comes with every tool it lists, so the list holds no
@@ -103,4 +103,47 @@ test('Open Design is a preset of the command card, linking its guide, and no app
   assert.deepEqual([customApp('open-design', { command: true }).name, customApp('open-design', { command: true }).docs], ['Open Design', openDesignGuide]);
   assert.deepEqual([customApp('open-design').name, customApp('open-design').docs], ['open-design', undefined]);
   assert.equal(knownApp('Open Design')?.key, 'open-design', 'an Agent can ask for it by name');
+});
+
+// #1024: Odoo, Google Analytics and Meta Page are presets of the same command card, each with its guide, command, arguments
+// and key names, and no app source runs them.
+test('Odoo, Google Analytics and Meta Page are presets of the command card, linking their guides, and no app source runs them', () => {
+  const entries = {
+    odoo: {
+      name: 'Odoo', category: 'sales', docs: odooGuide,
+      preset: {
+        command: 'env',
+        args: ['ODOO_URL=https://your-company.odoo.com', 'ODOO_YOLO=read', 'ODOO_RPC_TRANSPORT=json2', '/home/pn/.local/bin/uvx', 'mcp-server-odoo==0.9.0'],
+        keys: [{ name: 'ODOO_API_KEY' }]
+      }
+    },
+    'google-analytics': {
+      name: 'Google Analytics', category: 'analytics', docs: googleAnalyticsGuide,
+      preset: {
+        command: '/home/pn/.local/bin/uvx',
+        args: ['analytics-mcp==1.1.0'],
+        keys: [{ name: 'GOOGLE_APPLICATION_CREDENTIALS', file: true }]
+      }
+    },
+    'meta-page': {
+      name: 'Meta Page', category: 'communication', docs: metaPageGuide,
+      preset: {
+        command: 'env',
+        args: ['FB_TOOL_PACKAGES=reader,insights,moderation', 'FB_PACKAGES_READONLY=all', 'npx', '--yes', '@ivanbaev/facebook-mcp@0.8.0'],
+        keys: [{ name: 'FB_PAGE_TOKEN' }, { name: 'FB_PAGE_ID' }]
+      }
+    }
+  };
+  for (const [key, expected] of Object.entries(entries)) {
+    const entry = presetOf(key);
+    assert.equal(entry?.source, 'own', key);
+    assert.equal(entry.name, expected.name, key);
+    assert.equal(entry.category, expected.category, key);
+    assert.equal(entry.auth, 'command', key);
+    assert.equal(entry.docs, expected.docs, key);
+    assert.deepEqual(entry.preset, expected.preset, key);
+    assert.equal(offeredApp(key), undefined, key);
+    assert.deepEqual([customApp(key, { command: true }).name, customApp(key, { command: true }).docs], [expected.name, expected.docs], key);
+    assert.deepEqual([customApp(key).name, customApp(key).docs], [key, undefined], key);
+  }
 });

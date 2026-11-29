@@ -679,7 +679,7 @@ test('backup and restore round-trip every Engine\'s volume and key; failed extra
  writeFileSync(join(directory,'.work-sandbox-image'),'gtmworks-work-sandbox:local\n');
  // Each Engine's key lives in its own file, and travels in the archive (#385).
  const engineEnv=(name,volume,network,key)=>
-  `ENGINE_NAME=${name}\nENGINE_KEY=${key}\nENGINE_VOLUME=${volume}\nENGINE_NETWORK=${network}\n`;
+  `ENGINE_NAME=${name}\nENGINE_KEY=${key}\nENGINE_VOLUME=${volume}\nENGINE_NETWORK=${network}\nENGINE_PLUGIN_REVISION=\n`;
  const firstEnv=engineEnv('gtmworks-engine-first',firstVolume,'gtmworks-engine-first','a1'.repeat(32));
  const secondEnv=engineEnv('gtmworks-engine-second-company',secondVolume,'gtmworks-engine-second-company','b2'.repeat(32));
  writeFileSync(join(directory,'.engines/first/.env'),firstEnv,{mode:0o600});
@@ -974,7 +974,7 @@ test('an archive from before every Company had its own Engine restores as one En
  const secrets=Object.entries(generateInstallEnv()).map(([name,value])=>`${name}=${value}`).join('\n');
  writeFileSync(join(directory,'.env.install'),'fresh keys',{mode:0o600});
  writeFileSync(join(tree,'.env.install'),secrets);
- const engineEnv=`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${'a1'.repeat(32)}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\n`;
+ const engineEnv=`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${'a1'.repeat(32)}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\nENGINE_PLUGIN_REVISION=\n`;
  // The archived Engine file names the install's own database volume and network: only its key is taken, and the file is
  // written again with this release's standard names (#378, X2).
  writeFileSync(join(tree,'.engines/first/.env'),`ENGINE_NAME=gtmworks-engine-evil\nENGINE_KEY=${'a1'.repeat(32)}\nENGINE_VOLUME=gtmworks-install_database\nENGINE_NETWORK=gtmworks-install_default\n`,{mode:0o600});
@@ -1082,7 +1082,7 @@ if(args.some(arg=>String(arg).includes('/data/ssh/id_ed25519'))) { console.log('
  // This archive holds no .engines/: its Engine key comes back in .env.install and the installer moves it into the
  // Engine's own file, as an update does (#385).
  assert.equal(readFileSync(join(directory,'.env.install'),'utf8'),`${secrets.replace(`\nHERMES_API_KEY=${'a1'.repeat(32)}`,'')}\n`);
- assert.equal(readFileSync(join(directory,'.engines/first/.env'),'utf8'),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${'a1'.repeat(32)}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\n`);
+ assert.equal(readFileSync(join(directory,'.engines/first/.env'),'utf8'),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${'a1'.repeat(32)}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\nENGINE_PLUGIN_REVISION=\n`);
  // The key had left .env.install before web and the worker were recreated (#378, X3): a pre-#385 archive's key is
  // never in their environment for even one start.
  assert.doesNotMatch(readFileSync(join(directory,'env-at-up'),'utf8'),/HERMES_API_KEY=/, 'the containers start with no Engine key in their environment');
@@ -1783,6 +1783,31 @@ exit 0
    RESTORED_ENGINES:'http://gtmworks-engine-first:8642 http://gtmworks-engine-second-company:8642'},encoding:'utf8'});
  assert.notEqual(missing.status,0,missing.stdout);
  assert.match(missing.stderr,/The restored database names an Engine the backup did not hold \(http:\/\/gtmworks-engine-second-company:8642\): this archive is not complete\./);
+});
+
+// #1056: the plugin's revision is in every Engine's own file and in the service definition, so a release that changes only
+// the plugin recreates the Engine and Hermes loads it; a main Agent's copy from a release before the mount is removed
+// before that Engine starts, and a rollback puts the previous release's plugin back with its Engine files.
+test('a plugin-only release recreates the Engine, the old profile copy goes before it starts, and a rollback keeps the plugin', () => {
+ const installer=readFileSync('scripts/install.sh','utf8');
+ assert.match(installer,/write_plugin_revisions\(\)/);
+ assert.match(installer,/ENGINE_PLUGIN_REVISION=/);
+ assert.match(installer,/stash_old_profile_plugin\(\)/,'the old profile copy is moved aside by the installer');
+ assert.match(installer,/stash_old_profile_plugin "\$1" \|\| return 1/,'before the Engine starts');
+ assert.match(installer,/drop_stashed_profile_plugins/,'the stash is dropped once this release\'s Engines run');
+ assert.match(installer,/restore_stashed_profile_plugins/,'a rollback puts the per-profile plugin back');
+ assert.match(installer,/\.install-lock\/previous-engine\/gtmworks-plugin/,'the previous plugin is kept with the Engine files');
+ assert.match(installer,/previous-engine\/plugin-revisions/,'each Engine\'s previous revision is kept');
+ assert.match(installer,/ENGINE_PLUGIN_REVISION=%s/,'the rollback writes the kept revision back');
+ assert.match(installer,/"\$revision"/,'the kept revision is the one written');
+ assert.match(installer,/chmod -R a\+rX lib\/engine\/gtmworks-plugin/,'the rollback plugin is readable by the Engine user');
+ assert.match(installer,/find lib\/engine\/gtmworks-plugin -mindepth 1 -exec rm -rf/,'the rollback clears the mounted folder in place');
+ assert.match(installer,/the exit handler must not put them back again[^\n]*\n[^\n]*\n\s+engine_files=/,'a finished rollback is not repeated over the folders its Engines mount');
+ assert.match(installer,/chmod -R a\+rX \.install-lock\/previous-engine\/gtmworks-plugin/,'the kept plugin stays readable');
+ assert.match(installer,/worker_stopped=yes\n\s+compose stop worker/,'the previous worker is stopped before the Engines start');
+ const template=readFileSync('scripts/engine-template.yml','utf8');
+ assert.match(template,/GTMWORKS_PLUGIN_REVISION: \$\{ENGINE_PLUGIN_REVISION:-none\}/,'the revision is in the Engine service definition');
+ assert.match(template,/\.\.\/lib\/engine\/gtmworks-plugin:\/opt\/hermes\/plugins\/gtmworks:ro/);
 });
 
 // #883: the install proof's Conversation check sends its message as a Run on the Conversation's Engine session, through
