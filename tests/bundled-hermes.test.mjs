@@ -358,7 +358,7 @@ test('an update moves the Engine key a previous release left in .env.install int
  // worker joins under its container name only.
  assert.match(run,/network connect --alias web gtmworks-engine-first web-id/);
  assert.match(run,/network connect gtmworks-engine-first worker-id/);
- assert.equal(install.engineEnv(),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${previous.HERMES_API_KEY}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\n`);
+ assert.equal(install.engineEnv(),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${previous.HERMES_API_KEY}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\nENGINE_PLUGIN_REVISION=\n`);
  // The address and key reach the registration script, and no line of the app or the worker carries them.
  const registration=run.split('\n').find(line=>line.includes('scripts/install-engine.mjs'));
  assert.ok(registration,run);

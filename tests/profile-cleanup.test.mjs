@@ -14,9 +14,9 @@ const moneyRule='Publish or spend, on your screen or with any tool, only when a 
 const section=`<!-- gtmworks:rules -->\n## Publishing and spending\n${moneyRule}\n<!-- /gtmworks:rules -->`;
 const person='You write launch posts for the install check.\nKeep every line short.';
 const profile=()=>({soul:'',provider:'auto',model:'',key:'test-only-key',config:{},credentials:{}});
-const database=(agents,companies)=>({from:table=>({select:async()=>
- table==='hermes_agents'?{data:agents.map(name=>({company_id:company,profile:name})),error:null}
- :table==='company_profiles'?{data:companies.map(name=>({company_id:company,profile:name})),error:null}
+const database=(agents,companies,at=company)=>({from:table=>({select:async()=>
+ table==='hermes_agents'?{data:agents.map(name=>({company_id:at,profile:name})),error:null}
+ :table==='company_profiles'?{data:companies.map(name=>({company_id:at,profile:name})),error:null}
  :{data:null,error:{message:`unexpected ${table}`}}})});
 const soulOf=(fake,name)=>fake.settings.profiles.get(name).soul;
 const pluginFiles=(fake,name)=>{
@@ -33,12 +33,12 @@ test('the section gtmworks kept is taken out of every Agent\'s instructions, the
   fake.settings.profiles.set(main,{...profile(),soul:`${person}\n${section}\n`});
   // A person's text after the section by hand: the section goes, the lines around it stay as they were.
   fake.settings.profiles.set(agent,{...profile(),soul:`Brand: warm.\n${section}\nSign off as the team.\n`});
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:2,copies:0,lines:0,missing:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:2,copies:0,lines:0,missing:0,pending:0});
   assert.equal(soulOf(fake,main),person,'the person\'s text is exactly what it was');
   assert.equal(soulOf(fake,agent),'Brand: warm.\nSign off as the team.\n','the text around the section keeps its own line');
   // A second start, as after a restart: every profile is read and none is written.
   const puts=writes(fake,'PUT','/api/profiles/');
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,missing:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,missing:0,pending:0});
   assert.equal(writes(fake,'PUT','/api/profiles/'),puts,'a clean profile is not written again');
  } finally { await fake.close(); }
 });
@@ -48,7 +48,7 @@ test('a section from before #929 keeps the team\'s rules as ordinary instruction
  try {
   const legacy=`<!-- gtmworks:rules -->\n## Publishing and spending\n${moneyRule}\n\n## Rules the team gave you\nThe team told you the lasting rules below for your work in this company.\n\n- Be brief\n- Sign every post\n<!-- /gtmworks:rules -->`;
   fake.settings.profiles.set(main,{...profile(),soul:`${person}\n${legacy}\n`});
-  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:1,copies:0,lines:0,missing:0});
+  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:1,copies:0,lines:0,missing:0,pending:0});
   assert.equal(soulOf(fake,main),`${person}\n## Rules the team gave you\nThe team told you the lasting rules below for your work in this company.\n\n- Be brief\n- Sign every post\n`,'the team\'s rules stay as ordinary text, the money rule alone goes with the section');
   assert.equal((await cleanUpProfiles(database([],[main]))).sections,0,'the kept rules are not a section the next start rewrites');
  } finally { await fake.close(); }
@@ -72,11 +72,25 @@ test('the main Agent\'s own copy of the plugin and its line in the profile\'s se
  } finally { await fake.close(); }
 });
 
+test('an empty plugins object is nothing to remove, and a Company whose Engine record is not written yet stays pending', async () => {
+ const fake=await engineServing(company);
+ try {
+  fake.settings.bundledPlugin=true;
+  fake.settings.profiles.set(main,{...profile(),config:{plugins:{}}});
+  const before=writes(fake,'PUT','/api/config');
+  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:0,copies:0,lines:0,missing:0,pending:0});
+  assert.equal(writes(fake,'PUT','/api/config'),before,'an empty plugins object is not written again');
+ } finally { await fake.close(); }
+ // The update starts the worker before the app writes the Company's Engine record; a different Company has none here.
+ const other='20000000-0000-0000-0000-000000001056';
+ assert.deepEqual(await cleanUpProfiles(database([agent],[main],other)),{sections:0,copies:0,lines:0,missing:0,pending:2});
+});
+
 test('a profile the Engine no longer holds is left for the next start, written nothing', async () => {
  const fake=await engineServing(company);
  try {
   // No profile in the fake: every read is the Engine's 404, and nothing throws or is written.
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,missing:2});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,missing:2,pending:0});
   assert.equal(writes(fake,'PUT','/api/profiles/'),0);
  } finally { await fake.close(); }
 });

@@ -320,25 +320,25 @@ try {
 
  // The memory written in the first Company's main Agent's profile reaches its own Run only: one message to each of the
  // four Agents, and the fake model sees the marker in the first one's requests alone, on the other Engine never.
- const memory=[];
+ const promptOf=raw=>{ try { const body=JSON.parse(raw); const system=body.messages?.find(message=>message.role==='system')?.content;
+  return {body,text:typeof system==='string'?system:Array.isArray(system)?system.map(part=>part?.text||'').join('\n'):''}; } catch { return null; } };
+ const ruleIn=sent=>sent.some(raw=>{ const one=promptOf(raw); return one?.body?.tools?.length&&one.text.includes(publishingRule); });
+ const memory=[], runAsks=[];
  for(const entry of pair) for(const [agent,profile] of [[entry.agent,entry.profile],[entry.second,entry.secondProfile]])
-  memory.push((await ask(entry,agent,profile)).remembered);
+  runAsks.push(await ask(entry,agent,profile));
+ memory.push(...runAsks.map(one=>one.remembered));
  assert.deepEqual(memory,[true,false,false,false]);
  const seen=[memory[0],memory[2]];
  assert.deepEqual(seen,[true,false]);
  // The memory written in the company profile stayed with the main Agent; the moved Agent starts with an empty one.
- const after=[(await ask(first,first.agent,first.profile)).remembered,(await ask(first,first.second,first.secondProfile)).remembered];
- assert.deepEqual(after,[true,false]);
+ const afterAsks=[await ask(first,first.agent,first.profile),await ask(first,first.second,first.secondProfile)];
+ assert.deepEqual(afterAsks.map(one=>one.remembered),[true,false]);
 
  // #1056: gtmworks's plugin arrives with the install and puts the publishing-and-spending rule in every session's system
  // prompt, so a Run, a Routine's run and a board worker's run carry it on the main Agent and on another Agent, and no
  // profile's own instructions or settings remove it.
- const promptOf=raw=>{ try { const body=JSON.parse(raw); const system=body.messages?.find(message=>message.role==='system')?.content;
-  return {body,text:typeof system==='string'?system:Array.isArray(system)?system.map(part=>part?.text||'').join('\n'):''}; } catch { return null; } };
  const rule=publishingRule;
- const turns=()=>asked.map(promptOf).filter(one=>one?.body?.tools?.length);
- assert.ok(turns().length>=4,'every Agent\'s Run asked the model');
- assert.ok(turns().every(one=>one.text.includes(rule)),'the rule is in every Run\'s prompt, on the main Agent and on another Agent');
+ assert.ok(runAsks.every(one=>ruleIn(one.sent)),'the rule is in every Run\'s prompt, on the main Agent and on another Agent');
  for(const [agent,profile] of [[first.agent,first.profile],[first.second,first.secondProfile]]) {
   const routineMarker=`routine-${randomUUID().slice(0,8)}`;
   const job=await (await manage(firstEngine,`/api/cron/jobs?profile=${encodeURIComponent(profile)}`,{method:'POST',body:JSON.stringify({name:`install ${routineMarker}`,prompt:`Routine ${routineMarker}. Answer in one line.`,schedule:'every 12h',deliver:'local'})})).json();

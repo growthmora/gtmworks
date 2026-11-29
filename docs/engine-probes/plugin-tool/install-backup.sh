@@ -89,7 +89,7 @@ archive=$(find backups -name '*.tgz' -printf '%T@ %p\n' | sort -n | tail -n 1 | 
 tar -tzf "$archive" > "$work/archive.list"
 say "backup: $(grep -c . "$work/archive.list") entries; the plugin's entries:"
 grep -E "^engines/[^/]+/profiles/$profile/(plugins/$PLUGIN/[^/]*$|plugin-data/$PLUGIN/)" "$work/archive.list" | sed 's/^/  /'
-if grep -q "^engines/first/profiles/$profile/plugins/$PLUGIN/" "$work/archive.list"; then fail 'the backup holds no copy of the plugin: the install mounts it'; fi
+if grep -q "^engines/first/profiles/$profile/plugins/$PLUGIN/" "$work/archive.list"; then fail 'the backup holds a copy of the plugin in the profile: the install mounts it'; fi
 grep -q "^engines/first/profiles/$profile/plugin-data/$PLUGIN/data.db$" "$work/archive.list" || fail 'the backup holds what the plugin was told'
 
 # Emptied, installed again and restored by the install's own commands, as the proof's backup areas do.

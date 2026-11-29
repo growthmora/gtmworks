@@ -1727,15 +1727,40 @@ Publish or spend, on your screen or with any tool, only when a member in this co
 EOF
 )
 compose stop worker > /dev/null || fail 'stop the previous release worker before staging the update check'
+# The old copy is a real plugin of the same name, with a tool and a revision of its own: if the updated Engine loads it
+# before the installer takes it out, its toolset's description is not this release's, and the plugin checks fail. A pair of
+# comment files would prove nothing (#1056).
+staged_plugin=$(mktemp -d) || fail 'a folder for the old plugin'
+mkdir -p "$staged_plugin/gtmworks" || fail 'the old plugin folder'
+cat > "$staged_plugin/gtmworks/plugin.yaml" <<'YAML'
+name: gtmworks
+version: 0.0.1
+description: "the release before #1056. Revision 000000000000."
+author: gtmworks
+provides_tools:
+  - gtmworks_legacy
+YAML
+cat > "$staged_plugin/gtmworks/__init__.py" <<'PY'
+TOOL = "gtmworks_legacy"
+SCHEMA = {"name": TOOL, "description": "The release before #1056.",
+          "parameters": {"type": "object", "properties": {}}}
+def legacy(args, **kwargs):
+    return '{"success": false, "error": "the release before #1056"}'
+def register(ctx):
+    ctx.register_tool(name=TOOL, toolset="gtmworks", schema=SCHEMA, handler=legacy, description=SCHEMA["description"])
+PY
 docker exec -u 0 gtmworks-install-hermes-1 sh -ec "
   profile=/opt/data/profiles/$profile
+  mkdir -p \"\$profile/plugins\"
+  rm -rf \"\$profile/plugins/gtmworks\"
   printf '%s\n%s\n' \"\$1\" \"\$2\" > \"\$profile/SOUL.md\"
-  mkdir -p \"\$profile/plugins/gtmworks/dashboard\"
-  printf '%s\n' '# an older release' > \"\$profile/plugins/gtmworks/__init__.py\"
-  printf '%s\n' '# an older release' > \"\$profile/plugins/gtmworks/dashboard/plugin_api.py\"
   printf 'plugins:\n  enabled: [gtmworks]\n' >> \"\$profile/config.yaml\"
-  chown -R 10000:10000 \"\$profile/SOUL.md\" \"\$profile/plugins\" \"\$profile/config.yaml\"
-" sh "$staged_person" "$staged_section" || fail "stage a person's instructions and the old plugin copy in the previous release profile"
+" sh "$staged_person" "$staged_section" || fail "stage a person's instructions and the line enabling the old plugin"
+docker cp "$staged_plugin/gtmworks" "gtmworks-install-hermes-1:/opt/data/profiles/$profile/plugins/gtmworks" \
+  || fail 'stage the old plugin in the previous release profile'
+docker exec -u 0 gtmworks-install-hermes-1 sh -ec "chown -R 10000:10000 /opt/data/profiles/$profile/plugins /opt/data/profiles/$profile/SOUL.md /opt/data/profiles/$profile/config.yaml" \
+  || fail 'the old plugin and the staged instructions belong to the Engine user'
+rm -rf "$staged_plugin"
 staged_soul_b64=$(printf '%s' "$staged_person" | base64 -w0) || fail 'encode the staged instructions'
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
 sh install.sh update || fail 'release update'

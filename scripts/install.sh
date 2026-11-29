@@ -492,6 +492,25 @@ drop_install_env_key() {
   chmod 600 .install-lock/env.tmp || return 1
   mv .install-lock/env.tmp .env.install || return 1
 }
+# The plugin's revision, as plugin.yaml states it (lib/engine/gtmworks-plugin): a release whose plugin changed gets a new
+# one, and every Engine's file names it so Compose recreates the Engine and Hermes loads the new code (#1056).
+plugin_release_revision() {
+  sed -n 's/.*Revision \([0-9a-f]\{12\}\)\..*/\1/p' lib/engine/gtmworks-plugin/plugin.yaml 2> /dev/null | head -n 1
+}
+# A main Agent's own copy of gtmworks's plugin, from a release before #1056, is removed from its profile before the Engine
+# starts: a profile's plugin folder takes precedence over the install's mounted one, and an Engine that loads the old copy
+# keeps it registered after the files go (spec #1054, #1056). The volume is the Engine's own; the installer's node image
+# runs it, so no host path is needed. A volume with no profile (a fresh install) is left as it is.
+remove_old_profile_plugin() {
+  volume=$(sed -n 's/^ENGINE_VOLUME=//p' "$(engine_folder "$1")/.env" 2> /dev/null)
+  [ -n "$volume" ] || return 0
+  docker run --rm --user 0 -v "$volume:/data" --entrypoint sh "$node_image" -ec '
+    for dir in /data/profiles/co-*/plugins/gtmworks; do
+      [ -e "$dir" ] || continue
+      rm -rf "$dir"
+    done
+  ' || return 1
+}
 # One Engine's own file, written the moment it is complete (#378, C7): under a temporary name, owner-only, then moved into
 # place, so a run ended in the middle of it leaves no half file and no Engine without the key it was given.
 write_engine_env() {
@@ -506,10 +525,22 @@ write_engine_env() {
     printf 'ENGINE_KEY=%s\n' "$key" &&
     printf 'ENGINE_VOLUME=%s\n' "$volume" &&
     printf 'ENGINE_NETWORK=%s\n' "$network" &&
+    printf 'ENGINE_PLUGIN_REVISION=%s\n' "$(plugin_release_revision)" &&
     { [ -z "$kept" ] || printf '%s\n' "$kept"; }
   } > "$folder/.env.tmp" || return 1
   chmod 600 "$folder/.env.tmp" || return 1
   mv "$folder/.env.tmp" "$folder/.env" || return 1
+}
+# The release's plugin revision written into every Engine's file before its start: Compose recreates an Engine whose
+# environment changed, so a release that changes only the plugin still loads it (#1056). A fresh install has no Engine file
+# yet; write_engine_env writes the same value when it makes one.
+write_plugin_revisions() {
+  revision=$(plugin_release_revision)
+  for name in $(engine_names); do
+    file=$(engine_folder "$name")/.env
+    { grep -v '^ENGINE_PLUGIN_REVISION=' "$file" || true; printf 'ENGINE_PLUGIN_REVISION=%s\n' "$revision"; } > "$file.tmp" || return 1
+    chmod 600 "$file.tmp" && mv "$file.tmp" "$file" || return 1
+  done
 }
 # A container from the one-Hermes install (before ADR 0018) is not part of this compose file any more. It must stop
 # before the Engine template uses the same volume, and its volume is the first Engine's data. It is stopped, never
@@ -587,6 +618,8 @@ engine_start() {
   # The Engine's own key pair and its sandbox's host key are made or read before anything starts, so the sandbox it
   # starts with accepts exactly this Engine and its known_hosts already trusts the host key it will meet.
   sandbox_keys "$1" || return 1
+  # A main Agent's copy of the plugin from a release before #1056 goes before this Engine's start reads plugins (#1056).
+  remove_old_profile_plugin "$1" || return 1
   raise_sandbox_memory "$1" || return 1
   engine "$1" up -d --wait --wait-timeout "$wait" || return 1
   container=$(engine_project "$1")
@@ -662,6 +695,15 @@ keep_previous_engine() {
     [ -f "$file" ] || continue
     cp "$file" .install-lock/previous-engine/ || return 1
   done
+  # The plugin the previous release mounts comes back with its Engine files on a rollback (#1056): the new image's lib
+  # replaces it on disk, and the old template mounts the old plugin.
+  rm -rf .install-lock/previous-engine/gtmworks-plugin
+  if [ -d lib/engine/gtmworks-plugin ]; then
+    cp -R lib/engine/gtmworks-plugin .install-lock/previous-engine/gtmworks-plugin || return 1
+    : > .install-lock/previous-engine/plugin-kept || return 1
+  else
+    rm -f .install-lock/previous-engine/plugin-kept
+  fi
   keep_previous_release || return 1
   keep_sandbox_parts
 }
@@ -688,6 +730,12 @@ previous_engine_files_kept_back() {
     [ -f "$file" ] || continue
     cp "$file" scripts/ || return 1
   done
+  # The plugin the previous release's template mounts comes back with them; a previous release with none takes this
+  # release's out, as its template never mounts one (#1056).
+  rm -rf lib/engine/gtmworks-plugin
+  if [ -f .install-lock/previous-engine/plugin-kept ]; then
+    cp -R .install-lock/previous-engine/gtmworks-plugin lib/engine/gtmworks-plugin || return 1
+  fi
   rm -f .install-lock/work-sandbox-image
   if [ -f .install-lock/work-sandbox-rebuilt ] && [ "$(cat .work-sandbox-image 2> /dev/null)" = "$work_sandbox_tag" ]; then
     docker tag "$work_sandbox_tag-previous" "$work_sandbox_tag" || return 1
@@ -1715,6 +1763,9 @@ fi
 # Engines back and stops before its app or worker is replaced (ADR 0023); the release before ADR 0018 had no Engine
 # files, and the exit handler removes this release's after its rollback.
 if [ -n "$engine_files" ]; then engine_files=rollback; fi
+# The release's plugin revision reaches every Engine's file before its start, so a plugin-only release recreates the Engine
+# and Hermes loads it (#1056).
+write_plugin_revisions || exit 1
 if ! engines_up; then
   # A plain install run on the release before ADR 0018 moves its Engine as an update does, and puts it back the same way.
   if [ "$operation" = update ] || [ -f .install-lock/old-engine ]; then
