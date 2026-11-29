@@ -1662,6 +1662,9 @@ elif [ "$operation" = restore ]; then
   # first, as an install records it: a release pins it, a checkout builds it once.
   work_sandbox_image || return 1
   engines_up
+  # The Engines' start stops the worker so a previous release's plugin loop cannot write a profile (#1056); a restore has
+  # already started the app, so the worker starts again here.
+  compose start worker || return 1
   # The database now has this release's schema and every Company names one Engine, or names none (an archive made by an
   # earlier release): the record is settled in one transaction, as an update does (#378).
   ENGINE_ADDRESS="$engine_address" ENGINE_KEY="$(engine_key)" compose exec -T -e ENGINE_ADDRESS -e ENGINE_KEY web node scripts/install-engine.mjs || return 1
