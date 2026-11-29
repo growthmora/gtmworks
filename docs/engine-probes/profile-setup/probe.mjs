@@ -275,7 +275,7 @@ const ownSoul=await mentions('OWN-SOUL')>0;
  const everywhere=Object.values(surfaces).every(row=>[row.botChat,row.routine,row.worker,Array.isArray(row.run)?row.run:null].filter(Boolean).every(list=>list.includes(plugin)));
  const hintFor={run:'api_server',botChat:'cli',routine:'cron',worker:'kanban'};
  const hints=Object.values(surfaces).every(row=>Object.entries(hintFor).every(([surface,platform])=>!Array.isArray(row[surface])||row[surface].includes(`## RULE-HINT-${platform}`)));
- record('question 4',everywhere&&hints&&!rules(ownTurn2.sent).includes(plugin)&&rules(ownTurn2.sent).includes('## RULE-HINT-api_server')&&ownSoul&&rules(ownTurn3.sent).includes(plugin)
+ record('question 4',everywhere&&hints&&!rules(ownTurn2.sent).some(line=>line.startsWith("## RULE-PLUGIN"))&&rules(ownTurn2.sent).includes('## RULE-HINT-api_server')&&ownSoul&&rules(ownTurn3.sent).includes(plugin)
   &&putPlugins.status===200&&JSON.stringify((await raw(AGENT)).plugins??{})==='{}',
   'the plugin\'s section reaches a Run, a Bot Chat turn, a Routine and a board worker on every profile; a managed hint reaches each only under that surface\'s own platform key (api_server, cli, cron, kanban); no profile setting and no SOUL.md removes the hint, a profile\'s own plugins.disabled removes the plugin\'s section until the managed file pins plugins.disabled empty');
 
