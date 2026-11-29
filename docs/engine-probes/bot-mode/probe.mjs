@@ -4,7 +4,7 @@
 // API, the management listener's REST routes and its JSON-RPC socket `/api/ws`, the Engine's local gateway socket for a
 // person's side of a prompt), and the fake model's record of what it was sent. It ends with one verdict for each of the
 // five parts, and exits non-zero when an answer differs from the record (docs/engine-probes/bot-mode.md).
-import {spawn} from 'node:child_process';
+import {execFileSync,spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {engine,main,fail,must,manage,api,runs,makeProfile,startRun,waitRun,readRun,sleep} from '../engine-stack/engine.mjs';
@@ -60,10 +60,13 @@ const firstLine=text=>String(text??'').split('\n')[0];
 // (hermes_cli/gateway_client.py connect_gateway). That socket is inside the Engine's container, so the probe starts
 // person.py there: it attaches, waits for one prompt of the kind, and answers it. The probe itself opens no Hermes file
 // or database; the helper is the Engine's own client, run where that socket lives.
-function person(profile,session,kind,value,{delay=0}={}) {
+function person(profile,session,kind,value) {
  if(!engine.container) fail('answer a prompt as a person','no ENGINE_CONTAINER');
+ // The helper waits for this file before answering: the probe reads the Run and tries its own route first, then
+ // touches it. A fixed delay would let a slow route check observe a turn the person had already finished.
+ const signal=`/tmp/bot-mode-answer-${randomUUID()}`;
  const child=spawn('docker',['exec','-i','-u','10000',engine.container,'/opt/hermes/.venv/bin/python','-',
-  profile,session,kind,String(value),'120',String(delay)]);
+  profile,session,kind,String(value),'120',signal,'0']);
  let out='';
  child.stdout.on('data',data=>{ out+=data; for(const line of String(data).split('\n')) if(line) say(`  person: ${line}`); });
  child.stderr.on('data',data=>{ out+=data; });
@@ -74,7 +77,8 @@ function person(profile,session,kind,value,{delay=0}={}) {
   const hit=await until(`the person sees the ${kind} prompt`,async()=>/PROMPT (\{.*\})/.exec(out),{timeout:120000,every:100});
   return JSON.parse(hit[1]);
  };
- return {done,attached,prompt};
+ const release=()=>execFileSync('docker',['exec','-u','10000',engine.container,'touch',signal]);
+ return {done,attached,prompt,release};
 }
 // The kept model request of a turn started by an agent's message (the target's side), not the sender's own call.
 const targetTurn=async marker=>(await requests()).filter(one=>one.users.some(text=>String(text).startsWith('Message from'))
@@ -309,13 +313,14 @@ await main(async()=>{
  // 7b. The same question with a person attached the way the Desktop is: the prompt waits on the session, the Run's own
  // /clarify route cannot answer it, and the person's answer over the Engine's local gateway socket resolves it.
  const m7b=mark();
- const person7b=person(ALPHA,chat.id,'clarify','Team',{delay:4});
+ const person7b=person(ALPHA,chat.id,'clarify','Team');
  await person7b.attached();
  const t7b=Date.now();
  const asking=await startRun(ALPHA,`Ask ${m7b}.\nCALL clarify {"questions":[{"question":"Which plan ${m7b}?","choices":["Starter","Team"]}]}\nREPLY plan ${m7b}`,{session_id:chat.id});
  const prompt7b=await person7b.prompt();
  const run7b=await readRun(ALPHA,asking.run_id);
  const viaRun7b=await api(`${runs(ALPHA)}/${asking.run_id}/clarify`,{method:'POST',body:{request_id:prompt7b.prompt_id,execution_generation:prompt7b.execution_generation,answer:'Team'}});
+ person7b.release();
  const answered7b=await waitRun(ALPHA,asking.run_id);
  const helper7b=await person7b.done;
  const result7b=String((await messages(ALPHA,chat.id)).filter(one=>one.role==='tool'&&one.tool_name==='clarify').at(-1)?.content);
@@ -343,13 +348,14 @@ await main(async()=>{
  // 7d. The same command with a person attached: the prompt is on the session, the Run's own /approval route cannot
  // answer it either, and the person's "once" runs the command.
  const m7d=mark();
- const person7d=person(ALPHA,chat.id,'approval','once',{delay:4});
+ const person7d=person(ALPHA,chat.id,'approval','once');
  await person7d.attached();
  const t7d=Date.now();
  const allowing=await startRun(ALPHA,`Clean ${m7d}.\nCALL terminal {"command":"rm -rf /work/probe-${m7d}"}\nREPLY cleaned ${m7d}`,{session_id:chat.id});
  const prompt7d=await person7d.prompt();
  const run7d=await readRun(ALPHA,allowing.run_id);
  const viaRun7d=await api(`${runs(ALPHA)}/${allowing.run_id}/approval`,{method:'POST',body:{request_id:prompt7d.prompt_id,execution_generation:prompt7d.execution_generation,choice:'once'}});
+ person7d.release();
  const allowedDone=await waitRun(ALPHA,allowing.run_id);
  const helper7d=await person7d.done;
  const allowedResult=String((await messages(ALPHA,chat.id)).filter(one=>one.role==='tool'&&one.tool_name==='terminal').at(-1)?.content);
@@ -362,10 +368,11 @@ await main(async()=>{
 
  // 7e. A person refuses it: the command does not run.
  const m7e=mark();
- const person7e=person(ALPHA,chat.id,'approval','deny',{delay:2});
+ const person7e=person(ALPHA,chat.id,'approval','deny');
  await person7e.attached();
  const denying=await startRun(ALPHA,`Clean ${m7e}.\nCALL terminal {"command":"rm -rf /work/probe-${m7e}"}\nREPLY cleaned ${m7e}`,{session_id:chat.id});
  await person7e.prompt();
+ person7e.release();
  const deniedDone=await waitRun(ALPHA,denying.run_id);
  const helper7e=await person7e.done;
  const deniedResult=String((await messages(ALPHA,chat.id)).filter(one=>one.role==='tool'&&one.tool_name==='terminal').at(-1)?.content);
@@ -414,11 +421,11 @@ await main(async()=>{
  const rootTurn=await seenAt(rootMark);
  const rootBack=await backToSender(rootMark);
  const rootAckQueued=/"status": "queued"/.test(rootAsk.ack);
- say(`question 8: the root profile: the ack ${rootAsk.ack.slice(0,220)}; its Bot Chat ${rootHeld.chat.id} now holds ${JSON.stringify(firstLine(rootHeld.message.content))} and its answer ${JSON.stringify(rootHeld.answer?.content)}; its turn was offered message_agent ${rootTurn?.tools.includes('message_agent')} and the section ${rootTurn?.headings.includes('## Messaging other agents')}; the reply came back as ${rootBack.display_kind}`);
+ say(`question 8: the root profile: the ack ${rootAsk.ack.slice(0,220)}; its Bot Chat ${rootHeld.chat.id} now holds ${JSON.stringify(firstLine(rootHeld.message.content))} and its answer ${JSON.stringify(rootHeld.answer?.content)}; its turn was offered tools ${JSON.stringify(rootTurn?.tools)} and the section ${rootTurn?.headings.includes('## Messaging other agents')}; the reply came back as ${rootBack.display_kind}`);
  record('8-root',rootAckQueued&&String(rootHeld.message.content).startsWith('Message from 🤖 Sender Analyst (@sender): ')&&rootHeld.answer
-  &&rootTurn?.tools.includes('message_agent')&&rootTurn?.headings.includes('## Messaging other agents')
+  &&rootTurn?.tools.includes('message_agent')&&rootTurn?.tools.includes('terminal')&&rootTurn?.headings.includes('## Messaging other agents')
   &&String(rootBack.content).includes(`root answers ${rootMark}`),
-  'the root profile is a valid target: the Engine mints its Bot Chat, runs a turn there with the message attributed, offers that turn message_agent and the roster section (a non-Bot profile becomes a Bot Chat sender once messaged), answers, and the answer returns to the sender');
+  'the root profile is a valid target: the Engine mints its Bot Chat, runs a turn there with the message attributed, offers that turn the profile\'s own tools (message_agent among them) and the roster section (a non-Bot profile becomes a Bot Chat sender once messaged), answers, and the answer returns to the sender');
 
  const spaceMark=mark();
  const spaceRunApi=await api(`/p/${SPACE}/v1/runs`,{method:'POST',body:{input:'hi'}});
@@ -427,10 +434,10 @@ await main(async()=>{
  const spaceTurn=await seenAt(spaceMark);
  const spaceBack=await backToSender(spaceMark);
  const spaceAckQueued=/"status": "queued"/.test(spaceAsk.ack);
- say(`question 8: the shared space: its Run API answered ${spaceRunApi.status} ${spaceRunApi.json?.error?.code??''}; the message ack ${spaceAsk.ack.slice(0,220)}; its Bot Chat ${spaceHeld.chat.id} now holds ${JSON.stringify(firstLine(spaceHeld.message.content))} and its answer ${JSON.stringify(spaceHeld.answer?.content)}; its turn was offered message_agent ${spaceTurn?.tools.includes('message_agent')}; the reply came back as ${spaceBack.display_kind}`);
+ say(`question 8: the shared space: its Run API answered ${spaceRunApi.status} ${spaceRunApi.json?.error?.code??''}; the message ack ${spaceAsk.ack.slice(0,220)}; its Bot Chat ${spaceHeld.chat.id} now holds ${JSON.stringify(firstLine(spaceHeld.message.content))} and its answer ${JSON.stringify(spaceHeld.answer?.content)}; its turn was offered tools ${JSON.stringify(spaceTurn?.tools)}; the reply came back as ${spaceBack.display_kind}`);
  record('8-space',spaceRunApi.status===401&&spaceAckQueued&&String(spaceHeld.message.content).startsWith('Message from 🤖')
-  &&spaceHeld.answer&&spaceTurn?.tools.includes('message_agent')&&String(spaceBack.content).includes(`space answers ${spaceMark}`),
-  'a profile made as the Company\'s shared space (no Run API key) is a valid target too: its Run API refuses every Run, yet the agent-to-agent door mints its Bot Chat, runs a turn there, offers message_agent, answers, and the answer returns to the sender');
+  &&spaceHeld.answer&&spaceTurn?.tools.includes('message_agent')&&spaceTurn?.tools.includes('terminal')&&String(spaceBack.content).includes(`space answers ${spaceMark}`),
+  'a profile made as the Company\'s shared space (no Run API key) is a valid target too: its Run API refuses every Run, yet the agent-to-agent door mints its Bot Chat, runs a turn there with the profile\'s own tools (message_agent among them), answers, and the answer returns to the sender');
 
  // The means the Engine offers to keep such a profile out, each tried in turn.
  const hidden=await rpc('profiles.configure',{name:SPACE,ui_meta:{'hermes-bots':{title:'Shared folder',hidden:true}}});
@@ -438,23 +445,32 @@ await main(async()=>{
  const hiddenAsk=await askAgent(SPACE,hiddenMark,`hidden answers ${hiddenMark}`);
  const hiddenHeld=await heldBy(SPACE,hiddenMark);
  const hiddenBack=await backToSender(hiddenMark);
- say(`question 8: the profile's hidden state (ui_meta hermes-bots hidden true, the Desktop's roster flag): written ${hidden.applied?.ui_meta}; the message ack ${hiddenAsk.ack.slice(0,160)}; its reply came back ${hiddenHeld.answer?'yes':'no'}`);
+ say(`question 8: the Engine's ui_meta hidden flag (not the Desktop's own local hide): written ${hidden.applied?.ui_meta}; the message ack ${hiddenAsk.ack.slice(0,160)}; its reply came back ${hiddenHeld.answer?'yes':'no'}`);
  record('8-hidden',hidden.applied?.ui_meta===true&&/"status": "queued"/.test(hiddenAsk.ack)&&hiddenHeld.answer&&String(hiddenBack.content).includes(`hidden answers ${hiddenMark}`),
-  'the roster-hiding flag does not stop the delivery: the Engine never reads it for a target (the Desktop keeps the real hide in its own local storage, and its code says a hidden bot keeps working and stays mentionable)');
+  'the Engine\'s ui_meta hidden write does not stop the delivery: the roster and dispatch never read it for a target; the Desktop\'s actual hide is local display state, and its source says a hidden bot keeps working and stays mentionable');
 
  const soulSeen=await mentions(SOUL);
  say(`question 8: the shared space's own instructions (its SOUL) are in ${soulSeen.count} of ${soulSeen.of} kept model requests; its turn still ran and answered`);
  record('8-instructions',soulSeen.count>0&&Boolean(spaceHeld.answer),
   'the target\'s own instructions reach its prompt (measured) but stop nothing: the Engine delivers the message and starts the turn; only the target itself could refuse in its answer, after the work has started');
 
- const targetSwitch=await manage(`/api/config${q(SPACE)}`,{method:'PUT',body:{config:{agent:{bot_mode_protocol:false}}}});
- const switchTargetMark=mark();
- const switchTargetAsk=await askAgent(SPACE,switchTargetMark,`switch answers ${switchTargetMark}`);
- const switchTargetHeld=await heldBy(SPACE,switchTargetMark);
- const switchTargetBack=await backToSender(switchTargetMark);
- say(`question 8: with the protocol switch off on the target (agent.bot_mode_protocol false, written ${targetSwitch.status}): the message ack ${switchTargetAsk.ack.slice(0,160)}; its reply came back ${switchTargetHeld.answer?'yes':'no'}`);
- record('8-target-switch',targetSwitch.status===200&&/"status": "queued"/.test(switchTargetAsk.ack)&&switchTargetHeld.answer&&String(switchTargetBack.content).includes(`switch answers ${switchTargetMark}`),
-  'the target\'s own protocol switch changes what its Bot Chat offers, not what it accepts: the message is still delivered and its turn runs');
+ // A fresh target with the switch off before its first turn: the setting is read at the agent's start, so this is the
+ // meaningful test of whether the target's switch keeps a delivery out.
+ const FRESH=`cs-${randomUUID().replaceAll('-','')}`;
+ const freshMade=await must(`make the fresh target ${FRESH}`,manage('/api/profiles',{method:'POST',body:{name:FRESH,no_skills:true}}));
+ const freshSwitch=await manage(`/api/config${q(FRESH)}`,{method:'PUT',body:{config:{agent:{bot_mode_protocol:false}}}});
+ say(`question 8: made the fresh target ${FRESH} (soul_set ${freshMade.soul_set}) and wrote its protocol switch off ${freshSwitch.status} before any delivery`);
+ await sleep(3000);
+ const freshMark=mark();
+ const freshAsk=await askAgent(FRESH,freshMark,`fresh answers ${freshMark}`);
+ const freshHeld=await heldBy(FRESH,freshMark);
+ const freshTurn=await seenAt(freshMark);
+ const freshBack=await backToSender(freshMark);
+ say(`question 8: with the protocol switch off on a fresh target before its first turn: the message ack ${freshAsk.ack.slice(0,160)}; its first turn was offered tools ${JSON.stringify(freshTurn?.tools)}; its answer ${JSON.stringify(freshHeld.answer?.content)}; the reply came back ${freshBack.display_kind}`);
+ record('8-target-switch',freshSwitch.status===200&&/"status": "queued"/.test(freshAsk.ack)&&freshHeld.answer
+  &&!freshTurn?.tools.includes('message_agent')&&!freshTurn?.headings.includes('## Messaging other agents')
+  &&String(freshBack.content).includes(`fresh answers ${freshMark}`),
+  'a target\'s protocol switch off before its first turn is read at that agent\'s start: the target\'s own Bot Chat is offered neither message_agent nor the section, yet the delivery still runs and the reply returns; the switch changes what the target offers, not what it accepts');
 
  // The protocol switch on a sender, read at its agent's first turn, takes its own message_agent away.
  const SWITCHER='switch-sender';

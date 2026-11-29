@@ -3,7 +3,9 @@ Engine's gateway socket through its own gateway client (hermes_cli.gateway_clien
 for one pending prompt of a kind on a session, and answer it. This is a probe helper, not part of the
 product; run.sh's probe starts it inside the Engine's container, where that socket lives.
 
-Arguments: <profile> <session id> <clarify|approval> <answer-or-choice> [timeout seconds] [delay seconds]
+Arguments: <profile> <session id> <clarify|approval> <answer-or-choice> [timeout seconds] [signal path] [delay seconds]
+The answer waits for the signal file when one is given, so the probe can read the Run and try its own route first;
+without a signal it waits the delay (or not at all).
 Prints ``ATTACHED``, then ``PROMPT {json}`` for the prompt, then ``ANSWERED {json}`` after the answer.
 """
 import asyncio
@@ -14,7 +16,8 @@ from pathlib import Path
 
 profile, session, kind, value = sys.argv[1:5]
 timeout = float(sys.argv[5]) if len(sys.argv) > 5 else 120.0
-answer_delay = float(sys.argv[6]) if len(sys.argv) > 6 else 0.0
+signal = sys.argv[6] if len(sys.argv) > 6 else ''
+answer_delay = float(sys.argv[7]) if len(sys.argv) > 7 else 0.0
 home = Path('/opt/data') if profile == 'default' else Path('/opt/data/profiles') / profile
 
 
@@ -41,7 +44,10 @@ async def main():
             prompt = next((p for p in snap.get('prompts') or [] if p.get('kind') == kind), None)
             if prompt is not None:
                 print('PROMPT ' + json.dumps(prompt), flush=True)
-                if answer_delay:
+                if signal:
+                    while not Path(signal).exists() and time.monotonic() < deadline:
+                        await asyncio.sleep(0.5)
+                elif answer_delay:
                     await asyncio.sleep(answer_delay)
                 if kind == 'clarify':
                     answer = await client.rpc('clarify.respond', session_id=session,
