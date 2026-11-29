@@ -9,9 +9,8 @@ export type { PermissionChoice };
 // `failed` when it never reached the Engine: the Run had ended or stopped waiting before it was delivered.
 // What Lead's turn of a run holds besides its words is a card: an Agent Lead made in it (#13). The card is in Lead's reply of that run;
 // when Lead wrote nothing but the call, it is Lead's whole turn (`kind` made) after the message that asked. A card any
-// Agent shows with its reply (#136) is placed the same way. A job the chat's Agent handed another Agent (#317, #475) is a
-// quiet row under that reply (`kind` handed), drawn from gtmworks's own record of the handover, and the other Agent's
-// answer is its own message after it (withHandoverAnswers).
+// Agent shows with its reply (#136) is placed the same way. The Handover is gone (#1031): a Conversation draws no
+// "Handed to" row; Agents message each other from their team chats (`kind` fromAgent, toAgent and the profile lines).
 // The rule record is gone (#929): no line says a lasting rule was saved, suggested or decided. The request queues are
 // gone (#930): no card asks for an Agent, asks to open one or proposes a change, and no line says how one was answered.
 export type MadeAgent={id:string,connection_id:string,name:string,job:string,apps:string[],fresh:boolean,created_at:string};
@@ -70,7 +69,7 @@ const replyReaders:{[K in ReplyCard['kind']]:(row:ReplyCardRow,apps:AppStates)=>
 export const offeredChoices=(card:Extract<ReplyCard,{kind:'permission'}>,may:readonly PermissionChoice[]):PermissionChoice[]=>
  (['deny','always','once'] as const).filter(choice=>card.choices.includes(choice)&&may.includes(choice));
 export const replyCardOf=(row:ReplyCardRow,apps:AppStates=null):ReplyCard|null=>Object.hasOwn(replyReaders,row.kind)?replyReaders[row.kind as ReplyCard['kind']](row,apps):null;
-export type LeadCard={kind:'made',agent:MadeAgent}|{kind:'reply',card:ReplyCard}|{kind:'handed',from:{name:string,face:string},name:string,face:string,goal:string,failed?:true,stopped?:true}
+export type LeadCard={kind:'made',agent:MadeAgent}|{kind:'reply',card:ReplyCard}
  // The morning's card (#183) sits under the main Agent's greeting in a Conversation the morning opened.
  |{kind:'morning',morning:import('./good-morning-card').MorningCard};
 // The tool calls the Engine made for the Run of an Agent's reply (#141), in the Engine's order, and the Run's length in
@@ -104,7 +103,7 @@ export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'n
 // A message its person just sent is drawn by the page before its record holds it (`sending`, #756, lib/sending.ts),
 // `posting` until the send is answered; no record the server reads has one. On the Engine (#877) it names its Run once
 // the Engine took it (`run`), and is `behind` while the Engine says it waits its turn behind another.
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'handed'|'handedOn'|'sending'|'summary'|'plain'|'routine'|'routineFailed',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,model_refused?:boolean,agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string};
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,model_refused?:boolean,agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string};
 type StoredMessage=ConversationMessage&{run_id:string,hand_card?:number|null,missed_files?:string[]|null};
 export const conversationColumns='id,agent_id,kept_agent_id,agent_name,hermes_session_id,good_morning,good_morning_day,hermes_agents(connection_id,is_default)';
 // A card of a run as the record places it. A question (#138) also carries the answer its person gave, drawn as their
@@ -155,32 +154,12 @@ export const shown=(messages:StoredMessage[],ends:RunEnd[]=[],leadCards:PlacedCa
   :replied||!cards.length?[...own,...asked]:[...own,...asked,{id:message.id,author:'agent',author_name:agentName,body:'',created_at:ofRun[0].at,kind:'made',cards}];
  return turn;
 });
-// #475: the asked Agent's answer to a handover, drawn as that Agent's own message, with "to {asking Agent}" on its
-// sender line (`kind` handed, `to`), where it came in: after the reply that handed the job over and before the asking
-// Agent's own reply, which was written after it. It is gtmworks's record, never a message of the Conversation.
-export type HandoverAnswer={id:number,from:string,name:string,face:string,body:string,at:string};
-export const withHandoverAnswers=(record:ConversationMessage[],answers:HandoverAnswer[]):ConversationMessage[]=>
- mergedByTime(record,[...answers].sort((a,b)=>a.at.localeCompare(b.at)||a.id-b.id).map((answer):ConversationMessage=>({id:answer.id,author:'agent',author_name:answer.name,face:answer.face,...replyShown(answer.body),created_at:answer.at,kind:'handed',to:answer.from})),'after');
-// #477: a job an asked Agent handed on, made inside that Agent's Run rather than under a reply of the chat, is its own
-// quiet row among the turns (`kind` handedOn), where it was made: after the answer that handed it on was asked for, and
-// before the answer it brought back.
-export type HandedOn={id:number,card:Extract<LeadCard,{kind:'handed'}>,at:string};
-export const withHandedOn=(record:ConversationMessage[],steps:HandedOn[]):ConversationMessage[]=>
- mergedByTime(record,[...steps].sort((a,b)=>a.at.localeCompare(b.at)||a.id-b.id).map((step):ConversationMessage=>({id:step.id,author:'agent',author_name:step.card.from.name,face:step.card.from.face,body:'',created_at:step.at,kind:'handedOn',cards:[step.card]})),'after');
-// Lines no message stores, each put where it happened among the record's items: already in time order, and drawn before
-// an item of the same moment (`before`) or after it (`after`).
-const mergedByTime=(record:ConversationMessage[],lines:ConversationMessage[],ties:'before'|'after'):ConversationMessage[]=>{
- const left=[...lines]; const merged:ConversationMessage[]=[];
- for(const message of record) { while(left.length&&(ties==='before'?left[0].created_at<=message.created_at:left[0].created_at<message.created_at)) merged.push(left.shift()!); merged.push(message); }
- return [...merged,...left];
-};
 // How each ended run ended, as the old record of a Conversation kept it; its token use is Hermes's own (#347).
 // A run that failed for a cause a retry cannot fix is no_model (#422), no_credit, key_refused or model_missing (#457), or
 // no_access when every account it could use ran out (#622).
 export type RunEnd={run_id:string,outcome:'completed'|'stopped'|'lost'|'failed'|'no_model'|'no_credit'|'key_refused'|'model_missing'|'no_access'};
-// A person's message whose run has no stored reply yet and has not been recorded as ended. A job command's Run (#358)
-// is the target Agent's, which the handover's own row closes: it is no Run of the chat's Agent and never waits here.
-export const waiting=(messages:StoredMessage[],ends:RunEnd[]=[],handed:ReadonlySet<string>=new Set())=>messages.filter(message=>message.author==='person'&&!handed.has(message.run_id)&&!messages.some(other=>other.author==='agent'&&other.run_id===message.run_id)&&!ends.some(run=>run.run_id===message.run_id));
+// A person's message whose run has no stored reply yet and has not been recorded as ended.
+export const waiting=(messages:StoredMessage[],ends:RunEnd[]=[])=>messages.filter(message=>message.author==='person'&&!messages.some(other=>other.author==='agent'&&other.run_id===message.run_id)&&!ends.some(run=>run.run_id===message.run_id));
 // How the latest message's run ended without a reply (any end but completed), or null when it did not.
 export const latestEnd=(messages:StoredMessage[],ends:RunEnd[])=>{ const latest=messages.filter(message=>message.author==='person').at(-1); return (latest&&ends.find(run=>run.run_id===latest.run_id&&run.outcome!=='completed')?.outcome)||null; };
 // A chat is named by its first message: its first line, or, for a message that carries images alone, its first file

@@ -1,0 +1,73 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { engineServing } from './engine-records.mjs';
+import { wakeAgentReplies } from '../lib/agent-replies.mjs';
+import { openBotChat, sendBotChat } from '../lib/engine/bot-chat.mjs';
+
+// #1031 (spec #1017): an Agent messages another from its team chat with the Engine's own message_agent, and the reply
+// comes back into its Bot Chat; the pinned Engine wakes nobody then (docs/engine-probes/bot-mode.md, question 6). The
+// worker's check starts one Run in the asking Agent's chat when a reply is its newest message, and never a second for
+// the same reply.
+const rs='10000000-0000-0000-0000-000000000001';
+const [alpha,beta]=[`ag-${'a'.repeat(32)}`,`ag-${'b'.repeat(32)}`];
+const agents=[{company_id:rs,profile:alpha},{company_id:rs,profile:beta}];
+// The worker's database: the Agents' rows, read a page at a time.
+const database={from:(/** @type {string} */ table)=>({select:()=>({order:()=>({range:async(/** @type {number} */ from,/** @type {number} */ to)=>
+ table==='hermes_agents'?{data:agents.slice(from,to+1),error:null}:{data:null,error:{message:`unexpected ${table}`}}})})})};
+const until=async(/** @type {()=>boolean} */ done)=>{ for(let tries=0;tries<200&&!done();tries++) await new Promise(resolve=>setTimeout(resolve,10)); assert.ok(done()); };
+
+test('the reply to an Agent\'s message starts one Run in its team chat, and no second one for the same reply',async()=>{
+ const fake=await engineServing(rs);
+ try {
+  for(const profile of [alpha,beta]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  fake.settings.messageAsks=input=>input.includes('Ask Beta')?{target:beta,message:'How many leads came in?'}:null;
+  fake.settings.messageAgentReply=()=>'42 leads.';
+  const connection={address:fake.address,managementAddress:fake.managementAddress,key:fake.settings.key,profile:alpha};
+  const opened=await openBotChat(connection,{name:'Alpha'});
+  assert.equal(opened.state,'found');
+  const chat=/** @type {string} */(opened.session);
+  const seen=new Map();
+  // Nothing has come back yet: the check starts nothing.
+  assert.deepEqual(await wakeAgentReplies(database,{seen}),{woken:0});
+  await sendBotChat(connection,{session:chat,input:'Message from Mona: Ask Beta for the leads.',idempotencyKey:'send-1'});
+  const notice=()=>fake.settings.sessions.get(chat)?.messages.some(message=>message.display_kind==='process_complete');
+  await until(()=>!!notice());
+  const before=fake.settings.runs.length;
+  assert.deepEqual(await wakeAgentReplies(database,{seen}),{woken:1});
+  const woken=fake.settings.runs.slice(before);
+  assert.equal(woken.length,1);
+  assert.equal(woken[0].profile,alpha);
+  assert.equal(woken[0].sessionId,chat,'the Run is in the asking Agent\'s own team chat');
+  // The same reply, asked again before the Run has started, and after it ran: no second Run.
+  assert.deepEqual(await wakeAgentReplies(database,{seen}),{woken:0});
+  await until(()=>!!woken[0].liveDone);
+  assert.deepEqual(await wakeAgentReplies(database,{seen:new Map()}),{woken:0},'a worker started afresh finds the reply answered');
+  assert.equal(fake.settings.runs.length,before+1);
+  // Beta's own chat holds the message and its reply, and nothing woke Beta again: its newest message is its reply.
+  assert.equal(fake.settings.sessions.get(fake.settings.botChats.get(beta).id).messages.at(-1).role,'assistant');
+ } finally { await fake.close(); }
+});
+
+test('a worker started afresh with a reply still unanswered starts its one Run, and a replay of it starts none',async()=>{
+ const fake=await engineServing(rs);
+ try {
+  for(const profile of [alpha,beta]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  fake.settings.messageAsks=input=>input.includes('ask')?{target:'hermes',message:'Ping.'}:null;
+  fake.settings.liveHold=false;
+  const connection={address:fake.address,managementAddress:fake.managementAddress,key:fake.settings.key,profile:alpha};
+  const chat=/** @type {string} */((await openBotChat(connection,{name:'Alpha'})).session);
+  await sendBotChat(connection,{session:chat,input:'Message from Mona: ask the root.',idempotencyKey:'send-2'});
+  await until(()=>!!fake.settings.sessions.get(chat)?.messages.some(message=>message.display_kind==='process_complete'));
+  const before=fake.settings.runs.length;
+  // Two workers' passes at once, each with its own memory: the Engine's idempotency replays the one Run.
+  const [one,two]=await Promise.all([wakeAgentReplies(database,{seen:new Map()}),wakeAgentReplies(database,{seen:new Map()})]);
+  assert.equal(one.woken+two.woken>=1,true);
+  assert.equal(fake.settings.runs.length,before+1);
+ } finally { await fake.close(); }
+});
+
+test('an Engine that does not answer wakes nothing and fails no pass',async()=>{
+ const fake=await engineServing(rs);
+ await fake.close();
+ assert.deepEqual(await wakeAgentReplies(database,{seen:new Map()}),{woken:0});
+});

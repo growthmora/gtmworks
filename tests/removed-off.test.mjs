@@ -72,6 +72,19 @@ test('the Projects page (#1034) lists work_projects, and the schema still has it
  assert.match(schema,/^CREATE TABLE public\.work_projects \(/m);
 });
 
+test('the Handover (#1031) lists its table, the old board\'s note Runs it last read, and every database function made for it', () => {
+ const { tables, functions } = features.handover;
+ assert.deepEqual(tables,['agent_handovers','note_runs']);
+ const schema=readFileSync('supabase/schema.sql','utf8');
+ for(const table of tables) assert.match(schema,new RegExp(`^CREATE TABLE public\\.${table} \\(`,'m'),table);
+ // Every function named for a Handover or for handing a job to an Agent, a Channel's excepted (the Channels' check
+ // lists those): the hand card a person marks done is another thing and stays.
+ const handover=/handover|hand_to_agent/;
+ const channels=JSON.parse(readFileSync('tests/channel-names.json','utf8')).functions;
+ assert.deepEqual(made.filter(name=>handover.test(name)&&!channels.includes(name)&&!functions.includes(name)).sort(),[],'a Handover function the list leaves out');
+ assert.deepEqual(unmade(functions),[],'a listed function the schema does not have');
+});
+
 test('the check finds a removed table or function named in code, and passes names that only hold one', () => {
  assert.deepEqual(removedNames("const {data}=await db.from('agent_rules').select('id');"),[{name:'agent_rules',line:1}]);
  assert.deepEqual(removedNames("const {data}=await db.from('work_projects').select('name,goal,status');"),[{name:'work_projects',line:1}]);

@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1031,
+  "date": "2026-11-29",
+  "en": { "title": "Agents message each other in their team chats", "body": "An Agent now asks another Agent from its team chat: both team chats show the message and the reply, with the other Agent's face and name, and the asking Agent carries on by itself once the reply arrives. From your private chat, an Agent makes a Card for another Agent instead." },
+  "ar": { "title": "الوكلاء بقوا يبعتوا لبعض في شات الفريق", "body": "الوكيل بقى يسأل وكيل تاني من شات الفريق بتاعه: شات الفريق بتاع الاتنين بيبيّن الرسالة والرد، بوش واسم الوكيل التاني، والوكيل اللي سأل بيكمّل لوحده أول ما الرد يوصل. ومن محادثتك الخاصة، الوكيل بيعمل بطاقة للوكيل التاني بدل كده." }
+ },
+ {
   "issue": 1029,
   "date": "2026-11-29",
   "en": { "title": "A recurring task can send its result to the team chat", "body": "Each recurring task has a switch that sends its result to its Agent's team chat, where the Agent answers it, one more reply for each run; a task that stays silent leaves nothing and one that fails says so. Every task's row also opens its last result." },

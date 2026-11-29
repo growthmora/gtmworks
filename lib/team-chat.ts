@@ -4,7 +4,7 @@ import type { supabase } from './supabase';
 import type { ConversationMessage } from './conversations';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
-import { agentEngine } from './engine/handle.mjs';
+import { agentEngine, agentTurn, isWakeTurn, seenAgents } from './engine/handle.mjs';
 import { uuid } from './conversations';
 import { logActionFailure } from './diagnostics.mjs';
 import { teamChatTimes } from './conversation-list';
@@ -20,8 +20,12 @@ type AgentEngine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}
 //
 // The Engine stores a person's message under the head gtmworks writes into the Run's input, in the shape the Engine uses
 // for a message from another Agent (`Message from <name>: …`), and the screen never shows that head. A Routine's result
-// is drawn as that Routine's (#1029). Any other user turn is one not drawn yet (another Agent's message, the Engine's own
-// notice): it is a plain line of the chat, never hidden.
+// is drawn as that Routine's (#1029). Agents message each other from their team chats with the Engine's own
+// message_agent (#1031), read through the module that owns the Bot Chat (agentTurn): another Agent's message and its reply
+// coming back are drawn with that Agent's face and name, this Agent's own message with the one it went to, and a message
+// to or from a profile that is no Agent the reader is shown (the root profile, the Company's shared space) as a plain line
+// naming that profile. The wake gtmworks starts when a reply lands is its own words and never shown. Any other user turn
+// is one not drawn yet (the Engine's own notice): it is a plain line of the chat, never hidden.
 const personHead=/^Message from (?!🤖)([^:\n]{1,200}): ?/;
 // A Routine's result (#1029): the Engine delivers a job that sends to its own Bot Chat as a user turn under this wrapper
 // (v0.23.0 cron/scheduler_delivery.py bot_chat_message), the job's name in it. The screen draws the result as that
@@ -75,13 +79,38 @@ async function writerNames(db:Database,{company,agent,deliveries}:{company:strin
 // The messages as the thread draws them: the person's words with the Member's name over them, the Agent's own reply, a
 // Routine's result under its name or its failure as one line, and every other user turn as a plain line. Nothing is
 // dropped.
-/** @param {{messages:SessionMessage[],names:Map<string,string>,agentName:string}} read */
-function drawn({messages,names,agentName}:{messages:SessionMessage[],names:Map<string,string>,agentName:string}):ConversationMessage[] {
+type Agents=Map<string,{id:string,name:string}>;
+// The name a profile that is no Agent the reader is shown goes by: its @handle, the root profile's @hermes.
+const handleOf=(profile:string)=>`@${profile==='default'?'hermes':profile}`;
+/** One stored message of an exchange between Agents as the thread draws it (#1031), or null when it is none. */
+function agentLines(message:SessionMessage,messages:SessionMessage[],{agents,agentName}:{agents:Agents,agentName:string}):ConversationMessage[]|null {
+ const turn=agentTurn(message,messages);
+ if(!turn) return null;
+ const at=atOf(message); const id=idOf(message);
+ // This Agent's own message goes under its name with the one it went to; another Agent's message or reply under that
+ // Agent's face and name, to this one.
+ const line=(side:'to'|'from'|'reply',profile:string,body:string,offset=0):ConversationMessage=>{
+  const other=agents.get(profile);
+  const base={id:id+offset,body:clean(body),created_at:at};
+  if(!other) return {...base,author:'engine',author_name:'',to:handleOf(profile),kind:side==='to'?'profileTo':side==='reply'?'profileReply':'profileFrom'};
+  return side==='to'?{...base,author:'agent',author_name:agentName,to:other.name,kind:'toAgent'}:{...base,author:'agent',author_name:other.name,face:other.id,to:agentName,kind:'fromAgent'};
+ };
+ if(Array.isArray(turn)) return turn.map((ask,offset)=>line('to',ask.profile,ask.body,offset));
+ if(turn.kind==='from') return [line('from',turn.profile,turn.body)];
+ // A delivery that failed says so in one line, naming the profile it was for; the Engine's words are not shown.
+ if(turn.body===null) return [{id,author:'engine',author_name:'',body:'',to:agents.get(turn.profile)?.name??handleOf(turn.profile),created_at:at,kind:'undelivered'}];
+ return [line('reply',turn.profile,turn.body)];
+}
+
+/** @param {{messages:SessionMessage[],names:Map<string,string>,agentName:string,agents:Agents}} read */
+function drawn({messages,names,agentName,agents}:{messages:SessionMessage[],names:Map<string,string>,agentName:string,agents:Agents}):ConversationMessage[] {
  return messages.flatMap((message):ConversationMessage[]=>{
+  const exchanged=agentLines(message,messages,{agents,agentName});
+  if(exchanged) return exchanged;
   if(message?.role==='user') {
    // What the Engine hides is its own bookkeeping (a compaction summary), never a turn: the Conversation's reader hides it
-   // the same way.
-   if(message.display_kind==='hidden') return [];
+   // the same way. The wake gtmworks started is its own words, never a turn of a person's.
+   if(message.display_kind==='hidden'||isWakeTurn(message)) return [];
    const raw=textOf(message?.content).toWellFormed();
    const routine=routineWrapper.exec(raw);
    if(routine) {
@@ -162,7 +191,11 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  const read=await target.engine.botChat.read(opened.session,{offset,limit:50});
  if(read.state!=='found') return {state:'unread',agent:row};
  const deliveries=[...new Set(read.messages.flatMap(message=>{ const delivery=deliveryOf(message); return delivery?[delivery]:[]; }))];
- const messages=drawn({messages:read.messages,names:await writerNames(db,{company,agent,deliveries}),agentName:row.name});
+ // The Agents the reader is shown, by profile: the other side of a message between Agents is drawn with its face and
+ // name only when the reader may see it, and as a plain line naming its profile otherwise.
+ const shown=await seenAgents(db,company)??[];
+ const agents:Agents=new Map(shown.flatMap(one=>typeof one.profile==='string'&&one.agent!==row.id?[[one.profile,{id:one.agent,name:one.name}] as const]:[]));
+ const messages=drawn({messages:read.messages,names:await writerNames(db,{company,agent,deliveries}),agentName:row.name,agents});
  // A page before the newest is history: the writing line belongs to the chat's newest turn only. A Run the sender names
  // says whether it is still open and whether it ended without a reply; without one (another Member's page), a turn whose
  // last stored message is not the Agent's and is under ten minutes old is taken as open.

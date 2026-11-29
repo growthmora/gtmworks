@@ -12,7 +12,6 @@ export type ConversationRecord={
  pending:boolean,
  lead?:true,
  asking?:true,
- handover?:true,
  permit?:PermissionChoice[],
  connect?:{owner:boolean,owners:string[]},
  failed:boolean,
