@@ -9431,6 +9431,21 @@ end $$;
 ALTER FUNCTION public.record_agent_profile(agent uuid, engine_profile text, subagents_written boolean) OWNER TO postgres;
 
 --
+-- Name: record_agent_profile_made(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_agent_profile_made(agent uuid, engine_profile text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if engine_profile is distinct from public.agent_engine_profile(agent) then raise exception 'agentProfileInvalid' using errcode='22023'; end if;
+ update public.agent_profiles set tools_confirmed=true,tools_pending=false where agent_id=agent;
+end $$;
+
+ALTER FUNCTION public.record_agent_profile_made(agent uuid, engine_profile text) OWNER TO postgres;
+
+--
 -- Name: record_app_connected(uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9520,6 +9535,22 @@ begin
 end $$;
 
 ALTER FUNCTION public.record_company_profile(c uuid, engine_profile text, subagents_written boolean) OWNER TO postgres;
+
+--
+-- Name: record_company_profile_made(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_company_profile_made(c uuid, engine_profile text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if engine_profile is distinct from public.company_engine_profile(c) then raise exception 'companyProfileInvalid' using errcode='22023'; end if;
+ insert into public.company_profiles(company_id,profile,tools_confirmed,tools_pending) values (c,engine_profile,true,false)
+  on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
+end $$;
+
+ALTER FUNCTION public.record_company_profile_made(c uuid, engine_profile text) OWNER TO postgres;
 
 --
 -- Name: record_conversation_turn(uuid, uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12801,6 +12832,28 @@ end $$;
 ALTER FUNCTION public.work_stage_place() OWNER TO postgres;
 
 --
+-- Name: write_team_chat_writer(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.write_team_chat_writer(c uuid, agent uuid, delivery text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if not public.conversation_can_write(c) then raise exception 'teamChatNotAllowed' using errcode='42501'; end if;
+ if coalesce(delivery,'') !~ '^[a-z0-9]{16,80}$' then raise exception 'teamChatMessageInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.hermes_agents h where h.id=write_team_chat_writer.agent and h.company_id=c)
+  or not public.agent_visible_to(c,auth.uid(),write_team_chat_writer.agent) then
+  raise exception 'teamChatNotFound' using errcode='P0002';
+ end if;
+ insert into public.team_chat_writers(company_id,agent_id,person_id,delivery_id)
+  values (c,write_team_chat_writer.agent,auth.uid(),write_team_chat_writer.delivery)
+  on conflict on constraint team_chat_writers_pkey do nothing;
+end $_$;
+
+ALTER FUNCTION public.write_team_chat_writer(c uuid, agent uuid, delivery text) OWNER TO postgres;
+
+--
 -- Name: conversation_messages; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -14451,6 +14504,21 @@ CREATE TABLE public.stopped_runs (
 ALTER TABLE public.stopped_runs OWNER TO postgres;
 
 --
+-- Name: team_chat_writers; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.team_chat_writers (
+    company_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    delivery_id text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT team_chat_writers_delivery CHECK ((delivery_id ~ '^[a-z0-9]{16,80}$'::text))
+);
+
+ALTER TABLE public.team_chat_writers OWNER TO postgres;
+
+--
 -- Name: waiting_items; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -15687,6 +15755,13 @@ ALTER TABLE ONLY public.stopped_runs
     ADD CONSTRAINT stopped_runs_once UNIQUE NULLS NOT DISTINCT (conversation_id, channel_message_id, run_id);
 
 --
+-- Name: team_chat_writers team_chat_writers_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_writers
+    ADD CONSTRAINT team_chat_writers_pkey PRIMARY KEY (delivery_id);
+
+--
 -- Name: waiting_items waiting_items_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -16208,6 +16283,12 @@ CREATE INDEX routine_results_night ON public.routine_results USING btree (compan
 --
 
 CREATE INDEX routine_runs_open_agent ON public.routine_runs_open USING btree (company_id, agent_id, seen_at DESC);
+
+--
+-- Name: team_chat_writers_agent; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX team_chat_writers_agent ON public.team_chat_writers USING btree (company_id, agent_id);
 
 --
 -- Name: waiting_items_by_rule; Type: INDEX; Schema: public; Owner: postgres
@@ -18040,6 +18121,27 @@ ALTER TABLE ONLY public.stopped_runs
     ADD CONSTRAINT stopped_runs_note_id_fkey FOREIGN KEY (note_id) REFERENCES public.note_runs(note_id) ON DELETE CASCADE;
 
 --
+-- Name: team_chat_writers team_chat_writers_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_writers
+    ADD CONSTRAINT team_chat_writers_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES public.hermes_agents(id) ON DELETE CASCADE;
+
+--
+-- Name: team_chat_writers team_chat_writers_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_writers
+    ADD CONSTRAINT team_chat_writers_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: team_chat_writers team_chat_writers_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_writers
+    ADD CONSTRAINT team_chat_writers_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
 -- Name: waiting_items waiting_items_agent_rule_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -19367,6 +19469,18 @@ ALTER TABLE public.setup_claim ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.stopped_runs ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: team_chat_writers; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.team_chat_writers ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: team_chat_writers team_chat_writers_read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY team_chat_writers_read ON public.team_chat_writers FOR SELECT TO authenticated USING (public.can_see_agent(company_id, agent_id));
 
 --
 -- Name: waiting_items; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -22462,6 +22576,13 @@ REVOKE ALL ON FUNCTION public.record_agent_profile(agent uuid, engine_profile te
 GRANT ALL ON FUNCTION public.record_agent_profile(agent uuid, engine_profile text, subagents_written boolean) TO service_role;
 
 --
+-- Name: FUNCTION record_agent_profile_made(agent uuid, engine_profile text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_agent_profile_made(agent uuid, engine_profile text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_agent_profile_made(agent uuid, engine_profile text) TO service_role;
+
+--
 -- Name: FUNCTION record_app_connected(c uuid, app_key text, agent uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22495,6 +22616,13 @@ GRANT ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text, agent
 
 REVOKE ALL ON FUNCTION public.record_company_profile(c uuid, engine_profile text, subagents_written boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.record_company_profile(c uuid, engine_profile text, subagents_written boolean) TO service_role;
+
+--
+-- Name: FUNCTION record_company_profile_made(c uuid, engine_profile text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_company_profile_made(c uuid, engine_profile text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_company_profile_made(c uuid, engine_profile text) TO service_role;
 
 --
 -- Name: FUNCTION record_conversation_turn(conversation uuid, message_key uuid, run text, started_on uuid); Type: ACL; Schema: public; Owner: postgres
@@ -23504,6 +23632,13 @@ GRANT ALL ON FUNCTION public.work_stage_key_guard() TO service_role;
 REVOKE ALL ON FUNCTION public.work_stage_place() FROM PUBLIC;
 
 --
+-- Name: FUNCTION write_team_chat_writer(c uuid, agent uuid, delivery text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.write_team_chat_writer(c uuid, agent uuid, delivery text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.write_team_chat_writer(c uuid, agent uuid, delivery text) TO authenticated;
+
+--
 -- Name: TABLE conversation_messages; Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24039,6 +24174,13 @@ GRANT SELECT ON TABLE public.provider_order TO authenticated;
 GRANT ALL ON TABLE public.role_permissions TO anon;
 GRANT ALL ON TABLE public.role_permissions TO authenticated;
 GRANT ALL ON TABLE public.role_permissions TO service_role;
+
+--
+-- Name: TABLE team_chat_writers; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.team_chat_writers TO authenticated;
+GRANT ALL ON TABLE public.team_chat_writers TO service_role;
 
 --
 -- Name: TABLE waiting_items; Type: ACL; Schema: public; Owner: postgres

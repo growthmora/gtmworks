@@ -2,7 +2,7 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { toolConfig } from '../lib/agent-toolsets.mjs';
+import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // #615: an Agent's page in Settings in five groups, Identity, How it works, Thinking, Voice, and Tools and skills, then
 // Advanced, closed until opened, with the voice's speed, Pause and Delete. Good morning is one row of How it works with its
@@ -25,9 +25,9 @@ test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.configDefaults={stt:{language:'en'},tts:{provider:'edge',edge:{voice:'en-US-AriaNeural'}}};
- fake.settings.profiles.set(profile,{soul:'Lead the team.',provider:'auto',model:'',key:fake.settings.key,config:toolConfig({profile}),credentials:{},
+ fake.settings.profiles.set(profile,{soul:'Lead the team.',provider:'auto',model:'',key:fake.settings.key,config:profileConfig(profile),credentials:{},
   display_name:'Lead',description:'Runs the team.',description_auto:false,bot_title:'General'});
- fake.settings.profiles.set(own(ads),{soul:'Run the ads.',provider:'auto',model:'',key:fake.settings.key,config:toolConfig({profile:own(ads)}),credentials:{},
+ fake.settings.profiles.set(own(ads),{soul:'Run the ads.',provider:'auto',model:'',key:fake.settings.key,config:profileConfig(own(ads)),credentials:{},
   display_name:'Ads',description:'Runs the Meta ads.',description_auto:false});
  query(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
  const page=await browser.newPage();

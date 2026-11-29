@@ -59,7 +59,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 const {startConversationRun}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
 const {agentEngine}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
-const {companyProfile,toolConfig,noAgentGets,fixedToolsets,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
+const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
 const {writeProof,writeName,stepClock}=await import(`${process.cwd()}/lib/install-proof.mjs`);
@@ -104,20 +104,29 @@ const pointAtFakeModel=async(engine,profile)=>{
 const credentials={email:process.env.PROOF_EMAIL||'proxy-owner@example.com',password:process.env.PROOF_PASSWORD||'proxy-owner-password'};
 const signedIn=async(email=credentials.email,password=credentials.password)=>{ const person=createClient(origin,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,options); await checked(person.auth.signInWithPassword({email,password})); return person; };
 const profileOf=async(person,agent)=>{ const [found]=await checked(person.from('hermes_agents').select('profile').eq('id',agent)); return found?.profile; };
-// A profile's saved config offers the one fixed set of tools every Agent gets, and its Run API agrees: the terminal, the
-// files and code execution included (#393), no tool no Agent gets on, and every Agent's commands starting in the Company's
-// work folder with no person needed to approve each code call.
+// A profile's effective config is the install's managed one where the Engine holds a setting once (its tools, the tools
+// no Agent gets, its approvals and its Screen: ADR 0040), and its Run API offers the one fixed set of tools every Agent
+// gets: the terminal, the files and code execution included (#393), no tool no Agent gets on, every Agent's own App's
+// tools beside the set (probe #1039 question 1), and every Agent's commands starting in the Company's work folder with
+// no person needed to approve each code call. No worker loop wrote its tools.
 const checkProfile=async(engine,profile)=>{
  const config=await (await manage(engine,`/api/config?profile=${encodeURIComponent(profile)}`)).json();
  for(const off of noAgentGets) assert.ok(config.agent?.disabled_toolsets?.includes(off),`${profile} disables ${off}`);
+ assert.equal(config.approvals?.unattended_mode,'approve',`${profile} runs code unattended`);
+ assert.equal(config.bot_desktop?.auto_start,true,`${profile}'s Screen starts by itself`);
+ assert.ok(config.skills?.auto_load?.includes('company-knowledge'),`${profile} loads the Company knowledge`);
  const toolsets=await (await fetch(`${engine.address}/p/${encodeURIComponent(profile)}/v1/toolsets`,{headers:{Authorization:`Bearer ${engine.key}`}})).json();
- const enabled=toolsets.data.filter(toolset=>toolset.enabled).map(toolset=>toolset.name);
+ const apps=Object.entries(config.mcp_servers??{}).filter(([,server])=>server?.enabled!==false).map(([key])=>key);
+ const enabled=toolsets.data.filter(toolset=>toolset.enabled).map(toolset=>toolset.name).filter(name=>!appToolset(name,apps));
  assert.deepEqual(forbiddenOf(enabled),[],`${profile} offers no tool no Agent gets`);
  // The main Agent's profile also offers its plugin's tool (#884); no other profile does.
  const plugin=isMainAgentProfile(profile)?[mainAgentToolset]:[];
  assert.deepEqual([...enabled].sort(),[...fixedToolsets(),...plugin].sort(),`${profile} offers exactly the fixed set${plugin.length?' and the main Agent\'s tool':''}`);
  assert.equal(profileSettingsDiffer(config,profile),false,`${profile} starts in its own folder and needs no approval for code`);
 };
+// The tools a Run on the managed list is offered, the board's own (kanban_*) and the tool bridge (tool_*) aside, as
+// docs/engine-probes/profile-setup.md records on the pinned Engine. A bump of the pin re-runs the probe and updates this.
+const fixedRunTools=['clarify','delegate_task','execute_code','memory','patch','read_file','search_files','skill_manage','skill_view','skills_list','terminal','vision_analyze','web_extract','web_search','write_file'];
 const spaceOf=entry=>`cs-${entry.company.replaceAll('-','')}`;
 const shown=entry=>({company:entry.company,profile:entry.profile,space:entry.space,agent:entry.agent,second:entry.secondProfile});
 // The fake model: one Arabic reply, streamed or not, the tool calls a step scripts, and every request it was sent. A
@@ -291,7 +300,7 @@ try {
  const call='install-second';
  const plan=await checked(service.rpc('lead_agent_profile',{conversation:other.conversation,run:secondRun,call,instructions:null}));
  assert.ok(plan?.profile,JSON.stringify(plan));
- const provided=await provideProfile({...otherEngine},{name:plan.profile,soul:plan.soul||baselineSoul,config:toolConfig({profile:plan.profile}),forbidden:toolConfig({profile:plan.profile}).agent.disabled_toolsets});
+ const provided=await provideProfile({...otherEngine},{name:plan.profile,soul:plan.soul||baselineSoul,config:profileConfig(plan.profile)});
  assert.equal(provided.state,'configured',plan.profile);
  await pointAtFakeModel(otherEngine,plan.profile);
  const second=await checked(service.rpc('lead_create_agent',{conversation:other.conversation,run:secondRun,call,agent_name:'Install second',job:'Writes the install check.',apps:[],template:null,instructions:null,own_profile:true}));
@@ -465,7 +474,7 @@ for(let index=1;index<=10;index++) {
  let profile;
  // The Engine may take a moment to serve a new profile's Run API; each attempt finishes the same profile, never clones.
  for(let attempt=1;attempt<=20;attempt++) {
-  profile=await provideProfile({...firstEngine},{name,soul:'An Agent profile the install check made for capacity.',config:toolConfig({profile:name}),forbidden:toolConfig({profile:name}).agent.disabled_toolsets,noSkills:marker==='no-skills'});
+  profile=await provideProfile({...firstEngine},{name,soul:'An Agent profile the install check made for capacity.',config:profileConfig(name),noSkills:marker==='no-skills'});
   if(profile.state==='configured') break;
   await new Promise(resolve=>setTimeout(resolve,1000));
  }
@@ -599,13 +608,18 @@ try {
  assert.equal(profileWrite.status,200,`a profile write is answered as stored (HTTP ${profileWrite.status})`);
  const settingsWrite=await manage(firstEngine,`/api/env?profile=${encodeURIComponent(first.profile)}`,{method:'PUT',body:JSON.stringify({key:'TERMINAL_ENV',value:'local'})});
  assert.equal(settingsWrite.status,200,`a settings write is answered as stored (HTTP ${settingsWrite.status})`);
+ // A write of the tool list through the Engine's dashboard answers and saves nothing: the managed list is still the
+ // one its Run API offers (ADR 0040, probe question 1).
+ const listWrite=await manage(firstEngine,`/api/config?profile=${encodeURIComponent(first.profile)}`,{method:'PUT',body:JSON.stringify({config:{platform_toolsets:{api_server:['web']}}})});
+ assert.equal(listWrite.status,200,`a tool-list write is answered as stored (HTTP ${listWrite.status})`);
+ await checkProfile(firstEngine,first.profile);
  const after=await ask(first.agent,first.profile,`SANDBOX-PWD ${marker}: where do I start?`);
  const [afterHost,afterPwd]=String(parsed(after.tools[0])?.output??'').trim().split('\n');
  assert.equal(afterHost,host,'a profile write and a settings write cannot move a command off the sandbox');
  assert.equal(afterPwd,`/work/${first.profile}`,'the command still starts in the Agent\'s own folder');
- // The profile is put back to the fixed configuration for any later step.
- const restored=await (await import(`${process.cwd()}/lib/engine/agents.mjs`)).configureProfile(firstEngine,{name:first.profile,config:toolConfig({profile:first.profile}),forbidden:toolConfig({profile:first.profile}).agent.disabled_toolsets});
- assert.equal(restored.state,'configured');
+ // The profile's own start folder is put back for any later step; the managed backend and approvals were never moved.
+ const restored=await (await manage(firstEngine,`/api/config?profile=${encodeURIComponent(first.profile)}`,{method:'PUT',body:JSON.stringify({config:profileConfig(first.profile)})})).json();
+ assert.equal(restored.ok,true);
  writeProof({step:'sandbox',marker,sandbox_host:host,user:userName,profile:first.profile,cwd,pwd:secondPwd,file:written?.resolved_path,code:code?.status});
 } finally { model.close(); model.closeAllConnections(); }
 } else if(step==='sandbox-mcp-add'||step==='sandbox-mcp') {
@@ -665,8 +679,9 @@ if(step==='sandbox-mcp-add') {
 // by name (mcp__<server>__<tool>) and `tool_call` invokes it (model_tools.py, get_tool_definitions). A tool the Run lists
 // directly is called directly.
 const textOf=messages=>messages.filter(message=>message.role==='user').map(message=>typeof message.content==='string'?message.content:JSON.stringify(message.content)).join('\n');
-let offered=null;
+let offered=null; let otherTools=null;
 const plan=(messages,body)=>{
+ if(textOf(messages).includes(`SANDBOX-MCP-OTHER ${marker}`)) { otherTools=otherTools??(body?.tools??[]).map(tool=>tool?.function).filter(Boolean); return null; }
  if(!textOf(messages).includes(`SANDBOX-MCP ${marker}`)||messages.some(message=>message.role==='tool')) return null;
  const tools=(body?.tools||[]).map(tool=>tool?.function).filter(Boolean);
  const direct=tools.find(tool=>typeof tool.name==='string'&&tool.name.endsWith('__prove'))?.name;
@@ -710,6 +725,18 @@ try {
  assert.equal(mode,'600','the key file is the work user\'s alone');
  assert.equal(owner,'pn','the work user owns the key file');
  assert.ok(path,'the key file is in a fresh folder of the sandbox\'s memory');
+ // The App is the first Agent's own: a Run on the second Agent is sent no tool of the server (#30, probe question 1).
+ assert.ok(first.second&&first.secondProfile,'the first Company has a second Agent on a profile of its own');
+ await pointAtFakeModel(firstEngine,first.secondProfile);
+ const otherConversation=randomUUID();
+ const otherSend={person:user.id,company:first.company,conversation:otherConversation,sendKey:randomUUID(),agent:first.second,message:`SANDBOX-MCP-OTHER ${marker}: which tools do you have?`};
+ const otherSent=await until('the second Agent ready for a run',async()=>{ const result=await startConversationRun(person,service,otherSend); return result.state==='started'?result:null; },180);
+ assert.equal(otherSent.conversation,otherConversation);
+ const otherAnswer=await until('the second Agent\'s reply',async()=>sessionReply(person,otherConversation,reply),240);
+ assert.ok(otherAnswer.body.includes(reply),otherAnswer.body);
+ assert.ok(otherTools,'the second Agent was sent its tools');
+ assert.equal(JSON.stringify(otherTools).includes('mcp__sandbox-proof__'),false,'the App reaches the first Agent\'s Run only');
+ assert.equal(otherTools.some(tool=>String(tool?.name??'').endsWith('__prove')),false,'the second Agent is offered no tool of the App');
  assert.equal((await disconnectApp(target,key)).state,'disconnected','Remove takes the server out of the profile');
  writeProof({step:'sandbox-mcp',marker,sandbox_host:host,profile:first.profile,cwd,key_hash:hash,file_hash:heldHash,key_file:path});
 } finally { if(model) { model.close(); model.closeAllConnections(); } await disconnectApp(target,key).catch(()=>{}); }
@@ -866,7 +893,13 @@ const spent=new Promise(resolve=>{ setTimeout(resolve,clock.left()*1000).unref()
 // The fake model's script (lib/install-kanban.mjs) reads what each session was told in its user turns only: Hermes's
 // system prompt lists the bundled Skills, sdlc-review among them, for every session, and a reviewer is told so by the
 // preloaded skill's line of its own first turn. Card A's reviewer waits for the person, or the step's end.
-const {plan,tag,results,seen}=kanbanPlan({marker,worker,person,hold:()=>Promise.race([acted,spent])});
+const {plan:boardPlan,tag,results,seen}=kanbanPlan({marker,worker,person,hold:()=>Promise.race([acted,spent])});
+let workerTools=null;
+const plan=(messages,body)=>{
+ if(!workerTools&&Array.isArray(body?.tools)&&JSON.stringify(messages).includes(tag.card))
+  workerTools=body.tools.map(tool=>tool?.function?.name).filter(Boolean);
+ return boardPlan(messages,body);
+};
 const parsed=value=>{ try { return JSON.parse(value); } catch { return null; } };
 const cards={};
 // The Cards as the board reads them, by id, status, Agent, each Run's profile and outcome and the latest events' kinds:
@@ -898,9 +931,9 @@ try {
  // Joined with the other two below; until then a failed read of it waits there, not as an unhandled rejection.
  triage.catch(()=>{});
  // A profile's own write cannot turn the board worker's setting off: the managed scope is applied after it, per leaf.
- const denied=await manage(firstEngine,`/api/config?profile=${encodeURIComponent(worker)}`,{method:'PUT',body:JSON.stringify({config:{approvals:{single_query_mode:'deny'}}})});
+ const denied=await manage(firstEngine,`/api/config?profile=${encodeURIComponent(worker)}`,{method:'PUT',body:JSON.stringify({config:{approvals:{single_query_mode:'deny'},platform_toolsets:{cli:['web']}}})});
  assert.equal(denied.status,200,`a profile write is answered as stored (HTTP ${denied.status})`);
- clock.phase('the second Agent\'s profile wrote single_query_mode deny');
+ clock.phase('the second Agent\'s profile wrote single_query_mode deny and a cli tool list');
  // Card A, given to the second Agent through the board's routes: ready, and nothing runs until a tick.
  const card=await make({title:tag.card,body:`Write a short brief for the launch. ${marker}`,assignee:worker});
  cards.a=card.id;
@@ -968,6 +1001,11 @@ try {
   assert.match(String(lastRun(blocked).summary??blocked.task.latest_summary),new RegExp(`QUESTION-${marker}`));
   const ran=parsed(results.get('call_kanban_work'));
   assert.equal(ran?.exit_code,0,`the worker's command ran: ${results.get('call_kanban_work')}`);
+  // The board worker is offered the managed list, sub-agents included, whatever its profile's own cli list said: the
+  // tools its model was sent, the board's own (kanban_*) and the tool bridge's (tool_*) aside, are the fixed list's.
+  assert.ok(workerTools,'the board worker\'s model was sent its tools');
+  assert.deepEqual([...new Set(workerTools.filter(name=>!name.startsWith('kanban_')&&!name.startsWith('tool_')))].sort(),fixedRunTools,
+   'the board worker is offered exactly the fixed set, sub-agents included');
   const [host,pwd]=String(ran.output??'').trim().split('\n');
   const written=String(ran.output??'').trim().split('\n').at(-1);
   const dangerous=results.get('call_kanban_danger')??'';

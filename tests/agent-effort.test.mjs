@@ -44,9 +44,9 @@ const requestsTo=(fake,method)=>fake.settings.managementRequests.filter(request=
 // The rows the database answers with (company_app_agents and company_agent_models): the main Agent keeps the Company
 // profile, the writer its own, and the helper still shares the Company profile (nothing may be written for it alone).
 const agentRows=()=>[
- {agent:lead,name:'Lead',profile:co,own:true,choosable:true,model_choice:null,subagents:false},
- {agent:writer,name:'Writer',profile:own(writer),own:true,choosable:true,model_choice:null,subagents:false},
- {agent:helper,name:'Helper',profile:co,own:false,choosable:false,model_choice:null,subagents:false},
+ {agent:lead,name:'Lead',profile:co,own:true,choosable:true,model_choice:null},
+ {agent:writer,name:'Writer',profile:own(writer),own:true,choosable:true,model_choice:null},
+ {agent:helper,name:'Helper',profile:co,own:false,choosable:false,model_choice:null},
 ];
 function database({agents=agentRows(),refuse=null,target=true}={}) {
  const calls=[];

@@ -4,6 +4,7 @@ import { WebSocketServer } from 'ws';
 import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { noteRoute } from './engine-routes.mjs';
+import { managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
 // failure's user_text around AuthError no_provider_configured in hermes_cli/auth.py).
 export const noProviderError='⚠️ Provider authentication failed: Hermes is not connected to any AI provider yet. Run `hermes model` to pick one, type `/login` in chat, or add a key with `hermes auth add <provider>`. (Advanced: put an API key such as OPENROUTER_API_KEY in /opt/data/.env.)';
@@ -600,6 +601,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   screenInputs:/** @type {{profile:string,viewer:string,kind:'key'|'pointer',down?:boolean,key?:number,x?:number,y?:number,mask?:number}[]} */([]),screenStreams:0,
   // Profiles the Run API answers 404 for, as Hermes does for one it does not serve; a removed profile joins them.
   unknownProfiles:/** @type {string[]} */([]),
+  // The install's managed configuration (ADR 0040): the Engine applies it after every profile's own config, and a list
+  // it names replaces the profile's own. The install always has it (scripts/engine-managed.yml); a test overrides it to
+  // prove a profile cannot change it.
+  managedConfig:/** @type {any} */({platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets]},agent:{disabled_toolsets:[...noAgentGets]},
+   approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:['company-knowledge']}}),
   // The root profile's model block, which a new profile copies (hermes_cli/profiles.py, _seed_model_config); none
   // leaves a new profile with no model. A removal whose identity settlement stays pending still answers ok.
   seedModel:/** @type {{provider:string,model:string}|null} */(null),settlementPending:false,
@@ -618,7 +624,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // A sign-in start that fails inside Hermes itself, with its own words (a fault of the Engine, not the vendor's).
   appAuthFailure:/** @type {{status:number,detail:string}|null} */(null),
   // Each profile's own Skills by name (their SKILL.md text), and the Skills each profile locked, as `profile:name`.
-  skills:/** @type {Map<string,Map<string,string>>} */(new Map()),skillLocks:/** @type {Set<string>} */(new Set()),skillsOff:/** @type {Set<string>} */(new Set()),
+  skills:/** @type {Map<string,Map<string,string>>} */(new Map()),skillLocks:/** @type {Set<string>} */(new Set()),skillsOff:/** @type {Set<string>} */(new Set()),skillLockFail:false,
   // The provenance `GET /api/skills` reports for a profile's own Skill (`hub`, `bundled` or `agent`), as `profile:name`;
   // the shared folder's are always external. The Skills a profile learned on its own, whose learning graph node says
   // `createdBy:"agent"` (#180).
@@ -651,6 +657,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // keeps what its session had been told by the notifier before it started (`told`).
   kanbanAsks:/** @type {(input:string,instructions:string)=>{title:string,body?:string,assignee:string}|null} */(()=>null),
   profilesListStatus:/** @type {number|null} */(null),
+  // The Bot Chat each profile has (#1027): the one session the Engine recognises by its title, made by
+  // POST /p/<profile>/api/sessions (api_server_bot_chat.py create_peer_bot_chat) and named canonical by profiles.list.
+  // The marking the Desktop's Bots editor writes (profiles.configure): the Agent's name in the profile's ui_meta.
+  botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
+  botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
   // answered with instead (an Engine busy or going away).
   archivedSessions:/** @type {Set<string>} */(new Set()),
@@ -849,9 +860,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   run.turnStarted=true;
   // The person's message as the Engine stores a Run's input (#876): its words (or its images' own parts, #880), marked
   // as the API's arrival, with the Run that submitted it (`display_metadata.submission_id`, the probe's stored shape).
-  found.messages.push({role:'user',content:Array.isArray(run.input)?run.input.at(-1)?.content??'':inputText(run.input),timestamp:at(),display_kind:'internal_notification',display_metadata:{submission_id:run.id}});
+  found.messages.push({role:'user',content:Array.isArray(run.input)?run.input.at(-1)?.content??'':inputText(run.input),timestamp:at(),display_kind:'internal_notification',display_metadata:{submission_id:run.id},...(run.botChat&&run.deliveryId?{platform_message_id:`bot:${run.deliveryId}`}:{})});
   if(settings.liveHold&&!run.released) await new Promise(resolve=>{ run.release=resolve; });
-  push(run.id,{event:'run.started'});
+  if(!run.botChat) push(run.id,{event:'run.started'});
   // Its questions, then its requests to act (#878), one at a time, each waiting until it is answered, its time limit
   // passes (expire, expireApproval) or the Run is stopped; a request whose kept key the profile already allows is not
   // asked. Its record names the one it waits on (`live`) while it waits.
@@ -868,7 +879,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    while(!asking.settled&&!run.stopped) await wait(20);
    asking.live=false;
   }
-  for(const step of run.stopped?[]:settings.liveSteps(inputText(run.input))) {
+  for(const step of run.stopped||run.botChat?[]:settings.liveSteps(inputText(run.input))) {
    if(run.stopped) break;
    const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
    push(run.id,{event:'tool.started',tool:step.tool,preview:step.preview??null,tool_call_id:call});
@@ -885,7 +896,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed'); return; }
   const reply=settings.reply(inputText(run.input),run.asked.map(asked=>asked.answer??null),run.approvals.map(asking=>asking.choice??null),run.told??[]);
   run.output=reply;
-  for(const piece of run.stopped?[]:reply.match(/\S+\s*/g)??[]) {
+  for(const piece of run.stopped||run.botChat?[]:reply.match(/\S+\s*/g)??[]) {
    if(run.stopped) break;
    await wait(settings.livePace);
    push(run.id,{event:'message.delta',delta:piece});
@@ -929,8 +940,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const defaultToolsets=['web','browser','terminal','file','code_execution','vision','image_gen','skills','todo','memory','session_search','delegation','cronjob','connections'];
  const configurable=['web','browser','terminal','file','code_execution','vision','video','image_gen','video_gen','x_search','tts','skills','todo','kanban','memory','session_search','connections','clarify','delegation','cronjob','computer_use'];
  const enabledToolsets=config=>{
-  const listed=Array.isArray(config?.platform_toolsets?.api_server)?config.platform_toolsets.api_server:defaultToolsets;
-  const disabled=settings.ignoreDisabled?[]:config?.agent?.disabled_toolsets||[];
+  const effective=merge(settings.managedConfig,config);
+  const listed=Array.isArray(effective?.platform_toolsets?.api_server)?effective.platform_toolsets.api_server:defaultToolsets;
+  const disabled=settings.ignoreDisabled?[]:effective?.agent?.disabled_toolsets||[];
   return configurable.filter(name=>listed.includes(name)&&!disabled.includes(name));
  };
  // An Engine that lists a profile's MCP servers beside the configurable toolsets, as toolsets.py's registry resolves one
@@ -995,6 +1007,22 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(body.archived===true) settings.archivedSessions.add(`${owner}:${id}`); else if(body.archived===false) settings.archivedSessions.delete(`${owner}:${id}`);
     return send(response,200,{object:'hermes.session',session:{id,title:settings.sessionTitles.get(`${owner}:${id}`)??null,archived:settings.archivedSessions.has(`${owner}:${id}`)}});
    }
+   // The create-if-missing of a profile's one Bot Chat (#1027; api_server_bot_chat.py create_peer_bot_chat, the create
+   // `hermes peer dm` makes): a session titled exactly `Bot Chat`, 201 with its id, refused a second time as
+   // invalid_title and refused any field but the title and the source.
+   const sessionCreate=request.method==='POST'&&request.url.match(/^\/p\/([^/]+)\/api\/sessions$/);
+   if(sessionCreate) {
+    const owner=decodeURIComponent(sessionCreate[1]); const sent=JSON.parse(raw||'{}');
+    if(Object.keys(sent).some(field=>!['title','source'].includes(field))) return send(response,400,{error:{message:'A Bot Chat session takes a title and a source only',code:'bot_chat_parameters_unsupported'}});
+    if(sent.title!=='Bot Chat') return send(response,400,{error:{message:`A Bot Chat session is titled 'Bot Chat'`,code:'invalid_title'}});
+    const held=settings.botChats.get(owner);
+    if(held) return send(response,400,{error:{message:`A session titled 'Bot Chat' already exists on ${owner}`,code:'invalid_title'}});
+    const id=`local-${randomUUID().replaceAll('-','')}`;
+    settings.botChats.set(owner,{id,title:sent.title});
+    settings.sessions.set(id,{profile:owner,messages:[],started_at:Date.now()/1000});
+    settings.sessionTitles.set(`${owner}:${id}`,sent.title);
+    return send(response,201,{session:{id,source:'cli',user_id:'api-peer',title:sent.title}});
+   }
    const runPath=request.url.match(/^\/p\/[^/]+\/v1\/runs(?:\/([^/]+))?$/);
    if(runPath&&request.method==='POST'&&!runPath[1]) {
     const key=request.headers['idempotency-key'];
@@ -1015,9 +1043,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const asked=settings.questions(inputText(sent.input)).map(each=>({prompt_id:randomUUID().replaceAll('-','').slice(0,10),question:each.question,choices:each.choices??[],multi_select:each.multi_select===true,said:each.said,settled:null}));
      const approvals=settings.approvals(inputText(sent.input)).map(each=>({request_id:randomUUID().replaceAll('-',''),...requestOf(each),choices:each.choices??['once','session','always','deny'],said:each.said,settled:null}));
      const runProfile=decodeURIComponent(request.url.match(/^\/p\/([^/]+)\//)?.[1]||'default');
+     // A Run whose session is the profile's Bot Chat is a Bot Chat turn (#1027): it answers a delivery id, its event
+     // stream carries only its end, and the stored message names the delivery as `bot:<delivery_id>`.
+     const botChat=typeof sent.session_id==='string'&&[...settings.botChats.values()].some(chat=>chat.id===sent.session_id);
      const asks=settings.routineAsks(inputText(sent.input));
      if(asks&&enabledToolsets(profileOf(runProfile)?.config).includes('cronjob')) cronStore(runProfile).push(cronJob({...asks,origin:{platform:'api_server'}}));
      run={id:`run_${instance}_${settings.runs.length+1}`,profile:runProfile,key,session:request.headers['x-hermes-session-key'],input:sent.input,instructions:sent.instructions,history:sent.conversation_history,body:raw,reads:0,asked,approvals,created:Date.now()/1000,
+      ...(botChat?{botChat:true,deliveryId:randomUUID().replaceAll('-','')}:{}),
       told:(settings.sessions.get(typeof sent.session_id==='string'?sent.session_id:request.headers['x-hermes-session-key'])?.messages??[]).filter(message=>message.role==='user'&&String(message.content).startsWith('[kanban]')).map(message=>message.content)}; settings.runs.push(run);
      const card=enabledToolsets(profileOf(runProfile)?.config).includes('kanban')?settings.kanbanAsks(inputText(sent.input),String(sent.instructions??'')):null;
      if(card) run.card=card;
@@ -1075,7 +1107,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      // What a Run on a chosen session waits on now (#878), in the record's own shape, as below.
      const question=run.asked.find(asked=>asked.live&&!asked.settled);
      const approval=run.approvals.find(asking=>asking.live&&!asking.settled);
-     return send(response,200,{object:'hermes.run',run_id:run.id,status:run.liveFailed?'failed':run.liveDone?'completed':approval?'waiting_for_approval':run.turnStarted?'running':'queued',session_id:run.session,...times,
+     return send(response,200,{object:'hermes.run',run_id:run.id,status:run.liveFailed?'failed':run.liveDone?'completed':approval?'waiting_for_approval':run.turnStarted?'running':'queued',session_id:run.session,...times,...(run.deliveryId?{delivery_id:run.deliveryId}:{}),
       pending_controls:question?[{kind:'clarify',prompt_id:question.prompt_id,execution_generation:1,question:`${question.question}\nReply "skip" to skip this question.`,choices:question.choices.map((choice,index)=>index===0&&question.choices.length>=2?`${choice} (Recommended)`:choice),multi_select:question.multi_select}]:[],
       ...(approval?{last_event:'approval.request',approval:{command:approval.command,description:approval.description,pattern_key:approval.patternKeys[0],pattern_keys:approval.patternKeys,request_id:approval.request_id,timeout_s:300,event:'approval.request',run_id:run.id,timestamp:Date.now()/1000,choices:approval.choices}}:{}),
       // The pair that answered a finished Run (api_server_runs.py _served_runtime), as on a Run with no session.
@@ -1522,7 +1554,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      if(settings.configGarbleAt.has(scoped)) { const left=settings.configGarbleAt.get(scoped)-1; if(left>0) settings.configGarbleAt.set(scoped,left); else { settings.configGarbleAt.delete(scoped); response.writeHead(200,{'content-type':'application/json'}); return response.end('{not json'); } }
      // As get_config answers: saved values over the Engine's defaults, or the saved values alone with
      // include_defaults=false; a dict-form model is flattened and its context length surfaced (web_server_config.py 587-599).
-     const merged=url.searchParams.get('include_defaults')==='false'?structuredClone(home.config):merge(settings.configDefaults,home.config);
+     const merged=url.searchParams.get('include_defaults')==='false'?structuredClone(home.config):merge(settings.configDefaults,merge(settings.managedConfig,home.config));
      const model=merged?.model;
      if(model&&typeof model==='object') merged.model=model.default??model.name??'';
      merged.model_context_length=model&&typeof model==='object'&&Number.isInteger(model.context_length)?model.context_length:0;
@@ -1632,7 +1664,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(!found) return missing();
     if(skillsPath[1]==='content'&&request.method==='GET') return send(response,200,{name,content:settings.skills.get(found.owner).get(name),path:`/opt/data/profiles/${found.owner}/skills/${name}/SKILL.md`});
     if(skillsPath[1]==='content'&&request.method==='PUT') { settings.skills.get(found.owner).set(name,body.content); return send(response,200,{success:true,message:`Skill '${name}' updated.`}); }
-    if(skillsPath[1]==='lock'&&request.method==='PUT') { settings.skillLocks[body.locked?'add':'delete'](`${scoped}:${name}`); return send(response,200,{ok:true,name,locked:body.locked}); }
+    // The lock's sidecar can be unwritable (#1027): the write is refused and the flag stays as it was.
+    if(skillsPath[1]==='lock'&&request.method==='PUT') { if(settings.skillLockFail) return send(response,500,{detail:'Could not lock it: skills/.usage.json is not writable.'}); settings.skillLocks[body.locked?'add':'delete'](`${scoped}:${name}`); return send(response,200,{ok:true,name,locked:body.locked}); }
    }
    // The model providers a profile is signed in to (hermes_cli/web_routers/models.py, get_model_options): a profile with
    // no credential of its own uses the root profile's, and its current provider without one is listed unauthenticated.
@@ -2068,6 +2101,24 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.screenCalls.push({method:call.method,params,token:url.searchParams.get('token')});
     const ok=result=>ws.send(JSON.stringify({jsonrpc:'2.0',id:call.id,result}));
     const fail=(code,message)=>ws.send(JSON.stringify({jsonrpc:'2.0',id:call.id,error:{code,message}}));
+    // The Desktop's Bots editor calls (#1027; tui_gateway/methods_profiles.py): profiles.configure merges the marking
+    // into the profile's ui_meta, and profiles.list names the profile's one Bot Chat as its canonical session.
+    if(call.method==='profiles.list') {
+     const row=(/** @type {string} */ name,/** @type {any} */ profile)=>({name,path:name==='default'?'/opt/data':`/opt/data/profiles/${name}`,
+      display_name:profile?.display_name??null,description:profile?.description??'',ui_meta:settings.botMarks.get(name)??{},
+      canonical_session:settings.botChats.has(name)?{id:settings.botChats.get(name).id,title:settings.botChats.get(name).title}:null});
+     return ok({profiles:[row('default',null),...[...settings.profiles].map(([name,profile])=>row(name,profile))],bot_mode_protocol:true});
+    }
+    if(call.method==='profiles.configure') {
+     const target=typeof params.name==='string'?params.name:'';
+     if(target!=='default'&&!settings.profiles.has(target)) return fail(4064,`Profile '${target}' does not exist.`);
+     const mark=settings.botMarks.get(target)??{};
+     const ui=params.ui_meta&&typeof params.ui_meta==='object'&&!Array.isArray(params.ui_meta)?params.ui_meta:null;
+     if(ui) for(const [key,value] of Object.entries(ui)) { if(value===null) delete mark[key]; else mark[key]=value; }
+     settings.botMarks.set(target,mark);
+     if(typeof params.description==='string'&&settings.profiles.has(target)) settings.profiles.get(target).description=params.description;
+     return ok({ok:true,name:target,applied:{ui_meta:!!ui},ui_meta:mark,revisions:Object.fromEntries(Object.keys(mark).map(key=>[key,1]))});
+    }
     const name=typeof params.profile==='string'?params.profile:'';
     if(!settings.profiles.has(name)) return fail(4064,`Profile '${name}' does not exist.`);
     const screen=settings.screens.get(name)??{}; settings.screens.set(name,screen);

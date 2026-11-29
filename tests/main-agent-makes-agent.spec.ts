@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn, openNavigation } from './sign-in';
-import { toolConfig } from '../lib/agent-toolsets.mjs';
+import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // #885 (spec #865): an Owner asks the main Agent for a new Agent in a Conversation and gets it. gtmworks marks the
 // Conversation's session as an Owner's for the main Agent's plugin before its Run starts; the main Agent calls the
@@ -34,7 +34,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  // The main Agent's profile holds a Fallback model, which an Agent it makes starts with (#937).
- fake.settings.profiles.set(profile,{soul:'Lead the team.',provider:'auto',model:'',key:fake.settings.key,config:{...toolConfig({profile}),fallback_providers:[fallback]},credentials:{}});
+ fake.settings.profiles.set(profile,{soul:'Lead the team.',provider:'auto',model:'',key:fake.settings.key,config:{...profileConfig(profile),fallback_providers:[fallback]},credentials:{}});
  // The main Agent's profile holds gtmworks's plugin, loaded (the worker places it on a self-hosted install, #884).
  fake.settings.fileBytes.set(`/opt/data/profiles/${profile}/plugins/gtmworks/dashboard/plugin_api.py`,{body:Buffer.from('# plugin route\n')});
  fake.settings.pluginsLoaded.set(profile,'gtmworks plugin.');

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { engineServing } from './engine-records.mjs';
-import { companyProfile, publishingRule, toolConfig } from '../lib/agent-toolsets.mjs';
+import { companyProfile, publishingRule, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { releasePlugin, pluginRevision, readOfferedPlugin, readProfilePluginState } from '../lib/engine/plugin.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
@@ -19,8 +19,8 @@ const install=fake=>({address:fake.address,managementAddress:fake.managementAddr
 const offered=async(fake,profile)=>(await (await fetch(`${fake.address}/p/${profile}/v1/toolsets`,{headers:{Authorization:'Bearer test-only-key'}})).json())
  .data.filter(toolset=>toolset.enabled).map(toolset=>toolset.name);
 const provided=async(fake,profile)=>{
- const config=toolConfig({profile});
- assert.equal((await provideProfile(install(fake),{name:profile,soul:'',config,forbidden:config.agent.disabled_toolsets})).state,'configured');
+ const config=profileConfig(profile);
+ assert.equal((await provideProfile(install(fake),{name:profile,soul:'',config})).state,'configured');
 };
 const descriptionOf=async()=>/^description: "(.*)"$/m.exec((await releasePlugin()).find(file=>file.path==='plugin.yaml').data.toString())[1];
 
@@ -57,24 +57,6 @@ test('the install checks read a profile\'s plugin state in one place: no copy, n
   const state=await readProfilePluginState({...install(fake),profile:main});
   assert.equal(state.state,'found');
   assert.deepEqual([state.copy,state.enabled,state.disabled,state.section,state.soul],['absent',false,false,false,'']);
- } finally { await fake.close(); }
-});
-
-test('only the main Agent\'s profile gets the plugin, and its tool is no difference from the fixed set there', async () => {
- const fake=await engineServing(company);
- try {
-  await provided(fake,main);
-  await provided(fake,own);
-  fake.settings.bundledPlugin=true;
-  // The tool check reads both profiles and corrects neither: the main Agent's profile may offer its plugin's toolset.
-  const writes=()=>fake.settings.managementRequests.filter(request=>request.method==='PUT'&&request.path.startsWith('/api/config')).length;
-  const before=writes();
-  const calls=[];
-  const db={rpc:async(name,args)=>{ calls.push(name); return name==='engine_tools_due'?{data:[{company_id:company,profile:main,subagents:false},{company_id:company,profile:own,subagents:false}],error:null}:{data:null,error:null}; }};
-  const {checkAgentTools}=await import('../lib/company-profiles.mjs');
-  assert.equal(await checkAgentTools(db,{}),2);
-  assert.equal(writes(),before,'a main profile offering the plugin\'s toolset is not corrected');
-  assert.deepEqual(calls,['engine_tools_due']);
  } finally { await fake.close(); }
 });
 

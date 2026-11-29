@@ -1,9 +1,21 @@
 [
  {
+  "issue": 1027,
+  "date": "2026-11-29",
+  "en": { "title": "Every Agent has a team chat", "body": "An Agent's team chat is one chat everyone who works with it reads and writes in: each message carries the sender's name, and the Agent's reply follows it. It opens from the sidebar above your own chats with that Agent, and pressing the Agent still opens your private chat, which keeps live steps and Stop." },
+  "ar": { "title": "بقى لكل وكيل شات فريق", "body": "شات الفريق بتاع الوكيل هو شات واحد كل اللي بيشتغلوا معاه بيقروه ويكتبوا فيه: كل رسالة عليها اسم اللي بعتها، ورد الوكيل بييجي بعدها. بتفتحه من الشريط الجانبي فوق محادثاتك مع الوكيل ده، ولسه لما تدوس على الوكيل بتفتح محادثتك الخاصة اللي فيها الخطوات الحية وزر الإيقاف." }
+ },
+ {
+  "issue": 1055,
+  "date": "2026-11-29",
+  "en": { "title": "Every agent now has sub-agents", "body": "The sub-agents switch is gone: every agent can hand part of its work to sub-agents, which spend the subscription or key faster, and every agent keeps the tools, apps, company knowledge and rule it had." },
+  "ar": { "title": "كل وكيل بقى عنده وكلاء فرعيين", "body": "زرار الوكلاء الفرعيين اتشال: كل وكيل بقى يقدر يسلّم جزء من شغله لوكلاء فرعيين، وده بيستهلك الاشتراك أو المفتاح أسرع، وكل وكيل لسه عنده أدواته وتطبيقاته ومعرفة الشركة والقاعدة اللي كان عليها." }
+ },
+ {
   "issue": 1022,
   "date": "2026-11-29",
-  "en": { "title": "A command tool’s key can be a file", "body": "A key of a command you add as a tool can now be switched to “As a file”: the tool gets the path of a file that holds the key, kept in the work sandbox’s memory only while it runs, for a tool such as Google Analytics that asks for a credentials file." },
-  "ar": { "title": "مفتاح أداة الأمر ممكن يبقى ملف", "body": "مفتاح الأمر اللي بتضيفه كأداة بقى ممكن تحوّله «كملف»: الأداة بتاخد مسار ملف فيه المفتاح، محفوظ في ذاكرة صندوق الشغل طول ما هي شغالة بس، لأداة زي Google Analytics بتطلب ملف بيانات الدخول." }
+  "en": { "title": "A command tool’s key can be a file", "body": "A key of a command you add as a tool can now be switched to “As a file”: the tool gets the path of a file that holds the key, kept in the work sandbox’s memory while it runs and removed when it ends (or, if that removal is cut short, when the sandbox restarts), for a tool such as Google Analytics that asks for a credentials file." },
+  "ar": { "title": "مفتاح أداة الأمر ممكن يبقى ملف", "body": "مفتاح الأمر اللي بتضيفه كأداة بقى ممكن تحوّله «كملف»: الأداة بتاخد مسار ملف فيه المفتاح، محفوظ في ذاكرة صندوق الشغل طول ما هي شغالة وبيتمسح لما تقفل (ولو المسح ده اتقطع، لما صندوق الشغل يشتغل من جديد)، لأداة زي Google Analytics بتطلب ملف بيانات الدخول." }
  },
  {
   "issue": 1042,

@@ -69,6 +69,10 @@
    "group": "people",
    "why": "Each person who signs in: their name, their language and their account."
   },
+  "team_chat_writers": {
+   "group": "people",
+   "why": "Who wrote each message a person sends in an Agent's team chat (#1027): the Engine's delivery id and the Member, and no text of any message."
+  },
   "waiting_items": {
    "group": "people",
    "why": "\"Waiting on you\": what is addressed to one Member, by kind, until they act where it came from."
@@ -465,7 +469,7 @@
   },
   "Hermes": {
    "kind": "pushes to the Engine",
-   "does": "Makes each Company's profile in its Engine, again if the Engine lost it, and keeps the main Agent's soul (#434)."
+   "does": "Makes each Company's profile in its Engine, and keeps the main Agent's soul (#434). A profile the Engine lost is not made again; showing it as missing comes with #1058."
   },
   "Agent profiles": {
    "kind": "pushes to the Engine",
@@ -475,10 +479,6 @@
    "kind": "pushes to the Engine",
    "does": "Writes the Company knowledge in each Company's shared Skills folder and the release of the team's lessons when they changed (#772, #1056).",
    "why": "It goes with #1057, when a profile is made with its shared Skills and nothing polices them."
-  },
-  "Agent tools": {
-   "kind": "checks and corrects",
-   "does": "Reads every profile's tools every five minutes and writes the fixed set again where the Engine reports others."
   },
   "Card rows": {
    "kind": "checks and corrects",

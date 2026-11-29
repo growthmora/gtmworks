@@ -5,7 +5,7 @@ import { driveHandovers } from '../lib/handovers.mjs';
 import { driveGoodMornings } from '../lib/good-morning-runs.mjs';
 import { keepRunningRoutines } from '../lib/routine-runs.mjs';
 import { selfHosted as isSelfHosted, enginePass } from '../lib/company-engine.mjs';
-import { keepCompanyProfiles, keepAgentProfiles, moveAgentProfiles, releaseKeyWaits, checkAgentTools, keepLeadSouls } from '../lib/company-profiles.mjs';
+import { keepCompanyProfiles, keepAgentProfiles, moveAgentProfiles, releaseKeyWaits, keepLeadSouls } from '../lib/company-profiles.mjs';
 import { keepSharedSkills, releaseTeamLessons } from '../lib/shared-skills.mjs';
 import { cleanUpProfiles } from '../lib/profile-cleanup.mjs';
 import { keepMadeAgents } from '../lib/made-agents.mjs';
@@ -30,16 +30,16 @@ const pause=every=>new Promise(resolve=>{ const end=Date.now()+every; const tick
 for(let tries=60;tries>0&&!stopping;tries--) { const {error}=await db.rpc('setup_is_open').then(answer=>answer,error=>({error})); if(!error) break; await pause(1000); }
 // Each pass reads a Company's Engine record once (lib/company-engine.mjs enginePass, #781).
 const loop=async(name,work,every=1000)=>{ while(!stopping) { try { await enginePass(work); } catch(error) { console.error(`${name} worker:`,error.message); } await pause(every); } };
-// A self-hosted install gives each company its own profile in the bundled Hermes and keeps its tools, and those of each
-// Agent's own profile, in step with the company's Agent level (ADR 0014, ADR 0016), gives each company one shared Skills
-// folder that every one of its Agent profiles reads, holding its Company knowledge (#122, #344) and lets go of the team's
-// lessons a profile held locked (#929), gives a main Agent still holding the old default soul the manager's (#434), and
-// moves each Agent still on its company's profile to its own once that profile reads the folder (#121), and starts an
-// Agent waiting for a model once its own profile has the Company's Providers (#660); a hosted one has none. Every
-// Company and Agent profile is read, so one the Engine lost is made again. gtmworks's plugin and the money rule are no
-// part of it: both arrive with the install and the rule lives in the plugin's prompt section (#1056, spec #1054). Each
-// call asks the one module for the Engine of the Company it serves (lib/company-engine.mjs), and Runs go to that Engine on
-// each Agent's profile (#342, ADR 0018).
+// A self-hosted install gives each company its own profile in the bundled Hermes, with what is an Agent's own written
+// once and nothing in the profile checked again (ADR 0040): the fixed tools, the approvals and the Screen are the
+// install's managed configuration's, held for every Agent once. It gives each company one shared Skills folder that
+// every one of its Agent profiles reads, holding its Company knowledge (#122, #344) and lets go of the team's lessons a
+// profile held locked (#929), gives a main Agent still holding the old default soul the manager's (#434), and moves each
+// Agent still on its company's profile to its own once that profile reads the folder (#121), and starts an Agent waiting
+// for a model once its own profile has the Company's Providers (#660); a hosted one has none. gtmworks's plugin and the
+// money rule are no part of it: both arrive with the install and the rule lives in the plugin's prompt section (#1056,
+// spec #1054). Each call asks the one module for the Engine of the Company it serves (lib/company-engine.mjs), and Runs
+// go to that Engine on each Agent's profile (#342, ADR 0018).
 const selfHosted=isSelfHosted();
 // The first start after the update takes gtmworks's old plugin copy and instructions' section out of every profile once
 // (#1056); a profile found clean is not written again, so later starts do nothing. The update starts this worker before
@@ -67,7 +67,6 @@ await Promise.all([loop('Handovers',()=>driveHandovers(db,{})),
  // profile or an Agent waiting for a model key. The rule and the plugin are not here: both arrive with the install
  // (#1056), and this pass goes with #1057, when a profile is made with its shared Skills.
  selfHosted&&loop('Shared Skills',async()=>{ await keepSharedSkills(db,{}); await releaseTeamLessons(db,{}); },2000),
- selfHosted&&loop('Agent tools',()=>checkAgentTools(db,{}),300000),
  // A row kept beside a Card whose task is gone from its Company's Engine is forgotten by the slow check for drift, every
  // five minutes and never on a page read (#836, ADR 0031 item 4): any install whose Companies have Engines.
  loop('Card rows',()=>keepKanbanCards(db,{}),60000),

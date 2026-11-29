@@ -67,11 +67,31 @@ test('a Company\'s shared space is made once, also by two workers at once, and n
   assert.equal(skillOf(fake,rs,'team-lessons'),undefined,'no lessons Skill is made');
   const before=requests(fake).length;
   await keepSharedSkills(db,{});
-  assert.deepEqual(requests(fake).slice(before),[`GET /api/skills/content?profile=${space(rs)}&name=company-knowledge`],'a made space is never made again');
+  assert.deepEqual(requests(fake).slice(before),[`GET /api/skills/content?profile=${space(rs)}&name=company-knowledge`,`GET /api/skills?profile=${space(rs)}`],'a made space is never made again, and its Skill\'s lock is read back');
  } finally { await fake.close(); }
 });
 
-test('the main Agent\'s, a new Agent\'s and a moved Agent\'s profiles read their Company\'s folder alone, auto-load the Skill and lock it', async () => {
+test('the shared space\'s lock is read back, so one the Engine refused is placed on the next pass (#1027)', async () => {
+ const fake=await bothServing();
+ try {
+  profilesOn(fake,[lead]);
+  const db=sharedDatabase({[rs]:{profiles:[lead],rules:[]}});
+  await keepSharedSkills(db,{});
+  const key=`${space(rs)}:company-knowledge`;
+  assert.ok(fake.settings.skillLocks.has(key),'the space holds its Skill locked');
+  // A lock taken off the space, and a pass whose write the Engine refuses: the pass is not recorded as done.
+  fake.settings.skillLocks.delete(key);
+  fake.settings.skillLockFail=true;
+  await keepSharedSkills(db,{memory:{marks:new Map(),drift:0}});
+  assert.ok(!fake.settings.skillLocks.has(key),'the refused lock is still not held');
+  fake.settings.skillLockFail=false;
+  await keepSharedSkills(db,{memory:{marks:new Map(),drift:0}});
+  assert.ok(fake.settings.skillLocks.has(key),'the next pass reads the lock and places it');
+ } finally { fake.settings.skillLockFail=false; await fake.close(); }
+});
+
+test('the main Agent\'s, a new Agent\'s and a moved Agent\'s profiles read their Company\'s folder alone and lock the Company knowledge', async () => {
+
  const fake=await bothServing();
  try {
   fake.settings.seedModel={provider:'openai-codex',model:'gpt-5.5'};
@@ -87,9 +107,9 @@ test('the main Agent\'s, a new Agent\'s and a moved Agent\'s profiles read their
   for(const [company,profiles] of [[rs,[made,moved,lead]],[aleem,[aleemLead]]]) for(const profile of profiles) {
    const asked=passed.filter(request=>request.method==='PUT'&&request.path.endsWith(`?profile=${profile}`));
    assert.deepEqual(asked.map(request=>[request.path.split('?')[0],request.body]),[
-    ['/api/config',{config:{skills:{external_dirs:[folder(company)],auto_load:['company-knowledge']}}}],
+    ['/api/config',{config:{skills:{external_dirs:[folder(company)]}}}],
     ['/api/skills/lock',{name:'company-knowledge',locked:true}]],profile);
-   assert.deepEqual(fake.settings.profiles.get(profile).config.skills,{external_dirs:[folder(company)],auto_load:['company-knowledge']},profile);
+   assert.deepEqual(fake.settings.profiles.get(profile).config.skills,{external_dirs:[folder(company)]},profile,'the folder is a profile\'s own; the Skill loads everywhere from the managed configuration');
    assert.ok(fake.settings.skillLocks.has(`${profile}:company-knowledge`),profile);
    assert.ok(!fake.settings.skillLocks.has(`${profile}:team-lessons`),profile);
   }
@@ -178,14 +198,14 @@ test('a profile with its own company-knowledge keeps it and stays unconfirmed, a
  } finally { await fake.close(); }
 });
 
-test('every profile auto-loads the Company knowledge, company-knowledge, and holds it locked; the worker makes it empty once and never rewrites what people saved', async () => {
+test('every profile reads the Company\'s shared folder and holds the Company knowledge locked; the worker makes it empty once and never rewrites what people saved', async () => {
  const fake=await bothServing();
  try {
   profilesOn(fake,[lead]);
   const db=sharedDatabase({[rs]:{profiles:[lead],rules:[]}});
   await keepSharedSkills(db,{});
   assert.equal(fake.settings.skills.get(space(rs)).get('company-knowledge'),knowledgeSkill({}));
-  assert.deepEqual(fake.settings.profiles.get(lead).config.skills,{external_dirs:[folder(rs)],auto_load:['company-knowledge']});
+  assert.deepEqual(fake.settings.profiles.get(lead).config.skills,{external_dirs:[folder(rs)]},'the folder is written once; skills.auto_load is the managed configuration\'s');
   assert.ok(fake.settings.skillLocks.has(`${lead}:company-knowledge`));
   assert.deepEqual([...db.shared],[lead]);
   const people={rpc:async(name,args)=>name==='check_company_knowledge'?{data:args.body,error:null}:name==='company_engine_target'?{data:[{profile:lead,profiles:[lead]}],error:null}:{data:null,error:null}};

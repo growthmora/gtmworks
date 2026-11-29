@@ -2744,9 +2744,13 @@ for attempt in $(seq 1 240); do
   sleep 1
 done
 compose exec -T web node --input-type=module -e "
-  const {engineOf}=await import('/app/lib/company-engine.mjs'); const {readToolsets}=await import('/app/lib/engine/agents.mjs'); const {toolsDiffer,companyProfile}=await import('/app/lib/agent-toolsets.mjs');
+  const {engineOf}=await import('/app/lib/company-engine.mjs'); const {readToolsets}=await import('/app/lib/engine/agents.mjs'); const {fixedToolsets,forbiddenOf,mainAgentToolset,companyProfile}=await import('/app/lib/agent-toolsets.mjs');
   const engine=await engineOf('$company'); const read=await readToolsets({address:engine.address,key:engine.key,profile:companyProfile('$company')});
-  console.log(read.state,(read.toolsets||[]).join(' ')); if(read.state!=='found'||toolsDiffer(read.toolsets,{subagents:false,main:true})) process.exit(1);" < /dev/null \
+  console.log(read.state,(read.toolsets||[]).join(' '));
+  // The managed list is every profile's list; the main Agent's plugin toolset may be offered beside it once its plugin
+  // loads, and no tool no Agent gets may be on (ADR 0040, #1055).
+  const got=[...new Set((read.toolsets||[]).filter(name=>name!==mainAgentToolset))]; const wanted=fixedToolsets();
+  if(read.state!=='found'||got.length!==wanted.length||wanted.some(name=>!got.includes(name))||forbiddenOf(got).length) process.exit(1);" < /dev/null \
   || fail "the Company profile's Engine offers the one fixed set of tools after the cutover"
 }
 

@@ -20,6 +20,7 @@ export function placeOf(segments:readonly string[]):Omit<Place,'chat'|'card'> {
  if(!first) return {section:'home'};
  if(first.startsWith('__DEFAULT__')) return {section:'settings'};
  if(first==='chat') return {section:'chat',agent:second};
+ if(first==='team') return {section:'team',agent:second};
  if(first==='conversations') return second?{section:'conversations',conversation:second}:{section:'all-conversations'};
  if(first==='work'&&second==='board'&&third) return {section:'work/board'};
  return {section:parts.join('/')};

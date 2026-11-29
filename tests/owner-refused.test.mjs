@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing, engineRecord } from './engine-records.mjs';
-import { companyProfile, toolConfig } from '../lib/agent-toolsets.mjs';
+import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { madeAgentTool } from '../lib/made-agents.mjs';
 import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
@@ -25,8 +25,8 @@ const install=fake=>({address:fake.address,managementAddress:fake.managementAddr
 /** A Company's main Agent's profile, with gtmworks's plugin loaded as the install loads it (#1056). */
 async function withPlugin(fake,company) {
  const main=companyProfile(company);
- const config=toolConfig({profile:main});
- assert.equal((await provideProfile(install(fake),{name:main,soul:'',config,forbidden:config.agent.disabled_toolsets})).state,'configured');
+ const config=profileConfig(main);
+ assert.equal((await provideProfile(install(fake),{name:main,soul:'',config})).state,'configured');
  fake.settings.bundledPlugin=true;
  fake.settings.agentAsks=input=>input.startsWith('Make')?asked:null;
 }

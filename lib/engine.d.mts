@@ -15,7 +15,12 @@ export type PermissionChoice='once'|'always'|'deny';
 // `allows` is what an "always" answer keeps among the profile's standing permissions (#166), none when it is not offered.
 export type RunPermission={id:string,description:string,command:string,choices:PermissionChoice[],allows?:string[]};
 // `said`: what the Agent wrote in the message that paused the Run on its question or permission (#647), as its words.
-export type RunState={state:'running'|'completed'|'failed'|'stopped'|'lost'|'unreachable',reply:string|null,session:string|null,usage:RunUsage|null,toolCalls:ToolCall[],question?:RunQuestion|null,permission?:RunPermission|null,said?:string,noModel?:true,modelRefused?:'credit'|'key'|'model'|'access',resetsAt?:string,served?:ModelChoice,chosen?:ModelChoice};
+export type RunState={state:'running'|'completed'|'failed'|'stopped'|'lost'|'unreachable',reply:string|null,session:string|null,usage:RunUsage|null,toolCalls:ToolCall[],question?:RunQuestion|null,permission?:RunPermission|null,said?:string,noModel?:true,modelRefused?:'credit'|'key'|'model'|'access',resetsAt?:string,served?:ModelChoice,chosen?:ModelChoice,delivery?:string};
+// An Agent's team chat is its Engine Bot Chat (#1027): the profile marked a Bot with the Agent's name, and the one chat
+// found or made on its Run API.
+export type BotChatMark='marked'|'missing'|'refused'|'unreachable'|'failed';
+export type BotChatFound={state:'found',session:string,created:boolean}|{state:'missing'|'refused'|'unreachable',session:null};
+export type BotChatOpened={state:'found',session:string,created:boolean}|{state:'missing'|'refused'|'unreachable'|'failed',session:null,created:false};
 // Typed words, or the texts of the choices picked on a question where several may be picked (#648).
 export type QuestionAnswer=string|string[];
 export type AnsweredQuestion='answered'|'gone'|'unreachable';
@@ -55,7 +60,7 @@ export type AgentModels={state:'found'|'refused'|'unreachable',current:ModelChoi
 // Where an Agent's own profile takes the Company's Providers from (#660): its shared space, whose API keys it is given, and
 // the profile of the Company's keeper (Lead), whose model it starts on.
 export type CompanyProviders={space:string,keeper:string};
-export type ProvidedAgent={state:'provided'|'noModel'|'forbidden'|'failed'|'refused'|'unreachable'};
+export type ProvidedAgent={state:'provided'|'noModel'|'failed'|'refused'|'unreachable'};
 export type RemovedAgent={state:'removed'|'missing'|'refused'|'unreachable'};
 // The apps of the profile an Engine is bound to (#203): each listed app the Engine offers it, with its state there.
 export type ProfileApps={state:'found',apps:{key:string,state:import('./app-catalogue.mjs').AppState}[]}|{state:'refused'|'unreachable'|'failed',apps:null};
@@ -101,7 +106,7 @@ export type Engine={
  steps?(run:string,read?:{signal?:AbortSignal}):AsyncIterable<RunEvent>,
  createAgent(agent:AgentRequest):Promise<CreatedAgent>,
  readAgent(name:string):Promise<FoundAgent>,
- provideAgent(agent:{name:string,instructions:string,subagents?:boolean,mainAgent?:string|null}):Promise<ProvidedAgent>,
+ provideAgent(agent:{name:string,instructions:string,mainAgent?:string|null}):Promise<ProvidedAgent>,
  giveProviders?(target:{name:string}&CompanyProviders):Promise<ProvidedAgent>,
  removeAgent(name:string):Promise<RemovedAgent>,
  readKeys?(space:string):Promise<ProviderKeys>,
