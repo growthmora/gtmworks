@@ -14,18 +14,13 @@ import { ShellIcon } from '@/components/shell-icon';
 import { ReplyFiles } from '@/app/reply-files';
 import { HandedRow } from '@/app/handed-row';
 import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
-import type { Decision, LeadCard, RunStepCard } from '@/lib/conversations';
+import type { LeadCard, RunStepCard } from '@/lib/conversations';
 import { StepsList } from '@/app/run-steps';
 import { LiveTurn, WorkingLine, useLanding, type LiveRun } from '@/app/run-activity';
 import { showRoutines } from '@/app/details-routines';
 import { onHandDone, showScreen } from '@/app/screen-hands';
 import { formOf, scheduleLabel } from '@/lib/routine-schedule.mjs';
-import { MadeCard, RequestCard } from '@/app/agent-card';
-import { ChangeCard } from '@/app/change-card';
-import { AccessCard, type PressAccess } from '@/app/access-card';
-// The Owner's answer posts through a server action: loaded only when a waiting proposal is drawn for an Owner, so the
-// chat's own bundle and its tests never load the server module.
-const ChangeAnswer=lazy(()=>import('@/app/c/[slug]/[[...section]]/agent-change-card').then(module=>({default:module.ChangeAnswer})));
+import { MadeCard } from '@/app/agent-card';
 import { AgentMadeToast, ReaderTime } from '@/app/agent-made';
 import { ReplyCard } from '@/app/reply-card';
 import type { ConnectApps } from '@/app/connect-card';
@@ -45,7 +40,6 @@ export type ThreadConversation=ConversationRecord['conversation'];
 type Text=(key:string,...values:unknown[])=>string;
 type BidiText=(key:string,...values:ReactNode[])=>ReactNode[];
 const replyCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(message=>message.cards?.flatMap(card=>card.kind==='reply'?[card.card.id]:[])??[]);
-const accessCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(message=>message.cards?.flatMap(card=>card.kind==='access'?[card.access.id]:[])??[]);
 // What each drawn message is known by for its rise (lib/arrivals), and the element it is drawn as (its key in the list).
 // A message drawn as it was sent (`sending`, #756), and a turn still waiting (`queued`), are drawn again as the stored
 // message once the record holds it or its Run starts, under a new id, so the person's words are known by their text and
@@ -123,8 +117,6 @@ export function ChatPlaceholder() {
 export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,again?:()=>void,card?:ReactNode};
 export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive}) {
  const openSheet=useAppsSheet(); const appsReader=useAppsReader(company);
- // An Owner's answer to a proposal from the chat comes back to this chat (#19).
- const here=usePathname();
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const {conversation,messages,pending,failed}=record;
  const modelCause=record.noModel?'noModel' as const:record.modelRefused?refusalCause[record.modelRefused.reason]:null;
@@ -135,19 +127,6 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // "Done it" pressed in the Screen's view (#714) is the same record: this chat reads it again, so the card reads done and
  // the Agent's turn it started shows.
  useEffect(()=>onHandDone((card,from)=>{ if(from==='view'&&messages.some(message=>message.cards?.some(shown=>shown.kind==='reply'&&shown.card.id===card))) asked(); }),[messages,asked]);
- // A press on the card asking for a hidden Agent (#167): kept once by the database for this person, who alone answers
- // it; another tab's press answers what the card already says.
- const pressAccess:PressAccess=async(request,ask)=>{
-  try {
-   const response=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation:conversation.id,intent:'access',card:request,ask})});
-   const body=await response.json() as {state?:string,at?:string,error?:string};
-   if(!response.ok) return {error:body.error||'conversationFailed'};
-   // A press another tab made first may have been answered since: the card still says it was sent.
-   if(body.state==='available') return {state:'available'};
-   if(body.at&&(body.state==='dismissed'||body.state==='asked'||body.state==='opened'||body.state==='declined')) return {state:body.state==='dismissed'?'dismissed':'asked',at:body.at};
-   return {error:'conversationFailed'};
-  } catch { return {error:'conversationFailed'}; }
- };
  // An app the Agent asked for (#203): the Owner signs in to it for this Conversation's Agent, as Settings, Apps does,
  // and the sidebar's count is read again once it is connected; Later is kept by the database.
  const agent=conversation.agent_id;
@@ -167,7 +146,6 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   }};
  // A card an Agent shows while the chat is open rises in once (design-reference: card-in); those already there do not.
  const [drawnCards]=useState(()=>new Set(replyCardIds(messages)));
- const [drawnAccess]=useState(()=>new Set(accessCardIds(messages)));
  // So does a message, a line or the card of an Agent Lead made (design-reference: msg-in, agentCardHTML's card-in):
  // what the Conversation held when it opened stays still, unless it was opened by the first message just sent into it.
  const drawn=arrivals(messages);
@@ -176,8 +154,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // lands after live steps were drawn takes their place without rising in again, its list open if the live one was.
  // A message just sent sets the Agent working at once (#756), a typed answer to the question it waits on too.
  const working=(pending&&!record.asking)||messages.some(message=>message.kind==='sending')||!!engineLive?.working;
- // An Agent's reply, not a decision drawn as its message.
- const newestReply=messages.findLast(message=>message.author==='agent'&&message.kind!=='decided');
+ const newestReply=messages.findLast(message=>message.author==='agent');
  const newest=newestReply?.id??null;
  const drawnReply=useRef(newest);
  useEffect(()=>{
@@ -216,7 +193,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    message.author==='engine'?<li key={`summary${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="summary"><ShellIcon name="spark" className="note__icon"/><span><b>{c('conversationEngineSummary')}</b>{!!message.body&&<> <bdi dir="auto">{message.body}</bdi></>}</span></li>
    // #477: a job an asked Agent handed on is its own quiet row between the turns.
    :message.kind==='handedOn'&&message.cards?.[0]?.kind==='handed'?handed(message.cards[0],`handedOn${message.id}`,'li',rise(index).trim()||undefined)
-   :message.kind==='decided'&&message.decided?<DecidedLine key={`decided${message.id}`} decided={message.decided} cb={cb} rise={rise(index)} lead={<div className="sender">{face(20)}<bdi>{conversation.agent_name}</bdi><ReaderTime at={message.created_at} className="sender__time"/></div>}/>:message.author==='person'?<li key={`${message.kind||'m'}${message.id}`} className={`turn turn--user msg${(message.kind==='queued'||message.kind==='sending')&&message.behind?' is-queued':''}${message.posting?' is-sending':''}${rise(index)}`} data-author="person" data-kind={message.kind} aria-busy={message.posting?true:undefined}>
+   :message.author==='person'?<li key={`${message.kind||'m'}${message.id}`} className={`turn turn--user msg${(message.kind==='queued'||message.kind==='sending')&&message.behind?' is-queued':''}${message.posting?' is-sending':''}${rise(index)}`} data-author="person" data-kind={message.kind} aria-busy={message.posting?true:undefined}>
    {!!message.body.trim()&&<div className="bubble-row"><ReaderTime at={message.created_at} className="bubble__time"/><div className="bubble bubble--user" dir="auto">{message.body}</div></div>}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
    {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=><span key={file.id} className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></span>)}</div>}
@@ -239,10 +216,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {/* A tool the Engine could not run because the Company's work sandbox is down (#398): one plain line under the reply,
        which the Conversation still gave. */}
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
-   {message.cards?.map(card=>card.kind==='made'?<Fragment key={card.agent.id}><MadeCard slug={slug} agent={card.agent} fresh={rises(madeArrival(message,card.agent.id))}/>{card.agent.fresh&&<AgentMadeToast company={company} slug={slug} agent={card.agent}/>}</Fragment>:card.kind==='request'?<RequestCard key={`request${card.request.id}`} slug={slug} request={card.request}/>
-    :card.kind==='change'?<ChangeCard key={`change${card.change.id}`} change={card.change} company={company} owner={record.changeOwner===true}
-     answer={card.change.state==='waiting'&&record.changeOwner?<Suspense fallback={null}><ChangeAnswer slug={slug} company={company} change={card.change} alone={record.alone===true} back={here}/></Suspense>:undefined}/>
-    :card.kind==='access'?<AccessCard key={`access${card.access.id}`} card={card.access} fresh={!drawnAccess.has(card.access.id)} press={writer?pressAccess:undefined} c={c} cb={cb}/>
+   {message.cards?.map(card=>card.kind==='made'?<Fragment key={card.agent.id}><MadeCard slug={slug} agent={card.agent} fresh={rises(madeArrival(message,card.agent.id))}/>{card.agent.fresh&&<AgentMadeToast company={company} slug={slug} agent={card.agent}/>}</Fragment>
     :card.kind==='handed'?handed(card,`handed${message.id}:${card.name}:${card.goal}`,'p')
     :card.kind==='morning'?<MorningCard key="morning" slug={slug} card={card.morning}/>
     :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!drawnCards.has(card.card.id)} chips={record.lead===true} may={record.permit} connect={connect} openScreen={writer?openScreen:undefined}/>)}
@@ -320,17 +294,3 @@ function CardLine({slug,card,rise}:{slug:string,card:RunStepCard,rise:string}) {
 
 // The tool calls the Engine reported for the reply's Run (#141; design-reference: stepsHTML, toggle-steps) are drawn by
 // StepsList (app/run-steps.tsx).
-
-
-// An Owner's answer to this person's request for an Agent (#17; design-reference: approveRequest and refuseRequest's
-// messages) is drawn as Lead's message, as the reference posts it, though it is read from the request rather than
-// written.
-function DecidedLine({decided,cb,rise,lead}:{decided:Decision,cb:BidiText,rise:string,lead:ReactNode}) {
- // An Owner's or a Manager's answer to this person's request for a hidden Agent (#167), drawn as Lead's message as #17's
- // answer is: opened, it names the Agent they now see; a no names nothing of it.
- if(decided.kind==='access') return <li className={`turn turn--agent msg${rise}`} data-author="agent" data-kind="decided" data-decision={decided.opened?'opened':'kept'}>
-  {lead}<div className="bubble bubble--agent" dir="auto">{decided.opened?(decided.agent?cb('accessAnsweredOpened',decided.by,decided.agent.name):cb('accessAnsweredOpenedGone',decided.by)):cb('accessAnsweredDeclined',decided.by)}</div></li>;
- if(decided.kind==='request') return <li className={`turn turn--agent msg${rise}`} data-author="agent" data-kind="decided" data-decision={decided.made?'made':'declined'}>
-  {lead}<div className="bubble bubble--agent" dir="auto">{decided.made?cb('requestAnsweredMade',decided.by,decided.name):cb('requestAnsweredDeclined',decided.by,decided.name,decided.reason)}</div></li>;
- return null;
-}

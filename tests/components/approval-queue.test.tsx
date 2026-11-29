@@ -57,3 +57,18 @@ test('a learning suggestion left from before is no row of Waiting on you and rea
  expect(available).toBe(true);
  expect(read).toEqual([]);
 });
+
+// #930 (spec #926): the three request queues are gone, and waiting_list still returns a request for an Agent, a request
+// to open an Agent and a change proposal left from before. Each is left out of the list and its count, and none of their
+// tables is read for it.
+test('a request for an Agent, a request to open one and a change proposal left from before are no rows of Waiting on you and read no table',async()=>{
+ const listed=['agent_request','agent_access','agent_change'].map((kind,index)=>
+  ({kind,id:50+index,title:'Blog Writer',body:'Writes the blog',asked_by:'مراجع',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'}));
+ listed.push({kind:'test_kind',id:60,title:'Another kind',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'});
+ const read:string[]=[];
+ const {items,rows,available}=await approvalQueue(fakeDb(listed,read),'company','person','owner');
+ expect(items.map(item=>item.kind)).toEqual(['test_kind']);
+ expect(rows).toBe(1);
+ expect(available).toBe(true);
+ expect(read).toEqual([]);
+});

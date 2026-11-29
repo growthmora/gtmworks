@@ -16,5 +16,29 @@
    "rule_suggestions_sent_to",
    "rule_words"
   ]
+ },
+ "requests": {
+  "issue": 930,
+  "tables": ["lead_agent_requests", "agent_access_requests", "agent_change_proposals"],
+  "functions": [
+   "agent_access_named",
+   "agent_access_waits",
+   "agent_ask_to_open",
+   "agent_change_listed",
+   "agent_change_value_valid",
+   "agent_propose_change",
+   "answer_agent_access",
+   "answer_agent_change",
+   "answer_agent_request",
+   "claim_agent_change",
+   "conversation_agent_access",
+   "lead_request_agent",
+   "may_ask_lead_for_agents",
+   "may_ask_to_open_agents",
+   "may_propose_agent_change",
+   "press_agent_access",
+   "release_agent_change",
+   "renew_agent_change"
+  ]
  }
 }

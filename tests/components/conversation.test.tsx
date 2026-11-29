@@ -14,7 +14,7 @@ import type { CompanyLooks } from '@/lib/agent-looks';
 import { localeFor } from '@/lib/i18n.mjs';
 import { MessageBox } from '@/app/conversation-composer';
 import type { ConversationRecord } from '@/lib/conversation-frame';
-import { latestEnd, shown, withHandedOn, withHandoverAnswers, type AgentRequestView } from '@/lib/conversations';
+import { latestEnd, shown, withHandedOn, withHandoverAnswers } from '@/lib/conversations';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
@@ -33,30 +33,11 @@ beforeEach(() => vi.stubGlobal('fetch', async (url: string) => url.includes('&in
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); sessions.clear(); });
 
 const at = '2026-06-10T09:41:00Z';
-const reason = 'Ads follows WhatsApp leads now.';
-const asked = { id: 7, name: 'FollowUp', job: 'Follows up the WhatsApp leads.', apps: ['WhatsApp Business'], askedBy: 'Youssef', askedWith: 'The leads go cold' };
-const record = (request: AgentRequestView, decided: ConversationRecord['messages'] = []): ConversationRecord => ({
- conversation: { id: 'cv-1', agent_id: null, agent_name: 'Lead', face: 'c-1' },
- messages: [
-  { id: 1, author: 'person', author_name: 'Youssef', body: 'The leads go cold', created_at: at },
-  { id: 2, author: 'agent', author_name: 'Lead', body: 'I prepared your request and sent it to the Owner.', created_at: at, cards: [{ kind: 'request', request }] },
-  ...decided,
- ],
+// Lead's Conversation, the frame the tests below start from.
+const lead: ConversationRecord = {
+ conversation: { id: 'cv-1', agent_id: null, agent_name: 'Lead', face: 'c-1' }, messages: [],
  usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false,
-});
-const waiting = record({ ...asked, state: 'waiting', owners: ['Omar'] });
-const declined = record({ ...asked, state: 'declined', by: 'Omar', at, reason },
- [{ id: 0, author: 'agent', author_name: 'Lead', body: '', created_at: at, kind: 'decided', decided: { kind: 'request', by: 'Omar', name: 'FollowUp', at, made: false, reason } }]);
-
-// #17: a Member's request for an Agent shows the Owner's answer when a read of the Conversation brings it.
-test('a Member\'s request for an Agent reads not made yet, and the Owner\'s answer when it arrives', async () => {
- const screen = await render(transcript(waiting));
- const request = screen.getByRole('group', { name: 'Agent request: FollowUp' });
- await expect.element(request.getByText('Request · not made yet')).toBeVisible();
- await screen.rerender(transcript(declined));
- await expect.element(request.getByText('Omar said no')).toBeVisible();
- expect(request.element().textContent).toContain(`Reason: «${reason}»`);
-});
+};
 
 const talk = (messages: ConversationRecord['messages'], more: Partial<ConversationRecord> = {}): ConversationRecord => ({
  conversation: { id: 'cv-2', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false, ...more,
@@ -196,7 +177,7 @@ for (const [language, dir, body, own] of [['en', 'ltr', 'خطة إطلاق ال�
 });
 
 test('Lead\'s sentence to try in a new workspace keeps the text already typed and follows it on the next line', async () => {
- const empty: ConversationRecord = { ...waiting, messages: [] };
+ const empty: ConversationRecord = lead;
  const screen = await render(<div className="gw">{view(empty, 'en', { agent: { id: 'ag-1', connection_id: 'c-1', name: 'Lead', speciality: 'General', main: true } })}</div>);
  const field = screen.getByRole('textbox', { name: 'Message' });
  await field.fill('First, the numbers');
@@ -532,10 +513,10 @@ test('a message\'s time the server drew in UTC shows in the reader\'s own zone o
  const zone = (timezoneId: string) => cdp().send('Emulation.setTimezoneOverride', { timezoneId });
  onTestFinished(async () => { await zone(''); });
  const late = '2026-11-12T22:30:00Z';
- const chat: ConversationRecord = { ...waiting, messages: [
+ const chat: ConversationRecord = { ...lead, messages: [
   { id: 1, author: 'person', author_name: 'Youssef', body: 'Plan this week', created_at: late },
   { id: 2, author: 'agent', author_name: 'Lead', body: 'Here is the plan.', created_at: late },
-  { id: 3, author: 'agent', author_name: 'Lead', body: '', created_at: late, kind: 'decided', decided: { kind: 'request', by: 'Omar', name: 'FollowUp', at: late, made: false, reason } },
+  { id: 3, author: 'person', author_name: 'Youssef', body: 'Thanks', created_at: late },
  ] };
  await zone('UTC');
  const host = document.body.appendChild(document.createElement('div'));
@@ -557,7 +538,7 @@ test('a message\'s time the server drew in UTC shows in the reader\'s own zone o
 // she had, read from the Company's looks; one detached before names no Agent and shows her name's first letter.
 for (const [kept, face] of [['keeps her id', 'mona'], ['names no Agent', '']] as const) test(`a Conversation whose Agent was removed and ${kept} shows ${face ? 'the look she had' : 'her name\'s first letter'}, in its head and on her replies`, async () => {
  const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Mona', body: 'The plan, in three weeks.', created_at: at }], { conversation: { id: 'cv-9', agent_id: null, agent_name: 'Mona', face } });
- const looks: CompanyLooks = { agents: { mona: { shape: 'squircle', colour: 'jade', temperament: 'neat' } }, requests: {}, removed: { mona: 'Mona' } };
+ const looks: CompanyLooks = { agents: { mona: { shape: 'squircle', colour: 'jade', temperament: 'neat' } }, removed: { mona: 'Mona' } };
  const screen = await render(<LooksProvider looks={looks}>{view(initial)}</LooksProvider>);
  await expect.element(screen.getByText('The plan, in three weeks.')).toBeVisible();
  for (const place of [document.querySelector('.head-pill')!, document.querySelector('.turn--agent .sender')!]) {

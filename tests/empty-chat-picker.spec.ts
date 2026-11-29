@@ -84,7 +84,7 @@ test('picking a chip turns the page into that Agent\'s empty chat with no naviga
  await expect(page).toHaveURL(`/c/rs-learning/chat/${ads}`);
  // The main Agent's chip shows its own state, with no picker; the line names the Company's Owner, whom the seed calls عمر.
  await page.getByRole('button',{name:'Lead',exact:true}).click();
- await expect(page.getByText('The team’s main point of contact. Need a new agent? Tell it and it prepares the request for عمر.',{exact:true})).toBeVisible();
+ await expect(page.getByText('The team’s main point of contact. Need a new agent? Tell عمر.',{exact:true})).toBeVisible();
  await expect(field(page)).toHaveAttribute('placeholder','Write to Lead…');
  await expect(page.locator('.empty-chat h2')).toBeFocused();
  await expect(page.locator('.agent-picker')).toHaveCount(0);

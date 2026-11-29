@@ -21,8 +21,8 @@ const order:Category[]=['ads','content','numbers','code'];
 // The ready-made gallery (#14, #189; design-reference: galleryHTML, tplCardHTML, tplGridHTML), at ?new=ready over Lead's
 // chat. The cards come from the server (lib/ready-roles.ts). The Owner adds a role: it sends Lead the message that asks
 // for it, as if typed, so the Agent made is the one asking Lead makes. A Manager or a Contributor asks for it instead
-// (#17): the same message asks Lead to prepare the request their Owner answers, and no Agent is made until then. Leaving
-// returns to ?new=agent, where the composer takes the focus. Every way out plays the dialog's leave first and moves the
+// (#17): the same message goes to Lead, which makes no request from it since #887 (#1012 decides the Member mode).
+// Leaving returns to ?new=agent, where the composer takes the focus. Every way out plays the dialog's leave first and moves the
 // page after it (#130; design-reference: closeModal, tpl-open); the scrim stays until the leave ends. It loads in its
 // own chunk with its strings (ready-made.en.json and ready-made.ar.json).
 export default function ReadyMade({slug,company,agent,companyName,alone,lead,roles,owner,owners}:{slug:string,company:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[],owner:boolean,owners:string[]}) {
@@ -41,8 +41,8 @@ export default function ReadyMade({slug,company,agent,companyName,alone,lead,rol
  useEffect(()=>{ active.current=true; return ()=>{ active.current=false; }; },[]);
  // The page moves once the gallery has left: a send that comes back meanwhile changes nothing.
  const leave=(to=`/c/${slug}/chat?new=agent`)=>{ active.current=false; leaving.close(()=>router.replace(to)); };
- // "Add it" for the Owner and "Ask for it" for a Member send the same message; Lead makes the Agent or prepares the
- // request, by the role the database gives the sender (lib/agent-tools.mjs, run_tools).
+ // "Add it" for the Owner and "Ask for it" for a Member send the same message; Lead makes the Agent for the Owner
+ // alone (lib/agent-tools.mjs, run_tools).
  async function add(role:ReadyRole) {
   // Nothing is asked once the gallery is leaving: what comes back could open nothing (the page is moving on).
   if(sending||!active.current) return;
@@ -72,7 +72,7 @@ export default function ReadyMade({slug,company,agent,companyName,alone,lead,rol
      {failure&&<p role="alert" className="composer-error">{say(failure)}</p>}
     </div>
     {/* Each role's face is the look its Agent would be made with now (lib/ready-roles: readyRoleLooks). */}
-    <LooksProvider looks={{agents:Object.fromEntries(roles.map(role=>[`ready-${role.id}`,role.look])),requests:{},removed:{}}}><div className="tpl-grid" aria-live="polite">{shown.length?shown.map(role=><article key={role.id} className="tpl" aria-labelledby={`tpl-t-${role.id}`}>
+    <LooksProvider looks={{agents:Object.fromEntries(roles.map(role=>[`ready-${role.id}`,role.look])),removed:{}}}><div className="tpl-grid" aria-live="polite">{shown.length?shown.map(role=><article key={role.id} className="tpl" aria-labelledby={`tpl-t-${role.id}`}>
      <div className="tpl__top"><span className="tpl__face" aria-hidden="true"><AgentFace agent={`ready-${role.id}`} size={44}/></span>
       <div className="tpl__titles"><h3 className="tpl__role" id={`tpl-t-${role.id}`}>{role.role}</h3><span className="tpl__cat">{t(`category.${role.category}`)}{alone?'':` · ${t('team')}`}</span></div></div>
      <p className="tpl__line">{role.line}</p>

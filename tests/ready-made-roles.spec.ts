@@ -167,7 +167,7 @@ for(const [role,email] of [['Manager','manager@example.com'],['Contributor','rev
    await signIn(page,email,'/c/rs-learning/home');
    await page.goto('/c/rs-learning/chat?new=agent');
    // Every Member who may write gets the hint line and its link; the Viewer above gets neither.
-   await expect(page.locator('.new-hint__t')).toHaveText(`Tell Lead what you need an agent for, and it prepares the request for ${ownerName}.`);
+   await expect(page.locator('.new-hint__t')).toHaveText(`Need an agent for a job? Tell ${ownerName}: only an Administrator adds one.`);
    const link=page.locator('.new-hint').getByRole('link',{name:'or pick a ready-made one'});
    await link.click();
    await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=ready$/);
@@ -196,7 +196,7 @@ test('"Ask Lead" in the gallery foot closes it and puts the focus in Lead\'s com
  await gallery.getByRole('button',{name:'Ask Lead'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=agent$/);
  await expect(page.getByRole('dialog')).toHaveCount(0);
- await expect(page.locator('.new-hint__t')).toHaveText(`Tell Lead what you need an agent for, and it prepares the request for ${ownerName}.`);
+ await expect(page.locator('.new-hint__t')).toHaveText(`Need an agent for a job? Tell ${ownerName}: only an Administrator adds one.`);
  await expect(page.locator('.new-hint__alt')).toHaveText('or pick a ready-made one');
  await expect(page.getByRole('textbox',{name:'Message'})).toBeFocused();
  // The same in an empty search.

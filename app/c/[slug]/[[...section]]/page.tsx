@@ -8,7 +8,6 @@ import { Inbox } from 'lucide-react';
 import Page from '@/app/page-frame';
 import { approvalQueue } from '@/lib/approval-queue';
 import { canCreateCard } from '@/lib/card-permissions.mjs';
-import { orderAgents } from '@/lib/sidebar.mjs';
 import Members from './members';
 import { pageAlert } from '@/lib/page-alert.mjs';
 import Home from './home';
@@ -55,19 +54,9 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  const usageRows=section==='usage'?await managedUsage(user.id,30):[];
  const query=await searchParams; const message=pageAlert(query.message,t);
  if(section==='approvals') {
-  const waitingFailures:Record<string,string>={access:'waitingAccessFailed','request-engineNotReady':'waitingRequestNotReady','request-engineUnreachable':'waitingRequestUnreachable',
-   'request-notMade':'waitingRequestNotMade','request-answered':'waitingRequestAnswered','request-notFound':'waitingRequestAnswered','request-reasonMissing':'waitingRequestReasonMissing',
-   'change-notApplied':'waitingChangeNotApplied','change-answered':'waitingChangeAnswered','change-notFound':'waitingChangeAnswered','change-reasonLong':'waitingChangeReasonLong',
-   'change-cannotApply':'waitingChangeCannotApply','change-applying':'waitingChangeApplying','change-busy':'waitingChangeBusy','change-writtenLate':'waitingChangeWrittenLate','change-reasonMissing':'waitingChangeReasonMissing','change-editInvalid':'waitingChangeEditInvalid'};
-  const failed=query.failed||''; const waitingFailure=Object.hasOwn(waitingFailures,failed)?t(waitingFailures[failed]):failed.startsWith('request-')?t('waitingRequestFailed'):failed.startsWith('change-')?t('waitingChangeFailed'):message;
-  const [{items},{data:agentRows}]=await Promise.all([
-   approvalQueue(db,company.id,user.id,role),
-   db.from('hermes_agents').select('id,connection_id,name,speciality,is_default').eq('company_id',company.id).order('name'),
-  ]);
-  // The Company's main Agent comes first in the sidebar's order; a Member's Agent request names it (#17).
-  const lead=orderAgents((agentRows||[]) as {id:string,connection_id:string,name:string,speciality:string,is_default:boolean}[])[0]?.name||'Lead';
-  return <Page title={title}><main className="content"><Waiting key={`${company.id}:waiting`} company={company.id} writer={canCreate} reviewer={manage} me={user.id} items={items} message={waitingFailure}
-   people={{slug,company:company.id,lead,alone:company.work_mode==='alone'}}/></main></Page>;
+  const {items}=await approvalQueue(db,company.id,user.id,role);
+  return <Page title={title}><main className="content"><Waiting key={`${company.id}:waiting`} company={company.id} writer={canCreate} reviewer={manage} me={user.id} items={items} message={message}
+   people={{slug}}/></main></Page>;
  }
  const {data:projects}=section==='projects'?await db.from('work_projects').select('id,name,goal,status').eq('company_id',company.id).order('id'):{data:[]};
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({rows,available})=>available?rows:null):null;

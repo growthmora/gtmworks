@@ -173,12 +173,11 @@ test('a queued turn: once the first Run\'s reply lands its live steps go at once
  await expect.poll(() => step()?.textContent).toBe('sheets · budget…');
 });
 
-test('a Run still streaming stays drawn when a reply or a decision lands meanwhile, and its list stays open across a read again', async () => {
+test('a Run still streaming stays drawn when a reply lands meanwhile, and its list stays open across a read again', async () => {
  const screen = await render(chat('en', working, run([found], { tool: 'sheets', preview: null }, 'run_2')));
  await screen.getByRole('button', { name: 'Used 1 tool', exact: true }).click();
- // The first Run's reply reaches the page only now, after the next Run's view began; and an Owner's decision lands.
- const decided = { id: 4, author: 'agent' as const, author_name: 'Ads', body: '', created_at: at, kind: 'decided' as const, decided: { kind: 'request' as const, by: 'Omar', name: 'Writer', at, made: true as const } };
- const later = { ...landed, pending: true, messages: [...landed.messages, { id: 3, author: 'person' as const, author_name: 'Omar', body: 'And the budget?', created_at: at }, decided] };
+ // The first Run's reply reaches the page only now, after the next Run's view began.
+ const later = { ...landed, pending: true, messages: [...landed.messages, { id: 3, author: 'person' as const, author_name: 'Omar', body: 'And the budget?', created_at: at }] };
  await screen.rerender(chat('en', later, run([found], { tool: 'sheets', preview: null }, 'run_2')));
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
  expect(step()?.textContent).toBe('sheets…');

@@ -1,5 +1,11 @@
 [
  {
+  "issue": 930,
+  "date": "2026-11-29",
+  "en": { "title": "Requests for agents and change proposals were removed", "body": "Conversations no longer show a request for an agent, a request to open an agent or a proposed change to an agent's settings, Waiting on you no longer lists or counts them, also the ones left from before, and Settings no longer marks an agent with a proposal waiting. If you want a new agent, an agent opened for you or an agent's setting changed, tell an Administrator; they still choose which agents each member talks to." },
+  "ar": { "title": "طلبات الوكلاء واقتراحات التغيير اتشالت", "body": "المحادثات مبقتش بتعرض طلب وكيل أو طلب فتح وكيل أو اقتراح تغيير في إعدادات وكيل، و«مستنيك» مبقاش بيعرضهم ولا بيعدّهم، حتى اللي كانوا موجودين قبل كده، والإعدادات مبقتش بتعلّم على وكيل مستني اقتراح. لو عايز وكيل جديد، أو وكيل يتفتحلك، أو إعداد في وكيل يتغيّر، قول للأدمن؛ وهو لسه اللي بيختار كل عضو بيكلم أنهي وكلاء." }
+ },
+ {
   "issue": 939,
   "date": "2026-11-29",
   "en": { "title": "Every model of a connected provider is listed", "body": "A model no longer has its own switch in Providers: every model a connected provider offers, while that provider is switched on, is listed when you choose a model for a Conversation, an agent or the Fallback model, including any model you had switched off before." },
