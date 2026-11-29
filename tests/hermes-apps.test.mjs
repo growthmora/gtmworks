@@ -320,6 +320,55 @@ test('a server installed for a sign-in is removed again when its config cannot b
  } finally { await fake.close(); }
 });
 
+// #1021: a command server's keys are saved in the Agent profile's own secrets, its entry holds only the `${…}` reference,
+// the card reads the names back and never a value, and Remove deletes them again.
+test('a command server\'s keys are saved in the profile, referenced by its entry, and removed with it', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  const keys=[{name:'ODOO_API_KEY',value:'odoo-secret-value'},{name:'GA4_TOKEN',value:'ga-secret-value'}];
+  fake.settings.managementRequests.length=0;
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys}),null);
+  assert.equal(profile.env.GTMW_KEY_ODOO__ODOO_API_KEY,'odoo-secret-value');
+  assert.equal(profile.env.GTMW_KEY_ODOO__GA4_TOKEN,'ga-secret-value');
+  assert.deepEqual(servers().odoo.env,{GTMW_KEY_ODOO__ODOO_API_KEY:'${GTMW_KEY_ODOO__ODOO_API_KEY}',GTMW_KEY_ODOO__GA4_TOKEN:'${GTMW_KEY_ODOO__GA4_TOKEN}'},'the entry holds only the references');
+  assert.equal(JSON.stringify(servers()).includes('odoo-secret-value'),false,'no value is in the profile config');
+  assert.equal(servers().odoo.args.at(-1).includes('odoo-secret-value'),false,'no value is in the ssh command');
+  const card=(await readApps(target)).apps.find(app=>app.key==='odoo');
+  assert.deepEqual([card?.source,card?.auth,card?.command,card?.args,card?.keys],[ 'custom','command','uvx',['odoo-mcp'],['ODOO_API_KEY','GA4_TOKEN']]);
+  assert.equal(JSON.stringify(card).includes('secret-value'),false,'the card holds names only');
+  // A key row taken away with a later save drops its value from the profile.
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[keys[0]]}),null);
+  assert.equal(profile.env.GTMW_KEY_ODOO__GA4_TOKEN,undefined,'the key row taken away is gone');
+  assert.deepEqual(servers().odoo.env,{GTMW_KEY_ODOO__ODOO_API_KEY:'${GTMW_KEY_ODOO__ODOO_API_KEY}'});
+  assert.deepEqual(await testServer(target,'odoo'),{state:'connected',tools:['get_odoo','delete_odoo']});
+  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected'});
+  assert.equal(profile.env.GTMW_KEY_ODOO__ODOO_API_KEY,undefined);
+  assert.equal(profile.env.GTMW_KEY_ODOO__GA4_TOKEN,undefined);
+  assert.equal(servers().odoo,undefined);
+  // A bad key row never reaches the Engine.
+  const before=fake.settings.managementRequests.length;
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:[],keys:[{name:'odoo_api_key',value:'x'}]}),'failed');
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:[],keys:[{name:'ODOO_API_KEY',value:'a\u0000b'}]}),'failed');
+  assert.equal(fake.settings.managementRequests.length,before,'the Engine was never asked');
+ } finally { await fake.close(); }
+});
+
+// A probe's keys are saved under the probe's own name and go with it, so a Test leaves neither a server nor its keys.
+test('a command server probed with keys leaves neither the server nor its keys behind', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  const keys=[{name:'ODOO_API_KEY',value:'probe-secret-value'}];
+  assert.equal(await prepareCommandServer(target,{key:'odoo_probe',command:'uvx',args:['odoo-mcp'],keys}),null);
+  assert.equal(profile.env.GTMW_KEY_ODOO_PROBE__ODOO_API_KEY,'probe-secret-value');
+  assert.deepEqual(await testServer(target,'odoo_probe'),{state:'connected',tools:['get_odoo_probe','delete_odoo_probe']});
+  assert.deepEqual(await disconnectApp(target,'odoo_probe'),{state:'disconnected'});
+  assert.equal(profile.env.GTMW_KEY_ODOO_PROBE__ODOO_API_KEY,undefined);
+  assert.equal(servers().odoo_probe,undefined);
+ } finally { await fake.close(); }
+});
+
 // Open Design is the Owner's (decision 0079, ADR 0035): its card is the own-tool form filled in for a command in the work
 // sandbox, and once added under its name it is a command server like any other. No path makes, keys or removes a design
 // profile: nothing gtmworks asks the Engine names an `od-` profile.

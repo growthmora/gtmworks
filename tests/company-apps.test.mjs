@@ -290,7 +290,7 @@ test('an app turned on for one Agent is in that Agent\'s profile and no other, a
 
   const off=fake.settings.managementRequests.length;
   assert.deepEqual(await change('disconnect',writer),{status:200,body:{status:'off'}});
-  assert.deepEqual(fake.settings.managementRequests.slice(off).map(request=>[request.method,profileOf(request.path)]),[['DELETE',agentProfile(writer)]]);
+  assert.deepEqual(fake.settings.managementRequests.slice(off).map(request=>[request.method,profileOf(request.path)]),[['GET',agentProfile(writer)],['DELETE',agentProfile(writer)]],'the profile\'s env is read for a command server\'s key names, then the server is removed');
   assert.equal(serversOf(fake,agentProfile(writer)).klaviyo,undefined,'Writer\'s next Run is offered none of its tools');
   assert.deepEqual(omar.logged,[['app_connected','klaviyo',writer],['app_disconnected','klaviyo',writer]]);
 
@@ -415,6 +415,86 @@ test('Test probes a command server without leaving it, and a changed command rep
   assert.equal((await ask('add',['mcp'])).status,200);
   assert.equal((await ask('add',['mcp','--daemon-url','http://127.0.0.1:7456'])).status,200);
   assert.match(serversOf(fake,companyProfile(company))['design-tool'].args.at(-1),/exec 'od' 'mcp' '--daemon-url' 'http:\/\/127\.0\.0\.1:7456'$/);
+ } finally { await fake.close(); }
+});
+
+// #1021: a command server's keys go into the Agent profile's own secrets, its entry holds only the references, and no
+// response, log row or card holds a value. Test probes with them under the probe's own names and leaves nothing behind;
+// Remove deletes them from the profile.
+test('a command server\'s keys are saved in the Agent\'s profile and never reach a response, a log row or the card', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  const profile=fake.settings.profiles.get(companyProfile(company));
+  const value='odoo-secret-value';
+  const keys=[{name:'ODOO_API_KEY',value}];
+  const probe=await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'test',name:'Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys});
+  assert.deepEqual(probe,{status:200,body:{key:'odoo',state:'connected',tools:['get_odoo_probe','delete_odoo_probe']}});
+  assert.equal(profile.env.GTMW_KEY_ODOO_PROBE__ODOO_API_KEY,undefined,'a probe leaves no key');
+  assert.equal(serversOf(fake,companyProfile(company)).odoo_probe,undefined);
+  const added=await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys});
+  assert.deepEqual(added,{status:200,body:{key:'odoo',state:'connected'}});
+  assert.equal(profile.env.GTMW_KEY_ODOO__ODOO_API_KEY,value);
+  const server=serversOf(fake,companyProfile(company)).odoo;
+  assert.deepEqual(server.env,{GTMW_KEY_ODOO__ODOO_API_KEY:'${GTMW_KEY_ODOO__ODOO_API_KEY}'},'the entry holds only the reference');
+  assert.equal(JSON.stringify([probe,added,omar.calls,omar.logged,server]).includes(value),false,'no value in a response, a database call, a log row or the entry');
+  const card=(await withDriver(DRIVER,driverAt(fake),()=>readCompanyApps(omar.db,{company})))?.find(app=>app.key==='odoo');
+  assert.deepEqual([card?.auth,card?.command,card?.args,card?.keys],['command','uvx',['odoo-mcp'],['ODOO_API_KEY']]);
+  assert.equal(JSON.stringify(card).includes(value),false,'the card lists the names only');
+  // The Engine's own reason never echoes the value either.
+  fake.settings.appErrors['echo-odoo']=`the server could not start with ${value}`;
+  const echoed=await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Echo Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys});
+  assert.equal(echoed.body.reason,'the server could not start with [redacted]');
+  assert.equal(JSON.stringify(echoed).includes(value),false);
+  const driver=driverAt(fake);
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanyApp(omar.db,{company,person:owner,app:'odoo',action:'disconnect'})),{status:200,body:{status:'off'}});
+  assert.equal(profile.env.GTMW_KEY_ODOO__ODOO_API_KEY,undefined,'Remove deletes the key');
+  assert.equal(serversOf(fake,companyProfile(company)).odoo,undefined);
+ } finally { await fake.close(); }
+});
+
+// #1021: a keyed command server is one card across the profiles it is on. Turning it on for another Agent asks for the
+// values again (gtmworks has no copy), and Remove deletes its keys from every profile it was on.
+test('a keyed command server asks for its values again for another Agent, and Remove deletes them from every profile', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
+  const driver=driverAt(fake);
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  const keys=[{name:'ODOO_API_KEY',value:'lead-secret'}];
+  assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys})).status,200);
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'odoo',action:'connect'})),{status:200,body:{needs:'details'}},'the values are asked again');
+  assert.equal(fake.settings.profiles.get(agentProfile(writer)).env,undefined,'nothing is copied to Writer');
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'odoo',action:'connect',keys:[{name:'ODOO_API_KEY',value:'writer-secret'}]})),{status:200,body:{status:'connected'}});
+  assert.equal(fake.settings.profiles.get(agentProfile(writer)).env.GTMW_KEY_ODOO__ODOO_API_KEY,'writer-secret');
+  assert.equal(fake.settings.profiles.get(companyProfile(company)).env.GTMW_KEY_ODOO__ODOO_API_KEY,'lead-secret');
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanyApp(omar.db,{company,person:owner,app:'odoo',action:'disconnect'})),{status:200,body:{status:'off'}});
+  assert.equal(fake.settings.profiles.get(companyProfile(company)).env.GTMW_KEY_ODOO__ODOO_API_KEY,undefined);
+  assert.equal(fake.settings.profiles.get(agentProfile(writer)).env.GTMW_KEY_ODOO__ODOO_API_KEY,undefined);
+ } finally { await fake.close(); }
+});
+
+// #1021: a key's name outside `[A-Z_][A-Z0-9_]{0,63}`, a duplicate name and a value with a NUL are refused before the
+// Engine is asked, as the command and its arguments are.
+test('a bad key name, a duplicate key or a NUL value is refused before the Engine is asked', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  const add=extra=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],...extra});
+  const mark=fake.settings.managementRequests.length;
+  for(const keys of [
+   [{name:'odoo_api_key',value:'x'}],
+   [{name:'1ODOO',value:'x'}],
+   [{name:'ODOO_API_KEY',value:'a\u0000b'}],
+   [{name:'ODOO_API_KEY',value:''}],
+   [{name:'ODOO_API_KEY',value:'x'},{name:'ODOO_API_KEY',value:'y'}],
+   'ODOO_API_KEY',
+  ]) assert.deepEqual(await add({keys}),{status:400,body:{error:'appsServerInvalid'}},JSON.stringify(keys));
+  assert.deepEqual(await add({keys:[{name:'ODOO_API_KEY',value:'x'}],url:'https://crm.example/mcp'}),{status:400,body:{error:'appsServerInvalid'}},'a command with an address');
+  assert.deepEqual(await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'My CRM',kind:'none',url:'https://crm.example/mcp',keys:[{name:'ODOO_API_KEY',value:'x'}]}),{status:400,body:{error:'appsServerInvalid'}},'keys on a server that is not a command');
+  assert.equal(fake.settings.managementRequests.length,mark,'the Engine was never asked');
  } finally { await fake.close(); }
 });
 

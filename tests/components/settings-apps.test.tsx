@@ -319,7 +319,7 @@ test('the own-tool card adds a command that runs in the work sandbox, with its a
   await screen.getByRole('textbox', { name: /Arguments/ }).fill('mcp\n\n--daemon-url\nhttp://127.0.0.1:7456\n\n');
   await screen.getByRole('button', { name: 'Test' }).click();
   await expect.element(screen.getByText('make_design')).toBeVisible();
-  expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'Design tool', kind: 'command', command: 'od', args: ['mcp', '--daemon-url', 'http://127.0.0.1:7456'] });
+  expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'Design tool', kind: 'command', command: 'od', args: ['mcp', '--daemon-url', 'http://127.0.0.1:7456'], keys: [] });
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => sent.at(-1)).toMatchObject({ action: 'add', kind: 'command', command: 'od' });
   await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps']);
@@ -339,6 +339,56 @@ test('the own-tool card adds a command that runs in the work sandbox, with its a
   const member = await render(<AppDetail place={settings} company="c-1" owner={false} rtl={false} item={{ ...made, command: undefined, args: undefined }} text={text} failed={false}/>);
   await expect.element(member.getByText(text.kindCommand)).toBeVisible();
   await expect.element(member.getByText('od mcp')).not.toBeInTheDocument();
+});
+
+// #1021: a command server's keys are typed as rows, name and a hidden value; Test and Add send them, and the card of an
+// added server lists their names only, in both languages.
+test('the command card takes key rows with hidden values, and an added server\'s card lists their names only', async () => {
+  const sent: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url === '/api/company-servers') {
+      const body = JSON.parse(String(init?.body)); sent.push(body);
+      return Promise.resolve(new Response(JSON.stringify(body.action === 'test' ? { key: 'odoo', state: 'connected', tools: ['read_records'] } : { key: 'odoo', state: 'connected' }), { status: 200 }));
+    }
+    reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+  });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('Odoo');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'command');
+  await screen.getByRole('textbox', { name: /^Command/ }).fill('uvx');
+  await screen.getByRole('textbox', { name: /Arguments/ }).fill('odoo-mcp');
+  await screen.getByRole('button', { name: 'Add a key' }).click();
+  const name = screen.getByRole('textbox', { name: 'Key name 1' }), value = screen.getByRole('textbox', { name: 'Value 1' });
+  await name.fill('ODOO_API_KEY');
+  await value.fill('odoo-secret-value');
+  expect((value.element() as HTMLInputElement).type).toBe('password');
+  // A second row is added and taken away again; Add keeps its row while a value is missing or a name is bad.
+  await screen.getByRole('button', { name: 'Add a key' }).click();
+  await screen.getByRole('button', { name: 'Remove key 2' }).click();
+  expect(screen.getByRole('textbox', { name: /^Key name/ }).elements()).toHaveLength(1);
+  await screen.getByRole('button', { name: 'Test' }).click();
+  await expect.element(screen.getByText('read_records')).toBeVisible();
+  expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'Odoo', kind: 'command', command: 'uvx', args: ['odoo-mcp'], keys: [{ name: 'ODOO_API_KEY', value: 'odoo-secret-value' }] });
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ company: 'c-1', agent: lead, action: 'add', name: 'Odoo', kind: 'command', command: 'uvx', args: ['odoo-mcp'], keys: [{ name: 'ODOO_API_KEY', value: 'odoo-secret-value' }] });
+  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps']);
+  expect(screen.container.textContent).not.toContain('odoo-secret-value');
+  await screen.unmount();
+  // The card of the server that has it: the key's name, never its value.
+  const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY'], state: 'connected',
+    use: text['use.command'], can: text['can.command'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'connected')] };
+  const page = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  await expect.element(page.getByText('Keys')).toBeVisible();
+  await expect.element(page.getByText('ODOO_API_KEY')).toBeVisible();
+  expect(page.container.textContent).not.toContain('odoo-secret-value');
+  await page.unmount();
+  // The same rows in Egyptian Arabic.
+  const arabic = await render(<AppDetail place={settings} company="c-1" owner rtl item={item('own')} text={ar as Record<string, string>} failed={false}/>);
+  await userEvent.selectOptions(arabic.getByRole('combobox', { name: String(ar['kind']) }).element() as HTMLSelectElement, 'command');
+  await arabic.getByRole('button', { name: String(ar['addKey']) }).click();
+  await expect.element(arabic.getByRole('textbox', { name: `${ar['keyName']} 1` })).toBeVisible();
+  await expect.element(arabic.getByRole('textbox', { name: `${ar['keyValue']} 1` })).toHaveAttribute('type', 'password');
+  await expect.element(arabic.getByText(String(ar['keysNote']))).toBeVisible();
 });
 
 // #458: a server added but not reached (an address that does not answer, a refused token) keeps the form, with the reason.
@@ -363,11 +413,11 @@ test('Open Design opens the command card filled in, with its guide, and sends wh
   await expect.element(screen.getByRole('link', { name: 'How to put Open Design in the work sandbox and start it' })).toHaveAttribute('href', 'https://github.com/omarabdo516/gtmworks/blob/main/docs/open-design.md');
   await screen.getByRole('button', { name: 'Test' }).click();
   await expect.element(screen.getByText('list_projects')).toBeVisible();
-  expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'open-design', kind: 'command', command: 'node', args });
+  expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'open-design', kind: 'command', command: 'node', args, keys: [] });
   // Open Design run elsewhere: the daemon's address is the Owner's to change.
   await screen.getByRole('textbox', { name: /Arguments/ }).fill([...args.slice(0, 3), 'http://od.internal:7456'].join('\n'));
   await screen.getByRole('button', { name: 'Add' }).click();
-  await expect.poll(() => sent.at(-1)).toEqual({ company: 'c-1', agent: lead, action: 'add', name: 'open-design', kind: 'command', command: 'node', args: [...args.slice(0, 3), 'http://od.internal:7456'] });
+  await expect.poll(() => sent.at(-1)).toEqual({ company: 'c-1', agent: lead, action: 'add', name: 'open-design', kind: 'command', command: 'node', args: [...args.slice(0, 3), 'http://od.internal:7456'], keys: [] });
   await expect.poll(() => toast.mock.calls).toEqual([['open-design added']]);
 });
 

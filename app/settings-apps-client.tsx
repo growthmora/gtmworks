@@ -289,8 +289,10 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
    <dl className="kv app-kv">
     <div className="kv__row"><dt>{say('can')}</dt><dd>{item.can}</dd></div>
     <div className="kv__row"><dt>{say('kindTitle')}</dt><dd>{say(item.auth==='header'?'kindHeader':item.auth==='oauth'?'kindOauth':item.auth==='command'?'kindCommand':'kindNone')}</dd></div>
-    {/* A command server (#459) shows the command it runs in the work sandbox, as the Owner typed it. */}
+    {/* A command server (#459) shows the command it runs in the work sandbox, as the Owner typed it, and the names of its
+        keys, never a value (#1021). */}
     {item.auth==='command'&&item.command&&<div className="kv__row"><dt>{say('command')}</dt><dd><code dir="ltr" id="app-command">{[item.command,...item.args??[]].map(word=>word===''||/\s|'/.test(word)?`'${word.replaceAll("'","'\\''")}'`:word).join(' ')}</code></dd></div>}
+    {item.auth==='command'&&item.keys&&item.keys.length>0&&<div className="kv__row"><dt>{say('keys')}</dt><dd><code dir="ltr" id="app-keys">{item.keys.join(' ')}</code></dd></div>}
     {item.auth==='oauth'&&<div className="kv__row"><dt>{say('signIn')}</dt><dd>{named(say('signInLine'),item.name)}</dd></div>}
    </dl>
    {owner&&item.auth==='header'&&<section className="apps-sec" aria-labelledby="app-token-h"><h4 className="apps-sec__h" id="app-token-h">{say('token')}</h4>
@@ -352,10 +354,18 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
  const [name,setName]=useState(preset?item.key:''); const [address,setAddress]=useState('');
  const [kind,setKind]=useState<'oauth'|'header'|'none'|'command'>(preset?'command':'oauth'); const [token,setToken]=useState('');
  const [command,setCommand]=useState(preset?.command??''); const [argLines,setArgLines]=useState(preset?.args.join('\n')??'');
+ const [keyRows,setKeyRows]=useState<{name:string,value:string}[]>([]);
  const title=preset?named(say('connectTitle'),item.name):say('ownName'); const intro=preset?item.use:say('ownIntro');
  const sandboxed=kind==='command';
- // One argument per line, each exactly as typed; an empty line is not an argument.
- const serverOf=()=>sandboxed?{kind,command:command.trim(),args:argLines.replace(/\r/g,'').split('\n').filter(line=>line!=='')}:{url:address,kind,token:kind==='header'?token:''};
+ // One argument per line, each exactly as typed; an empty line is not an argument. A key row with neither a name nor a
+ // value is not one; a name only or a value only is refused with the key rule.
+ const keysOf=()=>keyRows.filter(row=>row.name!==''||row.value!=='').map(row=>({name:row.name,value:row.value}));
+ const keyName=/^[A-Z_][A-Z0-9_]{0,63}$/;
+ const keyRowsOk=()=>{
+  const rows=keysOf();
+  return rows.every(row=>keyName.test(row.name)&&row.value.length>0&&!row.value.includes('\u0000'))&&new Set(rows.map(row=>row.name)).size===rows.length;
+ };
+ const serverOf=()=>sandboxed?{kind,command:command.trim(),args:argLines.replace(/\r/g,'').split('\n').filter(line=>line!==''),keys:keysOf()}:{url:address,kind,token:kind==='header'?token:''};
  const [picks,setPicks]=useState<string[]>(()=>own.filter(agent=>agent.main).map(agent=>agent.id)); const [queue,setQueue]=useState<string[]>([]);
  const [tools,setTools]=useState<string[]|null>(null); const [tested,setTested]=useState<{state:string,reason:string}|null>(null);
  const [failed,setFailed]=useState<{agent:string,reason:string}[]>([]);
@@ -402,6 +412,11 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
   if(busy) return;
   if(!name.trim()||(sandboxed?!command.trim():!address.trim())) { setError(sandboxed?'commandRequired':'ownRequired'); return; }
   if(kind==='header'&&!token.trim()) { setError('tokenNeeded'); return; }
+  if(sandboxed) {
+   const rows=keysOf();
+   if(rows.some(row=>!keyName.test(row.name)||row.value.length===0||row.value.includes('\u0000'))) { setError('keyInvalid'); return; }
+   if(!keyRowsOk()) { setError('keyDuplicate'); return; }
+  }
   if(!picks.length) { setError('pickOne'); return; }
   const popup=action==='add'&&kind==='oauth'?window.open('about:blank','_blank'):null;
   if(action==='add'&&kind==='oauth'&&!popup) { setError('popupBlocked'); return; }
@@ -457,6 +472,16 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
      <label className="set-field"><span>{say('command')}</span><input id="own-command" type="text" dir={command?'ltr':undefined} autoComplete="off" spellCheck={false} placeholder={say('commandHint')} aria-invalid={errorKey==='commandRequired'&&!command.trim()||undefined} aria-describedby="own-command-hint own-err" value={command} onChange={event=>setCommand(event.target.value)}/></label>
      <label className="set-field"><span>{say('args')}</span><textarea id="own-args" dir={argLines?'ltr':undefined} rows={3} autoComplete="off" spellCheck={false} aria-describedby="own-args-hint" value={argLines} onChange={event=>setArgLines(event.target.value)}/><span className="set-hint" id="own-args-hint">{say('argsHint')}</span></label>
      <p className="set-hint" id="own-command-hint">{say('commandNote')}</p>
+     <div className="own-keys" role="group" aria-labelledby="own-keys-h">
+      <span className="set-label" id="own-keys-h">{say('keys')} <span className="num muted">{keyRows.length}</span></span>
+      {keyRows.map((row,at)=><div className="own-key" key={at}>
+       <label className="set-field"><span>{say('keyName')}</span><input id={`own-key-name-${at}`} type="text" dir={row.name?'ltr':undefined} autoComplete="off" spellCheck={false} aria-label={`${say('keyName')} ${at+1}`} aria-describedby="own-keys-hint own-err" value={row.name} onChange={event=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,name:event.target.value}:other))}/></label>
+       <label className="set-field"><span>{say('keyValue')}</span><input id={`own-key-value-${at}`} type="password" autoComplete="off" aria-label={`${say('keyValue')} ${at+1}`} aria-describedby="own-keys-hint own-err" value={row.value} onChange={event=>setKeyRows(keyRows.map((other,index)=>index===at?{...other,value:event.target.value}:other))}/></label>
+       <button type="button" className="link-btn own-key__remove" id={`own-key-remove-${at}`} aria-label={`${say('removeKey')} ${at+1}`} onClick={()=>setKeyRows(keyRows.filter((other,index)=>index!==at))}>{say('removeKey')}</button>
+      </div>)}
+      <div><button type="button" className="link-btn" id="own-key-add" onClick={()=>setKeyRows([...keyRows,{name:'',value:''}])}>{say('addKey')}</button></div>
+      <p className="set-hint" id="own-keys-hint">{say('keysNote')}</p>
+     </div>
     </>:<label className="set-field"><span>{say('address')}</span><input id="own-url" type="url" inputMode="url" autoComplete="off" placeholder={say('addressHint')} aria-invalid={errorKey==='ownRequired'&&!address.trim()||undefined} aria-describedby="own-err" value={address} onChange={event=>setAddress(event.target.value)}/></label>}
     {kind==='header'&&<label className="set-field"><span>{say('token')}</span><input id="own-token" type="password" autoComplete="off" aria-invalid={errorKey==='tokenNeeded'||undefined} aria-describedby="own-token-hint own-err" value={token} onChange={event=>setToken(event.target.value)}/><span className="set-hint" id="own-token-hint">{say('tokenNote')}</span></label>}
    </div>

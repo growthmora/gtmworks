@@ -6,6 +6,11 @@
   "ar": { "title": "تطبيق المحرك معرفش يختبره مبقاش بيطلب دخول جديد", "body": "لما المحرك ميردّش على اختبار تطبيق، بطاقة التطبيق بقت تقول إننا معرفناش نتأكد وبتقدّم «جرّب تاني»، بدل ما تقول «محتاج يتوصل تاني» مع «وصّله تاني»؛ اللي محتاج يتوصل تاني فعلاً هو السيرفر اللي ردّ ورفض، وسبب المحرك نفسه لسه بيظهر." }
  },
  {
+  "issue": 1021,
+  "date": "2026-11-29",
+  "en": { "title": "A command server can take its key", "body": "In the command card, an Administrator adds one or more keys, each a name and a value hidden as it is typed and never shown again; Test and Add start the server with them, the card lists only their names, and removing the server removes its keys from every agent it was on." },
+  "ar": { "title": "سيرفر الأوامر بقى يقدر ياخد مفتاحه", "body": "في بطاقة الأمر، الأدمن بيضيف مفتاح أو أكتر، كل واحد اسم وقيمة مخفية وهو بيكتبها وعمرها ما بتظهر تاني؛ و«اختبر» و«ضيف» بيشغّلوا السيرفر بيهم، والبطاقة بتعرض أسمائهم بس، ولما تشيل السيرفر مفاتيحه بتتشال من كل وكيل كان عليه." } },
+ {
   "issue": 931,
   "date": "2026-11-29",
   "en": { "title": "The publishing, money figures and customer data switches were removed", "body": "The Members page no longer shows or sets whether a member may publish, see money figures or see customer data, since those switches decided nothing; you still change a member's role and remove a member there, and Administrator, Manager, Contributor and Viewer mean what they always did." },

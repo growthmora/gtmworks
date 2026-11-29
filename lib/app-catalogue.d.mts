@@ -17,7 +17,7 @@ export type AppAgent={id:string,name:string,connection:string,main:boolean,own:b
 export type AppEnv={name:string,prompt:string,required:boolean};
 /** `state` is mergedState(agents), never stored. `clientNeeded`: the vendor refuses dynamic registration and the install
  *  has no client of its own yet (#914), so nothing can be connected until its Owner adds one; `guide` says how. */
-export type CompanyApp={key:string,name:string,mark:string,category:AppCategory,source:AppSource,url?:string,command?:string,args?:string[],docs?:string,auth?:AppAuth,care?:'customers'|'money',fields?:AppEnv[],preset?:AppPreset,clientNeeded?:{guide:string},state:AppState,agents:AppAgent[]};
+export type CompanyApp={key:string,name:string,mark:string,category:AppCategory,source:AppSource,url?:string,command?:string,args?:string[],keys?:string[],docs?:string,auth?:AppAuth,care?:'customers'|'money',fields?:AppEnv[],preset?:AppPreset,clientNeeded?:{guide:string},state:AppState,agents:AppAgent[]};
 export const appKey:RegExp;
 export const apps:readonly App[];
 export const appByKey:(key:unknown)=>App|undefined;

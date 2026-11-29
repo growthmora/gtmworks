@@ -30,9 +30,9 @@ export const companyAppItems=cache(async(company:string,language:Language):Promi
    const style=entry.source==='custom'&&!(entry.auth==='command'&&presetOf(entry.key))?entry.auth==='command'?'command':'custom':entry.key;
    const name=entry.source==='own'&&!entry.preset?text.ownName:entry.name;
    const use=text[`use.${style}`], can=text[`can.${style}`];
-   // A command server's command and arguments (#459) reach the Owner's browser only: an argument can hold what the
-   // Owner would not show every Member, as a token never is.
-   const shown=owner?entry:{...entry,command:undefined,args:undefined};
+   // A command server's command, arguments and key names (#459, #1021) reach the Owner's browser only: an argument or a
+   // name can hold what the Owner would not show every Member, as a token never is.
+   const shown=owner?entry:{...entry,command:undefined,args:undefined,keys:undefined};
    return {...shown,name,use,can,
     words:[name,...catalogues.flatMap(words=>[`use.${style}`,`can.${style}`,`alias.${style}`,`category.${entry.category}`].map(key=>words[key]))].join(' ')};
   });

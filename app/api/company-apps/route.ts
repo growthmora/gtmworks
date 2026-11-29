@@ -41,7 +41,7 @@ export async function POST(request:NextRequest) {
   if(typeof body?.company!=='string'||!uuid.test(body.company)) return reply({error:'appsInvalid'},400);
   if(body.agent!==undefined&&(typeof body.agent!=='string'||!uuid.test(body.agent))) return reply({error:'appsInvalid'},400);
   if(!await routeAllowed(db,'app/api/company-apps/route.ts','POST',body.company,user.id)) return reply({error:'appsNotAllowed'},403);
-  const result=await changeCompanyApp(db,{company:body.company,agent:body.agent,person:user.id,app:body.app,action:body.action,fields:body.fields,token:body.token});
+  const result=await changeCompanyApp(db,{company:body.company,agent:body.agent,person:user.id,app:body.app,action:body.action,fields:body.fields,token:body.token,keys:body.keys});
   return reply(result.body,result.status);
  } catch { return reply({error:'appsFailed'},500); }
 }
