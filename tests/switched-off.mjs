@@ -73,6 +73,10 @@ export const profileRecordFunctions = ['company_profile_work', 'agent_profile_wo
 // Agent's row it alone wrote.
 export const agentRowTables = ['company_profile_keepers'];
 export const agentRowColumns = { hermes_agents: ['instructions', 'apps'] };
+// tests/conversation-model-off.test.mjs (#1095): the two columns that held a Conversation's own model, and the two
+// functions that set and refused it. They stay for the previous release (ADR 0023) and leave with their removal spec.
+export const conversationModelColumns = { conversations: ['model', 'model_before'] };
+export const conversationModelFunctions = ['set_conversation_model', 'refuse_conversation_model'];
 
 const channelNames = JSON.parse(readFileSync('tests/channel-names.json', 'utf8'));
 /** @type {Record<string,{issue:number,tables:string[],functions:string[],columns?:Record<string,string[]>}>} */
@@ -97,6 +101,7 @@ export const switchOffGroups = [
   functions: Object.values(removedNames).flatMap(({ functions }) => functions) },
  { key: 'agent-row', label: 'The record of old installs', check: 'tests/agent-row-off.test.mjs', tables: agentRowTables, columns: agentRowColumns },
  { key: 'profile-records', label: 'The records of a profile\'s set-up', check: 'tests/profile-records-off.test.mjs', columns: profileFlagColumns, functions: profileRecordFunctions },
+ { key: 'conversation-model', label: 'A Conversation\'s own model', check: 'tests/conversation-model-off.test.mjs', columns: conversationModelColumns, functions: conversationModelFunctions },
 ];
 
 /** Each table a switch-off check lists, with the check's file. @returns {Map<string,string[]>} */

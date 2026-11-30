@@ -71,7 +71,7 @@ The model an Agent moves to when every Provider of the model it chose has run ou
 _Avoid_: backup model, failover
 
 **Default model / الموديل الافتراضي**:
-The model an Agent runs on when a Member does not pick another in a Conversation. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator changes one Agent's on its page, or applies one to every Agent of the Company at once, after a confirmation that names each Agent holding another. It is applied to every Agent, never kept for an Agent to take later: an Agent changed alone stays as it is until the next apply. A new Agent starts with the main Agent's.
+The model an Agent runs on, in every Conversation and on its work; a Conversation has none of its own. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator changes one Agent's on its page, or applies one to every Agent of the Company at once, after a confirmation that names each Agent holding another. It is applied to every Agent, never kept for an Agent to take later: an Agent changed alone stays as it is until the next apply. A new Agent starts with the main Agent's.
 _Avoid_: company model, inherited model, follows the company
 
 **Learning mode / طريقة التعلّم**:

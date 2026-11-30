@@ -12,11 +12,8 @@ import { useAgentStates } from './sidebar-live';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { playMoment } from '@/components/face-life';
-import { AppTile } from '@/components/app-tile';
-import { markOf, modelMarkOf } from '@/lib/app-mark.mjs';
 import { conversationFilesProblem, imageTypes, maxFiles } from '@/lib/attachments.mjs';
 import { useComposerDictation, type DictationTarget } from './composer-mic';
-import { toast } from './toast';
 import type { Accepted } from '@/lib/sending';
 
 // Loaded when drawn, so a composer outside a Company's pages loads neither.
@@ -28,9 +25,8 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // microphone and the send arrow. The microphone dictates (#160, app/composer-mic.tsx) for the Agent named by `voice`; a
 // box drawn without one (outside a Company) keeps the button, marked "Soon".
 // The "+" menu (#153; design-reference: plusMenuHTML) calls the Agents this Member sees, as the sidebar lists them
-// (CallableAgentsProvider). Connect apps and Model (#158) read the page's Company and the reader's role
-// (ComposerPlaceProvider, from the Shell); a composer drawn outside it has none of them. `model` names the Conversation
-// whose Runs the Owner's pick applies to.
+// (CallableAgentsProvider). Connect apps reads the page's Company (ComposerPlaceProvider, from the Shell); a composer
+// drawn outside it has none. A Conversation has no model of its own (#1095): its Runs run on its Agent's model.
 // Images go with a message (#155; design-reference: plusMenuHTML's attach, filesHTML, syncFiles): "Attach a file" in
 // the "+" menu opens the picker, each chosen image is a chip above the field with a cross that takes it off and gives
 // the focus back, and Send is on with a file and no text. `attach` names whether this composer may carry them. What may
@@ -129,14 +125,13 @@ function PerkingFace({agent,state,named}:{agent:string,state?:AgentFaceState,nam
  return <span aria-hidden="true" ref={wrap}><AgentFace agent={agent} size={24} state={state}/></span>;
 }
 type SuggestionList={token:{type:string,q:string,start:number,end:number},items:Suggestion[],index:number};
-export type ModelTarget={company:string,conversation:string,agent:string};
 // Why a chosen image, or a set of them, cannot go with this message: the one line under the box (design-reference has
 // no such line, since it takes any file; the Engine reads images only).
 const refusalOf=(problem:'type'|'count'|'size'|'request')=>problem==='type'?'attachTypeRefused':problem==='count'?'attachCountRefused':problem==='size'?'attachSizeRefused':'attachRequestRefused';
 // The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once, or
 // with its session's queue full. A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
 const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull']);
-export function MessageBox({placeholder,label,send,stop,focus=false,model,refused,attach=true,voice,to,drawn=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[])=>Promise<string|null>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,model?:ModelTarget,refused?:{key:string,text:string},attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,ref?:Ref<MessageBoxHandle>}) {
+export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[])=>Promise<string|null>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,ref?:Ref<MessageBoxHandle>}) {
  const {t}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [key,setKey]=useState(newId); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // The Agent being written to listens while the field holds words (#700, lib/live-runs): the chat's own Agent (`to`).
  // An empty field, or a sent one, stops it.
@@ -159,11 +154,6 @@ export function MessageBox({placeholder,label,send,stop,focus=false,model,refuse
  const morph=morphed?'is-morph':'';
  useEffect(()=>{ const typed=field.current?.value; if(typed) setText(current=>current||typed); },[]);
  const caret=useRef<number|null>(null);
- // A waiting message the Engine refused for its model comes back to an empty box with the model line, as a sent one stays.
- // It goes once that message is no longer the latest (another tab sent one); the box's text and any other line stay.
- const [shownRefusal,setShownRefusal]=useState<string>(); const [refusalLine,setRefusalLine]=useState(false);
- if(refused&&refused.key!==shownRefusal) { setShownRefusal(refused.key); setText(current=>current||refused.text); setError('conversationModelRefused'); setRefusalLine(true); }
- if(!refused&&shownRefusal) { setShownRefusal(undefined); setRefusalLine(false); if(refusalLine&&error==='conversationModelRefused') setError(''); }
  useImperativeHandle(ref,()=>({insert(sentence) {
   if(busy) return;
   const next=text.trim()?`${text.trimEnd()}\n${sentence}`:sentence;
@@ -234,7 +224,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,model,refuse
   const problem=conversationFilesProblem(files,text);
   if(problem) { setError(refusalOf(problem)); return; }
   flying.current=true;
-  setBusy(true); setError(''); setRefusalLine(false); setList(null);
+  setBusy(true); setError(''); setList(null);
   flights.fly(sendButton.current);
   const said=text; const carried=files;
   if(drawn) { setText(''); setFiles([]); }
@@ -243,7 +233,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,model,refuse
   if(failure) { setError(failure); if(drawn) { setText(said); setFiles(carried); } } else { setText(''); setFiles([]); setKey(newId()); }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
-  setBusy(true); setError(''); setRefusalLine(false);
+  setBusy(true); setError('');
   const failure=await run();
   setBusy(false);
   if(failure) setError(failure);
@@ -253,7 +243,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,model,refuse
   <input ref={picker} type="file" className="composer__file-input" accept={imageTypes.join(',')} multiple hidden tabIndex={-1} aria-hidden="true" onChange={chose}/>
   {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry}/>}
   <div className="composer__row">
-   {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) setList(null); setPlusOpen(next); }} agents={callable} model={model} attach={attach} pickFile={()=>picker.current?.click()} insert={insertAtCaret} field={()=>field.current?.focus()} fail={setError}/>}
+   {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) setList(null); setPlusOpen(next); }} agents={callable} attach={attach} pickFile={()=>picker.current?.click()} insert={insertAtCaret}/>}
    <textarea ref={field} className="composer__input" dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&!dictation.recording?`${listId}-${list.index}`:undefined}
     onChange={event=>{ const value=event.target.value; setText(value); setKey(newId()); updateList(value,event.target.selectionStart??value.length); }} onKeyDown={typeKeys}/>
    {dictation.recording&&dictation.wave}
@@ -275,12 +265,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,model,refuse
 // Escape and a second press give the focus back to "+"; Tab and a click outside only close it. The label names only
 // what the menu holds for this Member (design-reference: plusLabel). Its open state is the composer's, so opening the
 // suggestion list closes it (#154).
-function PlusMenu({open,setOpen,agents,model,attach,pickFile,insert,field,fail}:{open:boolean,setOpen:(open:boolean)=>void,agents:CallableAgent[],model?:ModelTarget,attach:boolean,pickFile:()=>void,insert:(text:string)=>void,field:()=>void,fail:(error:string)=>void}) {
+function PlusMenu({open,setOpen,agents,attach,pickFile,insert}:{open:boolean,setOpen:(open:boolean)=>void,agents:CallableAgent[],attach:boolean,pickFile:()=>void,insert:(text:string)=>void}) {
  const {t}=useI18n();
  const place=useContext(Place);
- // design-reference: plusMenuHTML's Model part, for the Owner alone (#158's safe default).
- const picks=!!place?.owner&&!!model;
- const models=useModels(open&&picks?model:undefined);
  const button=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  const items=()=>[...menu.current?.querySelectorAll<HTMLButtonElement>('.menu__item')??[]];
  useEffect(()=>{
@@ -304,16 +291,7 @@ function PlusMenu({open,setOpen,agents,model,attach,pickFile,insert,field,fail}:
  };
  const commands=commandList(agents);
  // design-reference: plusLabel. It names only what the menu holds for this Member.
- const label=`${t('chatMore')}: ${[agents.length>0&&t('plusPartCall'),t('plusPartCommands'),attach&&t('plusPartAttach'),picks&&t('plusPartModel')].filter(Boolean).join(t('plusPartsJoin'))}`;
- // design-reference: pick-model. The choice is kept on the Conversation only; the Agent's own model is left as it is.
- async function pickModel(choice:{provider:string,model:string}) {
-  if(!model) return;
-  setOpen(false); field();
-  const failure=await postMessage({company:model.company,conversation:model.conversation,intent:'model',choice});
-  if(failure) { fail(failure); return; }
-  fail('');
-  toast(t('plusModelPicked',model.agent,choice.model));
- }
+ const label=`${t('chatMore')}: ${[agents.length>0&&t('plusPartCall'),t('plusPartCommands'),attach&&t('plusPartAttach')].filter(Boolean).join(t('plusPartsJoin'))}`;
  return <>
   {open&&<div className="menu" role="menu" aria-label={t('chatMore')} ref={menu} onKeyDown={keys}>
    {agents.length>0&&<div className="menu__label">{t('plusCallAgent')}</div>}
@@ -328,31 +306,9 @@ function PlusMenu({open,setOpen,agents,model,attach,pickFile,insert,field,fail}:
    {attach&&<button type="button" className="menu__item" role="menuitem" onClick={()=>{ setOpen(false); pickFile(); }}>
     <ShellIcon name="clip"/><span className="menu__t">{t('plusAttach')}</span></button>}
    {place&&<Suspense fallback={null}><ConnectApps place={place} close={()=>setOpen(false)} opener={()=>button.current}/></Suspense>}
-   {picks&&models&&models.list.length>0&&<><div className="menu__sep" role="separator"/>
-    <div className="menu__label">{t('plusModel')}</div>
-    {models.list.map(row=>{ const on=row.provider===models.current?.provider&&row.model===models.current?.model;
-     return <button key={`${row.provider}:${row.model}`} type="button" className="menu__item" role="menuitemradio" aria-checked={on} onClick={()=>void pickModel({provider:row.provider,model:row.model})}>
-      <AppTile app={{key:modelMarkOf(row),mark:markOf(row.providerName)}}/><span className="menu__t"><bdi>{row.model}</bdi><span className="menu__d"><bdi>{row.providerName}</bdi></span></span>
-      {on&&<ShellIcon name="check" className="menu__check"/>}</button>; })}</>}
   </div>}
   <button type="button" ref={button} className="composer__btn" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={()=>open?close(true):setOpen(true)}><ShellIcon name="plus"/></button>
  </>;
-}
-
-// The models the Agent's Engine offers for this Conversation and the one in use (#158), read each time the menu opens.
-type ModelRow={provider:string,providerName:string,model:string};
-type Models={list:ModelRow[],current:{provider:string,model:string}|null};
-function useModels(target:ModelTarget|undefined) {
- const [models,setModels]=useState<Models|null>(null);
- const company=target?.company; const conversation=target?.conversation;
- useEffect(()=>{
-  if(!company||!conversation) return;
-  let live=true;
-  void fetch(`/api/conversations?company=${company}&conversation=${conversation}&intent=models`,{cache:'no-store'}).then(response=>response.ok?response.json():null)
-   .then(body=>{ if(live&&Array.isArray(body?.models)) setModels({list:body.models,current:body.current??null}); }).catch(()=>{});
-  return ()=>{live=false;};
- },[company,conversation]);
- return target?models:null;
 }
 
 export async function postMessage(body:object,path='/api/conversations') {

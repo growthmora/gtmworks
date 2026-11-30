@@ -435,7 +435,9 @@
    "question": "The next spec: which of its columns copy what the Engine holds, and whether they go.",
    "columns": {
     "good_morning": "No writer since #1075: Good morning is the main Agent's Routine, its result arriving in the team chat.",
-    "good_morning_day": "No writer since #1075: Good morning is the main Agent's Routine, its result arriving in the team chat."
+    "good_morning_day": "No writer since #1075: Good morning is the main Agent's Routine, its result arriving in the team chat.",
+    "model": "No product code reads or writes it since #1095: a Conversation runs on its Agent's model, set in the Agent's settings.",
+    "model_before": "No product code reads or writes it since #1095: a Conversation runs on its Agent's model, and no model is put back."
    }
   },
   "good_morning_results": {

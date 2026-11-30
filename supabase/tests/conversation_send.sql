@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(33);
 -- #876: a send is checked before any Run starts. The person is an active Member and not a Viewer, the Conversation is
 -- theirs, and they may talk to its Agent; a new Conversation's row is written first, on the session id gtmworks chose.
 -- RS Learning's Owner (…01), Manager (…02), Contributor (…03) and Viewer (…04).
@@ -18,10 +18,16 @@ select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 create temporary table first_open as select public.start_engine_conversation('10000000-0000-0000-0000-000000000001','c8760000-0000-0000-0000-000000000001','a8760000-0000-0000-0000-000000000001','Plan the launch') as answer;
 select is((select answer-'session' from first_open),
- jsonb_build_object('state','engine','agent','a8760000-0000-0000-0000-000000000001','note','Write to me in short lines.','model',null,'model_before',null,'owner',false),
+ jsonb_build_object('state','engine','agent','a8760000-0000-0000-0000-000000000001','note','Write to me in short lines.','owner',false),
  'a new Conversation is the sender''s, with their own note and no one else''s');
 select matches((select answer->>'session' from first_open),'^gtmworks-[0-9a-f-]{36}$','on a session id the database chose');
 select is((select hermes_session_id from public.conversations where id='c8760000-0000-0000-0000-000000000001'),(select answer->>'session' from first_open),'its row is written before any Run starts');
+-- #1095: a Conversation that held a model of its own before the update sends no model, so the Engine runs its Agent's.
+reset role;
+update public.conversations set model='{"provider":"openrouter","model":"anthropic/claude-sonnet"}' where id='c8760000-0000-0000-0000-000000000001';
+set local role authenticated;
+select ok(not (public.start_engine_conversation('10000000-0000-0000-0000-000000000001','c8760000-0000-0000-0000-000000000001','a8760000-0000-0000-0000-000000000001','Plan the launch') ? 'model'),
+ 'a Conversation that held a model of its own answers none: its Run runs on its Agent''s model');
 select is(public.start_engine_conversation('10000000-0000-0000-0000-000000000001','c8760000-0000-0000-0000-000000000001','a8760000-0000-0000-0000-000000000002','Again')->>'session',(select answer->>'session' from first_open),'a second send keeps its session and its Agent');
 select throws_ok($$select public.hold_conversation_run('c8760000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','run_876_1')$$,'42501',null,'no browser names a Run for the row to hold');
 reset role;

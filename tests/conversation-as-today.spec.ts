@@ -6,10 +6,10 @@ import { signIn } from './sign-in';
 
 // #882 (spec #864): what a person already used in a Conversation behaves as before on one whose messages are the
 // Engine's. The main Agent opens a new Company's first Conversation with its own words and no person's message before
-// them; the model the Owner chooses goes with the next Runs and is still chosen after a reload, and one the Engine
-// refuses takes the Conversation back to the model it had; dictation fills the composer and sends as typing does; and
-// the Agent's face in the sidebar shows it working while its Run works. The fake Engine plays a Run on a chosen session
-// as the pinned release does (tests/fake-hermes.mjs), and keeps no history a Run is given, as the release does not.
+// them; every Run names no model, and a send whose answer was lost is replayed by Try again (#1095, #980); dictation fills
+// the composer and sends as typing does; and the Agent's face in the sidebar shows it working while its Run works. The
+// fake Engine plays a Run on a chosen session as the pinned release does (tests/fake-hermes.mjs), and keeps no history a
+// Run is given, as the release does not.
 test.use({permissions:['microphone'],launchOptions:{args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}});
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
@@ -45,8 +45,6 @@ test.afterEach(()=>{
 });
 
 const field=(page:Page)=>page.getByRole('textbox',{name:'Message'});
-const plus=(page:Page)=>page.locator('.composer .composer__btn[aria-haspopup="menu"]');
-const menu=(page:Page)=>page.getByRole('menu');
 const turns=(page:Page)=>page.locator('.msg');
 const send=async(page:Page,text:string)=>{ await field(page).fill(text); await field(page).press('Enter'); };
 const runOf=(input:string)=>fake.settings.runs.findLast(run=>run.input===input);
@@ -92,65 +90,24 @@ test('on a new Company the main Agent opens the first Conversation with its own 
  await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);
 });
 
-test('a model chosen for a Conversation goes with its next Runs and is still chosen after a reload; one the Engine refuses goes back',async({page})=>{
+test('every Run of a Conversation names no model, and a send whose answer was lost is replayed by Try again',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
  await send(page,'Plan the launch');
  await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
- const conversation=page.url().split('/').at(-1)!;
  await expect(page.locator('.msg').filter({hasText:'Reply to: Plan the launch'})).toBeVisible({timeout:30000});
- expect(chosen('Plan the launch'),'a Conversation with no choice runs on its Agent\'s own model').toEqual({provider:undefined,model:undefined});
- await plus(page).click();
- await menu(page).getByRole('menuitemradio',{name:/^openai\/gpt-5\.5/}).click();
- await expect(page.locator('.toast')).toHaveText('Lead will think with openai/gpt-5.5');
- await send(page,'Write the first post');
- await expect(page.locator('.msg').filter({hasText:'Reply to: Write the first post'})).toBeVisible({timeout:30000});
- expect(chosen('Write the first post')).toEqual({provider:'openrouter',model:'openai/gpt-5.5'});
- await page.reload();
- await expect(page.locator('.msg').filter({hasText:'Reply to: Write the first post'})).toBeVisible({timeout:20000});
- await plus(page).click();
- await expect(menu(page).getByRole('menuitemradio',{checked:true})).toHaveText('openai/gpt-5.5OpenRouter');
- await page.keyboard.press('Escape');
- await send(page,'Now the second one');
- await expect(page.locator('.msg').filter({hasText:'Reply to: Now the second one'})).toBeVisible({timeout:30000});
- expect(chosen('Now the second one')).toEqual({provider:'openrouter',model:'openai/gpt-5.5'});
-
- // A model the Engine will not take: the message stays in the box, and the Conversation is on the model it had.
- fake.settings.refusedModels.add('anthropic/claude-opus-4.6');
- await plus(page).click();
- await menu(page).getByRole('menuitemradio',{name:/^anthropic\/claude-opus-4\.6/}).click();
- await expect(page.locator('.toast')).toHaveText('Lead will think with anthropic/claude-opus-4.6');
- await send(page,'Write the third');
- await expect(page.locator('.composer-error')).toHaveText('The agent engine did not take that model, so this chat stays on the model it had. Your message is still in the box.');
- await expect(field(page)).toHaveValue('Write the third');
- expect(rows(`select model from public.conversations where id='${conversation}'`)).toEqual([{model:{provider:'openrouter',model:'openai/gpt-5.5'}}]);
- await field(page).press('Enter');
- await expect(page.locator('.msg').filter({hasText:'Reply to: Write the third'})).toBeVisible({timeout:30000});
- expect(chosen('Write the third')).toEqual({provider:'openrouter',model:'openai/gpt-5.5'});
-});
-
-test('a send whose answer was lost, asked again after another model was chosen, replays the Run it made on the model it had',async({page})=>{
- test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
- await send(page,'Plan the week');
- await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
- await expect(page.locator('.msg').filter({hasText:'Reply to: Plan the week'})).toBeVisible({timeout:30000});
- await plus(page).click();
- await menu(page).getByRole('menuitemradio',{name:/^openai\/gpt-5\.5/}).click();
- await expect(page.locator('.toast')).toHaveText('Lead will think with openai/gpt-5.5');
+ expect(chosen('Plan the launch'),'a Run names no model, so it runs on its Agent\'s own').toEqual({provider:undefined,model:undefined});
  // The Engine takes the Run, but every answer to its start is lost: the words stay in the box with Try again.
  fake.settings.loseStarts=1000;
  await send(page,'Draft the agenda');
  await expect(field(page)).toHaveValue('Draft the agenda',{timeout:30000});
  await expect(page.locator('.composer-error')).toBeVisible();
  fake.settings.loseStarts=0;
- await plus(page).click();
- await menu(page).getByRole('menuitemradio',{name:/^claude-opus-4-6/}).click();
  await field(page).press('Enter');
  await expect(page.locator('.msg').filter({hasText:'Reply to: Draft the agenda'})).toBeVisible({timeout:30000});
  const made=fake.settings.runs.filter(run=>run.input==='Draft the agenda');
  expect(made.length,'Try again replays the Run the lost start made, and starts no other').toBe(1);
- expect(chosen('Draft the agenda')).toEqual({provider:'openrouter',model:'openai/gpt-5.5'});
+ expect(chosen('Draft the agenda')).toEqual({provider:undefined,model:undefined});
 });
 
 test('dictation fills the composer and sends as a typed message does, and the Agent\'s face works while its Run does',async({page})=>{
