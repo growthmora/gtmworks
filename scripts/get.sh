@@ -319,8 +319,8 @@ in_install() {
     || fail "There is no gtmworks install in $dir. Install it with: $line"
   cd "$dir"
 }
-# The archives gtmworks itself names in a backups folder (#1115): gtmworks-<UTC date>T<UTC time>Z-<pid>.tgz, newest first.
-# A file the owner put there, or another program named, never matches, so pruning never touches it.
+# The archives gtmworks itself names in a backups folder (#1115): gtmworks-<UTC date>T<UTC time>Z-<pid>.tgz, newest
+# first. A file the owner put there, or another program named, never matches, so pruning never touches it.
 backup_archives() {
   for archive in "$1"/gtmworks-*.tgz; do
     [ -f "$archive" ] || continue
@@ -329,6 +329,11 @@ backup_archives() {
       gtmworks-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z-[0-9]*.tgz) ;;
       *) continue;;
     esac
+    # The digits after Z- are the process id gtmworks wrote, and the whole suffix must be digits: a renamed copy such as
+    # gtmworks-20200101T120000Z-123-manual.tgz is the owner's, not ours.
+    pid=${name#gtmworks-????????T??????Z-}
+    pid=${pid%.tgz}
+    case "$pid" in ''|*[!0-9]*) continue;; esac
     printf '%s\n' "$name"
   done | sort -r
 }

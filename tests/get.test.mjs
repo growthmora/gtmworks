@@ -559,8 +559,11 @@ test('gtmworks update prunes backups/ to the newest ten and one per day, and lea
  // (the fixture's own name, which gtmworks did not make and must leave alone).
  for(let age=1;age<=6;age++) for(let n=1;n<=4;n++) writeFileSync(join(backups,`gtmworks-${day(age)}T0${n}0000Z-1.tgz`),`old ${age}-${n}`);
  writeFileSync(join(backups,'notes.txt'),'mine');
+ // A renamed copy starts like an archive but its suffix is not the process id gtmworks wrote: it is the owner's.
+ const renamed=`gtmworks-${day(6)}T000000Z-123-manual-copy.tgz`;
+ writeFileSync(join(backups,renamed),'mine');
  ok(m.gtmworks(['update']));
- const kept=readdirSync(backups).filter(name=>/^gtmworks-\d{8}T\d{6}Z-/.test(name)).sort();
+ const kept=readdirSync(backups).filter(name=>/^gtmworks-\d{8}T\d{6}Z-\d+\.tgz$/.test(name)).sort();
  // The ten newest, and the newest of days 4 to 6; days 1 and 2 keep all four and day 3 its two newest, by the ten.
  assert.equal(kept.length,13,kept.join('\n'));
  for(const age of [1,2]) for(let n=1;n<=4;n++) assert.ok(kept.includes(`gtmworks-${day(age)}T0${n}0000Z-1.tgz`),`day ${age} archive ${n}`);
@@ -569,6 +572,7 @@ test('gtmworks update prunes backups/ to the newest ten and one per day, and lea
   assert.equal(kept.includes(name),false,`${name} is pruned`);
  }
  assert.ok(existsSync(join(backups,'notes.txt')),'a file gtmworks did not make is untouched');
+ assert.ok(existsSync(join(backups,renamed)),'a renamed copy is not pruned');
  assert.ok(existsSync(join(backups,'gtmworks-test.tgz')),'the backup the update made is kept');
 });
 
