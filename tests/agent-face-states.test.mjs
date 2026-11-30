@@ -41,9 +41,10 @@ test('a read that fails says so, and every face is idle rather than a guess', as
 // on the reader still comes first, and the routine's run is work over a face the database called stuck.
 test('a Routine running now makes its Agent working, unless something waits on the reader (#1035)', async () => {
  forgetRunningRoutines();
+ const at=Date.now();
  endRoutinesRead('co-routine', {
-  p1: { agent: 'a1', runs: [{ routine_id: 'abc123', started_at: '2026-11-30T10:00:00Z' }] },
-  p3: { agent: 'a3', runs: [{ routine_id: 'def456', started_at: '2026-11-30T10:00:00Z' }] },
+  p1: { agent: 'a1', at, runs: [{ routine_id: 'abc123', started_at: new Date(at-60_000).toISOString() }] },
+  p3: { agent: 'a3', at, runs: [{ routine_id: 'def456', started_at: new Date(at-60_000).toISOString() }] },
  });
  const faces = await agentFaceStates(/** @type {any} */ (database({ agent_face_states: { error: null, data: [
   row({ agent: 'a1', state: 'idle' }),

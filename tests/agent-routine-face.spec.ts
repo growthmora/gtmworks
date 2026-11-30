@@ -63,22 +63,24 @@ test('a Routine the Engine lists as running shows its Agent working in the sideb
 
 test('the sidebar\'s poll answers at once while the Engine\'s Routine read is held for five seconds',async({page})=>{
  test.setTimeout(120000);
+ // The page's own poll must not start the read: the timed request below is the first eligible poll, so it starts it.
+ await page.route('**/api/sidebar**',route=>route.abort());
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- // The Engine's own Routine read is held, as one slower than the poll: the poll still answers at once, never waiting.
- let held=false;
- fake.settings.managedDelay=(method,path)=>{ if(method==='GET'&&String(path).startsWith('/api/cron/jobs')) { held=true; return 5000; } return null; };
+ let held=false, heldAt=0;
+ fake.settings.managedDelay=(method,path)=>{ if(method==='GET'&&String(path).startsWith('/api/cron/jobs')) { held=true; heldAt=Date.now(); return 5000; } return null; };
  try {
-  await expect.poll(()=>held,{timeout:30000}).toBe(true);
-  const answer=await page.evaluate(async mine=>{
-   const start=performance.now();
-   const response=await fetch(`/api/sidebar?company=${mine}&person=`+encodeURIComponent('20000000-0000-0000-0000-000000000001'),{cache:'no-store'});
-   const body=await response.json() as {agents?:Record<string,string>};
-   return {ms:performance.now()-start,status:response.status,agents:body.agents??{}};
-  },company);
-  expect(answer.status).toBe(200);
-  expect(answer.agents,'the poll carries the Agents with the Engine held').toHaveProperty(ads);
-  expect(answer.ms,'the poll waited on the Engine').toBeLessThan(2000);
- } finally { fake.settings.managedDelay=null; }
+  // No sidebar request has reached the server for 16 seconds, so the held answer is due for a read.
+  await new Promise(resolve=>setTimeout(resolve,16000));
+  const started=Date.now();
+  const response=await page.request.get(`/api/sidebar?company=${company}&person=20000000-0000-0000-0000-000000000001`);
+  const elapsed=Date.now()-started;
+  expect(response.status()).toBe(200);
+  const body=await response.json() as {agents?:Record<string,string>};
+  expect(body.agents,'the poll carries the Agents with the Engine held').toHaveProperty(ads);
+  expect(held,'the timed poll started the held Engine read').toBe(true);
+  expect(elapsed,'the poll waited on the Engine').toBeLessThan(3000);
+  expect(Date.now()-heldAt,'the poll returned while the Engine read was still held').toBeLessThan(4000);
+ } finally { fake.settings.managedDelay=null; await page.unroute('**/api/sidebar**'); }
 });
 
 test('with no browser polling, the fake Engine is asked for no Routine',async({page})=>{
