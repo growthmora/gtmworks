@@ -187,3 +187,12 @@ test('a Run still streaming stays drawn when a reply lands meanwhile, and its li
  await screen.rerender(chat('en', later, run([found], { tool: 'sheets', preview: null }, 'run_2')));
  await expect.poll(() => live()?.querySelector('.steps__toggle')?.getAttribute('aria-expanded')).toBe('true');
 });
+
+test.each(['sending', 'queued'] as const)('a %s message queued behind the working Run is drawn under that Run\'s live reply, never above it (#1101, #1118)', async kind => {
+ const queued = { id: 2, author: 'person' as const, author_name: '', body: 'And the budget?', created_at: at, kind, run: 'run_2', behind: true as const };
+ const record = { ...working, messages: [asked, queued] };
+ await render(page('en', <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: run([], null), reply: 'I read the last three campaigns.', working: true }}/>));
+ await expect.poll(() => live()?.textContent).toContain('I read the last three campaigns.');
+ const order = [...document.querySelectorAll('.turns .msg')].map(node => node.hasAttribute('data-live') ? 'live' : node.textContent?.includes('And the budget?') ? 'queued' : 'asked');
+ expect(order).toEqual(['asked', 'live', 'queued']);
+});
