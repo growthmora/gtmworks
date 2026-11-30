@@ -614,6 +614,25 @@ test('a restore keeps the old archive it names when the backup prunes for space'
  assert.deepEqual(m.installer(),[],'no backup and no restore ran');
 });
 
+test('a space check that cannot read one folder skips instead of pruning and refusing', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const backups=join(m.dir,'backups');
+ mkdirSync(backups,{recursive:true});
+ const today=new Date().toISOString().slice(0,10).replaceAll('-','');
+ writeFileSync(join(backups,`gtmworks-${today}T000000Z-1.tgz`),'old');
+ // The backup folder answers nothing (a stale network mount), the install folder answers zero: one unreadable value
+ // skips the check rather than pruning and then refusing with an empty size.
+ writeFileSync(join(m.root,'bin/df'),'#!/bin/sh\ncase "$2" in */backups) echo "df: stale mount" >&2; exit 1;; *) echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "fake 1000000 1 0 100% /";; esac\n',{mode:0o755});
+ m.clear();
+ const updated=m.gtmworks(['update']);
+ ok(updated);
+ assert.doesNotMatch(updated.stderr,/integer expression expected/);
+ assert.doesNotMatch(updated.stderr,/Not enough free space/);
+ assert.deepEqual(m.installer(),[`${hex('a')} backup ${backups}`,`${hex('c')} update`]);
+ assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
+});
+
 test('a fetched command that is not the gtmworks installer is refused before anything changes, and the old copy stays', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));

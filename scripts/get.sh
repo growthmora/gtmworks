@@ -383,6 +383,7 @@ ${protected##*/}"
 }
 # The bytes free on the filesystem of $1.
 backup_free_bytes() { df -Pk "$1" 2> /dev/null | awk 'NR==2 { print $4 * 1024 }'; }
+backup_space_readable() { case "$1" in ''|*[!0-9]*) return 1;; esac; }
 # Before a backup is written (#1115): the archive about to be made is the size of the last one, and the old one stays
 # while it is written, so twice its size must be free. When it is not, old archives are pruned first; when that is still
 # not enough the update stops here, before the backup or any change.
@@ -394,20 +395,18 @@ check_backup_space() {
   need=$((size * 2))
   free_backups=$(backup_free_bytes "$dir/backups")
   free_stage=$(backup_free_bytes "$dir")
-  case "$free_backups$free_stage" in
-    ''|*[!0-9]*)
-      printf 'Could not read the free space in %s, so this backup skips the space check.\n' "$dir" >&2
-      return 0;;
-  esac
+  if ! backup_space_readable "$free_backups" || ! backup_space_readable "$free_stage"; then
+    printf 'Could not read the free space in %s, so this backup skips the space check.\n' "$dir" >&2
+    return 0
+  fi
   if [ "$free_backups" -ge "$need" ] && [ "$free_stage" -ge "$need" ]; then return 0; fi
   prune_backups "$dir/backups" "$restore_archive"
   free_backups=$(backup_free_bytes "$dir/backups")
   free_stage=$(backup_free_bytes "$dir")
-  case "$free_backups$free_stage" in
-    ''|*[!0-9]*)
-      printf 'Could not read the free space in %s, so this backup skips the space check.\n' "$dir" >&2
-      return 0;;
-  esac
+  if ! backup_space_readable "$free_backups" || ! backup_space_readable "$free_stage"; then
+    printf 'Could not read the free space in %s, so this backup skips the space check.\n' "$dir" >&2
+    return 0
+  fi
   [ "$free_backups" -ge "$need" ] && [ "$free_stage" -ge "$need" ] \
     || fail "Not enough free space in $dir/backups for the backup: it needs about $need bytes (twice the last archive's $size) there and in $dir, where it is written before it moves. $free_backups bytes are free in $dir/backups and $free_stage in $dir. Move backups off this machine or free space, then run this again. Nothing was changed."
 }
