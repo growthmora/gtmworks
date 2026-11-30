@@ -2,10 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inEdgeBand, scrollAxes, chatPlace, placeOrder, placeChanges, cardColumns, columnOfStatus, cardSymbol, orderCards, statusOfColumn, moveTarget, waitsOn, waitsOnReader } from '../lib/board-columns.mjs';
 
-test('a waiting row opens its chat at its card: a handed step and a permission request by their anchor', () => {
- assert.equal(chatPlace('rs', { kind: 'permission', id: 9, conversation_id: 'c-1' }), '/c/rs/conversations/c-1#permission-9');
- assert.equal(chatPlace('rs', { kind: 'hand', id: 4, conversation_id: 'c-1' }), '/c/rs/conversations/c-1#hand-4');
- assert.equal(chatPlace('rs', { kind: 'question', id: 3, conversation_id: 'c-1' }), '/c/rs/conversations/c-1');
+test('a waiting row of a chat opens its Conversation, and one of no chat opens nothing', () => {
+ assert.equal(chatPlace('rs', { kind: 'agent_key', id: 9, conversation_id: 'c-1' }), '/c/rs/conversations/c-1');
  assert.equal(chatPlace('rs', { kind: 'approval', id: 2, conversation_id: null }), null);
 });
 

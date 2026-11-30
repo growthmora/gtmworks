@@ -98,19 +98,6 @@ for (const language of ['en', 'ar'] as const) test(`in ${language} an Agent wait
  await expect.element(row.getByText(t('numbersWaitingOnYou'), { exact: true })).toBeVisible();
 });
 
-// #165: a permission request on Numbers opens its chat at the card, named by what it asks and its Agent.
-for (const language of ['en', 'ar'] as const) test(`in ${language} a permission request on Numbers opens its chat at the card`, async () => {
- const { t } = i18n(language);
- const asked = { kind: 'permission', id: 51, title: 'delete the old exports', body: '', asked_by: 'Ads', card_id: 9, conversation_id: 'c-7', created_at: '2026-06-10T09:41:00Z' };
- const screen = await render(<LanguageProvider language={language}><div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="panel-card">
-  <WaitingRow t={t} slug="rs-learning" writer item={asked} face={null}/>
- </div></div></LanguageProvider>);
- const [chat] = screen.getByRole('link').elements();
- expect(chat.getAttribute('href')).toBe('/c/rs-learning/conversations/c-7#permission-51');
- await expect.element(screen.getByRole('link').first().getByText('delete the old exports', { exact: true })).toBeVisible();
- await expect.element(screen.getByRole('link').first().getByText('Ads', { exact: true })).toBeVisible();
-});
-
 // #134: the figures count to their value (design-reference: countUp). The clock is the test's: performance.now() reads
 // it and each animation frame runs when the test moves it, so a figure is read at exactly 0, 325 and 650ms.
 const clock = () => {

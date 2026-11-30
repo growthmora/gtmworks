@@ -155,26 +155,11 @@ test('every screen says how to reach it in the reference and which built page it
   // Lead makes an Agent (#13): the hint, the card in the Conversation and the Agent's page, beside the reference's Ads.
   assert.equal(screens['new-agent'].builtPath, '/c/rs-learning/chat?new=agent');
   assert.equal(screens['made-card'].builtPath, null, 'the Conversation has a uuid path: pass the fixture\'s madeConversation');
-  // An Agent's reply carries a draft card (#136): the reference reaches it by choosing an angle in the Meta campaign chat.
-  assert.equal(screens['draft-card'].builtPath, null, 'the Conversation has a uuid path: pass the draft-shown state\'s');
-  // An Agent's reply carries a review card (#137): the reference shows it in the team chat.
-  assert.equal(screens['review-card'].builtPath, null, 'the Conversation has a uuid path: pass the review-shown state\'s');
-  // An Agent's question (#138): the reference shows it open in the Meta campaign chat.
-  assert.equal(screens['question-card'].builtPath, null, 'the Conversation has a uuid path: pass the fixture\'s questionConversation');
-  assert.equal(fixture.questionConversation, '62000000-0000-0000-0000-000000000005');
-  assert.ok(readFileSync(fixture.file, 'utf8').includes(`'${fixture.questionConversation}','design-compare-fixture-question','design-compare-prompt@1','question'`), 'its open question');
-  // A step an Agent hands its person (#139): the reference shows it open in the team chat.
-  assert.equal(screens['hand-card'].builtPath, null, 'the Conversation has a uuid path: pass the fixture\'s handConversation');
-  assert.equal(fixture.handConversation, '62000000-0000-0000-0000-000000000006');
-  assert.ok(readFileSync(fixture.file, 'utf8').includes(`'${fixture.handConversation}','design-compare-fixture-hand','call-0','hand'`), 'its open hand card');
-  // A request an Agent's Run waits on to allow an action (#163): the reference shows it waiting in the SEO article chat.
-  assert.equal(screens['permission-card'].builtPath, null, 'the Conversation has a uuid path: pass the fixture\'s permissionConversation');
-  assert.equal(fixture.permissionConversation, '62000000-0000-0000-0000-000000000008');
-  assert.ok(readFileSync(fixture.file, 'utf8').includes(`'${fixture.permissionConversation}','design-compare-fixture-permission','design-compare-approval-1','permission'`), 'its open request');
-  // An app an Agent asks for (#203): the reference shows the card open in the weekly report chat.
-  assert.equal(screens['connect-card'].builtPath, null, 'the Conversation has a uuid path: pass the fixture\'s connectConversation');
-  assert.equal(fixture.connectConversation, '62000000-0000-0000-0000-000000000009');
-  assert.ok(readFileSync(fixture.file, 'utf8').includes(`'${fixture.connectConversation}','design-compare-fixture-connect','call-0','connect'`), 'its open connect card');
+  // An Agent's question (#138) and the request its Run waits on (#163): the reference shows them in its chats; drawn from
+  // the Run's live turn, so the built screen is set up with a live Run and neither is stored by the fixture (#1059).
+  for (const screen of ['question-card', 'permission-card']) assert.equal(screens[screen].builtPath, null, screen);
+  // gtmworks's own cards are gone (#1059): no screen compares a draft, a review, a handed step or a connect card.
+  for (const screen of ['draft-card', 'review-card', 'hand-card', 'connect-card']) assert.ok(!Object.hasOwn(screens, screen), screen);
   assert.equal(screens['made-agent'].builtPath, `/c/rs-learning/settings?agent=${fixture.agent}`);
   // The rule record is gone (#929): no screen compares a saved rule's line, and Learning is compared on its own page.
   assert.ok(!Object.hasOwn(screens, 'rule-saved'));

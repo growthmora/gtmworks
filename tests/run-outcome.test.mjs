@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { runEnd } from '../lib/run-outcome.mjs';
 
 // #879: how a Conversation's Run ended, as its live read tells the page, read from the Run's own record on the Engine.
-const state=(fields)=>({reply:null,session:null,usage:null,toolCalls:[],...fields});
+const state=(fields)=>({reply:null,session:null,usage:null,...fields});
 
 test('a Run still working has no end yet, nor one the Engine did not answer for',()=>{
  assert.equal(runEnd(state({state:'running'})),null);

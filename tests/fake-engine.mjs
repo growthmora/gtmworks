@@ -8,13 +8,13 @@
 import { randomUUID } from 'node:crypto';
 /** @typedef {{id:string,text:string,choices:string[],multiple:boolean,said?:string,answer?:import('../lib/engine.mjs').QuestionAnswer|null,settled:'answered'|'expired'|null}} FakeQuestion */
 /** @typedef {{id:string,description:string,command:string,choices:import('../lib/engine.mjs').PermissionChoice[],said?:string,choice?:string|null,settled:'answered'|'expired'|null}} FakePermission */
-/** @typedef {{id:string,key:string,conversation:string,input:import('../lib/engine.mjs').RunInput,instructions:string|null,tools:import('../lib/engine.mjs').ToolSpec[],history:import('../lib/engine.mjs').HistoryEntry[]|null,reads:number,stopped:boolean,ended:boolean,asked:FakeQuestion[],permissions:FakePermission[]}} FakeRun */
+/** @typedef {{id:string,key:string,conversation:string,input:import('../lib/engine.mjs').RunInput,instructions:string|null,history:import('../lib/engine.mjs').HistoryEntry[]|null,reads:number,stopped:boolean,ended:boolean,asked:FakeQuestion[],permissions:FakePermission[]}} FakeRun */
 // What a Run's input says in words: the text part of its last message when it carries images (#155), or the message
-// itself, so a fake's reply and tools read a person's words as they always did.
+// itself, so a fake's reply reads a person's words as it always did.
 const inputText=/** @param {import('../lib/engine.mjs').RunInput} input */ input=>typeof input==='string'?input:(input.at(-1)?.content.flatMap(part=>part.type==='text'?[part.text]:[]).join('')??'');
-/** @returns {{settings:{ending:'completed'|'failed'|'noModel'|'credit'|'key'|'model',pendingReads:number,reply:(input:string,answers:(string|null)[],choices:(string|null)[])=>string,toolCalls:(input:string)=>import('../lib/engine.mjs').ToolCall[],usage:{input:number,output:number}|null,agentProfile:import('../lib/engine.mjs').ProvidedAgent['state'],questions:(input:string)=>{text:string,choices?:string[],multiple?:boolean}[],unreachableAnswers:number,permissions:(input:string)=>{description:string,command:string,choices?:import('../lib/engine.mjs').PermissionChoice[]}[],unreachablePermits:number,sessions:Map<string,import('../lib/engine.mjs').SessionTurn[]>,sessionUsage:Map<string,import('../lib/engine.mjs').SessionUsage>,apps:Record<string,import('../lib/app-catalogue.mjs').AppState>|'refused'|'unreachable'|'failed',marking:import('../lib/engine.mjs').SessionMark},runs:FakeRun[],connections:object[],appReads:{count:number},agentReads:string[],provided:{name:string,instructions:string}[],removed:string[],answers:{run:string,question:string,text:import('../lib/engine.mjs').QuestionAnswer}[],permits:{run:string,permission:string,choice:string}[],marks:{session:string,archived:boolean}[],expire:(run:string)=>boolean,engineFor:(connection:object)=>import('../lib/engine.mjs').Engine}} */
+/** @returns {{settings:{ending:'completed'|'failed'|'noModel'|'credit'|'key'|'model',pendingReads:number,reply:(input:string,answers:(string|null)[],choices:(string|null)[])=>string,usage:{input:number,output:number}|null,agentProfile:import('../lib/engine.mjs').ProvidedAgent['state'],questions:(input:string)=>{text:string,choices?:string[],multiple?:boolean}[],unreachableAnswers:number,permissions:(input:string)=>{description:string,command:string,choices?:import('../lib/engine.mjs').PermissionChoice[]}[],unreachablePermits:number,sessions:Map<string,import('../lib/engine.mjs').SessionTurn[]>,sessionUsage:Map<string,import('../lib/engine.mjs').SessionUsage>,apps:Record<string,import('../lib/app-catalogue.mjs').AppState>|'refused'|'unreachable'|'failed',marking:import('../lib/engine.mjs').SessionMark},runs:FakeRun[],connections:object[],appReads:{count:number},agentReads:string[],provided:{name:string,instructions:string}[],removed:string[],answers:{run:string,question:string,text:import('../lib/engine.mjs').QuestionAnswer}[],permits:{run:string,permission:string,choice:string}[],marks:{session:string,archived:boolean}[],expire:(run:string)=>boolean,engineFor:(connection:object)=>import('../lib/engine.mjs').Engine}} */
 export function fakeEngine() {
- const settings={ending:/** @type {'completed'|'failed'|'noModel'|'credit'|'key'|'model'} */('completed'),pendingReads:0,reply:(/** @type {string} */ input)=>`Reply to: ${input}`,toolCalls:/** @type {(input:string)=>import('../lib/engine.mjs').ToolCall[]} */(()=>[]),usage:/** @type {{input:number,output:number}|null} */({input:14000,output:12}),
+ const settings={ending:/** @type {'completed'|'failed'|'noModel'|'credit'|'key'|'model'} */('completed'),pendingReads:0,reply:(/** @type {string} */ input)=>`Reply to: ${input}`,usage:/** @type {{input:number,output:number}|null} */({input:14000,output:12}),
   // How providing an Agent's own profile ends: with no subscription, a made profile has no model to answer with.
   agentProfile:/** @type {import('../lib/engine.mjs').ProvidedAgent['state']} */('noModel'),
   // The questions a run asks before its reply, and how many answers find the engine unreachable first.
@@ -56,28 +56,28 @@ export function fakeEngine() {
  const engine={
   // The same idempotency key is the same run.
   // A run's instructions (the sender's own note) are kept with it, as an engine keeps them for that run only.
-  async start({conversation,input,idempotencyKey,instructions,tools,history}) {
+  async start({conversation,input,idempotencyKey,instructions,history}) {
    const text=inputText(input);
    let run=runs.find(run=>run.key===idempotencyKey);
    if(!run) {
     const id=`fake_run_${instance}_${runs.length+1}`;
     const asked=settings.questions(text).map((question,index)=>({id:`${id}_q${index+1}`,text:question.text,choices:question.choices??[],multiple:question.multiple===true,said:question.said,settled:null}));
     const permissions=settings.permissions(text).map((asking,index)=>({id:`${id}_p${index+1}`,description:asking.description,command:asking.command,choices:asking.choices??/** @type {import('../lib/engine.mjs').PermissionChoice[]} */(['once','always','deny']),said:asking.said,settled:null}));
-    run={id,key:idempotencyKey,conversation,input,instructions:instructions??null,tools:tools??[],history:history??null,reads:0,stopped:false,ended:false,asked,permissions}; runs.push(run);
+    run={id,key:idempotencyKey,conversation,input,instructions:instructions??null,history:history??null,reads:0,stopped:false,ended:false,asked,permissions}; runs.push(run);
    }
    return run.id;
   },
   async read(id) {
    const run=runs.find(run=>run.id===id);
-   if(!run) return {state:'lost',reply:null,session:null,usage:null,toolCalls:[]};
-   if(run.stopped) return {state:'stopped',reply:null,session:run.conversation,usage:settings.usage,toolCalls:[]};
+   if(!run) return {state:'lost',reply:null,session:null,usage:null};
+   if(run.stopped) return {state:'stopped',reply:null,session:run.conversation,usage:settings.usage};
    const waiting=run.asked.find(question=>!question.settled);
-   if(waiting) return {state:'running',reply:null,session:run.conversation,usage:null,toolCalls:[],question:{id:waiting.id,text:waiting.text,choices:[...waiting.choices],multiple:waiting.multiple},...(waiting.said?{said:waiting.said}:{})};
+   if(waiting) return {state:'running',reply:null,session:run.conversation,usage:null,question:{id:waiting.id,text:waiting.text,choices:[...waiting.choices],multiple:waiting.multiple},...(waiting.said?{said:waiting.said}:{})};
    const asking=run.permissions.find(each=>!each.settled);
-   if(asking) return {state:'running',reply:null,session:run.conversation,usage:null,toolCalls:[],permission:{id:asking.id,description:asking.description,command:asking.command,choices:[...asking.choices]},...(asking.said?{said:asking.said}:{})};
-   if(run.reads++<settings.pendingReads) return {state:'running',reply:null,session:run.conversation,usage:null,toolCalls:[]};
+   if(asking) return {state:'running',reply:null,session:run.conversation,usage:null,permission:{id:asking.id,description:asking.description,command:asking.command,choices:[...asking.choices]},...(asking.said?{said:asking.said}:{})};
+   if(run.reads++<settings.pendingReads) return {state:'running',reply:null,session:run.conversation,usage:null};
    run.ended=true;
-   return settings.ending==='completed'?{state:'completed',reply:settings.reply(inputText(run.input),run.asked.map(question=>question.answer??null),run.permissions.map(asking=>asking.choice??null)),session:run.conversation,usage:settings.usage,toolCalls:settings.toolCalls(inputText(run.input))}:{state:'failed',reply:null,session:run.conversation,usage:settings.usage,toolCalls:[],...(settings.ending==='noModel'?{noModel:/** @type {const} */(true)}:{}),...(settings.ending==='credit'||settings.ending==='key'||settings.ending==='model'?{modelRefused:settings.ending}:{})};
+   return settings.ending==='completed'?{state:'completed',reply:settings.reply(inputText(run.input),run.asked.map(question=>question.answer??null),run.permissions.map(asking=>asking.choice??null)),session:run.conversation,usage:settings.usage}:{state:'failed',reply:null,session:run.conversation,usage:settings.usage,...(settings.ending==='noModel'?{noModel:/** @type {const} */(true)}:{}),...(settings.ending==='credit'||settings.ending==='key'||settings.ending==='model'?{modelRefused:settings.ending}:{})};
   },
   async stop(id) {
    const run=runs.find(run=>run.id===id);

@@ -431,9 +431,9 @@
    "check": "tests/removed-off.test.mjs"
   },
   "reply_cards": {
-   "group": "open",
-   "why": "The cards an Agent's reply shows a person, and what became of each.",
-   "question": "The next spec: the cards an Agent shows a person, and whether the Engine keeps them."
+   "group": "off",
+   "why": "The cards gtmworks's own tools stored under a reply, switched off by #1059 (spec #1054): a Run carries no tool of gtmworks's, and a Conversation draws only the Engine's own question and permission request from the live turn.",
+   "check": "tests/removed-off.test.mjs"
   },
   "routine_results": {
    "group": "off",
@@ -446,9 +446,9 @@
    "check": "tests/removed-off.test.mjs"
   },
   "stopped_runs": {
-   "group": "open",
-   "why": "A Run that Stop found still open, so its handing on does nothing when it closes.",
-   "question": "The next spec, with the Handover gone (#1031): whether Stop still needs it."
+   "group": "off",
+   "why": "A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054).",
+   "check": "tests/removed-off.test.mjs"
   },
   "work_projects": {
    "group": "off",

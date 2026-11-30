@@ -72,7 +72,7 @@ const gpt={provider:'openai-codex',model:'gpt-5.5'};
 const profileOn=(current,chain=[claude])=>{ const reads=[]; return {reads,
  models:async()=>{ reads.push('models'); return {state:'found',current,models:[]}; },
  fallbackChain:async()=>{ reads.push('chain'); return chain?{state:'found',chain,legacy:false}:{state:'unreachable',chain:null,legacy:false}; }}; };
-const done=(served,chosen)=>({state:'completed',reply:'Done',session:null,usage:null,toolCalls:[],...(served?{served}:{}),...(chosen?{chosen}:{})});
+const done=(served,chosen)=>({state:'completed',reply:'Done',session:null,usage:null,...(served?{served}:{}),...(chosen?{chosen}:{})});
 
 test('a Run the Fallback model answered instead of the chosen one is logged once, naming both models', async () => {
  const db=closer(); const engine=profileOn(gpt);

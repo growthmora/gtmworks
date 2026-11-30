@@ -21,8 +21,8 @@ test('the Hermes driver reads a slow run as running, then completed with the rep
  const fake=await fakeHermes(); fake.settings.pendingReads=1;
  try {
   const engine=engineFor(connection(fake)); const run=await engine.start(message);
-  assert.deepEqual(await engine.read(run),{state:'running',reply:null,session:'conversation-1',usage:null,toolCalls:[]});
-  assert.deepEqual(await engine.read(run),{state:'completed',reply:'Reply to: Plan the launch post',session:'conversation-1',usage:{input:14000,output:12},toolCalls:[]});
+  assert.deepEqual(await engine.read(run),{state:'running',reply:null,session:'conversation-1',usage:null});
+  assert.deepEqual(await engine.read(run),{state:'completed',reply:'Reply to: Plan the launch post',session:'conversation-1',usage:{input:14000,output:12}});
  } finally { await fake.close(); }
 });
 
@@ -31,7 +31,7 @@ test('the Hermes driver reads a cancelled or interrupted run as stopped, and kee
   const fake=await fakeHermes(); fake.settings.ending=ending; fake.settings.usage={input_tokens:900,output_tokens:7};
   try {
    const engine=engineFor(connection(fake));
-   assert.deepEqual(await engine.read(await engine.start(message)),{state:'stopped',reply:null,session:'conversation-1',usage:{input:900,output:7},toolCalls:[]});
+   assert.deepEqual(await engine.read(await engine.start(message)),{state:'stopped',reply:null,session:'conversation-1',usage:{input:900,output:7}});
   } finally { await fake.close(); }
  }
 });
@@ -40,47 +40,21 @@ test('the Hermes driver reads failed, lost and unreachable runs in the contract 
  const fake=await fakeHermes(); fake.settings.ending='failed'; fake.settings.usage=undefined;
  try {
   const engine=engineFor(connection(fake)); const run=await engine.start(message);
-  assert.deepEqual(await engine.read(run),{state:'failed',reply:null,session:'conversation-1',usage:null,toolCalls:[]});
-  assert.deepEqual(await engine.read('run_unknown'),{state:'lost',reply:null,session:null,usage:null,toolCalls:[]});
+  assert.deepEqual(await engine.read(run),{state:'failed',reply:null,session:'conversation-1',usage:null});
+  assert.deepEqual(await engine.read('run_unknown'),{state:'lost',reply:null,session:null,usage:null});
   fake.settings.status=500;
-  assert.deepEqual(await engine.read(run),{state:'unreachable',reply:null,session:null,usage:null,toolCalls:[]});
+  assert.deepEqual(await engine.read(run),{state:'unreachable',reply:null,session:null,usage:null});
   assert.equal(await engine.start({...message,idempotencyKey:'other'}),null);
  } finally { await fake.close(); }
 });
 
-// The card tools' way of being offered (#887: no tool that makes an Agent is offered or read this way any more).
-const showDraft={name:'show_draft',description:'Show the person a draft.',parameters:{type:/** @type {const} */('object'),properties:{title:{type:'string'}},required:['title']}};
-const block=body=>`\`\`\`gtmworks-tool\n${body}\n\`\`\``;
-test('the Hermes driver offers tools in the run\'s instructions and reads the calls out of the reply',async()=>{
+// #708: every Run carries how the Agent hands a file in its reply, with no words of its own before it.
+test('a Run with no instructions still carries how the Agent hands a file in its reply',async()=>{
  const fake=await fakeHermes();
- fake.settings.reply=()=>`The plan is below.\n\n${block('{"name":"show_draft","arguments":{"title":"Plan"}}')}\n${block('not a call')}\n`;
  try {
   const engine=engineFor(connection(fake));
-  const offered={...message,instructions:'Answer in short points.',tools:[showDraft]};
-  const run=await engine.start(offered);
-  const sent=fake.settings.runs[0].instructions;
-  assert.ok(sent.startsWith('Answer in short points.\n\n'));
-  assert.ok(sent.includes('```gtmworks-tool\n{"name":"<tool name>"'));
-  assert.ok(sent.includes(`- show_draft: Show the person a draft. Its arguments, as JSON Schema: ${JSON.stringify(showDraft.parameters)}`));
-  assert.equal(await engine.start({...offered,retry:true}),run);
-  assert.deepEqual(await engine.read(run),{state:'completed',reply:'The plan is below.',session:'conversation-1',usage:{input:14000,output:12},
-   toolCalls:[{id:'call-0',name:'show_draft',arguments:{title:'Plan'}}]});
-  // #708: a Run with no tools and no words of its own still carries how the Agent hands a file in its reply.
-  await engine.start({...message,idempotencyKey:'no-tools'});
-  assert.equal(fake.settings.runs[1].instructions,`To give the person a file you made (a PDF, an image, a spreadsheet, a page, any kind of file), save it in your work folder (/work/writer) and put its full path on a line of its own in your reply, as MEDIA:/work/writer/<path to the file>. gtmworks attaches that file to your reply for the person to open and download, whatever its kind, up to 25 MB; this replaces any other note you have on which files come through. Never convert a file into images to send it, and write no other path to it in your reply. Only files inside your own work folder can be attached.`);
-  assert.ok(sent.endsWith(fake.settings.runs[1].instructions),'and so does one with tools, last');
- } finally { await fake.close(); }
-});
-
-test('the Hermes driver reads at most four calls, each a small JSON object',async()=>{
- const fake=await fakeHermes();
- const call=n=>block(JSON.stringify({name:'show_draft',arguments:{title:`Plan ${n}`}}));
- fake.settings.reply=()=>[block(JSON.stringify({name:'show_draft',arguments:{title:'x'.repeat(4000)}})),...[1,2,3,4,5].map(call),'Done.'].join('\n');
- try {
-  const engine=engineFor(connection(fake));
-  const {reply,toolCalls}=await engine.read(/** @type {string} */(await engine.start(message)));
-  assert.equal(reply,'Done.');
-  assert.deepEqual(toolCalls.map(({id,arguments:args})=>[id,/** @type {any} */(args).title]),[['call-0','Plan 1'],['call-1','Plan 2'],['call-2','Plan 3'],['call-3','Plan 4']]);
+  await engine.start({...message,idempotencyKey:'no-instructions'});
+  assert.equal(fake.settings.runs[0].instructions,`To give the person a file you made (a PDF, an image, a spreadsheet, a page, any kind of file), save it in your work folder (/work/writer) and put its full path on a line of its own in your reply, as MEDIA:/work/writer/<path to the file>. gtmworks attaches that file to your reply for the person to open and download, whatever its kind, up to 25 MB; this replaces any other note you have on which files come through. Never convert a file into images to send it, and write no other path to it in your reply. Only files inside your own work folder can be attached.`);
  } finally { await fake.close(); }
 });
 

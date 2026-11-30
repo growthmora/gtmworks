@@ -41,8 +41,8 @@ export default function ReadyMade({slug,company,agent,companyName,alone,lead,rol
  useEffect(()=>{ active.current=true; return ()=>{ active.current=false; }; },[]);
  // The page moves once the gallery has left: a send that comes back meanwhile changes nothing.
  const leave=(to=`/c/${slug}/chat?new=agent`)=>{ active.current=false; leaving.close(()=>router.replace(to)); };
- // "Add it" for the Owner and "Ask for it" for a Member send the same message; Lead makes the Agent for the Owner
- // alone (lib/agent-tools.mjs, run_tools).
+ // "Add it" for the Owner and "Ask for it" for a Member send the same message; Lead makes the Agent with the Engine's
+ // own make-Agent tool, which the plugin offers on its profile alone (#1057).
  async function add(role:ReadyRole) {
   // Nothing is asked once the gallery is leaving: what comes back could open nothing (the page is moving on).
   if(sending||!active.current) return;

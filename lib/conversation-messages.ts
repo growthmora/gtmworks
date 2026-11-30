@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
 import type { ConversationMessage, MessageFile, RunStep } from './conversations';
 import type { SessionMessage, SessionUsage } from './engine.mjs';
-import { agentEngine, companyEngine, seenAgents, stepsBetween, takeToolCalls } from './engine/handle.mjs';
+import { agentEngine, companyEngine, seenAgents, stepsBetween } from './engine/handle.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownWorkFile, readAgentWorkFile } from './reply-files.mjs';
 import { pictureType } from './file-preview.mjs';
@@ -46,17 +46,19 @@ const startsTurn=(message?:SessionMessage)=>message?.role==='user'&&(message.dis
 // An assistant message that made a call is no reply, even when it carries narrative words: the Engine marks it
 // finish_reason tool_calls, and the turn's reply comes after its results.
 const toolTurn=(message?:SessionMessage)=>message?.role==='assistant'&&(message.finish_reason==='tool_calls'||(Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop'));
-// The words of a stored message as a person reads them, and what it carries (#880). An Agent's: gtmworks's own tool
-// blocks taken out as the Run record's reply takes them (lib/engine/runs.mjs takeToolCalls), and each MEDIA: tag (ADR
-// 0028) taken out and kept as the path of a file it names, each path once. A person's: the page holds no image (lib/
-// engine/sessions.mjs readSessionMessages), only the `[image]` line the Engine writes for each, at the end of the words
-// as the Run's input put them after the text; those lines are counted and taken out.
+// The words of a stored message as a person reads them, and what it carries (#880). An Agent's: a tool block gtmworks
+// wrote into an old reply is not words, so it is taken out here; this is the display's own removal, never a call read
+// back (#1059). Then each MEDIA: tag (ADR 0028) is taken out and kept as the path of a file it names, each path once. A
+// person's: the page holds no image (lib/engine/sessions.mjs readSessionMessages), only the `[image]` line the Engine
+// writes for each, at the end of the words as the Run's input put them after the text; those lines are counted and taken
+// out.
 // shortcut: a person who ends their own words with a line that is exactly `[image]` reads one image more, which then
 // cannot be opened; upgrade by reading the images' count from the Engine if it ever says it.
 const imageLine='[image]';
+const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 /** @param {SessionMessage} [message] */
 function messageParts(message?:SessionMessage):{body:string,paths:string[],images:number} {
- if(message?.role==='assistant') { const {body,paths}=takeFileTags(takeToolCalls(textOf(message.content)).reply); return {body,paths:[...new Set(paths)],images:0}; }
+ if(message?.role==='assistant') { const {body,paths}=takeFileTags(textOf(message.content).replace(oldToolBlock,'')); return {body,paths:[...new Set(paths)],images:0}; }
  const lines=textOf(message?.content).split('\n'); let images=0;
  while(lines.length&&lines.at(-1)===imageLine) { lines.pop(); images++; }
  // The line before each `[image]` is the Engine's own separator, so what is left is the person's words exactly.

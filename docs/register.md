@@ -11,8 +11,8 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | people | 20 |
 | install | 6 |
 | exception | 8 |
-| off | 54 |
-| open | 8 |
+| off | 57 |
+| open | 5 |
 
 | Loops | 10 |
 |---|---|
@@ -71,7 +71,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `provider_order` | The Owner's order of a Company's Provider accounts, their switches and names. | When the pinned Engine keeps a "held but not used" state, reorders its pool by a route and takes a name at a sign-in. |
 | `company_shared_spaces` | That a Company's shared Skills space is made, and the profile it names, which the Provider keys' copy reads (company_key_profiles, agent_key_wait_work). Its seen_at is read by no product code since #1057: the space is made once with its Company knowledge, and every profile reads it through what was written into it as it was made. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 
-## Tables: off (54)
+## Tables: off (57)
 
 | Table | Why it exists | Guarded by |
 |---|---|---|
@@ -127,11 +127,13 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `good_morning_results` | The Routine results a morning's message was drawn from, switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat. | `tests/removed-off.test.mjs` |
 | `good_mornings` | Each morning's Good morning message and the Conversation it opened for each Member (#183), switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat. | `tests/removed-off.test.mjs` |
 | `note_runs` | The one Run of a note that called an Agent; nothing reads it since the Handover's code, its last reader, went (#1031). | `tests/removed-off.test.mjs` |
+| `reply_cards` | The cards gtmworks's own tools stored under a reply, switched off by #1059 (spec #1054): a Run carries no tool of gtmworks's, and a Conversation draws only the Engine's own question and permission request from the live turn. | `tests/removed-off.test.mjs` |
 | `routine_results` | Each finished run of a Routine, once copied from the Engine by the Good morning pass, switched off by #1030 (spec #1017): the Engine delivers a result into the team chat, and the face's read of it stays in the database until the removal spec. | `tests/removed-off.test.mjs` |
 | `routine_runs_open` | Which Routines each Agent's profile runs now, copied from the Engine every 15 seconds for its face (#699), switched off by #1035 (spec #1032): the web server reads the Routines from the Engine when a screen asks, and holds them in memory. | `tests/removed-off.test.mjs` |
+| `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054). | `tests/removed-off.test.mjs` |
 | `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. | `tests/removed-off.test.mjs` |
 
-## Tables: open (8)
+## Tables: open (5)
 
 | Table | Why it exists | The question |
 |---|---|---|
@@ -140,8 +142,6 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `company_profiles` | That a Company's own profile, the main Agent's, is made in its Engine, which the one loop that still makes it reads (#1057), and the profile it names for the Company's profiles and the Provider keys. Its set-up flags (tools_confirmed, tools_pending, skills_shared) are read by no product code since #1057 (tests/profile-records-off.test.mjs). | The next spec: whether the Company's profile is named from its Engine instead of a row of gtmworks. |
 | `conversations` | Each Conversation of a Member with an Agent, and the Engine session it is. | The next spec: which of its columns copy what the Engine holds, and whether they go. |
 | `hermes_agents` | Each Agent of a Company: its name, its speciality, its profile and who asked for it. Its instructions and apps columns are read by no product code since #1058: an Agent's instructions are its Engine profile's soul, and the Apps it lacks are not listed from a copy (tests/agent-row-off.test.mjs). | The next spec: which of its columns copy what the Engine holds, and whether they go. |
-| `reply_cards` | The cards an Agent's reply shows a person, and what became of each. | The next spec: the cards an Agent shows a person, and whether the Engine keeps them. |
-| `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes. | The next spec, with the Handover gone (#1031): whether Stop still needs it. |
 
 ## Worker loops (10)
 

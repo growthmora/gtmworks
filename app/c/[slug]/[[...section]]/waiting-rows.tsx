@@ -2,7 +2,6 @@
 import type { ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
-import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { workDate as date } from '@/lib/work-date.mjs';
 import { chatPlace } from '@/lib/board-columns.mjs';
@@ -27,7 +26,7 @@ export function WaitingRows({items,cards,columnName,people}:{items:WaitingItem[]
 }
 
 function useRowView({slug}:WaitingPeople) {
- const {t,language}=useI18n();
+ const {language}=useI18n();
  const when=(item:WaitingItem)=><span className="mcard__time num">{date(item.created_at,language,{month:'short'})}</span>;
  const decidedHere:Record<string,(item:WaitingItem)=>ReactNode>={
   agent_key:item=><AgentKeyWaitCard key={`${item.kind}:${item.id}`} item={item} slug={slug}/>,
@@ -37,8 +36,7 @@ function useRowView({slug}:WaitingPeople) {
  return function WaitingRow(item:WaitingItem) {
   if(Object.hasOwn(decidedHere,item.kind)) return decidedHere[item.kind](item);
   const body=<>
-   <span className="mcard__top"><span className="od-fill mcard__who">{item.kind==='question'?<b>{item.asked_by?t('waitingQuestionFrom',item.asked_by):t('waitingQuestion')}</b>:item.agent?<span className="ln-who"><span aria-hidden="true"><AgentFace agent={item.agent.id} size={16}/></span><b dir="auto">{item.asked_by}</b></span>:<b dir="auto">{item.asked_by}</b>}</span>{when(item)}</span>
-   {item.kind==='hand'&&<span className="wtag wtag--hand"><ShellIcon name="hand"/>{t('handBadge')}</span>}
+   <span className="mcard__top"><span className="od-fill mcard__who">{item.agent?<span className="ln-who"><span aria-hidden="true"><AgentFace agent={item.agent.id} size={16}/></span><b dir="auto">{item.asked_by}</b></span>:<b dir="auto">{item.asked_by}</b>}</span>{when(item)}</span>
    <span className="mcard__q od-clamp-3" dir="auto">{item.title}{item.body&&<> {item.body}</>}</span>
   </>;
   const place=chatPlace(slug,item);

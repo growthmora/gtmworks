@@ -14,7 +14,6 @@ import type { CompanyLooks } from '@/lib/agent-looks';
 import { localeFor } from '@/lib/i18n.mjs';
 import { MessageBox } from '@/app/conversation-composer';
 import type { ConversationRecord } from '@/lib/conversation-frame';
-import { latestEnd, shown } from '@/lib/conversations';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
@@ -186,23 +185,8 @@ test('Lead\'s sentence to try in a new workspace keeps the text already typed an
  await expect.element(field).toHaveFocus();
 });
 
-// #227: a reply that is only a card is a whole reply. Its Run is recorded completed, so the turn is the card with no
-// failure line; the same turn recorded failed shows the line.
-const asking = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Plan the December campaign', created_at: at, run_id: 'run-1' };
-const draft = { run_id: 'run-1', at, card: { kind: 'reply' as const, card: { id: 5, kind: 'draft' as const, title: 'Campaign plan', line: 'Draft · Meta Ads', rows: [{ label: 'Goal', value: 'WhatsApp leads' }] } } };
-const onlyCard = (outcome: 'completed' | 'failed') => {
- const usage = [{ run_id: 'run-1', outcome }];
- return talk(shown([asking], usage, [draft], 'Mona'), { failed: latestEnd([asking], usage) !== null });
-};
-for (const [language, line] of [['en', 'The agent could not finish this reply. Send the message again to retry.'], ['ar', 'الوكيل مقدرش يكمّل الرد ده. ابعت الرسالة تاني عشان تجرّب من الأول.']] as const) test(`in ${language} a reply that is only a card shows the card and no failure line, and a failed one shows the line`, async () => {
- const done = await render(transcript(onlyCard('completed'), language));
- await expect.element(done.getByRole('group', { name: 'Campaign plan' })).toBeVisible();
- await expect.element(done.getByRole('alert').filter({ hasText: line })).not.toBeInTheDocument();
- await done.unmount();
- const failed = await render(transcript(onlyCard('failed'), language));
- await expect.element(failed.getByRole('group', { name: 'Campaign plan' })).toBeVisible();
- await expect.element(failed.getByRole('alert').filter({ hasText: line })).toBeVisible();
-});
+// A person's message the tests below start from.
+const asking = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Plan the December campaign', created_at: at };
 
 // #422: a reply that failed because the Company has no model at all says so instead of offering a retry: the Owner
 // gets the way to Settings, Subscription and models; a Member is told to ask the Owner.

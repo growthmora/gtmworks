@@ -12,7 +12,6 @@ export type ConversationRecord={
  lead?:true,
  asking?:true,
  permit?:PermissionChoice[],
- connect?:{owner:boolean,owners:string[]},
  failed:boolean,
  noModel?:{owner:boolean},
  modelRefused?:{reason:'credit'|'key'|'model'|'access',owner:boolean,agent?:string,resetsAt?:string,ranOut?:string[]},
