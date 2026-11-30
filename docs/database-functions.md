@@ -12,7 +12,7 @@ A database function **stays** when product code calls it, or a trigger or policy
 | Triggers | 81 | 24 | 57 |
 | Policies | 116 | 31 | 85 |
 | Switched-off columns | 20 | | |
-| Known offenders | 57 | | |
+| Known offenders | 56 | | |
 
 ## The old board (160)
 
@@ -553,7 +553,7 @@ No switched-off table, check, trigger or policy names these functions: they leav
 - `shared_space_profile`
 - `words_of`
 
-## Known offenders (57)
+## Known offenders (56)
 
 | Kind | Name | Names | Cleared by |
 |---|---|---|---|
@@ -583,7 +583,6 @@ No switched-off table, check, trigger or policy names these functions: they leav
 | function | `give_made_agent_look` | lead_agent_requests, lead_agent_temperaments | #1097 |
 | function | `guard_member` | grant_customer_data, grant_money_figures, grant_publishing | #1094 |
 | function | `keep_removed_agent` | agent_handovers | #1091 |
-| function | `log_agent_instructions` | instructions | #1094 |
 | function | `log_chat_event` | work_cards | #1093 |
 | function | `log_conversation_archive` | conversation_attachments, conversation_messages, work_cards | #1098 |
 | function | `log_conversations_archived` | agent_handovers, channel_messages, channel_runs, conversation_attachments, conversation_messages, conversation_queued_turns, conversation_run_ends, conversation_run_reservations, reply_cards, stopped_runs, work_cards | #1098 |

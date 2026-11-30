@@ -132,11 +132,6 @@
   },
   {
    "kind": "function",
-   "name": "log_agent_instructions",
-   "ticket": 1094
-  },
-  {
-   "kind": "function",
    "name": "log_chat_event",
    "ticket": 1093
   },

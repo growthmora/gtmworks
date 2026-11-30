@@ -24,6 +24,8 @@ const asTable = (/** @type {string} */ name) => new RegExp(
 /** A column named anywhere: every column's name here is specific enough not to be an ordinary word. */
 const asColumn = (/** @type {string} */ name) => new RegExp(`(?<!\\w)${escape(name)}(?!\\w)`);
 const calledIn = (/** @type {string} */ text) => [...new Set([...text.matchAll(/public\.(\w+)\(/g)].map(match => match[1]))];
+/** The SQL of a body without its strings and comments: a field's name in a log line is not the column. */
+const sqlOnly = (/** @type {string} */ text) => text.replace(/--[^\n]*/g, ' ').replace(/'(?:[^']|'')*'/g, ' ');
 
 /**
  * The schema snapshot as tables and their columns, the bodies of every function (all of a name's overloads), and the
@@ -99,8 +101,8 @@ export function databaseState({ database, register, calls, groups = switchOffGro
  for (const name of calls.keys()) if (!database.functions.has(name)) faults.push(`product code calls ${name}, which the schema does not make`);
  for (const name of calls.keys()) if (leavingSet.has(name)) faults.push(`product code calls ${name}, which leaves`);
 
- const tablesNamed = (/** @type {string} */ text) => [...offTables].filter(table => asTable(table).test(text));
- const columnsNamed = (/** @type {string} */ text) => offColumnNames.filter(column => asColumn(column).test(text));
+ const tablesNamed = (/** @type {string} */ text) => [...offTables].filter(table => asTable(table).test(sqlOnly(text)));
+ const columnsNamed = (/** @type {string} */ text) => offColumnNames.filter(column => asColumn(column).test(sqlOnly(text)));
  const direct = (/** @type {string} */ text) => ({ tables: tablesNamed(text), columns: columnsNamed(text) });
  // The switched-off names a function reads, in its own SQL and in the SQL of every function it calls in turn.
  const reach = new Map([...database.functions.keys()].map(name => [name, { tables: new Set(), columns: new Set() }]));
