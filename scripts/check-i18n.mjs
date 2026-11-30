@@ -63,7 +63,9 @@ export function splitCatalogueProblems(directory='lib/messages') {
   for(const language of ['en','ar']) {
    const file=`${directory}/${name}.${language}.json`;
    if(!existsSync(file)) { problems.push(`${name}: a split catalogue needs both languages, and ${file} is missing`); continue; }
-   messages[language]=JSON.parse(readFileSync(file,'utf8'));
+   const parsed=JSON.parse(readFileSync(file,'utf8'));
+   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)) { problems.push(`${name}: ${file} holds no message catalogue`); continue; }
+   messages[language]=parsed;
   }
   if(messages.en&&messages.ar) problems.push(...catalogueProblems(messages.en,messages.ar).map(problem=>`${name}: ${problem}`));
  }

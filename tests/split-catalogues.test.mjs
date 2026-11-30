@@ -30,15 +30,18 @@ test('every key a split catalogue owner asks for is in its catalogue in both lan
   }
  }
 });
-test('the message check finds every split catalogue by its files, and needs both languages', async () => {
+test('the message check finds every split catalogue by its files, and needs both languages as message catalogues', async () => {
  const { splitCatalogueProblems } = await import('../scripts/check-i18n.mjs');
  const dir = mkdtempSync(join(tmpdir(), 'split-catalogues-'));
  try {
   writeFileSync(join(dir, 'pair.en.json'), JSON.stringify({ k: 'Hello {0}' }));
   writeFileSync(join(dir, 'pair.ar.json'), JSON.stringify({ k: 'أهلاً {1}' }));
   writeFileSync(join(dir, 'alone.en.json'), JSON.stringify({ k: 'Hello' }));
+  writeFileSync(join(dir, 'broken.en.json'), JSON.stringify({ k: 'Hello' }));
+  writeFileSync(join(dir, 'broken.ar.json'), 'null');
   const problems = splitCatalogueProblems(dir);
   assert.ok(problems.includes('pair: k: interpolation parameters differ'), problems.join('\n'));
   assert.ok(problems.some(problem => /^alone: a split catalogue needs both languages, and .*alone\.ar\.json is missing$/.test(problem)), problems.join('\n'));
+  assert.ok(problems.some(problem => /^broken: .*broken\.ar\.json holds no message catalogue$/.test(problem)), problems.join('\n'));
  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

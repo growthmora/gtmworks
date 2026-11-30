@@ -184,8 +184,9 @@ test('no module outside the transport makes a request to an Engine', ()=>{
  for(const path of files) {
   if(path===join('lib','engine','transport.mjs')) continue;
   const text=readFileSync(path,'utf8');
-  // lib/engine-targets.mjs is not under lib/engine: the separator keeps it, and every other module, outside the driver.
-  const driver=path.startsWith(join('lib','engine')+sep)||/^lib[/\\]hermes/.test(path);
+  // Only lib/engine is the driver: the separator keeps lib/engine-targets.mjs and lib/hermes-targets.mjs, which are
+  // outside it, from matching by name prefix.
+  const driver=path.startsWith(join('lib','engine')+sep);
   if(driver&&/\bfetch\(|new WebSocket\(/.test(text)) offenders.push(`${path}: a request of its own`);
   if(/url\.port\s*=\s*'9119'|\b9119\b|\b8642\b|\/v1\/runs['`/]|managementRoot\(/.test(text)&&!driver) offenders.push(`${path}: an Engine listener's address`);
  }
