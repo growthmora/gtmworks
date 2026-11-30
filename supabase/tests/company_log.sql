@@ -31,8 +31,8 @@ select is((select concat_ws('|',details->>'old_role',details->>'new_role') from 
 
 -- An Agent change writes a row with the Agent and its name.
 reset role;
-insert into public.hermes_agents(company_id,name,speciality,profile) values ('10000000-0000-0000-0000-000000000001','Scribe','Writing','co-10000000000000000000000000000001'),
- ('10000000-0000-0000-0000-000000000002','Elsewhere','Writing','co-10000000000000000000000000000002');
+insert into public.hermes_agents(company_id,name,speciality,profile) values ('10000000-0000-0000-0000-000000000001','Scribe','Writing','scribe'),
+ ('10000000-0000-0000-0000-000000000002','Elsewhere','Writing','elsewhere');
 select set_config('test.scribe',(select id::text from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and name='Scribe'),true);
 set local role authenticated;
 select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select id from public.hermes_agents where name='Scribe'))$$,'the Owner removes another Agent');

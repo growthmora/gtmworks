@@ -16,7 +16,7 @@ select is((select count(*)::int from pg_constraint where confrelid=0 and contype
 
 -- An Owner's change to an Agent reaches the company log as before.
 insert into public.hermes_agents(company_id,name,speciality,profile) values
- ('10000000-0000-0000-0000-000000000001','Scout','Research','co-10000000000000000000000000000001');
+ ('10000000-0000-0000-0000-000000000001','Scout','Research','scout');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select id from public.hermes_agents where name='Scout'))$$,
