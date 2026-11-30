@@ -92,6 +92,12 @@ test('a failed Run\'s message stays in the chat, a later send is drawn beside it
  await page.reload();
  await expect(page.locator('.turn--user').filter({hasText:'Keep this plan for later'})).toBeVisible();
  await expect(page.locator('[data-live]')).toHaveCount(0);
+ // A send after the reload gets an id above the kept one, so letting its stored row go keeps the kept message.
+ fake.settings.ending='completed'; fake.settings.failure=undefined;
+ await page.getByLabel('Message',{exact:true}).fill('And the owner?');
+ await page.getByRole('button',{name:'Send',exact:true}).click();
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the owner\?/,{timeout:30000});
+ await expect(page.locator('.turn--user').filter({hasText:'Keep this plan for later'})).toBeVisible();
  // The cases after this one fail Runs again for a cause of their own.
  fake.settings.liveHold=false; fake.settings.ending='failed';
 });

@@ -24,7 +24,7 @@ function remembered(conversation:string|undefined):Sending[] {
  try {
   const raw=sessionStorage.getItem(keptAt(conversation)); if(!raw) return [];
   const held=JSON.parse(raw) as Sending[];
-  return Array.isArray(held)?held.filter(sending=>typeof sending?.body==='string'&&typeof sending.key==='string'&&typeof sending.run==='string').slice(-mostKept).map(sending=>({...sending,posting:false,queued:undefined,ended:true})):[];
+  return Array.isArray(held)?held.filter(sending=>Number.isSafeInteger(sending?.id)&&typeof sending.body==='string'&&typeof sending.key==='string'&&typeof sending.run==='string').slice(-mostKept).map(sending=>({...sending,posting:false,queued:undefined,ended:true})):[];
  } catch { return []; }
 }
 // In a Conversation (`place`), the time from the press until the message is drawn is reported once (#762).
@@ -44,7 +44,10 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
   try { sessionStorage.setItem(keptAt(conversation??''),JSON.stringify(list.filter(sending=>sending.run&&!sending.posting).slice(-mostKept))); } catch { /* The list stays in memory. */ }
  },[list,conversation]);
  const [calls]=useState(()=>{
-  const accepted=new Set<string>(); let sent=0;
+  const accepted=new Set<string>();
+  // Above the ids kept from an earlier page load (#1101): a new send must not share a kept message's id, or letting its
+  // stored row go would remove the kept one.
+  let sent=list.reduce((high,sending)=>Math.max(high,sending.id),0);
   const start:Send=(key,body,files)=>{
    accepted.delete(key); const id=++sent; pressed.set(id,performance.now());
    // The same words as a message the Engine dropped stand for that one message: a send of them ends the drawn copy.
