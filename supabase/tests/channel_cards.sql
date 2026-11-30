@@ -144,8 +144,8 @@ select is((select count(*)::int from public.channel_run_sessions('69000000-0000-
  +(select count(*)::int from public.channel_run_sessions('e8140000-0000-0000-0000-000000000001')),0,'and another Company reads none');
 reset role;
 
--- #354: the channel rule of the log left with Channels (#1093); a card's row follows its Agents now, so a Manager who
--- sees the Agent reads it, in the channel or not.
+-- #354: the Channel's rule for the log left with Channels (#1093); a Card's Channel row is kept for its actor, its teller
+-- and the Owner, so a Manager outside the channel reads none.
 insert into public.channels(id,company_id,kind,name,created_by,create_key) values
  ('e8140000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','team','launch','20000000-0000-0000-0000-000000000003','e8147000-0000-0000-0000-000000000002');
 insert into public.channel_people(channel_id,company_id,person_id,added_by) values
@@ -165,11 +165,11 @@ reset role;
 select set_config('test.launchcard',(select id::text from public.reply_cards where channel_message_id=current_setting('test.launch')::bigint),true);
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select is((select count(*)::int from public.company_log where source='reply_cards' and source_id=current_setting('test.launchcard')::bigint),1,
- 'a Manager who sees its Agent reads its card''s row, in the channel or not');
+select is((select count(*)::int from public.company_log where source='reply_cards' and source_id=current_setting('test.launchcard')::bigint),0,
+ 'a Manager outside the team channel reads no log row of its Card: a Channel''s row is kept for its actor, its teller and the Owner (#1093)');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select is((select count(*)::int from public.company_log where source='reply_cards' and source_id=current_setting('test.launchcard')::bigint),1,
- 'and the Contributor in it reads the row');
+ 'and the Contributor whose message called the Agent reads its Card''s row, as its teller');
 reset role;
 
 select * from finish();

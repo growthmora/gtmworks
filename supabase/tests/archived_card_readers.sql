@@ -27,9 +27,9 @@ insert into decisions
   'public.decide_approval(uuid,bigint,text,text,boolean,boolean)','public.start_card_conversation(uuid,bigint,uuid)',
   'public.remove_approval_step(uuid,bigint)','public.save_approval_step(uuid,bigint,text,integer,uuid,public.member_role)']) fn
  union all select 'public.conversation_stamp(uuid)','exempt','the stamp of what changed in the one Conversation its own person names (#767): it reads the Card tied to it only to count its rows, and answers a digest, never a Card'
- union all select fn,'exempt','a trigger: it runs on a write the table''s own rules admitted and answers no caller' from unnest(array[
+ union all select fn,'exempt','a trigger: it runs on a write the table''s own rules admitted and answers no caller; it reads the Card only to name its Agent on the log row (#1093)' from unnest(array[
   'public.schedule_approved_card()','public.note_mentions()','public.conversation_reply_card()','public.work_card_place()',
-  'public.channel_run_card()','public.channel_reply_card()']) fn
+  'public.channel_run_card()','public.channel_reply_card()','public.log_card_activity()','public.log_card_comment()']) fn
  union all select fn,'exempt','the worker''s, callable by the service role only: it answers the worker, never a Member' from unnest(array[
   'public.lead_hand_to_agent(uuid,text,text,text,text,text)','public.close_handover_target(bigint,text,text,text)',
   'public.channel_hand_to_agent(bigint,text,text,text,text,text)','public.handover_hand_to_agent(bigint,text,text,text,text,text)',

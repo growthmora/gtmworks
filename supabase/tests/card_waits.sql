@@ -142,7 +142,7 @@ select is((select wait from reads where who='done'),null,'with nothing left open
 select is((select stage_id from public.work_cards where id=current_setting('test.card')::bigint),current_setting('test.stage')::bigint,'the Card stayed in its stage throughout');
 
 -- The chat's rows: on its Card in the tied chat, private to its person in the other.
-select results_eq($$select action,subject,card_id,details ? 'private',details ? 'teller' from public.company_log where agent_id='c1460000-0000-0000-0000-000000000002' order by action,card_id nulls last,id$$,
+select results_eq($$select action,subject,card_id,details ? 'private',details ? 'teller' from public.company_log where agent_id='c1460000-0000-0000-0000-000000000002' and action in ('agent_card_shown','agent_hand_done','agent_question_answered') order by action,card_id nulls last,id$$,
  $$values ('agent_card_shown'::text,'agent'::text,null::bigint,true,true),('agent_card_shown','agent',null,true,true),('agent_card_shown','agent',null,true,true),
   ('agent_hand_done','agent',null,true,true),('agent_hand_done','agent',null,true,true),
   ('agent_question_answered','agent',null,true,true)$$,

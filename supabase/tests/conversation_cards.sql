@@ -122,7 +122,7 @@ select is((select count(*)::int from public.work_cards where id=current_setting(
 select is((select count(*)::int from public.work_cards where conversation_id is not null),0,'nor any Card tied to a chat with Ads');
 select is((select count(*)::int from public.work_activity where card_id=current_setting('test.card')::bigint),0,'nor its activity');
 select is((select count(*)::int from public.work_comments where card_id=current_setting('test.card')::bigint),0,'nor a note on it');
-select is((select count(*)::int from public.company_log where card_id=current_setting('test.card')::bigint),2,'and reads its log rows, which the Activity log keeps for every Member since the old board left (#1093)');
+select is((select count(*)::int from public.company_log where card_id=current_setting('test.card')::bigint),0,'nor its log rows');
 select is((select count(*)::int from public.conversations where id='e1440000-0000-0000-0000-000000000001'),0,'nor the chat');
 select is((select count(*)::text from public.work_cards where company_id='10000000-0000-0000-0000-000000000001' and conversation_id is null),current_setting('test.untied'),'while every untied Card reads as before');
 select throws_ok($$select public.move_work_card_to_column('10000000-0000-0000-0000-000000000001',current_setting('test.card')::bigint,'planned')$$,'P0001','card not found or not permitted','and they cannot move it');

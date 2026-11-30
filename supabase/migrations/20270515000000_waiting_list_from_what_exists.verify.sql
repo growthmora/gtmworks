@@ -31,10 +31,20 @@ select json_build_object(
    and tablename='company_log' and policyname='company_log_read'))>0
   and position('private' in (select qual from pg_policies where schemaname='public'
    and tablename='company_log' and policyname='company_log_read'))>0
-  and position('reply_card' in (select qual from pg_policies where schemaname='public'
+  and position('card_agent_id' in (select qual from pg_policies where schemaname='public'
+   and tablename='company_log' and policyname='company_log_read'))>0
+  and position('channel_id' in (select qual from pg_policies where schemaname='public'
+   and tablename='company_log' and policyname='company_log_read'))>0
+  and position('public.work_cards' in (select qual from pg_policies where schemaname='public'
    and tablename='company_log' and policyname='company_log_read'))=0
-  and position('handover' in (select qual from pg_policies where schemaname='public'
+  and position('public.channels' in (select qual from pg_policies where schemaname='public'
    and tablename='company_log' and policyname='company_log_read'))=0,
+ 'card_rows_name_their_agent',exists(select 1 from information_schema.columns where table_schema='public' and table_name='company_log'
+   and column_name='card_agent_id')
+  and position('card_agent_id' in pg_get_functiondef('public.log_card_activity()'::regprocedure))>0
+  and position('card_agent_id' in pg_get_functiondef('public.log_card_comment()'::regprocedure))>0,
+ 'channel_rows_name_their_channel',position('channel_id' in pg_get_functiondef('public.channel_reply_card()'::regprocedure))>0
+  and position('channel_id' in pg_get_functiondef('public.channel_hand_to_agent(bigint,text,text,text,text,text)'::regprocedure))>0,
  'chat_log_from_what_exists',position('work_cards' in pg_get_functiondef('public.log_chat_event(uuid,uuid,text,text,text,jsonb,uuid,text,bigint,timestamptz)'::regprocedure))=0
   and position('''agent''' in pg_get_functiondef('public.log_chat_event(uuid,uuid,text,text,text,jsonb,uuid,text,bigint,timestamptz)'::regprocedure))>0,
  'log_permanent_without_the_note',position('public.work_comments' in pg_get_functiondef('public.refuse_log_change()'::regprocedure))=0
@@ -44,6 +54,7 @@ select json_build_object(
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='waiting_items' and column_name='agent_rule_id')
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='waiting_items' and column_name='channel_message_id')
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='waiting_items' and column_name='note_id')
+  and exists(select 1 from information_schema.columns where table_schema='public' and table_name='company_log' and column_name='card_agent_id')
   and has_function_privilege('authenticated','public.waiting_list(uuid)','execute')
   and not has_function_privilege('anon','public.waiting_list(uuid)','execute')
 );

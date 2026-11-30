@@ -68,10 +68,10 @@ reset role;
 select is((select count(*)::int from public.company_log where action='channel_reply'
  and card_id=(select id from public.work_cards where channel_id=(select id from made where label='launch'))),2,'each answer is logged on the Card');
 set local role authenticated;
-select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is((select array_agg(h.name order by h.name) from public.work_cards w
  cross join lateral unnest(public.crew(w)) c(id) join public.hermes_agents h on h.id=c.id
- where w.channel_id=(select id from made where label='launch')),array['Faye','Lead'],'so "Worked on it:" lists both Agents');
+ where w.channel_id=(select id from made where label='launch')),array['Faye','Lead'],'so "Worked on it:" lists both Agents, for the Owner the Channel''s rows are kept (#1093)');
 
 -- The general channel never gets a Card.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
@@ -160,10 +160,10 @@ select is((select count(*)::int from public.company_log
   and card_id=(select id from public.work_cards where channel_id=(select id from made where label='launch'))
   and agent_id='a1510000-0000-0000-0000-000000000003'),1,'and Writer''s answer is logged on the Card as a reply is');
 set local role authenticated;
-select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is((select array_agg(h.name order by h.name) from public.work_cards w
  cross join lateral unnest(public.crew(w)) c(id) join public.hermes_agents h on h.id=c.id
- where w.channel_id=(select id from made where label='launch')),array['Faye','Lead','Writer'],'and "Worked on it:" lists the handed-to Agent');
+ where w.channel_id=(select id from made where label='launch')),array['Faye','Lead','Writer'],'and "Worked on it:" lists the handed-to Agent, for the Owner the Channel''s rows are kept (#1093)');
 reset role;
 select * from finish();
 rollback;

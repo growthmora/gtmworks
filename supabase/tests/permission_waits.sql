@@ -171,7 +171,7 @@ select pg_temp.read_all();
 reset role;
 select is((select count(*)::int from waits),0,'and neither waits on anyone');
 select is((select details from public.company_log where action='agent_permission_decided' and source='channel_permissions'),
- '{"permission":{"text":"delete the old exports","choice":"once"},"private":true,"teller":"20000000-0000-0000-0000-000000000003"}'::jsonb,'the decision the Engine took is logged once, privately');
+ '{"permission":{"text":"delete the old exports","choice":"once"},"private":true,"teller":"20000000-0000-0000-0000-000000000003","channel_id":"69000000-0000-0000-0000-000000000001"}'::jsonb,'the decision the Engine took is logged once, privately, naming its Channel (#1093)');
 
 select * from finish();
 rollback;

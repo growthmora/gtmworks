@@ -55,8 +55,8 @@ insert into decisions
   'public.add_waiting_item(uuid,uuid,text,text,text,bigint,uuid,text)','public.card_archive_stops(uuid,bigint[])']) fn
  union all select fn,'exempt','answers for, or writes in, the one Conversation its caller names (#764, #767): a message stored as its sender''s turn there (a message its person writes in an archived one brings it back), or the stamp of what changed in it; it lists no Conversations' from unnest(array[
   'public.queue_conversation_turn(uuid,uuid,uuid,uuid,text,boolean)','public.conversation_stamp(uuid)']) fn
- union all select fn,'exempt','a trigger: it runs on a write the table''s own rules admitted and answers no caller' from unnest(array[
-  'public.conversation_reply_card()','public.keep_conversation_newest()']) fn;
+ union all select fn,'exempt','a trigger: it runs on a write the table''s own rules admitted and answers no caller; it reads the Conversation only to name its Agent on the log row (#1093)' from unnest(array[
+  'public.conversation_reply_card()','public.keep_conversation_newest()','public.log_card_activity()','public.log_card_comment()']) fn;
 
 select set_eq($$select fn::text from conversation_table_readers$$,$$select coalesce(to_regprocedure(fn)::text,fn) from decisions$$,
  'every function that reads the Conversations table as its owner is decided, and the table names no other');

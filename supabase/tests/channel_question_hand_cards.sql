@@ -220,7 +220,7 @@ reset role;
 select results_eq($$select who,cards from readers where who in ('member','viewer','outside','elsewhere') order by who$$,
  $$values ('elsewhere',0),('member',1),('outside',0),('viewer',1)$$,'the channel''s Members read its question, a Viewer included, and a Member outside it and another Company read none');
 select results_eq($$select who,cards from readers where who in ('viewer_log','outside_log','elsewhere_log') order by who$$,
- $$values ('elsewhere_log',0),('outside_log',1),('viewer_log',0)$$,'the answer''s log row is private to the person who decided it and to a Manager of the Company; another Company reads none (#1093)');
+ $$values ('elsewhere_log',0),('outside_log',0),('viewer_log',0)$$,'the answer''s log row is private to the person who decided it; another Member, a Viewer and another Company read none (#1093)');
 
 -- #354: whether an id is a channel card is not a fact a caller outside that channel learns. reply_card_in_channel answers
 -- false for every caller outside the card's channel; the log's general branch leaves a channel card's row out through
