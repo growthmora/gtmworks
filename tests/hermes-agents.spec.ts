@@ -15,10 +15,16 @@ async function ownerSignIn(page:Page) {
  query(`update public.people set language='en' where id='${owner}'`);
  await signIn(page,'omar@example.com','/c/rs-learning/agents');
 }
-// Agents as the worker leaves them, on their Company's profile.
+// Agents as the worker leaves them: the main one on the Company's own profile, every other on its own `ag-` profile
+// with the record the profile guard reads.
 function agents(...rows:{company:string,name:string,main?:boolean}[]) {
  const made=rows.map(row=>({...row,id:randomUUID()}));
- query(`insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ${made.map(row=>`('${row.id}','${row.company}','${row.name}','Marketing',${row.main===true},'co-${row.company.replaceAll('-','')}')`).join(',')}`);
+ const profile=(row:{id:string,company:string,main?:boolean})=>row.main===true?`co-${row.company.replaceAll('-','')}`:`ag-${row.id.replaceAll('-','')}`;
+ const records=made.filter(row=>row.main!==true).map(row=>`('${row.id}','${row.company}')`).join(',');
+ query(`do $$ begin
+  ${records?`insert into public.agent_profiles(agent_id,company_id) values ${records};`:''}
+  insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ${made.map(row=>`('${row.id}','${row.company}','${row.name}','Marketing',${row.main===true},'${profile(row)}')`).join(',')};
+ end $$;`);
  return made;
 }
 const cleanup=(rows:{id:string}[])=>query(`delete from public.hermes_agents where id in (${rows.map(row=>`'${row.id}'`).join(',')})`);
