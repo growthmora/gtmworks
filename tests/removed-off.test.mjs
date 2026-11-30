@@ -112,7 +112,11 @@ test('the Handover (#1031) lists its table, the old board\'s note Runs it last r
 test('gtmworks\'s own cards and the stopped Runs (#1059) list their two tables and the functions of the tool mechanism', () => {
  const { tables, functions } = features.storedCards;
  assert.deepEqual(tables,['reply_cards','stopped_runs']);
- assert.deepEqual(functions,['agent_show_card','mark_hand_done','pin_run','postpone_app_card','run_tools']);
+ // Every function gtmworks's cards and their Runs left product code able to call: the module's card writer, the hand
+ // card's press, the Screen's hand read, the card checks and pins, the app ask. stopped_runs_open is the Handover
+ // entry's (its last reader went there, #1031); the old stored question and permission record's functions change with
+ // their table's drop and are no part of this list.
+ assert.deepEqual(functions,['agent_show_card','mark_hand_done','may_show_reply_cards','pin_run','postpone_app_card','reply_card_waits','run_tools','screen_hands']);
  const schema=readFileSync('supabase/schema.sql','utf8');
  for(const table of tables) assert.match(schema,new RegExp(`^CREATE TABLE public\\.${table} \\(`,'m'),table);
  for (const name of functions) assert.match(schema,new RegExp(`^CREATE FUNCTION public\\.${name}\\(`,'m'),name);
