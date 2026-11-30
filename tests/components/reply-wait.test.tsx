@@ -42,7 +42,7 @@ const stream = () => {
   write = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
   close = () => controller.close();
  } });
- return { body, write: (line: object) => write(line), end: (outcome?: object) => { write({ end: 'ended', ...outcome }); close(); } };
+ return { body, write: (line: object) => write(line), close: () => close(), end: (outcome?: object) => { write({ end: 'ended', ...outcome }); close(); } };
 };
 const open = (initial: ConversationRecord, live: boolean) => render(<div className="gw"><LanguageProvider language="en">
  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={initial} team={false} open={live}/></ConversationView></LanguageProvider></div>);
@@ -85,7 +85,7 @@ test('a reply that lands while the tab is hidden is not reported', async () => {
  const live = stream(); let ended = false; const after = held();
  const waits = routes(async () => { if (!ended) return [asked]; await after.ready; return [asked, reply]; }, live.body);
  await open(talk(), true);
- live.write({ run: 'run_1', steps: [], now: null });
+ live.write({ run: 'run_1', steps: [], now: { tool: 'meta_ads', preview: null } });
  await expect.poll(() => document.querySelector('li[data-live]')).not.toBeNull();
  ended = true; live.end();
  setVisibility('hidden');
@@ -97,11 +97,13 @@ test('a reply that lands while the tab is hidden is not reported', async () => {
 });
 
 test('a reply with no Run seen working before it is not reported', async () => {
- // The live read finds the Run already ended, with no step and no word seen, and the session then holds a reply.
+ // The live read finds the Run already ended: the empty view every read opens with, no step and no word, then the end;
+ // the session then holds a reply.
  const live = stream(); let ended = false;
  const waits = routes(() => ended ? [asked, reply] : [asked], live.body);
  await open(talk(), true);
  await expect.poll(() => document.querySelector('.turns > li.turn--user')).not.toBeNull();
+ live.write({ run: 'run_1', steps: [], now: null });
  ended = true; live.end();
  await expect.poll(drawnReply).toBe(true);
  await settle();
@@ -112,7 +114,7 @@ test('a Run seen working that failed is not timed, so a reply a later refresh dr
  const live = stream(); let later = false;
  const waits = routes(() => later ? [asked, reply] : [asked], live.body);
  await open(talk(), true);
- live.write({ run: 'run_1', steps: [], now: null });
+ live.write({ run: 'run_1', steps: [], now: { tool: 'meta_ads', preview: null } });
  await expect.poll(() => document.querySelector('li[data-live]')).not.toBeNull();
  live.end({ outcome: 'failed' });
  await expect.poll(() => document.querySelector('[data-outcome="unfinished"]')).not.toBeNull();
@@ -144,4 +146,16 @@ test('a quick Run its person started here is reported, though the live read only
  expect(replies()[0]).toMatchObject({ company: 'co-1', ms: expect.any(Number) });
  await settle();
  expect(replies(), 'once').toHaveLength(1);
+});
+
+test('the wait starts as the end line is read, not when the live read closes after it', async () => {
+ const live = stream(); let ended = false;
+ const waits = routes(() => ended ? [asked, reply] : [asked], live.body);
+ await open(talk(), true);
+ live.write({ run: 'run_1', steps: [], now: { tool: 'meta_ads', preview: null } });
+ await expect.poll(() => document.querySelector('li[data-live]')).not.toBeNull();
+ ended = true; live.write({ end: 'ended' });
+ await new Promise(resolve => setTimeout(resolve, 300)); live.close();
+ await expect.poll(() => waits.length).toBe(1);
+ expect(waits[0].ms as number).toBeGreaterThanOrEqual(300);
 });

@@ -323,8 +323,8 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
   const stopped=new AbortController(); reading.current=stopped;
   setFollowing(true);
   if(!next||again.current) { setWorking(true); setUnfinished(null); }
-  // Whether this page saw the Run working: it started it, or the read carried a step or a word of its reply, across the
-  // reads a cut-short one repeats.
+  // Whether this page saw the Run working: it started it, or the read carried a step or a word of its reply (the empty
+  // view every read opens with is neither), across the reads a cut-short one repeats.
   let seen=!next&&!opened;
   const read=async(failures:number):Promise<void>=>{
    let end:string|null=null; let said=''; let told:Unfinished|null=null;
@@ -344,20 +344,23 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
       buffer+=value;
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
        const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveAskingLine|LiveMade; buffer=buffer.slice(at+1);
-       if('end' in line) { end=line.end; told='outcome' in line&&line.outcome?line as Unfinished:null; }
+       if('end' in line) {
+        end=line.end; told='outcome' in line&&line.outcome?line as Unfinished:null;
+        // The reply's wait starts as the end line is read, not when the stream closes after it. A Run that failed or
+        // was stopped has no reply to wait for: only one that ended well is timed.
+        if(end==='ended'&&seen&&!told) runEndedRef.current();
+       }
        else if('delta' in line) { said+=line.delta; seen=true; setReply(said); setWorking(true); }
        else if('asking' in line) { const card=line.asking; setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null}); }
        else if('settled' in line) settle(line.settled);
        else if('made' in line) routerRef.current.refresh();
-       else { seen=true; setView(line); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run])); }
+       else { if(line.steps.length||line.now) seen=true; setView(line); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run])); }
       }
      }
     }
    } catch { if(stopped.signal.aborted) return; end='unreachable'; }
    if(stopped.signal.aborted) return;
    if(end==='ended'||end==='gone'||end==='none') {
-    // A Run that failed or was stopped has no reply to wait for: only one that ended well is timed.
-    if(end==='ended'&&seen&&!told) runEndedRef.current();
     // The live words stay until a read of the session holds the reply: a read that may answer later is asked again, one
     // that never will lets them go.
     let outcome=await endedRef.current();
