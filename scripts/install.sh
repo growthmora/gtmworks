@@ -1342,7 +1342,8 @@ refuse_several_companies() {
 # before it changes anything, so the release that runs keeps serving untouched. A current install has at most one Agent on
 # a Company's profile, the keeper, and every other Agent on its own `ag-` profile, so a changed main Agent does not count.
 # The count comes from the install's running database; an install too old for the profile column counts a Company with more
-# than one Agent, which is the same shape. v0.2.0 is the release that moves each Agent to its own profile.
+# than one Agent, which is the same shape. v0.3.0 is the newest release that still moves each Agent to its own profile,
+# and v0.2.0 before it does too; an install already on one of them can finish the move by starting it.
 refuse_agents_on_company_profile() {
   # The shape of the Agents table first: a fresh install has none yet (install-db.sql only sets roles), an install before
   # the Agent profile column has only hermes_connections.profile, and a current one has hermes_agents.profile. Each query
@@ -1377,7 +1378,7 @@ refuse_agents_on_company_profile() {
       return 1;;
     0) return 0;;
   esac
-  echo "This install still has an Agent on an old profile. Update to v0.2.0 first, then run this again. Nothing was changed: the release you run still serves." >&2
+  echo "This install still has an Agent on an old profile. Update to v0.3.0 first (or start v0.3.0 if you already run it) and let its worker finish the move, then run this again. No migration ran: the release you run still serves." >&2
   return 1
 }
 complete_env() {
@@ -1772,7 +1773,10 @@ elif [ "$operation" = update ] && [ "$GTMWORKS_UPDATE_DOWNLOADED" = 1 ]; then
   # The installer the update downloaded, which finishes it with its own steps: its migrations in their stages (ADR 0023),
   # its work sandbox image and keys, its Engines. The installer that downloaded it may be older than the profile guard
   # (#1058), so the downloaded one asks it too before anything changes.
-  refuse_agents_on_company_profile || return 1
+  if ! refuse_agents_on_company_profile; then
+    echo "The new release's files are already on disk; no migration ran and the running release still serves. Run sh scripts/install.sh update v0.3.0 first, then run this update again." >&2
+    return 1
+  fi
   # The run that downloaded it kept the previous release's Engine files in the scratch folder this one inherited. An
   # installer from before #479 listed no sandbox parts beside them; nothing of a sandbox is made yet, so the list is
   # made here.
@@ -1782,10 +1786,12 @@ elif [ "$operation" = update ]; then
   keep_previous_engine || exit 1
   engine_files=kept
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
-  refuse_several_companies || return 1
-  refuse_agents_on_company_profile || return 1
   ref=${2:-main}
   case "$ref" in ''|*[!a-zA-Z0-9._/-]*) echo 'Invalid version reference.' >&2; exit 1;; esac
+  refuse_several_companies || return 1
+  # A release that still moves Agents is the way out for an install the guard would refuse: download it, let its worker
+  # finish the move, then run this update again (#1058).
+  case "$ref" in v0.2.*|v0.3.*) ;; *) refuse_agents_on_company_profile || return 1;; esac
   echo "Downloading update source: $ref"
   docker run --rm -e GH_TOKEN -v "$PWD:/install" alpine:3.21 sh -ec '
     if [ -n "${GH_TOKEN:-}" ]; then
