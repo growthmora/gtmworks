@@ -82,8 +82,10 @@ const withSending=(record:ConversationRecord,list:Sending[]):ConversationRecord=
  const drawn=list.map(sending=>({id:sending.id,author:'person' as const,author_name:'',body:sending.body,created_at:sending.at,kind:'sending' as const,
   ...(sending.ended?{ended:true as const}:{}),...(sending.posting?{posting:true as const}:{}),...(sending.run?{run:sending.run}:{}),...(!sending.ended&&sending.queued?{behind:true as const}:{}),...(sending.files.length?{files:sending.files.map((name,at)=>({id:at,name}))}:{})}));
  const ended=drawn.filter(message=>message.ended);
- const messages=ended.length?[...record.messages,...ended].sort((one,two)=>one.created_at.localeCompare(two.created_at)):[...record.messages,...drawn];
- return {...record,pending:drawn.some(sending=>!sending.ended),messages};
+ const active=drawn.filter(message=>!message.ended);
+ // A message whose Run ended takes its place by its time; those still on their way or working are last (#1101).
+ const messages=[...record.messages,...ended].sort((one,two)=>one.created_at.localeCompare(two.created_at)).concat(active);
+ return {...record,pending:active.length>0,messages};
 };
 
 const noChange=()=>()=>{};

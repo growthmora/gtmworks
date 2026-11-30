@@ -493,7 +493,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    // words stand for one otherwise, as a queued message is not in the session yet.
    const found=(message.run?people.find(drawn=>drawn.run===message.run):undefined)
     ??people.find(drawn=>drawn.body===message.body&&!seen.has(drawn.id)&&!used.has(drawn.id)&&(spent.get(drawn.id)??message.id)===message.id);
-   if(!found) return !message.ended;
+   // The message stays drawn even when its Run ended before the Engine stored it (#1101); an ended one only stops
+   // counting as waiting where the Agent's working state is read.
+   if(!found) return true;
    used.add(found.id); held.push({id:message.id,by:found.id}); return false;
   // One the Engine queued waits its turn (#877) until the live read begins its own Run.
   }).map(message=>message.behind&&message.run&&run.begun.has(message.run)?{...message,behind:undefined}:message);
@@ -502,7 +504,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // A Run seen here that did not finish (#879) says so under the person's message, with the cause the Engine named, once
  // no Run works and no sent message waits; a model the Agent could not reply with is told by its cause,
  // with the Owner's way to fix it. A last message of the person's with no Run open is #877's no reply, below.
- const ending=run.working||sent.waiting.length||!run.unfinished?null:'unfinished' as const;
+ const ending=run.working||sent.waiting.some(message=>!message.ended)||!run.unfinished?null:'unfinished' as const;
  const cause=ending?run.unfinished?.cause:undefined;
  // The Runs Try again started (#980): each repeats the words already drawn, stamped with its own Run id, and the page
  // hides that row. The Engine keeps the words twice; the Conversation holds them once, and this tab keeps the ids so a
@@ -537,7 +539,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    if(kept.has(message.body)) return false;
    kept.add(message.body); return true;
   })}:null;
-  const base=page?{...record,messages:[...page.messages,...sent.waiting],pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
+  const base=page?{...record,messages:[...page.messages,...sent.waiting].sort((one,two)=>one.created_at.localeCompare(two.created_at)),pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
  },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,retryRuns]);
@@ -602,7 +604,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // The session's last message is the person's and no Run of the row works (#877): the Agent gave no reply (its Run was
  // lost, or failed with the Engine). Try again asks it again with those words, as a new Run of their own.
  const said=engine.page?.messages.at(-1);
- const noReply=writer&&engine.mode==='engine'&&said?.author==='person'&&!run.following&&!run.working&&!sent.waiting.length;
+ const noReply=writer&&engine.mode==='engine'&&said?.author==='person'&&!run.following&&!run.working&&!sent.waiting.some(message=>!message.ended);
  const [asking,setAsking]=useState(false);
  // One send key per message left with no reply: a second press after an answer that was lost replays that Run.
  const againKeys=useRef(new Map<number,string>());

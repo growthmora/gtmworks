@@ -69,17 +69,31 @@ test('a Member sees the same notice and line, telling them to ask the Owner, wit
 });
 
 // #1101: a Run that failed before its model call never stored the person's message in the Engine's session, and the chat
-// stopped drawing the Agent as working only once the page let go of it. The words stay the person's, and this tab keeps
-// them, so a reload still draws them.
-test('a message the failed Run never stored stays in the conversation after a reload, and the Agent stops thinking',async({page})=>{
+// stopped drawing the Agent as working only once the page let go of it. The words stay the person's in the transcript,
+// this tab keeps them, and a later send is drawn beside them; a reload still draws the kept message.
+test('a failed Run\'s message stays in the chat, a later send is drawn beside it, and both survive a reload',async({page})=>{
  fake.settings.failure=noProvider;
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
  await sendFromEmptyChat(page,'Keep this plan for later');
  await expect(page.locator('[data-outcome=no-model]')).toContainText(line);
  await expect(page.locator('[data-live]')).toHaveCount(0);
+ const kept=page.locator('.turn--user').filter({hasText:'Keep this plan for later'});
+ await expect(kept).toBeVisible();
+ // A send after the kept message is drawn at once while its Run works, and the kept one stays beside it.
+ fake.settings.ending='completed'; fake.settings.failure=undefined; fake.settings.liveHold=true;
+ const before=fake.settings.runs.length;
+ await page.getByLabel('Message',{exact:true}).fill('And the dates?');
+ await page.getByRole('button',{name:'Send',exact:true}).click();
+ await expect(page.locator('.turn--user').filter({hasText:'And the dates?'})).toBeVisible();
+ await expect(kept).toBeVisible();
+ await expect.poll(()=>fake.settings.runs.length).toBe(before+1);
+ fake.settings.release(fake.settings.runs.at(-1)!.id);
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the dates\?/,{timeout:30000});
  await page.reload();
  await expect(page.locator('.turn--user').filter({hasText:'Keep this plan for later'})).toBeVisible();
  await expect(page.locator('[data-live]')).toHaveCount(0);
+ // The cases after this one fail Runs again for a cause of their own.
+ fake.settings.liveHold=false; fake.settings.ending='failed';
 });
 
 // #457: a model error a retry cannot fix is read with its own outcome and says so, and the Owner gets the way to the
