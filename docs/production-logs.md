@@ -44,10 +44,12 @@ password, anything shaped like a token, and short digit runs such as authenticat
   a minute from the browser's reports; never a message's text.
 - `"event":"reply_drawn"`: from the moment a Conversation's live read (#876) said a Run ended until its reply was
   painted, measured on the person's browser's own clock and reported to `POST /api/waits` (#1066). Fields: `company`,
-  `conversation`, `ms`. One line per reply whose Run that browser followed live to its end. No line is written when the
-  tab was hidden at any moment between the Run's end and the paint, or when no Run the page saw working came before the
-  reply (a Conversation opened after it, a tab that came back, a reload). The team chat writes none. Vault decision
-  0071's target: under 1 second.
+  `conversation`, `ms`. One line per reply whose Run that page saw working and followed to its end: a Run its person
+  started there (a send, an answer, Try again, or the first message from the Agent's empty chat), or one whose steps or
+  words the live read carried. No line is written when the tab was hidden at any moment between the Run's end and the
+  paint, or when no Run the page saw working came before the reply (a Conversation opened after it, a tab that came
+  back, a reload). A Run that failed or was stopped, and the team chat, write none. Vault decision 0071's target: under
+  1 second.
 - `"event":"agent_setting_saved"`: one line per `POST /api/agent-settings` (an Agent's or the Company's model, a
   sub-agent setting or another Engine setting, or a learning mode), written once its answer has gone. Fields: `company`, `setting` (the
   setting's name, `settings` for several at once, `learning` for a mode), `status` (the answer's HTTP status) and `ms`,

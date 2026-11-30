@@ -42,7 +42,7 @@ const stream = () => {
   write = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
   close = () => controller.close();
  } });
- return { body, write: (line: object) => write(line), end: () => { write({ end: 'ended' }); close(); } };
+ return { body, write: (line: object) => write(line), end: (outcome?: object) => { write({ end: 'ended', ...outcome }); close(); } };
 };
 const open = (initial: ConversationRecord, live: boolean) => render(<div className="gw"><LanguageProvider language="en">
  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={initial} team={false} open={live}/></ConversationView></LanguageProvider></div>);
@@ -106,4 +106,42 @@ test('a reply with no Run seen working before it is not reported', async () => {
  await expect.poll(drawnReply).toBe(true);
  await settle();
  expect(waits).toEqual([]);
+});
+
+test('a Run seen working that failed is not timed, so a reply a later refresh draws is not reported against its end', async () => {
+ const live = stream(); let later = false;
+ const waits = routes(() => later ? [asked, reply] : [asked], live.body);
+ await open(talk(), true);
+ live.write({ run: 'run_1', steps: [], now: null });
+ await expect.poll(() => document.querySelector('li[data-live]')).not.toBeNull();
+ live.end({ outcome: 'failed' });
+ await expect.poll(() => document.querySelector('[data-outcome="unfinished"]')).not.toBeNull();
+ // The window is focused again a while later (a visible tab, never hidden), and that read holds a reply.
+ later = true; await new Promise(resolve => setTimeout(resolve, 1100));
+ window.dispatchEvent(new Event('focus'));
+ await expect.poll(drawnReply).toBe(true);
+ await settle();
+ expect(waits).toEqual([]);
+});
+
+test('a quick Run its person started here is reported, though the live read only says it ended', async () => {
+ // The Run ends before the live read reaches it (a reply in a few words): the read says only that it ended.
+ let sent = false; let ended = false;
+ const waits = routes(() => ended ? [asked, reply] : [], null);
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) { if (!sent) return new Response(`${JSON.stringify({ end: 'none' })}\n`); ended = true; return new Response(`${JSON.stringify({ end: 'ended' })}\n`); }
+  if (init?.method === 'POST') { sent = true; return Response.json({ state: 'sent', run: 'run_1' }); }
+  if (String(url).includes('&intent=usage')) return Response.json({});
+  return found(ended ? [asked, reply] : []);
+ });
+ const screen = await open(talk(), false);
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill(asked.body);
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(drawnReply).toBe(true);
+ // The send's own wait (message_drawn) is reported too; the reply's is reported once.
+ const replies = () => waits.filter(wait => wait.event === 'reply_drawn');
+ await expect.poll(() => replies().length).toBe(1);
+ expect(replies()[0]).toMatchObject({ company: 'co-1', ms: expect.any(Number) });
+ await settle();
+ expect(replies(), 'once').toHaveLength(1);
 });
