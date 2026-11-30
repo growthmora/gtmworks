@@ -10,6 +10,8 @@ import { signIn } from './sign-in';
 // Member is told to ask the Owner. Once a key is given, the notice is gone. A Conversation's failed Run is read from its
 // Engine Run, which names the cause (#879, #883); nothing of it is stored in gtmworks.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
+const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const space=`cs-${hex}`; const co=`co-${hex}`;
@@ -76,7 +78,10 @@ test('a failed Run\'s message stays in the chat, a later send is drawn beside it
  // The session read cannot answer while the Run fails: the cause is known from the Run's end, and must show anyway.
  fake.settings.managedFail=(method:string,path:string)=>path.includes('/messages')?503:null;
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
- await sendFromEmptyChat(page,'Keep this plan for later');
+ const conversation=await sendFromEmptyChat(page,'Keep this plan for later');
+ // The Engine kept no user row for the failed Run: what the reload draws is the browser's copy.
+ const session=list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id as string;
+ expect(fake.settings.sessions.get(session)?.messages??[],'the Engine stored no row for the failed Run').toEqual([]);
  const failed=page.locator('[data-outcome=no-model]');
  await expect(failed).toContainText(line);
  await expect(failed.getByRole('link',{name:connect})).toHaveAttribute('href','/c/rs-learning/settings?section=models');

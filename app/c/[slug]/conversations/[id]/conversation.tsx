@@ -488,7 +488,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const [handedHere]=useState(()=>sentHere(conversation.id));
  const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim);
  // The first message of a new Conversation, sent from the Agent's empty chat, is drawn here at once (#876).
- useEffect(()=>{ const first=takeSent(conversation.id); if(first) handed(first.key,first.body); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{ const first=takeSent(conversation.id); if(first) handed(first.key,first.body,first.run); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
  // What the transcript draws: the Engine's messages once they were read, with the messages sent here that the session
  // does not hold yet, and the frame's own states.
  // The person's messages the page held when each sent message was first drawn: only a message the session holds beyond

@@ -6,7 +6,7 @@ import { localeFor } from '@/lib/i18n.mjs';
 import { AgentFace } from '@/components/agent-face';
 import { Greeting } from '@/components/face-moments';
 import { ShellIcon } from '@/components/shell-icon';
-import { MessageBox, newId, postMessage, postMessageWithFiles, type MessageBoxHandle } from '@/app/conversation-composer';
+import { MessageBox, newId, postMessageAnswer, postMessageWithFiles, type MessageBoxHandle } from '@/app/conversation-composer';
 import { AgentEmptyChat, type EmptyChat } from '@/app/agent-empty-chat';
 import { PrivateLine } from '@/app/private-line';
 import { AgentDetails, HeadPill, useDetailsPanel, type DetailsAgent } from '@/app/agent-details';
@@ -99,14 +99,16 @@ export default function AgentChat({slug,company,agent,details,writer,team=false,
     {current&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} agent={current.id} companyName={gallery.company} alone={gallery.alone} lead={current.name} roles={gallery.roles} owner={gallery.owner} owners={gallery.owners}/></Suspense>}
     {current&&(writer?<MessageBox key={`${opening}`} ref={box} focus={opening&&!gallery} placeholder={opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files)=>{
     setSending(true);
-    const failure=files.length?await postMessageWithFiles({company,conversation,agent:current.id,message,sendKey},files):await postMessage({company,conversation,agent:current.id,message,sendKey});
+    let failure:string|null; let run:string|undefined;
+    if(files.length) failure=await postMessageWithFiles({company,conversation,agent:current.id,message,sendKey},files);
+    else { const answer=await postMessageAnswer({company,conversation,agent:current.id,message,sendKey}); failure=answer.failure; run=answer.answer?.run; }
     if(failure) { setSending(false); return failure; }
     // The page moves to the Conversation just started; until it has, the box stays busy, so neither a suggestion nor a
     // second Enter can start another one.
     // There the message rises in, as one sent in an open Conversation does (#132), and the page goes on without fading
-    // in again (#135).
+    // in again (#135). Its Run comes with it, so the kept message is stored under the Run that carried it (#1101).
     sentIntoNewChat(conversation);
-    if(!files.length) handSent(conversation,{key:sendKey,body:message});
+    if(!files.length) handSent(conversation,{key:sendKey,body:message,...(run?{run}:{})});
     continuePage(`/c/${slug}/conversations/${conversation}`);
     router.push(`/c/${slug}/conversations/${conversation}`);
     return new Promise<never>(()=>{});
