@@ -1,15 +1,14 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(6);
--- #754: the state read of #699, read once for all the reader's Agents (20270416000008), still finds a failure where only
--- some readers see it: a Handover leg in a Conversation or a channel. A note Run on an old board's Card is no failure
--- since the old board was switched off (#846): no one can open the old Card to see it. agent_face_states.sql holds every
--- other case. The Contributor (…03) is shown Maker, Helper, Planner and Scout; Hidden is hidden from them.
---  Maker    its note Run failed on its own old Card: stuck to no one
---  Helper   its note Run failed on Hidden's old Card: stuck to no one
---  Planner  Lead handed it work in the Owner's Conversation and its leg failed: stuck to the Owner only
---  Scout    it handed work on in the general channel and its follow-up failed: stuck to both, who are both in it
---  Lead     its last leg there completed: idle
+-- #754's state read, read once for all the reader's Agents, and #996: the failure it used to find where only some readers
+-- see it is a row a removed feature left, and it names none of them any more (#1092, spec #1089). The Contributor (…03)
+-- is shown Maker, Helper, Planner and Scout; Hidden is hidden from them.
+--  Maker    its note Run failed on its own old Card: no failure since the old board was switched off (#846)
+--  Helper   its note Run failed on Hidden's old Card: no failure
+--  Planner  Lead handed it work in the Owner's Conversation and its leg failed: a Handover, removed by #1031, so no failure
+--  Scout    it handed work on in the general channel and its follow-up failed: no failure
+--  Lead     its last leg there completed, and it has a Run open in its Conversation now: working, and no failure
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile)
  select ('a7540000-0000-0000-0000-0000000000'||lpad(n::text,2,'0'))::uuid,'10000000-0000-0000-0000-000000000001',
   ('f7540000-0000-0000-0000-0000000000'||lpad(n::text,2,'0'))::uuid,name,name,n=1,'co-10000000000000000000000000000001'
@@ -23,8 +22,10 @@ insert into public.member_agent_access(company_id,person_id,agent_id)
 insert into public.work_cards(id,company_id,stage_id,title,agent_id) overriding system value
  select x.id,'10000000-0000-0000-0000-000000000001',(select id from public.work_stages where company_id='10000000-0000-0000-0000-000000000001' order by position limit 1),x.title,n.agent
  from (values (-7541::bigint,'Maker card','Maker'),(-7542,'Hidden card','Hidden')) x(id,title,owner) join named n on n.name=x.owner;
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name)
- select 'b7540000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',agent,name
+insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
+ ('b7540000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',(select agent from named where name='Lead'),'Lead');
+insert into public.conversations(id,company_id,person_id,agent_id,agent_name,open_runs,last_message_at)
+ select 'b7540000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',agent,'Lead',array['lead-2'],now()-interval '5 minutes'
  from named where name='Lead';
 
 set local session_replication_role=replica;
@@ -55,21 +56,22 @@ select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select results_eq($$select * from pg_temp.states()$$,
- $$values ('Helper','idle'),('Hidden','idle'),('Lead','idle'),('Maker','idle'),('Planner','stuck'),('Scout','stuck')$$,
- 'the Owner sees every failure, a Handover leg in their Conversation and a follow-up in the general channel, and no note Run''s on an old Card');
-select results_eq($$select failed_at,failed_card from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent in (select agent from named where name in ('Helper','Maker'))$$,
- $$values (null::timestamptz,null::bigint),(null,null)$$,'a note Run''s failure on an old Card names no failure and no Card');
-select results_eq($$select failed_conversation,failed_channel from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Planner')$$,
- $$values ('b7540000-0000-0000-0000-000000000001'::uuid,null::uuid)$$,'a Handover leg''s failure names the Conversation it ran in');
-select results_eq($$select failed_conversation,failed_channel from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Scout')$$,
- $$values (null::uuid,'69000000-0000-0000-0000-000000000001'::uuid)$$,'a follow-up''s failure names the channel it ran in');
-select ok((select last_work_at >= now()-interval '21 minutes' from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Lead')),
- 'a leg handed to Lead is its work, ended when the leg closed');
+ $$values ('Helper','idle'),('Hidden','idle'),('Lead','working'),('Maker','idle'),('Planner','idle'),('Scout','idle')$$,
+ 'the Owner reads no failure: a note Run''s on an old Card, a Handover leg in their Conversation and a follow-up in the general channel are rows of removed features, and its Conversation''s Run is its one work');
+select is_empty($$select 1 from public.agent_face_states('10000000-0000-0000-0000-000000000001')
+  where failed_at is not null or failed_conversation is not null or failed_channel is not null or failed_card is not null$$,
+ 'no Agent of the Company names a failure or a place one failed, for any reader');
+select is((select last_work_at from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Planner')),null::timestamptz,
+ 'nor is a Handover leg''s ending the Agent''s work');
+select results_eq($$select state,working from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Lead')$$,
+ $$values ('working',true)$$,'a Run open in its Conversation is');
+select ok((select last_work_at between now()-interval '6 minutes' and now() from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Lead')),
+ 'and began with that Conversation''s last message');
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select results_eq($$select * from pg_temp.states()$$,
- $$values ('Helper','idle'),('Lead','idle'),('Maker','idle'),('Planner','idle'),('Scout','stuck')$$,
- 'the Contributor sees a failure in a channel they see, not in a Conversation they do not, and none on an old Card');
+ $$values ('Helper','idle'),('Lead','working'),('Maker','idle'),('Planner','idle'),('Scout','idle')$$,
+ 'the Contributor reads the same of the Agents shown to them, and nothing of Hidden');
 
 select * from finish();
 rollback;
