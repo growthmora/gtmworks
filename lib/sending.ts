@@ -61,6 +61,6 @@ export function useSending(place?:{company:string,conversation:string}):{list:Se
 // so it is drawn there at once while its Run works. Kept in the page's memory for a short time only, never stored.
 const handed=new Map<string,{key:string,body:string}>();
 export function handSent(conversation:string,sent:{key:string,body:string}) { handed.set(conversation,sent); setTimeout(()=>handed.delete(conversation),15000); }
-// Whether a first message waits to be taken, without taking it: the page draws the chat as read only when it has one.
-export function hasSent(conversation:string) { return handed.has(conversation); }
+// Whether a first message waits to be handed to this Conversation: its Run is this page's own send (#1066).
+export function sentHere(conversation:string) { return handed.has(conversation); }
 export function takeSent(conversation:string) { const sent=handed.get(conversation); handed.delete(conversation); return sent??null; }

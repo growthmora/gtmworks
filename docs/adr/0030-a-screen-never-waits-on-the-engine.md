@@ -5,6 +5,8 @@ date: 2026-11-25
 
 # A screen never waits on the Engine
 
+> Point 1 is narrowed by [ADR 0033](0033-an-interface-and-a-gatekeeper-over-hermes.md) item 1 (2026-11-29, #1066): a Conversation's first content is its Engine session's last messages, which gtmworks no longer stores (Probe A: 19 ms at p95). The rule holds for every other page.
+
 Omar's decision of 2026-11-25 (vault decision 0071). It keeps [ADR 0017](0017-hermes-keeps-skills-knowledge-rules-steps-and-usage.md) and changes how its reads are placed on a screen.
 
 ## Context

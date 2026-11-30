@@ -32,7 +32,6 @@ import { localeFor } from '@/lib/i18n.mjs';
 import { useReportRun } from '@/lib/live-runs';
 import { useArrivals, useSentIntoNewChat, type Arrival } from '@/lib/arrivals';
 import { useSending, type Send, type Sending } from '@/lib/sending';
-import { reportWait } from '@/lib/waits';
 
 export type ThreadConversation=ConversationRecord['conversation'];
 type Text=(key:string,...values:unknown[])=>string;
@@ -163,16 +162,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // lands after live steps were drawn takes their place without rising in again, its list open if the live one was.
  // A message just sent sets the Agent working at once (#756), a typed answer to the question it waits on too.
  const working=(pending&&!record.asking)||messages.some(message=>message.kind==='sending')||!!engineLive?.working;
- const newestReply=messages.findLast(message=>message.author==='agent');
- const newest=newestReply?.id??null;
- const drawnReply=useRef(newest);
- useEffect(()=>{
-  if(drawnReply.current===newest) return;
-  drawnReply.current=newest;
-  if(!newestReply||newestReply.author!=='agent') return;
-  const ms=Date.now()-Date.parse(newestReply.created_at);
-  if(Number.isFinite(ms)) requestAnimationFrame(()=>reportWait({event:'reply_drawn',company,conversation:conversation.id,ms,from:'stored'}));
- },[newest,newestReply,company,conversation.id]);
+ // The reply's wait is measured where the Run's end is seen live (lib/waits useReplyWait, #1066).
+ const newest=messages.findLast(message=>message.author==='agent')?.id??null;
  // The open Run's steps are its own live read's (#876), which the Conversation's view follows.
  const steps=engineLive.view;
  const landing=useLanding({working,live:steps,newest});
