@@ -11,7 +11,7 @@ export function chatOpenLine(open: { company: string; conversation: string; step
 export function settingsOpenLine(open: { company: string; section: string; steps: Record<string, number>; render?: RenderKind }, options?: { now?: Date }): string;
 export function settingsRenderKind(headers: { get(name: string): string | null }, slug: string, query: Record<string, string | undefined>): RenderKind;
 export function renderKind(headers: { get(name: string): string | null }, path: string): RenderKind;
-export type Wait = { event: 'message_drawn' | 'run_started' | 'reply_drawn'; company: string; conversation: string; ms: number; from?: 'stream' | 'stored' };
+export type Wait = { event: 'message_drawn' | 'reply_drawn'; company: string; conversation: string; ms: number };
 export function waitLine(wait: Wait, options?: { now?: Date }): string | null;
 export function waitResponse(request: Request, options?: { sender?: string; write?: Write; allowed?: (sender: string) => boolean }): Promise<Response>;
 export function settingSaveLine(save: { company: unknown; setting: unknown; status: number; steps: Record<string, number> }, options?: { now?: Date }): string;
