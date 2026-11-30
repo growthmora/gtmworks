@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(19);
+select plan(20);
 -- #1096: the main Agent is the Company's own Agent. An Owner removes another Agent; the main Agent is refused, and no
 -- function moves the mark or names a replacement.
 insert into public.hermes_agents(company_id,name,speciality,is_default,profile) values
@@ -28,6 +28,7 @@ select throws_ok($$update public.hermes_agents set is_default=false$$,'42501',nu
 reset role;
 select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,is_default,profile) values ('10000000-0000-0000-0000-000000000001','Other','Design',true,'co-10000000000000000000000000000001')$$,'23505',null,'unique index independently forbids a second default');
 select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,is_default,profile) values ('10000000-0000-0000-0000-000000000001','Other','Design',true,'elsewhere')$$,'42501','hermesMainNotOwn','a main Agent that is not on the Company''s own profile is refused');
+select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,profile) values ('10000000-0000-0000-0000-000000000001','Other','Design','co-10000000000000000000000000000002')$$,'42501','hermesProfileNotShared','an Agent never runs on another Company''s profile');
 insert into public.hermes_agents(company_id,name,speciality,profile) values ('10000000-0000-0000-0000-000000000001','Other','Design','elsewhere');
 select throws_ok($$update public.hermes_agents set is_default=true where name='Other'$$,'42501','hermesMainNotOwn','and the mark cannot be moved onto it either');
 insert into public.hermes_agents(company_id,name,speciality,profile) values ('10000000-0000-0000-0000-000000000001','Own','Writing','co-10000000000000000000000000000001');
