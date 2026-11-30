@@ -13,7 +13,6 @@
   "channel_archives"
  ],
  "functions": [
-  "add_general_channel",
   "answer_channel_question",
   "answer_channel_start",
   "archive_channel",

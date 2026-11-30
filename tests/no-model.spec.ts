@@ -10,9 +10,12 @@ import { signIn } from './sign-in';
 // Member is told to ask the Owner. Once a key is given, the notice is gone. A Conversation's failed Run is read from its
 // Engine Run, which names the cause (#879, #883); nothing of it is stored in gtmworks.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
+const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const space=`cs-${hex}`; const co=`co-${hex}`;
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 const line='This company has no AI subscription or model key connected yet, so its agents can’t reply.';
 const connect='Connect one in Providers';
 const askOwner='Ask an Administrator of the company to connect one in Settings.';
@@ -66,6 +69,77 @@ test('a Member sees the same notice and line, telling them to ask the Owner, wit
  const failed=page.locator('[data-outcome=no-model]');
  await expect(failed).toContainText(`${line} ${askOwner}`);
  await expect(failed.getByRole('link')).toHaveCount(0);
+});
+
+// #1101: a Run that failed before its model call never stored the person's message in the Engine's session, and the chat
+// stopped drawing the Agent as working only once the page let go of it. The words stay the person's in the transcript,
+// this tab keeps them, and a later send is drawn beside them; a reload still draws the kept message.
+test('a failed Run\'s message stays in the chat, a later send is drawn beside it, and both survive a reload',async({page})=>{
+ fake.settings.failure=noProvider;
+ // The session read cannot answer while the Run fails: the cause is known from the Run's end, and must show anyway.
+ fake.settings.managedFail=(method:string,path:string)=>path.includes('/messages')?503:null;
+ await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ const conversation=await sendFromEmptyChat(page,'Keep this plan for later');
+ // The Engine kept no user row for the failed Run: what the reload draws is the browser's copy.
+ const session=list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id as string;
+ expect(fake.settings.sessions.get(session)?.messages??[],'the Engine stored no row for the failed Run').toEqual([]);
+ const failed=page.locator('[data-outcome=no-model]');
+ await expect(failed).toContainText(line);
+ await expect(failed.getByRole('link',{name:connect})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
+ await expect(page.locator('[data-live]')).toHaveCount(0);
+ const kept=page.locator('.turn--user').filter({hasText:'Keep this plan for later'});
+ await expect(kept).toBeVisible();
+ fake.settings.managedFail=null;
+ // A send after the kept message is drawn at once while its Run works, and the kept one stays beside it.
+ fake.settings.ending='completed'; fake.settings.failure=undefined; fake.settings.liveHold=true;
+ const before=fake.settings.runs.length;
+ await page.getByLabel('Message',{exact:true}).fill('And the dates?');
+ await page.getByRole('button',{name:'Send',exact:true}).click();
+ await expect(page.locator('.turn--user').filter({hasText:'And the dates?'})).toBeVisible();
+ await expect(kept).toBeVisible();
+ await expect.poll(()=>fake.settings.runs.length).toBe(before+1);
+ fake.settings.release(fake.settings.runs.at(-1)!.id);
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the dates\?/,{timeout:30000});
+ await page.reload();
+ await expect(page.locator('.turn--user').filter({hasText:'Keep this plan for later'})).toBeVisible();
+ await expect(page.locator('[data-live]')).toHaveCount(0);
+ // A send after the reload gets an id above the kept one, so letting its stored row go keeps the kept message.
+ fake.settings.liveHold=false; fake.settings.ending='completed'; fake.settings.failure=undefined;
+ await page.getByLabel('Message',{exact:true}).fill('And the owner?');
+ await page.getByRole('button',{name:'Send',exact:true}).click();
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the owner\?/,{timeout:30000});
+ await expect(page.locator('.turn--user').filter({hasText:'Keep this plan for later'})).toBeVisible();
+ // The cases after this one fail Runs again for a cause of their own.
+ fake.settings.liveHold=false; fake.settings.ending='failed';
+});
+
+// #1101: a kept message is not released by an older message of the same words: only the Run the Engine stamped on a row
+// stands for that send.
+test('a kept message with the same words as an older stored one stays after a reload',async({page})=>{
+ fake.settings.ending='completed'; fake.settings.failure=undefined;
+ await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await sendFromEmptyChat(page,'Yes');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Yes/,{timeout:30000});
+ fake.settings.ending='failed'; fake.settings.failure=noProvider;
+ await page.getByLabel('Message',{exact:true}).fill('Yes');
+ await page.getByRole('button',{name:'Send',exact:true}).click();
+ await expect(page.locator('[data-outcome=no-model]')).toContainText(line);
+ await expect(page.locator('.turn--user').filter({hasText:'Yes'})).toHaveCount(2);
+ await page.reload();
+ await expect(page.locator('.turn--user').filter({hasText:'Yes'})).toHaveCount(2);
+});
+
+// #1101: a first message with an image keeps its words and the image's file name when the Run fails before storing it.
+test('a first message with an image keeps its words and file name after the failed Run',async({page})=>{
+ fake.settings.ending='failed'; fake.settings.failure=noProvider;
+ await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await page.locator('.composer input[type=file]').setInputFiles({name:'plan.png',mimeType:'image/png',buffer:png});
+ await page.getByLabel('Message',{exact:true}).fill('Look at this plan');
+ await page.getByRole('button',{name:'Send',exact:true}).click();
+ await expect(page.locator('[data-outcome=no-model]')).toContainText(line);
+ await expect(page.locator('.turn--user').filter({hasText:'Look at this plan'})).toContainText('plan.png');
+ await page.reload();
+ await expect(page.locator('.turn--user').filter({hasText:'Look at this plan'})).toContainText('plan.png');
 });
 
 // #457: a model error a retry cannot fix is read with its own outcome and says so, and the Owner gets the way to the

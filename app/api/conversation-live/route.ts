@@ -80,7 +80,9 @@ export async function GET(request:NextRequest) {
   if(read.state!=='completed') return;
   await logFallbackMove(service(),{company,run,result:read,engine:{models:()=>engine.models.read(),fallbackChain:()=>engine.models.fallbackChain()}});
  };
- const told=async()=>{ try { const read=await engine.runs.read(run); const end=runEnd(read); if(end) await logged(read); return await named(end,read.chosen); } catch { return null; } };
+ // The end as this route tells it names its Run (#1101), so the page lets go of the message that Run carried.
+ type Told=RunEnd&{run?:string};
+ const told=async():Promise<Told|null>=>{ try { const read=await engine.runs.read(run); const end=runEnd(read); if(end) await logged(read); const settled=await named(end,read.chosen); return settled?{...settled,run}:settled; } catch { return null; } };
   // The main Agent's tool made an Agent (#885): the profiles this Conversation's own calls of the tool made, which the
   // Company's list lacks, are added naming this reader as the Owner whose ask it was (the database names them only while
   // the reader is an active Owner), when the tool's call ends in the Run's events and again when a Run of the main Agent

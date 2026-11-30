@@ -35,8 +35,9 @@ if(seed) {
   const created=await checked(admin.from('companies').insert({id:company,slug,name:slug,engine_id:record.id}).select().single());
   companies.push(created.id);
   await checked(admin.from('members').insert({company_id:company,person_id:user.id,role:'contributor'}));
-  // A card waiting on the person, with one stored file, written by the server (the external-agent API is gone, #341).
-  const stage=await checked(admin.from('work_stages').select('id').eq('company_id',company).eq('kind','ideas').single());
+  // A card waiting on the person, with one stored file, written by the server (the external-agent API is gone, #341). The
+  // old board's stage is the check's own row (#1091): a new Company gets none of them.
+  const stage=await checked(admin.from('work_stages').insert({company_id:company,name:'Ideas',position:1,kind:'ideas',board_column:'ideas'}).select('id').single());
   const card=await checked(admin.from('work_cards').insert({company_id:company,stage_id:stage.id,title:`Keep ${slug}`,next_actor:user.id}).select('id').single());
   const path=`${company}/${card.id}/keep.txt`;
   await checked(admin.storage.from('creatives').upload(path,new Blob([`File for ${slug}`],{type:'text/plain'})));

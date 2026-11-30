@@ -106,7 +106,7 @@ begin
   if agent.is_default then raise exception 'mainAgentShownToAll' using errcode='42501'; end if;
  end loop;
  insert into public.members(company_id,person_id,role) values(c,person,member_role::public.member_role)
-  on conflict (company_id,person_id) do update set role=excluded.role,grant_publishing=false,grant_money_figures=false,grant_customer_data=false,removed_at=null
+  on conflict (company_id,person_id) do update set role=excluded.role,removed_at=null
   where public.members.removed_at is not null
   returning true into joined;
  if joined is not true then raise exception 'alreadyMember' using errcode='23505'; end if;
@@ -116,21 +116,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.add_company_member(c uuid, person uuid, member_role text, agents uuid[]) OWNER TO postgres;
-
---
--- Name: add_general_channel(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.add_general_channel() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- insert into public.channels(company_id, kind) values (new.id, 'general') on conflict (company_id) where kind='general' do nothing;
- return null;
-end $$;
-
-ALTER FUNCTION public.add_general_channel() OWNER TO postgres;
 
 --
 -- Name: add_waiting_item(uuid, uuid, text, text, text, bigint, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -374,41 +359,29 @@ CREATE FUNCTION public.agent_face_states(c uuid) RETURNS TABLE(agent uuid, state
 #variable_conflict use_column
 declare asking uuid[];
 begin
- -- The Agents something of which waits on the reader, read once.
- asking := array(
-  select x.agent from public.waiting_list(c) w cross join lateral (
-   select v.agent_id agent from public.conversations v where v.id=w.conversation_id and v.company_id=c
-   union all select k.agent_id from public.work_cards k where k.id=w.card_id and k.company_id=c
-   union all select r.agent_id from public.waiting_items i join public.agent_rules r on r.id=i.agent_rule_id
-    where w.kind='rule_suggestion' and i.id=w.id and i.kind=w.kind and i.company_id=c
-   union all select m.agent_id from public.waiting_items i join public.channel_messages m on m.id=i.channel_message_id
-    where w.kind='channel_mention' and i.id=w.id and i.kind=w.kind and i.company_id=c
-   union all select r.agent_id from public.channel_permissions p join public.channel_runs r on r.message_id=p.message_id and r.ordinal=p.ordinal
-    where w.kind='channel_permission' and p.id=w.id and p.company_id=c
-   union all select r.agent_id from public.reply_cards q join public.channel_runs r on r.message_id=q.channel_message_id and r.ordinal=coalesce(q.channel_ordinal,1)
-    where w.kind in ('channel_question','channel_hand') and q.id=w.id and q.company_id=c
-   union all select k.agent_id from public.agent_key_waits k where w.kind='agent_key' and k.id=w.id and k.company_id=c
-   union all select unnest(array[p.agent_id, p.proposed_by]) from public.agent_change_proposals p
-    where w.kind='agent_change' and p.id=w.id and p.company_id=c
-   union all select r.agent_id from public.agent_access_requests r where w.kind='agent_access' and r.id=w.id and r.company_id=c
-  ) x where x.agent is not null and w.kind not in ('approval','mention')
-   and not (w.kind in ('question','hand','permission') and w.conversation_id is not null));
+ -- The Agents something of which waits on the reader, read once: an Agent waiting for the keys a Company's held Provider
+ -- key has not given its own profile yet, which the Owner is told and nobody else is (agent_key_waits_shown).
+ asking := case when public.agent_key_waits_shown(c)
+  then array(select k.agent_id from public.agent_key_waits k where k.company_id=c) else '{}'::uuid[] end;
  return query
  select a.agent,
-  case when s.waiting then 'waiting' when a.working then 'working' when f.failed_at is not null then 'stuck'
+  case when s.waiting then 'waiting' when a.working then 'working' when a.failed_at is not null then 'stuck'
    when coalesce(a.created_at, '-infinity') < now() - interval '7 days'
     and coalesce(greatest(a.last_work_at, a.woken_at), '-infinity') < now() - interval '7 days' then 'asleep'
    else 'idle' end,
-  a.working, s.waiting, f.failed_at, f.failed_conversation, f.failed_channel, null::bigint, a.last_work_at, a.created_at, a.woken_at
+  a.working, s.waiting, a.failed_at, a.failed_conversation, a.failed_channel, a.failed_card,
+  a.last_work_at, a.created_at, a.woken_at
  from public.agent_work(c) a
- cross join lateral (select a.agent = any(asking) waiting) s
- -- A failure on an old board's Card is no failure here.
- cross join lateral (select case when a.failed_card is null then a.failed_at end failed_at,
-  case when a.failed_card is null then a.failed_conversation end failed_conversation,
-  case when a.failed_card is null then a.failed_channel end failed_channel) f;
+ cross join lateral (select a.agent = any(asking) waiting) s;
 end $$;
 
 ALTER FUNCTION public.agent_face_states(c uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION agent_face_states(c uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.agent_face_states(c uuid) IS 'An Agent''s one state for the reader, from what exists today: waiting on its keys, working on a Conversation''s Run, stuck, asleep or idle (#1092).';
 
 --
 -- Name: agent_fields_valid(text, text, text[], text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -1042,90 +1015,27 @@ begin
  with seen_agents as (
   select h.id, h.created_at from public.hermes_agents h where h.company_id=c and public.can_see_agent(c, h.id)
  ),
- chats as (
-  select cv.id, cv.agent_id, cv.person_id, cv.open_runs, cv.last_message_at from public.conversations cv join seen_agents a on a.id=cv.agent_id where cv.company_id=c
- ),
- -- The channels the reader is in, asked once each.
- my_channels as (select k.id from public.channels k where k.company_id=c and public.in_channel(k.id)),
- channel_work as (
-  select r.agent_id, r.message_id, r.ordinal, r.channel_id, r.created_at, r.closed_at, r.outcome from public.channel_runs r
-  join seen_agents a on a.id=r.agent_id where r.company_id=c
- ),
- note_work as (
-  select n.agent_id, n.card_id, n.created_at, n.closed_at, n.outcome from public.note_runs n
-  join seen_agents a on a.id=n.agent_id where n.company_id=c
- ),
- -- A Handover's two Agents, each with the leg that is theirs: the target's, and the follow-up of the Agent that handed it
- -- (never the same Agent, agent_handovers_other_agent): whether it is under way, and how and when it ended.
- handed as (
-  select a.id agent_id, h.conversation_id, h.channel_message_id, h.created_at, h.closed_at, h.target_closed_at,
-   h.return_started_at, h.answer_started_at,
-   case when a.id=h.to_agent then h.state in ('waiting','target') else h.state in ('returning','follow_up') end leg_open,
-   case when a.id=h.to_agent then coalesce(h.target_closed_at, h.closed_at) else h.closed_at end leg_closed_at,
-   case when a.id=h.to_agent then h.target_outcome
-    when h.closed_at is not null then h.follow_up_outcome end leg_outcome
-  from public.agent_handovers h join seen_agents a on a.id in (h.to_agent, h.from_agent) where h.company_id=c
- ),
- -- The Cards with an ended note Run the reader may see, asked once each.
- seen_cards as (
-  select v.card_id from (select distinct card_id from note_work where outcome is not null) v where public.can_see_card(c, v.card_id)
- ),
- -- Every fact of work, one row each: whether it is open, when it began, when it ended.
- facts as (
-  -- A Conversation's row holds the Run it works on until that Run's end is seen, and its last message is when that work
-  -- began (#882).
-  select cv.agent_id, true open, case when isfinite(cv.last_message_at) then cv.last_message_at end began, null::timestamptz ended from chats cv where cardinality(cv.open_runs)>0
-  union all select w.agent_id, w.outcome is null
-    and not exists(select 1 from public.channel_runs q where q.message_id=w.message_id and q.outcome is null and q.ordinal<w.ordinal),
-   w.created_at, w.closed_at from channel_work w
-  union all select agent_id, outcome is null, created_at, closed_at from note_work
-  union all select agent_id, leg_open, greatest(created_at, return_started_at, answer_started_at), greatest(closed_at, target_closed_at)
-   from handed
-  union all select r.agent_id, r.seen_at > now() - interval '2 minutes', r.started_at, null from public.routine_runs_open r
-   join seen_agents a on a.id=r.agent_id where r.company_id=c
-  union all select r.agent_id, false, null, r.ended_at from public.routine_results r join seen_agents a on a.id=r.agent_id where r.company_id=c
- ),
+ -- A Conversation's row holds the Run it works on until that Run's end is seen, and its last message is when that work
+ -- began (#882). It is the only work gtmworks keeps, and it keeps no end.
  work as (
-  select agent_id, bool_or(open) working, max(began) started_at, greatest(max(began), max(ended)) worked_at from facts group by agent_id
- ),
- -- The ended Runs the reader can see, each where it ran.
- seen as (
-  select w.agent_id, w.closed_at at, w.outcome, null::uuid conversation, w.channel_id channel, null::bigint card from channel_work w join my_channels k on k.id=w.channel_id
-   where w.outcome is not null
-  union all
-  select n.agent_id, n.closed_at, n.outcome, null, null, n.card_id from note_work n join seen_cards v on v.card_id=n.card_id
-   where n.outcome is not null
-  union all
-  select h.agent_id, h.leg_closed_at, h.leg_outcome, v.id, k.id, null from handed h
-   left join public.conversations v on v.id=h.conversation_id and v.person_id=reader
-   left join public.channel_messages m on m.id=h.channel_message_id
-   left join my_channels k on k.id=m.channel_id
-   where (v.id is not null or k.id is not null) and h.leg_outcome is not null
- ),
- last_seen as (select distinct on (s.agent_id) s.* from seen s where s.at is not null order by s.agent_id, s.at desc),
- facts_of as (
-  select a.id, a.created_at, w.working, w.started_at, w.worked_at, l.at ended_at, l.outcome,
-   l.conversation, l.channel, l.card,
-   -- A Conversation's failure is followed once its person wrote after it: its last message is then later.
-   case when l.at is null then false
-    when l.conversation is not null then exists(select 1 from public.conversations v
-     where v.id=l.conversation and v.last_message_at>l.at)
-    when l.channel is not null then exists(select 1 from public.channel_messages m
-     where m.channel_id=l.channel and m.author='person' and m.created_at>l.at)
-    else exists(select 1 from public.work_comments w
-     where w.company_id=c and w.card_id=l.card and w.author_id is not null and w.created_at>l.at) end followed
-  from seen_agents a left join work w on w.agent_id=a.id left join last_seen l on l.agent_id=a.id
+  select cv.agent_id, max(case when isfinite(cv.last_message_at) then cv.last_message_at end) began
+  from public.conversations cv join seen_agents a on a.id=cv.agent_id
+  where cv.company_id=c and cardinality(cv.open_runs)>0
+  group by cv.agent_id
  )
- select f.id, coalesce(f.working, false), s.at, s.conversation, s.channel, s.card, f.worked_at, f.created_at, k.woken_at
- from facts_of f
- left join public.agent_reader_marks k on k.person_id=reader and k.agent_id=f.id
- left join lateral (select f.ended_at at, f.conversation, f.channel, f.card
-  where f.outcome not in ('completed','stopped') and not f.followed and f.ended_at > now() - interval '24 hours'
-   and (f.started_at is null or f.started_at <= f.ended_at)
-   and (k.failure_seen_at is null or k.failure_seen_at < f.ended_at)) s on true;
+ select a.id, w.agent_id is not null, null::timestamptz, null::uuid, null::uuid, null::bigint, w.began, a.created_at, k.woken_at
+ from seen_agents a
+ left join work w on w.agent_id=a.id
+ left join public.agent_reader_marks k on k.person_id=reader and k.agent_id=a.id;
 end $$;
 
 ALTER FUNCTION public.agent_work(c uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION agent_work(c uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.agent_work(c uuid) IS 'An Agent''s work for the reader: the Run a Conversation''s row holds, when it began, and the reader''s own mark. gtmworks keeps no end of a Run, so no failure is named since #1092.';
 
 --
 -- Name: agent_write(uuid, text, text, text, bigint, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
@@ -1606,18 +1516,6 @@ declare oldkind text; newkind text; firststep bigint; begin
  return new; end $$;
 
 ALTER FUNCTION public.approval_card_guard() OWNER TO postgres;
-
---
--- Name: approval_defaults(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.approval_defaults() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$ begin
- insert into public.approval_steps(company_id,name,position,role) values(new.id,'مراجعة',1,'owner'); return new; end $$;
-
-ALTER FUNCTION public.approval_defaults() OWNER TO postgres;
 
 --
 -- Name: approval_holds(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
@@ -3764,7 +3662,7 @@ begin
   insert into public.people(id,name,language) values(person,btrim(person_name),language);
  end if;
  insert into public.members(company_id,person_id,role) values(link.company_id,person,link.role::public.member_role)
-  on conflict (company_id,person_id) do update set role=excluded.role,grant_publishing=false,grant_money_figures=false,grant_customer_data=false,removed_at=null
+  on conflict (company_id,person_id) do update set role=excluded.role,removed_at=null
   where public.members.removed_at is not null
   returning true into joined;
  if joined is not true then raise exception 'alreadyMember' using errcode='23505'; end if;
@@ -4583,7 +4481,7 @@ begin
  slug:=coalesce(nullif(trim(both '-' from regexp_replace(lower(company_name),'[^a-z0-9]+','-','g')),''),'company') || '-' || left(company::text,8);
  insert into public.people(id,name,language) values(person,person_name,language);
  insert into public.companies(id,slug,name,work_mode,engine_id) values(company,slug,company_name,null,engine);
- insert into public.members(company_id,person_id,role,grant_publishing,grant_money_figures,grant_customer_data) values(company,person,'owner',true,true,true);
+ insert into public.members(company_id,person_id,role) values(company,person,'owner');
  insert into public.install_owner(person_id) values(person) on conflict (singleton) do update set person_id=excluded.person_id;
  update public.setup_claim set closed=true where singleton;
  return slug;
@@ -5206,7 +5104,7 @@ begin
   made:=slug;
  end if;
  insert into public.companies(id,slug,name,work_mode,engine_id) values(company,made,trim(company_name),null,engine);
- insert into public.members(company_id,person_id,role,grant_publishing,grant_money_figures,grant_customer_data) values(company,person,'owner',true,true,true);
+ insert into public.members(company_id,person_id,role) values(company,person,'owner');
  return made;
 end $_$;
 
@@ -6904,7 +6802,6 @@ CREATE FUNCTION public.keep_removed_agent() RETURNS trigger
     AS $$
 begin
  update public.agent_looks set kept_name=old.name where agent_id=old.id and company_id=old.company_id;
- delete from public.agent_handovers where company_id=old.company_id and (from_agent=old.id or to_agent=old.id) and state not in ('done','failed');
  return old;
 end $$;
 
@@ -8495,27 +8392,6 @@ begin
 end $_$;
 
 ALTER FUNCTION public.name_provider(c uuid, provider text, account text, name text) OWNER TO postgres;
-
---
--- Name: note_member_invitation(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.note_member_invitation() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare general uuid;
-begin
- select k.id into general from public.channels k where k.company_id=new.company_id and k.kind='general';
- if general is null then return null; end if;
- insert into public.channel_notes(company_id, channel_id, kind, invitation_id, invitee_name, actor_id, actor_name)
-  values (new.company_id, general, 'invite', new.id, public.invitee_name(new.email), auth.uid(),
-   coalesce((select btrim(p.name) from public.people p where p.id=auth.uid()),''))
-  on conflict (invitation_id) do nothing;
- return null;
-end $$;
-
-ALTER FUNCTION public.note_member_invitation() OWNER TO postgres;
 
 --
 -- Name: note_mentions(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12117,24 +11993,6 @@ ALTER FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent
 COMMENT ON FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent uuid, message text) IS 'A send of a Conversation: its session, Agent, note and opening (#1095: no model).';
 
 --
--- Name: start_general_read(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.start_general_read() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- insert into public.channel_reads(channel_id, company_id, person_id, read_through)
-  select k.id, k.company_id, new.person_id, coalesce((select max(m.id) from public.channel_messages m where m.channel_id=k.id),0)
-  from public.channels k where k.company_id=new.company_id and k.kind='general'
-  on conflict (channel_id, person_id) do nothing;
- return null;
-end $$;
-
-ALTER FUNCTION public.start_general_read() OWNER TO postgres;
-
---
 -- Name: stop_card_work(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12921,21 +12779,6 @@ CREATE FUNCTION public.work_comment_author() RETURNS trigger
     AS $$ begin if auth.uid() is not null then new.author_id=auth.uid(); end if; return new; end $$;
 
 ALTER FUNCTION public.work_comment_author() OWNER TO postgres;
-
---
--- Name: work_defaults(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.work_defaults() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$ begin
- insert into public.work_stages(company_id,name,position,kind,board_column) select new.id,n,ord,case when ord=1 then 'ideas' when ord=5 then 'review' when ord>5 then 'after_review' else 'before_review' end,
-  (array['ideas','planned','progress','progress','waiting','planned','planned','live','live','done'])[ord]
-  from unnest(array['أفكار','بريف جاهز','كتابة','تصميم ومونتاج','مراجعة','معتمد','مجدول للنشر','منشور','إعلانات شغالة','خلص']) with ordinality as x(n,ord);
- insert into public.work_labels(company_id,name,color) select new.id,n,c from (values ('static','#87bba2'),('reel','#bd8d81'),('carosel','#cdbb78'),('Paid','#a58bc1'),('content','#83a6be'),('Campaign','#d6a76f'),('Urgent','#d78484'),('Website','#8abbb7')) x(n,c); return new; end $$;
-
-ALTER FUNCTION public.work_defaults() OWNER TO postgres;
 
 --
 -- Name: work_guard(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -16692,18 +16535,6 @@ CREATE TRIGGER channel_runs_close_questions AFTER UPDATE OF outcome ON public.ch
 CREATE TRIGGER channel_runs_keep_agent BEFORE INSERT OR UPDATE ON public.channel_runs FOR EACH ROW EXECUTE FUNCTION public.keep_record_agent();
 
 --
--- Name: companies companies_general_channel; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER companies_general_channel AFTER INSERT ON public.companies FOR EACH ROW EXECUTE FUNCTION public.add_general_channel();
-
---
--- Name: companies company_approval_defaults; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER company_approval_defaults AFTER INSERT ON public.companies FOR EACH ROW EXECUTE FUNCTION public.approval_defaults();
-
---
 -- Name: company_audit company_audit_company_log; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -16726,12 +16557,6 @@ CREATE CONSTRAINT TRIGGER company_needs_engine AFTER INSERT OR UPDATE OF engine_
 --
 
 CREATE TRIGGER company_profile_agent BEFORE INSERT OR UPDATE OF profile, company_id ON public.hermes_agents FOR EACH ROW EXECUTE FUNCTION public.guard_company_profile_agent();
-
---
--- Name: companies company_work_defaults; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER company_work_defaults AFTER INSERT ON public.companies FOR EACH ROW EXECUTE FUNCTION public.work_defaults();
 
 --
 -- Name: conversation_messages conversation_message_hand_card; Type: TRIGGER; Schema: public; Owner: postgres
@@ -16878,28 +16703,10 @@ CREATE TRIGGER member_invitations_log_insert AFTER INSERT ON public.member_invit
 CREATE TRIGGER member_invitations_log_reopen AFTER UPDATE OF claimed_at ON public.member_invitations FOR EACH ROW WHEN (((old.claimed_at IS NOT NULL) AND (new.claimed_at IS NULL))) EXECUTE FUNCTION public.log_member_invitation();
 
 --
--- Name: member_invitations member_invitations_note_insert; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER member_invitations_note_insert AFTER INSERT ON public.member_invitations FOR EACH ROW WHEN ((new.claimed_at IS NULL)) EXECUTE FUNCTION public.note_member_invitation();
-
---
--- Name: member_invitations member_invitations_note_reopen; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER member_invitations_note_reopen AFTER UPDATE OF claimed_at ON public.member_invitations FOR EACH ROW WHEN (((old.claimed_at IS NOT NULL) AND (new.claimed_at IS NULL))) EXECUTE FUNCTION public.note_member_invitation();
-
---
 -- Name: members member_turns_team; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER member_turns_team AFTER INSERT OR UPDATE OF removed_at ON public.members FOR EACH ROW WHEN ((new.removed_at IS NULL)) EXECUTE FUNCTION public.member_turns_team();
-
---
--- Name: members members_general_read; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER members_general_read AFTER INSERT ON public.members FOR EACH ROW EXECUTE FUNCTION public.start_general_read();
 
 --
 -- Name: work_activity resolve_waiting_on_card; Type: TRIGGER; Schema: public; Owner: postgres
@@ -19999,12 +19806,6 @@ REVOKE ALL ON FUNCTION public.add_company_member(c uuid, person uuid, member_rol
 GRANT ALL ON FUNCTION public.add_company_member(c uuid, person uuid, member_role text, agents uuid[]) TO authenticated;
 
 --
--- Name: FUNCTION add_general_channel(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.add_general_channel() FROM PUBLIC;
-
---
 -- Name: FUNCTION add_waiting_item(c uuid, person uuid, item_kind text, item_title text, item_body text, card bigint, conversation uuid, asker text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20382,14 +20183,6 @@ GRANT ALL ON FUNCTION public.approval_actor(c uuid, step bigint) TO service_role
 GRANT ALL ON FUNCTION public.approval_card_guard() TO anon;
 GRANT ALL ON FUNCTION public.approval_card_guard() TO authenticated;
 GRANT ALL ON FUNCTION public.approval_card_guard() TO service_role;
-
---
--- Name: FUNCTION approval_defaults(); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.approval_defaults() TO anon;
-GRANT ALL ON FUNCTION public.approval_defaults() TO authenticated;
-GRANT ALL ON FUNCTION public.approval_defaults() TO service_role;
 
 --
 -- Name: FUNCTION approval_holds(c uuid, step bigint); Type: ACL; Schema: public; Owner: postgres
@@ -22586,12 +22379,6 @@ REVOKE ALL ON FUNCTION public.name_provider(c uuid, provider text, account text,
 GRANT ALL ON FUNCTION public.name_provider(c uuid, provider text, account text, name text) TO authenticated;
 
 --
--- Name: FUNCTION note_member_invitation(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.note_member_invitation() FROM PUBLIC;
-
---
 -- Name: FUNCTION note_mentions(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23676,12 +23463,6 @@ REVOKE ALL ON FUNCTION public.start_engine_conversation(c uuid, conversation uui
 GRANT ALL ON FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent uuid, message text) TO authenticated;
 
 --
--- Name: FUNCTION start_general_read(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.start_general_read() FROM PUBLIC;
-
---
 -- Name: FUNCTION stop_card_work(c uuid, card bigint); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23931,14 +23712,6 @@ REVOKE ALL ON FUNCTION public.work_card_place() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.work_comment_author() TO anon;
 GRANT ALL ON FUNCTION public.work_comment_author() TO authenticated;
 GRANT ALL ON FUNCTION public.work_comment_author() TO service_role;
-
---
--- Name: FUNCTION work_defaults(); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.work_defaults() TO anon;
-GRANT ALL ON FUNCTION public.work_defaults() TO authenticated;
-GRANT ALL ON FUNCTION public.work_defaults() TO service_role;
 
 --
 -- Name: FUNCTION work_guard(); Type: ACL; Schema: public; Owner: postgres
