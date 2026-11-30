@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { OFFENDERS, PAGE, REGISTER, SCHEMA, SPEC_TICKETS, databaseFaults, databasePage, databaseState, productCalls, readDatabase } from '../scripts/database-functions.mjs';
+import { OFFENDERS, PAGE, REGISTER, SCHEMA, SPEC_TICKETS, codedCalls, databaseFaults, databasePage, databaseState, productCalls, readDatabase } from '../scripts/database-functions.mjs';
 
 // #1090 (spec #1089): a check says which database function, trigger and policy stays and which leaves. A function stays
 // when product code calls it, or a trigger or policy of a table that stays runs it, and so does every function those call;
@@ -55,6 +55,18 @@ test('the check is red on a function that stays naming a switched-off column (#1
   origin.database.functions.set('is_member', [`${origin.database.functions.get('is_member').join('\n')}\nperform 1 from public.hermes_agents where instructions is not null;`]);
  });
  assert.ok(faults.includes('the function is_member stays and names instructions, and is not on the list of known offenders'), faults.join('\n'));
+});
+
+test('product calls are read through a conditional, a default and a named wrapper (#1090)', () => {
+ const calls = codedCalls([{ file: 'lib/example.mjs', text: `
+  const one = await db.rpc(flag === 'marked' ? 'first_fn' : 'second_fn', {});
+  function called(db, name, args) { return db.rpc(name, args); }
+  await called(db, 'third_fn', {});
+  export async function gate(db, { company, check = 'fourth_fn' }) { return db.rpc(check, { c: company }); }
+  await gate(db, { company });
+  await gate(db, { company, check: 'fifth_fn' });
+ `}]);
+ assert.deepEqual([...calls.keys()].sort(), ['fifth_fn', 'first_fn', 'fourth_fn', 'second_fn', 'third_fn']);
 });
 
 test('the check is red on product code calling a function that leaves (#1090)', () => {

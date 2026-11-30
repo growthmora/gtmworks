@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Which database function stays and which leaves, and what each switched-off group takes with it (#1090, spec #1089).
-// A function stays when product code calls it, or a trigger or policy of a table that stays runs it, or every function
-// those call in turn. Every other function leaves with the group, or groups, of the switched-off tables it names, or
+// A function stays when product code calls it with `.rpc()` (a literal, a conditional name, a wrapper's default, or a name
+// a wrapper hands to `.rpc()`), or a trigger or policy of a table that stays runs it, or every function those call in turn. Every other function leaves with the group, or groups, of the switched-off tables it names, or
 // whose trigger or policy on a switched-off table runs it. A function, trigger or policy that stays and names a
 // switched-off table or column is a known offender in tests/database-offenders.json, each with the ticket of spec #1089
 // that clears it; the list can only shrink. docs/database-functions.md is this check's page.
@@ -57,11 +57,126 @@ export function readDatabase(text) {
 
 /** Every database function the product's code calls with `.rpc()`, with a line of each call. @returns {Map<string,string[]>} */
 export function productCalls() {
- /** @type {Map<string,string[]>} */
- const calls = new Map();
- for (const file of productFiles(productCode)) {
-  const text = readFileSync(file, 'utf8');
-  for (const match of text.matchAll(/\.rpc\(\s*(['"`])([A-Za-z0-9_]+)\1/g)) calls.set(match[2], [...(calls.get(match[2]) || []), `${file}:${text.slice(0, match.index).split('\n').length}`]);
+ return codedCalls(productFiles(productCode).filter(file => !/\.d\.[cm]?ts$/.test(file)).map(file => ({ file, text: readFileSync(file, 'utf8') })));
+}
+
+/** The function-name literals an expression can hold: a literal, both branches of a ternary, or a chain of `||`. */
+function nameLiterals(/** @type {string} */ text) {
+ const expression = text.trim();
+ if (!expression) return [];
+ if (expression.startsWith('(') && expression.endsWith(')')) return nameLiterals(expression.slice(1, -1));
+ const one = /^(['"`])([A-Za-z0-9_]+)\1$/.exec(expression);
+ if (one) return [one[2]];
+ const branches = /^[\s\S]*?\?\s*(['"`])([A-Za-z0-9_]+)\1\s*:\s*(['"`])([A-Za-z0-9_]+)\3[\s\S]*$/.exec(expression);
+ if (branches && !/\b(?:const|let|var)\b/.test(expression)) return [branches[2], branches[4]];
+ const parts = expression.split(/\s*\|\|\s*|\s*\?\?\s*/);
+ if (parts.length > 1) return parts.flatMap(part => nameLiterals(part));
+ const template = /^`([A-Za-z0-9_]+)`$/.exec(expression);
+ return template ? [template[1]] : [];
+}
+
+/** The value expression after a property name in an object argument, up to its own comma or closing brace. */
+function propertyValue(/** @type {string} */ object, /** @type {string} */ property) {
+ const match = new RegExp(`\\b${property}\\s*:\\s*`).exec(object);
+ if (!match) return '';
+ const start = match.index + match[0].length;
+ let depth = 0;
+ for (let at = start; at < object.length; at++) {
+  const char = object[at];
+  if (char === "'" || char === '"' || char === '`') {
+   const quote = char;
+   for (at++; at < object.length; at++) {
+    if (object[at] === '\\') at++;
+    else if (object[at] === quote) break;
+   }
+   continue;
+  }
+  if (char === '(' || char === '{' || char === '[') depth++;
+  else if (char === ')' || char === ']') depth--;
+  else if (char === '}') { if (depth === 0) return object.slice(start, at); depth--; }
+  else if (char === ',' && depth === 0) return object.slice(start, at);
+ }
+ return object.slice(start);
+}
+
+/** The arguments of a call whose opening parenthesis is `open`, split at the commas outside its own brackets. */
+function callArguments(/** @type {string} */ text, /** @type {number} */ open) {
+ /** @type {string[]} */ const args = [];
+ let depth = 0; let start = open + 1;
+ for (let at = open + 1; at < text.length; at++) {
+  const char = text[at];
+  if (char === "'" || char === '"' || char === '`') {
+   const quote = char;
+   for (at++; at < text.length; at++) {
+    if (text[at] === '\\') at++;
+    else if (text[at] === quote) break;
+   }
+   continue;
+  }
+  if (char === '(' || char === '{' || char === '[') depth++;
+  else if (char === ')' || char === '}' || char === ']') {
+   if (depth === 0) { args.push(text.slice(start, at)); return args; }
+   depth--;
+  } else if (char === ',' && depth === 0) { args.push(text.slice(start, at)); start = at + 1; }
+ }
+ return args;
+}
+
+/** The function a position sits in: its name and its parameter list. */
+function enclosingFunction(/** @type {string} */ text, /** @type {number} */ at) {
+ const definitions = [...text.matchAll(/(?:export\s+)?(?:async\s+)?function\s+(\w+)\s*\(|(?:export\s+)?const\s+(\w+)\s*=\s*(?:async\s*)?\(/g)]
+  .filter(match => match.index < at);
+ const last = definitions[definitions.length - 1];
+ if (!last) return null;
+ const open = text.indexOf('(', last.index);
+ return { name: last[1] || last[2], params: callArguments(text, open) };
+}
+
+/** Which parameter of a function holds the name its `.rpc()` call reads, with a default literal when it has one. */
+function nameBinding(/** @type {{params:string[]} | null} */ holder, /** @type {string} */ name) {
+ if (!holder) return null;
+ for (let index = 0; index < holder.params.length; index++) {
+  const param = holder.params[index].trim();
+  if (param === name) return { index, property: '', default: [] };
+  const property = new RegExp(`(?:^|[{,\\s])${name}\\s*(=|:|,|})`).exec(param);
+  if (property) {
+   const after = param.slice(property.index + property[0].length - 1);
+   const value = /^\s*=\s*([^,}]+)/.exec(after)?.[1] || '';
+   return { index, property: name, default: nameLiterals(value) };
+  }
+ }
+ return null;
+}
+
+/**
+ * Every database function the given code calls, directly or through the wrappers in the same source: a conditional or
+ * ternary literal, a function that takes a name and passes it to `.rpc()`, and its call sites with that name. The code
+ * is the product's own, so a wrapper is a function in one of its files.
+ * @param {{file:string,text:string}[]} sources
+ * @returns {Map<string,string[]>} each name with a `file:line` of a call
+ */
+export function codedCalls(sources) {
+ /** @type {Map<string,string[]>} */ const calls = new Map();
+ const add = (/** @type {string} */ name, /** @type {string} */ where) => calls.set(name, [...(calls.get(name) || []), where]);
+ const lineAt = (/** @type {string} */ text, /** @type {number} */ index) => text.slice(0, index).split('\n').length;
+ /** @type {{name:string,index:number,property:string,default:string[]}[]} */ const wrappers = [];
+ for (const { file, text } of sources) {
+  for (const match of text.matchAll(/\.rpc\(\s*/g)) {
+   const open = match.index + match[0].length - 1;
+   const first = callArguments(text, open)[0] || '';
+   for (const name of nameLiterals(first)) add(name, `${file}:${lineAt(text, match.index)}`);
+   if (!/^\s*[A-Za-z_$][\w$]*\s*$/.test(first)) continue;
+   const holder = enclosingFunction(text, match.index);
+   const binding = nameBinding(holder, first.trim());
+   if (holder && binding) wrappers.push({ name: holder.name, ...binding });
+  }
+ }
+ for (const wrapper of wrappers) for (const { file, text } of sources) {
+  for (const match of text.matchAll(new RegExp(`\\b${wrapper.name}\\s*\\(`, 'g'))) {
+   const argument = callArguments(text, match.index + match[0].length - 1)[wrapper.index] || '';
+   const expression = wrapper.property ? propertyValue(argument, wrapper.property) : argument;
+   for (const name of expression ? nameLiterals(expression) : wrapper.default) add(name, `${file}:${lineAt(text, match.index)}`);
+  }
  }
  return calls;
 }

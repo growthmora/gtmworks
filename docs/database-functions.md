@@ -8,11 +8,11 @@ A database function **stays** when product code calls it, or a trigger or policy
 
 | | All | Stay | Leave |
 |---|---|---|---|
-| Functions | 539 | 186 | 353 |
+| Functions | 539 | 206 | 333 |
 | Triggers | 81 | 24 | 57 |
 | Policies | 116 | 31 | 85 |
 | Switched-off columns | 20 | | |
-| Known offenders | 56 | | |
+| Known offenders | 57 | | |
 
 ## The old board (160)
 
@@ -482,11 +482,11 @@ Guarded by `tests/profile-records-off.test.mjs`.
 - `shared_skills_active`
 - `shared_skills_work`
 
-## No switched-off table (unreached by current code) (64)
+## No switched-off table (unreached by current code) (44)
 
 No switched-off table, check, trigger or policy names these functions: they leave on their own when a clean-up drops them.
 
-**Functions (64):**
+**Functions (44):**
 
 - `agent_fields_valid`
 - `agent_may_move`
@@ -496,31 +496,20 @@ No switched-off table, check, trigger or policy names these functions: they leav
 - `begin_agent_tools`
 - `begin_company_tools`
 - `begin_profile_tools`
-- `begin_provider_key_change`
 - `chat_card_title`
 - `conversation_agent`
 - `conversation_live_run`
-- `conversation_session_marked`
-- `conversation_session_missing`
 - `conversation_stop_target`
-- `end_permission_revoke`
-- `extend_permission_revoke`
-- `finish_provider_key_change`
-- `forget_agent_profile_leftovers`
 - `forget_company_profile`
 - `hand_turn_message`
 - `hermes_profile_address`
 - `invite_member`
 - `lead_agent_id`
 - `lead_key_settle`
-- `lead_soul_work`
 - `lead_tools_spec_89`
 - `log_memory_edit`
 - `log_memory_forget`
 - `log_memory_reset`
-- `log_screen_given_back`
-- `log_screen_taken`
-- `log_screen_woken`
 - `log_skill_change`
 - `make_administrator_password_link`
 - `manage_hermes_agent_leased`
@@ -535,25 +524,16 @@ No switched-off table, check, trigger or policy names these functions: they leav
 - `record_agent_profile`
 - `record_agent_profile_made`
 - `record_company_profile`
-- `record_company_profile_made`
-- `record_lead_soul`
 - `record_profile_tools`
-- `record_provider_key_change`
-- `record_shared_space`
-- `record_unfinished_provider_key`
-- `release_agent_key_wait`
 - `reply_card_text`
 - `reply_card_valid`
 - `reply_files_valid`
 - `reply_hands_files`
-- `screen_control_logged`
 - `search_fold`
 - `set_agent_subagents`
-- `settle_provider_key_holds`
-- `shared_space_profile`
 - `words_of`
 
-## Known offenders (56)
+## Known offenders (57)
 
 | Kind | Name | Names | Cleared by |
 |---|---|---|---|
@@ -588,6 +568,7 @@ No switched-off table, check, trigger or policy names these functions: they leav
 | function | `log_conversations_archived` | agent_handovers, channel_messages, channel_runs, conversation_attachments, conversation_messages, conversation_queued_turns, conversation_run_ends, conversation_run_reservations, reply_cards, stopped_runs, work_cards | #1098 |
 | function | `note_member_invitation` | channel_notes, channels | #1091 |
 | function | `ready_made_looks` | lead_agent_requests | #1097 |
+| function | `record_company_profile_made` | tools_confirmed, tools_pending | #1097 |
 | function | `refuse_log_change` | work_comments | #1093 |
 | function | `restore_conversations` | conversation_attachments, conversation_messages, work_cards | #1098 |
 | function | `see_agent_failure` | agent_handovers, channel_messages, channel_people, channel_runs, channels, note_runs, routine_results, routine_runs_open, work_cards, work_comments | #1092 |

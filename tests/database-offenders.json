@@ -157,6 +157,11 @@
   },
   {
    "kind": "function",
+   "name": "record_company_profile_made",
+   "ticket": 1097
+  },
+  {
+   "kind": "function",
    "name": "refuse_log_change",
    "ticket": 1093
   },
