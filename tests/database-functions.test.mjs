@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { OFFENDERS, PAGE, REGISTER, SCHEMA, SPEC_TICKETS, databaseFaults, databasePage, databaseState, productCalls, readDatabase } from '../scripts/database-functions.mjs';
+
+// #1090 (spec #1089): a check says which database function, trigger and policy stays and which leaves. A function stays
+// when product code calls it, or a trigger or policy of a table that stays runs it, and so does every function those call;
+// every other function leaves with the group, or groups, of the switched-off tables it names, or whose trigger or policy
+// on a switched-off table runs it. A function, trigger or policy that stays and still names a switched-off table or
+// column is a known offender in tests/database-offenders.json, each with the ticket of spec #1089 that clears it; the list
+// can only shrink. docs/database-functions.md is the page of what each group takes with it, kept fresh here.
+const tree = () => ({
+ database: readDatabase(readFileSync(SCHEMA, 'utf8')),
+ register: JSON.parse(readFileSync(REGISTER, 'utf8')),
+ calls: productCalls(),
+ known: JSON.parse(readFileSync(OFFENDERS, 'utf8')).offenders,
+});
+const stateOf = origin => databaseState({ database: origin.database, register: origin.register, calls: origin.calls });
+const faultsOf = origin => databaseFaults(stateOf(origin), origin.known);
+/** @param {(origin: ReturnType<typeof tree>) => void} change */
+const changed = change => { const copy = structuredClone(tree()); change(copy); return faultsOf(copy); };
+
+test('the database holds: every function stays or leaves with its group, and nothing that stays names a switched-off table or column (#1090)', t => {
+ const origin = tree();
+ assert.deepEqual(faultsOf(origin), []);
+ const state = stateOf(origin);
+ t.diagnostic(`functions ${state.counts.functions}: ${state.staying.functions.length} stay, ${state.leaving.functions.length} leave`);
+ t.diagnostic(`triggers ${state.counts.triggers}: ${state.staying.triggers.length} stay, ${state.leaving.triggers.length} leave`);
+ t.diagnostic(`policies ${state.counts.policies}: ${state.staying.policies.length} stay, ${state.leaving.policies.length} leave`);
+ t.diagnostic(`columns ${state.counts.columns}, known offenders ${origin.known.length}`);
+});
+
+test('every database function, trigger and policy is named as staying or leaving, and every leaving function has a group', () => {
+ const state = stateOf(tree());
+ assert.equal(state.staying.functions.length + state.leaving.functions.length, state.counts.functions);
+ assert.equal(state.staying.triggers.length + state.leaving.triggers.length, state.counts.triggers);
+ assert.equal(state.staying.policies.length + state.leaving.policies.length, state.counts.policies);
+ assert.deepEqual(state.leaving.functions.filter(name => state.groupsOf.get(name).size === 0), []);
+ for (const group of state.groupView) assert.ok(group.leavingTables.length + group.leavingColumns.length + group.leavingFunctions.length + group.leavingTriggers.length + group.leavingPolicies.length > 0, group.label);
+ const named = key => new Set(state.groupView.flatMap(group => group[key]));
+ assert.deepEqual(state.leaving.functions.filter(name => !named('leavingFunctions').has(name)), []);
+ assert.deepEqual(state.leaving.triggers.filter(name => !named('leavingTriggers').has(name)), []);
+ assert.deepEqual(state.leaving.policies.filter(name => !named('leavingPolicies').has(name)), []);
+});
+
+test('the check is red on a function that stays naming a switched-off table (#1090)', () => {
+ const faults = changed(origin => {
+  origin.database.functions.set('is_member', [`${origin.database.functions.get('is_member').join('\n')}\nperform 1 from public.channels;`]);
+ });
+ assert.ok(faults.includes('the function is_member stays and names channels, and is not on the list of known offenders'), faults.join('\n'));
+});
+
+test('the check is red on a function that stays naming a switched-off column (#1090)', () => {
+ const faults = changed(origin => {
+  origin.database.functions.set('is_member', [`${origin.database.functions.get('is_member').join('\n')}\nperform 1 from public.hermes_agents where instructions is not null;`]);
+ });
+ assert.ok(faults.includes('the function is_member stays and names instructions, and is not on the list of known offenders'), faults.join('\n'));
+});
+
+test('the check is red on product code calling a function that leaves (#1090)', () => {
+ assert.deepEqual(changed(origin => origin.calls.set('channel_mention', ['tests/database-functions.test.mjs:1'])), ['product code calls channel_mention, which leaves']);
+});
+
+test('the check is red on a listed offender that no longer offends, and on an offender it leaves out (#1090)', () => {
+ assert.deepEqual(changed(origin => { origin.known = origin.known.filter(entry => entry.name !== 'agent_key_wait_work'); }),
+  ['the function agent_key_wait_work stays and names tools_confirmed, and is not on the list of known offenders']);
+ assert.deepEqual(changed(origin => { origin.database.functions.set('agent_key_wait_work', ['CREATE FUNCTION public.agent_key_wait_work() RETURNS void AS $$ begin end $$;']); }),
+  ['the function agent_key_wait_work is on the list of known offenders and no longer names a switched-off table or column']);
+});
+
+test('every entry on the list of known offenders names a ticket of spec #1089 (#1090)', () => {
+ for (const entry of JSON.parse(readFileSync(OFFENDERS, 'utf8')).offenders) assert.ok(SPEC_TICKETS.includes(entry.ticket), `${entry.kind} ${entry.name} names #${entry.ticket}`);
+});
+
+test('the check is red on a known offender named twice (#1090)', () => {
+ const entry = tree().known[0];
+ assert.deepEqual(changed(origin => origin.known.push({ ...entry })), [`the ${entry.kind} ${entry.name} is on the list of known offenders twice`]);
+});
+
+test('the page of what each group takes with it is fresh (#1090)', () => {
+ const origin = tree();
+ assert.equal(readFileSync(PAGE, 'utf8'), databasePage(stateOf(origin), origin.known), `${PAGE} is stale: run node scripts/database-functions.mjs write`);
+});

@@ -1,18 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PAGE, REGISTER, readRegister, registerCounts, registerFaults, registerPage, repeatedKeys, snapshotTables, workerLoops } from '../scripts/register.mjs';
-import { storedChoiceNames, storedChoiceTables, switchedOffTables } from './switched-off.mjs';
+import { PAGE, REGISTER, readRegister, registerCounts, registerFaults, registerPage, repeatedKeys, snapshotColumns, snapshotTables, workerLoops } from '../scripts/register.mjs';
+import { storedChoiceNames, storedChoiceTables, switchedOffColumns, switchedOffTables } from './switched-off.mjs';
 
 // #1033 (spec #1032, ADR 0036 item 3): every table of the schema snapshot and every loop the worker starts is on one
 // register, supabase/register.json, with its group or kind and the reason it exists; a table is "off" there exactly when
 // one of the six switch-off checks lists it. The register's page, docs/register.md, is made from it alone.
 const text = readFileSync(REGISTER, 'utf8');
+const schema = readFileSync('supabase/schema.sql', 'utf8');
 const tree = () => ({
  register: readRegister(),
- tables: snapshotTables(readFileSync('supabase/schema.sql', 'utf8')),
+ tables: snapshotTables(schema),
+ columns: snapshotColumns(schema),
  loops: workerLoops(readFileSync('worker/index.mjs', 'utf8')),
  off: switchedOffTables(),
+ offColumns: switchedOffColumns(),
  repeated: [...repeatedKeys(text, 'tables'), ...repeatedKeys(text, 'loops')],
 });
 
@@ -68,6 +71,20 @@ test('the check is red when "off" on the register and the switch-off checks disa
  assert.deepEqual(changed(copy => { copy.register.tables.companies = { group: 'off', why: 'Gone.', check: 'tests/removed-off.test.mjs' }; }), ['companies is off on the register and no switch-off check lists it']);
  assert.deepEqual(changed(copy => { copy.off.set('members', ['tests/removed-off.test.mjs']); }), ['members is listed by tests/removed-off.test.mjs and is not off on the register']);
  assert.deepEqual(changed(copy => { copy.register.tables.work_cards.check = 'tests/channels-off.test.mjs'; }), ['work_cards names tests/channels-off.test.mjs, and tests/old-board-off.test.mjs lists it']);
+});
+
+test('the check is red on a switched-off column the register lacks, or one it changes alone (#1090)', () => {
+ assert.deepEqual(changed(copy => { delete copy.register.tables.hermes_agents.columns.instructions; }), ['hermes_agents.instructions is off in code and the register lacks it']);
+ assert.deepEqual(changed(copy => { copy.register.tables.members.columns.role = 'It changed.'; }), ['members.role is on the register as switched off and no switch-off check lists it']);
+ assert.deepEqual(changed(copy => { copy.register.tables.members.columns.grant_publishing = ' '; }), ['members.grant_publishing has no reason']);
+ assert.deepEqual(changed(copy => { copy.register.tables.members.columns.gone_column = 'Gone.'; }), ['members.gone_column is a switched-off column the schema does not make', 'members.gone_column is on the register as switched off and no switch-off check lists it']);
+});
+
+test('every switched-off column is on the register beside its table (#1090)', () => {
+ const { register, offColumns } = tree();
+ for (const [table, listed] of offColumns) {
+  assert.deepEqual(Object.keys(register.tables[table].columns).sort(), listed.map(item => item.column).sort(), table);
+ }
 });
 
 test('the check is red on a table the register names twice, whatever the file\'s layout', () => {

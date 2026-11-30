@@ -1,0 +1,289 @@
+{
+ "offenders": [
+  {
+   "kind": "function",
+   "name": "add_company_member",
+   "ticket": 1091
+  },
+  {
+   "kind": "function",
+   "name": "adopt_engine_agents",
+   "ticket": 1097
+  },
+  {
+   "kind": "function",
+   "name": "agent_face_states",
+   "ticket": 1092
+  },
+  {
+   "kind": "function",
+   "name": "agent_key_wait_work",
+   "ticket": 1097
+  },
+  {
+   "kind": "function",
+   "name": "agent_look_auto",
+   "ticket": 1097
+  },
+  {
+   "kind": "function",
+   "name": "agent_look_in_use",
+   "ticket": 1097
+  },
+  {
+   "kind": "function",
+   "name": "agent_permission_grants",
+   "ticket": 1094
+  },
+  {
+   "kind": "function",
+   "name": "agent_permission_inflight",
+   "ticket": 1094
+  },
+  {
+   "kind": "function",
+   "name": "agent_permission_sending",
+   "ticket": 1094
+  },
+  {
+   "kind": "function",
+   "name": "agent_work",
+   "ticket": 1092
+  },
+  {
+   "kind": "function",
+   "name": "approval_defaults",
+   "ticket": 1091
+  },
+  {
+   "kind": "function",
+   "name": "approval_holds",
+   "ticket": 1093
+  },
+  {
+   "kind": "function",
+   "name": "archive_conversations",
+   "ticket": 1098
+  },
+  {
+   "kind": "function",
+   "name": "can_see_card",
+   "ticket": 1093
+  },
+  {
+   "kind": "function",
+   "name": "claim_company_owner_link",
+   "ticket": 1091
+  },
+  {
+   "kind": "function",
+   "name": "claim_invite_link",
+   "ticket": 1091
+  },
+  {
+   "kind": "function",
+   "name": "company_agent_models",
+   "ticket": 1097
+  },
+  {
+   "kind": "function",
+   "name": "complete_setup",
+   "ticket": 1091
+  },
+  {
+   "kind": "function",
+   "name": "conversation_archive_stops",
+   "ticket": 1098
+  },
+  {
+   "kind": "function",
+   "name": "conversation_title",
+   "ticket": 1094
+  },
+  {
+   "kind": "function",
+   "name": "conversation_work_stops",
+   "ticket": 1094
+  },
+  {
+   "kind": "function",
+   "name": "create_company_with_owner",
+   "ticket": 1091
+  },
+  {
+   "kind": "function",
+   "name": "give_agent_look",
+   "ticket": 1097
+  },
+  {
+   "kind": "function",
+   "name": "give_made_agent_look",
+   "ticket": 1097
+  },
+  {
+   "kind": "function",
+   "name": "guard_member",
+   "ticket": 1094
+  },
+  {
+   "kind": "function",
+   "name": "keep_removed_agent",
+   "ticket": 1091
+  },
+  {
+   "kind": "function",
+   "name": "log_agent_instructions",
+   "ticket": 1094
+  },
+  {
+   "kind": "function",
+   "name": "log_chat_event",
+   "ticket": 1093
+  },
+  {
+   "kind": "function",
+   "name": "log_conversation_archive",
+   "ticket": 1098
+  },
+  {
+   "kind": "function",
+   "name": "log_conversations_archived",
+   "ticket": 1098
+  },
+  {
+   "kind": "function",
+   "name": "note_member_invitation",
+   "ticket": 1091
+  },
+  {
+   "kind": "function",
+   "name": "ready_made_looks",
+   "ticket": 1097
+  },
+  {
+   "kind": "function",
+   "name": "refuse_log_change",
+   "ticket": 1093
+  },
+  {
+   "kind": "function",
+   "name": "restore_conversations",
+   "ticket": 1098
+  },
+  {
+   "kind": "function",
+   "name": "see_agent_failure",
+   "ticket": 1092
+  },
+  {
+   "kind": "function",
+   "name": "start_engine_conversation",
+   "ticket": 1094
+  },
+  {
+   "kind": "function",
+   "name": "start_general_read",
+   "ticket": 1091
+  },
+  {
+   "kind": "function",
+   "name": "stop_conversation_work",
+   "ticket": 1094
+  },
+  {
+   "kind": "function",
+   "name": "waiting_list",
+   "ticket": 1093
+  },
+  {
+   "kind": "function",
+   "name": "work_defaults",
+   "ticket": 1091
+  },
+  {
+   "kind": "policy",
+   "name": "company_log.card_agent_visible",
+   "ticket": 1093
+  },
+  {
+   "kind": "policy",
+   "name": "company_log.card_agent_visible_write",
+   "ticket": 1093
+  },
+  {
+   "kind": "policy",
+   "name": "company_log.channel_archive_rows",
+   "ticket": 1093
+  },
+  {
+   "kind": "policy",
+   "name": "company_log.company_log_read",
+   "ticket": 1093
+  },
+  {
+   "kind": "policy",
+   "name": "waiting_items.card_agent_visible",
+   "ticket": 1093
+  },
+  {
+   "kind": "policy",
+   "name": "waiting_items.card_agent_visible_write",
+   "ticket": 1093
+  },
+  {
+   "kind": "policy",
+   "name": "waiting_items.waiting_items_read",
+   "ticket": 1093
+  },
+  {
+   "kind": "trigger",
+   "name": "agent_look_given",
+   "ticket": 1097
+  },
+  {
+   "kind": "trigger",
+   "name": "agent_removed_keeps_face",
+   "ticket": 1091
+  },
+  {
+   "kind": "trigger",
+   "name": "companies_general_channel",
+   "ticket": 1091
+  },
+  {
+   "kind": "trigger",
+   "name": "company_approval_defaults",
+   "ticket": 1091
+  },
+  {
+   "kind": "trigger",
+   "name": "company_log_append_only",
+   "ticket": 1093
+  },
+  {
+   "kind": "trigger",
+   "name": "company_work_defaults",
+   "ticket": 1091
+  },
+  {
+   "kind": "trigger",
+   "name": "member_guard",
+   "ticket": 1094
+  },
+  {
+   "kind": "trigger",
+   "name": "member_invitations_note_insert",
+   "ticket": 1091
+  },
+  {
+   "kind": "trigger",
+   "name": "member_invitations_note_reopen",
+   "ticket": 1091
+  },
+  {
+   "kind": "trigger",
+   "name": "members_general_read",
+   "ticket": 1091
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 # The register of tables and worker loops
 
-Generated from `supabase/register.json` by `node scripts/register.mjs write`; never edit it by hand. `tests/register.test.mjs` fails when the register misses a table of `supabase/schema.sql` or a loop of `worker/index.mjs`, names one they lack, gives an entry no reason, or calls a table off that no switch-off check lists (#1033).
+Generated from `supabase/register.json` by `node scripts/register.mjs write`; never edit it by hand. `tests/register.test.mjs` fails when the register misses a table of `supabase/schema.sql` or a loop of `worker/index.mjs`, names one they lack, gives an entry no reason, calls a table off that no switch-off check lists, or misses a switched-off column one lists (#1033, #1090).
 
 The move onto Hermes is done when no table is `off` or `open` and no loop copies from the Engine without a written reason (ADR 0036 item 3). Today: **not done**.
 
@@ -24,28 +24,28 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 
 ## Tables: people (20)
 
-| Table | Why it exists |
-|---|---|
-| `agent_looks` | An Agent's Look: its face's colours and features, which only gtmworks draws. |
-| `agent_permission_allowed` | Who allowed an Agent's command for good from a Conversation (#166): the entry is the Engine's, the person's choice is gtmworks's. |
-| `agent_reader_marks` | What each person did that changes an Agent's face for them alone: since when they saw its last failure, and when they last opened its chat. |
-| `companies` | Each Company: its name, its address and its work mode, the root every other row hangs from. |
-| `company_audit` | Each rename of a Company, with who renamed it, copied into the Activity log. |
-| `company_link_agents` | The Agents an invited person will see beside the main Agent, moved onto the Member when the link is used. |
-| `company_links` | An invite or password link to a Company: who made it, its Role, when it ends and whether it was used; only its hash is kept. |
-| `company_log` | The Activity log: every change in a Company, by a Member, an Agent or gtmworks, with who and when (#11). |
-| `company_owner_links` | The first-Administrator link of a Company made with no named Owner (ADR 0019): an invitation, held by its hash. |
-| `conversation_archives` | Each archive and restore of a Conversation, with who did it: the source of its Activity log row. |
-| `kanban_cards` | The row gtmworks keeps beside a Card of the Engine's board to say whose it is: its assignee, who made it and its publishing day. |
-| `member_agent_access` | Which Agents beside the main one a Member is shown and may talk to (#15). |
-| `member_audit` | Each change to a Member (joined, Role changed, removed), kept as the source of its Activity log row. |
-| `member_invitations` | An invitation to a Company by email, with the Role the person will have. |
-| `member_notes` | A Member's note to the Agents of a Company, how they like to work in their own words: only that Member reads or writes it. |
-| `members` | Who belongs to which Company, and with which Role. |
-| `people` | Each person who signs in: their name, their language and their account. |
-| `team_chat_opens` | When each Member last opened each Agent's team chat (#1028), so the sidebar marks a chat with a newer message: no message, text or session of the chat. |
-| `team_chat_writers` | Who wrote each message a person sends in an Agent's team chat (#1027): the Engine's delivery id and the Member, and no text of any message. |
-| `waiting_items` | "Waiting on you": what is addressed to one Member, by kind, until they act where it came from. |
+| Table | Why it exists | Switched-off columns |
+|---|---|---|
+| `agent_looks` | An Agent's Look: its face's colours and features, which only gtmworks draws. |  |
+| `agent_permission_allowed` | Who allowed an Agent's command for good from a Conversation (#166): the entry is the Engine's, the person's choice is gtmworks's. |  |
+| `agent_reader_marks` | What each person did that changes an Agent's face for them alone: since when they saw its last failure, and when they last opened its chat. |  |
+| `companies` | Each Company: its name, its address and its work mode, the root every other row hangs from. |  |
+| `company_audit` | Each rename of a Company, with who renamed it, copied into the Activity log. |  |
+| `company_link_agents` | The Agents an invited person will see beside the main Agent, moved onto the Member when the link is used. |  |
+| `company_links` | An invite or password link to a Company: who made it, its Role, when it ends and whether it was used; only its hash is kept. |  |
+| `company_log` | The Activity log: every change in a Company, by a Member, an Agent or gtmworks, with who and when (#11). |  |
+| `company_owner_links` | The first-Administrator link of a Company made with no named Owner (ADR 0019): an invitation, held by its hash. |  |
+| `conversation_archives` | Each archive and restore of a Conversation, with who did it: the source of its Activity log row. |  |
+| `kanban_cards` | The row gtmworks keeps beside a Card of the Engine's board to say whose it is: its assignee, who made it and its publishing day. |  |
+| `member_agent_access` | Which Agents beside the main one a Member is shown and may talk to (#15). |  |
+| `member_audit` | Each change to a Member (joined, Role changed, removed), kept as the source of its Activity log row. |  |
+| `member_invitations` | An invitation to a Company by email, with the Role the person will have. | `grant_publishing`, `grant_money_figures`, `grant_customer_data` |
+| `member_notes` | A Member's note to the Agents of a Company, how they like to work in their own words: only that Member reads or writes it. |  |
+| `members` | Who belongs to which Company, and with which Role. | `grant_publishing`, `grant_money_figures`, `grant_customer_data` |
+| `people` | Each person who signs in: their name, their language and their account. |  |
+| `team_chat_opens` | When each Member last opened each Agent's team chat (#1028), so the sidebar marks a chat with a newer message: no message, text or session of the chat. |  |
+| `team_chat_writers` | Who wrote each message a person sends in an Agent's team chat (#1027): the Engine's delivery id and the Member, and no text of any message. |  |
+| `waiting_items` | "Waiting on you": what is addressed to one Member, by kind, until they act where it came from. |  |
 
 ## Tables: install (6)
 
@@ -135,13 +135,13 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 
 ## Tables: open (5)
 
-| Table | Why it exists | The question |
-|---|---|---|
-| `agent_profile_leftovers` | A removed Agent's profile in the Engine, by name, until no key is left in it. | The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them. |
-| `agent_profiles` | Names each Agent's own profile in its Company's Engine, for the functions that stay: the Company's profiles, a Run's target and the Provider keys. Its set-up flags (tools_confirmed, tools_pending, skills_shared) are read by no product code since #1057: a profile is made once with what is its own, and nothing confirms it (tests/profile-records-off.test.mjs). | The next spec: the list of Agents kept in step with the Engine's profiles, which this row is part of. |
-| `company_profiles` | That a Company's own profile, the main Agent's, is made in its Engine, which the one loop that still makes it reads (#1057), and the profile it names for the Company's profiles and the Provider keys. Its set-up flags (tools_confirmed, tools_pending, skills_shared) are read by no product code since #1057 (tests/profile-records-off.test.mjs). | The next spec: whether the Company's profile is named from its Engine instead of a row of gtmworks. |
-| `conversations` | Each Conversation of a Member with an Agent, and the Engine session it is. | The next spec: which of its columns copy what the Engine holds, and whether they go. |
-| `hermes_agents` | Each Agent of a Company: its name, its speciality, its profile and who asked for it. Its instructions and apps columns are read by no product code since #1058: an Agent's instructions are its Engine profile's soul, and the Apps it lacks are not listed from a copy (tests/agent-row-off.test.mjs). | The next spec: which of its columns copy what the Engine holds, and whether they go. |
+| Table | Why it exists | Switched-off columns | The question |
+|---|---|---|---|
+| `agent_profile_leftovers` | A removed Agent's profile in the Engine, by name, until no key is left in it. |  | The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them. |
+| `agent_profiles` | Names each Agent's own profile in its Company's Engine, for the functions that stay: the Company's profiles, a Run's target and the Provider keys. Its set-up flags (tools_confirmed, tools_pending, skills_shared) are read by no product code since #1057: a profile is made once with what is its own, and nothing confirms it (tests/profile-records-off.test.mjs). | `tools_confirmed`, `tools_pending`, `skills_shared`, `model_choice`, `learning_mode_choice` | The next spec: the list of Agents kept in step with the Engine's profiles, which this row is part of. |
+| `company_profiles` | That a Company's own profile, the main Agent's, is made in its Engine, which the one loop that still makes it reads (#1057), and the profile it names for the Company's profiles and the Provider keys. Its set-up flags (tools_confirmed, tools_pending, skills_shared) are read by no product code since #1057 (tests/profile-records-off.test.mjs). | `tools_confirmed`, `tools_pending`, `skills_shared`, `model_choice`, `learning_mode_choice` | The next spec: whether the Company's profile is named from its Engine instead of a row of gtmworks. |
+| `conversations` | Each Conversation of a Member with an Agent, and the Engine session it is. | `good_morning`, `good_morning_day` | The next spec: which of its columns copy what the Engine holds, and whether they go. |
+| `hermes_agents` | Each Agent of a Company: its name, its speciality, its profile and who asked for it. Its instructions and apps columns are read by no product code since #1058: an Agent's instructions are its Engine profile's soul, and the Apps it lacks are not listed from a copy (tests/agent-row-off.test.mjs). | `instructions`, `apps` | The next spec: which of its columns copy what the Engine holds, and whether they go. |
 
 ## Worker loops (10)
 
