@@ -797,28 +797,6 @@
 .gw .vw-off .btn .gw-icon { width: 16px; height: 16px; }
 @media (hover: hover) { .gw .vw-off .btn:hover { background: var(--gw-primary-hover); } }
 .gw .vw__stage > .scr-err { margin: 0; padding: 0; }
-/* A step handed over on the Screen (#714; design-reference: .vw-hand, .vw-hand .badge, .vw-hand__t, .ck-badge,
-   .scr-st--wait): the banner under the Screen in the view, and the card's waiting state. */
-.gw .vw-hand {
-  width: 100%; max-width: min(100%, calc((100dvh - 380px) * 1.6));
-  display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--gw-r-md);
-  background: var(--gw-bg-pane); box-shadow: var(--gw-shadow-card); flex-wrap: wrap;
-}
-.gw .vw-hand .badge { align-self: center; }
-.gw .vw-hand .ck-badge .gw-icon { width: 13px; height: 13px; }
-.gw .vw-hand__t { flex: 1 1 240px; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
-.gw .vw-hand__t b { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 1.5; }
-.gw .vw-hand__t span { font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
-.gw .vw-hand .btn {
-  display: inline-flex; align-items: center; justify-content: center; flex: none; height: 36px; padding: 0 var(--s4); border-radius: var(--gw-r-full);
-  font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); white-space: nowrap; cursor: pointer; background: var(--gw-primary); color: var(--gw-on-primary);
-  transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
-}
-.gw .vw-hand .btn:disabled { background: var(--gw-primary-disabled); color: var(--gw-text-4); cursor: default; }
-@media (hover: hover) { .gw .vw-hand .btn:hover:not(:disabled) { background: var(--gw-primary-hover); } }
-@media (prefers-reduced-motion: reduce) { .gw .vw-hand .btn { transition: none; } }
-@media (max-width: 599px) { .gw .vw-hand { max-width: 100%; } }
-.gw .details .scr-st--wait { color: var(--gw-wait-text); font-weight: var(--gw-fw-semibold); }
 .gw .vw__foot { display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s5); border-top: 0.5px solid var(--gw-border-3); background: var(--gw-bg-chrome); flex-wrap: wrap; }
 .gw .vw-mode { flex: 1 1 320px; min-width: 0; display: grid; gap: 2px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
 .gw .vw-mode b { color: var(--gw-text-1); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); }
@@ -1029,9 +1007,9 @@
 .gw .born--empty { justify-content: center; }
 .gw .born--sov { margin-top: 2px; }
 
-/* A card an Agent's reply carries (#136; design-reference: .card, .card__head, .card__sub, .kv, .card--draft,
-   .tool-tile--ink, .card-in): one frame for every kind, after the reply's words. Named reply-card, since .card is the
-   board's (app/globals.css). A draft with no rows keeps the frame's inner space under its head. */
+/* The Engine's own cards (#138, #163; design-reference: .card, .card__head, .card__sub, .kv, .card-in): one frame for a
+   question and a permission request, after the reply's words. Named reply-card, since .card is the board's
+   (app/globals.css). */
 .gw .reply-card { width: 100%; max-width: 100%; display: flex; flex-direction: column; overflow: clip; background: var(--gw-bg-pane); border-radius: var(--gw-r-card); box-shadow: var(--gw-shadow-card); }
 .gw .reply-card.card-in { animation: gw-rise var(--gw-dur-slow) var(--gw-ease-out); }
 .gw .turn > .bubble + .reply-card { margin-top: 4px; }
@@ -1043,23 +1021,6 @@
 .gw .reply-card .kv__row + .kv__row { border-top: 1px solid var(--gw-border-3); }
 .gw .reply-card dt { color: var(--gw-text-2); }
 .gw .reply-card dd { margin: 0; color: var(--gw-text-1); overflow-wrap: anywhere; }
-.gw .reply-card--draft .kv { margin-bottom: 16px; }
-/* A badge's icon (the step handed over on the Screen and its card). */
-.gw .ck-badge .gw-icon { width: 13px; height: 13px; }
-/* A review (#137; design-reference: .rv-list, .rv-item, .rv-n, .rv-q, .rv-badge, .rv-note, .rv-decision): one numbered
-   verdict per reviewed text with the note under it, then the decision. */
-.gw .reply-card .rv-list { list-style: none; margin: 12px 16px 0; padding: 0; border-top: 1px solid var(--gw-border-3); }
-.gw .reply-card .rv-item { padding: 10px 0; }
-.gw .reply-card .rv-item + .rv-item { border-top: 1px solid var(--gw-border-3); }
-.gw .reply-card .rv-item__top { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: start; gap: 8px; }
-.gw .reply-card .rv-n { font-size: var(--gw-fs-xs); line-height: 22px; color: var(--gw-text-3); font-variant-numeric: tabular-nums; }
-.gw .reply-card .rv-q { font-size: var(--gw-fs-base); line-height: 1.6; color: var(--gw-text-1); overflow-wrap: anywhere; }
-.gw .reply-card .rv-badge { color: var(--gw-text-2); }
-.gw .reply-card .rv-badge .gw-icon { width: 12px; height: 12px; }
-.gw .reply-card .rv-badge.is-fix { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); box-shadow: var(--gw-border-1) 0 0 0 0.5px inset; }
-.gw .reply-card .rv-note { margin: 2px 0 0; padding-inline-start: 28px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); overflow-wrap: anywhere; }
-.gw .reply-card .rv-decision { display: flex; align-items: baseline; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid var(--gw-border-3); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-1); }
-.gw .reply-card .rv-decision__l { flex: none; color: var(--gw-text-3); }
 /* A question (#138; design-reference: .qcard, .opt, .card.is-just): the question, the hint, and one lettered row per
    choice, a button while it is open. Answered, only the answer stays, its letter filled and a check after it; typed
    words have no letter and wrap. The reference's description and cost chip are not drawn. */
@@ -1113,12 +1074,6 @@
 }
 @media (hover: hover) { .gw .reply-card .chip:hover { background: var(--gw-bg-elevated-hover); } }
 .gw .reply-card--ask1.is-resolved .card__outcome { padding-top: 8px; }
-/* A step handed to the person (#139; design-reference: .hcard, .ck-badge, .card__actions, .card__outcome, .card.is-resolved,
-   .card.is-just): the badge, the app's tile, the title, its rows, then "Open the draft" and "Done it"; once done, the
-   outcome line with its check, which draws on the page where it was pressed. */
-.gw .reply-card .ck-badge { align-self: flex-start; }
-.gw .reply-card .ck-badge .gw-icon { width: 13px; height: 13px; }
-.gw .reply-card--hand .card__head { padding-top: 8px; }
 .gw .reply-card.is-resolved .card__head { padding-bottom: 0; }
 .gw .reply-card.is-resolved .kv { margin-bottom: 0; }
 .gw .reply-card .card__actions .btn .gw-icon { width: 16px; height: 16px; }
@@ -1127,10 +1082,10 @@
 @media (hover: hover) {
   .gw .reply-card .btn--primary:hover:not(:disabled) { background: var(--gw-primary-hover); }
 }
-.gw .reply-card :is(.hand__error, .permission__error, .connect__error) { margin: -6px 0 0; padding: 0 16px 16px; font-size: var(--gw-fs-sm); color: var(--gw-danger-text); }
+.gw .reply-card .permission__error { margin: -6px 0 0; padding: 0 16px 16px; font-size: var(--gw-fs-sm); color: var(--gw-danger-text); }
 .gw .reply-card.is-just .card__outcome .gw-icon path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: gw-draw-check 380ms var(--gw-ease-out) 140ms forwards; }
 /* A request to allow an action (#163; design-reference: the approval card, .card, .kv, .card__actions, .card__outcome,
-   .card.is-just): the hand card's frame, rows, buttons and outcome line, as one card system. Its title may be the
+   .card.is-just): the question card's frame, rows, buttons and outcome line, as one card system. Its title may be the
    Engine's command, one long word. */
 .gw .reply-card--permission .card__title { overflow-wrap: anywhere; }
 /* A reply's steps (#141; design-reference: .steps, .step, the chevron turning, the steps rising and the check drawing): the
@@ -1219,8 +1174,8 @@
      inside the composer's own margin and gap so it covers no text. */
   .gw .composer__send { position: relative; }
   .gw .composer__send::before { content: ""; position: absolute; inset: -8px; }
-  /* The made card's Open button and the hand card's buttons keep the reference's 36px; an invisible band above and below
-     makes them 44px. */
+  /* The made card's Open button and a card's buttons keep the reference's 36px; an invisible band above and below makes
+     them 44px. */
   .gw :is(.ac-actions, .reply-card .card__actions) .btn { position: relative; }
   .gw :is(.ac-actions, .reply-card .card__actions) .btn::before { content: ""; position: absolute; inset: -4px 0; }
   .gw .note__link { position: relative; }
