@@ -1751,7 +1751,9 @@ elif [ "$operation" = update ] && [ -n "$release_image" ]; then
   refuse_agents_on_company_profile || return 1
 elif [ "$operation" = update ] && [ "$GTMWORKS_UPDATE_DOWNLOADED" = 1 ]; then
   # The installer the update downloaded, which finishes it with its own steps: its migrations in their stages (ADR 0023),
-  # its work sandbox image and keys, its Engines.
+  # its work sandbox image and keys, its Engines. The installer that downloaded it may be older than the profile guard
+  # (#1058), so the downloaded one asks it too before anything changes.
+  refuse_agents_on_company_profile || return 1
   # The run that downloaded it kept the previous release's Engine files in the scratch folder this one inherited. An
   # installer from before #479 listed no sandbox parts beside them; nothing of a sandbox is made yet, so the list is
   # made here.
