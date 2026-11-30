@@ -9,18 +9,18 @@ A database function **stays** when product code calls it, or a trigger or policy
 | | All | Stay | Leave |
 |---|---|---|---|
 | Functions | 534 | 196 | 338 |
-| Triggers | 75 | 18 | 57 |
+| Triggers | 74 | 18 | 56 |
 | Policies | 111 | 26 | 85 |
 | Switched-off columns | 22 | | |
 | Known offenders | 24 | | |
 
-## The old board (162)
+## The old board (160)
 
 Guarded by `tests/old-board-off.test.mjs`.
 
 **Tables (14):** `work_cards`, `work_stages`, `work_labels`, `work_card_labels`, `work_checklist`, `work_activity`, `work_creatives`, `work_versions`, `work_comments`, `work_attachments`, `work_assignees`, `work_card_moves`, `work_card_visits`, `approval_steps`
 
-**Functions (73):**
+**Functions (72):**
 
 - `add_waiting_item`
 - `agent_run_facts`
@@ -67,7 +67,6 @@ Guarded by `tests/old-board-off.test.mjs`.
 - `lead_hand_to_agent`
 - `log_card_activity`
 - `log_card_comment`
-- `log_note_edit`
 - `move_work_card`
 - `move_work_card_to_column`
 - `note_mentions`
@@ -96,7 +95,7 @@ Guarded by `tests/old-board-off.test.mjs`.
 - `work_stage_key_guard`
 - `work_stage_place`
 
-**Triggers (29):** `approval_card_guard`, `resolve_waiting_on_card`, `schedule_approved_card`, `stamp_card_visit`, `work_activity_company_log`, `work_assignee_active`, `work_audit`, `work_audit`, `work_audit`, `work_audit`, `work_audit`, `work_audit`, `work_audit`, `work_card_channel_guard`, `work_card_conversation_guard`, `work_card_guard`, `work_card_moved`, `work_card_place`, `work_cards_keep_agent`, `work_comment_author_guard`, `work_comments_company_log`, `work_comments_log_edit`, `work_comments_mentions`, `work_comments_never_deleted`, `work_comments_note_edit`, `work_comments_note_time`, `work_stage_key_guard`, `work_stage_kind_guard`, `work_stage_place`
+**Triggers (28):** `approval_card_guard`, `resolve_waiting_on_card`, `schedule_approved_card`, `stamp_card_visit`, `work_activity_company_log`, `work_assignee_active`, `work_audit`, `work_audit`, `work_audit`, `work_audit`, `work_audit`, `work_audit`, `work_audit`, `work_card_channel_guard`, `work_card_conversation_guard`, `work_card_guard`, `work_card_moved`, `work_card_place`, `work_cards_keep_agent`, `work_comment_author_guard`, `work_comments_company_log`, `work_comments_mentions`, `work_comments_never_deleted`, `work_comments_note_edit`, `work_comments_note_time`, `work_stage_key_guard`, `work_stage_kind_guard`, `work_stage_place`
 
 **Policies (46):** `approval_steps.approval_steps_read`, `work_activity.card_agent_visible`, `work_activity.card_agent_visible_write`, `work_activity.work_read`, `work_assignees.card_agent_visible`, `work_assignees.card_agent_visible_write`, `work_assignees.work_read`, `work_assignees.work_write`, `work_attachments.attachments_insert`, `work_attachments.attachments_read`, `work_attachments.card_agent_visible`, `work_attachments.card_agent_visible_write`, `work_card_labels.card_agent_visible`, `work_card_labels.card_agent_visible_write`, `work_card_labels.work_read`, `work_card_labels.work_write`, `work_card_moves.work_card_moves_read`, `work_card_visits.card_agent_visible`, `work_card_visits.card_agent_visible_write`, `work_card_visits.card_visits_insert`, `work_card_visits.card_visits_read`, `work_card_visits.card_visits_update`, `work_cards.card_agent_visible`, `work_cards.card_current`, `work_cards.work_read`, `work_cards.work_write`, `work_checklist.card_agent_visible`, `work_checklist.card_agent_visible_write`, `work_checklist.work_read`, `work_checklist.work_write`, `work_comments.card_agent_visible`, `work_comments.card_agent_visible_write`, `work_comments.work_comment_insert`, `work_comments.work_read`, `work_creatives.card_agent_visible`, `work_creatives.card_agent_visible_write`, `work_creatives.work_read`, `work_creatives.work_write`, `work_labels.work_manage`, `work_labels.work_read`, `work_stages.work_manage`, `work_stages.work_read`, `work_versions.card_agent_visible`, `work_versions.card_agent_visible_write`, `work_versions.work_read`, `work_versions.work_write`
 
@@ -495,11 +494,11 @@ Guarded by `tests/conversation-model-off.test.mjs`.
 - `refuse_conversation_model`
 - `set_conversation_model`
 
-## No switched-off table (unreached by current code) (46)
+## No switched-off table (unreached by current code) (47)
 
 No switched-off table, check, trigger or policy names these functions: they leave on their own when a clean-up drops them.
 
-**Functions (46):**
+**Functions (47):**
 
 - `agent_fields_valid`
 - `agent_may_move`
@@ -524,6 +523,7 @@ No switched-off table, check, trigger or policy names these functions: they leav
 - `log_memory_edit`
 - `log_memory_forget`
 - `log_memory_reset`
+- `log_note_edit`
 - `log_skill_change`
 - `make_administrator_password_link`
 - `manage_hermes_agent_leased`

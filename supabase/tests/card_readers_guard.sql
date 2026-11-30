@@ -41,7 +41,7 @@ insert into decisions
  union all select 'public.can_see_card(uuid,bigint)','exempt','the read rule itself'
  union all select fn,'exempt','a trigger: it runs on a write the table''s own rules admitted, answers no caller, and every row it writes is read under card_agent_visible' from unnest(array[
   'public.approval_card_guard()','public.conversation_reply_card()','public.log_card_activity()','public.log_card_comment()',
-  'public.log_note_edit()','public.note_mentions()',
+  'public.note_mentions()',
   'public.resolve_waiting_on_card()','public.schedule_approved_card()','public.work_audit()','public.work_card_place()','public.work_guard()',
   'public.channel_run_card()','public.channel_reply_card()']) fn
  union all select 'public.keep_record_agent()','exempt','a trigger: it keeps the Agent a Card, a Conversation or a channel call was made with when that Agent is removed (#702), reading only whether the Agent still exists; it answers no caller'

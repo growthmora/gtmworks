@@ -7680,10 +7680,8 @@ CREATE FUNCTION public.log_note_edit() RETURNS trigger
     SET search_path TO ''
     AS $$
 begin
- perform set_config('gtmworks.note_log_edit',new.id::text,true);
  update public.company_log set body=new.body, details=details || jsonb_build_object('edited_at',new.edited_at)
   where source='work_comments' and source_id=new.id;
- perform set_config('gtmworks.note_log_edit','',true);
  return null;
 end $$;
 
@@ -9976,11 +9974,6 @@ CREATE FUNCTION public.refuse_log_change() RETURNS trigger
     SET search_path TO ''
     AS $$
 begin
- if tg_op='UPDATE' and old.source='work_comments' and current_setting('gtmworks.note_log_edit',true)=old.source_id::text
-  and to_jsonb(new) - 'body' - 'details' = to_jsonb(old) - 'body' - 'details'
-  and new.details - 'edited_at' = old.details - 'edited_at' and new.details->>'edited_at' is not null then
-  return new;
- end if;
  raise exception 'logIsPermanent' using errcode='42501';
 end $$;
 
@@ -16802,12 +16795,6 @@ CREATE TRIGGER work_comment_author_guard BEFORE INSERT ON public.work_comments F
 --
 
 CREATE TRIGGER work_comments_company_log AFTER INSERT ON public.work_comments FOR EACH ROW EXECUTE FUNCTION public.log_card_comment();
-
---
--- Name: work_comments work_comments_log_edit; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_comments_log_edit AFTER UPDATE ON public.work_comments FOR EACH ROW EXECUTE FUNCTION public.log_note_edit();
 
 --
 -- Name: work_comments work_comments_mentions; Type: TRIGGER; Schema: public; Owner: postgres

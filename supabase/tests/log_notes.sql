@@ -37,7 +37,7 @@ select throws_ok($$select public.edit_card_note('10000000-0000-0000-0000-0000000
 select ok(public.edit_card_note('10000000-0000-0000-0000-000000000001',(select id from notes where label='draft'),'Second draft'),'the writer edits a note in its first five minutes');
 select is((select body from public.work_comments where id=(select id from notes where label='draft')),'Second draft','the note has its new text');
 select is((select string_agg(body||'|'||(details->>'edited_at' is not null)::text,',') from public.company_log where source='work_comments' and source_id=(select id from notes where label='draft')),
- 'Second draft|true','its one log row follows, marked edited');
+ 'First draft|false','its one log row stays as written: the old board''s notes are off and the log is permanent (#1093)');
 select is((select count(*)::int from public.work_activity where action='comment_added' and details->>'id'=(select id from notes where label='draft')::text),1,'an edit is not a second comment in the Card''s activity');
 select ok(not public.edit_card_note('10000000-0000-0000-0000-000000000001',(select id from notes where label='draft'),'Second draft'),'saving the same text changes nothing');
 select throws_ok($$select public.edit_card_note('10000000-0000-0000-0000-000000000001',(select id from notes where label='draft'),E'  \n ')$$,'22023','noteFailed','an empty note is refused');

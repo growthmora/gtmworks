@@ -317,26 +317,13 @@ begin
   on conflict (source,source_id) do nothing;
 end $$;
 
--- A note's log row followed its note's text. The old board's notes are switched off, so nothing writes such a row any
--- more; the one exception stays for the rows an install already holds, marked by the trigger that writes it, without
--- reading the switched-off note.
-create or replace function public.log_note_edit() returns trigger
-language plpgsql security definer set search_path='' as $$
-begin
- perform set_config('gtmworks.note_log_edit',new.id::text,true);
- update public.company_log set body=new.body, details=details || jsonb_build_object('edited_at',new.edited_at)
-  where source='work_comments' and source_id=new.id;
- perform set_config('gtmworks.note_log_edit','',true);
- return null;
-end $$;
+-- A note's log row followed its note's text through a trigger on the old board's notes. The old board is switched off,
+-- and the log is permanent: the trigger goes, so no update of the log is ever allowed. The trigger's function stays with
+-- its table until its removal spec names it.
+drop trigger if exists work_comments_log_edit on public.work_comments;
 
 create or replace function public.refuse_log_change() returns trigger
 language plpgsql set search_path='' as $$
 begin
- if tg_op='UPDATE' and old.source='work_comments' and current_setting('gtmworks.note_log_edit',true)=old.source_id::text
-  and to_jsonb(new) - 'body' - 'details' = to_jsonb(old) - 'body' - 'details'
-  and new.details - 'edited_at' = old.details - 'edited_at' and new.details->>'edited_at' is not null then
-  return new;
- end if;
  raise exception 'logIsPermanent' using errcode='42501';
 end $$;
