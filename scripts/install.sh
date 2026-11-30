@@ -1845,7 +1845,12 @@ docker run --rm --env-file .env.install -v "$PWD/lib:/code:ro" "$node_image" nod
 # A broken gateway config stops here, before migrations or any container changes, while the old version still serves.
 echo 'Checking gateway configuration...'
 compose run --rm --no-deps gateway nginx -t
-if [ "$operation" = install ]; then compose up -d --wait db auth rest storage; fi
+if [ "$operation" = install ]; then
+  compose up -d --wait db auth rest storage
+  # A repeat install starts the database first, then refuses an old-profile install before any migration, exactly as an
+  # update does (#1058). A fresh database has no Agents, so this reads zero.
+  refuse_agents_on_company_profile || exit 1
+fi
 # The image every Company's work sandbox runs (#392, ADR 0020): pulled from the release's pin or built from this
 # checkout, and recorded before anything can make a Company's sandbox. It comes before the migrations (#397), so an
 # update whose image cannot be pulled stops with the schema as it was and the release it runs still serving.

@@ -110,20 +110,21 @@ test('Connect on a row signs in for this Agent after Disconnect: Connecting… w
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${writer}`);
  const tools=section(page,'Writer');
  await tools.getByRole('button',{name:'Manage'}).click();
- const row=tools.locator('.panel-row').filter({hasText:'Canva'});
+ // Notion is Writer's alone: reconnecting it must never put it in Lead's profile (#1058 keeps the old isolation check).
+ const row=tools.locator('.panel-row').filter({hasText:'Notion'});
  await row.getByRole('button',{name:'Disconnect'}).click();
- await expect(page.locator('.toast').filter({hasText:'Canva disconnected'})).toBeVisible();
+ await expect(page.locator('.toast').filter({hasText:'Notion disconnected'})).toBeVisible();
  await expect(row.locator('.panel-row__meta')).toHaveText('Connect');
  const [vendor]=await Promise.all([page.waitForEvent('popup'),row.getByRole('button',{name:'Connect'}).click()]);
  await expect(row.locator('.panel-row__meta')).toHaveText('Connecting…');
  answer();
  await expect(row.locator('.panel-row__meta')).toHaveText('Connected',{timeout:20000});
- await expect(row.locator('.panel-row__d')).toHaveText(use('canva'));
- await expect(page.locator('.toast').filter({hasText:'Canva connected'})).toBeVisible();
+ await expect(row.locator('.panel-row__d')).toHaveText(use('notion'));
+ await expect(page.locator('.toast').filter({hasText:'Notion connected'})).toBeVisible();
  await vendor.close();
- expect(servers(own).canva?.enabled).toBe(true);
- expect(servers(profile).canva,'Lead still has it').toBeDefined();
- await expect.poll(async()=>(await appLog()).slice(-2)).toEqual([{actor_id:omar,action:'app_disconnected',app:'canva',agent:'Writer'},{actor_id:omar,action:'app_connected',app:'canva',agent:'Writer'}]);
+ expect(servers(own).notion?.enabled).toBe(true);
+ expect(servers(profile).notion,'Lead never gets Writer\'s app').toBeUndefined();
+ await expect.poll(async()=>(await appLog()).slice(-2)).toEqual([{actor_id:omar,action:'app_disconnected',app:'notion',agent:'Writer'},{actor_id:omar,action:'app_connected',app:'notion',agent:'Writer'}]);
 });
 
 // #770: the last good list read in the last minute stays when the Engine does not answer, so a slow moment never reads as
