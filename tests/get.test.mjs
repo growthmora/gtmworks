@@ -594,7 +594,7 @@ test('a backup with less than twice the last archive free stops before changing 
  assert.equal(existsSync(join(backups,`gtmworks-${today}T000000Z-1.tgz`)),true,'the last archive stays');
 });
 
-test('a restore keeps the old archive it names when the backup prunes for space', t => {
+test('a restore keeps the old archive it names, even through a symlink, when the backup prunes for space', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
  const backups=join(m.dir,'backups');
@@ -602,14 +602,16 @@ test('a restore keeps the old archive it names when the backup prunes for space'
  const day=offset=>new Date(Date.now()-offset*86400000).toISOString().slice(0,10).replaceAll('-','');
  // Twelve older archives: the ten newest survive retention, so the two oldest would be pruned.
  for(let age=10;age<=21;age++) writeFileSync(join(backups,`gtmworks-${day(age)}T000000Z-100.tgz`),'old');
- const restoring=join(backups,`gtmworks-${day(21)}T000000Z-100.tgz`);
+ const target=join(backups,`gtmworks-${day(21)}T000000Z-100.tgz`);
+ const restoring=join(backups,'latest.tgz');
+ symlinkSync(target,restoring);
  // No free space: the restore's own safety backup prunes first, and the archive it is restoring is old enough to go.
  writeFileSync(join(m.root,'bin/df'),'#!/bin/sh\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\nfake 1000000 1 0 100%% /\\n"\n',{mode:0o755});
  m.clear();
  const failed=m.gtmworks(['restore',restoring,'--version','v1.2.3','--yes']);
  assert.equal(failed.status,1,failed.stdout);
  assert.match(failed.stderr,/Not enough free space in .*\/backups/);
- assert.equal(existsSync(restoring),true,'the archive the restore names is never pruned');
+ assert.equal(existsSync(target),true,'the archive the restore names through its symlink is never pruned');
  assert.equal(existsSync(join(backups,`gtmworks-${day(20)}T000000Z-100.tgz`)),false,'an older archive outside retention is pruned');
  assert.deepEqual(m.installer(),[],'no backup and no restore ran');
 });

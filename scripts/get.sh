@@ -743,8 +743,9 @@ op_restore() {
   esac
   [ -f "$archive" ] || fail "There is no backup archive at $archive."
   in_install
-  # The archive this restore names is never pruned by the backup's own free-space check below (#1115).
-  restore_archive=$archive
+  # The archive this restore names is never pruned by the backup's own free-space check below (#1115). A symlink is
+  # resolved first, so pruning protects the archive it names, not only the link's name.
+  restore_archive=$(readlink -f "$archive" 2> /dev/null) || restore_archive=$archive
   lock_update
   check_project_owner
   if [ -z "$version" ]; then run_installer restore "$archive"; return; fi
