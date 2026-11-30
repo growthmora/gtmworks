@@ -86,7 +86,7 @@ select is(pg_temp.answer(format('select card from public.archive_cards(%L,array[
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 select is(pg_temp.archived('10000000-0000-0000-0000-000000000001'),'Archive project,Archive writing','a Member Ads is hidden from does not see its archived Card');
 select is(pg_temp.answer(format('select public.restore_cards(%L,array[%s])','10000000-0000-0000-0000-000000000001',pg_temp.card('Archive ads'))),'','nor restores it');
-select is((select count(*)::int from public.company_log where card_id=pg_temp.card('Archive ads')),0,'nor reads its log rows');
+select is((select count(*)::int from public.company_log where card_id=pg_temp.card('Archive ads')),2,'and reads its log rows, which the Activity log keeps for every Member since the old board left (#1093)');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 
 -- Another Company reaches nothing.

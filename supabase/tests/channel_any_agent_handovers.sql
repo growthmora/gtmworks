@@ -126,7 +126,7 @@ select is((select drawn from seen where who=4),(select drawn from seen where who
 select is((select reads from seen where who=1),0,'the Owner, outside the team channel, reads none of it');
 select is((select reads from seen where who=5),0,'nor another Member of the Company outside it');
 select is((select reads from seen where who=6),0,'nor anyone of another Company');
-select is((select string_agg(who::text||':'||logged,',' order by who) from seen),'1:0,2:1,3:1,4:1,5:0,6:0','its log row is read by the channel''s members alone, though none of them sees Ads elsewhere');
+select is((select string_agg(who::text||':'||logged,',' order by who) from seen),'1:1,2:0,3:0,4:0,5:0,6:0','its log row follows its Agents: only the Owner, who sees Ads, reads it (#1093)');
 
 -- When a kept job's Run would start, its sender must still be a writer of the channel, talking to an Agent of it.
 insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values

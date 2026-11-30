@@ -37,18 +37,8 @@
   },
   {
    "kind": "function",
-   "name": "approval_holds",
-   "ticket": 1093
-  },
-  {
-   "kind": "function",
    "name": "archive_conversations",
    "ticket": 1098
-  },
-  {
-   "kind": "function",
-   "name": "can_see_card",
-   "ticket": 1093
   },
   {
    "kind": "function",
@@ -87,11 +77,6 @@
   },
   {
    "kind": "function",
-   "name": "log_chat_event",
-   "ticket": 1093
-  },
-  {
-   "kind": "function",
    "name": "log_conversation_archive",
    "ticket": 1098
   },
@@ -112,11 +97,6 @@
   },
   {
    "kind": "function",
-   "name": "refuse_log_change",
-   "ticket": 1093
-  },
-  {
-   "kind": "function",
    "name": "restore_conversations",
    "ticket": 1098
   },
@@ -131,54 +111,9 @@
    "ticket": 1094
   },
   {
-   "kind": "function",
-   "name": "waiting_list",
-   "ticket": 1093
-  },
-  {
-   "kind": "policy",
-   "name": "company_log.card_agent_visible",
-   "ticket": 1093
-  },
-  {
-   "kind": "policy",
-   "name": "company_log.card_agent_visible_write",
-   "ticket": 1093
-  },
-  {
-   "kind": "policy",
-   "name": "company_log.channel_archive_rows",
-   "ticket": 1093
-  },
-  {
-   "kind": "policy",
-   "name": "company_log.company_log_read",
-   "ticket": 1093
-  },
-  {
-   "kind": "policy",
-   "name": "waiting_items.card_agent_visible",
-   "ticket": 1093
-  },
-  {
-   "kind": "policy",
-   "name": "waiting_items.card_agent_visible_write",
-   "ticket": 1093
-  },
-  {
-   "kind": "policy",
-   "name": "waiting_items.waiting_items_read",
-   "ticket": 1093
-  },
-  {
    "kind": "trigger",
    "name": "agent_look_given",
    "ticket": 1097
-  },
-  {
-   "kind": "trigger",
-   "name": "company_log_append_only",
-   "ticket": 1093
   },
   {
    "kind": "trigger",

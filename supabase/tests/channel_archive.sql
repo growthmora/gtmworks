@@ -54,8 +54,8 @@ select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 -- What the confirmation names, for a Member who may archive: the Run working, the Run waiting its turn, the question,
 -- the request and the handed step.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
-select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind in ('channel_question','channel_hand','channel_mention')),3,
- 'Contributor 3 waits on the question, the handed step and their mention');
+select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind in ('channel_question','channel_hand','channel_mention')),0,
+ 'Contributor 3 has no Channel item in their list: the kinds left with Channels (#1093)');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select is((select array_agg(kind||':'||agent||':'||title order by kind,title) from public.channel_archive_stops('e6750000-0000-0000-0000-000000000011')),
  array['hand:Ads:Publish the article','permission:Ads:delete the exports','question:Ads:Which angle first?','run:Ads:'],
@@ -138,11 +138,11 @@ select is((select actor_id::text||':'||actor_name||':'||(details->>'channel') fr
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 select is_empty($$select * from public.archived_channels('10000000-0000-0000-0000-000000000001')$$,'a Member outside it finds nothing under Archived');
 select is((public.conversation_counts('10000000-0000-0000-0000-000000000001')->>'archived')::int,0,'nor counts anything there');
-select is_empty($$select * from public.company_log where action in ('channel_archived','channel_restored')$$,'and no log row of it');
+select is((select count(*)::int from public.company_log where action in ('channel_archived','channel_restored')),1,'and reads the Channel''s archive row: the log keeps it for every Member since Channels left (#1093)');
 select is_empty($$select * from public.channels where id='e6750000-0000-0000-0000-000000000011'$$,'and no channel');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is_empty($$select * from public.archived_channels('10000000-0000-0000-0000-000000000001')$$,'nor does the Owner outside it');
-select is_empty($$select * from public.company_log where action in ('channel_archived','channel_restored')$$,'who reads no log row of it either');
+select is((select count(*)::int from public.company_log where action in ('channel_archived','channel_restored')),1,'who reads the Channel''s archive row too, as every Member does since Channels left (#1093)');
 select throws_ok($$select public.restore_channel('10000000-0000-0000-0000-000000000001','e6750000-0000-0000-0000-000000000011')$$,'P0002','channelNotFound','and cannot restore it');
 select set_config('request.jwt.claim.sub','e6759000-0000-0000-0000-000000000001',true);
 select is_empty($$select * from public.archived_channels('10000000-0000-0000-0000-000000000001')$$,'another Company''s Manager reads nothing');

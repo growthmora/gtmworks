@@ -29,10 +29,10 @@ select results_eq($$select conversation_id,run_id,call_id,kind,title,state,conte
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select results_eq($$select kind,title,asked_by,conversation_id,card_id from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='question'$$,
- $$values ('question','Which audience first?','Ads','f2000000-0000-0000-0000-000000000003'::uuid,null::bigint)$$,'the Contributor reads their question waiting, from Ads, opening their Conversation');
+ $$select null::text,null::text,null::text,null::uuid,null::bigint where false$$,'a stored question is no part of the Contributor''s list since #1093');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select is((select string_agg(conversation_id::text,',') from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='question'),'f2000000-0000-0000-0000-000000000001',
- 'the Owner reads only the question of their own Conversation');
+select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='question'),0,
+ 'and the Owner reads none in theirs either');
 
 -- Only the Conversation's own person answers, never a Viewer; one answer, however often or from however many tabs.
 reset role;
@@ -101,7 +101,7 @@ reset role;
 select is((select state from public.reply_cards where conversation_id='f2000000-0000-0000-0000-000000000005'),'open','a read that began before the question was kept does not close it');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
-select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='question'),1,'the second Contributor''s question waits');
+select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='question'),0,'the second Contributor''s stored question is no part of the list (#1093)');
 reset role;
 set local role service_role;
 select public.track_run_question('f2000000-0000-0000-0000-000000000005','q-run-5',null,false,'2026-06-10T10:21:00Z');

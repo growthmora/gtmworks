@@ -179,10 +179,10 @@ select is((select state from pg_temp.states() where name='Lead'),'asleep','and s
 select set_config('request.jwt.claim.sub','',true);
 select is(public.wake_agent('10000000-0000-0000-0000-000000000001',(select agent from named where name='Lead')),false,'nor wakes an Agent with no session');
 
--- The previous release's read still answers on this schema, in its own shape: it lists the question the old record kept
--- on Hook's old Card, which this release's face leaves out.
+-- The previous release's read still answers on this schema, in its own shape: it lists no stored question on Hook's old
+-- Card, as #1093's list leaves it out.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select results_eq($$select running,waiting_mine from public.agent_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Hook')$$,
- $$values (false,true)$$,'the previous release''s agent_states keeps its columns and meaning');
+ $$values (false,false)$$,'the previous release''s agent_states keeps its columns, and waits on no stored question (#1093)');
 select * from finish();
 rollback;

@@ -157,7 +157,7 @@ select is((select reads from seen where who=3),1,'the Contributor reads it');
 select is((select reads from seen where who=4),1,'the Viewer reads it too');
 select is((select reads from seen where who=5),0,'a Member of the Company outside the channel reads none of it');
 select is((select reads from seen where who=6),0,'and another Company reads none');
-select is((select string_agg(who::text||':'||logged,',' order by who) from seen),'1:1,2:1,3:1,4:1,5:0,6:0','its log row is read by the channel''s members alone');
+select is((select string_agg(who::text||':'||logged,',' order by who) from seen),'1:1,2:0,3:0,4:0,5:0,6:0','its log row follows its Agents: only the Owner who sees both reads it (#1093)');
 
 -- The table itself answers none of it: a channel's handover is read through channel_handovers alone, so no channel member
 -- reads its row (and the Engine run id it keeps) from the table. Only one place is a handover's.

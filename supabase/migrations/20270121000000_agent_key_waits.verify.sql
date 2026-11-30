@@ -38,7 +38,7 @@ select json_build_object(
   and not has_function_privilege('anon','public.lead_create_agent'::regproc,'execute'),
  'runs_held',position('agent_key_waits' in pg_get_functiondef('public.agent_profile_refusal(text,uuid,uuid)'::regprocedure))>0,
  'owner_sees_it',position('''agent_key''' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))>0
-  and position('''question''' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))>0
+  and position('reply_cards' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0
   and pg_get_function_result('public.waiting_list(uuid)'::regprocedure)='TABLE(kind text, id bigint, title text, body text, asked_by text, card_id bigint, conversation_id uuid, created_at timestamp with time zone)',
  'settle_checks_under_lock',position('pg_advisory_xact_lock' in pg_get_functiondef('public.settle_provider_key_holds(uuid,text[],bigint)'::regprocedure))
    between 1 and position('k.version>' in pg_get_functiondef('public.settle_provider_key_holds(uuid,text[],bigint)'::regprocedure))-1,

@@ -8,19 +8,19 @@ A database function **stays** when product code calls it, or a trigger or policy
 
 | | All | Stay | Leave |
 |---|---|---|---|
-| Functions | 534 | 198 | 336 |
+| Functions | 534 | 196 | 338 |
 | Triggers | 75 | 18 | 57 |
-| Policies | 116 | 31 | 85 |
+| Policies | 111 | 26 | 85 |
 | Switched-off columns | 22 | | |
-| Known offenders | 37 | | |
+| Known offenders | 24 | | |
 
-## The old board (160)
+## The old board (162)
 
 Guarded by `tests/old-board-off.test.mjs`.
 
 **Tables (14):** `work_cards`, `work_stages`, `work_labels`, `work_card_labels`, `work_checklist`, `work_activity`, `work_creatives`, `work_versions`, `work_comments`, `work_attachments`, `work_assignees`, `work_card_moves`, `work_card_visits`, `approval_steps`
 
-**Functions (71):**
+**Functions (73):**
 
 - `add_waiting_item`
 - `agent_run_facts`
@@ -28,6 +28,7 @@ Guarded by `tests/old-board-off.test.mjs`.
 - `answer_note_start`
 - `approval_actor`
 - `approval_card_guard`
+- `approval_holds`
 - `archive_cards`
 - `archived_card_count`
 - `archived_card_list`
@@ -36,6 +37,7 @@ Guarded by `tests/old-board-off.test.mjs`.
 - `backfill_review_approvals`
 - `begin_note_start`
 - `board_cards`
+- `can_see_card`
 - `can_see_card_file`
 - `card_archive_stops`
 - `card_chat_person`
@@ -302,7 +304,7 @@ Guarded by `tests/old-company-choices-off.test.mjs`.
 
 **Policies (3):** `company_fallback_models.company_fallback_models_read`, `company_provider_models.company_provider_models_read`, `provider_names.provider_names_members_read`
 
-## The features ADR 0033 item 6 removes (184)
+## The features ADR 0033 item 6 removes (185)
 
 Guarded by `tests/removed-off.test.mjs`.
 
@@ -310,7 +312,7 @@ Guarded by `tests/removed-off.test.mjs`.
 
 **Columns (8):** `members.grant_publishing`, `members.grant_money_figures`, `members.grant_customer_data`, `member_invitations.grant_publishing`, `member_invitations.grant_money_figures`, `member_invitations.grant_customer_data`, `conversations.good_morning`, `conversations.good_morning_day`
 
-**Functions (137):**
+**Functions (138):**
 
 - `agent_access_named`
 - `agent_access_waits`
@@ -337,6 +339,7 @@ Guarded by `tests/removed-off.test.mjs`.
 - `begin_note_start`
 - `can_decide_waiting_rule`
 - `can_open_agent_for`
+- `can_see_card`
 - `card_archive_stops`
 - `card_wait`
 - `channel_hand_to_agent`
@@ -545,7 +548,7 @@ No switched-off table, check, trigger or policy names these functions: they leav
 - `set_agent_subagents`
 - `words_of`
 
-## Known offenders (37)
+## Known offenders (24)
 
 | Kind | Name | Names | Cleared by |
 |---|---|---|---|
@@ -556,9 +559,7 @@ No switched-off table, check, trigger or policy names these functions: they leav
 | function | `agent_permission_grants` | channel_permissions, channel_runs, reply_cards | #1094 |
 | function | `agent_permission_inflight` | channel_permissions, channel_runs, reply_cards | #1094 |
 | function | `agent_permission_sending` | channel_permissions, channel_runs, reply_cards | #1094 |
-| function | `approval_holds` | approval_steps | #1093 |
-| function | `archive_conversations` | agent_handovers, channel_messages, channel_runs, conversation_attachments, conversation_messages, conversation_queued_turns, conversation_run_ends, conversation_run_reservations, reply_cards, stopped_runs, work_cards | #1098 |
-| function | `can_see_card` | work_cards | #1093 |
+| function | `archive_conversations` | agent_handovers, channel_messages, channel_runs, conversation_attachments, conversation_messages, conversation_queued_turns, conversation_run_ends, conversation_run_reservations, reply_cards, stopped_runs | #1098 |
 | function | `company_agent_models` | model_choice | #1097 |
 | function | `conversation_archive_stops` | agent_handovers | #1098 |
 | function | `conversation_title` | conversation_attachments, conversation_messages | #1094 |
@@ -566,23 +567,12 @@ No switched-off table, check, trigger or policy names these functions: they leav
 | function | `give_agent_look` | lead_agent_requests, lead_agent_temperaments | #1097 |
 | function | `give_made_agent_look` | lead_agent_requests, lead_agent_temperaments | #1097 |
 | function | `guard_member` | grant_customer_data, grant_money_figures, grant_publishing | #1094 |
-| function | `log_chat_event` | work_cards | #1093 |
-| function | `log_conversation_archive` | conversation_attachments, conversation_messages, work_cards | #1098 |
-| function | `log_conversations_archived` | agent_handovers, channel_messages, channel_runs, conversation_attachments, conversation_messages, conversation_queued_turns, conversation_run_ends, conversation_run_reservations, reply_cards, stopped_runs, work_cards | #1098 |
+| function | `log_conversation_archive` | conversation_attachments, conversation_messages | #1098 |
+| function | `log_conversations_archived` | agent_handovers, channel_messages, channel_runs, conversation_attachments, conversation_messages, conversation_queued_turns, conversation_run_ends, conversation_run_reservations, reply_cards, stopped_runs | #1098 |
 | function | `ready_made_looks` | lead_agent_requests | #1097 |
 | function | `record_company_profile_made` | tools_confirmed, tools_pending | #1097 |
-| function | `refuse_log_change` | work_comments | #1093 |
-| function | `restore_conversations` | conversation_attachments, conversation_messages, work_cards | #1098 |
-| function | `start_engine_conversation` | conversation_attachments, conversation_messages, work_cards | #1094 |
+| function | `restore_conversations` | conversation_attachments, conversation_messages | #1098 |
+| function | `start_engine_conversation` | conversation_attachments, conversation_messages | #1094 |
 | function | `stop_conversation_work` | agent_handovers, channel_messages, channel_runs, conversation_messages, conversation_queued_turns, conversation_run_ends, conversation_run_reservations, reply_cards, stopped_runs | #1094 |
-| function | `waiting_list` | agent_access_requests, agent_change_proposals, approval_steps, channel_agents, channel_messages, channel_people, channel_permissions, channel_runs, channels, conversation_run_ends, lead_agent_requests, reply_cards, work_cards, work_stages | #1093 |
-| policy | `company_log.card_agent_visible` | work_cards | #1093 |
-| policy | `company_log.card_agent_visible_write` | work_cards | #1093 |
-| policy | `company_log.channel_archive_rows` | channel_people, channels | #1093 |
-| policy | `company_log.company_log_read` | agent_handovers, channel_messages, channel_people, channels, reply_cards | #1093 |
-| policy | `waiting_items.card_agent_visible` | work_cards | #1093 |
-| policy | `waiting_items.card_agent_visible_write` | work_cards | #1093 |
-| policy | `waiting_items.waiting_items_read` | agent_rules, channel_messages, channel_people, channels | #1093 |
 | trigger | `agent_look_given` | lead_agent_requests, lead_agent_temperaments | #1097 |
-| trigger | `company_log_append_only` | work_comments | #1093 |
 | trigger | `member_guard` | grant_customer_data, grant_money_figures, grant_publishing | #1094 |

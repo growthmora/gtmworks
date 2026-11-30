@@ -71,19 +71,19 @@ insert into public.reply_cards(company_id,conversation_id,run_id,call_id,kind,ti
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='question'),1,'the Owner reads their question waiting');
+select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='question'),0,'the Owner''s stored question is no part of "Waiting on you" (#1093)');
 select is(public.answer_question('10000000-0000-0000-0000-000000000001','e1430001-0000-0000-0000-000000000001',
  (select id from public.reply_cards where conversation_id='e1430001-0000-0000-0000-000000000001'),0,null,gen_random_uuid()),'claimed','the Owner answers it');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='question'),1,'the Manager reads their question waiting');
+select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='question'),0,'the Manager''s stored question is no part of "Waiting on you" (#1093)');
 select is(public.answer_question('10000000-0000-0000-0000-000000000001','e1430001-0000-0000-0000-000000000002',
  (select id from public.reply_cards where conversation_id='e1430001-0000-0000-0000-000000000002'),1,null,gen_random_uuid()),'claimed','the Manager answers it');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
-select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='question'),1,'the Contributor reads their question waiting');
+select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='question'),0,'the Contributor''s stored question is no part of "Waiting on you" (#1093)');
 select is(public.answer_question('10000000-0000-0000-0000-000000000001','e1430001-0000-0000-0000-000000000003',
  (select id from public.reply_cards where conversation_id='e1430001-0000-0000-0000-000000000003'),0,null,gen_random_uuid()),'claimed','the Contributor answers it');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
-select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='question'),1,'the Viewer reads their question waiting');
+select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='question'),0,'the Viewer''s stored question is no part of "Waiting on you" (#1093)');
 select throws_ok($$select public.answer_question('10000000-0000-0000-0000-000000000001','e1430001-0000-0000-0000-000000000004',
  (select id from public.reply_cards where conversation_id='e1430001-0000-0000-0000-000000000004'),0,null,gen_random_uuid())$$,
  '42501','conversationNotAllowed','a Viewer answers no question: their chat starts no Run');

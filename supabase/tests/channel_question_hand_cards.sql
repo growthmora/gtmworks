@@ -91,8 +91,8 @@ select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 select pg_temp.look('before');
 reset role;
 select results_eq($$select n,questions,hands,asked_lead from seen where step='before' order by n$$,
- $$values (1,1,1,false),(2,2,1,true),(3,1,1,false),(4,0,0,false),(5,1,1,false)$$,
- 'every writer has the team''s question and handed step, the main Agent''s question is the Manager''s alone, and the Viewer has neither');
+ $$values (1,0,0,false),(2,0,0,false),(3,0,0,false),(4,0,0,false),(5,0,0,false)$$,
+ 'no Channel question or handed step is a row of "Waiting on you": the kinds left with Channels (#1093)');
 
 -- Any writer answers; the first answer wins for everyone and the record names who gave it. The main Agent's question is
 -- its own Member's to answer.
@@ -220,7 +220,7 @@ reset role;
 select results_eq($$select who,cards from readers where who in ('member','viewer','outside','elsewhere') order by who$$,
  $$values ('elsewhere',0),('member',1),('outside',0),('viewer',1)$$,'the channel''s Members read its question, a Viewer included, and a Member outside it and another Company read none');
 select results_eq($$select who,cards from readers where who in ('viewer_log','outside_log','elsewhere_log') order by who$$,
- $$values ('elsewhere_log',0),('outside_log',0),('viewer_log',1)$$,'the answer''s log row is read by the channel''s Viewer, and by no one outside the channel');
+ $$values ('elsewhere_log',0),('outside_log',1),('viewer_log',0)$$,'the answer''s log row is private to the person who decided it and to a Manager of the Company; another Company reads none (#1093)');
 
 -- #354: whether an id is a channel card is not a fact a caller outside that channel learns. reply_card_in_channel answers
 -- false for every caller outside the card's channel; the log's general branch leaves a channel card's row out through

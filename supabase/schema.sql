@@ -7363,13 +7363,12 @@ CREATE FUNCTION public.log_chat_event(conversation uuid, actor uuid, actor_kind 
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
-declare talk public.conversations; tied bigint;
+declare talk public.conversations;
 begin
  select * into talk from public.conversations where id=conversation;
- select w.id into tied from public.work_cards w where w.company_id=talk.company_id and w.conversation_id=conversation;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
-  values(talk.company_id,actor,actor_kind,actor_name,case when tied is null then 'agent' else 'card' end,tied,talk.agent_id,action,
-   case when tied is null then details||jsonb_build_object('private',true,'teller',teller) else details end,origin,origin_id,at)
+  values(talk.company_id,actor,actor_kind,actor_name,'agent',null,talk.agent_id,action,
+   details||jsonb_build_object('private',true,'teller',teller),origin,origin_id,at)
   on conflict (source,source_id) do nothing;
 end $$;
 
@@ -7679,8 +7678,10 @@ CREATE FUNCTION public.log_note_edit() RETURNS trigger
     SET search_path TO ''
     AS $$
 begin
+ perform set_config('gtmworks.note_log_edit',new.id::text,true);
  update public.company_log set body=new.body, details=details || jsonb_build_object('edited_at',new.edited_at)
   where source='work_comments' and source_id=new.id;
+ perform set_config('gtmworks.note_log_edit','',true);
  return null;
 end $$;
 
@@ -9973,14 +9974,13 @@ CREATE FUNCTION public.refuse_log_change() RETURNS trigger
     SET search_path TO ''
     AS $$
 begin
- if tg_op='UPDATE' and old.source='work_comments' and to_jsonb(new) - 'body' - 'details' = to_jsonb(old) - 'body' - 'details'
-  and exists(select 1 from public.work_comments w where w.id=old.source_id and w.edited_at is not null
-   and new.body is not distinct from w.body and new.details = old.details || jsonb_build_object('edited_at',w.edited_at)) then
+ if tg_op='UPDATE' and old.source='work_comments' and current_setting('gtmworks.note_log_edit',true)=old.source_id::text
+  and to_jsonb(new) - 'body' - 'details' = to_jsonb(old) - 'body' - 'details'
+  and new.details - 'edited_at' = old.details - 'edited_at' and new.details->>'edited_at' is not null then
   return new;
  end if;
  raise exception 'logIsPermanent' using errcode='42501';
-end;
-$$;
+end $$;
 
 ALTER FUNCTION public.refuse_log_change() OWNER TO postgres;
 
@@ -12570,64 +12570,16 @@ CREATE FUNCTION public.waiting_list(c uuid) RETURNS TABLE(kind text, id bigint, 
 #variable_conflict use_column
 begin
  return query select * from (
-  select 'approval'::text, w.id, w.title, coalesce(a.name,''), ''::text, w.id, null::uuid, coalesce(w.review_entered_at,w.created_at)
-   from public.work_cards w
-   join public.work_stages s on s.company_id=w.company_id and s.id=w.stage_id and s.kind='review'
-   left join public.approval_steps a on a.company_id=w.company_id and a.id=w.approval_step_id
-   where w.company_id=c and w.approval_step_id is not null and public.approval_holds(c,w.approval_step_id)
-  union all
   select i.kind, i.id, i.title, i.body, i.asked_by, i.card_id, i.conversation_id, i.created_at
-   from public.waiting_items i where i.company_id=c and i.person_id=auth.uid() and i.resolved_at is null
-  union all
-  select 'agent_request'::text, r.id, r.agent_name, r.job, coalesce(p.name,''), null::bigint, null::uuid, r.created_at
-   from public.lead_agent_requests r
-   join public.members m on m.company_id=r.company_id and m.person_id=r.asked_by and m.removed_at is null
-   left join public.people p on p.id=r.asked_by
-   where r.company_id=c and r.state='waiting' and public.is_company_owner(c)
-  union all
-  select r.kind, r.id, case r.kind when 'question' then r.content->>'question' else r.title end, ''::text, v.agent_name,
-    (select w.id from public.work_cards w where w.company_id=c and w.conversation_id=r.conversation_id), r.conversation_id, r.created_at
-   from public.reply_cards r
-   join public.conversations v on v.id=r.conversation_id and v.company_id=r.company_id
-   where r.company_id=c and r.kind in ('question','hand','permission') and v.person_id=auth.uid() and public.reply_card_waits(r)
-  union all
-  select 'channel_permission'::text, p.id, p.title, ''::text, r.agent_name, null::bigint, null::uuid, p.created_at
-   from public.channel_permissions p
-   join public.channel_runs r on r.message_id=p.message_id and r.ordinal=p.ordinal
-   where p.company_id=c and p.state='open' and public.channel_permission_waits(p)
-  union all
-  select 'channel_question'::text, r.id, r.content->>'question', ''::text, cr.agent_name, null::bigint, null::uuid, r.created_at
-   from public.reply_cards r
-   join public.channel_messages m on m.id=r.channel_message_id
-   join public.channel_runs cr on cr.message_id=r.channel_message_id and cr.ordinal=coalesce(r.channel_ordinal,1)
-   where r.company_id=c and r.kind='question' and r.state='open' and cr.outcome is null
-    and public.conversation_can_write(c) and public.in_channel(m.channel_id)
-    and (r.addressed_to is null or r.addressed_to=auth.uid())
-  union all
-  select 'channel_hand'::text, r.id, r.title, ''::text, cr.agent_name, null::bigint, null::uuid, r.created_at
-   from public.reply_cards r
-   join public.channel_messages m on m.id=r.channel_message_id
-   join public.channel_runs cr on cr.message_id=r.channel_message_id and cr.ordinal=coalesce(r.channel_ordinal,1)
-   where r.company_id=c and r.kind='hand' and r.state='open'
-    and public.conversation_can_write(c) and public.in_channel(m.channel_id)
+   from public.waiting_items i
+   where i.company_id=c and i.person_id=auth.uid() and i.resolved_at is null
+    and i.agent_rule_id is null and i.channel_message_id is null and i.note_id is null
+    and i.kind not in ('question','hand','permission')
   union all
   select 'agent_key'::text, k.id, g.name, ''::text, ''::text, null::bigint, null::uuid, k.created_at
    from public.agent_key_waits k
    join public.hermes_agents g on g.company_id=k.company_id and g.id=k.agent_id
    where k.company_id=c and public.agent_key_waits_shown(c)
-  union all
-  select 'agent_change'::text, p.id, g.name, p.change, b.name, null::bigint, null::uuid, p.created_at
-   from public.agent_change_proposals p
-   join public.hermes_agents g on g.company_id=p.company_id and g.id=p.agent_id
-   join public.hermes_agents b on b.company_id=p.company_id and b.id=p.proposed_by
-   where p.company_id=c and p.state in ('waiting','applying') and public.is_company_owner(c)
-  union all
-  select 'agent_access'::text, r.id, g.name, g.speciality, coalesce(p.name,''), null::bigint, null::uuid, r.pressed_at
-   from public.agent_access_requests r
-   join public.hermes_agents g on g.company_id=r.company_id and g.id=r.agent_id
-   join public.members m on m.company_id=r.company_id and m.person_id=r.asked_by and m.removed_at is null
-   left join public.people p on p.id=r.asked_by
-   where r.company_id=c and public.agent_access_waits(r)
  ) x(kind,id,title,body,asked_by,card_id,conversation_id,created_at)
  order by created_at desc, id desc;
 end $$;
@@ -18641,22 +18593,10 @@ CREATE POLICY attachments_read ON public.work_attachments FOR SELECT TO authenti
 CREATE POLICY audit_read ON public.member_audit FOR SELECT TO authenticated USING (public.is_member(company_id));
 
 --
--- Name: company_log card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.company_log AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
-
---
 -- Name: note_runs card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY card_agent_visible ON public.note_runs AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
-
---
--- Name: waiting_items card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.waiting_items AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
 
 --
 -- Name: work_activity card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
@@ -18719,22 +18659,10 @@ CREATE POLICY card_agent_visible ON public.work_creatives AS RESTRICTIVE FOR SEL
 CREATE POLICY card_agent_visible ON public.work_versions AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
 
 --
--- Name: company_log card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible_write ON public.company_log AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
-
---
 -- Name: note_runs card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY card_agent_visible_write ON public.note_runs AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
-
---
--- Name: waiting_items card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible_write ON public.waiting_items AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
 
 --
 -- Name: work_activity card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
@@ -18825,16 +18753,6 @@ ALTER TABLE public.channel_agents ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY channel_agents_read ON public.channel_agents FOR SELECT TO authenticated USING (public.in_channel(channel_id));
-
---
--- Name: company_log channel_archive_rows; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY channel_archive_rows ON public.company_log AS RESTRICTIVE FOR SELECT TO authenticated USING (
-CASE
-    WHEN (source = 'channel_archives'::text) THEN public.in_channel(((details ->> 'channel_id'::text))::uuid)
-    ELSE true
-END);
 
 --
 -- Name: channel_archives; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -19026,11 +18944,11 @@ ALTER TABLE public.company_log ENABLE ROW LEVEL SECURITY;
 -- Name: company_log company_log_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY company_log_read ON public.company_log FOR SELECT TO authenticated USING (((public.is_member(company_id) AND public.can_see_agent(company_id, agent_id) AND public.can_see_agent(company_id, actor_id) AND (NOT ((source = 'reply_cards'::text) AND public.reply_card_in_other_channel(source_id))) AND (NOT ((source = 'reply_card_answers'::text) AND public.reply_card_in_other_channel(source_id))) AND (NOT ((source = 'agent_handovers'::text) AND public.handover_in_channel(source_id))) AND (((details ->> 'private'::text) IS NULL) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text) OR
+CREATE POLICY company_log_read ON public.company_log FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_see_agent(company_id, agent_id) AND public.can_see_agent(company_id, actor_id) AND (((details ->> 'private'::text) IS NULL) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text) OR
 CASE
     WHEN ((details ->> 'private'::text) = 'owners'::text) THEN public.is_company_owner(company_id)
     ELSE public.can_manage_company(company_id)
-END)) OR ((source = ANY (ARRAY['reply_cards'::text, 'reply_card_answers'::text])) AND public.reply_card_in_channel(source_id)) OR ((source = ANY (ARRAY['agent_handovers'::text, 'channel_handover_replies'::text])) AND public.handover_in_my_channel(source_id))));
+END)));
 
 --
 -- Name: company_owner_links; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -19560,9 +19478,7 @@ ALTER TABLE public.waiting_items ENABLE ROW LEVEL SECURITY;
 -- Name: waiting_items waiting_items_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY waiting_items_read ON public.waiting_items FOR SELECT TO authenticated USING (((person_id = auth.uid()) AND public.is_member(company_id) AND public.can_see_conversation_agent(company_id, conversation_id) AND public.can_decide_waiting_rule(company_id, agent_rule_id) AND ((channel_message_id IS NULL) OR (EXISTS ( SELECT 1
-   FROM public.channel_messages m
-  WHERE ((m.id = waiting_items.channel_message_id) AND public.in_channel(m.channel_id)))))));
+CREATE POLICY waiting_items_read ON public.waiting_items FOR SELECT TO authenticated USING (((person_id = auth.uid()) AND public.is_member(company_id) AND public.can_see_conversation_agent(company_id, conversation_id)));
 
 --
 -- Name: work_activity; Type: ROW SECURITY; Schema: public; Owner: postgres

@@ -6,7 +6,7 @@ import { signIn } from './sign-in';
 // #1059 (spec #1054): gtmworks's own cards are gone, and the table that held them is off. A Conversation's Run carries no
 // tool of gtmworks's, and a Conversation draws only the Engine's own question and permission request, from the Run's live
 // turn. A card of a stored kind, written straight into the database, waits on nobody: "Waiting on you" neither lists nor
-// counts it, in the column, in the sidebar's poll and on Numbers.
+// counts it, in the column, in the sidebar's poll or on Numbers, and since #1093 the database answers none of them either.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
@@ -35,13 +35,12 @@ test.beforeAll(({},testInfo)=>{
 test('a stored question, handed step and permission request, written straight into the database, are neither listed nor counted in Waiting on you',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
  const before=await (await page.request.get(`/api/sidebar?company=${company}`)).json() as {approvals:number};
- const kindsBefore=waitingKinds();
  query(`insert into public.reply_cards(company_id,conversation_id,run_id,call_id,kind,title,content,state,created_at) values
   ('${company}','${conversations.question}','stored-question','q1','question','Which tone for the launch?','{"question":"Which tone for the launch?","choices":["Warm","Direct"],"multiple":false}','open',now()),
   ('${company}','${conversations.hand}','stored-hand','h1','hand','Publish the spring post','{"app":"WordPress","line":"The draft is ready","rows":[]}','open',now()),
   ('${company}','${conversations.permission}','stored-permission','p1','permission','Publish the spring post','{"description":"Publish the spring post","command":"post","choices":["once","deny"]}','open',now())`);
- // The database still returns each of them to Omar: the function changes with the tables (spec #1054).
- expect(waitingKinds()).toEqual([...kindsBefore,'hand','permission','question'].sort());
+ // The database no longer returns any of them to Omar: the stored kinds left "Waiting on you" (#1093).
+ expect(waitingKinds().filter(kind=>['hand','permission','question'].includes(kind))).toEqual([]);
  const asked=/Which tone for the launch|Publish the spring post/;
  await page.reload();
  const column=page.getByRole('region',{name:'Waiting on you'});

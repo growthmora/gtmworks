@@ -118,16 +118,16 @@ select is((select team from seen where who=4),1,'and its team channel''s card to
 select is((select general from seen where who=5),3,'a Contributor the Agent is hidden from reads the general channel''s cards');
 select is((select general from seen where who=6)+(select team from seen where who=6),0,'and a Member of another Company reads nothing');
 
--- The log rows of #136 and #137 are written for a channel reply and read by the channel's members, also where the Agent
--- is hidden from them elsewhere.
+-- The log rows of #136 and #137 are written for a channel reply and follow the Agents they name; the channel's rule left
+-- with Channels (#1093).
 select is((select count(*)::int from public.company_log where source='reply_cards' and source_id in
  (select id from public.reply_cards where channel_message_id in (current_setting('test.owner')::bigint,current_setting('test.manager')::bigint,current_setting('test.team')::bigint))),3,
  'one log row per card shown, from the four calls made and the one refused');
 select results_eq($$select details->'card'->>'kind',details->'card'->>'fine',details->'card'->>'edits' from public.company_log where source='reply_cards' and source_id=(select id from public.reply_cards where kind='review' and channel_message_id=current_setting('test.manager')::bigint)$$,
  $$values ('review','1','1')$$,'the review''s row carries its counts');
-select is((select team_log from seen where who=3),1,'the member who called the hidden Agent reads its card''s log row');
-select is((select team_log from seen where who=4),1,'and so does the Viewer in that channel');
-select is((select team_log from seen where who=2),0,'a Manager outside the team channel reads no row for it');
+select is((select team_log from seen where who=3),0,'the member who called the hidden Agent reads no log row of it: its Agents decide, not its channel (#1093)');
+select is((select team_log from seen where who=4),0,'nor does the Viewer in that channel');
+select is((select team_log from seen where who=2),0,'a Manager outside the team channel reads no row for it: its Agent is hidden from them too (#1093)');
 select is((select team_log from seen where who=6),0,'and another Company reads none');
 
 -- The steps themselves: a reply's session is read by every member of its channel, a Viewer included, also where the
@@ -144,8 +144,8 @@ select is((select count(*)::int from public.channel_run_sessions('69000000-0000-
  +(select count(*)::int from public.channel_run_sessions('e8140000-0000-0000-0000-000000000001')),0,'and another Company reads none');
 reset role;
 
--- #354: a card's log row follows its channel. A Manager of the Company who is not in a team channel reads none of its
--- card's row, even when its Agent is one they see everywhere.
+-- #354: the channel rule of the log left with Channels (#1093); a card's row follows its Agents now, so a Manager who
+-- sees the Agent reads it, in the channel or not.
 insert into public.channels(id,company_id,kind,name,created_by,create_key) values
  ('e8140000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','team','launch','20000000-0000-0000-0000-000000000003','e8147000-0000-0000-0000-000000000002');
 insert into public.channel_people(channel_id,company_id,person_id,added_by) values
@@ -165,8 +165,8 @@ reset role;
 select set_config('test.launchcard',(select id::text from public.reply_cards where channel_message_id=current_setting('test.launch')::bigint),true);
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select is((select count(*)::int from public.company_log where source='reply_cards' and source_id=current_setting('test.launchcard')::bigint),0,
- 'a Manager outside the team channel reads no log row of its card, though they see its Agent');
+select is((select count(*)::int from public.company_log where source='reply_cards' and source_id=current_setting('test.launchcard')::bigint),1,
+ 'a Manager who sees its Agent reads its card''s row, in the channel or not');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select is((select count(*)::int from public.company_log where source='reply_cards' and source_id=current_setting('test.launchcard')::bigint),1,
  'and the Contributor in it reads the row');

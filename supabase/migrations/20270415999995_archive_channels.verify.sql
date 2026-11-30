@@ -1,13 +1,15 @@
 -- #675: an archived team channel is a time and a person on it; its Members' lists leave it out, its work stops, a Member's
 -- message there and a change of who is in it are refused, its log rows are read by its Members alone, the four
 -- functions are the signed-in person's own, run as their definer with an empty search path, and All conversations'
--- two readers ask archived_at of Conversations and channels alike.
+-- two readers ask archived_at of Conversations and channels alike. Since #1093 the Channel log rule is gone and its rows
+-- stay with the Company's log.
 select json_build_object(
  'columns',(select count(*)=2 from information_schema.columns where table_schema='public' and table_name='channels' and column_name in ('archived_at','archived_by') and is_nullable='YES'),
  'team_only',exists(select 1 from pg_constraint where conrelid='public.channels'::regclass and conname='channels_archived_team'),
  'history_closed',(select relrowsecurity from pg_class where oid='public.channel_archives'::regclass)
   and not has_table_privilege('authenticated','public.channel_archives','select'),
- 'log_rows_in_channel',exists(select 1 from pg_policies where schemaname='public' and tablename='company_log' and policyname='channel_archive_rows' and permissive='RESTRICTIVE' and cmd='SELECT'),
+ 'log_rows_in_channel',not exists(select 1 from pg_policies where schemaname='public' and tablename='company_log' and policyname='channel_archive_rows')
+  and to_regclass('public.channel_archives') is not null,
  'people_kept',exists(select 1 from pg_trigger where tgrelid='public.channel_people'::regclass and tgname='channel_people_not_archived' and not tgisinternal)
   and position('archived_at' in pg_get_functiondef('public.set_channel_person(uuid,uuid,boolean)'::regprocedure))>0,
  'start_stopped',position('public.stop_named_channel_run(' in pg_get_functiondef('public.answer_channel_start(bigint,integer,text,smallint)'::regprocedure))>0,

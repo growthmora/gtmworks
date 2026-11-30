@@ -14,7 +14,7 @@ select json_build_object(
   and not has_function_privilege('anon','public.rule_suggestions_sent_to(uuid)','execute'),
  'waiting_names_rule',(select pg_get_constraintdef(oid) from pg_constraint where conrelid='public.waiting_items'::regclass and conname='waiting_items_source') like '%agent_rule_id IS NOT NULL%'
   and not exists(select 1 from pg_constraint where conrelid='public.waiting_items'::regclass and conname='waiting_items_check')
-  and position('can_decide_waiting_rule' in (select qual from pg_policies where tablename='waiting_items' and policyname='waiting_items_read'))>0,
+  and position('can_decide_waiting_rule' in (select qual from pg_policies where tablename='waiting_items' and policyname='waiting_items_read'))=0,
  'waiting_list_unchanged',pg_get_function_result('public.waiting_list(uuid)'::regprocedure)='TABLE(kind text, id bigint, title text, body text, asked_by text, card_id bigint, conversation_id uuid, created_at timestamp with time zone)',
  'removal_resolves',position('waiting_items' in pg_get_functiondef('public.remove_agent_rule(uuid,uuid)'::regprocedure))>0,
  'suggestion_logged_privately',position('private' in (select qual from pg_policies where tablename='company_log' and policyname='company_log_read'))>0

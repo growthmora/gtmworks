@@ -89,12 +89,10 @@ select ok(not public.reply_card_waits(jsonb_populate_record(null::public.reply_c
 select set_config('request.jwt.claim.sub','90000000-0000-0000-0000-000000000146',true);
 select ok(not public.reply_card_waits(jsonb_populate_record(null::public.reply_cards,jsonb_build_object('id',current_setting('test.hand_t')::bigint))),'nor does someone of another Company');
 
--- The person's own list names the chat's Card on its hand; the hand of the chat with no Card names none.
+-- The person's own list no longer names the chat's stored hands; the waits are the feature's own.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
-select results_eq($$select kind,id,card_id,conversation_id from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind in ('hand','question') order by id$$,
- $$values ('hand'::text,current_setting('test.hand_t')::bigint,current_setting('test.card')::bigint,'e1460000-0000-0000-0000-000000000001'::uuid),
-  ('hand',current_setting('test.hand_u')::bigint,null::bigint,'e1460000-0000-0000-0000-000000000002'::uuid)$$,
- 'each hand waits in its person''s list, the tied chat''s naming its Card');
+select is_empty($$select kind,id,card_id,conversation_id from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind in ('hand','question')$$,
+ 'no stored hand or question waits in its person''s list: the kind left with its feature (#1093)');
 reset role;
 
 -- A newer question in the tied chat is its wait while it waits; once answered, the hand is again.
@@ -145,19 +143,19 @@ select is((select stage_id from public.work_cards where id=current_setting('test
 
 -- The chat's rows: on its Card in the tied chat, private to its person in the other.
 select results_eq($$select action,subject,card_id,details ? 'private',details ? 'teller' from public.company_log where agent_id='c1460000-0000-0000-0000-000000000002' order by action,card_id nulls last,id$$,
- $$values ('agent_card_shown'::text,'card'::text,current_setting('test.card')::bigint,false,false),('agent_card_shown','card',current_setting('test.card')::bigint,false,false),('agent_card_shown','agent',null,true,true),
-  ('agent_hand_done','card',current_setting('test.card')::bigint,false,false),('agent_hand_done','agent',null,true,true),
-  ('agent_question_answered','card',current_setting('test.card')::bigint,false,false)$$,
- 'a draft, a review, an answer and a Done it are written on the chat''s Card, with no teller; with no Card, the draft and the Done it are private to their person');
+ $$values ('agent_card_shown'::text,'agent'::text,null::bigint,true,true),('agent_card_shown','agent',null,true,true),('agent_card_shown','agent',null,true,true),
+  ('agent_hand_done','agent',null,true,true),('agent_hand_done','agent',null,true,true),
+  ('agent_question_answered','agent',null,true,true)$$,
+ 'every chat log row names its Agent and its person, private: there is no old-board Card to put it on (#1093)');
 create temporary table logged(who text, actions text);
 grant all on logged to authenticated;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 insert into logged select 'person',string_agg(action||':'||subject,',' order by action,subject) from public.company_log where agent_id='c1460000-0000-0000-0000-000000000002';
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
-insert into logged select 'another Contributor',string_agg(action||':'||subject,',' order by action,subject) from public.company_log where agent_id='c1460000-0000-0000-0000-000000000002';
+insert into logged select 'another Contributor',coalesce(string_agg(action||':'||subject,',' order by action,subject),'') from public.company_log where agent_id='c1460000-0000-0000-0000-000000000002';
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
-insert into logged select 'Viewer',string_agg(action||':'||subject,',' order by action,subject) from public.company_log where agent_id='c1460000-0000-0000-0000-000000000002';
+insert into logged select 'Viewer',coalesce(string_agg(action||':'||subject,',' order by action,subject),'') from public.company_log where agent_id='c1460000-0000-0000-0000-000000000002';
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 insert into logged select 'Manager Ads is hidden from',coalesce(string_agg(action||':'||subject,',' order by action,subject),'') from public.company_log where agent_id='c1460000-0000-0000-0000-000000000002';
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
@@ -165,11 +163,11 @@ insert into logged select 'Owner',string_agg(action||':'||subject,',' order by a
 reset role;
 select results_eq($$select who,actions from logged order by who collate "C"$$,
  $$values ('Manager Ads is hidden from'::text,''::text),
-  ('Owner','agent_card_shown:agent,agent_card_shown:card,agent_card_shown:card,agent_hand_done:agent,agent_hand_done:card,agent_question_answered:card'),
-  ('Viewer','agent_card_shown:card,agent_card_shown:card,agent_hand_done:card,agent_question_answered:card'),
-  ('another Contributor','agent_card_shown:card,agent_card_shown:card,agent_hand_done:card,agent_question_answered:card'),
-  ('person','agent_card_shown:agent,agent_card_shown:card,agent_card_shown:card,agent_hand_done:agent,agent_hand_done:card,agent_question_answered:card')$$,
- 'every Member who sees the Card reads its rows; the private ones only their person and the Owner, who manages; a Member Ads is hidden from reads none');
+  ('Owner','agent_card_shown:agent,agent_card_shown:agent,agent_card_shown:agent,agent_hand_done:agent,agent_hand_done:agent,agent_question_answered:agent'),
+  ('Viewer',''),
+  ('another Contributor',''),
+  ('person','agent_card_shown:agent,agent_card_shown:agent,agent_card_shown:agent,agent_hand_done:agent,agent_hand_done:agent,agent_question_answered:agent')$$,
+ 'the private rows are their person''s and the Owner''s, who manages; another Member reads none, and a Member Ads is hidden from reads none');
 select throws_ok($$update public.company_log set subject='card',card_id=current_setting('test.card')::bigint,details=details-'private'-'teller' where agent_id='c1460000-0000-0000-0000-000000000002' and card_id is null$$,
  '42501','logIsPermanent','a private row stays where it was written, even for the database');
 

@@ -42,10 +42,12 @@ select json_build_object(
    and policyname='agent_handovers_channel_read')
   and not has_column_privilege('authenticated','public.agent_handovers','channel_message_id','select'),
  'log_row_read_by_channel',position('agent_handovers' in (select qual from pg_policies where schemaname='public'
-   and tablename='company_log' and policyname='company_log_read'))>0
+   and tablename='company_log' and policyname='company_log_read'))=0
   and position('handover_in_my_channel' in (select qual from pg_policies where schemaname='public'
-   and tablename='company_log' and policyname='company_log_read'))>0
+   and tablename='company_log' and policyname='company_log_read'))=0
   and position('handover_in_channel' in (select qual from pg_policies where schemaname='public'
+   and tablename='company_log' and policyname='company_log_read'))=0
+  and position('can_see_agent' in (select qual from pg_policies where schemaname='public'
    and tablename='company_log' and policyname='company_log_read'))>0
   and has_function_privilege('authenticated','public.handover_in_channel(bigint)','execute')
   and not has_function_privilege('anon','public.handover_in_channel(bigint)','execute')
@@ -53,8 +55,8 @@ select json_build_object(
   and not has_function_privilege('anon','public.handover_in_my_channel(bigint)','execute'),
  'card_log_follows_its_channel',(select length(qual)-length(replace(qual,'reply_card_in_channel',''))
    from pg_policies where schemaname='public' and tablename='company_log' and policyname='company_log_read')
-   >= length('reply_card_in_channel')
+   = 0
   and (select length(qual)-length(replace(qual,'reply_card_in_other_channel',''))
    from pg_policies where schemaname='public' and tablename='company_log' and policyname='company_log_read')
-   >= 2*length('reply_card_in_other_channel')
+   = 0
 );

@@ -5,17 +5,17 @@ export type WaitingItem={kind:string,id:number,title:string,body:string,asked_by
 // "Waiting on you" is one list (#16), read once per request from waiting_list(company) as the signed-in person, newest
 // first. The Cards that wait are the Engine's board's, worked out from the board read in the browser (spec #831, #841,
 // useWaitingCards in app/board-read.ts). The old board is switched off (#846): its approvals and the mentions in its
-// Cards' notes are no part of the list. A chat's question, handed step and request to act were cards gtmworks stored, and
-// the tables that held them are off (#1059): an item of one of those kinds waits on nobody, also one left from before, and
-// is no part of the list or its count. The Engine's own question and permission request draw in the Run's live turn, never
-// here. Channels are switched off (#923, spec #921): an item a Channel left on an install that used them (a mention, a
-// question, a handed step, a permission request) still comes back from waiting_list, which changes with the Channel
-// tables, and is no part of the list or its count. Every kind a Channel wrote starts with "channel_". The rule record is
-// gone (#929): a learning suggestion (kind rule_suggestion) waits on nobody, also one left from before, and is no part of
-// the list or its count. The three request queues are gone (#930): a Member's request for an Agent (agent_request), a
-// request to open an Agent hidden from them (agent_access) and a change an Agent proposed to its settings (agent_change)
-// wait on nobody, also one left from before, and are no part of the list or its count. A Manager or a Contributor tells an
-// Administrator instead.
+// Cards' notes are no part of the list or of the function behind it. A chat's question, handed step and request to act
+// were cards gtmworks stored, and the tables that held them are off (#1059): an item of one of those kinds waits on
+// nobody, also one left from before, and is no part of the list or its count; waiting_list leaves it out too (#1093). The
+// Engine's own question and permission request draw in the Run's live turn, never here. Channels are switched off (#923,
+// spec #921): an item a Channel left on an install that used them (a mention, a question, a handed step, a permission
+// request) is no part of the list or its count, and the function behind the list reads no Channel table for it (#1093).
+// Every kind a Channel wrote starts with "channel_". The rule record is gone (#929): a learning suggestion (kind
+// rule_suggestion) waits on nobody, also one left from before, and is no part of the list or its count. The three request
+// queues are gone (#930): a Member's request for an Agent (agent_request), a request to open an Agent hidden from them
+// (agent_access) and a change an Agent proposed to its settings (agent_change) wait on nobody, also one left from before,
+// and are no part of the list or its count. A Manager or a Contributor tells an Administrator instead.
 // The role is no part of the read's key: the database reads it from the session, so a page may start the read before it
 // knows the role (the chat does) and its parts find the same read.
 const oldBoard=new Set(['approval','mention']);

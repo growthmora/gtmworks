@@ -1,7 +1,8 @@
 -- #149: a channel's question and handed step are reply cards the whole channel's writers answer once; the main Agent's
 -- question names the Member it was addressed to, and "Done it" asks that Agent to pick up as a Run of the channel.
 -- Grants are kept: only the worker tracks and settles a Run's question or shows its cards, an answering Member claims
--- them, and a channel member reads the answer's log row.
+-- them, and a channel member reads the answer's log row. Since #1093 neither is a row of "Waiting on you", and the log's
+-- rule reads no Channel and no reply card.
 select json_build_object(
  'question_addressed',exists(select 1 from information_schema.columns where table_schema='public' and table_name='reply_cards'
    and column_name='addressed_to' and is_nullable='YES')
@@ -32,20 +33,20 @@ select json_build_object(
   and position('''show_review''' in pg_get_functiondef('public.pin_channel_run(bigint,jsonb)'::regprocedure))>0,
  'hand_kept_open',position('''hand''' in pg_get_functiondef('public.channel_show_card(bigint,text,text,text,text,jsonb)'::regprocedure))>0
   and position('''open''' in pg_get_functiondef('public.channel_show_card(bigint,text,text,text,text,jsonb)'::regprocedure))>0,
- 'waits_for_the_team',position('channel_question' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))>0
-  and position('channel_hand' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))>0
-  and position('addressed_to' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))>0
-  and position('in_channel' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))>0,
+ 'waits_for_the_team',position('channel_question' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0
+  and position('channel_hand' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0
+  and position('addressed_to' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0
+  and position('in_channel' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0,
  'answer_log_read_by_channel',position('reply_card_answers' in (select qual from pg_policies where schemaname='public'
-   and tablename='company_log' and policyname='company_log_read'))>0
+   and tablename='company_log' and policyname='company_log_read'))=0
   and position('in_channel' in (select qual from pg_policies where schemaname='public'
-   and tablename='company_log' and policyname='company_log_read'))>0
+   and tablename='company_log' and policyname='company_log_read'))=0
   and position('reply_card_in_channel' in (select qual from pg_policies where schemaname='public'
-   and tablename='company_log' and policyname='company_log_read'))>0
+   and tablename='company_log' and policyname='company_log_read'))=0
   and has_function_privilege('authenticated','public.reply_card_in_channel(bigint)','execute')
   and not has_function_privilege('anon','public.reply_card_in_channel(bigint)','execute'),
  'card_channel_tells_outsiders_nothing',position('reply_card_in_other_channel' in (select qual from pg_policies where schemaname='public'
-   and tablename='company_log' and policyname='company_log_read'))>0
+   and tablename='company_log' and policyname='company_log_read'))=0
   and has_function_privilege('authenticated','public.reply_card_in_other_channel(bigint)','execute')
   and not has_function_privilege('anon','public.reply_card_in_other_channel(bigint)','execute')
   and not has_function_privilege('service_role','public.reply_card_in_other_channel(bigint)','execute'),

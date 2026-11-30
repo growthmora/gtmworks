@@ -72,12 +72,12 @@ insert into seen select 3,(select count(*) from public.agent_change_proposals),(
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
 insert into seen select 4,(select count(*) from public.agent_change_proposals),(select count(*) from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_change');
 reset role;
-select results_eq('select n,proposals,waiting from seen order by n',$$values (1,4,2),(2,1,0),(3,0,0),(4,0,0)$$,
- 'the Owner reads every proposal and has the two waiting ones; the Manager reads the one from their Conversation and has none waiting; the others read none');
+select results_eq('select n,proposals,waiting from seen order by n',$$values (1,4,0),(2,1,0),(3,0,0),(4,0,0)$$,
+ 'the Owner reads every proposal, the Manager reads the one from their Conversation, the others read none, and since #1093 no proposal is a row of "Waiting on you"');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 set local role authenticated;
-select results_eq($$select title,body,asked_by from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_change' order by id$$,
- $$values ('Ads','model','Ads'),('Ads','instructions','Lead')$$,'each item names the Agent it would change, what, and the Agent that proposed it');
+select is_empty($$select title,body,asked_by from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_change'$$,
+ 'no proposal waits on the Owner: the queue left with its feature (#1093)');
 reset role;
 
 -- Only an active Owner answers.
@@ -104,7 +104,7 @@ select throws_ok($$select public.answer_agent_change(current_setting('test.c')::
 select is(public.renew_agent_change(current_setting('test.c')::uuid,current_setting('test.model')::bigint,gen_random_uuid()),false,'a lease is renewed by its own token only');
 select is(public.renew_agent_change(current_setting('test.c')::uuid,current_setting('test.model')::bigint,(current_setting('test.claim1')::jsonb->>'token')::uuid),true,'and renewed by it right before the Engine write');
 select throws_ok($$select public.answer_agent_change(current_setting('test.c')::uuid,current_setting('test.model')::bigint,true,null,gen_random_uuid())$$,'22023','agentChangeBusy','an approval with another token is busy, never answered');
-select is((select count(*)::int from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_change'),2,'it still waits on the Owner while it is written');
+select is((select count(*)::int from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_change'),0,'it is no part of "Waiting on you" while it is written (#1093)');
 select lives_ok($$select public.release_agent_change(current_setting('test.c')::uuid,current_setting('test.model')::bigint,(current_setting('test.claim1')::jsonb->>'token')::uuid)$$,'a write refused before it reached the Engine gives the claim back');
 reset role;
 select is((select state from public.agent_change_proposals where id=current_setting('test.model')::bigint),'waiting','and the proposal waits again');
