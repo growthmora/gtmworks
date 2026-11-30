@@ -21,6 +21,7 @@ import { openOnVisit } from '@/lib/lead-opening.mjs';
 import { companyHasModel } from '@/lib/provider-keys.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from '@/lib/supabase-config';
+import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 // Only the person who started a conversation can read it; everyone else, in this company or another, gets not found.
 // ?tab=<key> opens the Agent's details on that tab.
@@ -65,7 +66,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  // first Conversation, once the Company has a model (lib/lead-opening.mjs). The opening is no message: the row is marked,
  // and the transcript draws it in the Owner's language. Only a Conversation with no session yet asks, so every other
  // open costs nothing more.
- if(!conversation.hermes_session_id&&!conversation.lead_opening&&agent?.is_default&&role==='owner')
+ if(!conversation.hermes_session_id&&!conversation.lead_opening&&agent?.is_default&&roleAtLeast(role,'owner'))
   await openOnVisit(createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}}),
    {model:companyHasModel(db,{company:company.id}).catch(()=>null),company:company.id,person:user.id,conversation:id,language,owner:person?.name||'',lead:agent.name,companyName:company.name});
  // The Agent's details are handed over unread: the chat is drawn without waiting for them, and they take their place
@@ -76,7 +77,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  return <Page title={t('chats')} agent={conversation.agent_id||undefined}>
   {/* Opening the Conversation wakes its Agent and sees a failure there, for this reader (#699). */}
   <OpenedHere company={company.id} agent={conversation.agent_id} place={{conversation:conversation.id}}/>
-  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,speciality:agent.speciality,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} writer={!!writer} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!conversation.open_runs?.length||!!conversation.unseen_run} owner={role==='owner'}/></ConversationView></main>
+  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,speciality:agent.speciality,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} writer={!!writer} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!conversation.open_runs?.length||!!conversation.unseen_run} owner={roleAtLeast(role,'owner')}/></ConversationView></main>
  </Page>;
 }
 

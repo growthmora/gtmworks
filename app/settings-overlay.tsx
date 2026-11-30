@@ -30,7 +30,7 @@ import { MadeLine, OpenedMark } from './agent-made';
 import { madeColumns, madeOf } from '@/lib/agent-made';
 import { isNewFor } from '@/lib/sidebar.mjs';
 import { isolate } from '@/lib/bidi';
-import { roleDescription, orderMembers } from '@/lib/member-roles.mjs';
+import { roleAtLeast, roleDescription, orderMembers } from '@/lib/member-roles.mjs';
 import AppsSection from './settings-apps';
 import { CompanyKnowledge, readKnowledgeStored } from './company-knowledge';
 import { AgentTabs } from './settings-agent-tabs';
@@ -56,7 +56,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  const db=await supabase();
  // ?agent=<id> alone opens that Agent's page.
  const section=pickSection(query.section??(query.agent?'agents':undefined),role);
- const owner=role==='owner', canManage=owner||role==='manager', canWrite=role!=='viewer';
+ const owner=roleAtLeast(role,'owner'), canManage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
  // The Engine dashboard's row is the install owner's alone (#915), by the rule its routes ask; a failed read is no.
  const installOwner=owner&&await permitted(db,'installOwner',company.id,userId);
  const needAgents=['members','agents'].includes(section);
@@ -103,7 +103,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  const skillAsked=!!(query.agent&&query.skill);
  const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt}/>
   :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} agents={agents} allowed={allowed} candidates={candidates} userId={userId} owner={owner} canManage={canManage} roleNames={roleNames} ro={ro}/>
-  :section==='agents'?(agent?<AgentPage t={t} rtl={rtl} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} main={agents[0]} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={role!=='viewer'}/>:<AgentsSection t={t} rtl={rtl} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} canWrite={canWrite} owner={owner}/>)
+  :section==='agents'?(agent?<AgentPage t={t} rtl={rtl} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} main={agents[0]} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={canWrite}/>:<AgentsSection t={t} rtl={rtl} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} canWrite={canWrite} owner={owner}/>)
   :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'}/>
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
   :section==='voice'&&canManage?<><Head title={t('settingsVoicePage')} info={t('settingsVoicePageSub')}/><VoiceSettings company={company.id} slug={slug} owner={owner}/></>

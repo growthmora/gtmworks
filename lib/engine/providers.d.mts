@@ -1,4 +1,4 @@
-export type SignInProvider='openai-codex'|'anthropic';
+export type SignInProvider=import('../subscription-providers.mjs').SubscriptionProvider;
 export const signInProviders:SignInProvider[];
 export type SignIns=Record<SignInProvider,{connected:boolean,root:boolean,flow:'device_code'|'external'}>;
 export function readSignIns(connection:import('../engine.mjs').EngineConnection):Promise<{state:'found'|'refused'|'unreachable'|'failed',signIns:SignIns|null}>;
