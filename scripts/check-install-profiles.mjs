@@ -744,9 +744,12 @@ try {
  assert.equal(rotatedSent.conversation,rotatedConversation);
  const rotatedAnswer=await until('the reply after the key is replaced',async()=>sessionReply(person,rotatedConversation,reply),300);
  assert.ok(rotatedAnswer.body.includes(reply),rotatedAnswer.body);
- const [,rotatedKey,rotatedFile]=results.slice(seen).map(String).map(text=>text.match(/key=([0-9a-f]{64}) file=([0-9a-f]{64})/)).find(Boolean)??[];
+ const [,rotatedKey,rotatedFile,rotatedPath]=results.slice(seen).map(String).map(text=>text.match(/key=([0-9a-f]{64}) file=([0-9a-f]{64}) mode=[0-7]+ owner=\S+ path=(\/dev\/shm\/gtmw-key-[A-Za-z0-9_]+\/PROOF_FILE)/)).find(Boolean)??[];
  assert.equal(rotatedKey,rotatedHash,'the Agent\'s next Run reads the replaced key, with no Engine restart');
  assert.equal(rotatedFile,fileHash,'the key not typed again keeps its value');
+ // The new server holds its file key in a folder of its own; the job checks the first one went with the server the
+ // restart stopped, and this one with the server Remove ends (ADR 0038).
+ assert.ok(rotatedPath&&rotatedPath!==path,'the restarted server reads its file key from a folder of its own');
  // The App is the first Agent's own: a Run on the second Agent is sent no tool of the server (#30, probe question 1).
  assert.ok(first.second&&first.secondProfile,'the first Company has a second Agent on a profile of its own');
  await pointAtFakeModel(firstEngine,first.secondProfile);
@@ -760,7 +763,7 @@ try {
  assert.equal(JSON.stringify(otherTools).includes('mcp__sandbox-proof__'),false,'the App reaches the first Agent\'s Run only');
  assert.equal(otherTools.some(tool=>String(tool?.name??'').endsWith('__prove')),false,'the second Agent is offered no tool of the App');
  assert.equal((await disconnectApp(target,key)).state,'disconnected','Remove takes the server out of the profile');
- writeProof({step:'sandbox-mcp',marker,sandbox_host:host,profile:first.profile,cwd,key_hash:hash,file_hash:heldHash,key_file:path,rotated_key_hash:rotatedKey});
+ writeProof({step:'sandbox-mcp',marker,sandbox_host:host,profile:first.profile,cwd,key_hash:hash,file_hash:heldHash,key_file:path,rotated_key_hash:rotatedKey,rotated_key_file:rotatedPath});
 } finally { if(model) { model.close(); model.closeAllConnections(); } await disconnectApp(target,key).catch(()=>{}); }
 }
 } else if(step==='sandbox-key') {
