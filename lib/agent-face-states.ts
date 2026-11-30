@@ -10,8 +10,9 @@ export type AgentFaceState='waiting'|'working'|'stuck'|'asleep'|'idle';
 // Agent's name, and the line under it. Listening, thinking and done are the open chat's own (#700, lib/live-runs).
 export const faceStateWords={waiting:'agentStatusWaiting',working:'agentStatusWorking',stuck:'agentStatusStuck',asleep:'agentStatusAsleep',
  idle:'agentStatusIdle',done:'agentStatusDone',listening:'agentStatusListening',thinking:'agentStatusThinking'} as const satisfies Record<FaceState,string>;
-// Where a stuck Agent failed, so opening there clears it (seeAgentFailure): a Conversation. A failure the database still
-// places in a Channel names no place: Channels are switched off (#923), and no one can open one.
+// Where a stuck Agent failed, so opening there clears it (seeAgentFailure): a Conversation. A failure in a Channel or on a
+// Card is a row of a switched-off feature and names no place (#996, #1092), and gtmworks keeps no end of a Conversation's
+// Run, so the database names none today.
 export type FailurePlace={conversation:string};
 // One Agent's face for the reader: its state, whether it also works under a waiting state, its failure (when and where)
 // while it is stuck, and the times asleep is read from: its newest work of any kind, when it was made, and when the
