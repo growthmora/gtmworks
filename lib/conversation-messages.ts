@@ -180,14 +180,15 @@ export async function conversationMessagesPage(db:Database,company:string,found:
  if(found.agent_id) {
   const target=await agentEngine(db,{company,agent:found.agent_id,presence:true});
   if(target.state==='profileMissing') return {state:'agentMissing'};
-  if(target.state==='missing') return {state:'notSeen'};
-  if(target.state==='noEngine'||target.state==='invalid') return {state:'none'};
-  if(target.state!=='found') return {state:'unreachable'};
+  // A new Conversation's first opening is drawn before its first Run: the main Agent's greeting is no session message.
+  // A Conversation with no session draws no message rather than refusing, as it did before the Agent's profile was read.
   if(!found.hermes_session_id) {
-   // A new Conversation's first opening is drawn before its first Run: the main Agent's greeting is no session message.
    const opening=found.lead_opening?await openingOf(db,company,found):null;
    return opening?{state:'found',messages:[opening],nextOffset:0,hasMore:false}:{state:'none'};
   }
+  if(target.state==='missing') return {state:'notSeen'};
+  if(target.state==='noEngine'||target.state==='invalid') return {state:'none'};
+  if(target.state!=='found') return {state:'unreachable'};
   const read=await target.engine.sessions.messages(found.hermes_session_id,{offset,limit});
   // The opened Conversation's first send gave it a session id before its Run started: a start the Engine refused leaves
   // a session it does not hold, and the opening is still all there is.
