@@ -13,26 +13,40 @@ export function reportWait(wait:BrowserWait) {
 }
 
 // The reply's wait (#1066, vault decision 0071's target): from the moment the Conversation's live read (#876) said a Run
-// the page saw working (it started it, or saw its steps or words) ended well until the reply is painted, on this
-// browser's own clock. `runEnded` is told at that moment, `drawn` with the newest reply drawn each time it changes; a
-// newer reply drawn after an end is that Run's, reported once. Nothing is reported when the tab was hidden at any moment
-// between the end and the paint, or for a reply no end this page saw came before (one already there when it opened, one
-// read when the tab came back, a reload).
+// the page saw working (it started it, or saw its steps or words) ended well until that Run's reply is painted, on this
+// browser's own clock. `runEnded` is told at that moment with the Run, when the read named it, else the Run of the
+// person's newest message, as soon as that message carries one (a send names its Run once it is answered); `drawn` with
+// the messages drawn each time they change. The Run's reply is the
+// Agent's message in the turn of the person's message that Run carried, so no other Run's reply (a later one that failed
+// with words of its own) is ever timed against this end. Nothing is reported when the tab was hidden at any moment
+// between the end and the paint, when the reply was already drawn as the end was read, or for a reply no end this page
+// saw came before (one already there when it opened, one read when the tab came back, a reload).
+export type DrawnMessage={id:number,author:string,turn?:string,run?:string};
+const newestRun=(messages:readonly DrawnMessage[])=>messages.findLast(message=>message.author==='person')?.run??null;
+const replyOf=(messages:readonly DrawnMessage[],run:string)=>{
+ const turn=messages.find(message=>message.author==='person'&&message.run===run)?.turn;
+ return turn?messages.findLast(message=>message.author==='agent'&&message.turn===turn)??null:null;
+};
 export function useReplyWait({company,conversation}:{company:string,conversation:string}) {
  // `hides` counts the times the tab was hidden: an end taken at one count is measured only at the same count, so a tab
  // hidden after the reply was drawn but before its frame ran writes nothing either.
- const end=useRef<{at:number,newest:number|null,hides:number}|null>(null);
- const newest=useRef<number|null>(null); const hides=useRef(0);
+ const end=useRef<{at:number,run:string|null,hides:number}|null>(null);
+ const drawnNow=useRef<readonly DrawnMessage[]>([]); const hides=useRef(0);
  useEffect(()=>{
   const hidden=()=>{ if(document.visibilityState!=='visible') { hides.current+=1; end.current=null; } };
   document.addEventListener('visibilitychange',hidden);
   return ()=>document.removeEventListener('visibilitychange',hidden);
  },[]);
- const runEnded=useCallback(()=>{ end.current=document.visibilityState==='visible'?{at:performance.now(),newest:newest.current,hides:hides.current}:null; },[]);
- const drawn=useCallback((reply:number|null)=>{
-  newest.current=reply;
+ const runEnded=useCallback((named:string|null)=>{
+  const run=named??newestRun(drawnNow.current);
+  end.current=document.visibilityState==='visible'&&!(run&&replyOf(drawnNow.current,run))?{at:performance.now(),run,hides:hides.current}:null;
+ },[]);
+ const drawn=useCallback((messages:readonly DrawnMessage[])=>{
+  drawnNow.current=messages;
   const held=end.current;
-  if(!held||reply===null||reply===held.newest) return;
+  if(!held) return;
+  held.run??=newestRun(messages);
+  if(!held.run||!replyOf(messages,held.run)) return;
   end.current=null;
   requestAnimationFrame(()=>{ if(hides.current===held.hides&&document.visibilityState==='visible') reportWait({event:'reply_drawn',company,conversation,ms:performance.now()-held.at}); });
  },[company,conversation]);

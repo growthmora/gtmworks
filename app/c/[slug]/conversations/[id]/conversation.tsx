@@ -293,7 +293,7 @@ type Unfinished=Extract<RunEnd,{end:'ended'}>&{outcome:'failed'|'stopped',said?:
 // (lib/waits). A Run this page started (its person's send, an answer, Try again, or the first message handed over from
 // the Agent's empty chat, `mine`) was seen working from the press; one the page found open when it opened only once the
 // live read carries a step or a word of it.
-function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>Promise<Refreshed>,runEnded:()=>void,mine=false) {
+function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>Promise<Refreshed>,runEnded:(run:string|null)=>void,mine=false) {
  // The main Agent's tool made an Agent (#885): the server added it to the Company's list and says so (`{made}`), so the
  // page is drawn again and the sidebar and the Agents list show it with no reload.
  const router=useRouter(); const routerRef=useRef(router); useEffect(()=>{ routerRef.current=router; });
@@ -326,6 +326,8 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
   // Whether this page saw the Run working: it started it, or the read carried a step or a word of its reply (the empty
   // view every read opens with is neither), across the reads a cut-short one repeats.
   let seen=!next&&!opened;
+  // The Run the read follows, as its view lines name it.
+  let readRun:string|null=null;
   const read=async(failures:number):Promise<void>=>{
    let end:string|null=null; let said=''; let told:Unfinished|null=null;
    try {
@@ -348,13 +350,13 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
         end=line.end; told='outcome' in line&&line.outcome?line as Unfinished:null;
         // The reply's wait starts as the end line is read, not when the stream closes after it. A Run that failed or
         // was stopped has no reply to wait for: only one that ended well is timed.
-        if(end==='ended'&&seen&&!told) runEndedRef.current();
+        if(end==='ended'&&seen&&!told) runEndedRef.current(readRun);
        }
        else if('delta' in line) { said+=line.delta; seen=true; setReply(said); setWorking(true); }
        else if('asking' in line) { const card=line.asking; setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null}); }
        else if('settled' in line) settle(line.settled);
        else if('made' in line) routerRef.current.refresh();
-       else { if(line.steps.length||line.now) seen=true; setView(line); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run])); }
+       else { readRun=line.run; if(line.steps.length||line.now) seen=true; setView(line); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run])); }
       }
      }
     }
@@ -530,8 +532,10 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    }}:{}),
   };
  },[writer,followed,run.working,waiting,company,conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
- const newestReply=shown.messages.findLast(message=>message.author==='agent')?.id??null;
- useEffect(()=>{ replyWait.drawn(newestReply); },[newestReply]); // eslint-disable-line react-hooks/exhaustive-deps
+ // The reply's wait reads the session's messages as read, a retry's own row included (its Run is on it), and those sent
+ // here that the session does not hold yet.
+ const waitMessages=useMemo(()=>[...(engine.page?.messages??[]),...sent.waiting],[engine.page,sent.waiting]);
+ useEffect(()=>{ replyWait.drawn(waitMessages); },[waitMessages]); // eslint-disable-line react-hooks/exhaustive-deps
  useLayoutEffect(()=>{ store.set({record:shown,asked:()=>run.follow(),sending,engine:true,steer}); },[shown,steer]); // eslint-disable-line react-hooks/exhaustive-deps
  // A message sent from the composer before this transcript was drawn has its Run followed once it is (#876), as the old
  // record's transcript asks for its reply.

@@ -17,20 +17,22 @@ const setVisibility = (state: DocumentVisibilityState) => { visibility = state; 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); setVisibility('visible'); delete (document as { visibilityState?: unknown }).visibilityState; });
 
 const at = '2026-11-29T09:41:00Z';
-const asked = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Plan the December campaign', created_at: at };
-const reply = { id: 2, author: 'agent' as const, author_name: 'Ads', body: 'Here is the December plan.', created_at: at };
+// As the Engine's session holds them: the person's message carries the Run it started, and the reply shares its turn.
+const asked = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Plan the December campaign', created_at: at, run: 'run_1', turn: 't1' };
+const reply = { id: 2, author: 'agent' as const, author_name: 'Ads', body: 'Here is the December plan.', created_at: at, turn: 't1' };
 const found = (messages: ConversationRecord['messages']) => Response.json({ state: 'found', messages, nextOffset: messages.length, hasMore: false });
 let opens = 0;
 const talk = (): ConversationRecord => ({ conversation: { id: `cv-wait-${++opens}`, agent_id: 'a-1', agent_name: 'Ads', face: 'c-1' }, messages: [], usage: null, pending: false, failed: false, working: null, canStop: false });
 
 // The page's routes: the session holds `session()`'s messages at each read; the open Run's live read is a stream the
 // test writes lines into and ends (`live`), or none when `live` is null. Every wait the page reports is kept.
-const routes = (session: () => ConversationRecord['messages'] | Promise<ConversationRecord['messages']>, live: ReadableStream<Uint8Array> | null) => {
+const routes = (session: () => ConversationRecord['messages'] | Promise<ConversationRecord['messages']>, live: ReadableStream<Uint8Array> | ReadableStream<Uint8Array>[] | null) => {
+ const reads = Array.isArray(live) ? [...live] : live ? [live] : [];
  const waits: Record<string, unknown>[] = [];
  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
  vi.spyOn(navigator, 'sendBeacon').mockImplementation((url, body) => { if (String(url) === '/api/waits') void (body as Blob).text().then(text => waits.push(JSON.parse(text))); return true; });
  vi.stubGlobal('fetch', async (url: string) => {
-  if (String(url).startsWith('/api/conversation-live?')) return live ? new Response(live) : new Response(`${JSON.stringify({ end: 'none' })}\n`);
+  if (String(url).startsWith('/api/conversation-live?')) { const next = reads.shift(); return next ? new Response(next) : new Response(`${JSON.stringify({ end: 'none' })}\n`); }
   if (String(url).includes('&intent=usage')) return Response.json({});
   return found(await session());
  });
@@ -158,4 +160,27 @@ test('the wait starts as the end line is read, not when the live read closes aft
  await new Promise(resolve => setTimeout(resolve, 300)); live.close();
  await expect.poll(() => waits.length).toBe(1);
  expect(waits[0].ms as number).toBeGreaterThanOrEqual(300);
+});
+
+test('a reply drawn before the end of its Run is not timed, and a later Run that failed with words of its own does not take the end', async () => {
+ // A focus read draws Run 1's reply before its live end; then Run 2, followed live, fails after writing a few words,
+ // which the session keeps as a reply in its own turn.
+ const first = stream(); const second = stream(); let held: ConversationRecord['messages'] = [asked];
+ const waits = routes(() => held, [first.body, second.body]);
+ await open(talk(), true);
+ first.write({ run: 'run_1', steps: [], now: { tool: 'meta_ads', preview: null } });
+ await expect.poll(() => document.querySelector('li[data-live]')).not.toBeNull();
+ held = [asked, reply];
+ await new Promise(resolve => setTimeout(resolve, 1100)); window.dispatchEvent(new Event('focus'));
+ await expect.poll(drawnReply).toBe(true);
+ first.end();
+ second.write({ run: 'run_2', steps: [], now: { tool: 'sheets', preview: null } });
+ second.write({ delta: 'Half a ' });
+ const again = { id: 3, author: 'person' as const, author_name: 'Omar', body: 'And January?', created_at: at, run: 'run_2', turn: 't2' };
+ const partial = { id: 4, author: 'agent' as const, author_name: 'Ads', body: 'Half a ', created_at: at, turn: 't2' };
+ held = [asked, reply, again, partial];
+ second.end({ outcome: 'failed' });
+ await expect.poll(() => document.querySelector('[data-outcome="unfinished"]')).not.toBeNull();
+ await settle();
+ expect(waits).toEqual([]);
 });
