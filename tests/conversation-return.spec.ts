@@ -101,9 +101,11 @@ test('coming back while the Run still works shows the Agent working, and the rep
  await expect(live.locator('.steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
  const writing=live.locator('[data-writing]');
  await expect(writing).toHaveText(/^Reply to:/,{timeout:20000});
- // The words written so far are drawn once: the reply never starts again over itself.
+ // The words written so far are drawn once: the reply never starts again over itself. Each look reads what is drawn
+ // now and waits for nothing: once the reply ends its writing line is gone, and a read that waited for it would wait
+ // until the test's own time ran out (#1109).
  for(let look=0;look<6;look++) {
-  const text=await writing.textContent().catch(()=>null)??'';
+  const text=(await writing.allTextContents()).join('');
   expect(text.split('Reply to:').length-1,`once, not "${text}"`).toBeLessThanOrEqual(1);
   await again.waitForTimeout(300);
  }
