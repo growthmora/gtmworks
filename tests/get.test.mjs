@@ -581,8 +581,9 @@ test('a backup with less than twice the last archive free stops before changing 
  mkdirSync(backups,{recursive:true});
  const today=new Date().toISOString().slice(0,10).replaceAll('-','');
  writeFileSync(join(backups,`gtmworks-${today}T000000Z-1.tgz`),Buffer.alloc(1024*1024));
- // The filesystem answers 100 KiB free: two of the 1 MiB archive do not fit, even after nothing is pruned.
- writeFileSync(join(m.root,'bin/df'),'#!/bin/sh\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\nfake 1000000 1 100 1%% /\\n"\n',{mode:0o755});
+ // The backup disk has room, but the archive is written in the install folder first, which has none: the update must
+ // still refuse before anything stops.
+ writeFileSync(join(m.root,'bin/df'),'#!/bin/sh\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\ncase "$2" in */backups) echo "fake 1000000 1 100000 1% /";; *) echo "fake 1000000 1 0 100% /";; esac\n',{mode:0o755});
  m.clear();
  const failed=m.gtmworks(['update']);
  assert.equal(failed.status,1,failed.stdout);

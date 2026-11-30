@@ -392,21 +392,24 @@ check_backup_space() {
   [ -n "$last" ] || return 0
   size=$(wc -c < "$dir/backups/$last" 2> /dev/null) || return 0
   need=$((size * 2))
-  free=$(backup_free_bytes "$dir/backups")
-  case "$free" in
+  free_backups=$(backup_free_bytes "$dir/backups")
+  free_stage=$(backup_free_bytes "$dir")
+  case "$free_backups$free_stage" in
     ''|*[!0-9]*)
-      printf 'Could not read the free space in %s, so this backup skips the space check.\n' "$dir/backups" >&2
+      printf 'Could not read the free space in %s, so this backup skips the space check.\n' "$dir" >&2
       return 0;;
   esac
-  [ "$free" -lt "$need" ] || return 0
+  if [ "$free_backups" -ge "$need" ] && [ "$free_stage" -ge "$need" ]; then return 0; fi
   prune_backups "$dir/backups" "$restore_archive"
-  free=$(backup_free_bytes "$dir/backups")
-  case "$free" in
+  free_backups=$(backup_free_bytes "$dir/backups")
+  free_stage=$(backup_free_bytes "$dir")
+  case "$free_backups$free_stage" in
     ''|*[!0-9]*)
-      printf 'Could not read the free space in %s, so this backup skips the space check.\n' "$dir/backups" >&2
+      printf 'Could not read the free space in %s, so this backup skips the space check.\n' "$dir" >&2
       return 0;;
   esac
-  [ "$free" -ge "$need" ] || fail "Not enough free space in $dir/backups for the backup: it needs about $need bytes (twice the last archive's $size), and $free bytes are free even after old backups were pruned. Move backups off this machine or free space, then run this again. Nothing was changed."
+  [ "$free_backups" -ge "$need" ] && [ "$free_stage" -ge "$need" ] \
+    || fail "Not enough free space in $dir/backups for the backup: it needs about $need bytes (twice the last archive's $size) there and in $dir, where it is written before it moves. $free_backups bytes are free in $dir/backups and $free_stage in $dir. Move backups off this machine or free space, then run this again. Nothing was changed."
 }
 take_backup() {
   check_backup_space
