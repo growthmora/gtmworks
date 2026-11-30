@@ -79,7 +79,7 @@ case "$*" in
  *alpine:3.21*) while [ "$1" != alpine:3.21 ]; do shift; done; shift; "$@";;
  *validate*) exit "\${VALIDATION_EXIT:-0}";;
  *'count(*) from public.companies'*) echo 1;;
- *'information_schema.columns'*) echo 0;;
+ *'old profile agents'*) echo 0;;
  *'exec -T db psql'*) cat > "$MIGRATION_SQL"; if [ "\${FAIL_MIGRATION:-1}" = 1 ]; then echo 'ERROR: division by zero' >&2; exit 3; fi;;
 esac
 `,{mode:0o755});
@@ -170,7 +170,7 @@ case "$*" in
  *alpine:3.21*) exit 0;;
  *'nginx -t'*) exit "\${GATEWAY_CONFIG_EXIT:-0}";;
  *'count(*) from public.companies'*) echo 1;;
- *'information_schema.columns'*) echo 0;;
+ *'old profile agents'*) echo 0;;
  *'exec -T db psql'*) cat > /dev/null; exit "\${MIGRATION_EXIT:-0}";;
 esac
 `,{mode:0o755});
@@ -225,7 +225,7 @@ case "$*" in
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'count(*) from public.companies'*) echo "$COMPANIES";;
- *'information_schema.columns'*) echo "$AGENT_PROFILES";;
+ *'old profile agents'*) echo "$AGENT_PROFILES";;
  *'label=com.docker.compose.service=hermes'*) echo "\${OLD_HERMES:-}";;
  *'exec -T db psql'*) cat > "$MIGRATION_SQL";;
  *install-env.mjs*) :;;
@@ -1528,7 +1528,7 @@ case "$*" in
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'count(*) from public.companies'*) echo 1;;
- *'information_schema.columns'*) echo 0;;
+ *'old profile agents'*) echo 0;;
  *alpine:3.21*) exit 0;;
  *'exec -T db psql'*) cat > /dev/null;;
 esac

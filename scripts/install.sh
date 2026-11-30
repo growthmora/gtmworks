@@ -1345,13 +1345,14 @@ refuse_several_companies() {
 # than one Agent, which is the same shape. v0.2.0 is the release that moves each Agent to its own profile.
 refuse_agents_on_company_profile() {
   agents=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
-    "select case when to_regclass('public.hermes_agents') is null then 0
-      when exists(select 1 from information_schema.columns where table_schema='public' and table_name='hermes_agents' and column_name='profile')
-       then (select count(*) from (select company_id from public.hermes_agents a
-              where a.profile='co-'||replace(a.company_id::text,'-','') group by company_id having count(*)>1) x)
-        + (select count(*) from public.hermes_agents a
-           where a.profile<>'co-'||replace(a.company_id::text,'-','') and a.profile !~ '^ag-[0-9a-f]{32}$')
-      else (select count(*) from (select company_id from public.hermes_agents group by company_id having count(*)>1) x) end;" 2> /dev/null) || agents=
+    "/* old profile agents */ select case when to_regclass('public.hermes_agents') is null then 0 else
+      (select count(*) from (select company_id from public.hermes_agents a
+        where to_jsonb(a)->>'profile'='co-'||replace(a.company_id::text,'-','') group by company_id having count(*)>1) x)
+      + (select count(*) from public.hermes_agents a
+         where coalesce(to_jsonb(a)->>'profile','')<>'' and to_jsonb(a)->>'profile'<>'co-'||replace(a.company_id::text,'-','')
+          and to_jsonb(a)->>'profile' !~ '^ag-[0-9a-f]{32}$')
+      + (select count(*) from (select company_id from public.hermes_agents a
+         where to_jsonb(a)->>'profile' is null group by company_id having count(*)>1) x) end;" 2> /dev/null) || agents=
   case "$agents" in
     ''|*[!0-9]*)
       echo "The update reads this install's Agents from its database: start gtmworks (sh scripts/install.sh), then run this again." >&2
