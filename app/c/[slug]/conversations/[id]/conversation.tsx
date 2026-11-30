@@ -509,10 +509,11 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const used=new Set<number>(); const held:{id:number,by:number}[]=[];
   const waiting=drawnSent.filter(message=>{
    const seen=before.get(message.id)??new Set(people.map(drawn=>drawn.id));
-   // The Run the Engine stamped on the session's row of the message is the exact one this send started (#1101); the
-   // words stand for one otherwise, as a queued message is not in the session yet.
-   const found=(message.run?people.find(drawn=>drawn.run===message.run):undefined)
-    ??people.find(drawn=>drawn.body===message.body&&!seen.has(drawn.id)&&!used.has(drawn.id)&&(spent.get(drawn.id)??message.id)===message.id);
+   // The Run the Engine stamped on the session's row of the message is the exact one this send started (#1101); words
+   // stand for a send only where the row has no Run of its own, so an older message of the same words never stands in
+   // for a kept one (#1101).
+   const words=people.find(drawn=>(!message.run||!drawn.run)&&drawn.body===message.body&&!seen.has(drawn.id)&&!used.has(drawn.id)&&(spent.get(drawn.id)??message.id)===message.id);
+   const found=(message.run?people.find(drawn=>drawn.run===message.run):undefined)??words;
    // The message stays drawn even when its Run ended before the Engine stored it (#1101); an ended one only stops
    // counting as waiting where the Agent's working state is read.
    if(!found) return true;
@@ -674,7 +675,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{c('conversationAgentMissing')}</p>}
   {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>run.follow()} details={!!agent} live={{...(stored?{view:null,reply:'',working:false}:{view:run.view,reply:run.reply,working:run.working,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
-   ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,again:asking||said?.author!=='person'?undefined:()=>void askAgain()}}/>}
+   ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,again:asking||!run.unfinished?.run||said?.run!==run.unfinished.run?undefined:()=>void askAgain()}}/>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}
   {engine.failed&&engine.page&&<p className="note convo-status" role="alert" data-outcome="refresh" data-refresh>{c('conversationNoRefresh')} <button type="button" className="link-btn" onClick={engine.refresh}>{c('conversationTryAgain')}</button></p>}
  </div></div>;

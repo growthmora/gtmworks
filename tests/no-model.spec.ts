@@ -107,6 +107,22 @@ test('a failed Run\'s message stays in the chat, a later send is drawn beside it
  fake.settings.liveHold=false; fake.settings.ending='failed';
 });
 
+// #1101: a kept message is not released by an older message of the same words: only the Run the Engine stamped on a row
+// stands for that send.
+test('a kept message with the same words as an older stored one stays after a reload',async({page})=>{
+ fake.settings.ending='completed'; fake.settings.failure=undefined;
+ await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await sendFromEmptyChat(page,'Yes');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Yes/,{timeout:30000});
+ fake.settings.ending='failed'; fake.settings.failure=noProvider;
+ await page.getByLabel('Message',{exact:true}).fill('Yes');
+ await page.getByRole('button',{name:'Send',exact:true}).click();
+ await expect(page.locator('[data-outcome=no-model]')).toContainText(line);
+ await expect(page.locator('.turn--user').filter({hasText:'Yes'})).toHaveCount(2);
+ await page.reload();
+ await expect(page.locator('.turn--user').filter({hasText:'Yes'})).toHaveCount(2);
+});
+
 // #457: a model error a retry cannot fix is read with its own outcome and says so, and the Owner gets the way to the
 // Agent's model in Providers.
 const refusedFix='Check the agent’s model in Providers';
