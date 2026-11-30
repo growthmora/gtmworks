@@ -24,6 +24,7 @@ import { MemberNote, AgentSaveBar, VoiceSettings } from './settings-lazy';
 import { AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, PermissionsPart, SkillsPart } from './settings-agent-parts';
 import { SandboxNote, UsagePart, LearningPart, SkillPagePart, RoutinesPart } from './settings-section-parts';
 import { AgentMemoryPart } from './agent-details-parts';
+import { AgentMissingMeta, AgentMissingNote } from './agent-missing';
 import { PartsReader } from './settings-part-read';
 import { MadeLine, OpenedMark } from './agent-made';
 import { madeColumns, madeOf } from '@/lib/agent-made';
@@ -102,7 +103,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  const skillAsked=!!(query.agent&&query.skill);
  const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt}/>
   :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} agents={agents} allowed={allowed} candidates={candidates} userId={userId} owner={owner} canManage={canManage} roleNames={roleNames} ro={ro}/>
-  :section==='agents'?(agent?<AgentPage t={t} rtl={rtl} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} main={agents[0]} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={canWrite}/>:<AgentsSection t={t} rtl={rtl} slug={slug} agents={agents} stateOf={agent=>stateOf(agent).state} canManage={canManage} canWrite={canWrite} owner={owner}/>)
+  :section==='agents'?(agent?<AgentPage t={t} rtl={rtl} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} main={agents[0]} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={canWrite}/>:<AgentsSection t={t} rtl={rtl} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} canWrite={canWrite} owner={owner}/>)
   :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'}/>
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
   :section==='voice'&&canManage?<><Head title={t('settingsVoicePage')} info={t('settingsVoicePageSub')}/><VoiceSettings company={company.id} slug={slug} owner={owner}/></>
@@ -172,7 +173,7 @@ function TalkTip({t,talk}:{t:T,talk?:{href:string,name:string}}) {
  return talk?<p className="talk-tip"><SettingsIcon name="chat"/><Link className="link-btn" href={talk.href}>{t('settingsTalkTo',talk.name)}</Link></p>:null;
 }
 
-function AgentsSection({t,rtl,slug,agents,stateOf,canManage,canWrite,owner}:{t:T,rtl:boolean,slug:string,agents:Agent[],stateOf:(agent:string)=>AgentFaceState,canManage:boolean,canWrite:boolean,owner:boolean}) {
+function AgentsSection({t,rtl,slug,company,agents,stateOf,readAt,canManage,canWrite,owner}:{t:T,rtl:boolean,slug:string,company:string,agents:Agent[],stateOf:(agent:string)=>AgentFaceState,readAt:number,canManage:boolean,canWrite:boolean,owner:boolean}) {
  const main=agents.find(agent=>agent.is_default); const other=agents.find(agent=>!agent.is_default);
  const add=canWrite&&main?<Link className="btn btn--secondary btn--sm" href={`/c/${slug}/chat?new=agent`}><SettingsIcon name="chat"/><span>{owner?t('settingsAskLead',main.name):t('settingsAskAgent')}</span></Link>
   :canWrite&&<button type="button" className="btn btn--secondary btn--sm" aria-disabled="true" title={t('soon')}><SettingsIcon name="chat"/><span>{t('settingsAskAgent')}</span></button>;
@@ -183,7 +184,7 @@ function AgentsSection({t,rtl,slug,agents,stateOf,canManage,canWrite,owner}:{t:T
    <AgentFace agent={agent.id} size={36} state={stateOf(agent.id)} dot/>
    <span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi>{agent.is_default&&<> <span className="badge sov-badge">{t('mainAgent')}</span></>}</span>
     {agent.speciality&&<span className="panel-row__d"><bdi>{agent.speciality}</bdi></span>}</span>
-   <span className="panel-row__meta">{t(faceStateWords[stateOf(agent.id)])}</span>
+   <AgentMissingMeta company={company} agent={agent.id} asked={readAt}><span className="panel-row__meta">{t(faceStateWords[stateOf(agent.id)])}</span></AgentMissingMeta>
    <span className="panel-row__icon sov-chev"><SettingsIcon name="forward" rtl={rtl}/></span></Link>)
    :<p className="panel-empty">{t('noAgentsYet')}</p>}</div><FocusReturn/></>;
 }
@@ -208,6 +209,7 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,main,r
   <div className="sov-agent-id"><AgentFace agent={agent.id} size={48} state={status} dot/><div className="od-fill">
    <div className="dp-id__name"><bdi>{agent.name}</bdi>{isMain&&<span className="badge dp-id__badge">{t('mainAgent')}</span>}</div>
    <div className="dp-id__role"><span>{agent.speciality&&<><bdi>{agent.speciality}</bdi> · </>}</span>{t(faceStateWords[status])}</div>{made&&<MadeLine made={made} where="sov"/>}</div></div>
+  <AgentMissingNote company={company} agent={agent.id} asked={readAt}/>
   <AgentTabs slug={slug} agent={agent.id} tab={tab} label={agent.name}/>
   <div id="sov-agent-panel" role="tabpanel" aria-labelledby={`sov-tab-${tab}`}>
    {tab==='memory'

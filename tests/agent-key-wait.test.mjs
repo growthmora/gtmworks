@@ -56,7 +56,7 @@ const change=(person,fake,{driver=null,...request})=>withDriver(DRIVER,driver,()
 const read=(person,fake)=>readCompanyKeys(person.db,person.service,{company});
 const engineOn=(fake,profile)=>hermesEngine({address:fake.address,managementAddress:fake.managementAddress,profile,key:'test-only-key'});
 
-// An Agent's own profile made as the worker makes one (keepAgentProfiles, moveAgentProfiles), with nothing of the
+// An Agent's own profile made once as the make-Agent tool makes one, with nothing of the
 // Company's Providers: since #887 no gtmworks tool makes an Agent in a Conversation, and the main Agent's plugin tool
 // makes its profile inside the Engine (spec #865).
 const agentMade=(fake,lead=main)=>engineOn(fake,lead).provideAgent({name:later,instructions:'You write for RS Learning.'});

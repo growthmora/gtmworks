@@ -3,6 +3,7 @@
   "conversationQueued": "هيقراها بعد الرد اللي شغال عليه",
   "conversationNotSent": "ما اتبعتتش",
   "conversationNoReply": "مفيش رد",
+  "conversationAgentMissing": "بروفايل الوكيل ده مش موجود في محرك الوكلاء، فمفيش حاجة اتبعتت. رجّع نسخة الاحتياطي بتاعة المحرك، أو شيل الوكيل.",
   "conversationUnread": "مقدرناش نقرا المحادثة دي.",
   "conversationNoRefresh": "مقدرناش نحدّث. بنعرض آخر حاجة اتقرت.",
   "conversationEngineSummary": "ملخص المحرك للرسايل الأقدم",

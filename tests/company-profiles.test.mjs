@@ -65,24 +65,23 @@ test('a capacity profile can be made without the Engine\'s bundled Skills, as th
 });
 
 // A service-role client stand-in for the worker: the work the database lists (company_profile_make_work), and the calls
-// the worker makes. A row is listed while its shared space or its profile is not made, or while it is to be attached or
-// moved; "made" is the one flag (#1057).
+// the worker makes. A row is listed while its shared space or its profile is not made, or while it is to be attached;
+// "made" is the one flag (#1057).
 function workerDatabase(rows,{failRecord=false}={}) {
  const calls=[];
  return {calls,rows,rpc:async(name,args)=>{
   calls.push({name,args});
-  if(name==='company_profile_make_work') return {data:rows.filter(row=>row.attach||row.move||!row.made||!row.space_made).map(row=>({...row})),error:null};
+  if(name==='company_profile_make_work') return {data:rows.filter(row=>row.attach||!row.made||!row.space_made).map(row=>({...row})),error:null};
   if(name==='record_shared_space') { const row=rows.find(found=>found.company_id===args.c); row.space_made=true; row.folder=args.folder; return {data:args.folder,error:null}; }
   if(name==='record_company_profile_made') {
    if(failRecord) return {data:null,error:{message:'record failed'}};
    const row=rows.find(found=>found.company_id===args.c); row.made=true; return {data:null,error:null};
   }
   if(name==='attach_company_profile') { const row=rows.find(found=>found.company_id===args.c); row.attach=false; return {data:true,error:null}; }
-  if(name==='move_company_profile') { const row=rows.find(found=>found.company_id===args.c); row.move=false; return {data:1,error:null}; }
   return {data:null,error:{message:`unexpected ${name}`}};
  }};
 }
-const row=(company,extra={})=>({company_id:company,profile:companyProfile(company),made:false,space_made:false,attach:true,move:false,...extra});
+const row=(company,extra={})=>({company_id:company,profile:companyProfile(company),made:false,space_made:false,attach:true,...extra});
 const spaceOf=company=>`cs-${company.replaceAll('-','')}`;
 const folderOf=company=>`/opt/data/profiles/${spaceOf(company)}/skills`;
 // What a Company's own profile holds once made: its start folder and the one line that reads its shared Skills folder.
@@ -93,7 +92,7 @@ test('two companies get two different profiles, each made after its own shared s
  try {
   const db=workerDatabase([row(two),row(three)]);
   const done=await keepCompanyProfiles(db,{});
-  assert.deepEqual(done,{spaces:2,provided:2,attached:2,moved:0});
+  assert.deepEqual(done,{spaces:2,provided:2,attached:2});
   const profiles=[companyProfile(two),companyProfile(three)];
   assert.deepEqual([...fake.settings.profiles.keys()].sort(),[...profiles,spaceOf(two),spaceOf(three)].sort());
   for(const company of [two,three]) {
@@ -113,7 +112,7 @@ test('two companies get two different profiles, each made after its own shared s
   assert.deepEqual(fake.settings.requests.filter(request=>request.path.endsWith('/health')).map(request=>request.path),profiles.map(name=>`/p/${name}/health`));
   // Nothing is left to do: asking again asks the Engine nothing.
   const asked=fake.settings.managementRequests.length;
-  assert.deepEqual(await keepCompanyProfiles(db,{}),{spaces:0,provided:0,attached:0,moved:0});
+  assert.deepEqual(await keepCompanyProfiles(db,{}),{spaces:0,provided:0,attached:0});
   assert.equal(fake.settings.managementRequests.length,asked);
   // #434: a new Company's main Agent starts as the manager of its team.
   for(const name of profiles) assert.equal(fake.settings.profiles.get(name).soul,leadSoul);
@@ -125,13 +124,13 @@ test('a Company whose Engine did not answer when it was made gets its space and 
  const fake=await bothServing();
  try {
   const db=workerDatabase([row(two,{attach:false})]);
-  assert.deepEqual(await noEngines(()=>keepCompanyProfiles(db,{})),{spaces:0,provided:0,attached:0,moved:0},'no Engine record yet');
+  assert.deepEqual(await noEngines(()=>keepCompanyProfiles(db,{})),{spaces:0,provided:0,attached:0},'no Engine record yet');
   // The Company's Engine is recorded but does not answer yet.
   engineRecord(two,{address:'http://127.0.0.1:9',managementAddress:'http://127.0.0.1:9'});
-  for(let pass=0;pass<2;pass++) assert.deepEqual(await keepCompanyProfiles(db,{}),{spaces:0,provided:0,attached:0,moved:0},'an Engine that does not answer fails no pass');
+  for(let pass=0;pass<2;pass++) assert.deepEqual(await keepCompanyProfiles(db,{}),{spaces:0,provided:0,attached:0},'an Engine that does not answer fails no pass');
   assert.deepEqual([db.rows[0].space_made,db.rows[0].made],[false,false]);
   engineRecord(two,fake);
-  assert.deepEqual(await keepCompanyProfiles(db,{}),{spaces:1,provided:1,attached:0,moved:0});
+  assert.deepEqual(await keepCompanyProfiles(db,{}),{spaces:1,provided:1,attached:0});
   assert.deepEqual(fake.settings.profiles.get(companyProfile(two)).config,madeConfig(two));
  } finally { await fake.close(); }
 });
@@ -146,7 +145,7 @@ test('a space recorded made is not made again, and a profile whose record failed
   assert.deepEqual([db.rows[0].space_made,db.rows[0].made],[true,false]);
   assert.deepEqual(logged,[`Company profile not made: ${two} record failed`]);
   const again=workerDatabase(db.rows);
-  assert.deepEqual(await keepCompanyProfiles(again,{}),{spaces:0,provided:1,attached:0,moved:0});
+  assert.deepEqual(await keepCompanyProfiles(again,{}),{spaces:0,provided:1,attached:0});
   assert.deepEqual(fake.settings.profiles.get(companyProfile(two)).config,madeConfig(two));
  } finally { await fake.close(); }
 });
@@ -213,29 +212,6 @@ test('the old default soul of a main Agent becomes the manager identity, an edit
   assert.equal(fake.settings.profiles.get(current).soul,`${leadSoul}\n${rules}`);
   for(const company of companies) engineRecord(company,null);
   assert.deepEqual(await keepLeadSouls(db),{upgraded:0,checked:0,pending:4},'with no Engine, nothing is checked and every profile is asked again');
- } finally { await fake.close(); }
-});
-
-test('a company on the old default profile moves once its Engine holds a sign-in on the root profile, and nothing is asked once it moved', async () => {
- const fake=await bothServing();
- try {
-  let clock=0; const waiting=new Map();
-  const db=workerDatabase([row(three,{attach:false,move:true})]);
-  const options={waiting,now:()=>clock};
-  assert.deepEqual(await keepCompanyProfiles(db,options),{spaces:1,provided:1,attached:0,moved:0});
-  assert.ok(!db.calls.some(call=>call.name==='move_company_profile'),'no model sign-in yet: the company keeps running where it was');
-  // The Owner's sign-in is on the Engine's root profile (#384), which the Engine lends to the company profile too, so
-  // the move never leaves its Agents without a model.
-  fake.settings.defaultCredentials['openai-codex']='root-codex-token';
-  clock+=1000;
-  assert.equal((await keepCompanyProfiles(db,options)).moved,0,'asked at most once a minute');
-  clock+=59000;
-  assert.equal((await keepCompanyProfiles(db,options)).moved,1,'the root profile\'s sign-in lets the company move');
-  delete fake.settings.defaultCredentials['openai-codex'];
-  // A made Company is not listed again: nothing is written into its profile and nothing is read back (ADR 0040, #1057).
-  const writes=fake.settings.managementRequests.length;
-  assert.deepEqual(await keepCompanyProfiles(db,options),{spaces:0,provided:0,attached:0,moved:0});
-  assert.equal(fake.settings.managementRequests.length,writes,'nothing is written');
  } finally { await fake.close(); }
 });
 
@@ -595,8 +571,8 @@ test('the install job proves profiles per company on the pinned release, after t
  assert.match(script,/assert\.deepEqual\(forbiddenOf\(enabled\),\[\]/);
  assert.match(script,/own_profile:true/);
  assert.match(script,/assert\.deepEqual\(seen,\[true,false\]\)/);
- // #121: an Agent made on the company profile as the previous version made one moves out, and the memory stays with the main Agent.
- assert.match(script,/service\.rpc\('lead_create_agent',\{conversation:first\.conversation,run,call:'install-check',agent_name:'Install writer',job:'Writes the install check\.',apps:\[\]\}\)/);
+ // #1058: the second Agent is made on its own profile at creation, and the memory stays with the main Agent.
+ assert.match(script,/service\.rpc\('lead_create_agent',\{conversation:first\.conversation,run,call,agent_name:'Install writer',job:'Writes the install check\.',apps:\[\],template:null,instructions:null,own_profile:true\}\)/);
  assert.match(script,/assert\.deepEqual\(after,\[true,false\]\)/);
  // #122, #344, #929: the Owner writes the first company's knowledge; it reaches the first company's Agents only, locked
  // against their edits.

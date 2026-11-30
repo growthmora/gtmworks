@@ -14,8 +14,8 @@
 //     serves no Run and holds the one shared Skills folder read by exactly its own Agents. Then a fake key for a provider
 //     the Engine catalogues is set through the driver (#124): it is set in the first Company's space and both of its
 //     Agents' profiles, in none of the second Company's and never the root, and removed from both again.
-//   second: the first Company's second Agent alone, made as verify makes it and moved by the worker to its own profile,
-//     for the sandbox steps when no verify ran before them (the agents-sandbox area, #553).
+//   second: the first Company's second Agent alone, made as verify makes it on a profile of its own, for the sandbox
+//     steps when no verify ran before them (the agents-sandbox area, #553).
 //   capacity <with-skills|no-skills>: ten more Agent profiles in the first Company on its Engine, each printed with its
 //     name and the seconds it took to be ready. The install job measures that Engine's memory and the volume's disk around
 //     them; the check ends with a Run on the first Agent still answered.
@@ -193,21 +193,22 @@ const askerFor=({asked,reply,person})=>async(entry,agent,label,message='مرحب
  assert.ok(asked.length>before,`${label} asked the model`);
  return {remembered:Boolean(marker)&&asked.slice(before).some(raw=>raw.includes(marker)),conversation,sent:asked.slice(before)};
 };
-// The first Company's second Agent, made on the company profile as the previous app version made one and moved by the
-// worker to its own profile (#121), keeps its Conversation and starts empty. The verify step makes it before its checks;
-// the second step makes it alone, for the sandbox steps of the agents-sandbox area (#553).
+// The first Company's second Agent, made on a profile of its own at creation as the make-Agent tool makes one (no move
+// keeps it on the Company profile any more, #1058), and starting empty. The verify step makes it before its checks; the
+// second step makes it alone, for the sandbox steps of the agents-sandbox area (#553).
 const makeFirstSecondAgent=async(ask,person,first,firstEngine)=>{
  first.conversation=(await ask(first,first.agent,first.profile)).conversation;
  const run=await previousReleaseRun(person,first.conversation);
- const made=await checked(service.rpc('lead_create_agent',{conversation:first.conversation,run,call:'install-check',agent_name:'Install writer',job:'Writes the install check.',apps:[]}));
+ const call='install-check';
+ const plan=await checked(service.rpc('lead_agent_profile',{conversation:first.conversation,run,call,instructions:null}));
+ assert.ok(plan?.profile,JSON.stringify(plan));
+ const provided=await provideProfile({...firstEngine},{name:plan.profile,soul:plan.soul||baselineSoul,config:profileConfig(plan.profile),shared:{folder:first.folder,skill:'company-knowledge'}});
+ assert.equal(provided.state,'configured',plan.profile);
+ await pointAtFakeModel(firstEngine,plan.profile);
+ const made=await checked(service.rpc('lead_create_agent',{conversation:first.conversation,run,call,agent_name:'Install writer',job:'Writes the install check.',apps:[],template:null,instructions:null,own_profile:true}));
  assert.equal(made.state,'created');
- assert.equal(await profileOf(person,made.agent),first.profile,'the previous version makes the Agent on the company profile');
- const own=`ag-${made.agent.replaceAll('-','')}`;
- await until(`${own} made by the worker`,async()=>(await (await manage(firstEngine,'/api/profiles')).json()).profiles.some(profile=>profile.name===own),180);
- await pointAtFakeModel(firstEngine,own);
- await until(`the Agent moved to ${own}`,async()=>await profileOf(person,made.agent)===own,240);
- assert.equal(await profileOf(person,first.agent),first.profile,'the main Agent keeps the company profile');
- first.second=made.agent; first.secondProfile=own;
+ await until(`${plan.profile} recorded for its Agent`,async()=>await profileOf(person,made.agent)===plan.profile,180);
+ first.second=made.agent; first.secondProfile=plan.profile;
 };
 
 if(step==='prepare') {
@@ -342,7 +343,7 @@ try {
  assert.deepEqual(memory,[true,false,false,false]);
  const seen=[memory[0],memory[2]];
  assert.deepEqual(seen,[true,false]);
- // The memory written in the company profile stayed with the main Agent; the moved Agent starts with an empty one.
+ // The memory written in the company profile stayed with the main Agent; the second Agent starts with an empty one.
  const afterAsks=[await ask(first,first.agent,first.profile),await ask(first,first.second,first.secondProfile)];
  const after=afterAsks.map(one=>one.remembered);
  assert.deepEqual(after,[true,false]);

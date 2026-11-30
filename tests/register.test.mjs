@@ -6,7 +6,7 @@ import { storedChoiceNames, storedChoiceTables, switchedOffTables } from './swit
 
 // #1033 (spec #1032, ADR 0036 item 3): every table of the schema snapshot and every loop the worker starts is on one
 // register, supabase/register.json, with its group or kind and the reason it exists; a table is "off" there exactly when
-// one of the five switch-off checks lists it. The register's page, docs/register.md, is made from it alone.
+// one of the six switch-off checks lists it. The register's page, docs/register.md, is made from it alone.
 const text = readFileSync(REGISTER, 'utf8');
 const tree = () => ({
  register: readRegister(),

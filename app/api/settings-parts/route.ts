@@ -20,6 +20,7 @@ import { readAgentSkills } from '@/lib/company-skills.mjs';
 import { readAgentInstructions } from '@/lib/agent-instructions.mjs';
 import { readAgentVoice } from '@/lib/agent-voice.mjs';
 import { readAgentPermissions } from '@/lib/standing-permissions.mjs';
+import { readAgentPresence } from '@/lib/agent-presence.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 // One part of Settings that the Engine backs (#791, #898, ADR 0030), read by the browser after its section is drawn, so
@@ -49,6 +50,8 @@ const parts:Record<string,{section:string,agent?:boolean,skill?:boolean,read:(as
  speech:{section:'models',read:({db,company})=>readCompanySpeech(db,{company})},
  // Whether the Company's work sandbox answers (#398), from its own Engine's ssh backend.
  sandbox:{section:'company',read:async({company})=>{ try { return await (await companyEngine(company))?.on('default')?.files.sandbox()??{state:'unreachable'}; } catch { return {state:'unreachable'}; } }},
+ // The Agents whose Engine profile the Engine no longer holds (#1058): one read for the page and the list that draw them.
+ presence:{section:'agents',read:({db,company})=>readAgentPresence(db,{company})},
  // The token use of the period of every Company the reader manages (#347, #32).
  usage:{section:'usage',read:({person,days})=>managedUsage(person,days)},
  learning:{section:'learning',read:({db,company})=>readCompanyLearning(db,{company}).catch(()=>({state:'failed',agents:null}))},

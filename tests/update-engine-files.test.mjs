@@ -30,6 +30,7 @@ case "$*" in
   *'build --tag gtmworks-work-sandbox:local sandbox'*) exit "\${SANDBOX_BUILD_EXIT:-0}";;
   *'nginx -t'*) exit "\${GATEWAY_CONFIG_EXIT:-0}";;
   *'count(*) from public.companies'*) echo 1;;
+  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
   *'exec -T db psql'*) cat > /dev/null; exit "\${MIGRATION_EXIT:-0}";;
   *'label=com.docker.compose.service=hermes'*) echo "\${OLD_HERMES:-}";;
   # The release's Engine that does not start restarts on its own, and Docker makes a bind source that is gone a folder.

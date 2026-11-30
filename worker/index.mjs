@@ -4,7 +4,7 @@ import { markConversationSessions } from '../lib/conversation-archive.mjs';
 import { wakeAgentReplies } from '../lib/agent-replies.mjs';
 import { switchGoodMornings } from '../lib/good-morning-switch.mjs';
 import { selfHosted as isSelfHosted, enginePass } from '../lib/company-engine.mjs';
-import { keepCompanyProfiles, moveAgentProfiles, releaseKeyWaits, keepLeadSouls } from '../lib/company-profiles.mjs';
+import { keepCompanyProfiles, releaseKeyWaits, keepLeadSouls } from '../lib/company-profiles.mjs';
 import { cleanUpProfiles } from '../lib/profile-cleanup.mjs';
 import { keepMadeAgents } from '../lib/made-agents.mjs';
 import { keepKanbanCards } from '../lib/kanban-card-rows.mjs';
@@ -33,10 +33,10 @@ const loop=async(name,work,every=1000)=>{ while(!stopping) { try { await engineP
 // line that reads the shared folder and its lock on the shared Skill) and nothing in either checked again (#1057, ADR
 // 0040). An Agent the main Agent makes gets the same from the make-Agent tool, inside the Engine. The fixed tools, the
 // approvals, the Screen, gtmworks's plugin and the money rule are the install's, held for every Agent once (#1055,
-// #1056, spec #1054). The worker moves each Agent still on its company's profile to its own (#121), and starts an Agent
-// waiting for a model once its own profile has the Company's Providers (#660); a hosted install has none of it. Each call
-// asks the one module for the Engine of the Company it serves (lib/company-engine.mjs), and Runs go to that Engine on each
-// Agent's profile (#342, ADR 0018).
+// #1056, spec #1054). An Agent waiting for a model starts once its own profile has the Company's Providers (#660); a
+// hosted install has none of it. No Agent is moved between profiles: an install from before ADR 0016 is refused by the
+// update before anything runs (#1058). Each call asks the one module for the Engine of the Company it serves
+// (lib/company-engine.mjs), and Runs go to that Engine on each Agent's profile (#342, ADR 0018).
 const selfHosted=isSelfHosted();
 // The first start after the update takes out once what gtmworks itself put in a profile and no longer keeps: the old plugin
 // copy and the instructions' section (#1056), the lock on the team's lessons, and a main Agent's old default soul for this
@@ -59,7 +59,7 @@ const switchMornings=async()=>{
  if(done.pending&&!stopping) setTimeout(switchMornings,60000).unref();
 };
 switchMornings();
-const waiting=new Map(); const moving=new Map(); const keyWaits=new Map(); const providerAccounts=new Map(); const replies=new Map();
+const keyWaits=new Map(); const providerAccounts=new Map(); const replies=new Map();
 await Promise.all([
  // The exception for an Agent's reply (#1031, ADR 0036's exceptions to item 3): the Engine wakes no Agent when another
  // profile's reply to its message lands in its team chat, so this check starts that one Run.
@@ -68,10 +68,10 @@ await Promise.all([
  loop('Conversation archive marks',()=>markConversationSessions(db),5000),
  // A new Company's Engine may not answer yet when the Company is made: its shared space and its first profile are made
  // once it does, and nothing else is done here (#1057).
- selfHosted&&loop('Hermes',()=>keepCompanyProfiles(db,{waiting}),2000),
+ selfHosted&&loop('Hermes',()=>keepCompanyProfiles(db),2000),
  // The exception for Provider keys (probe #936): an Agent waiting for the Company's keys starts once its profile has them.
- // The move of an Agent still on its Company's profile goes with #1058.
- selfHosted&&loop('Agent profiles',async()=>{ await moveAgentProfiles(db,{waiting:moving}); await releaseKeyWaits(db,{waiting:keyWaits}); },2000),
+ // No Agent is moved between profiles (#1058).
+ selfHosted&&loop('Agent key waits',()=>releaseKeyWaits(db,{waiting:keyWaits}),2000),
  // A row kept beside a Card whose task is gone from its Company's Engine is forgotten by the slow check for drift, every
  // five minutes and never on a page read (#836, ADR 0031 item 4): any install whose Companies have Engines.
  loop('Card rows',()=>keepKanbanCards(db,{}),60000),

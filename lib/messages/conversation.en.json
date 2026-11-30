@@ -3,6 +3,7 @@
   "conversationQueued": "It’ll read this after the current reply",
   "conversationNotSent": "Not sent",
   "conversationNoReply": "No reply",
+  "conversationAgentMissing": "This agent’s profile is gone from the agent engine, so nothing was sent. Restore the engine’s backup, or remove the agent.",
   "conversationUnread": "This Conversation couldn’t be read.",
   "conversationNoRefresh": "Couldn’t refresh. Showing what was last read.",
   "conversationEngineSummary": "The Engine’s summary of earlier messages",

@@ -79,6 +79,8 @@ case "$*" in
  *alpine:3.21*) while [ "$1" != alpine:3.21 ]; do shift; done; shift; "$@";;
  *validate*) exit "\${VALIDATION_EXIT:-0}";;
  *'count(*) from public.companies'*) echo 1;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) cat > "$MIGRATION_SQL"; if [ "\${FAIL_MIGRATION:-1}" = 1 ]; then echo 'ERROR: division by zero' >&2; exit 3; fi;;
 esac
 `,{mode:0o755});
@@ -169,6 +171,8 @@ case "$*" in
  *alpine:3.21*) exit 0;;
  *'nginx -t'*) exit "\${GATEWAY_CONFIG_EXIT:-0}";;
  *'count(*) from public.companies'*) echo 1;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) cat > /dev/null; exit "\${MIGRATION_EXIT:-0}";;
 esac
 `,{mode:0o755});
@@ -223,7 +227,9 @@ case "$*" in
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'count(*) from public.companies'*) echo "$COMPANIES";;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo "$AGENT_PROFILES";;
  *'label=com.docker.compose.service=hermes'*) echo "\${OLD_HERMES:-}";;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) cat > "$MIGRATION_SQL";;
  *install-env.mjs*) :;;
 esac
@@ -251,7 +257,7 @@ esac
    command=mode==='install'?['scripts/install.sh']:['scripts/install.sh','update','main'];
   }
   const commands=join(directory,'commands');
-  const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,MIGRATION_SQL:join(directory,'migration.sql'),GH_TOKEN:''};
+  const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,MIGRATION_SQL:join(directory,'migration.sql'),GH_TOKEN:'',AGENT_PROFILES:'0'};
   return {directory,run:extra=>{ writeFileSync(commands,''); const result=spawnSync('sh',command,{cwd:directory,env:{...env,...extra},encoding:'utf8'}); return {...result,commands:readFileSync(commands,'utf8'),file:()=>readFileSync(join(directory,'.env.install'),'utf8'),migrated:()=>existsSync(env.MIGRATION_SQL)}; }};
  };
  // A plain install run on an install the previous release made (its `hermes` container, no Engine folder) moves it as an
@@ -284,11 +290,26 @@ esac
    assert.equal(existsSync(join(install.directory,'.install-lock')),false,mode);
   }
   // A count the install cannot read is no guess: the update stops rather than put two Companies on one Engine.
-  const unreadable=install.run({COMPANIES:''});
+  const unreadable=install.run({COMPANIES:'',AGENT_PROFILES:'0'});
   assert.equal(unreadable.status,1,mode);
   assert.match(unreadable.stderr,/The update reads this install's Companies from its database:/,mode);
   assert.doesNotMatch(unreadable.commands,/--single-transaction/,mode);
   assert.equal(unreadable.file(),existing,mode);
+  // An install from before ADR 0016 still holds an Agent other than its main Agent on a Company's profile: this release
+  // has no code that moves it, so the update stops before anything changes and names the release to pass through first.
+  for(const agents of ['1','5']) {
+   const held=install.run({COMPANIES:'1',AGENT_PROFILES:agents});
+   assert.equal(held.status,1,`${mode}: ${held.stderr}`);
+   assert.match(held.stderr,/This install still has an Agent on an old profile\. Update to v0\.3\.0 first \(or start v0\.3\.0 if you already run it\) and let its worker finish the move, then run this again\. No migration ran: the release you run still serves\./,mode);
+   assert.equal(held.migrated(),false,mode);
+   assert.equal(held.file(),existing,mode);
+   assert.equal(existsSync(join(install.directory,'.install-lock')),false,mode);
+  }
+  // A count the install cannot read is no guess here either.
+  const unreadableAgents=install.run({COMPANIES:'1',AGENT_PROFILES:''});
+  assert.equal(unreadableAgents.status,1,mode);
+  assert.match(unreadableAgents.stderr,/The update reads this install's Agents from its database:/,mode);
+  assert.doesNotMatch(unreadableAgents.commands,/--single-transaction/,mode);
   // One Company, or none, goes on with the update.
   const one=install.run({COMPANIES:'1'});
   assert.equal(one.status,0,`${mode}: ${one.stderr}`);
@@ -300,6 +321,16 @@ esac
   assert.equal(several.status,0,`${mode}: ${several.stderr}`);
   assert.doesNotMatch(several.commands,/count\(\*\) from public\.companies/,mode);
  }
+});
+
+// #1058: a source update to v0.3.0, the newest release whose worker still moves Agents, must be allowed to pass through
+// the refusal; the downloaded installer that already has the new files says how to recover.
+test('a source update to the release that moves Agents skips the profile guard, and the downloaded installer says how to recover', () => {
+ const install=readFileSync('scripts/install.sh','utf8');
+ assert.match(install,/case "\$ref" in v0\.2\.\*\|v0\.3\.\*\) ;; \*\) refuse_agents_on_company_profile/);
+ assert.match(install,/Run sh scripts\/install\.sh update v0\.3\.0 first, then run this update again\./);
+ assert.match(install,/No migration ran: the release you run still serves\./);
+ assert.match(install,/compose up -d --wait --wait-timeout 300 db\n  # An archive whose Agents still share[\s\S]*?refuse_agents_on_company_profile \|\| return 1\n  apply_migrations \|\| return 1/);
 });
 
 // The update of an install the release before this one made adopts its Engine (#378, S1, S2): the volume and the key
@@ -730,8 +761,13 @@ if(args[0]==='compose') {
    console.log(args.at(-1)+'-stopped');
   }
  }
- if(args.includes('psql')) console.log(args.some(argument=>String(argument).includes('from public.company_engines'))
-  ?'http://gtmworks-engine-first:8642\\nhttp://gtmworks-engine-second-company:8642':'t');
+ if(args.includes('psql')) {
+  const sql=args.join(' ');
+  if(sql.includes('agents shape')) console.log('new');
+  else if(sql.includes('new profile agents')) console.log('0');
+  else console.log(args.some(argument=>String(argument).includes('from public.company_engines'))
+   ?'http://gtmworks-engine-first:8642\\nhttp://gtmworks-engine-second-company:8642':'t');
+ }
 } else if(args.includes('alpine:3.21')) {
  const command=args.slice(args.indexOf('alpine:3.21')+1);
  if(args.includes('--volumes-from')) {
@@ -881,6 +917,7 @@ case "$*" in
  *'tar -tvzf'*) printf '%s\\n' "\${ARCHIVE_LISTING:-drwxr-xr-x root/root 0 var/lib/storage/}";;
  *'tar -xOzf'*'.engines/'*) printf 'ENGINE_KEY=%s\\n' "\${ARCHIVE_ENGINE_KEY:-${'a'.repeat(64)}}";;
  *'tar -xOzf'*'engines.list'*) printf '%s\\n' "\${ARCHIVE_MANIFEST:-}";;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) echo t;;
 esac
 `,{mode:0o755});
@@ -994,7 +1031,12 @@ if(args.includes('{{.State.Health.Status}}')) { console.log('healthy'); process.
 if(args.some(arg=>String(arg).includes('/data/ssh/id_ed25519'))) { console.log('client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost'); process.exit(0); }
 if(args[0]==='compose') {
  if(args.includes('ps')) console.log(args.at(-1)+'-id');
- if(args.includes('psql')) console.log(args.some(arg=>arg.includes('select e.address'))?'http://gtmworks-engine-first:8642':'t');
+ if(args.includes('psql')) {
+  const sql=args.join(' ');
+  if(sql.includes('agents shape')) console.log('new');
+  else if(sql.includes('new profile agents')) console.log('0');
+  else console.log(args.some(arg=>arg.includes('select e.address'))?'http://gtmworks-engine-first:8642':'t');
+ }
 } else if(args.includes('alpine:3.21')) {
  const command=args.slice(args.indexOf('alpine:3.21')+1);
  // The first Engine's data goes into the volume its own folder names, mounted at opt/data as before #386.
@@ -1057,7 +1099,12 @@ if(args.some(arg=>String(arg).includes('/data/ssh/id_ed25519'))) { console.log('
   if(args.includes('stop')) writeFileSync(cwd+'/stopped','yes');
   if(args.includes('up')) { writeFileSync(cwd+'/stopped','no'); if(args.includes('--force-recreate')) writeFileSync(cwd+'/env-at-up',readFileSync(cwd+'/.env.install')); }
   if(args.includes('ps')) console.log(args.at(-1)+'-stopped');
-  if(args.includes('psql')) console.log(args.some(arg=>arg.includes('select e.address'))?'http://gtmworks-engine-first:8642':'t');
+  if(args.includes('psql')) {
+  const sql=args.join(' ');
+  if(sql.includes('agents shape')) console.log('new');
+  else if(sql.includes('new profile agents')) console.log('0');
+  else console.log(args.some(arg=>arg.includes('select e.address'))?'http://gtmworks-engine-first:8642':'t');
+ }
  } else if(args.includes('alpine:3.21')) {
   const command=args.slice(args.indexOf('alpine:3.21')+1);
   if(args.includes('--volumes-from')) assert.ok(args.includes('gtmworks-install_hermes:/opt/data'),'the Engine volume is restored too');
@@ -1113,6 +1160,7 @@ case "$*" in
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'tar -tzf'*) printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) echo f;;
 esac
 `,{mode:0o755});
@@ -1142,6 +1190,7 @@ case "$*" in
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *validate*) exit "\${VALIDATION_EXIT:-0}";;
  *engine-key*) printf '%s\n' "$ENGINE_KEY";;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) printf '%s\n' "$*" > "$INSTALL_SQL.args"; n=$(ls "$INSTALL_SQL".* 2> /dev/null | grep -c '\.[0-9]*$' || true); cat > "$INSTALL_SQL.$n"; cp "$INSTALL_SQL.$n" "$INSTALL_SQL";;
 esac
 `,{mode:0o755});
@@ -1196,6 +1245,7 @@ case "$*" in
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\\n';;
  *validate*) exit 0;;
  *engine-key*) printf '%s\\n' "$ENGINE_KEY";;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) n=$(cat "$ATTEMPTS" 2> /dev/null || echo 0); echo $((n+1)) > "$ATTEMPTS"
    cat > "$INSTALL_SQL.$n"; cp "$INSTALL_SQL.$n" "$INSTALL_SQL"
    if [ -n "\${DEADLOCKED:-}" ] && [ "$n" = 0 ]; then echo 'psql:/migrations/002_deadlocked.sql:11: ERROR:  deadlock detected' >&2; exit 3; fi
@@ -1250,6 +1300,7 @@ case "$*" in
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
   *validate*) exit 0;;
   *engine-key*) printf '%s\\n' "$ENGINE_KEY";;
+  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
   *'exec -T db psql'*) cat > /dev/null;;
 esac
 `,{mode:0o755});
@@ -1388,6 +1439,7 @@ case "$*" in
   for argument do [ "$previous" = --env-file ] && file=$argument; previous=$argument; done
   if [ -z "$file" ]; then exec node "$INSTALL_ENV" \${all##*install-env.mjs }; fi
   exec env -i PATH="$PATH" sh -c 'set -a; case "$1" in /*) . "$1";; *) . "./$1";; esac; set +a; shift; exec node "$@"' sh "$file" "$INSTALL_ENV" \${all##*install-env.mjs };;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) cat > /dev/null;;
  *'exec -T web node'*setup_is_open*) echo closed;;
  *'exec -T web node -e '*api/health*)
@@ -1442,6 +1494,7 @@ test('a backup or a restore on an install the previous release made is refused b
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
   *'label=com.docker.compose.service=hermes'*) echo hermes-container;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) echo t;;
 esac
 `,{mode:0o755});
@@ -1476,6 +1529,7 @@ test('a failed backup leaves no Engine folder and no adopted key behind', t => {
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) echo t;;
  *'alpine:3.21'*)
   case "$*" in *'tar -czf'*) echo 'partial-archive' >&2; exit 9;; esac;;
@@ -1510,7 +1564,9 @@ case "$*" in
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'count(*) from public.companies'*) echo 1;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *alpine:3.21*) exit 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) cat > /dev/null;;
 esac
 `,{mode:0o755});
@@ -1562,6 +1618,7 @@ case "$*" in
   case "$*" in *"$FAIL_ENGINE"*) exit 1;; esac
   grep -qx "$*" "$JOINED" 2> /dev/null;;
  *'network connect '*) echo "$*" >> "$JOINED";;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) echo t;;
 esac
 `,{mode:0o755});
@@ -1606,6 +1663,7 @@ case "$*" in
  *' ps -q worker'*) echo worker-id;;
  *'network inspect '*) exit 1;;
  *'alpine:3.21'*'tar -czf'*) echo 'archive' >&2;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) echo t;;
 esac
 `,{mode:0o755});
@@ -1644,6 +1702,7 @@ test('an archive that cannot be copied or listed is refused as unreadable', t =>
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
   *'tar -tzf'*) keep=; for argument do [ "$previous" = -tzf ] && keep=$argument; previous=$argument; done; [ -z "\${LIST_FAIL:-}" ] || exit 7; printf '%s\\n' "$ARCHIVE_ENTRIES";;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) echo t;;
 esac
 `,{mode:0o755});
@@ -1748,6 +1807,7 @@ case "$*" in
  *'tar -xOzf'*'engines.list'*) printf '%s\\n' first;;
  *'tar -xOzf'*'.engines/'*) printf 'ENGINE_KEY=%s\\n' "${'a1'.repeat(32)}";;
  *'select e.address from public.company_engines'*) printf '%s\\n' \${RESTORED_ENGINES:-http://gtmworks-engine-first:8642};;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) cat > /dev/null; echo t;;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;

@@ -180,7 +180,7 @@ gone (#1057): the make-Agent tool writes an Agent's Run key, start folder, share
 profile, and the first start after the update lets go of the team's lessons' lock once; **Hermes**
 (`keepCompanyProfiles`) only makes a new Company's shared space and its main Agent's profile, with the same four, once its
 Engine answers, recording each made; **Agent profiles** (`keepAgentProfiles`) makes no profile any more and keeps only the
-exception for Provider keys (and the move of #121 until #1058). **Made Agents** adds the Agents the main Agent made to
+exception for Provider keys, the move of #121 gone with #1058, which refuses an install from before ADR 0016 instead. **Made Agents** adds the Agents the main Agent made to
 gtmworks's list, which is not a profile setting. Nothing a profile holds has to be checked again: an Agent cannot change
 its own config, since its terminal, file and code tools run in the Work sandbox, and only an Administrator, through the
 Engine's dashboard, can remove a written-once line. Not checking again after that is a product choice, not something the

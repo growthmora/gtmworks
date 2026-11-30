@@ -27,6 +27,9 @@ test.beforeAll(async({},testInfo)=>{
  // A retry, or a repeat of this serial file, starts it again from the seed, so its rows are inserted once.
  freshSeed(testInfo);
  fake=await laneHermes();
+ // The Engine holds the profiles the Agents run on, so the page's presence read finds each one (#1058).
+ for(const name of [profileOf(copy),profileOf(ads),profileOf(seo),'details-lead'])
+  fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // The open Run seeded below is still running on the Engine, so the worker leaves it working.
  fake.settings.heldElsewhere=run=>run==='details-run';
  for(const [name,status,agent] of [['Retargeting ads','ready',ads],['June campaign','running',ads],['Spring copy','triage',copy]] as const)
@@ -89,7 +92,7 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  const panel=details.getByRole('tabpanel');
  await expect(panel).toHaveAttribute('aria-labelledby','dp-tab-activity');
 
- await expect(panel.locator('.dp-label')).toHaveText(['Agent’s screen','Latest activity','Connected tools','Routines']);
+ await expect(panel.locator('.dp-label')).toHaveText([/^Agent’s screen/,'Latest activity','Connected tools',/^Routines/]);
  const rows=panel.locator('.panel-row');
  await expect(rows).toHaveCount(2);
  await expect(rows.nth(0).locator('.panel-row__t')).toHaveText('Working now');

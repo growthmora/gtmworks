@@ -201,6 +201,8 @@
 .gw .sov .talk-tip { display: flex; align-items: center; gap: 4px; margin: 0; color: var(--gw-text-3); --od-icon-size: 16px; }
 .gw .sov .talk-tip .link-btn { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 .gw .sov .sov-ags .sov-ag { min-height: 64px; }
+/* An Agent whose Engine profile is gone (#1058): its state reads Missing, in the colour a wait uses. */
+.gw .sov .sov-ags .sov-ag .panel-row__meta.is-missing { color: var(--gw-wait-text); }
 .gw .sov .sov-badge { display: inline-flex; vertical-align: 1px; height: 20px; font-weight: var(--gw-fw-regular); color: var(--gw-text-2); }
 .gw .sov .sov-chev { color: var(--gw-text-3); --od-icon-size: 16px; }
 .gw .sov .sov-back { align-self: flex-start; margin-inline-start: -6px; margin-bottom: calc(var(--s3) * -1); }

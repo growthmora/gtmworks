@@ -217,10 +217,10 @@ test('an Agent\'s session is read from its own profile as the reader sees it, an
  } finally { await fake.close(); }
 });
 
-// #204: an Agent's details list its apps: those in its own profile (connected, needing attention, or turned off for it)
-// and those it was made to use (hermes_agents.apps, by name) that it does not have yet. Another Agent's profile, an app
-// not on gtmworks's list, and an Engine that cannot be read give none of them.
-test('an Agent\'s connected tools are its own profile\'s apps with their states, plus the listed apps it was made to use and lacks', async () => {
+// #204, #1058: an Agent's details list its own profile's apps (connected, needing attention, or turned off for it). The
+// Apps it was once asked for are not listed from a copy of the request: the Engine's profile is the only record. Another
+// Agent's profile, an app not on gtmworks's list, and an Engine that cannot be read give none of them.
+test('an Agent\'s connected tools are its own profile\'s apps with their states', async () => {
  const fake=await engineServing(company);
  try {
   const driver=driverAt(fake);
@@ -230,19 +230,12 @@ test('an Agent\'s connected tools are its own profile\'s apps with their states,
   fake.settings.profiles.get(agentProfile(writer)).config.mcp_servers={canva:installed('canva'),klaviyo:installed('klaviyo'),notion:{...installed('notion'),enabled:false}};
   fake.settings.appTokens.add(`${agentProfile(writer)}:canva`);
   const someone=sessions(fake,{person:member,isOwner:false,signIns:[],agents:[leadRow,writerRow]});
-  const made={[writer]:['Mixpanel','Canva','Meta Ads','Something else'],[lead]:null};
-  const db={...someone.db,from:table=>{
-   assert.equal(table,'hermes_agents');
-   let id=''; const chain={select:()=>chain,eq:(column,value)=>{ if(column==='id') id=value; return chain; },maybeSingle:async()=>({data:{apps:made[id]},error:null})};
-   return chain;
-  }};
+  const db=someone.db;
   const tools=agent=>withDriver(DRIVER,driver,()=>readAgentTools(db,{company,agent}));
   assert.deepEqual(await tools(writer),[
    {key:'canva',name:'Canva',mark:'C',state:'connected'},
    {key:'klaviyo',name:'Klaviyo',mark:'K',state:'attention'},
-   {key:'mixpanel',name:'Mixpanel',mark:'M',state:'missing'},
    {key:'notion',name:'Notion',mark:'N',state:'turnedOff'},
-   {key:'meta-ads',name:'Meta Ads',mark:'M',state:'missing'},
   ]);
   assert.deepEqual(await tools(lead),[{key:'amplitude',name:'Amplitude',mark:'A',state:'connected'}],'two Agents of one Company, two lists');
   assert.equal(await tools(analyst),null,'an Agent not listed for the person');
@@ -250,7 +243,7 @@ test('an Agent\'s connected tools are its own profile\'s apps with their states,
   assert.equal(await withDriver(DRIVER,{read:async()=>({state:'unreachable',apps:null})},()=>readAgentTools(db,{company,agent:writer,cause:cause=>causes.push(cause)})),null);
   assert.deepEqual(causes,['unreachable'],'a failed read names its cause (#770)');
   // #770: listed without the tests, an app that is on reads checking, and its own test answers its state.
-  assert.deepEqual((await withDriver(DRIVER,driver,()=>readAgentTools(db,{company,agent:writer,test:false}))).map(tool=>tool.state),['checking','checking','missing','turnedOff','missing']);
+  assert.deepEqual((await withDriver(DRIVER,driver,()=>readAgentTools(db,{company,agent:writer,test:false}))).map(tool=>tool.state),['checking','checking','turnedOff']);
   assert.deepEqual(await withDriver(DRIVER,driver,()=>testAgentTool(db,{company,agent:writer,app:'canva'})),{state:'connected'});
   assert.deepEqual(await withDriver(DRIVER,driver,()=>testAgentTool(db,{company,agent:writer,app:'klaviyo'})),{state:'attention',reason:'OAuth authentication required — no token found.'});
   assert.equal(await withDriver(DRIVER,driver,()=>testAgentTool(db,{company,agent:analyst,app:'canva'})),null,'an Agent not listed for the person');

@@ -43,7 +43,7 @@ export function namedIn(names, text, { word = [] } = {}) {
  return text.split('\n').flatMap((line, at) => patterns.filter(([, pattern]) => pattern.test(line)).map(([name]) => ({ name, line: at + 1 })));
 }
 
-// The lists the five checks hold, kept here so the register of tables (supabase/register.json, #1033) reads the same
+// The lists the six checks hold, kept here so the register of tables (supabase/register.json, #1033) reads the same
 // ones: a table is "off" on the register exactly when one of these checks lists it.
 // tests/old-board-off.test.mjs (#846): the old Card tables.
 export const oldCardTables = ['work_cards', 'work_stages', 'work_labels', 'work_card_labels', 'work_checklist', 'work_activity',
@@ -59,6 +59,10 @@ export const storedChoiceTables = ['company_fallback_models', 'company_provider_
 export const storedChoiceNames = ['company_fallback_models', 'set_company_fallback_model', 'fallback_model_work',
  'model_choice', 'learning_mode_choice', 'set_agent_model', 'set_agent_learning_mode', 'company_learning_modes',
  'company_provider_models', 'set_provider_model', 'provider_names', 'rename_provider'];
+// tests/agent-row-off.test.mjs (#1058): the record of which Agent keeps a Company's profile, and the two columns of an
+// Agent's row it alone wrote.
+export const agentRowTables = ['company_profile_keepers'];
+export const agentRowColumns = { hermes_agents: ['instructions', 'apps'] };
 
 /** Each table a switch-off check lists, with the check's file. @returns {Map<string,string[]>} */
 export function switchedOffTables() {
@@ -72,6 +76,7 @@ export function switchedOffTables() {
   ['tests/channels-off.test.mjs', channels],
   ['tests/old-company-choices-off.test.mjs', storedChoiceTables],
   ['tests/removed-off.test.mjs', Object.values(removed).flatMap(({ tables }) => tables)],
+  ['tests/agent-row-off.test.mjs', agentRowTables],
  ];
  const off = new Map();
  for (const [check, tables] of checks) for (const table of tables) off.set(table, [...(off.get(table) || []), check]);

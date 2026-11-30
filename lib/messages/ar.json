@@ -393,6 +393,8 @@
   "agentStatusAsleep": "نايم",
   "agentStatusListening": "بيسمعك",
   "agentStatusThinking": "بيفكر",
+  "agentMissing": "مش موجود",
+  "agentProfileMissing": "بروفايل الوكيل ده مش موجود في محرك الوكلاء. رجّع نسخة الاحتياطي بتاعة المحرك، أو شيل الوكيل.",
   "agentLatestActivity": "آخر حاجة عملها",
   "agentActivityEmpty": "لسه معملش حاجة الأسبوع ده. ابعتله رسالة وهو يبدأ.",
   "agentTools": "الأدوات المتوصلة",
