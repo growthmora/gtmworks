@@ -563,7 +563,14 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   })}:null;
   const keptEnded=sent.waiting.filter(message=>message.ended);
   const activeSends=sent.waiting.filter(message=>!message.ended);
-  const base=page?{...record,messages:[...page.messages,...keptEnded].sort((one,two)=>one.created_at.localeCompare(two.created_at)).concat(activeSends),pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
+  // A kept message takes its place by its time among the session's own, which keep the Engine's order; active sends are
+  // last (#1101).
+  const merged=page?[...page.messages]:[];
+  for(const message of keptEnded) {
+   const at=merged.findIndex(existing=>existing.created_at>message.created_at);
+   merged.splice(at<0?merged.length:at,0,message);
+  }
+  const base=page?{...record,messages:[...merged,...activeSends],pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
  },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,retryRuns]);
