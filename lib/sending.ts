@@ -6,27 +6,60 @@ import { reportWait } from './waits';
 // holds it. The send is answered only once the message is stored, so a read of the record begun after that answer holds
 // it, and that read, once drawn, takes the drawn message's place (`reading`); a read begun before may not, and leaves it.
 // While the send is on its way the message is `posting`; refused, it goes, and the composer takes its words back.
-// Kept in the page's memory only, by its send key, so sending the same key again (a retry) draws it once.
+// Kept by its send key, so sending the same key again (a retry) draws it once.
 // `id` is the drawn message's own, in the order sent, so one going leaves the others' as they were.
 // A send the Engine took as a Run names it (`run`, #877), and whether the Engine queued it behind another (`queued`).
-export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,queued?:true};
+// A Run the Engine accepted may end before its message is in the session: one that failed before its model call never
+// stores the message at all (#1101), so it stays drawn as the person's (`ended`) and the Agent is not shown working on
+// it any more. What the Engine accepted is kept in this tab's sessionStorage, as the last read of a Conversation is
+// (app/c/[slug]/conversations/[id]/conversation.tsx): a reload shows the words the Engine dropped.
+export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,queued?:true,ended?:true,handed?:true};
 export type Accepted={run?:string,queued?:boolean};
 export type Send=(key:string,body:string,files:readonly {name:string}[])=>(failure:string|null,accepted?:Accepted|null)=>void;
+// The messages this tab sent to one Conversation, as it keeps them: accepted sends only, the newest 20.
+const keptAt=(conversation:string)=>`gw-sending:${conversation}`;
+const mostKept=20;
+function remembered(conversation:string|undefined):Sending[] {
+ if(!conversation||typeof window==='undefined') return [];
+ try {
+  const raw=sessionStorage.getItem(keptAt(conversation)); if(!raw) return [];
+  const held=JSON.parse(raw) as Sending[];
+  return Array.isArray(held)?held.filter(sending=>typeof sending?.body==='string'&&typeof sending.key==='string'&&typeof sending.run==='string').slice(-mostKept).map(sending=>({...sending,posting:false,queued:undefined,ended:true})):[];
+ } catch { return []; }
+}
 // In a Conversation (`place`), the time from the press until the message is drawn is reported once (#762).
 // `release` (#876) lets go of the drawn messages a read already holds, by their drawn ids, and of no other.
-export function useSending(place?:{company:string,conversation:string}):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void} {
- const [list,setList]=useState<Sending[]>([]);
+// `end` (#1101) marks the messages a Run of this page carried as ended: whatever the Engine kept or dropped, they are the
+// person's, never the Agent working, once their Run is over.
+export function useSending(place?:{company:string;conversation:string}):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void,end:(run:string|null)=>void,claim:(run:string)=>void,handed:(key:string,body:string)=>void} {
+ const conversation=place?.conversation;
+ // What this tab sent is read here, before the first drawn transcript: the page draws the placeholder until the
+ // Engine's read lands, so what this browser kept of its own sends changes no streamed HTML.
+ const [list,setList]=useState<Sending[]>(()=>remembered(conversation));
  const [pressed]=useState(()=>new Map<number,number>());
+ const change=(next:(current:Sending[])=>Sending[])=>setList(next);
+ // Kept where it changes, accepted sends only: a send still on its way, or one refused, is not a message of the Engine's
+ // session. A tab that cannot keep it draws the sends it made this time and no more.
+ useEffect(()=>{
+  try { sessionStorage.setItem(keptAt(conversation??''),JSON.stringify(list.filter(sending=>sending.run&&!sending.posting).slice(-mostKept))); } catch { /* The list stays in memory. */ }
+ },[list,conversation]);
  const [calls]=useState(()=>{
   const accepted=new Set<string>(); let sent=0;
   const start:Send=(key,body,files)=>{
    accepted.delete(key); const id=++sent; pressed.set(id,performance.now());
-   setList(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:files.map(file=>file.name),at:new Date().toISOString(),posting:true}]);
+   // The same words as a message the Engine dropped stand for that one message: a send of them ends the drawn copy.
+   change(current=>[...current.filter(sending=>sending.key!==key&&!(sending.ended&&sending.body===body)),{id,key,body,files:files.map(file=>file.name),at:new Date().toISOString(),posting:true}]);
    return (failure,answer)=>{
-    if(failure) { setList(current=>current.filter(sending=>sending.key!==key)); return; }
+    if(failure) { change(current=>current.filter(sending=>sending.key!==key)); return; }
     accepted.add(key);
     const run=typeof answer?.run==='string'?answer.run:undefined;
-    setList(current=>current.map(sending=>sending.key===key?{...sending,posting:false,...(run?{run}:{}),...(run&&answer?.queued===true?{queued:true as const}:{})}:sending));
+    change(current=>current.map(sending=>{
+     if(sending.key!==key) return sending;
+     const next={...sending,posting:false,...(run?{run}:{}),...(run&&answer?.queued===true?{queued:true as const}:{})};
+     // A Run answers its message: whatever end a Run before it had marked is not this send's.
+     delete next.ended;
+     return next;
+    }));
    };
   };
   // A read of the record begins: what was answered by now is in it. Call what it returns once that read is drawn.
@@ -35,16 +68,31 @@ export function useSending(place?:{company:string,conversation:string}):{list:Se
    return ()=>{
     if(!held.size) return;
     for(const key of held) accepted.delete(key);
-    setList(current=>current.filter(sending=>!held.has(sending.key)));
+    change(current=>current.filter(sending=>!held.has(sending.key)));
    };
   };
   const release=(ids:readonly number[])=>{
    if(!ids.length) return;
-   setList(current=>{ const gone=current.filter(sending=>ids.includes(sending.id)); for(const sending of gone) accepted.delete(sending.key); return current.filter(sending=>!ids.includes(sending.id)); });
+   change(current=>{ const gone=current.filter(sending=>ids.includes(sending.id)); for(const sending of gone) accepted.delete(sending.key); return current.filter(sending=>!ids.includes(sending.id)); });
   };
-  return {start,reading,release};
+  const end=(run:string|null)=>{
+   if(!run) return;
+   // A message handed from the Agent's empty chat carries no Run id (#876) until the live read names it; the Run that
+   // just ended is then its own. A send still on its way is left for its answer.
+   change(current=>current.map(sending=>sending.run===run||(sending.handed&&!sending.run&&!sending.posting)?{...sending,ended:true as const}:sending));
+  };
+  // A Run the live read names is the one a handed message (#876) started: it is kept under that Run like a send's own.
+  const claim=(run:string)=>{
+   change(current=>current.map(sending=>sending.handed&&!sending.run&&!sending.ended?{...sending,run}:sending));
+  };
+  // A message handed from the Agent's empty chat, drawn at once while its Run works (#876; app/agent-chat.tsx).
+  const handed=(key:string,body:string)=>{
+   const id=++sent;
+   change(current=>[...current.filter(sending=>sending.key!==key&&sending.body!==body),{id,key,body,files:[],at:new Date().toISOString(),posting:false,handed:true as const}]);
+  };
+  return {start,reading,release,end,claim,handed};
  });
- const company=place?.company; const conversation=place?.conversation;
+ const company=place?.company;
  useEffect(()=>{
   if(!company||!conversation) return;
   for(const sending of list) {
@@ -56,7 +104,6 @@ export function useSending(place?:{company:string,conversation:string}):{list:Se
  },[list,pressed,company,conversation]);
  return {list,...calls};
 }
-
 // A new Conversation's first message (#876), handed from the Agent's empty chat to the Conversation the page moves to,
 // so it is drawn there at once while its Run works. Kept in the page's memory for a short time only, never stored.
 const handed=new Map<string,{key:string,body:string}>();

@@ -68,6 +68,20 @@ test('a Member sees the same notice and line, telling them to ask the Owner, wit
  await expect(failed.getByRole('link')).toHaveCount(0);
 });
 
+// #1101: a Run that failed before its model call never stored the person's message in the Engine's session, and the chat
+// stopped drawing the Agent as working only once the page let go of it. The words stay the person's, and this tab keeps
+// them, so a reload still draws them.
+test('a message the failed Run never stored stays in the conversation after a reload, and the Agent stops thinking',async({page})=>{
+ fake.settings.failure=noProvider;
+ await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await sendFromEmptyChat(page,'Keep this plan for later');
+ await expect(page.locator('[data-outcome=no-model]')).toContainText(line);
+ await expect(page.locator('[data-live]')).toHaveCount(0);
+ await page.reload();
+ await expect(page.locator('.turn--user').filter({hasText:'Keep this plan for later'})).toBeVisible();
+ await expect(page.locator('[data-live]')).toHaveCount(0);
+});
+
 // #457: a model error a retry cannot fix is read with its own outcome and says so, and the Owner gets the way to the
 // Agent's model in Providers.
 const refusedFix='Check the agent’s model in Providers';

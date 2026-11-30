@@ -71,14 +71,20 @@ export function useConversationText() {
 // the Conversation's own view reads and lays in (app/c/[slug]/conversations/[id]/conversation.tsx); nothing here asks
 // the server for a record (#883).
 export function useConversationRecord({company,initial}:{company:string,initial:ConversationRecord}) {
- const {list:sendingList,start:sending,reading,release}=useSending({company,conversation:initial.conversation.id});
+ const {list:sendingList,start:sending,reading,release,end,claim,handed}=useSending({company,conversation:initial.conversation.id});
  const drawn=useMemo(()=>withSending(initial,sendingList),[initial,sendingList]);
- return {record:drawn,sending,reading,release};
+ return {record:drawn,sending,reading,release,end,claim,handed};
 }
-// The record as drawn: the messages just sent after it, and the Agent working on them.
-const withSending=(record:ConversationRecord,list:Sending[]):ConversationRecord=>!list.length?record:{...record,pending:true,
- messages:[...record.messages,...list.map(sending=>({id:sending.id,author:'person' as const,author_name:'',body:sending.body,created_at:sending.at,kind:'sending' as const,
-  ...(sending.posting?{posting:true as const}:{}),...(sending.run?{run:sending.run}:{}),...(sending.queued?{behind:true as const}:{}),...(sending.files.length?{files:sending.files.map((name,at)=>({id:at,name}))}:{})}))]};
+// The record as drawn: the messages just sent after it, and the Agent working on them. A message whose Run ended without
+// the Engine storing it (#1101) is the person's and takes its place by its time; one still on its way or working is last.
+const withSending=(record:ConversationRecord,list:Sending[]):ConversationRecord=>{
+ if(!list.length) return record;
+ const drawn=list.map(sending=>({id:sending.id,author:'person' as const,author_name:'',body:sending.body,created_at:sending.at,kind:'sending' as const,
+  ...(sending.ended?{ended:true as const}:{}),...(sending.posting?{posting:true as const}:{}),...(sending.run?{run:sending.run}:{}),...(!sending.ended&&sending.queued?{behind:true as const}:{}),...(sending.files.length?{files:sending.files.map((name,at)=>({id:at,name}))}:{})}));
+ const ended=drawn.filter(message=>message.ended);
+ const messages=ended.length?[...record.messages,...ended].sort((one,two)=>one.created_at.localeCompare(two.created_at)):[...record.messages,...drawn];
+ return {...record,pending:drawn.some(sending=>!sending.ended),messages};
+};
 
 const noChange=()=>()=>{};
 // The transcript while the Conversation is still loading (#172; design-reference: skeletonHTML): the person's message,
@@ -129,7 +135,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // While the Agent works, the line under the transcript and the turn's steps follow its Run live (#646). The reply that
  // lands after live steps were drawn takes their place without rising in again, its list open if the live one was.
  // A message just sent sets the Agent working at once (#756), a typed answer to the question it waits on too.
- const working=(pending&&!record.asking)||messages.some(message=>message.kind==='sending')||!!engineLive?.working;
+ const working=(pending&&!record.asking)||messages.some(message=>message.kind==='sending'&&!message.ended)||!!engineLive?.working;
  // The reply's wait is measured where the Run's end is seen live (lib/waits useReplyWait, #1066).
  const newest=messages.findLast(message=>message.author==='agent')?.id??null;
  // The open Run's steps are its own live read's (#876), which the Conversation's view follows.
