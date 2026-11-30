@@ -95,7 +95,6 @@ export type RoutineChange={state:'done',routine:Routine}|{state:'missing'|'refus
 // How marking a conversation's session archived, or not, ended (#674).
 export type SessionMark='marked'|'missing'|'refused'|'unreachable';
 export type StartUnknown={readonly state:'unknown'};
-export function startOutcomeUnknown(result:unknown):result is StartUnknown;
 export type Engine={
  start(run:{conversation:string,input:RunInput,idempotencyKey:string,instructions?:string,tools?:ToolSpec[],history?:HistoryEntry[],model?:ModelChoice,retry?:boolean}):Promise<string|null|StartUnknown>,
  transcribe(audio:{dataUrl:string,mimeType:string}):Promise<Transcription>,

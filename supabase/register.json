@@ -371,9 +371,9 @@
    "check": "tests/old-board-off.test.mjs"
   },
   "agent_handovers": {
-   "group": "open",
-   "why": "Each Handover from one Agent to another, its Runs and how each ended.",
-   "question": "Switched off by #1031 (spec #1017): Agents message each other from their team chats."
+   "group": "off",
+   "why": "The Handover, removed by #1031 (spec #1017): Agents message each other from their team chats.",
+   "check": "tests/removed-off.test.mjs"
   },
   "agent_morning_leases": {
    "group": "off",
@@ -426,9 +426,9 @@
    "question": "The next spec: which of its columns copy what the Engine holds, and whether they go."
   },
   "note_runs": {
-   "group": "open",
-   "why": "The one Run of a note that called an Agent; written by nothing now, last read by the Handover's code.",
-   "question": "Switched off by #1031 (spec #1017), whose Handover code is its last reader."
+   "group": "off",
+   "why": "The one Run of a note that called an Agent; nothing reads it since the Handover's code, its last reader, went (#1031).",
+   "check": "tests/removed-off.test.mjs"
   },
   "reply_cards": {
    "group": "open",
@@ -457,9 +457,10 @@
   }
  },
  "loops": {
-  "Handovers": {
+  "Agent replies": {
    "kind": "drives Runs",
-   "does": "Starts and closes the Runs of each Handover from one Agent to another, until #1031 removes it."
+   "does": "Starts one Run in an Agent's team chat when another profile's reply to its message is the chat's newest message, keyed by that reply, so the Agent carries on by itself (#1031).",
+   "why": "A written exception of ADR 0036 item 3: the pinned Engine wakes no Run API sender when the reply lands, and gives gtmworks's plugin no hook at that moment; it goes when the Engine wakes the Agent by itself, which the Bot Mode probe's 6-woken check shows at a bump of the pin."
   },
   "Conversation archive marks": {
    "kind": "pushes to the Engine",
