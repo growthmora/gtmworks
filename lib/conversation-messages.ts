@@ -183,7 +183,11 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   if(target.state==='missing') return {state:'notSeen'};
   if(target.state==='noEngine'||target.state==='invalid') return {state:'none'};
   if(target.state!=='found') return {state:'unreachable'};
-  if(!found.hermes_session_id) return {state:'none'};
+  if(!found.hermes_session_id) {
+   // A new Conversation's first opening is drawn before its first Run: the main Agent's greeting is no session message.
+   const opening=found.lead_opening?await openingOf(db,company,found):null;
+   return opening?{state:'found',messages:[opening],nextOffset:0,hasMore:false}:{state:'none'};
+  }
   const read=await target.engine.sessions.messages(found.hermes_session_id,{offset,limit});
   // The opened Conversation's first send gave it a session id before its Run started: a start the Engine refused leaves
   // a session it does not hold, and the opening is still all there is.
