@@ -85,7 +85,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ✅ **An Agent sends a file in its reply.** Any file it made in its own work folder (a PDF, a spreadsheet, an image) comes as a file to open and download, images as thumbnails, in a Conversation; one it cannot send is named, never shown as a path. [#708, ADR 0028]
 - ✅ **Team-work rules.** The author comes from the session, a busy Agent queues the next Member's message, a message to a person does not wake the Agent, and a Member keeps a private note. [#65, ADR 0015, FEATURES.md rules a to g]
 - 🟡 **Errors that say why.** No model connected, a model error that cannot pass (in a Conversation, a handover or a Card note), a missing image, and a stopped Engine that waits up to ten minutes. Merged; waiting for the release (#572). [#368, #413, #422, #428, #457, #530, #602]
-- 🟡 **Good morning.** The main Agent opens a new chat with a card of what waits and what ran overnight, switched on and timed in its settings. Merged; waiting for the release (#572). [#182, #183, #506, #524]
+- ✅ **Good morning.** A Routine of the main Agent with "send the result to the team chat" on: its message arrives in the main Agent's team chat and the Agent answers it there, and it is listed, timed, paused and deleted among that Agent's Routines. The first start after #1030 switched an existing Good morning job to the team chat once, keeping its time; a new Company has none until a person adds a Routine. Its own machinery (the new chat with a card for each Member, its lease, the worker's loop and its copies of Routine results, the row on the main Agent's page) left the product; its tables are kept, unread, until the removal spec. [#182, #183, #506, #524, #1017, #1030]
 - ✅ **Empty chats help.** Lead's four suggestions, and "Try starting with this sentence" for a new Agent. [#170, #171, #292]
 - ✅ **A chat starts a Card, and a Card has its Chat.** [#144, #145, #146, #147]
 - 🟡 **Reliable queued turns.** A retried turn whose stored image is gone still holds up its Conversation; a job command now becomes a Card given to the Agent of its role, which asks on the Card (#844). A stopped Engine no longer fails the start of queued turns and Handovers: they wait within their own time limits (#514). [#465, #470, #530]
@@ -195,9 +195,9 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 ## 11. Triggers and efficiency
 
 - 🟡 **Routines on a schedule.** An Agent works while the person is away. Merged; waiting for the release (#572). [#31, #205]
-- 🟡 **The morning message.** A schedule that wakes the model directly, only for this one. Merged; waiting for the release (#572). [#182, #183, rs 0082 Q20]
+- ✅ **The morning message.** Good morning is a Routine like any other, delivered into the main Agent's team chat by the Engine (#1030). [#182, #183, #1030, rs 0082 Q20]
 - ✅ **Usage from Hermes.** What each Agent spent. [#32, #347]
-- 🟡 **Routine results kept as they end.** A very frequent Routine's night is no longer cut by the Engine's list of its newest 100 runs: each result is kept as its run ends and the morning reads what was kept. Merged; waiting for the release (#572). [#535]
+- ✅ **Routine results kept as they end.** Ended by #1030: the morning no longer reads a night, so nothing copies a Routine's results; a Routine's row opens its last result from the Engine, and one switched to the team chat delivers it there. The copies are kept, unread, until the removal spec. [#535, #1029, #1030]
 - 🟡 **Routine writes in order.** Ordering guarantees for a Routine's writes; "making another Agent main stops an interval schedule". [#555, #527, #532]
 - ⚪ **Event door.** A webhook signal from the platform (payment, report) or GitHub reaches the right Agent, built on Hermes webhook subscriptions. [rs 0082 Q20, Q21]
 - ⚪ **Routine check before the model wakes.** A cheap script runs first (Hermes cron `script` gate with `wakeAgent=false`) for sources that cannot send events, such as Odoo and Messenger history. [rs 0082 Q20, Q21]

@@ -6,7 +6,7 @@ import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from './engine/handle.mjs';
 import { uuid } from './conversations';
-import { logActionFailure } from './diagnostics.mjs';
+import { openAgentTeamChat } from './team-chat-open.mjs';
 import { teamChatTimes } from './conversation-list';
 import { teamChatNews } from './team-chat-news.mjs';
 
@@ -157,22 +157,10 @@ async function agentSpeciality(db:Database,agent:string) {
  const {data}=await db.from('hermes_agents').select('speciality').eq('id',agent).maybeSingle<{speciality:string|null}>();
  return typeof data?.speciality==='string'?data.speciality.trim():'';
 }
-/** When a Company's first team chat is made, its first profile is marked (#1027): the Company knowledge Skill is locked
- * on the Company's shared space itself then, as each Agent's profile already holds its copy. A lock that cannot be placed
- * leaves the chat open and is reported; the shared-skills pass places it for a space it makes itself. */
-async function lockCompanyKnowledge(engine:{skills:{lockSpace:(asked:{space:string,skill:string})=>Promise<{state:string}>}},{company}:{company:string}) {
- const space=`cs-${company.replaceAll('-','')}`;
- const locked=await engine.skills.lockSpace({space,skill:'company-knowledge'}).catch(()=>null);
- // A space the Engine does not have yet is made and locked by the shared-skills pass; only a real failure is reported.
- if(locked?.state!=='locked'&&locked?.state!=='missing') logActionFailure('team-chat',new Error(`Company knowledge not locked on ${space}: ${locked?.state??'unreachable'}`));
-}
-
-/** The chat on the Agent's profile, marked with its name and speciality, found or made, and the Company knowledge locked
- * when this made the Company's first (#1027): every way a team chat comes to be goes through here. */
+/** The chat on the Agent's profile, marked with its name and speciality, found or made, through the one way a team chat
+ * comes to be (lib/team-chat-open.mjs). */
 async function openChat(db:Database,engine:AgentEngine,{company,agent,name}:{company:string,agent:string,name:string}) {
- const opened=await engine.botChat.open({name,speciality:await agentSpeciality(db,agent)});
- if(opened.state==='found'&&opened.created) await lockCompanyKnowledge(engine,{company});
- return opened;
+ return openAgentTeamChat(engine,{company,name,speciality:await agentSpeciality(db,agent)});
 }
 
 /** The team chat of an Agent the reader may see, made when it is first needed: a Member opening it. An Agent that is not

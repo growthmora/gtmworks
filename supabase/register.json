@@ -89,6 +89,10 @@
    "group": "install",
    "why": "Each Company's Engine: where it answers and the key gtmworks reaches it with."
   },
+  "good_morning_switches": {
+   "group": "install",
+   "why": "That the first start after #1030 turned on \"send the result to the team chat\" for the Good morning job of each Company there was at the update, or found none, so it is done once and a switch a person turns off afterwards stays off."
+  },
   "install_owner": {
    "group": "install",
    "why": "Which account is the install owner, the one person who reaches the Engine's own dashboard (#915)."
@@ -372,9 +376,9 @@
    "check": "tests/removed-off.test.mjs"
   },
   "agent_morning_leases": {
-   "group": "open",
-   "why": "The lease an Owner or a Manager takes while the Good morning job is settled on the main Agent.",
-   "question": "Switched off by #1030 (spec #1017): Good morning becomes a Routine of the main Agent."
+   "group": "off",
+   "why": "The lease an Owner or a Manager took while the Good morning job was settled on the main Agent, switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent.",
+   "check": "tests/removed-off.test.mjs"
   },
   "agent_profile_leftovers": {
    "group": "open",
@@ -407,14 +411,14 @@
    "question": "The next spec: which of its columns copy what the Engine holds, and whether they go."
   },
   "good_morning_results": {
-   "group": "open",
-   "why": "The Routine results a morning's message was drawn from, copied when it was recorded.",
-   "question": "Switched off by #1030 (spec #1017): Good morning becomes a Routine of the main Agent."
+   "group": "off",
+   "why": "The Routine results a morning's message was drawn from, switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat.",
+   "check": "tests/removed-off.test.mjs"
   },
   "good_mornings": {
-   "group": "open",
-   "why": "Each morning's Good morning message of a Company, and the Conversation it opened for each Member (#183).",
-   "question": "Switched off by #1030 (spec #1017): Good morning becomes a Routine of the main Agent."
+   "group": "off",
+   "why": "Each morning's Good morning message and the Conversation it opened for each Member (#183), switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat.",
+   "check": "tests/removed-off.test.mjs"
   },
   "hermes_agents": {
    "group": "open",
@@ -432,9 +436,9 @@
    "question": "The next spec: the cards an Agent shows a person, and whether the Engine keeps them."
   },
   "routine_results": {
-   "group": "open",
-   "why": "Each finished run of a Routine, copied from the Engine by the Good morning pass so the morning reads its night.",
-   "question": "Switched off by #1030 (spec #1017): the Engine delivers the result into the team chat."
+   "group": "off",
+   "why": "Each finished run of a Routine, once copied from the Engine by the Good morning pass, switched off by #1030 (spec #1017): the Engine delivers a result into the team chat, and the face's read of it stays in the database until the removal spec.",
+   "check": "tests/removed-off.test.mjs"
   },
   "routine_runs_open": {
    "group": "open",
@@ -461,11 +465,6 @@
   "Conversation archive marks": {
    "kind": "pushes to the Engine",
    "does": "Gives each archived or restored Conversation's session the same mark in its Engine once the Engine answers (#674)."
-  },
-  "Good morning": {
-   "kind": "copies from the Engine",
-   "does": "Copies each Routine's finished runs into routine_results and turns the Good morning job's run into that morning's message (#183).",
-   "why": "The Engine keeps only a job's last results, so a morning would lose its night; it goes with #1030, when the Engine delivers the result into the team chat."
   },
   "Running Routines": {
    "kind": "copies from the Engine",

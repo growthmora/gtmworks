@@ -533,7 +533,6 @@ function rawValueExceptions() {
     ['app/shell.css', ':root[data-theme="dark"] .gw .tool-tile:has(.tool-logo)', 'background', '#fff'],
     ['app/shell.css', '@media (prefers-color-scheme: dark) :root[data-theme="device"] .gw .tool-tile:has(.tool-logo)', 'background', '#fff'],
     ['app/shell.css', ':is(.gw.modal, .gw .reply-card) .btn--secondary', 'box-shadow', 'var(--gw-btn2-ring) 0 0 0 1px inset'],
-    ['app/shell.css', '.gw .ck-list .ck-av', 'font-size', '11px'],
     ['app/shell.css', '.gw .reply-card .rv-badge.is-fix', 'box-shadow', 'var(--gw-border-1) 0 0 0 0.5px inset'],
     ['app/shell.css', '.gw .reply-card--question', 'box-shadow', 'var(--gw-border-3) 0 0 0 1px inset'],
     ['app/shell.css', '.gw .opt__key', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],

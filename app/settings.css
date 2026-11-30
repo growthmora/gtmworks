@@ -484,16 +484,6 @@
    their form are drawn in the details too, so they live in app/shell.css. */
 .gw .sov .sov-ag-l { display: inline-flex; align-items: center; gap: var(--s2); color: var(--gw-text-1); }
 
-/* Good morning (#182; design-reference/index.html .ck-time): one row since #615, its name and one short line facing the
-   zone, the time and the switch. The time select keeps its own width and reads muted while the switch is off; on a phone
-   the controls drop under the name. */
-.gw :is(.sov, .modal.team-dlg) .set-input.ck-time { width: auto; min-width: 120px; flex: none; cursor: pointer; appearance: auto; padding-inline-end: 6px; }
-.gw :is(.sov, .modal.team-dlg) .set-input.ck-time:disabled { color: var(--gw-text-4); cursor: default; }
-.gw .sov .ck-row { flex-wrap: wrap; }
-.gw .sov .ck-row .panel-row__text { flex-basis: 220px; }
-.gw .sov .ck-controls { display: inline-flex; align-items: center; gap: var(--s2); flex: none; margin-inline-start: auto; }
-.gw .sov .ck-zone { font-size: var(--gw-fs-xs); color: var(--gw-text-3); white-space: nowrap; }
-
 /* An Agent's page in five groups (#615): each group's name once, a step above the quiet labels of its parts, and the
    groups further apart than the parts inside one. Advanced closes the page, shut until opened. */
 .gw .sov .set-group { display: flex; flex-direction: column; gap: var(--s3); }

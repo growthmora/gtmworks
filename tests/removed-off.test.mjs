@@ -72,6 +72,21 @@ test('the Projects page (#1034) lists work_projects, and the schema still has it
  assert.match(schema,/^CREATE TABLE public\.work_projects \(/m);
 });
 
+test('Good morning\'s machinery (#1030) lists its three tables, the copies of Routine results, its Conversation columns and every function made for it', () => {
+ const { tables, columns, functions } = features.goodMorning;
+ assert.deepEqual(tables,['agent_morning_leases','good_mornings','good_morning_results','routine_results']);
+ assert.deepEqual(columns,{conversations:['good_morning','good_morning_day']});
+ const schema=readFileSync('supabase/schema.sql','utf8');
+ for(const table of tables) assert.match(schema,new RegExp(`^CREATE TABLE public\\.${table} \\(`,'m'),table);
+ const body=schema.match(/^CREATE TABLE public\.conversations \(([\s\S]*?)^\);/m)?.[1]||'';
+ assert.deepEqual(columns.conversations.filter(column=>!new RegExp(`^\\s+${column} `,'m').test(body)),[],'a listed column conversations does not have');
+ // Every function named for the morning, its lease or the kept Routine results. The first start's own switch, which
+ // turns Good morning's team chat switch on once (good_morning_switches), is this release's and stays.
+ const update=new Set(['good_morning_switch_work','record_good_morning_switch']);
+ assert.deepEqual(made.filter(name=>/morning|routine_result/.test(name)&&!functions.includes(name)&&!update.has(name)).sort(),[],'a Good morning function the list leaves out');
+ assert.deepEqual(unmade(functions),[],'a listed function the schema does not have');
+});
+
 test('the Handover (#1031) lists its table, the old board\'s note Runs it last read, and every database function made for it', () => {
  const { tables, functions } = features.handover;
  assert.deepEqual(tables,['agent_handovers','note_runs']);
@@ -91,6 +106,7 @@ test('the check finds a removed table or function named in code, and passes name
  assert.deepEqual(removedNames("a\nawait db.rpc('decide_agent_rule',{c})"),[{name:'decide_agent_rule',line:2}]);
  assert.deepEqual(removedNames("db.from('waiting_items').select('id,agent_rules(body)')"),[{name:'agent_rules',line:1}]);
  assert.deepEqual(removedNames("db.from('members').update({role,grant_publishing:true})"),[{name:'grant_publishing',line:1}]);
+ assert.deepEqual(removedNames("await service.rpc('good_morning_work');\ndb.from('conversations').select('id,good_morning_day')"),[{name:'good_morning_work',line:1},{name:'good_morning_day',line:2}]);
  assert.deepEqual(removedNames("db.from('agent_rules_seen'); my_agent_rules(); // agent_rulesX"),[]);
 });
 

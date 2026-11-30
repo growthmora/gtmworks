@@ -6,7 +6,6 @@ import { faceOf, type ConversationMessage } from './conversations';
 // browser with the Run it follows live. The optional states are the ones a message, a Run or a card of the screen sets.
 export type ConversationRecord={
  conversation:{id:string,agent_id:string|null,agent_name:string,face:string},
- morningDay?:string,
  messages:ConversationMessage[],
  usage:SessionUsage|null,
  pending:boolean,
@@ -24,11 +23,10 @@ export type ConversationRecord={
 
 // The frame of a Conversation, from its row alone (ADR 0030): nothing of the Conversation is stored in gtmworks, so a
 // page draws this at once and its messages arrive from the Engine. The main Agent's Conversation offers its chips.
-export function conversationFrame(found:{id:string,agent_id:string|null,kept_agent_id?:string|null,agent_name:string,good_morning_day?:string|null,hermes_agents?:unknown}):ConversationRecord {
+export function conversationFrame(found:{id:string,agent_id:string|null,kept_agent_id?:string|null,agent_name:string,hermes_agents?:unknown}):ConversationRecord {
  const lead=(found.hermes_agents as {is_default?:boolean}|null|undefined)?.is_default===true;
  return {
   conversation:{id:found.id,agent_id:found.agent_id,agent_name:found.agent_name,face:faceOf(found)},
-  ...(found.good_morning_day?{morningDay:found.good_morning_day}:{}),
   messages:[],usage:null,pending:false,
   ...(lead?{lead:true as const}:{}),
   failed:false,working:null,canStop:false,

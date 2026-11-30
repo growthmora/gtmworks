@@ -75,6 +75,16 @@ Technical calls of the grill, put to Omar in its closing summary and confirmed w
 
 The technical call above that the guard records for revoking a standing permission go was wrong. They stay, as exceptions to item 3: the Engine's settings route replaces the whole list of standing permissions and has no versioned write, so two writes at once lose one of them. `agent_permission_revokes` holds the Agent while one revoke reads and writes the list, so no other revoke of it runs and no Always allow gtmworks delivers is handed to the Engine meanwhile (an Always allow saved outside gtmworks between the revoke's read and its write can still drop that entry, ADR 0009, #503); `agent_permission_revoked` keeps each entry a revoke took out, and when, so a grant older than that revoke names no one and is never written back by a later one. Both go when the Engine can remove one entry, or writes the list with a version. The copies of Routine runs still go (#1030, #1035).
 
+## Note, 2026-11-30: where each of the three edits is offered (item 7)
+
+Read on Hermes's repository on 2026-11-30. None of the three is in a release yet, so all three stay.
+
+- **The work sandbox's file sync (#393, `scripts/engine-ssh-sync-files.sh`).** Three pull requests there add the same `terminal.ssh_sync_files` key, all open: NousResearch/hermes-agent#145271, #148791 and #159464. They are other people's; gtmworks opened none.
+- **A second ChatGPT account from a dashboard sign-in (#618, `scripts/engine-codex-accounts.sh`).** Offered from Omar's account on 2026-11-27 as a comment on NousResearch/hermes-agent#139678, with the cause, what the edit does and an offer of a pull request. No maintainer has answered.
+- **The Owner's order, an account switched off and the record of a move (#621, `scripts/engine-pool-order.sh`).** The same comment names the first two as gaps (the order changes only from the command line; an entry cannot be switched off without removing it). The record of a move is asked for nowhere. Open work there touches the same code: NousResearch/hermes-agent#145786 (a profile's own order) and pull request #141386 (a stale writer no longer puts an old order back).
+
+Read in the pinned v0.23.0 and not run: the pool can already take one entry out of rotation by its id until a given time, and bring it back (`agent/credential_pool.py`, `mark_exhausted_and_rotate` and `reclaim`), which is how a plugin in Hermes's own catalogue parks an account (NousResearch/hermes-agent#136665). Whether gtmworks's plugin can switch an account off that way, so that part of the third edit goes without waiting for Hermes ([ADR 0039](0039-a-new-feature-lives-in-one-of-three-homes.md)), is a probe's question. It is not opened here.
+
 ## Exceptions to item 3
 
 Item 3's first condition lets the database hold a table beyond people and the install's plumbing only when it is written down with its reason; this is that record. Each entry leaves this list when Hermes carries what it keeps. Every table and worker loop, these among them, is on the register (`supabase/register.json`, shown in [docs/register.md](../register.md), #1033), whose check fails on a table or a loop it lacks.

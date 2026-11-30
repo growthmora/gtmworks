@@ -21,7 +21,7 @@ import { readProviderNames } from '@/lib/provider-names.mjs';
 import { readProviderOrder } from '@/lib/provider-order.mjs';
 import { ModelsParts } from './settings-models-parts';
 import { MemberNote, AgentSaveBar, VoiceSettings } from './settings-lazy';
-import { AboutPart, HowPart, MorningPart, ThinkingPart, VoicePart, VoiceSpeedPart, PermissionsPart, SkillsPart } from './settings-agent-parts';
+import { AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, PermissionsPart, SkillsPart } from './settings-agent-parts';
 import { SandboxNote, UsagePart, LearningPart, SkillPagePart, RoutinesPart } from './settings-section-parts';
 import { AgentMemoryPart } from './agent-details-parts';
 import { PartsReader } from './settings-part-read';
@@ -102,7 +102,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  const skillAsked=!!(query.agent&&query.skill);
  const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt}/>
   :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} agents={agents} allowed={allowed} candidates={candidates} userId={userId} owner={owner} canManage={canManage} roleNames={roleNames} ro={ro}/>
-  :section==='agents'?(agent?<AgentPage t={t} rtl={rtl} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} main={agents[0]} readAt={readAt} morningFocus={query.focus==='time'} owner={owner} canManage={canManage} canWrite={canWrite} learning={role!=='viewer'}/>:<AgentsSection t={t} rtl={rtl} slug={slug} agents={agents} stateOf={agent=>stateOf(agent).state} canManage={canManage} canWrite={canWrite} owner={owner}/>)
+  :section==='agents'?(agent?<AgentPage t={t} rtl={rtl} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} main={agents[0]} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={role!=='viewer'}/>:<AgentsSection t={t} rtl={rtl} slug={slug} agents={agents} stateOf={agent=>stateOf(agent).state} canManage={canManage} canWrite={canWrite} owner={owner}/>)
   :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'}/>
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
   :section==='voice'&&canManage?<><Head title={t('settingsVoicePage')} info={t('settingsVoicePageSub')}/><VoiceSettings company={company.id} slug={slug} owner={owner}/></>
@@ -188,15 +188,15 @@ function AgentsSection({t,rtl,slug,agents,stateOf,canManage,canWrite,owner}:{t:T
    :<p className="panel-empty">{t('noAgentsYet')}</p>}</div><FocusReturn/></>;
 }
 
-function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,main,readAt,morningFocus,owner,canManage,canWrite,learning}:{t:T,rtl:boolean,slug:string,company:string,userId:string,personName:string,agent:Agent,tab:AgentTab,status:AgentFaceState,main?:Agent,readAt:number,morningFocus:boolean,owner:boolean,canManage:boolean,canWrite:boolean,learning:boolean}) {
+function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,main,readAt,owner,canManage,canWrite,learning}:{t:T,rtl:boolean,slug:string,company:string,userId:string,personName:string,agent:Agent,tab:AgentTab,status:AgentFaceState,main?:Agent,readAt:number,owner:boolean,canManage:boolean,canWrite:boolean,learning:boolean}) {
  const isMain=agent.is_default; const made=madeOf(agent,userId);
  // The handle gtmworks calls the Agent by in messages, which a change of the Engine's name would not touch
  // (lib/composer-mentions.mjs: @ and the name, lowercased).
  const handle=`@${agent.name.trim().toLowerCase()}`;
- // What the Agent's own Engine profile keeps (About, How it works, Good morning, its model and thinking level, its voice,
+ // What the Agent's own Engine profile keeps (About, How it works, its model and thinking level, its voice,
  // standing permissions and Skills, and its memory) is read by the browser, each part on its own, after the page is drawn
  // from what gtmworks stores (#898, ADR 0030: app/settings-agent-parts.tsx). Each part decides once read whether this
- // reader may change it, as the page did: About, Skills, voice and Good morning are the Owner's and the Managers' on the
+ // reader may change it, as the page did: About, Skills and voice are the Owner's and the Managers' on the
  // Agent's own profile; How it works, the model and the thinking level are the Owner's.
  // The main mark is a row of Identity (#615): the Owner moves it here, and every other Role reads why only the Owner can.
  const mainRow=owner?(isMain?<li className="panel-row" id="set-main"><span className="panel-row__icon"><SettingsIcon name="check"/></span><span className="panel-row__text"><span className="panel-row__t">{t('settingsIsMain',agent.name)}</span><span className="panel-row__d">{t('settingsIsMainD')}</span></span></li>
@@ -234,12 +234,11 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,main,r
     </Group>
     {/* How it works is the profile SOUL.md outside gtmworks's section (#176): the Owner edits it, every other Role
         reads it with its line breaks; an Engine that could not be read shows no text at all. A Manager reads it
-        read-only, and its own line says why. Good morning (#182) is the main Agent's one row here. The rules it was told
+        read-only, and its own line says why. Good morning is a Routine since #1030, in Routines. The rules it was told
         left with the rule record (#929): an Agent keeps what it is told in its own memory, on the Memory tab. */}
     <Group id="set-h-how" title={t('settingsHow')} info={t('settingsHowHint',agent.name)} infoId="set-instr-hint">
      {!owner&&<p className="set-hint">{t('settingsHowRO')}</p>}
      <HowPart company={company} agent={agent.id} name={agent.name} owner={owner} asked={readAt}/>
-     {isMain&&<MorningPart company={company} agent={agent.id} canManage={canManage} focus={morningFocus} asked={readAt}/>}
     </Group>
     {/* Thinking: the Agent's own Engine profile's model (#29), written there and read back, then its thinking level
         (#179): the eight the Engine accepts, saved with the same bar, read as text by every other Role. */}

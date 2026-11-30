@@ -60,6 +60,28 @@
   "tables": ["work_projects"],
   "functions": []
  },
+ "goodMorning": {
+  "issue": 1030,
+  "tables": ["agent_morning_leases", "good_mornings", "good_morning_results", "routine_results"],
+  "columns": {
+   "conversations": ["good_morning", "good_morning_day"]
+  },
+  "functions": [
+   "drop_morning_lease",
+   "good_morning_agents",
+   "good_morning_night",
+   "good_morning_seen",
+   "good_morning_waits",
+   "good_morning_work",
+   "keep_routine_results",
+   "log_agent_morning",
+   "morning_lease_profiles",
+   "record_good_morning",
+   "renew_morning_lease",
+   "routine_results_seen",
+   "take_morning_lease"
+  ]
+ },
  "handover": {
   "issue": 1031,
   "tables": ["agent_handovers", "note_runs"],
