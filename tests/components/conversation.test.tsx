@@ -316,13 +316,16 @@ test('a turn that arrives while the Conversation is open rises once; the turns i
  expect(motionOf(turnOf('Draft the long launch plan'))[0]).toBe('none');
  // An animation plays again only when its element is put in the page again or its class comes back. Three further
  // reads (the queued turn starts, then the record comes back the same twice) keep the reply's element as it was, and
- // the started turn, drawn as a new element, carries no rise.
+ // the started turn is the queued turn's own element, kept in its place (#1072), so its one rise never plays again.
  const replyTurn = turnOf('Here is the plan.');
+ const queuedTurn = turnOf('And the budget?');
+ const risen = queuedTurn.getAnimations()[0];
  for (let read = 0; read < 3; read++) await screen.rerender(inShell(talk([sent, reply, started], { pending: true })));
  await expect.poll(() => turnOf('And the budget?').classList.contains('is-queued')).toBe(false);
  expect(turnOf('Here is the plan.')).toBe(replyTurn);
  expect(replyTurn.classList.contains('msg-in')).toBe(true);
- expect(motionOf(turnOf('And the budget?'))[0]).toBe('none');
+ expect(turnOf('And the budget?')).toBe(queuedTurn);
+ expect(queuedTurn.getAnimations().filter(animation => animation !== risen && (animation as CSSAnimation).animationName === 'gw-rise')).toEqual([]);
  expect(motionOf(turnOf('Draft the long launch plan'))[0]).toBe('none');
 });
 

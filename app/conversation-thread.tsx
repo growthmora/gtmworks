@@ -4,7 +4,7 @@
 // (page weight, #55).
 import conversationEn from '@/lib/messages/conversation.en.json';
 import conversationAr from '@/lib/messages/conversation.ar.json';
-import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -40,8 +40,10 @@ const replyCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(m
 // What each drawn message is known by for its rise (lib/arrivals), and the element it is drawn as (its key in the list).
 // A message drawn as it was sent (`sending`, #756), and a turn still waiting (`queued`), are drawn again as the stored
 // message once the record holds it or its Run starts, under a new id, so the person's words are known by their text and
-// how many times it was said before: the stored message is the same one, drawn as another element, and does not rise
-// again. A typed answer to a question is the person's words the same way. A made Agent's card is known by its Agent.
+// how many times it was said before, and are drawn as that one element: the stored message is the same one, the element
+// stays in place, and a rise it began goes on without starting again (#1072: a new chat's first read can land while the
+// message it sent still rises). A typed answer to a question is the person's words the same way. A made Agent's card is
+// known by its Agent.
 const saidKinds=new Set([undefined,'queued','sending','answer']);
 const arrivals=(messages:ConversationRecord['messages']):Arrival[]=>{
  const said=new Map<string,number>();
@@ -49,7 +51,8 @@ const arrivals=(messages:ConversationRecord['messages']):Arrival[]=>{
   const element=`${message.kind||'m'}${message.id}`;
   if(message.author!=='person'||!saidKinds.has(message.kind)) return {key:element,element};
   const times=said.get(message.body)??0; said.set(message.body,times+1);
-  return {key:`said:${times}:${message.body}`,element};
+  const key=`said:${times}:${message.body}`;
+  return {key,element:key};
  });
 };
 // A card can be drawn first in a turn of its own and moved into the Agent's reply once it is in, which draws it again
@@ -83,12 +86,18 @@ const withSending=(record:ConversationRecord,list:Sending[]):ConversationRecord=
  messages:[...record.messages,...list.map(sending=>({id:sending.id,author:'person' as const,author_name:'',body:sending.body,created_at:sending.at,kind:'sending' as const,
   ...(sending.posting?{posting:true as const}:{}),...(sending.run?{run:sending.run}:{}),...(sending.queued?{behind:true as const}:{}),...(sending.files.length?{files:sending.files.map((name,at)=>({id:at,name}))}:{})}))]};
 
+const noChange=()=>()=>{};
 // The transcript while the Conversation is still loading (#172; design-reference: skeletonHTML): the person's message,
 // a reply with its face, and a reply with a card.
-export function ChatPlaceholder() {
+// `ask` is a script the server's HTML runs where the placeholder stands, as it is parsed, before the page's code: it marks
+// the placeholder `data-held` when the browser holds what the page will draw at once, which keeps it out of sight however
+// late that code arrives (#172, #1072). The page drawn in the browser has no such question: it is never rendered there.
+export function ChatPlaceholder({ask}:{ask?:string}) {
  const {c}=useConversationText();
+ const drawnHere=useSyncExternalStore(noChange,()=>true,()=>false);
  const line=(width:number)=><div className="sk sk-line" style={{width:`${width}%`}}/>;
- return <div className="transcript sk-hold" aria-busy="true"><span className="sr-only">{c('chatLoading')}</span><div className="transcript__col" aria-hidden="true">
+ // The mark is the parser's, never React's: the hydrated element keeps it without a mismatch.
+ return <div className="transcript sk-hold" aria-busy="true" suppressHydrationWarning>{ask&&!drawnHere&&<script dangerouslySetInnerHTML={{__html:ask}}/>}<span className="sr-only">{c('chatLoading')}</span><div className="transcript__col" aria-hidden="true">
   <div className="sk-msg" style={{alignSelf:'flex-end',width:'55%'}}>{line(100)}{line(70)}</div>
   <div className="sk-msg" style={{width:'80%'}}><div className="sk" style={{width:20,height:20,borderRadius:'50%'}}/>{line(90)}{line(95)}{line(60)}</div>
   <div className="sk-msg" style={{width:'90%'}}>{line(100)}{line(80)}<div className="sk" style={{height:180,borderRadius:'var(--gw-r-card)',width:'100%'}}/></div>
@@ -188,7 +197,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    // The Engine's own compaction summary (#875) is the Engine's, never a person's message: a quiet line between the
    // turns, marked as the Engine's, with the words it kept of the turns it compacted.
    :message.author==='engine'?<li key={`summary${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="summary"><ShellIcon name="spark" className="note__icon"/><span><b>{c('conversationEngineSummary')}</b>{!!message.body&&<> <bdi dir="auto">{message.body}</bdi></>}</span></li>
-   :message.author==='person'?<li key={`${message.kind||'m'}${message.id}`} className={`turn turn--user msg${(message.kind==='queued'||message.kind==='sending')&&message.behind?' is-queued':''}${message.posting?' is-sending':''}${rise(index)}`} data-author="person" data-kind={message.kind} aria-busy={message.posting?true:undefined}>
+   :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${(message.kind==='queued'||message.kind==='sending')&&message.behind?' is-queued':''}${message.posting?' is-sending':''}${rise(index)}`} data-author="person" data-kind={message.kind} aria-busy={message.posting?true:undefined}>
    {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}
    {names&&<div className="sender sender--user"><bdi>{message.author_name||t('teamChatMember')}</bdi></div>}
    {!!message.body.trim()&&<div className="bubble-row"><ReaderTime at={message.created_at} className="bubble__time"/><div className="bubble bubble--user" dir="auto">{message.body}</div></div>}
