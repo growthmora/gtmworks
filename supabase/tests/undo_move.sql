@@ -1,10 +1,17 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(56);
--- A Company of its own, with the ten stages a new one receives (ADR 0013): «كتابة» and «تصميم ومونتاج» are both In
--- progress, and «بريف جاهز» is Planned, so a Card's stage and its column are told apart.
+-- A Company of its own, with the ten stages an existing Company has (ADR 0013): «كتابة» and «تصميم ومونتاج» are both In
+-- progress, and «بريف جاهز» is Planned, so a Card's stage and its column are told apart. A new Company gets none of them
+-- (#1091), so the test writes them as its install did.
 insert into public.company_engines(id,address,key_encrypted) values ('e3821000-0000-4000-8000-000000000007','http://engine:8642','cipher');
 insert into public.companies(id,slug,name,engine_id) values ('10000000-0000-0000-0000-000000000097','undo-move','Undo move','e3821000-0000-4000-8000-000000000007');
+insert into public.work_stages(company_id,name,position,kind,board_column)
+ select c.id,x.n,x.ord,case when x.ord=1 then 'ideas' when x.ord=5 then 'review' when x.ord>5 then 'after_review' else 'before_review' end,
+  (array['ideas','planned','progress','progress','waiting','planned','planned','live','live','done'])[x.ord]
+ from public.companies c cross join unnest(array['أفكار','بريف جاهز','كتابة','تصميم ومونتاج','مراجعة','معتمد','مجدول للنشر','منشور','إعلانات شغالة','خلص']) with ordinality as x(n,ord)
+ where c.id='10000000-0000-0000-0000-000000000097';
+insert into public.approval_steps(company_id,name,position,role) values ('10000000-0000-0000-0000-000000000097','مراجعة',1,'owner');
 insert into public.members(company_id,person_id,role) values
  ('10000000-0000-0000-0000-000000000097','20000000-0000-0000-0000-000000000001','owner'),
  ('10000000-0000-0000-0000-000000000097','20000000-0000-0000-0000-000000000002','manager'),

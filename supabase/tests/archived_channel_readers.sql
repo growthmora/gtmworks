@@ -33,7 +33,7 @@ insert into decisions
  union all select 'public.create_channel_inviting(uuid,uuid,text,uuid[],uuid[],uuid[])','exempt','makes a new channel, which is current; the same request key answers the channel it made'
  union all select 'public.retry_channel_run(uuid,bigint,smallint)','exempt','puts the one Agent''s turn of the one message its own person names back to never started (#765); the drive that starts it refuses work in an archived channel, and it lists no channels'
  union all select fn,'exempt','a trigger: it runs on a write the table''s own rules admitted and answers no caller' from unnest(array[
-  'public.add_general_channel()','public.start_general_read()','public.note_member_invitation()','public.channel_run_card()']) fn;
+  'public.channel_run_card()']) fn;
 
 select set_eq($$select fn::text from channel_table_readers$$,$$select coalesce(to_regprocedure(fn)::text,fn) from decisions$$,
  'every function that reads the channels table as its owner is decided, and the table names no other');

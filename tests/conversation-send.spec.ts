@@ -167,6 +167,10 @@ const openConversation=async(page:Page,messages:Record<string,unknown>[]=[])=>{
  fake.settings.sessions.set(session,{profile,messages});
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ // The box takes a message from the start, but one sent before the transcript holds the record is only followed, not
+ // drawn at once (app/c/[slug]/conversations/[id]/conversation.tsx). The usage line under the box is drawn from that
+ // record alone, so once it shows a message sent is drawn the moment it is sent (#1109).
+ await expect(page.locator('[data-usage]')).toBeVisible({timeout:20000});
  return {conversation,session};
 };
 // Another Conversation's Run, held working, so the Engine's cap of Runs at once is reached.
@@ -196,6 +200,9 @@ test('two messages sent while the Agent works run in order, and each shows waiti
  await expect(person(page).filter({hasText:'Third'})).toContainText(waiting);
  fake.settings.release(first);
  await expect(page.locator('.msg[data-author=agent]').first()).toHaveText(/Reply to: First/,{timeout:30000});
+ // The queued message stays after the reply it waits behind, never before it (#1101).
+ const order=await page.locator('.turns .msg').evaluateAll(nodes=>nodes.map(node=>node.textContent??''));
+ expect(order.findIndex(text=>text.includes('Reply to: First'))).toBeLessThan(order.findIndex(text=>text.includes('Second')));
  await expect(person(page).filter({hasText:'Second'})).not.toContainText(waiting,{timeout:20000});
  await expect(person(page).filter({hasText:'Third'})).toContainText(waiting);
  fake.settings.release(second);

@@ -11,7 +11,20 @@ insert into public.companies (id,slug,name,engine_id) values
 ('10000000-0000-0000-0000-000000000001','rs-learning','RS Learning','e3800000-0000-4000-8000-000000000001'),
 ('10000000-0000-0000-0000-000000000002','rs-consultations','R&S Consultations','e3800000-0000-4000-8000-000000000002'),
 ('10000000-0000-0000-0000-000000000003','aleem','Aleem','e3800000-0000-4000-8000-000000000003');
+-- The three seeded Companies are an install that already ran (#1091): the general Channel, the Owner approval step and the
+-- old board's stages and labels stay the rows it wrote. A Company made now gets none of them.
+insert into public.channels (company_id,kind) select id,'general' from public.companies;
 update public.channels set id='69000000-0000-0000-0000-000000000001' where company_id='10000000-0000-0000-0000-000000000001' and kind='general';
+insert into public.approval_steps(company_id,name,position,role) select id,'مراجعة',1,'owner' from public.companies order by id;
+insert into public.work_stages(company_id,name,position,kind,board_column)
+ select c.id,x.n,x.ord,case when x.ord=1 then 'ideas' when x.ord=5 then 'review' when x.ord>5 then 'after_review' else 'before_review' end,
+  (array['ideas','planned','progress','progress','waiting','planned','planned','live','live','done'])[x.ord]
+ from public.companies c cross join unnest(array['أفكار','بريف جاهز','كتابة','تصميم ومونتاج','مراجعة','معتمد','مجدول للنشر','منشور','إعلانات شغالة','خلص']) with ordinality as x(n,ord)
+ order by c.id,x.ord;
+insert into public.work_labels(company_id,name,color)
+ select c.id,x.n,x.c from public.companies c cross join
+  (values (1,'static','#87bba2'),(2,'reel','#bd8d81'),(3,'carosel','#cdbb78'),(4,'Paid','#a58bc1'),(5,'content','#83a6be'),(6,'Campaign','#d6a76f'),(7,'Urgent','#d78484'),(8,'Website','#8abbb7')) x(ord,n,c)
+ order by c.id,x.ord;
 insert into auth.users (instance_id,id,aud,role,email,email_confirmed_at,created_at,updated_at,raw_app_meta_data,raw_user_meta_data,confirmation_token,email_change,email_change_token_new,recovery_token) values
 ('00000000-0000-0000-0000-000000000000','20000000-0000-0000-0000-000000000001','authenticated','authenticated','omar@example.com',now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','',''),
 ('00000000-0000-0000-0000-000000000000','20000000-0000-0000-0000-000000000002','authenticated','authenticated','manager@example.com',now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','',''),
@@ -59,3 +72,7 @@ do $$ declare n integer; agent uuid; target bigint; begin
  perform set_config('request.jwt.claim.sub','',true);
 end $$;
 
+-- Each seeded Member's read position in the general Channel is a row that install already wrote (#1091); a new Member
+-- gets none.
+insert into public.channel_reads (channel_id,company_id,person_id)
+ select k.id,k.company_id,m.person_id from public.channels k join public.members m on m.company_id=k.company_id and m.removed_at is null where k.kind='general';

@@ -4,7 +4,7 @@
 --
 -- This first step keeps the previous release's signature (ADR 0023) but not its move: its `default` intent is refused
 -- and a removal of the main Agent is refused too, so nothing moves the mark while the release it replaces still serves.
--- The cutover (20270513000001_main_agent_companys_own_cutover.sql) removes the intent and the replacement from the
+-- The cutover (20270513000003_main_agent_companys_own_cutover.sql) removes the intent and the replacement from the
 -- functions once that release is gone.
 --
 -- Before the rule is enforced, an install whose mark was moved is put right: the Company's own Agent takes the mark

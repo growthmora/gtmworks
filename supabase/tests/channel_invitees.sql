@@ -1,9 +1,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(51);
--- #207: an invited person is in the general channel from the invite, with the name made from their email, their Role and
--- "Invite sent"; the Owner and the Managers see the email, everyone else does not. A team channel holds the invitations it
--- was given, and they become Members of it when they join.
+select plan(52);
+-- #207: an invited person is in the general channel from the invite, with the name made from their email and their Role;
+-- the Owner and the Managers see the email, everyone else does not. A team channel holds the invitations it was given,
+-- and they become Members of it when they join. Since #1091 an invitation writes no quiet line in the channel.
 set local session_replication_role=replica;
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('a2070000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f2070000-0000-0000-0000-000000000001','Lead','General',true,'default');
@@ -35,6 +35,16 @@ with made as (insert into public.member_invitations(company_id,email,role) value
  insert into invited select 'mona',id from made;
 set local role authenticated;
 select is((select count(*)::int from invited),2,'the Owner holds two open invitations');
+select is((select count(*)::int from public.channel_notes where channel_id=(select id from general)),0,'an invitation writes no quiet line in the channel (#1091)');
+-- An install that already ran holds the two lines its trigger wrote before #1091: seed them so withdrawing an invitation
+-- still proves it keeps the line and the name it had.
+reset role;
+insert into public.channel_notes(company_id,channel_id,kind,invitation_id,invitee_name,actor_id,actor_name)
+ select '10000000-0000-0000-0000-000000000001',(select id from general),'invite',i.id,
+  case i.label when 'delivery' then 'Delivery' else 'Mona' end,'20000000-0000-0000-0000-000000000001','عمر'
+ from invited i;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 
 -- The general channel's Members hold both, with the name made from the email.
 select is((select array_agg(name||':'||role||':'||coalesce(email,'-') order by name) from public.channel_members((select id from general)) where invitation is not null),
@@ -54,7 +64,8 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004'
 select is((select count(*)::int from public.channel_members((select id from general)) where invitation is not null and email is not null),0,'a Viewer reads no email either');
 select is((select count(*)::int from public.member_invitations where company_id='10000000-0000-0000-0000-000000000001'),0,'nor any invitation row');
 
--- One quiet line per invitation in the general channel, not a message and starting no Run.
+-- The two lines an install that already ran holds stay, and withdrawing an invitation keeps its line and its name. A
+-- note was never a message and started no Run.
 select set_config('request.jwt.claim.sub','a2070000-0000-0000-0000-000000000010',true);
 select throws_ok($$select public.post_channel_message((select id from general),gen_random_uuid(),'Can I write?')$$,'P0002','channelNotFound',
  'an invited person who has not joined writes nothing in the channel');
@@ -146,7 +157,7 @@ select set_config('request.jwt.claim.sub','a2070000-0000-0000-0000-000000000010'
 select is((select array_agg(kind::text order by kind) from public.channels),array['general','team'],'they read the general channel and the team channel they were invited to');
 select is((select unread from public.channel_sidebar('10000000-0000-0000-0000-000000000001') where id=(select id from made where label='launch')),0,'with nothing before their join unread');
 select ok(public.in_channel((select id from made where label='launch')),'and they are in the team channel');
-select is((select count(*)::int from public.channel_messages where channel_id=(select id from general)),0,'the note is still not a message, and the channel holds no message of theirs');
+select is((select count(*)::int from public.channel_messages where channel_id=(select id from general)),0,'still no message, and the channel holds no message of theirs');
 
 -- Withdrawn: the rows and the counts drop the invited person; the line the channel got stays.
 reset role;

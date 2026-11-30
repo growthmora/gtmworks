@@ -55,7 +55,7 @@ test('empty install creates its first person as the Owner of its first company w
  await expect(page.locator('.home-dashboard')).toBeVisible();
  await expect(page.getByLabel('اختيار الشركة')).toContainText(input.company);
  expect(counts(baseURL!)).toEqual({accounts:1,people:1,companies:1,owners:1});
- expect(localQuery(`select p.language,m.role,m.grant_publishing,m.grant_money_figures,m.grant_customer_data,c.name company from public.people p join public.members m on m.person_id=p.id and m.removed_at is null join public.companies c on c.id=m.company_id`,baseURL)).toEqual([{language:'ar',role:'owner',grant_publishing:true,grant_money_figures:true,grant_customer_data:true,company:input.company}]);
+ expect(localQuery(`select p.language,m.role,m.grant_publishing,m.grant_money_figures,m.grant_customer_data,c.name company from public.people p join public.members m on m.person_id=p.id and m.removed_at is null join public.companies c on c.id=m.company_id`,baseURL)).toEqual([{language:'ar',role:'owner',grant_publishing:false,grant_money_figures:false,grant_customer_data:false,company:input.company}]);
  expect((await page.request.get('/first-run')).status()).toBe(404);
  // Two requests carry it, both in a submit body: the page's check that the code is right, then the submission.
  const carrying=requests.filter(request=>request.url.includes(code) || request.body?.includes(code));
