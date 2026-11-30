@@ -340,7 +340,7 @@ esac
 // the refusal; the downloaded installer that already has the new files says how to recover.
 test('a source update to the release that moves Agents skips the profile guard, and the downloaded installer says how to recover', () => {
  const install=readFileSync('scripts/install.sh','utf8');
- assert.match(install,/case "\$ref" in v0\.2\.\*\|v0\.3\.\*\) ;; \*\) refuse_agents_on_company_profile/);
+ assert.match(install,/case "\$ref" in v0\.2\.\*\|v0\.3\.\*\) ;; \*\) refuse_agents_on_company_profile \|\| return 1; refuse_moved_main_agent \|\| return 1;; esac/);
  assert.match(install,/Run sh scripts\/install\.sh update v0\.3\.0 first, then run this update again\./);
  assert.match(install,/No migration ran: the release you run still serves\./);
  assert.match(install,/compose up -d --wait --wait-timeout 300 db\n  # An archive whose Agents still share[\s\S]*?refuse_agents_on_company_profile \|\| return 1\n  refuse_moved_main_agent \|\| return 1\n  apply_migrations \|\| return 1/);

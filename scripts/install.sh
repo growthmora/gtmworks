@@ -1833,9 +1833,8 @@ elif [ "$operation" = update ]; then
   case "$ref" in ''|*[!a-zA-Z0-9._/-]*) echo 'Invalid version reference.' >&2; exit 1;; esac
   refuse_several_companies || return 1
   # A release that still moves Agents is the way out for an install the guard would refuse: download it, let its worker
-  # finish the move, then run this update again (#1058).
-  case "$ref" in v0.2.*|v0.3.*) ;; *) refuse_agents_on_company_profile || return 1;; esac
-  refuse_moved_main_agent || return 1
+  # finish the move, then run this update again (#1058, #1096).
+  case "$ref" in v0.2.*|v0.3.*) ;; *) refuse_agents_on_company_profile || return 1; refuse_moved_main_agent || return 1;; esac
   echo "Downloading update source: $ref"
   docker run --rm -e GH_TOKEN -v "$PWD:/install" alpine:3.21 sh -ec '
     if [ -n "${GH_TOKEN:-}" ]; then
