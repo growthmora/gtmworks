@@ -22,7 +22,7 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  query(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ${agents.map((agent,index)=>`('${agent.id}','${company}','${agent.connection}','${agent.name}','Marketing',${index===0},'frames-${index}')`).join(',\n   ')};
+   ${agents.map((agent,index)=>`('${agent.id}','${company}','${agent.connection}','${agent.name}','Marketing',${index===0},'${index===0?'co-'+company.replaceAll('-',''):'frames-'+index}')`).join(',\n   ')};
   ${working.map(({agent,conversation})=>`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,open_runs,last_message_at) values
    ('${conversation}','${company}','${omar}','${agent.id}','${agent.name}','gtmworks-${conversation}',array['run-frames-${agent.id}'],now());`).join('\n  ')}
  end $$;`);
