@@ -40,7 +40,8 @@ sha256 of the value the server started with and its process id.
   (`agent/turn_context.py`) and `on_session_end` at its end, which the Engine fires after every turn, a stopped or failed
   one included (`agent/turn_finalizer.py`; `post_llm_call` is not used, since it fires only for a turn that ends with a
   reply). At the start of a turn no other turn of that profile overlaps, or at the end of the profile's last turn in
-  progress, it stops only the asked servers that are live in that process
+  progress (started there and not waited for, so the reply is not held up; a turn that starts meanwhile waits for it
+  before calling any tool), it stops only the asked servers that are live in that process
   (`tools/mcp_tool_lifecycle.py`, `shutdown_mcp_servers(scope, names)`, which also clears their connect cooldown) and
   connects them again with the Engine's own reconcile, from a thread of its own inside the profile's runtime scope
   (`gateway/run.py`, `_profile_runtime_scope`), as the Engine's housekeeping does. An MCP tool finds its server by name

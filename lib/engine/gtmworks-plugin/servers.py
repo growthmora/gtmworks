@@ -9,7 +9,9 @@ the request is kept in the profile's own plugin data (plugins/plugin_storage.py)
 The restart is made in the process that holds the live server, when no turn of that profile is in progress in that
 process: at the start of a turn no other overlaps (the plugin's `pre_llm_call` hook), before it calls any tool, or as the
 profile's last turn in progress ends (`on_session_end`, which the Engine fires at the end of every turn, an interrupted or
-failed one included). A call of the server another Run is making is never cut. Turns are counted here per profile; a
+failed one included; that restart is started there and not waited for, so the turn's reply is not held up). A call of
+the server another Run is making is never cut, and a turn that starts while a restart runs waits for it to finish before
+it calls any tool. Turns are counted here per profile; a
 session runs one turn at a time, so a new turn of a session ends any earlier one of it still counted, and a turn whose end
 was never told is let go after TURN_LIFE. Only the servers asked for are stopped, inside that
 profile's own scope, then the Engine's own reconcile connects them again from the entry on disk, as its housekeeping
@@ -29,8 +31,6 @@ NAME = "gtmworks"
 SERVER = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 # How long a turn whose end was never told counts as in progress.
 TURN_LIFE = 2 * 3600
-# How long a restart may take before the turn goes on without it (an ssh connection and a server's start).
-RESTART_WAIT = 120
 # What this process could have started before: a request older than its start is already in its servers.
 STARTED = time.time()
 
@@ -39,8 +39,9 @@ _guard = threading.Lock()
 _homes: dict[str, threading.Lock] = {}
 _turns: dict[str, dict[tuple, float]] = {}
 _applied: dict[tuple, float] = {}
-# The profiles whose restart is running now.
-_running: set[str] = set()
+# Each profile's restart running now: a turn that starts meanwhile waits for it, so no Run calls a server while it is
+# being stopped or connected again.
+_workers: dict[str, threading.Thread] = {}
 # Each profile's servers this plugin stopped whose connection has not come back yet.
 _stopped: dict[str, set[str]] = {}
 
@@ -90,12 +91,12 @@ def _live(names: set[str]) -> set[str]:
                 if owner == scope and key in _core._servers and _key_name(key) in names}
 
 
-def _restart(home: str, wanted: dict[str, float]) -> None:
+def _restart(home: str, wanted: dict[str, float]):
     """The live servers asked for stopped and connected again from their entries, inside the profile's own scope. It runs
     on a thread of its own, as the Engine's housekeeping does, so no session's tool scope of the turn that asked is bound
     while the profile's connections are keyed. A request counts as done only once its restart finished without a fault,
-    so a failed one, a slow one that later fails included, is tried again; while one runs, no second starts for the
-    profile."""
+    so a failed one is tried again; while one runs, no second starts for the profile. Answers the thread started, if
+    any."""
     def work() -> None:
         try:
             from pathlib import Path
@@ -127,26 +128,31 @@ def _restart(home: str, wanted: dict[str, float]) -> None:
             logger.warning("gtmworks: an asked MCP server restart failed", exc_info=True)
         finally:
             with _guard:
-                _running.discard(home)
+                _workers.pop(home, None)
 
     with _guard:
-        if home in _running:
-            return
-        _running.add(home)
-    worker = threading.Thread(target=work, name="gtmworks-server-restart", daemon=True)
+        if home in _workers:
+            return None
+        worker = threading.Thread(target=work, name="gtmworks-server-restart", daemon=True)
+        _workers[home] = worker
     try:
         worker.start()
     except BaseException:
         with _guard:
-            _running.discard(home)
+            _workers.pop(home, None)
         raise
-    worker.join(RESTART_WAIT)
-    if worker.is_alive():
-        # Still connecting: it finishes on its own thread, and is not started a second time meanwhile.
-        logger.warning("gtmworks: an asked MCP server restart is still running after %s s", RESTART_WAIT)
+    return worker
 
 
-def _restart_asked(home: str) -> None:
+def _wait_restart(home: str) -> None:
+    """A restart of the profile still running is waited for: the Engine's own stop and connect have their timeouts."""
+    with _guard:
+        worker = _workers.get(home)
+    if worker is not None:
+        worker.join()
+
+
+def _restart_asked(home: str, wait: bool) -> None:
     """Every server asked since this process started, and not yet restarted here, restarts; the caller holds the profile's
     lock and has seen no turn of it in progress."""
     try:
@@ -155,7 +161,9 @@ def _restart_asked(home: str) -> None:
         wanted = {server: at for server, at in pending().items()
                   if at >= STARTED and done.get((home, server), 0) < at}
         if wanted:
-            _restart(home, wanted)
+            worker = _restart(home, wanted)
+            if wait and worker is not None:
+                worker.join()
     except Exception:  # noqa: BLE001 - a failed restart never stops a turn; the next start or end tries again
         logger.warning("gtmworks: an asked MCP server restart failed", exc_info=True)
 
@@ -169,8 +177,10 @@ def turn_started(home: str, turn: tuple) -> None:
         for key, began in list(turns.items()):
             if now - began > TURN_LIFE or key[0] == turn[0]:
                 del turns[key]
+        # A restart started as the last turn ended is finished before this turn calls any tool.
+        _wait_restart(home)
         if not turns:
-            _restart_asked(home)
+            _restart_asked(home, wait=True)
         turns[turn] = now
 
 
@@ -181,4 +191,5 @@ def turn_ended(home: str, turn: tuple) -> None:
         turns = _turns.setdefault(home, {})
         turns.pop(turn, None)
         if not turns:
-            _restart_asked(home)
+            # Started, not waited for: the ending turn's reply is not held up, and the next turn waits for it.
+            _restart_asked(home, wait=False)
