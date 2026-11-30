@@ -18,8 +18,10 @@ let fake:Awaited<ReturnType<typeof laneHermes>>;
 const job={id:routine,name:'Ads summary',prompt:'Summarise the ads.',skills:[],skill:null,schedule:{kind:'cron',expr:'0 9 * * *',display:'0 9 * * *'},schedule_display:'0 9 * * *',
  repeat:{times:null,completed:0},enabled:true,state:'scheduled',paused_at:null,paused_reason:null,created_at:'2026-11-20T08:00:00Z',
  next_run_at:'2026-12-01T09:00:00.000Z',last_run_at:null,last_status:null,last_error:null,deliver:'local',origin:null,timezone:'UTC'};
-const runAt=(at:Date,active:boolean)=>fake.settings.sessions.set(`cron_${routine}_${at.getTime()}`,{profile:adsProfile,started_at:at.getTime()/1000,
- ...(active?{active:true}:{ended_at:at.getTime()/1000+1}),messages:[]});
+// The one run that makes Ads working, and the first test ends: one start time, so both act on the same fake session.
+const runStart=new Date(Date.now()-60_000);
+const runAt=(active:boolean)=>fake.settings.sessions.set(`cron_${routine}_${runStart.getTime()}`,{profile:adsProfile,started_at:runStart.getTime()/1000,
+ ...(active?{active:true}:{ended_at:runStart.getTime()/1000+1}),messages:[]});
 const cronReads=()=>fake.settings.managed.filter(request=>String(request.path).startsWith('/api/cron/jobs')).length;
 const tile=(page:import('@playwright/test').Page)=>page.locator(`.sidebar .agent-tile[data-agent="${ads}"] .face`);
 
@@ -32,7 +34,7 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.cron.set(companyProfile,[]);
  fake.settings.cron.set(adsProfile,[job]);
  // Ads' Routine runs now: a cron session of its profile with no end, as the Engine lists a run still going.
- runAt(new Date(Date.now()-60_000),true);
+ runAt(true);
  query(`update public.people set language='en' where id::text like '20000000%'`);
  const page=await browser.newPage();
  try {
@@ -57,7 +59,7 @@ test('a Routine the Engine lists as running shows its Agent working in the sideb
  // The sidebar's poll asks for a read behind its answer; the next poll carries what the Engine said.
  await expect(tile(page)).toHaveAttribute('data-state','working',{timeout:30000});
  // The run ends: the next read no longer names it, and the face stops working.
- runAt(new Date(Date.now()-60_000),false);
+ runAt(false);
  await expect(tile(page)).toHaveAttribute('data-state','idle',{timeout:30000});
 });
 
