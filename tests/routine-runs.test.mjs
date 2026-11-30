@@ -74,6 +74,8 @@ test('the web read names what each Agent\'s own profile runs now, once for a pro
   assert.equal(read[leadProfile].agent,lead);
   assert.deepEqual(read[leadProfile].runs,[],'a profile that runs none is answered as none');
   assert.equal(read[otherProfile],undefined,'another Company\'s Agent is not read');
+  assert.deepEqual((await readCompanyRoutines(company.toUpperCase(),{db}))[adsProfile].runs,
+   [{routine_id:routine.id,started_at:startedAt.toISOString()}],'the Company id matches however its letters are cased');
   // The run ends: the next read answers the profile with no Routine.
   fake.settings.sessions.get(`cron_${routine.id}_${startedAt.getTime()}`).active=false;
   assert.deepEqual((await readCompanyRoutines(company,{db}))[adsProfile].runs,[]);
@@ -198,6 +200,15 @@ test('a cached run is left out once it is six hours old, though its answer is yo
  assert.deepEqual(heldRoutines('co-cross',now+30_000),{a1:[crossing,young]});
  assert.deepEqual(heldRoutines('co-cross',now+61_000),{a1:[young]},'the run that crossed six hours is left out');
  assert.deepEqual(heldRoutines('co-cross',now+120_000),{},'and the answer itself ages out two minutes after it was read');
+});
+
+test('a Company id is held however its letters are cased', () => {
+ forgetRunningRoutines();
+ const now=Date.now();
+ const runs=[{routine_id:'abc123',started_at:new Date(now-60_000).toISOString()}];
+ endRoutinesRead('AB-CD',{p:{agent:'a1',at:now,runs}},now);
+ assert.deepEqual(heldRoutines('ab-cd',now),{a1:runs});
+ assert.deepEqual(heldCompanies(),['ab-cd']);
 });
 
 test('a Company that stops polling is dropped from the held answer, and one still polling keeps its own', () => {

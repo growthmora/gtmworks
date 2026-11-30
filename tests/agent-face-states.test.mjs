@@ -44,6 +44,7 @@ test('a Routine running now makes its Agent working, unless something waits on t
  const at=Date.now();
  endRoutinesRead('co-routine', {
   p1: { agent: 'a1', at, runs: [{ routine_id: 'abc123', started_at: new Date(at-60_000).toISOString() }] },
+  p2: { agent: 'a2', at, runs: [{ routine_id: 'ghi789', started_at: new Date(at-60_000).toISOString() }] },
   p3: { agent: 'a3', at, runs: [{ routine_id: 'def456', started_at: new Date(at-60_000).toISOString() }] },
  });
  const faces = await agentFaceStates(/** @type {any} */ (database({ agent_face_states: { error: null, data: [
@@ -55,6 +56,7 @@ test('a Routine running now makes its Agent working, unless something waits on t
  assert.equal(faces.of('a1').state, 'working');
  assert.equal(faces.of('a1').working, true);
  assert.equal(faces.of('a2').state, 'waiting', 'what waits on the reader comes first');
+ assert.equal(faces.of('a2').working, true, 'while its Routine runs too');
  assert.equal(faces.of('a3').state, 'working', 'a Routine running now is newer than its last failure');
  assert.equal(faces.of('a3').failedIn?.conversation, 'cv-1', 'and the failure it may open is kept');
  assert.equal(faces.of('a4').state, 'idle', 'an Agent no Routine runs is what the database said');
