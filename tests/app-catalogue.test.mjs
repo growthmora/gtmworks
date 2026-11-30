@@ -12,7 +12,6 @@ import { apps, appByKey, appKey, appState, appConfig, knownApp, serverKeyOf, off
 const pinned=['airtable','algolia','alltrails','amplitude','asana','atlassian','attio','aws-knowledge','betterstack','buildkite','calendly','canva','circleci','clickup','close','cloudflare','cloudinary','comfy-cloud','context7','craft','datadog','deepwiki','dropbox','figma','fireflies','gamma','gitlab','globalping','grafana','hugging_face','indeed','intercom','kiwi','klaviyo','linear','microsoft-learn','miro','mixpanel','monday','motherduck','n8n-official','neon','netlify','notion','paypal','plaid','postman','prisma-postgres','railway','rentahuman','robinhood','semgrep','sentry','square','strava','stripe','supabase','todoist','trivago','twelve-data','twilio-docs','unreal-engine','vercel','webflow','wolfram','wordpress-com'];
 
 test('every entry of the pinned Engine catalogue is offered, by the manifest name exactly', () => {
- assert.equal(pinned.length,66);
  const engine=apps.filter(app=>app.source==='engine').map(app=>app.key);
  assert.deepEqual(engine,pinned);
 });

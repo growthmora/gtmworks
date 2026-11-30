@@ -4,7 +4,7 @@ export function isHermesAddressAllowed(address:string):boolean;
 export type EngineListener='api'|'management';
 export type ListenerConnection={address:string,key?:string,managementAddress?:string};
 export function bothListeners(connection:ListenerConnection):boolean;
-export function managementAddress(connection:ListenerConnection):string;
+export function managementAddress(connection:ListenerConnection,port?:number):string;
 export function onProfile(profile:string,path:string):string;
 export type FailureCause='timedOut'|'refused'|'nameNotFound'|'noNetwork'|'failed';
 export function failureCause(error:unknown):FailureCause;

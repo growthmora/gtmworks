@@ -15,6 +15,7 @@ test('a Company with a main Agent and an Engine is one the every-Engine check ru
   code:`backup-${company.id.replaceAll('-','')}`,
   management:'http://gtmworks-engine-acme:9119',
  });
+ assert.equal(engineTarget({company,agent,engine,managementPort:9200}).management,'http://gtmworks-engine-acme:9200','a nondefault management port is kept');
 });
 
 test('a Company with no main Agent yet is left alone, Engine or not', () => {
