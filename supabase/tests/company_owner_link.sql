@@ -48,9 +48,9 @@ reset role;
 select ok((select count(*)=1 from public.companies c join public.company_engines e on e.id=c.engine_id
  where c.name='Held Company' and e.id='e3830000-0000-4000-8000-000000000001'),'the Company is attached to the Engine record behind its link');
 select ok((select p.name='Link Owner' and p.language='en' from public.people p where p.id='90000000-0000-0000-0000-000000000383'),'the sender becomes a Person in the chosen language');
-select ok((select role='owner' and grant_publishing and grant_money_figures and grant_customer_data and removed_at is null
+select ok((select role='owner' and not grant_publishing and not grant_money_figures and not grant_customer_data and removed_at is null
  from public.members where company_id=(select id from public.companies where name='Held Company')
- and person_id='90000000-0000-0000-0000-000000000383'),'the sender is the Company Owner with all grants');
+ and person_id='90000000-0000-0000-0000-000000000383'),'the sender is the Company Owner, with nothing from the switched-off Grants');
 select ok((select claimed_at is not null from public.company_owner_links where engine_id='e3830000-0000-4000-8000-000000000001'),'the used link is kept marked used');
 select ok((select claimed_at is null from public.company_owner_links where engine_id='e3830000-0000-4000-8000-000000000003')
  and not exists(select 1 from public.companies where name='Broken Company'),'the refused claim left the link open and made no Company');

@@ -1,5 +1,6 @@
 -- A card in each of the nine old stages, as each default Company has them (kind, key, position), lands in the column
 -- the ADR records; every card already on a board shows in its stage's column; the Done stage exists once per Company.
+-- #1091 removed work_defaults, the trigger function that gave a new Company these stages; the seeded Companies keep them.
 with seeded(stage_name,stage_kind,key,stage_position,expected) as (values
  ('أفكار','ideas',null,1,'ideas'),
  ('بريف جاهز','before_review',null,2,'planned'),
@@ -19,7 +20,7 @@ select json_build_object(
  'column_required',exists(select 1 from information_schema.columns where table_schema='public' and table_name='work_stages' and column_name='board_column' and is_nullable='NO'),
  'waiting_is_review',exists(select 1 from pg_constraint where conrelid='public.work_stages'::regclass and conname='work_stages_waiting_is_review'),
  'new_stage_placed',exists(select 1 from pg_trigger where tgrelid='public.work_stages'::regclass and tgname='work_stage_place' and tgenabled='O'),
- 'new_company_has_done',position('خلص' in pg_get_functiondef('public.work_defaults()'::regprocedure))>0,
+ 'work_defaults_removed_by_1091',to_regprocedure('public.work_defaults()') is null,
  'move_by_column',has_function_privilege('authenticated','public.move_work_card_to_column(uuid,bigint,text,text)','execute')
   and not has_function_privilege('anon','public.move_work_card_to_column(uuid,bigint,text,text)','execute')
 );

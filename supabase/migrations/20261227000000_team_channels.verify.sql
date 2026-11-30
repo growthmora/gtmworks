@@ -9,7 +9,7 @@ select json_build_object(
   and has_table_privilege('authenticated',t,'select'))
   from unnest(array['public.channel_people','public.channel_agents','public.channel_reads']) t),
  'internals_uncallable',(select bool_and(not has_function_privilege('authenticated',f,'execute') and not has_function_privilege('anon',f,'execute') and not has_function_privilege('service_role',f,'execute'))
-  from unnest(array['public.channel_person(uuid,uuid)','public.channel_agent(uuid,uuid,uuid)','public.channel_mention_in(uuid,uuid,text)','public.start_general_read()',
+  from unnest(array['public.channel_person(uuid,uuid)','public.channel_agent(uuid,uuid,uuid)','public.channel_mention_in(uuid,uuid,text)',
    'public.channel_member(uuid,uuid)','public.channel_mention(uuid,uuid,text)']) f),
  'members_callable',(select bool_and(has_function_privilege('authenticated',f,'execute') and not has_function_privilege('anon',f,'execute') and not has_function_privilege('service_role',f,'execute'))
   from unnest(array['public.channel_agent_list(uuid)','public.channel_sidebar(uuid)','public.read_channel(uuid,bigint)','public.create_channel(uuid,uuid,text,uuid[],uuid[])',
@@ -17,7 +17,7 @@ select json_build_object(
  'post_calls_channel_agents',position('channel_mentions_in(' in pg_get_functiondef('public.post_channel_message(uuid,uuid,text)'::regprocedure))>0,
  'visibility_elsewhere_unchanged',position('channel' in pg_get_functiondef('public.agent_visible_to(uuid,uuid,uuid)'::regprocedure))=0
   and position('channel' in pg_get_functiondef('public.can_see_agent(uuid,uuid)'::regprocedure))=0,
- 'joiners_start_read',exists(select 1 from pg_trigger where tgrelid='public.members'::regclass and tgname='members_general_read' and not tgisinternal),
+ 'joiner_read_trigger_removed_by_1091',not exists(select 1 from pg_trigger where tgrelid='public.members'::regclass and tgname='members_general_read' and not tgisinternal),
  'every_member_has_a_general_read_position',not exists(select 1 from public.channels k join public.members m on m.company_id=k.company_id
   where k.kind='general' and not exists(select 1 from public.channel_reads r where r.channel_id=k.id and r.person_id=m.person_id))
 );

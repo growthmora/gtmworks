@@ -1,9 +1,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(51);
--- #207: an invited person is in the general channel from the invite, with the name made from their email, their Role and
--- "Invite sent"; the Owner and the Managers see the email, everyone else does not. A team channel holds the invitations it
--- was given, and they become Members of it when they join.
+select plan(50);
+-- #207: an invited person is in the general channel from the invite, with the name made from their email and their Role;
+-- the Owner and the Managers see the email, everyone else does not. A team channel holds the invitations it was given,
+-- and they become Members of it when they join. Since #1091 an invitation writes no quiet line in the channel.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('a2070000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f2070000-0000-0000-0000-000000000001','Lead','General',true,'default');
 insert into auth.users(id,email) values
@@ -52,21 +52,20 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004'
 select is((select count(*)::int from public.channel_members((select id from general)) where invitation is not null and email is not null),0,'a Viewer reads no email either');
 select is((select count(*)::int from public.member_invitations where company_id='10000000-0000-0000-0000-000000000001'),0,'nor any invitation row');
 
--- One quiet line per invitation in the general channel, not a message and starting no Run.
+-- No quiet line per invitation since #1091: the note a Channel showed is a feature that left, and nothing writes it. It
+-- was never a message and started no Run.
 select set_config('request.jwt.claim.sub','a2070000-0000-0000-0000-000000000010',true);
 select throws_ok($$select public.post_channel_message((select id from general),gen_random_uuid(),'Can I write?')$$,'P0002','channelNotFound',
  'an invited person who has not joined writes nothing in the channel');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select is((select array_agg(kind||':'||invitee_name||':'||actor_name order by invitee_name) from public.channel_notes where channel_id=(select id from general)),
- array['invite:Delivery:عمر','invite:Mona:عمر'],'the Owner reads one quiet line per invitation, naming who invited and the name from the email');
-select is((select count(*)::int from public.channel_notes where channel_id=(select id from general)),2,'one line per invitation');
-select is((select count(*)::int from public.channel_messages where channel_id=(select id from general)),0,'a note is not a message');
+select is((select count(*)::int from public.channel_notes where channel_id=(select id from general)),0,'an invitation writes no quiet line in the channel (#1091)');
+select is((select count(*)::int from public.channel_messages where channel_id=(select id from general)),0,'and no message');
 select is((select count(*)::int from public.channel_runs),0,'and starts no Run');
 reset role;
 select throws_ok($$insert into public.member_invitations(company_id,email,role) values ('10000000-0000-0000-0000-000000000001','delivery@example.test','manager')$$,'23505',null,'the same person cannot hold a second open invitation');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select is((select count(*)::int from public.channel_notes where channel_id=(select id from general)),2,'and adds no second line');
+select is((select count(*)::int from public.channel_notes where channel_id=(select id from general)),0,'and still writes no line');
 
 -- A team channel made with an invitation holds it; a Contributor in it reads the row without the email.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
@@ -144,7 +143,7 @@ select set_config('request.jwt.claim.sub','a2070000-0000-0000-0000-000000000010'
 select is((select array_agg(kind::text order by kind) from public.channels),array['general','team'],'they read the general channel and the team channel they were invited to');
 select is((select unread from public.channel_sidebar('10000000-0000-0000-0000-000000000001') where id=(select id from made where label='launch')),0,'with nothing before their join unread');
 select ok(public.in_channel((select id from made where label='launch')),'and they are in the team channel');
-select is((select count(*)::int from public.channel_messages where channel_id=(select id from general)),0,'the note is still not a message, and the channel holds no message of theirs');
+select is((select count(*)::int from public.channel_messages where channel_id=(select id from general)),0,'still no message, and the channel holds no message of theirs');
 
 -- Withdrawn: the rows and the counts drop the invited person; the line the channel got stays.
 reset role;
@@ -153,8 +152,8 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is((select count(*)::int from public.channel_members((select id from general)) where invitation is not null),0,'a withdrawn invitation leaves the channel''s Members');
 select is((select count(*)::int from public.channel_members((select id from general))),11,'and its count');
-select is((select count(*)::int from public.channel_notes where channel_id=(select id from general)),2,'the line the channel got stays');
-select is((select count(*)::int from public.channel_notes where invitee_name='Mona'),1,'with the name it had');
+select is((select count(*)::int from public.channel_notes where channel_id=(select id from general)),0,'no line was ever written for it (#1091)');
+select is((select count(*)::int from public.channel_notes where invitee_name='Mona'),0,'and none names the withdrawn person');
 select is((select count(*)::int from public.channel_invitees),0,'and a team channel keeps none of it');
 
 select * from finish();

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(25);
+select plan(26);
 -- #702 (spec #694, ADR 0027): a removed Agent keeps its face in history. RS Learning has Lead (main) and Ads; Ads is
 -- hidden from the Contributor (…03). Before Ads is removed: the Owner talked to Ads in a Conversation; Lead handed Ads a
 -- job in the Owner's Conversation with Lead (done) and another that still waits; in the general channel the Owner called
@@ -72,8 +72,11 @@ select is((select agent_id from public.board_cards('10000000-0000-0000-0000-0000
 select is((select kept_agent_id::text from public.board_cards('10000000-0000-0000-0000-000000000001') where id=-7021),'a7020000-0000-0000-0000-000000000002','and keeps that it was');
 select is((select public.crew(b)::text from public.board_cards('10000000-0000-0000-0000-000000000001') b where b.id=-7021),'{a7020000-0000-0000-0000-000000000002}','Ads is still in its crew');
 select is((select string_agg(goal||' '||from_name||' '||to_name||' '||to_agent::text,'; ') from public.conversation_handovers('b7020000-0000-0000-0000-000000000002')),
- 'Plan the March ads Lead Ads a7020000-0000-0000-0000-000000000002','the Conversation keeps the handover Ads finished, Ads named; the one still waiting went with it');
-select is((select to_connection is not null from public.conversation_handovers('b7020000-0000-0000-0000-000000000002')),true,
+ 'Plan the March ads Lead Ads a7020000-0000-0000-0000-000000000002; Plan the June ads Lead Ads a7020000-0000-0000-0000-000000000002',
+ 'the Conversation keeps both handovers Ads had, Ads named: the one it finished and the one still waiting (#1091)');
+select is((select count(*)::int from public.agent_handovers where company_id='10000000-0000-0000-0000-000000000001' and to_agent='a7020000-0000-0000-0000-000000000002'),2,
+ 'removing Ads deletes none of its Handovers');
+select is((select bool_and(to_connection is not null) from public.conversation_handovers('b7020000-0000-0000-0000-000000000002')),true,
  'with a face the previous release can draw');
 
 -- 5. For the Contributor Ads was hidden from: the same face in the channel, and its name, nothing else.

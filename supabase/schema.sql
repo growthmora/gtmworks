@@ -106,7 +106,7 @@ begin
   if agent.is_default then raise exception 'mainAgentShownToAll' using errcode='42501'; end if;
  end loop;
  insert into public.members(company_id,person_id,role) values(c,person,member_role::public.member_role)
-  on conflict (company_id,person_id) do update set role=excluded.role,grant_publishing=false,grant_money_figures=false,grant_customer_data=false,removed_at=null
+  on conflict (company_id,person_id) do update set role=excluded.role,removed_at=null
   where public.members.removed_at is not null
   returning true into joined;
  if joined is not true then raise exception 'alreadyMember' using errcode='23505'; end if;
@@ -116,21 +116,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.add_company_member(c uuid, person uuid, member_role text, agents uuid[]) OWNER TO postgres;
-
---
--- Name: add_general_channel(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.add_general_channel() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- insert into public.channels(company_id, kind) values (new.id, 'general') on conflict (company_id) where kind='general' do nothing;
- return null;
-end $$;
-
-ALTER FUNCTION public.add_general_channel() OWNER TO postgres;
 
 --
 -- Name: add_waiting_item(uuid, uuid, text, text, text, bigint, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -1606,18 +1591,6 @@ declare oldkind text; newkind text; firststep bigint; begin
  return new; end $$;
 
 ALTER FUNCTION public.approval_card_guard() OWNER TO postgres;
-
---
--- Name: approval_defaults(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.approval_defaults() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$ begin
- insert into public.approval_steps(company_id,name,position,role) values(new.id,'مراجعة',1,'owner'); return new; end $$;
-
-ALTER FUNCTION public.approval_defaults() OWNER TO postgres;
 
 --
 -- Name: approval_holds(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
@@ -3764,7 +3737,7 @@ begin
   insert into public.people(id,name,language) values(person,btrim(person_name),language);
  end if;
  insert into public.members(company_id,person_id,role) values(link.company_id,person,link.role::public.member_role)
-  on conflict (company_id,person_id) do update set role=excluded.role,grant_publishing=false,grant_money_figures=false,grant_customer_data=false,removed_at=null
+  on conflict (company_id,person_id) do update set role=excluded.role,removed_at=null
   where public.members.removed_at is not null
   returning true into joined;
  if joined is not true then raise exception 'alreadyMember' using errcode='23505'; end if;
@@ -4583,7 +4556,7 @@ begin
  slug:=coalesce(nullif(trim(both '-' from regexp_replace(lower(company_name),'[^a-z0-9]+','-','g')),''),'company') || '-' || left(company::text,8);
  insert into public.people(id,name,language) values(person,person_name,language);
  insert into public.companies(id,slug,name,work_mode,engine_id) values(company,slug,company_name,null,engine);
- insert into public.members(company_id,person_id,role,grant_publishing,grant_money_figures,grant_customer_data) values(company,person,'owner',true,true,true);
+ insert into public.members(company_id,person_id,role) values(company,person,'owner');
  insert into public.install_owner(person_id) values(person) on conflict (singleton) do update set person_id=excluded.person_id;
  update public.setup_claim set closed=true where singleton;
  return slug;
@@ -5206,7 +5179,7 @@ begin
   made:=slug;
  end if;
  insert into public.companies(id,slug,name,work_mode,engine_id) values(company,made,trim(company_name),null,engine);
- insert into public.members(company_id,person_id,role,grant_publishing,grant_money_figures,grant_customer_data) values(company,person,'owner',true,true,true);
+ insert into public.members(company_id,person_id,role) values(company,person,'owner');
  return made;
 end $_$;
 
@@ -6904,7 +6877,6 @@ CREATE FUNCTION public.keep_removed_agent() RETURNS trigger
     AS $$
 begin
  update public.agent_looks set kept_name=old.name where agent_id=old.id and company_id=old.company_id;
- delete from public.agent_handovers where company_id=old.company_id and (from_agent=old.id or to_agent=old.id) and state not in ('done','failed');
  return old;
 end $$;
 
@@ -8495,27 +8467,6 @@ begin
 end $_$;
 
 ALTER FUNCTION public.name_provider(c uuid, provider text, account text, name text) OWNER TO postgres;
-
---
--- Name: note_member_invitation(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.note_member_invitation() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare general uuid;
-begin
- select k.id into general from public.channels k where k.company_id=new.company_id and k.kind='general';
- if general is null then return null; end if;
- insert into public.channel_notes(company_id, channel_id, kind, invitation_id, invitee_name, actor_id, actor_name)
-  values (new.company_id, general, 'invite', new.id, public.invitee_name(new.email), auth.uid(),
-   coalesce((select btrim(p.name) from public.people p where p.id=auth.uid()),''))
-  on conflict (invitation_id) do nothing;
- return null;
-end $$;
-
-ALTER FUNCTION public.note_member_invitation() OWNER TO postgres;
 
 --
 -- Name: note_mentions(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12112,24 +12063,6 @@ end $$;
 ALTER FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent uuid, message text) OWNER TO postgres;
 
 --
--- Name: start_general_read(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.start_general_read() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- insert into public.channel_reads(channel_id, company_id, person_id, read_through)
-  select k.id, k.company_id, new.person_id, coalesce((select max(m.id) from public.channel_messages m where m.channel_id=k.id),0)
-  from public.channels k where k.company_id=new.company_id and k.kind='general'
-  on conflict (channel_id, person_id) do nothing;
- return null;
-end $$;
-
-ALTER FUNCTION public.start_general_read() OWNER TO postgres;
-
---
 -- Name: stop_card_work(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12916,21 +12849,6 @@ CREATE FUNCTION public.work_comment_author() RETURNS trigger
     AS $$ begin if auth.uid() is not null then new.author_id=auth.uid(); end if; return new; end $$;
 
 ALTER FUNCTION public.work_comment_author() OWNER TO postgres;
-
---
--- Name: work_defaults(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.work_defaults() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$ begin
- insert into public.work_stages(company_id,name,position,kind,board_column) select new.id,n,ord,case when ord=1 then 'ideas' when ord=5 then 'review' when ord>5 then 'after_review' else 'before_review' end,
-  (array['ideas','planned','progress','progress','waiting','planned','planned','live','live','done'])[ord]
-  from unnest(array['أفكار','بريف جاهز','كتابة','تصميم ومونتاج','مراجعة','معتمد','مجدول للنشر','منشور','إعلانات شغالة','خلص']) with ordinality as x(n,ord);
- insert into public.work_labels(company_id,name,color) select new.id,n,c from (values ('static','#87bba2'),('reel','#bd8d81'),('carosel','#cdbb78'),('Paid','#a58bc1'),('content','#83a6be'),('Campaign','#d6a76f'),('Urgent','#d78484'),('Website','#8abbb7')) x(n,c); return new; end $$;
-
-ALTER FUNCTION public.work_defaults() OWNER TO postgres;
 
 --
 -- Name: work_guard(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -16687,18 +16605,6 @@ CREATE TRIGGER channel_runs_close_questions AFTER UPDATE OF outcome ON public.ch
 CREATE TRIGGER channel_runs_keep_agent BEFORE INSERT OR UPDATE ON public.channel_runs FOR EACH ROW EXECUTE FUNCTION public.keep_record_agent();
 
 --
--- Name: companies companies_general_channel; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER companies_general_channel AFTER INSERT ON public.companies FOR EACH ROW EXECUTE FUNCTION public.add_general_channel();
-
---
--- Name: companies company_approval_defaults; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER company_approval_defaults AFTER INSERT ON public.companies FOR EACH ROW EXECUTE FUNCTION public.approval_defaults();
-
---
 -- Name: company_audit company_audit_company_log; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -16721,12 +16627,6 @@ CREATE CONSTRAINT TRIGGER company_needs_engine AFTER INSERT OR UPDATE OF engine_
 --
 
 CREATE TRIGGER company_profile_agent BEFORE INSERT OR UPDATE OF profile, company_id ON public.hermes_agents FOR EACH ROW EXECUTE FUNCTION public.guard_company_profile_agent();
-
---
--- Name: companies company_work_defaults; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER company_work_defaults AFTER INSERT ON public.companies FOR EACH ROW EXECUTE FUNCTION public.work_defaults();
 
 --
 -- Name: conversation_messages conversation_message_hand_card; Type: TRIGGER; Schema: public; Owner: postgres
@@ -16873,28 +16773,10 @@ CREATE TRIGGER member_invitations_log_insert AFTER INSERT ON public.member_invit
 CREATE TRIGGER member_invitations_log_reopen AFTER UPDATE OF claimed_at ON public.member_invitations FOR EACH ROW WHEN (((old.claimed_at IS NOT NULL) AND (new.claimed_at IS NULL))) EXECUTE FUNCTION public.log_member_invitation();
 
 --
--- Name: member_invitations member_invitations_note_insert; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER member_invitations_note_insert AFTER INSERT ON public.member_invitations FOR EACH ROW WHEN ((new.claimed_at IS NULL)) EXECUTE FUNCTION public.note_member_invitation();
-
---
--- Name: member_invitations member_invitations_note_reopen; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER member_invitations_note_reopen AFTER UPDATE OF claimed_at ON public.member_invitations FOR EACH ROW WHEN (((old.claimed_at IS NOT NULL) AND (new.claimed_at IS NULL))) EXECUTE FUNCTION public.note_member_invitation();
-
---
 -- Name: members member_turns_team; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER member_turns_team AFTER INSERT OR UPDATE OF removed_at ON public.members FOR EACH ROW WHEN ((new.removed_at IS NULL)) EXECUTE FUNCTION public.member_turns_team();
-
---
--- Name: members members_general_read; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER members_general_read AFTER INSERT ON public.members FOR EACH ROW EXECUTE FUNCTION public.start_general_read();
 
 --
 -- Name: work_activity resolve_waiting_on_card; Type: TRIGGER; Schema: public; Owner: postgres
@@ -19994,12 +19876,6 @@ REVOKE ALL ON FUNCTION public.add_company_member(c uuid, person uuid, member_rol
 GRANT ALL ON FUNCTION public.add_company_member(c uuid, person uuid, member_role text, agents uuid[]) TO authenticated;
 
 --
--- Name: FUNCTION add_general_channel(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.add_general_channel() FROM PUBLIC;
-
---
 -- Name: FUNCTION add_waiting_item(c uuid, person uuid, item_kind text, item_title text, item_body text, card bigint, conversation uuid, asker text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20377,14 +20253,6 @@ GRANT ALL ON FUNCTION public.approval_actor(c uuid, step bigint) TO service_role
 GRANT ALL ON FUNCTION public.approval_card_guard() TO anon;
 GRANT ALL ON FUNCTION public.approval_card_guard() TO authenticated;
 GRANT ALL ON FUNCTION public.approval_card_guard() TO service_role;
-
---
--- Name: FUNCTION approval_defaults(); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.approval_defaults() TO anon;
-GRANT ALL ON FUNCTION public.approval_defaults() TO authenticated;
-GRANT ALL ON FUNCTION public.approval_defaults() TO service_role;
 
 --
 -- Name: FUNCTION approval_holds(c uuid, step bigint); Type: ACL; Schema: public; Owner: postgres
@@ -22581,12 +22449,6 @@ REVOKE ALL ON FUNCTION public.name_provider(c uuid, provider text, account text,
 GRANT ALL ON FUNCTION public.name_provider(c uuid, provider text, account text, name text) TO authenticated;
 
 --
--- Name: FUNCTION note_member_invitation(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.note_member_invitation() FROM PUBLIC;
-
---
 -- Name: FUNCTION note_mentions(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23671,12 +23533,6 @@ REVOKE ALL ON FUNCTION public.start_engine_conversation(c uuid, conversation uui
 GRANT ALL ON FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent uuid, message text) TO authenticated;
 
 --
--- Name: FUNCTION start_general_read(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.start_general_read() FROM PUBLIC;
-
---
 -- Name: FUNCTION stop_card_work(c uuid, card bigint); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23926,14 +23782,6 @@ REVOKE ALL ON FUNCTION public.work_card_place() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.work_comment_author() TO anon;
 GRANT ALL ON FUNCTION public.work_comment_author() TO authenticated;
 GRANT ALL ON FUNCTION public.work_comment_author() TO service_role;
-
---
--- Name: FUNCTION work_defaults(); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.work_defaults() TO anon;
-GRANT ALL ON FUNCTION public.work_defaults() TO authenticated;
-GRANT ALL ON FUNCTION public.work_defaults() TO service_role;
 
 --
 -- Name: FUNCTION work_guard(); Type: ACL; Schema: public; Owner: postgres
