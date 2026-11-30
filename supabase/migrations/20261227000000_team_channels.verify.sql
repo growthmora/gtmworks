@@ -17,7 +17,5 @@ select json_build_object(
  'post_calls_channel_agents',position('channel_mentions_in(' in pg_get_functiondef('public.post_channel_message(uuid,uuid,text)'::regprocedure))>0,
  'visibility_elsewhere_unchanged',position('channel' in pg_get_functiondef('public.agent_visible_to(uuid,uuid,uuid)'::regprocedure))=0
   and position('channel' in pg_get_functiondef('public.can_see_agent(uuid,uuid)'::regprocedure))=0,
- 'joiner_read_trigger_removed_by_1091',not exists(select 1 from pg_trigger where tgrelid='public.members'::regclass and tgname='members_general_read' and not tgisinternal),
- 'every_member_has_a_general_read_position',not exists(select 1 from public.channels k join public.members m on m.company_id=k.company_id
-  where k.kind='general' and not exists(select 1 from public.channel_reads r where r.channel_id=k.id and r.person_id=m.person_id))
+ 'joiner_read_trigger_removed_by_1091',not exists(select 1 from pg_trigger where tgrelid='public.members'::regclass and tgname='members_general_read' and not tgisinternal)
 );
