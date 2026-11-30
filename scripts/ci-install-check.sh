@@ -1755,7 +1755,7 @@ db -c "begin; set local session_replication_role=replica;
 # keeper so the previous release's worker leaves it there. This release has no code that moves one, so the update is
 # refused before it migrates, replaces or restarts anything, and names the release to pass through first.
 compose stop worker > /dev/null || fail 'stop the previous release worker before the old profile probe'
-probe_agent=$(db -c "insert into public.hermes_agents(company_id,profile,name,speciality,is_default) values ('$company','$profile','Release probe','Checks the old profile refusal.',false) returning id") \
+probe_agent=$(db -q -c "insert into public.hermes_agents(company_id,profile,name,speciality,is_default) values ('$company','$profile','Release probe','Checks the old profile refusal.',false) returning id" | head -n 1) \
   || fail 'an Agent on the Company profile as an install from before ADR 0016 held one'
 db -c "insert into public.company_profile_keepers(company_id,agent_id) values ('$company','$probe_agent') on conflict (company_id) do update set agent_id=excluded.agent_id" \
   || fail 'the old profile probe keeps the Company profile'
