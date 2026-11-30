@@ -1337,16 +1337,20 @@ refuse_several_companies() {
   echo "This install has $companies Companies on one Engine. Each Company now needs its own Engine, and this release has no path for an install with more than one Company. Nothing was changed: the release you run still serves." >&2
   return 1
 }
-# An install made before ADR 0016 kept every Agent of a Company on the Company's profile, and this release has no code that
-# moves one to a profile of its own (#1058): refuse the update before it changes anything, so the release that runs keeps
-# serving untouched. A Company with only its main Agent on its profile needs no move and goes on. The count comes from the
-# install's running database; an install too old for the profile column counts a Company with more than one Agent, which is
-# the same shape. v0.2.0 is the release that moved each Agent to its own profile.
+# An install made before ADR 0016 kept every Agent of a Company on the Company's profile, and an older one kept them on
+# the shared `default` profile. This release has no code that moves one to a profile of its own (#1058): refuse the update
+# before it changes anything, so the release that runs keeps serving untouched. A current install has at most one Agent on
+# a Company's profile, the keeper, and every other Agent on its own `ag-` profile, so a changed main Agent does not count.
+# The count comes from the install's running database; an install too old for the profile column counts a Company with more
+# than one Agent, which is the same shape. v0.2.0 is the release that moves each Agent to its own profile.
 refuse_agents_on_company_profile() {
   agents=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
     "select case when to_regclass('public.hermes_agents') is null then 0
       when exists(select 1 from information_schema.columns where table_schema='public' and table_name='hermes_agents' and column_name='profile')
-       then (select count(*) from public.hermes_agents a where a.profile='co-'||replace(a.company_id::text,'-','') and not a.is_default)
+       then (select count(*) from (select company_id from public.hermes_agents a
+              where a.profile='co-'||replace(a.company_id::text,'-','') group by company_id having count(*)>1) x)
+        + (select count(*) from public.hermes_agents a
+           where a.profile<>'co-'||replace(a.company_id::text,'-','') and a.profile !~ '^ag-[0-9a-f]{32}$')
       else (select count(*) from (select company_id from public.hermes_agents group by company_id having count(*)>1) x) end;" 2> /dev/null) || agents=
   case "$agents" in
     ''|*[!0-9]*)
@@ -1354,7 +1358,7 @@ refuse_agents_on_company_profile() {
       return 1;;
     0) return 0;;
   esac
-  echo "This install still has an Agent other than its main Agent on a Company's profile. Update to v0.2.0 first, then run this again. Nothing was changed: the release you run still serves." >&2
+  echo "This install still has an Agent on an old profile. Update to v0.2.0 first, then run this again. Nothing was changed: the release you run still serves." >&2
   return 1
 }
 complete_env() {

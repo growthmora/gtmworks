@@ -1764,7 +1764,7 @@ if sh install.sh update > "$RUNNER_TEMP/old-profile.log" 2>&1; then
   fail 'an update of an install with a second Agent on a Company profile must be refused'
 fi
 cat "$RUNNER_TEMP/old-profile.log"
-grep -F 'This install still has an Agent other than its main Agent on a Company' "$RUNNER_TEMP/old-profile.log" || fail 'the refusal names the Agent on a Company profile'
+grep -F 'This install still has an Agent on an old profile' "$RUNNER_TEMP/old-profile.log" || fail 'the refusal names the Agent on an old profile'
 grep -F 'Update to v0.2.0 first' "$RUNNER_TEMP/old-profile.log" || fail 'the refusal names the release to pass through first'
 [[ $(compose ps -q web) == "$web" ]] || fail 'the old profile refusal replaced the previous release web container'
 [[ $(cat .install-release) == "$serving" ]] || fail 'the old profile refusal left the release it runs'

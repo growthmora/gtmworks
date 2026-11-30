@@ -297,7 +297,7 @@ esac
   for(const agents of ['1','5']) {
    const held=install.run({COMPANIES:'1',AGENT_PROFILES:agents});
    assert.equal(held.status,1,`${mode}: ${held.stderr}`);
-   assert.match(held.stderr,/This install still has an Agent other than its main Agent on a Company's profile\. Update to v0\.2\.0 first, then run this again\. Nothing was changed: the release you run still serves\./,mode);
+   assert.match(held.stderr,/This install still has an Agent on an old profile\. Update to v0\.2\.0 first, then run this again\. Nothing was changed: the release you run still serves\./,mode);
    assert.equal(held.migrated(),false,mode);
    assert.equal(held.file(),existing,mode);
    assert.equal(existsSync(join(install.directory,'.install-lock')),false,mode);
