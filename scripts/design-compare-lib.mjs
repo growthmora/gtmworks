@@ -45,15 +45,10 @@ export const fixture = {
   madeConversation: '62000000-0000-0000-0000-000000000002',
   // Omar's Conversation in which Ads waits on his answer to its question (#138), as the reference's th-meta (message m3).
   questionConversation: '62000000-0000-0000-0000-000000000005',
-  // Omar's Conversation in which Ads hands him the article to publish (#139), as the reference's th-team (message t10).
-  handConversation: '62000000-0000-0000-0000-000000000006',
   // Omar's Conversation in which Ads's reply shows its Run's four tool calls (#141), as the reference's th-meta (m3).
   stepsConversation: '62000000-0000-0000-0000-000000000007',
   // Omar's Conversation in which Ads's Run waits on his OK to publish the article (#163), as the reference's th-seo.
   permissionConversation: '62000000-0000-0000-0000-000000000008',
-  // Omar's Conversation in which Analyst asks him to connect an app for the weekly report (#203), as the reference's
-  // th-report (message r1).
-  connectConversation: '62000000-0000-0000-0000-000000000009',
 };
 // #172. The chat and Numbers while their waiting part is still on its way. The workflow first applies the screen's own
 // scripts/design-compare-<screen>.sql, which slows the one table that part reads; the tool itself never writes. The page
@@ -128,25 +123,16 @@ export const screens = {
   'new-agent-empty': { reference: { steps: [{ click: '#sb-agents [data-action="new-agent"]' }, { waitFor: '.new-hint' }, { click: '[data-action="open-gallery-alt"]' }, { waitFor: '#modal[open] .tpl' }, { click: '[data-action="tpl-add"][data-tpl="writer"]' }, { waitFor: '.card__actions [data-action="ac-open"]' }, { click: '.card__actions [data-action="ac-open"]' }, { waitFor: '.try-one' }] }, builtPath: `/c/rs-learning/chat/${fixture.newAgent}` },
   // The Conversation in which Lead made Ads, with its card. Built: the fixture's madeConversation (pass --built-path).
   'made-card': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-made-ads"]' }, { waitFor: '.ac-card' }] }, builtPath: null },
-  // #136. The Meta campaign chat (th-meta) after the first angle is chosen: Ads's reply with the campaign plan's draft card under it. Built: none
-  // since #257 removed the state that held it; set the Conversation up by hand and pass --built-path.
-  'draft-card': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-meta"]' }, { click: '.opt[data-action="choose"]' }, { waitFor: '.card--draft' }] }, builtPath: null },
-  // #137. The team chat (th-team): Critic's reply with the review card of the December ad texts under it. Built: none
-  // since #257 removed the state that held it; set the Conversation up by hand and pass --built-path.
-  'review-card': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-team"]' }, { waitFor: '.rvcard' }, { scrollTo: '.rvcard' }] }, builtPath: null },
   // #138. The Meta campaign chat (th-meta): Ads's question card, the angle to take, before it is answered. Built: the
-  // fixture's questionConversation (pass --built-path).
+  // fixture's questionConversation with a live Run waiting on the question (pass --built-path): the card is the Run's
+  // live turn (#1059).
   'question-card': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-meta"]' }, { waitFor: '.qcard' }, { scrollTo: '.qcard' }] }, builtPath: null },
-  // #139. The team chat (th-team): the hand card under SEO's reply, the article to publish on WordPress, open. Built: the
-  // fixture's handConversation (pass --built-path).
-  'hand-card': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-team"]' }, { waitFor: '.hcard' }, { scrollTo: '.hcard' }] }, builtPath: null },
   // #163. The SEO article chat (th-seo): the approval card to publish the article, waiting. Built: the fixture's
-  // permissionConversation (pass --built-path).
+  // permissionConversation with a live Run waiting on the request (pass --built-path): the card is the Run's live turn.
   'permission-card': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-seo"]' }, { waitFor: '[data-action="approve"]' }, { scrollTo: '.card__actions' }] }, builtPath: null },
   // #165. "Waiting on you" with the request Ads's Run waits on: the reference's board, its card waiting on Omar's OK to
-  // publish the SEO article (c-seo); built, Approvals with the fixture's permissionConversation's request as its item.
-  'permission-waiting': { reference: { steps: [...board, { waitFor: '.kcard[data-card="c-seo"]' }, { scrollTo: '.kcard[data-card="c-seo"]' }] }, builtPath: '/c/rs-learning/approvals',
-   builtSteps: [{ waitFor: 'a.mcard[data-kind="permission"]' }, { scrollTo: 'a.mcard[data-kind="permission"]' }] },
+  // publish the SEO article (c-seo); built, Approvals with the Engine board's own Card.
+  'permission-waiting': { reference: { steps: [...board, { waitFor: '.kcard[data-card="c-seo"]' }, { scrollTo: '.kcard[data-card="c-seo"]' }] }, builtPath: '/c/rs-learning/approvals' },
   // #166. An Agent's standing permissions: on the reference, Always allow on the SEO article chat's approval (th-seo)
   // gives SEO its one standing permission, then SEO's details on Activity end with it, and its settings page shows it
   // after Tools. Built: an Agent whose own profile keeps an entry an Always allow put there (pass --built-path).
@@ -156,9 +142,6 @@ export const screens = {
   'standing-settings': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-seo"]' }, { click: '[data-action="approve"][data-decision="always"]' },
    ...settingsSection('agents'), { click: '#sov-ag-seo' }, { waitFor: '#sov [data-action="revoke"]' }, { scrollTo: '#sov [data-action="revoke"]' }] }, builtPath: null,
    builtSteps: [{ waitFor: '#sov-agent-panel .sp' }, { scrollTo: '#sov-agent-panel .sp' }] },
-  // #203. The weekly report chat (th-report): Analyst's reply with the card asking to connect an app, open. Built: the
-  // fixture's connectConversation (pass --built-path).
-  'connect-card': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-report"]' }, { waitFor: '[data-action="connect"]' }, { scrollTo: '.card__actions' }] }, builtPath: null },
   // #141. The Meta campaign chat (th-meta): Ads's reply with "Used 4 tools · 41 sec" pressed, its four steps open, one
   // skipped. Built: the fixture's stepsConversation (pass --built-path), its steps pressed open the same way.
   'run-steps': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-meta"]' }, { click: '[data-action="toggle-steps"][data-msg="m3"]' }, { waitFor: '#st-th-meta-m3:not([hidden])' }, { scrollTo: '#st-th-meta-m3' }] },

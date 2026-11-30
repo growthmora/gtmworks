@@ -11,12 +11,12 @@ function fakeDb(listed:unknown[],read:string[]) {
  return {from:table,rpc:async()=>({data:listed,error:null})} as unknown as Parameters<typeof approvalQueue>[0];
 }
 
-test('the old board\'s approvals and note mentions and the old Conversation record\'s cards are no rows of Waiting on you, and the other kinds are',async()=>{
+test('the old board\'s approvals and note mentions and a stored card are no rows of Waiting on you, and the other kinds are',async()=>{
  const listed=[
   {kind:'approval',id:7,title:'Launch post',body:'Owner review',asked_by:'',card_id:7,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
   {kind:'mention',id:7,title:'Launch post',body:'Note as first written',asked_by:'مدير',card_id:7,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
   {kind:'test_kind',id:8,title:'Another kind',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
-  // A Conversation's question, handed step and request to act were cards of its old-record Runs: nobody answers them (#883).
+  // A stored question, handed step and request to act wait on nobody: their tables are off (#1059).
   {kind:'question',id:9,title:'Which tone?',body:'',asked_by:'',card_id:null,conversation_id:'c',created_at:'2026-06-01T00:00:00Z'},
   {kind:'hand',id:10,title:'Publish it',body:'',asked_by:'',card_id:null,conversation_id:'c',created_at:'2026-06-01T00:00:00Z'},
   {kind:'permission',id:11,title:'Run rm',body:'',asked_by:'',card_id:null,conversation_id:'c',created_at:'2026-06-01T00:00:00Z'},
@@ -35,6 +35,22 @@ test('an item a Channel left, of each kind, is no row of Waiting on you and read
  const listed=['channel_mention','channel_question','channel_hand','channel_permission'].map((kind,index)=>
   ({kind,id:20+index,title:'Launch week',body:'@Sara',asked_by:'Omar',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'}));
  listed.push({kind:'test_kind',id:30,title:'Another kind',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'});
+ const read:string[]=[];
+ const {items,rows,available}=await approvalQueue(fakeDb(listed,read),'company','person','owner');
+ expect(items.map(item=>item.kind)).toEqual(['test_kind']);
+ expect(rows).toBe(1);
+ expect(available).toBe(true);
+ expect(read).toEqual([]);
+});
+
+// #1059: a stored card (a question, a handed step, a permission request) was a row of a table that is off now. One written
+// straight into the database, of an old Conversation or of none, is no row of Waiting on you and is not counted.
+test('a stored question, handed step or permission request written into the database is no row of Waiting on you',async()=>{
+ const listed=['question','hand','permission'].flatMap((kind,index)=>[
+  {kind,id:70+index,title:'Which tone?',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
+  {kind,id:80+index,title:'Which tone?',body:'',asked_by:'',card_id:null,conversation_id:'c',created_at:'2026-06-01T00:00:00Z'},
+ ]);
+ listed.push({kind:'test_kind',id:90,title:'Another kind',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'});
  const read:string[]=[];
  const {items,rows,available}=await approvalQueue(fakeDb(listed,read),'company','person','owner');
  expect(items.map(item=>item.kind)).toEqual(['test_kind']);

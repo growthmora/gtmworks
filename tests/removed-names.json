@@ -87,6 +87,11 @@
    "take_morning_lease"
   ]
  },
+ "storedCards": {
+  "issue": 1059,
+  "tables": ["reply_cards", "stopped_runs"],
+  "functions": ["agent_show_card", "mark_hand_done", "pin_run", "postpone_app_card", "run_tools"]
+ },
  "handover": {
   "issue": 1031,
   "tables": ["agent_handovers", "note_runs"],

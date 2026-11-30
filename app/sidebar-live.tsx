@@ -6,19 +6,17 @@ import { AgentFace } from '@/components/agent-face';
 import { faceStateWords, type AgentFaceState, type FailurePlace } from '@/lib/agent-face-states';
 import { onWatchedRunEnded, shownState, useChatKnows } from '@/lib/live-runs';
 import type { FaceState } from '@/components/face-life';
-import { toast } from '@/app/toast';
-import { onHandDone, stepOf, type ScreenHand } from '@/app/screen-hands';
 import { useShellPlace } from '@/app/shell-place';
 import type { SidebarChat } from '@/lib/sidebar-chats';
 
 const pollEvery=5000;
-// What the sidebar shows that changes while a page stays open: the state of each Agent the reader sees (#699), by Agent id, and the steps handed to them on an Agent's Screen (#714); and,
-// since the Shell is drawn once by the Company's layout and a page move no longer draws it again (#789), their recent
+// What the sidebar shows that changes while a page stays open: the state of each Agent the reader sees (#699), by Agent id;
+// and, since the Shell is drawn once by the Company's layout and a page move no longer draws it again (#789), their recent
 // chats (null when that read failed: the list shown stays) and how many things wait on them. The page's own draw leaves
 // the last two to the Shell's props until the first poll answers.
 // `team`: the reader's team chats with something new, each Agent with its chat's last message time (#1028; null when that
 // read failed: the marks shown stay).
-export type SidebarNow={agents:Record<string,AgentFaceState>,handed:ScreenHand[],chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null};
+export type SidebarNow={agents:Record<string,AgentFaceState>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null};
 type Live=SidebarNow;
 // What the sidebar reads is a store, not a context value: a context whose value changes while a page still streams in
 // (a poll answer landing during the first load) makes React draw that page's part in the browser beside its streamed
@@ -39,13 +37,12 @@ function useLive<T>(pick:(live:Live)=>T,outside:T):T {
 }
 
 // The sidebar's one poll (#699, spec #694): every 5 seconds while the tab is visible, and never while it is hidden, it
-// asks /api/sidebar for the Agents' states, the handed steps, the recent chats and the count of what waits, so the faces
-// follow within 5 seconds with no page move. A newer page brings its own `states`; an answer asked for since then is kept only while it answers that page's. `refresh` asks at once, after the reader opened
-// something that changes a face (OpenedHere).
-const noHands:ScreenHand[]=[];
-export function SidebarLive({company,person,slug,states,handed=noHands,children}:{company:string,person:string,slug?:string,states:Record<string,AgentFaceState>,handed?:ScreenHand[],children:ReactNode}) {
+// asks /api/sidebar for the Agents' states, the recent chats and the count of what waits, so the faces follow within 5
+// seconds with no page move. A newer page brings its own `states`; an answer asked for since then is kept only while it
+// answers that page's. `refresh` asks at once, after the reader opened something that changes a face (OpenedHere).
+export function SidebarLive({company,person,states,children}:{company:string,person:string,states:Record<string,AgentFaceState>,children:ReactNode}) {
  const [polled,setPolled]=useState<{basis:SidebarNow,now:SidebarNow}|null>(null);
- const basis=useMemo(()=>({agents:states,handed}),[states,handed]);
+ const basis=useMemo(()=>({agents:states}),[states]);
  const now=polled?.basis===basis?polled.now:basis;
  const ask=useRef<()=>void>(()=>{});
  useEffect(()=>{
@@ -69,51 +66,24 @@ export function SidebarLive({company,person,slug,states,handed=noHands,children}
   return ()=>{stopped=true;clearTimeout(timer);ask.current=()=>{};ended();};
  },[company,person,basis]);
  const refresh=useCallback(()=>ask.current(),[]);
- // A step "Done it" kept on this page leaves the Screen at once, and the poll is asked again (#714).
- const [done,setDone]=useState<ReadonlySet<number>>(()=>new Set());
- useEffect(()=>onHandDone(card=>{ setDone(was=>new Set(was).add(card)); ask.current(); }),[]);
- const open=useMemo(()=>done.size?now.handed.filter(hand=>!done.has(hand.card)):now.handed,[now.handed,done]);
- const live=useMemo(()=>({...now,handed:open}),[now,open]);
- const [store]=useState(()=>liveStore(live));
- useLayoutEffect(()=>{ store.set(live); },[store,live]);
+ const [store]=useState(()=>liveStore(now));
+ useLayoutEffect(()=>{ store.set(now); },[store,now]);
  const value=useMemo(()=>({store,refresh}),[store,refresh]);
- return <Now value={value}>{slug&&<HandedToasts slug={slug} handed={now.handed}/>}{children}</Now>;
-}
-
-// A step an Agent hands over on its Screen while its person has the product open (#714; design-reference: scrHandOver's
-// toast): "{Agent} stopped at “{step}” and handed it to you", with "Open", which opens its Conversation at the card. The
-// steps the page was drawn with are no arrival.
-function HandedToasts({slug,handed}:{slug:string,handed:ScreenHand[]}) {
- const {t}=useI18n();
- const seen=useRef<Set<number>|null>(null);
- useEffect(()=>{
-  if(!seen.current) { seen.current=new Set(handed.map(hand=>hand.card)); return; }
-  const arrived=handed.filter(hand=>!seen.current!.has(hand.card));
-  handed.forEach(hand=>seen.current!.add(hand.card));
-  const hand=arrived[0]; if(!hand) return;
-  // The Conversation lands on the card it opens at (`#hand-<card>`) when it is drawn. It is loaded afresh: a copy the
-  // router fetched before the card arrived (the sidebar's link prefetches it) would not hold it.
-  const path=`/c/${slug}/conversations/${hand.conversation}`;
-  const open=()=>{ if(location.pathname===path) { history.replaceState(history.state,'',`${path}#hand-${hand.card}`); location.reload(); } else location.assign(`${path}#hand-${hand.card}`); };
-  toast(t('screenHandToast',hand.agent_name,stepOf(hand)),{icon:'hand',action:{label:t('screenHandToastOpen'),run:open}});
- },[handed,slug,t]);
- return null;
+ return <Now value={value}>{children}</Now>;
 }
 
 // An answer of the poll keeps what did not change as it was, so a poll that changes nothing draws nothing again, and
-// one Agent's new state leaves the handed steps and the chats as they were: sixteen faces drawn again every 5 seconds made a long task
+// one Agent's new state leaves the chats as they were: sixteen faces drawn again every 5 seconds made a long task
 // on a slow CPU (tests/face-frames.spec.ts, #697).
 const same=(a:unknown,b:unknown)=>a===b||JSON.stringify(a)===JSON.stringify(b);
 function kept(was:{basis:SidebarNow,now:SidebarNow}|null,basis:SidebarNow,answer:SidebarNow) {
  const prior=was?.basis===basis?was.now:basis;
- const handed=Array.isArray(answer.handed)?answer.handed:prior.handed;
  // A chats read that failed (null) keeps the list shown.
  const chats=Array.isArray(answer.chats)?answer.chats:prior.chats;
  const approvals=typeof answer.approvals==='number'?answer.approvals:prior.approvals;
  const team=answer.team&&typeof answer.team==='object'?answer.team:prior.team;
- const now={agents:same(prior.agents,answer.agents)?prior.agents:answer.agents,
-  handed:same(prior.handed,handed)?prior.handed:handed,chats:same(prior.chats,chats)?prior.chats:chats,approvals,team:same(prior.team,team)?prior.team:team};
- if(now.agents===prior.agents&&now.handed===prior.handed&&now.chats===prior.chats&&now.approvals===prior.approvals&&now.team===prior.team) return was?.basis===basis?was:{basis,now:prior};
+ const now={agents:same(prior.agents,answer.agents)?prior.agents:answer.agents,chats:same(prior.chats,chats)?prior.chats:chats,approvals,team:same(prior.team,team)?prior.team:team};
+ if(now.agents===prior.agents&&now.chats===prior.chats&&now.approvals===prior.approvals&&now.team===prior.team) return was?.basis===basis?was:{basis,now:prior};
  return {basis,now};
 }
 
@@ -125,14 +95,6 @@ export const useSidebarApprovals=()=>useLive(live=>live.approvals,undefined);
 export const useSidebarTeam=()=>useLive(live=>live.team??undefined,undefined);
 // Asks the sidebar's poll at once.
 export const useSidebarRefresh=()=>useContext(Now)?.refresh;
-// The newest step this reader was handed on an Agent's Screen, as the sidebar last read it (#714), or null; outside the
-// sidebar's reach none. `ask` reads it again at once.
-const noAsk=()=>{};
-export function useScreenHand(agent:string):{hand:ScreenHand|null,ask:()=>void} {
- const hand=useLive(live=>live.handed.find(item=>item.agent===agent)??null,null);
- const ask=useContext(Now)?.refresh??noAsk;
- return {hand,ask};
-}
 // An Agent's state for this reader as the sidebar last read it; `drawn` (the state the page was drawn with) outside the
 // sidebar's reach, as in Settings, or for an Agent it does not list.
 export function useAgentState(agent:string,drawn:AgentFaceState='idle'):AgentFaceState {

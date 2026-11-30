@@ -111,8 +111,8 @@ values (640005,'10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-0
 on conflict do nothing;
 
 -- Omar's Conversation with Ads in which Ads asks him, with the Engine's own clarify tool, which angle the Meta campaign
--- takes (#138; the reference's th-meta, message m3): his message, and the open question its Run waits on. The Run stays
--- open, as its Connection is never called.
+-- takes (#138; the reference's th-meta, message m3): his message. The question card itself is the Run's live turn (#1059);
+-- the fixture holds no Run, so the screen is set up by hand.
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at)
 values ('62000000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000002','Ads','2026-11-16T10:12:00Z')
 on conflict (id) do nothing;
@@ -121,29 +121,6 @@ select '10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000
  '@Ads محتاجين حملة Meta لكورس «المحاسب الشامل». الدفعة الجديدة بتبدأ 1 ديسمبر، والميزانية 15,000 ج للشهر. الهدف ليدز على واتساب.',
  '63000000-0000-0000-0000-000000000006','design-compare-fixture-question','2026-11-16T10:12:00Z'
 where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000005');
-insert into public.reply_cards(company_id,conversation_id,run_id,call_id,kind,title,content,state,created_at)
-values ('10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000005','design-compare-fixture-question','design-compare-prompt@1','question','اختار زاوية الإعلان',
- '{"question":"اختار زاوية الإعلان","choices":["من خريج لمحاسب شغال","Excel وOdoo في كورس واحد","شهادة معتمدة وتدريب عملي"],"multiple":false}','open','2026-11-16T10:14:00Z')
-on conflict do nothing;
-
--- Omar's Conversation with Ads in which Ads hands him a step it may not do, publishing the article on WordPress (#139;
--- the reference's th-team, message t10, worded as there): his message, Ads's reply and the open hand card under it.
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at)
-values ('62000000-0000-0000-0000-000000000006','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000002','Ads','2026-11-16T10:38:00Z')
-on conflict (id) do nothing;
-insert into public.conversation_messages(company_id,conversation_id,author,person_id,agent_id,author_name,body,send_key,run_id,created_at)
-select '10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000006',x.author,x.person_id,x.agent_id,x.author_name,x.body,x.send_key,'design-compare-fixture-hand',x.at
-from (values
- (1,'person','20000000-0000-0000-0000-000000000001'::uuid,null::uuid,'عمر','المقال بتاع «كورس محاسب شامل اونلاين» خلص؟','63000000-0000-0000-0000-000000000007'::uuid,'2026-11-16T10:38:00Z'::timestamptz),
- (2,'agent',null,'61000000-0000-0000-0000-000000000002','Ads','المقال جاهز مسودة على WordPress. النشر عليك انت:',null,'2026-11-16T10:40:00Z')
-) x(n,author,person_id,agent_id,author_name,body,send_key,at)
-where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000006')
-order by x.n;
-insert into public.reply_cards(company_id,conversation_id,run_id,call_id,kind,title,content,state,created_at)
-values ('10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000006','design-compare-fixture-hand','call-0','hand','انشر مقال «كورس محاسب شامل اونلاين: هتتعلم إيه وهتشتغل فين»',
- '{"app":"WordPress","line":"SEO سابه مسودة على WordPress، وانت اللي تدوس نشر.","rows":[{"label":"الطول","value":"1,600 كلمة · 5 عناوين فرعية"},{"label":"الروابط","value":"3 روابط لصفحة المحاسب الشامل"},{"label":"المراجعة","value":"Critic: مقبول بعد تعديل واحد"}],"url":"https://rslearning.example/wp-admin/post.php?post=812&action=edit","note":"SEO هيتابع ترتيبه في Search Console."}',
- 'open','2026-11-16T10:40:00Z')
-on conflict do nothing;
 
 -- The Card sheet's Chat tab (#145): the Card of Omar's chat with Ads above (his own: its chat in the sheet), and the
 -- Card of the first Contributor's chat with Ads (another Member's: the lock Omar sees); 640001 above is the idea with Ads
@@ -173,8 +150,8 @@ where not exists(select 1 from public.conversation_messages where conversation_i
 order by x.n;
 
 -- Omar's Conversation with Ads in which its Run stops to ask before it publishes the article (#163; the reference's
--- th-seo, its pending approval card, worded as there): his message, and the open request its Run waits on, in the
--- Engine's words. The Run stays open, as its Connection is never called.
+-- th-seo, its pending approval card, worded as there): his message. The request is the Run's live turn (#1059); the
+-- fixture holds no Run, so the screen is set up by hand.
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at)
 values ('62000000-0000-0000-0000-000000000008','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000002','Ads','2026-11-16T13:30:00Z')
 on conflict (id) do nothing;
@@ -182,30 +159,5 @@ insert into public.conversation_messages(company_id,conversation_id,author,perso
 select '10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000008','person','20000000-0000-0000-0000-000000000001',null,'عمر',
  'المقال بتاع «كورس محاسبة اونلاين» خلص؟ لو تمام انشره.','63000000-0000-0000-0000-000000000016','design-compare-fixture-permission','2026-11-16T13:30:00Z'
 where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000008');
-insert into public.reply_cards(company_id,conversation_id,run_id,call_id,kind,title,content,state,created_at)
-values ('10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000008','design-compare-fixture-permission','design-compare-approval-1','permission','نشر المقال على موقع الأكاديمية',
- '{"description":"نشر المقال على موقع الأكاديمية","command":"wp post edit 812 --post_status=publish","choices":["once","always","deny"]}','open','2026-11-16T13:36:00Z')
-on conflict do nothing;
-
--- Omar's Conversation with Analyst in which it asks for an app it needs for the weekly report (#203; the reference's
--- th-report, message r1, worded as there): his message, Analyst's reply and the connect card under it. The reference's
--- GA4 is not on gtmworks's list of apps, so the card asks for Amplitude, an analytics app that is. The Engine is never
--- read here, so the card is open.
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at)
-values ('62000000-0000-0000-0000-000000000009','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000004','Analyst','2026-11-16T09:28:00Z')
-on conflict (id) do nothing;
-insert into public.conversation_messages(company_id,conversation_id,author,person_id,agent_id,author_name,body,send_key,run_id,created_at)
-select '10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000009',x.author,x.person_id,x.agent_id,x.author_name,x.body,x.send_key,'design-compare-fixture-connect',x.at
-from (values
- (1,'person','20000000-0000-0000-0000-000000000001'::uuid,null::uuid,'عمر','@Analyst ابدأ التقرير الأسبوعي','63000000-0000-0000-0000-000000000017'::uuid,'2026-11-16T09:28:00Z'::timestamptz),
- (2,'agent',null,'61000000-0000-0000-0000-000000000004','Analyst','بدأت التقرير الأسبوعي (5 – 11 نوفمبر). أرقام Meta وGoogle اتجمعت.
-لسه ناقصني بيانات المبيعات من GA4، ولو متوصلش لحد الخميس هكتب التقرير بالليدز بس وهوضّح ده في أوله.',null,'2026-11-16T09:30:00Z')
-) x(n,author,person_id,agent_id,author_name,body,send_key,at)
-where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000009')
-order by x.n;
-insert into public.reply_cards(company_id,conversation_id,run_id,call_id,kind,title,content,state,created_at)
-values ('10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000009','design-compare-fixture-connect','call-0','connect','Amplitude',
- '{"app":"amplitude","reason":"محتاجه عشان أضيف المبيعات للتقرير الأسبوعي قبل الخميس."}','open','2026-11-16T09:30:00Z')
-on conflict do nothing;
 
 commit;

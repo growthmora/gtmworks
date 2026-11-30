@@ -1,74 +1,20 @@
-import type { PermissionChoice , QuestionAnswer } from './engine.mjs';
-import type { AppState } from './app-catalogue.mjs';
-import { isThumbnail } from './attachments.mjs';
-import { replyShown } from './media-tags.mjs';
+import type { PermissionChoice } from './engine.mjs';
 export type { PermissionChoice };
 // The conversation record as the page shows it: run ids stay on the server. A note is a person's message addressed to
 // another Member (`to`, no run); a queued message waits for the Agent to finish the current reply (`queued`), or was
 // not sent because the engine would not start it (`failed`). A person's answer to a question (`answer`, #138) is
 // `failed` when it never reached the Engine: the Run had ended or stopped waiting before it was delivered.
-// What Lead's turn of a run holds besides its words is a card: an Agent Lead made in it (#13). The card is in Lead's reply of that run;
-// when Lead wrote nothing but the call, it is Lead's whole turn (`kind` made) after the message that asked. A card any
-// Agent shows with its reply (#136) is placed the same way. The Handover is gone (#1031): a Conversation draws no
-// "Handed to" row; Agents message each other from their team chats (`kind` fromAgent, toAgent and the profile lines).
-// The rule record is gone (#929): no line says a lasting rule was saved, suggested or decided. The request queues are
-// gone (#930): no card asks for an Agent, asks to open one or proposes a change, and no line says how one was answered.
+// The Handover is gone (#1031): a Conversation draws no "Handed to" row; Agents message each other from their team chats
+// (`kind` fromAgent, toAgent and the profile lines). The rule record is gone (#929). The request queues are gone (#930).
+// gtmworks's own cards are gone (#1059): a Conversation draws only the Engine's own question and permission request,
+// from the Run's live turn.
 export type MadeAgent={id:string,connection_id:string,name:string,job:string,apps:string[],fresh:boolean,created_at:string};
-// A card any Agent's reply carries (#136), one variant per kind, every word on it the Agent's. A row of a kind this app
-// version does not know (the database may be newer) is left out.
-// A question (#138) is the Engine's own: open until its person answers it, then answered with that answer (a claimed
-// answer still on its way to the Engine is drawn answered), or closed once the Engine no longer waits for it.
-// A hand card (#139) is open until its person marks the step done, then done at that time; `failed` when the turn that
-// told its Agent (#140) could not be started.
-// A permission request (#163) is the Engine's own: open until its person decides it, then decided with the choice and
-// when it was made (a choice still on its way to the Engine is drawn decided), or closed once the Engine no longer waits.
+// A question and a permission request are the Engine's own: open until its person answers it, then answered with that
+// answer (a claimed answer still on its way to the Engine is drawn answered), or closed once the Engine no longer waits.
 type Permission={id:number,kind:'permission',title:string,description:string,command:string,choices:PermissionChoice[]};
-// An app the Agent asked for (#203): open while the Agent's profile does not have it connected, connected once the Engine
-// says it is (never kept, so it is read whenever the card is), and postponed for good once the Owner said Later.
-type Connect={id:number,kind:'connect',title:string,app:string,reason:string};
-type ReviewItem={text:string,fine:boolean,note:string};
 type Question={id:number,kind:'question',title:string,question:string,choices:string[],multiple:boolean};
-export type ReplyCard={id:number,kind:'draft',title:string,line:string,rows:{label:string,value:string}[]}
- |{id:number,kind:'review',title:string,line:string,items:ReviewItem[],decision:string}
- |(Question&({state:'open'}|{state:'answered',answer:QuestionAnswer}|{state:'closed'}))
- |(Hand&({state:'open'}|{state:'done',at:string,failed?:true}))
- |(Permission&({state:'open'}|{state:'decided',choice:PermissionChoice,at:string}|{state:'closed'}))
- |(Connect&{state:'open'|'connected'|'postponed'});
-// `screen`: the Agent stopped at this step on its own Screen (#714), so the card's second button opens that Screen.
-type Hand={id:number,kind:'hand',title:string,line:string,app:string,rows:{label:string,value:string}[],url:string|null,note:string|null,screen?:true};
-// `said_before`: what the Agent wrote in the message that paused its Run on a question or a permission request (#647).
-export type ReplyCardRow={id:number,run_id:string,kind:string,title:string,content:unknown,state:string,answered_at:string|null,done_at:string|null,decided_at:string|null,created_at:string,said_before?:string|null};
-// The database keeps only rows each kind's reader can read (reply_card_valid); a kind with no reader fails the build.
-// The apps of the Agent's profile now, by key (null when the Engine could not be read).
-export type AppStates=Record<string,AppState>|null;
-const replyReaders:{[K in ReplyCard['kind']]:(row:ReplyCardRow,apps:AppStates)=>Extract<ReplyCard,{kind:K}>}={
- draft:({id,title,content})=>{ const {line,rows}=content as {line:string,rows:{label:string,value:string}[]}; return {id,kind:'draft',title,line,rows}; },
- review:({id,title,content})=>{ const {line,items,decision}=content as {line:string,items:ReviewItem[],decision:string}; return {id,kind:'review',title,line,items,decision}; },
- question:({id,title,content,state})=>{
-  const {question,choices,multiple,answer}=content as {question:string,choices:string[],multiple:boolean,answer?:QuestionAnswer};
-  const asked:Question={id,kind:'question',title,question,choices,multiple};
-  return state==='open'?{...asked,state:'open'}:state==='closed'||answer===undefined?{...asked,state:'closed'}:{...asked,state:'answered',answer};
- },
- hand:({id,title,content,state,done_at})=>{
-  const {line,app,rows,url,note,screen}=content as {line:string,app:string,rows:{label:string,value:string}[],url?:string,note?:string,screen?:true};
-  const handed:Hand={id,kind:'hand',title,line,app,rows,url:url??null,note:note??null,...(screen===true?{screen}:{})};
-  return state==='done'&&done_at?{...handed,state:'done',at:done_at}:{...handed,state:'open'};
- },
- permission:({id,title,content,state,decided_at})=>{
-  const {description,command,choices,choice}=content as {description:string,command:string,choices:PermissionChoice[],choice?:PermissionChoice};
-  const asked:Permission={id,kind:'permission',title,description,command,choices};
-  return state==='open'?{...asked,state:'open'}:(state==='sending'||state==='decided')&&choice&&decided_at?{...asked,state:'decided',choice,at:decided_at}:{...asked,state:'closed'};
- },
- connect:({id,title,content,state},apps)=>{
-  const {app,reason}=content as {app:string,reason:string};
-  return {id,kind:'connect',title,app,reason,state:state==='postponed'?'postponed':apps?.[app]==='connected'?'connected':'open'};
- },
-};
-// The buttons one person sees on an open request: the choices their role may send (`may`, permission_choices) that the
-// Engine offered, in the reference's order.
-export const offeredChoices=(card:Extract<ReplyCard,{kind:'permission'}>,may:readonly PermissionChoice[]):PermissionChoice[]=>
- (['deny','always','once'] as const).filter(choice=>card.choices.includes(choice)&&may.includes(choice));
-export const replyCardOf=(row:ReplyCardRow,apps:AppStates=null):ReplyCard|null=>Object.hasOwn(replyReaders,row.kind)?replyReaders[row.kind as ReplyCard['kind']](row,apps):null;
+export type ReplyCard=(Question&({state:'open'}|{state:'answered',answer:string|string[]}|{state:'closed'}))
+ |(Permission&({state:'open'}|{state:'decided',choice:PermissionChoice,at:string}|{state:'closed'}));
 export type LeadCard={kind:'made',agent:MadeAgent}|{kind:'reply',card:ReplyCard};
 // The tool calls the Engine made for the Run of an Agent's reply (#141), in the Engine's order, and the Run's length in
 // seconds, read from the Agent's session when the chat opens (#346). A call whose result never came is `started`; one
@@ -78,20 +24,6 @@ export type LeadCard={kind:'made',agent:MadeAgent}|{kind:'reply',card:ReplyCard}
 export type RunStepCard={id:string,title:string,agent:{id:string,name:string,face:string}|null};
 export type RunStep={tool:string,preview:string|null,state:'started'|'done'|'failed',sandbox?:true,routine?:{name:string,schedule:string},card?:RunStepCard};
 export type RunSteps={list:RunStep[],seconds:number|null};
-export type RunStepsRow={run_id:string,steps:RunStep[],seconds:number|null};
-export type SessionTurn={at:number,seconds:number,steps:RunStep[]};
-// Each reply takes the last turn its session started after the reply before it and by the time the reply was written:
-// one turn is one Run, and a Run that ended with no reply leaves its turn to none. No turn, or none with a tool call,
-// no steps. The session's clock and the database's are the same machine's (the bundled Engine, ADR 0010).
-export function stepsOfReplies(messages:{author:string,run_id:string,created_at:string}[],turns:SessionTurn[]|null):RunStepsRow[] {
- let after=-Infinity;
- return turns?messages.flatMap(message=>{
-  if(message.author!=='agent') return [];
-  const from=after; const by=Date.parse(message.created_at)/1000; after=by;
-  const turn=turns.findLast(each=>each.at>from&&each.at<=by);
-  return turn?.steps.length?[{run_id:message.run_id,steps:turn.steps,seconds:turn.seconds}]:[];
- }):[];
-}
 // A file a person sent with a message (#155; design-reference: filesHTML), or an Agent handed over in its reply (#708):
 // its name, the id its own route serves it by, and whether it is a raster image the page draws as a thumbnail.
 // One of a Conversation on the Engine (#880) is served by its `key` instead, read again from the Engine each time it is
@@ -102,64 +34,11 @@ export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'n
 // `posting` until the send is answered; no record the server reads has one. On the Engine (#877) it names its Run once
 // the Engine took it (`run`), and is `behind` while the Engine says it waits its turn behind another.
 export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,model_refused?:boolean,agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string};
-type StoredMessage=ConversationMessage&{run_id:string,hand_card?:number|null,missed_files?:string[]|null};
 export const conversationColumns='id,agent_id,kept_agent_id,agent_name,hermes_session_id,hermes_agents(connection_id,is_default)';
-// A card of a run as the record places it. A question (#138) also carries the answer its person gave, drawn as their
-// own message though none is stored; the main Agent's question is drawn as the reference's chip card by its Agent's
-// name (lib/conversation-record.ts), and any other Agent's as the lettered card (#143).
-// A question or a permission request also carries what its Agent wrote before it in the same message (#647), drawn as
-// that Agent's words above the card.
-export type PlacedCard={run_id:string,card:LeadCard,at:string,answer?:{body:string,at:string,delivered:boolean},said?:string};
-// What a question adds to its place in the record (#138): the answer its person gave, at the time they gave it, and
-// whether it reached the Engine (one claimed after the Engine stopped waiting, or as its Run ended, did not: its card
-// closed).
-export function questionParts(row:ReplyCardRow,card:ReplyCard):Pick<PlacedCard,'answer'> {
- if(card.kind!=='question') return {};
- const {answer}=row.content as {answer?:QuestionAnswer};
- // Several picks (#648) read as the person's message one per line, in the order they were offered.
- return answer!==undefined&&row.answered_at?{answer:{body:typeof answer==='string'?answer:answer.join('\n'),at:row.answered_at,delivered:card.state!=='closed'}}:{};
-}
-// What the Engine stops a Run for, a question (#138) or a request to allow an action (#163), is the Agent's own turn
-// after the message of that Run, before its reply.
-const isConnect=(row:PlacedCard)=>row.card.kind==='reply'&&row.card.card.kind==='connect';
-const isAsked=(row:PlacedCard)=>row.card.kind==='reply'&&(row.card.card.kind==='question'||row.card.card.kind==='permission');
-// A person's message whose run Hermes no longer knew is marked lost (#243), from the record of how its run ended. A run's
-// questions follow its person's message, each with its answer, before the run's reply (#138), as its requests do (#163). The reply carries its
-// Run's steps when the Engine reported any (#141). The message of a turn "Done it" started (#140, `handTurn`) was
-// never written by the person: it draws no bubble, and what its run showed stays.
-// The files a message carries (#155) are read beside the messages, by the message they were linked to; a file still
-// waiting for its message (a turn that has not started) is named by its send key instead (withTeamWork).
-// An Agent's reply names the files it could not hand over (#708, ADR 0028): kept with the message, and any `MEDIA:` tag
-// still in its text (a reply kept before) is taken out and named the same way, so no path is ever shown.
-export type StoredFile={id:number,name:string,message_id:number|null,send_key:string|null,position:number,content_type?:string};
-const messageFiles=(rows:{id:number,name:string,content_type?:string}[]):MessageFile[]=>rows.map(({id,name,content_type})=>({id,name,...(content_type&&isThumbnail(content_type)?{image:true as const}:{})}));
-export const shown=(messages:StoredMessage[],ends:RunEnd[]=[],leadCards:PlacedCard[]=[],agentName='',runSteps:RunStepsRow[]=[],files:StoredFile[]=[]):ConversationMessage[]=>messages.flatMap(message=>{
- const sent=messageFiles(files.filter(row=>row.message_id===message.id));
- const text=message.author==='agent'?replyShown(message.body,message.missed_files):{body:message.body};
- const plain={id:message.id,author:message.author,author_name:message.author_name,...text,lost:message.author==='person'&&ends.some(run=>run.run_id===message.run_id&&run.outcome==='lost'),created_at:message.created_at,...(message.agent_id?{agent_id:message.agent_id}:{}),...(sent.length?{files:sent}:{})};
- const replied=message.author==='agent'||messages.some(other=>other.author==='agent'&&other.run_id===message.run_id);
- // A connect card (#203) sits right under the reply's text, before the run's other cards (design-reference: msgHTML).
- const ofRun=leadCards.filter(row=>row.run_id===message.run_id&&!isAsked(row)).sort((a,b)=>Number(isConnect(b))-Number(isConnect(a))); const cards=ofRun.map(row=>row.card);
- const asked=message.author==='person'?leadCards.filter(row=>row.run_id===message.run_id&&isAsked(row)).flatMap((row):ConversationMessage[]=>{
-  const id=row.card.kind==='reply'?row.card.card.id:0;
-  return [{id,author:'agent',author_name:agentName,body:row.said??'',created_at:row.at,kind:'asked',cards:[row.card]},
-   ...(row.answer?[{id,author:'person' as const,author_name:message.author_name,body:row.answer.body,created_at:row.answer.at,kind:'answer' as const,...(row.answer.delivered?{}:{failed:true})}]:[])];
- }):[];
-  const own=handTurn(message)?[]:[plain];
- const steps=message.author==='agent'?runSteps.find(row=>row.run_id===message.run_id):undefined;
- const reply={...plain,...(cards.length?{cards}:{}),...(steps?{steps:{list:steps.steps.map(({tool,preview,state,sandbox,routine})=>({tool,preview,state,...(sandbox?{sandbox}:{}),...(routine?{routine}:{})})),seconds:steps.seconds}}:{})};
- const turn:ConversationMessage[]=message.author==='agent'?[reply]
-  :replied||!cards.length?[...own,...asked]:[...own,...asked,{id:message.id,author:'agent',author_name:agentName,body:'',created_at:ofRun[0].at,kind:'made',cards}];
- return turn;
-});
-// How each ended run ended, as the old record of a Conversation kept it; its token use is Hermes's own (#347).
-// A run that failed for a cause a retry cannot fix is no_model (#422), no_credit, key_refused or model_missing (#457), or
-// no_access when every account it could use ran out (#622).
-export type RunEnd={run_id:string,outcome:'completed'|'stopped'|'lost'|'failed'|'no_model'|'no_credit'|'key_refused'|'model_missing'|'no_access'};
-// A person's message whose run has no stored reply yet and has not been recorded as ended.
-export const waiting=(messages:StoredMessage[],ends:RunEnd[]=[])=>messages.filter(message=>message.author==='person'&&!messages.some(other=>other.author==='agent'&&other.run_id===message.run_id)&&!ends.some(run=>run.run_id===message.run_id));
-// How the latest message's run ended without a reply (any end but completed), or null when it did not.
-export const latestEnd=(messages:StoredMessage[],ends:RunEnd[])=>{ const latest=messages.filter(message=>message.author==='person').at(-1); return (latest&&ends.find(run=>run.run_id===latest.run_id&&run.outcome!=='completed')?.outcome)||null; };
+// The buttons one person sees on the Engine's open permission request: the choices their role may send (`may`,
+// permission_choices) that the Engine offered, in the reference's order.
+export const offeredChoices=(card:Extract<ReplyCard,{kind:'permission'}>,may:readonly PermissionChoice[]):PermissionChoice[]=>
+ (['deny','always','once'] as const).filter(choice=>card.choices.includes(choice)&&may.includes(choice));
 // A chat is named by its first message: its first line, or, for a message that carries images alone, its first file
 // (design-reference: send's title). A chat with no message yet keeps the Agent's name.
 // The Agent's face is asked for by the Agent's id (components/agent-face). A Conversation keeps its Agent's id when
@@ -167,27 +46,3 @@ export const latestEnd=(messages:StoredMessage[],ends:RunEnd[])=>{ const latest=
 // letter of the name it keeps.
 export const faceOf=(conversation:{agent_id:string|null,kept_agent_id?:string|null})=>conversation.agent_id||conversation.kept_agent_id||'';
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// Notes to a person and turns still waiting join the record: notes in the order they were written, waiting turns after
-// everything already sent (they start in that order). A started turn is an ordinary message and is not repeated.
-export type StoredNote={id:number,author_name:string,addressed_name:string,body:string,created_at:string};
-// A turn "Done it" queued (#140) names its hand card and is drawn by that card, never as a message.
-export type QueuedTurn={send_key:string,message:string,queued_at:string,started_at:string|null,failed_at:string|null,hand_card?:number|null,model_refused?:boolean};
-// A turn "Done it" queued, and the person's message it became, name their hand card (#140): the one test every reader
-// of the record uses, waiting or started.
-export const handTurn=(row:{hand_card?:number|null})=>row.hand_card!=null;
-// A waiting turn is stored the moment it is sent and its Run starts after (#764): it reads as waiting behind the current
-// reply (`behind`) only while a Run is open (`busy`) or an earlier turn still waits; one that failed carries its send key,
-// so "Try again" names the same turn.
-export const withTeamWork=(record:ConversationMessage[],notes:StoredNote[]=[],queued:QueuedTurn[]=[],sender='',files:StoredFile[]=[],busy=true):ConversationMessage[]=>{
- // The record keeps its own order (by id); each note goes before the first message written after it.
- const merged:ConversationMessage[]=[]; const left=[...notes].sort((a,b)=>a.id-b.id);
- for(const message of record) { while(left.length&&left[0].created_at<=message.created_at) merged.push(noteOf(left.shift()!)); merged.push(message); }
- return [...merged,...left.map(noteOf),
-  ...queued.filter(turn=>!turn.started_at&&!handTurn(turn)).map((turn,index,all)=>{ const waiting=messageFiles(files.filter(row=>row.send_key===turn.send_key&&row.message_id===null));
-   const behind=!turn.failed_at&&(busy||all.slice(0,index).some(earlier=>!earlier.failed_at));
-   return {id:index,author:'person' as const,author_name:sender,body:turn.message,created_at:turn.queued_at,kind:'queued' as const,...(waiting.length?{files:waiting}:{}),...(behind?{behind:true as const}:{}),...(turn.failed_at?{failed:true,key:turn.send_key,...(turn.model_refused?{model_refused:true}:{})}:{})}; })];
-};
-const noteOf=(note:StoredNote):ConversationMessage=>({id:note.id,author:'person',author_name:note.author_name,body:note.body,created_at:note.created_at,kind:'note',to:note.addressed_name});
-// Waiting turns keep the page asking until they have started and been answered.
-export const queuedWaiting=(queued:QueuedTurn[])=>queued.some(turn=>!turn.started_at&&!turn.failed_at);

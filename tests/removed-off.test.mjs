@@ -109,6 +109,15 @@ test('the Handover (#1031) lists its table, the old board\'s note Runs it last r
  assert.deepEqual(unmade(functions),[],'a listed function the schema does not have');
 });
 
+test('gtmworks\'s own cards and the stopped Runs (#1059) list their two tables and the functions of the tool mechanism', () => {
+ const { tables, functions } = features.storedCards;
+ assert.deepEqual(tables,['reply_cards','stopped_runs']);
+ assert.deepEqual(functions,['agent_show_card','mark_hand_done','pin_run','postpone_app_card','run_tools']);
+ const schema=readFileSync('supabase/schema.sql','utf8');
+ for(const table of tables) assert.match(schema,new RegExp(`^CREATE TABLE public\\.${table} \\(`,'m'),table);
+ for (const name of functions) assert.match(schema,new RegExp(`^CREATE FUNCTION public\\.${name}\\(`,'m'),name);
+});
+
 test('the check finds a removed table or function named in code, and passes names that only hold one', () => {
  assert.deepEqual(removedNames("const {data}=await db.from('agent_rules').select('id');"),[{name:'agent_rules',line:1}]);
  assert.deepEqual(removedNames("const {data}=await db.from('work_projects').select('name,goal,status');"),[{name:'work_projects',line:1}]);
@@ -119,6 +128,8 @@ test('the check finds a removed table or function named in code, and passes name
  assert.deepEqual(removedNames("db.from('agent_rules_seen'); my_agent_rules(); // agent_rulesX"),[]);
  assert.deepEqual(removedNames("db.from('routine_runs_open').select('routine_id')"),[{name:'routine_runs_open',line:1}]);
  assert.deepEqual(removedNames("await service.rpc('keep_running_routines',{c})"),[{name:'keep_running_routines',line:1}]);
+ assert.deepEqual(removedNames("db.from('reply_cards').select('id'); db.from('stopped_runs').select('run_id')"),[{name:'reply_cards',line:1},{name:'stopped_runs',line:1}]);
+ assert.deepEqual(removedNames("await db.rpc('agent_show_card',{run}); await db.rpc('mark_hand_done',{card})"),[{name:'agent_show_card',line:1},{name:'mark_hand_done',line:1}]);
 });
 
 test('no product code names a table or a database function of a removed feature (#926)', () => {

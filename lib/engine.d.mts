@@ -1,8 +1,5 @@
 import type { RunUsage } from './engine/runs.mjs';
 export type EngineConnection={address:string,profile:string,key:string,managementAddress?:string};
-export type JsonSchemaObject={type:'object',properties:Record<string,unknown>,required?:string[],additionalProperties?:boolean};
-export type ToolSpec={name:string,description:string,parameters:JsonSchemaObject};
-export type ToolCall={id:string,name:string,arguments:unknown};
 export type HistoryEntry={role:'user'|'assistant',content:string};
 // What a Run is given to read (#155): a message's text, or, when it carries images, messages whose last one holds the
 // text and then one image part per file, as the pinned Engine's `/v1/runs` reads them. A file or document part is
@@ -15,7 +12,7 @@ export type PermissionChoice='once'|'always'|'deny';
 // `allows` is what an "always" answer keeps among the profile's standing permissions (#166), none when it is not offered.
 export type RunPermission={id:string,description:string,command:string,choices:PermissionChoice[],allows?:string[]};
 // `said`: what the Agent wrote in the message that paused the Run on its question or permission (#647), as its words.
-export type RunState={state:'running'|'completed'|'failed'|'stopped'|'lost'|'unreachable',reply:string|null,session:string|null,usage:RunUsage|null,toolCalls:ToolCall[],question?:RunQuestion|null,permission?:RunPermission|null,said?:string,noModel?:true,modelRefused?:'credit'|'key'|'model'|'access',resetsAt?:string,served?:ModelChoice,chosen?:ModelChoice,delivery?:string};
+export type RunState={state:'running'|'completed'|'failed'|'stopped'|'lost'|'unreachable',reply:string|null,session:string|null,usage:RunUsage|null,question?:RunQuestion|null,permission?:RunPermission|null,said?:string,noModel?:true,modelRefused?:'credit'|'key'|'model'|'access',resetsAt?:string,served?:ModelChoice,chosen?:ModelChoice,delivery?:string};
 // An Agent's team chat is its Engine Bot Chat (#1027): the profile marked a Bot with the Agent's name, and the one chat
 // found or made on its Run API.
 export type BotChatMark='marked'|'missing'|'refused'|'unreachable'|'failed';
@@ -96,7 +93,7 @@ export type RoutineChange={state:'done',routine:Routine}|{state:'missing'|'refus
 export type SessionMark='marked'|'missing'|'refused'|'unreachable';
 export type StartUnknown={readonly state:'unknown'};
 export type Engine={
- start(run:{conversation:string,input:RunInput,idempotencyKey:string,instructions?:string,tools?:ToolSpec[],history?:HistoryEntry[],model?:ModelChoice,retry?:boolean}):Promise<string|null|StartUnknown>,
+ start(run:{conversation:string,input:RunInput,idempotencyKey:string,instructions?:string,history?:HistoryEntry[],model?:ModelChoice,retry?:boolean}):Promise<string|null|StartUnknown>,
  transcribe(audio:{dataUrl:string,mimeType:string}):Promise<Transcription>,
  dictation?():Promise<DictationSettings>,
  read(run:string):Promise<RunState>,

@@ -90,16 +90,6 @@ async function permit(db:Database,body:Record<string,unknown>) {
  return steered(await permitEngineRun(db,{company:body.company as string,conversation:body.conversation,run:body.run,permission:body.permission,choice:body.choice as PermissionChoice}));
 }
 
-// "Later" on a connect card (#203): the Conversation's person, while an active Owner, puts off connecting the app the
-// Agent asked for; the card stays postponed. The database checks both (postpone_app_card), writes no log row and
-// changes nothing else. Connecting is #30's own route (/api/company-apps).
-async function later(db:Database,body:Record<string,unknown>) {
- if(typeof body.conversation!=='string'||!uuid.test(body.conversation)||!(typeof body.card==='number'&&Number.isSafeInteger(body.card)&&body.card>0)) return refuse('conversationFailed',400);
- const {data,error}=await db.rpc('postpone_app_card',{c:body.company,conversation:body.conversation,card:body.card});
- if(error) return refuseFor(error.code);
- return reply(data as {state:'postponed',first:boolean});
-}
-
 // The "+" menu's Model (#158): the Owner picks, for their own Conversation, one of the models its Agent's Engine offers,
 // and every later Run of it is sent with it. The database refuses anyone else (set_conversation_model). The choice is a
 // provider and a model; null goes back to the Agent's own.
@@ -161,7 +151,7 @@ async function usage(db:Database,person:string,company:string,conversation:strin
 }
 
 // Each write's intent and its handler; any other intent is a message to send.
-const writes={stop,answer,permit,model:pickModel,later};
+const writes={stop,answer,permit,model:pickModel};
 
 async function respond(request:NextRequest) {
  try {

@@ -217,14 +217,14 @@ test('a pick: the waiting Run reads as running with its question, the choice\'s 
  try {
   const engine=engineFor(connection(fake)); const run=/** @type {string} */(await engine.start({conversation:'s',input:'Plan the ads',idempotencyKey:'k'}));
   const waiting=await engine.read(run);
-  assert.deepEqual(waiting,{state:'running',reply:null,session:'s',usage:null,toolCalls:[],question:{id:`${fake.settings.runs[0].asked[0].prompt_id}@1`,text:'Which audience first?',choices:['Parents','Students','Teachers'],multiple:false}});
+  assert.deepEqual(waiting,{state:'running',reply:null,session:'s',usage:null,question:{id:`${fake.settings.runs[0].asked[0].prompt_id}@1`,text:'Which audience first?',choices:['Parents','Students','Teachers'],multiple:false}});
   assert.equal(await engine.read(run).then(read=>read.question?.id),waiting.question?.id,'the same question until it is answered');
   assert.equal(await engine.answer(run,/** @type {string} */(waiting.question?.id),'Students'),'answered');
   assert.deepEqual(sentAnswers(fake),[[200,{request_id:fake.settings.runs[0].asked[0].prompt_id,execution_generation:1,answer:'Students'}]]);
   assert.ok(fake.settings.requests.some(request=>request.method==='POST'&&request.path===`/p/writer/v1/runs/${run}/clarify`&&request.authorization==='Bearer test-only-key'));
   // A second answer while the Run goes on is the one already taken.
   assert.equal(await engine.answer(run,/** @type {string} */(waiting.question?.id),'Parents'),'answered');
-  assert.deepEqual(await engine.read(run),{state:'completed',reply:'Reply to: Plan the ads (Students)',session:'s',usage:{input:14000,output:12},toolCalls:[]});
+  assert.deepEqual(await engine.read(run),{state:'completed',reply:'Reply to: Plan the ads (Students)',session:'s',usage:{input:14000,output:12}});
   assert.equal(fake.settings.runs.length,1,'no second Run');
   assert.equal(await engine.answer(run,/** @type {string} */(waiting.question?.id),'Parents'),'gone','an ended Run waits for nothing');
  } finally { await fake.close(); }
@@ -252,7 +252,7 @@ test('words written before a question or an approval are read from the session w
   assert.equal(next.question?.text,'And which first?');
   assert.ok(!('said' in next));
   assert.equal(await engine.answer(run,/** @type {string} */(next.question?.id),'Writer'),'answered');
-  assert.deepEqual(await engine.read(run),{state:'completed',reply:'Making Writer and Analyst now.',session:'s1',usage:{input:14000,output:12},toolCalls:[]});
+  assert.deepEqual(await engine.read(run),{state:'completed',reply:'Making Writer and Analyst now.',session:'s1',usage:{input:14000,output:12}});
   // A message that asked with no words of its own has none; a request to allow an action carries its message's words.
   const quiet=/** @type {string} */(await engine.start({conversation:'s2',input:'Plan the ads',idempotencyKey:'k2'}));
   const asked=await engine.read(quiet);
@@ -302,7 +302,7 @@ test('a time limit: once Hermes stops waiting the Run reads with no question and
   const {question}=await engine.read(run);
   assert.ok(fake.settings.expire(run));
   assert.equal(await engine.answer(run,/** @type {string} */(question?.id),'Students'),'gone');
-  assert.deepEqual(await engine.read(run),{state:'completed',reply:'Reply to: Plan the ads (unanswered)',session:'s',usage:{input:14000,output:12},toolCalls:[]});
+  assert.deepEqual(await engine.read(run),{state:'completed',reply:'Reply to: Plan the ads (unanswered)',session:'s',usage:{input:14000,output:12}});
  } finally { await fake.close(); }
 });
 
@@ -312,7 +312,7 @@ test('a stop: the waiting Run is stopped with no question left, and an answer to
   const engine=engineFor(connection(fake)); const run=/** @type {string} */(await engine.start({conversation:'s',input:'Plan the ads',idempotencyKey:'k'}));
   const {question}=await engine.read(run);
   assert.equal(await engine.stop(run),true);
-  assert.deepEqual(await engine.read(run),{state:'stopped',reply:null,session:'s',usage:null,toolCalls:[]});
+  assert.deepEqual(await engine.read(run),{state:'stopped',reply:null,session:'s',usage:null});
   assert.equal(await engine.answer(run,/** @type {string} */(question?.id),'Students'),'gone');
   assert.deepEqual(sentAnswers(fake).map(([status])=>status),[409]);
  } finally { await fake.close(); }
@@ -348,7 +348,7 @@ test('a waiting Run reads as running with the request: its id, its words and its
  try {
   const engine=engineFor(connection(fake)); const run=/** @type {string} */(await engine.start({conversation:'s',input:'Clean up',idempotencyKey:'k'}));
   const [first,second]=fake.settings.runs[0].approvals;
-  assert.deepEqual(await engine.read(run),{state:'running',reply:null,session:'s',usage:null,toolCalls:[],
+  assert.deepEqual(await engine.read(run),{state:'running',reply:null,session:'s',usage:null,
    permission:{id:first.request_id,description:'recursive delete',command:'rm -rf /tmp/exports',choices:['once','always','deny'],allows:['recursive delete']}});
   assert.equal(await engine.permit(run,first.request_id,'once'),'answered');
   assert.deepEqual((await engine.read(run)).permission,{id:second.request_id,description:'',command:'curl -X POST https://example.com',choices:['once','deny'],allows:[]},
@@ -367,7 +367,7 @@ test('Allow once, Always allow and Don\'t allow each post exactly the choice and
   const ids=fake.settings.runs[0].approvals.map((/** @type {{request_id:string}} */ asking)=>asking.request_id);
   assert.deepEqual(sentPermits(fake),[[200,{choice:'once',request_id:ids[0]}],[200,{choice:'always',request_id:ids[1]}],[200,{choice:'deny',request_id:ids[2]}]]);
   assert.ok(fake.settings.requests.some(request=>request.method==='POST'&&request.path===`/p/writer/v1/runs/${run}/approval`&&request.authorization==='Bearer test-only-key'));
-  assert.deepEqual(await engine.read(run),{state:'completed',reply:'Reply to: Clean up (once, always, deny)',session:'s',usage:{input:14000,output:12},toolCalls:[]});
+  assert.deepEqual(await engine.read(run),{state:'completed',reply:'Reply to: Clean up (once, always, deny)',session:'s',usage:{input:14000,output:12}});
   assert.equal(fake.settings.runs.length,1,'no second Run');
  } finally { await fake.close(); }
 });
@@ -382,7 +382,7 @@ test('a choice for a request Hermes no longer waits on is gone: answered already
   const second=/** @type {string} */((await engine.read(run)).permission?.id);
   assert.ok(fake.settings.expireApproval(run));
   assert.equal(await engine.permit(run,second,'once'),'gone','a request Hermes timed out');
-  assert.deepEqual(await engine.read(run),{state:'completed',reply:'Reply to: Clean up (once, not allowed)',session:'s',usage:{input:14000,output:12},toolCalls:[]},
+  assert.deepEqual(await engine.read(run),{state:'completed',reply:'Reply to: Clean up (once, not allowed)',session:'s',usage:{input:14000,output:12}},
    'the Run reads with no request and goes on to its reply');
   assert.equal(await engine.permit(run,second,'once'),'gone','an ended Run waits on nothing');
   assert.equal(await engine.permit('run_unknown',second,'once'),'gone','a Run Hermes does not know');
@@ -414,7 +414,7 @@ test('a stop: the waiting Run is stopped with no request left, and a choice for 
   const engine=engineFor(connection(fake)); const run=/** @type {string} */(await engine.start({conversation:'s',input:'Clean up',idempotencyKey:'k'}));
   const {permission}=await engine.read(run);
   assert.equal(await engine.stop(run),true);
-  assert.deepEqual(await engine.read(run),{state:'stopped',reply:null,session:'s',usage:null,toolCalls:[]});
+  assert.deepEqual(await engine.read(run),{state:'stopped',reply:null,session:'s',usage:null});
   assert.equal(await engine.permit(run,/** @type {string} */(permission?.id),'once'),'gone');
   assert.deepEqual(sentPermits(fake).map(([status])=>status),[409]);
  } finally { await fake.close(); }

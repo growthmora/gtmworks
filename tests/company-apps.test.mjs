@@ -9,7 +9,7 @@ import { provideProfile } from '../lib/engine/agents.mjs';
 import { readApps, testApp, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp } from '../lib/engine/apps.mjs';
 import { readUsage } from '../lib/engine/sessions.mjs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
-import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, readAgentApps, readAgentSession, readAgentTools, readCompanyUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
+import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, readAgentSession, readAgentTools, readCompanyUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
 import { changeCompanyServer } from '../lib/company-servers.mjs';
 import { mergedState } from '../lib/app-catalogue.mjs';
 import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
@@ -172,27 +172,6 @@ test('the list is read without a test, each app on reads checking, and its own t
   // A test no Agent's own profile answered is no answer: the app reads checking and is tested again, never off.
   const silent={...driver,read:async()=>({state:'unreachable',apps:null})};
   assert.equal(await withDriver(DRIVER,silent,()=>testCompanyApp(someone.db,{company,app:'klaviyo'})),null);
- } finally { await fake.close(); }
-});
-
-// #203: a Conversation's connect card shows the app's state in its Agent's profile now, read from that profile alone.
-test('one Agent\'s apps are read from its own profile alone, by key; an Agent the person does not see, or an Engine that cannot be read, gives none', async () => {
- const fake=await engineServing(company);
- try {
-  const driver=driverAt(fake);
-  for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
-  fake.settings.profiles.get(companyProfile(company)).config.mcp_servers={amplitude:installed('amplitude')};
-  fake.settings.appTokens.add(`${companyProfile(company)}:amplitude`);
-  fake.settings.profiles.get(agentProfile(writer)).config.mcp_servers={klaviyo:installed('klaviyo')};
-  const someone=sessions(fake,{person:member,isOwner:false,signIns:[],agents:[leadRow,writerRow]});
-  const read=fake.settings.managementRequests.length;
-  const apps=await withDriver(DRIVER,driver,()=>readAgentApps(someone.db,{company,agent:writer}));
-  assert.equal(apps?.klaviyo,'attention');
-  assert.equal(apps?.amplitude,'off','connected for Lead is not connected for Writer');
-  assert.deepEqual(fake.settings.managementRequests.slice(read).filter(request=>request.path?.startsWith('/api/mcp/catalog')).map(request=>profileOf(request.path)),[agentProfile(writer)]);
-  assert.equal((await withDriver(DRIVER,driver,()=>readAgentApps(someone.db,{company,agent:lead})))?.amplitude,'connected');
-  assert.equal(await withDriver(DRIVER,driver,()=>readAgentApps(someone.db,{company,agent:analyst})),null,'an Agent not listed for the person');
-  assert.equal(await withDriver(DRIVER,{read:async()=>({state:'unreachable',apps:null})},()=>readAgentApps(someone.db,{company,agent:writer})),null);
  } finally { await fake.close(); }
 });
 

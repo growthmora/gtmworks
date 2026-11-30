@@ -4,8 +4,7 @@
 // (page weight, #55).
 import conversationEn from '@/lib/messages/conversation.en.json';
 import conversationAr from '@/lib/messages/conversation.ar.json';
-import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { Fragment, Suspense, lazy, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -16,15 +15,10 @@ import type { LeadCard, RunStepCard } from '@/lib/conversations';
 import { StepsList } from '@/app/run-steps';
 import { LiveTurn, WorkingLine, useLanding, type LiveRun } from '@/app/run-activity';
 import { showRoutines } from '@/app/details-routines';
-import { onHandDone, showScreen } from '@/app/screen-hands';
 import { formOf, scheduleLabel } from '@/lib/routine-schedule.mjs';
 import { MadeCard } from '@/app/agent-card';
 import { AgentMadeToast, ReaderTime } from '@/app/agent-made';
 import { ReplyCard } from '@/app/reply-card';
-import type { ConnectApps } from '@/app/connect-card';
-import { signInToApp } from '@/app/app-sign-in';
-import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
-import { appsChanged } from '@/app/company-apps-read';
 import { ModelLine } from '@/app/model-line';
 import { modelOutcome } from '@/lib/model-causes';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -112,7 +106,6 @@ export function ChatPlaceholder({ask}:{ask?:string}) {
 // A question the Agent waits on (#138) is answered from its card: a pick goes to the waiting Run, and the record is asked
 // for again at once. While it waits, the Agent is not shown working. The main Agent's question draws as the reference's
 // chip card, any other Agent's as the lettered card (#143).
-// A person who may not write (a Viewer) sees a handed step's "Done it" but cannot press it.
 // A request the Agent's Run waits on to allow an action (#163) is decided from its card with the choices this person may
 // send, and the record is asked for again at once; while it waits, the Agent is still working. A Viewer sees the wait
 // line.
@@ -124,34 +117,9 @@ export function ChatPlaceholder({ask}:{ask?:string}) {
 // drawn in its live turn.
 export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,again?:()=>void,card?:ReactNode};
 export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean}) {
- const openSheet=useAppsSheet(); const appsReader=useAppsReader(company);
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const {conversation,messages,pending,failed}=record;
  const modelCause=record.noModel?'noModel' as const:record.modelRefused?refusalCause[record.modelRefused.reason]:null;
- // "Open the screen" on a step on the Agent's Screen (#714): with the Agent's details beside this chat they open on it;
- // with none (a board Card's chat) the page goes to the Conversation, where the details beside it take the ask.
- const router=useRouter();
- const openScreen=(card:number)=>{ showScreen(card); if(!details) router.push(`/c/${slug}/conversations/${conversation.id}?tab=activity`); };
- // "Done it" pressed in the Screen's view (#714) is the same record: this chat reads it again, so the card reads done and
- // the Agent's turn it started shows.
- useEffect(()=>onHandDone((card,from)=>{ if(from==='view'&&messages.some(message=>message.cards?.some(shown=>shown.kind==='reply'&&shown.card.id===card))) asked(); }),[messages,asked]);
- // An app the Agent asked for (#203): the Owner signs in to it for this Conversation's Agent, as Settings, Apps does,
- // and the sidebar's count is read again once it is connected; Later is kept by the database.
- const agent=conversation.agent_id;
- const connect:ConnectApps|undefined=record.connect&&{...record.connect,
-  start:async(app,signal)=>{
-   if(!agent) return {error:'connectFailed'};
-   const result=await signInToApp({company,agent,app,signal,openApp:key=>openSheet?.(null,key,agent)});
-   if('state' in result) void appsChanged(appsReader);
-   return result;
-  },
-  later:async card=>{
-   try {
-    const response=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation:conversation.id,intent:'later',card})});
-    const body=await response.json() as {state?:string,error?:string};
-    return response.ok&&body.state==='postponed'?{state:'postponed'}:{error:body.error||'conversationFailed'};
-   } catch { return {error:'conversationFailed'}; }
-  }};
  // A card an Agent shows while the chat is open rises in once (design-reference: card-in); those already there do not.
  const [drawnCards]=useState(()=>new Set(replyCardIds(messages)));
  // So does a message, a line or the card of an Agent Lead made (design-reference: msg-in, agentCardHTML's card-in):
@@ -228,7 +196,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
        which the Conversation still gave. */}
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
    {message.cards?.map(card=>card.kind==='made'?<Fragment key={card.agent.id}><MadeCard slug={slug} agent={card.agent} fresh={rises(madeArrival(message,card.agent.id))}/>{card.agent.fresh&&<AgentMadeToast company={company} slug={slug} agent={card.agent}/>}</Fragment>
-    :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!drawnCards.has(card.card.id)} chips={record.lead===true} may={record.permit} connect={connect} openScreen={writer?openScreen:undefined}/>)}
+    :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!drawnCards.has(card.card.id)} chips={record.lead===true} may={record.permit}/>)}
   </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:[])}</Fragment>)}
    {working&&<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply}>{engineLive?.card}</LiveTurn>}</ol>
   {working&&!waitsOnPerson&&<WorkingLine view={live} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}

@@ -18,7 +18,6 @@ import { CallableAgentsProvider, ComposerPlaceProvider } from '@/app/conversatio
 import Switcher from '@/app/c/[slug]/[[...section]]/switcher';
 import RecentChats from './recent-chats';
 import { AgentTile, SidebarLive } from './sidebar-live';
-import { screenHands } from '@/lib/agent-screen.mjs';
 import FirstRunChoice, { FirstRunGate } from './first-run-choice';
 import AgentGrid from './agent-grid';
 import { chooseWorkMode } from './work-mode-actions';
@@ -47,8 +46,6 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
   id?recentChats(db,id):[],
   id?db.from('companies').select('work_mode').eq('id',id).maybeSingle().then(({data})=>data?.work_mode as string|null|undefined):undefined,
   companyLooks(db,id),
-  // The steps handed to this reader on an Agent's Screen (#714): those the page is drawn with are no arrival for the toast.
-  id?screenHands(db,id):[],
   // The team chats with something new for this reader (#1028), from the same session-list reads as the recent chats.
   id?teamChatMarks(db,id).catch(()=>null):null,
  ]);
@@ -68,7 +65,7 @@ type Company = {id:string,slug:string,name:string};
 export default async function Shell({company,companies,personId,personName,role,owner=false,manage=false,canWrite=false,children,approvalCount=0}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,approvalCount?:number|Promise<number|undefined>}) { const {t,theme,language}=await getI18n();
  const slug=company?.slug;
  const id=company?.id;
- const [[agents,states],chats,workMode,looks,handed,team]=await sidebarReads(id);
+ const [[agents,states],chats,workMode,looks,team]=await sidebarReads(id);
  const writer=!!id&&(owner||canWrite);
  markOpen('sidebar');
  const asksForAgents=writer&&!owner;
@@ -140,5 +137,5 @@ export default async function Shell({company,companies,personId,personName,role,
  const callable=agents.map(({id,connection_id,name,speciality,template})=>({id,connection_id,name,speciality,role:template,status:states[id]??'idle'}));
  // Its Connect apps and Model (#158) read the Company and whether this reader is its Owner.
  const place=company?.id?{company:company.id,owner}:null;
- return <ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}>{company?.id?<SidebarLive company={company.id} person={personId} slug={company.slug} states={states} handed={handed}>{shown}</SidebarLive>:shown}</ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace>;
+ return <ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}>{company?.id?<SidebarLive company={company.id} person={personId} states={states}>{shown}</SidebarLive>:shown}</ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace>;
 }
