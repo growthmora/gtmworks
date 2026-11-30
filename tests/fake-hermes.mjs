@@ -526,6 +526,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   bundledPlugin:false,bundledPluginDescription:'gtmworks: the plugin loaded with the install.',
   gatewayBusy:false,restarts:0,pluginsLoaded:/** @type {Map<string,string>} */(new Map()),
   ownerSessions:/** @type {Map<string,Map<string,{person:string,until:number}>>} */(new Map()),
+  // #1108: each profile's servers asked through the plugin's route to restart from their saved entry, in the order asked,
+  // with the entry each one held then; `serverRestartFail` answers 500 for `<profile>:<server>`.
+  serverRestarts:/** @type {Map<string,{server:string,entry:any}[]>} */(new Map()),serverRestartFail:/** @type {Set<string>} */(new Set()),
   // #885: the Agent a Run asks the plugin's tool to make, chosen from the Run's input: only on a profile whose plugin is
   // loaded (`pluginsLoaded`), the Run calls gtmworks_make_agent inside its turn, after its live steps. As the plugin does
   // (lib/engine/gtmworks-plugin/__init__.py), the tool makes a profile `ag-<hex>` with the given name as its display
@@ -1339,6 +1342,16 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      &&Array.isArray(held.config?.plugins?.enabled)&&held.config.plugins.enabled.includes('gtmworks'))
      .map(([name])=>[name,/^description: "(.*)"$/m.exec(Buffer.from(settings.fileBytes.get(`/opt/data/profiles/${name}/plugins/gtmworks/plugin.yaml`).body).toString())?.[1]??'']));
     return send(response,200,{ok:true,pid:4242,name:'gateway-restart'});
+   }
+   if(url.pathname==='/api/plugins/gtmworks/server-restarts') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
+    if(typeof body?.server!=='string'||!/^[a-z][a-z0-9_-]{0,63}$/.test(body.server)) return send(response,422,{detail:'server'});
+    if(settings.serverRestartFail.has(`${named}:${body.server}`)) return send(response,500,{detail:'Internal Server Error'});
+    const entry=settings.profiles.get(named)?.config?.mcp_servers?.[body.server];
+    settings.serverRestarts.set(named,[...(settings.serverRestarts.get(named)??[]),{server:body.server,entry:entry?JSON.parse(JSON.stringify(entry)):null}]);
+    return send(response,200,{ok:true,server:body.server,asked:Date.now()/1000});
    }
    const pluginRoute=url.pathname.match(/^\/api\/plugins\/gtmworks\/(owner-sessions)$/);
    if(pluginRoute) {

@@ -26,7 +26,8 @@
 //   sandbox-mcp-add <marker>, then sandbox-mcp <marker>: a command server the Owner adds (#459) runs in the Company's
 //     work sandbox: the Engine holds ssh into the sandbox and never the command, and Test lists its tool; after the job
 //     restarts the Engine, an Agent calls it from a Conversation. The call holds until the job, which lists both
-//     containers' processes meanwhile, releases it; the job reads where it ran.
+//     containers' processes meanwhile, releases it; the job reads where it ran. The key is then replaced with no Engine
+//     restart, and the Agent's next Run reads the new value (#1108).
 //   sandbox-key <marker> <refused|runs>: one Agent's command, when the install job has replaced the sandbox's host key
 //     (refused) or put it back (runs): the Engine's ssh client trusts a host it has not seen but refuses a changed key, and
 //     the install pre-seeds known_hosts with the sandbox's, so a swapped sandbox is refused.
@@ -648,7 +649,7 @@ const fileHash=createHash('sha256').update(fileSecret).digest('hex');
 const pair=JSON.parse(readFileSync(state,'utf8'));
 const first=pair[0];
 const firstEngine=await engineFor(first.company);
-const {prepareCommandServer,testServer,readApps,disconnectApp}=await import(`${process.cwd()}/lib/engine/apps.mjs`);
+const {prepareCommandServer,testServer,readApps,disconnectApp,replaceCommandKeys}=await import(`${process.cwd()}/lib/engine/apps.mjs`);
 const target={...firstEngine,profile:first.profile};
 const key='sandbox-proof';
 const command={command:'node',args:['/work/tools/sandbox-proof-mcp.mjs']};
@@ -729,6 +730,23 @@ try {
  assert.equal(mode,'600','the key file is the work user\'s alone');
  assert.equal(owner,'pn','the work user owns the key file');
  assert.ok(path,'the key file is in a fresh folder of the sandbox\'s memory');
+ // A key replaced while the Engine runs (#1108) reaches the Agent's next Run with no Engine restart: the entry is saved
+ // again under its own name with the new value, gtmworks asks its plugin to restart the server, and the plugin does at
+ // that Run's start. The server answers the new value's hash; the key not typed again (the file) keeps its own.
+ const rotatedSecret=process.env.GTMW_MCP_NEW_KEY;
+ assert.ok(typeof rotatedSecret==='string'&&rotatedSecret.length>=16&&rotatedSecret!==secret,'the install job gives the server a new key value');
+ const rotatedHash=createHash('sha256').update(rotatedSecret).digest('hex');
+ assert.equal(await replaceCommandKeys(target,key,[{name:'PROOF_KEY',value:rotatedSecret}]),null,'the key is replaced');
+ const seen=results.length;
+ const rotatedConversation=randomUUID();
+ const rotatedSend={person:user.id,company:first.company,conversation:rotatedConversation,sendKey:randomUUID(),agent:first.agent,message:`SANDBOX-MCP ${marker}: call your design tool again.`};
+ const rotatedSent=await until('the Agent ready for a run after the key is replaced',async()=>{ const result=await startConversationRun(person,service,rotatedSend); return result.state==='started'?result:null; },180);
+ assert.equal(rotatedSent.conversation,rotatedConversation);
+ const rotatedAnswer=await until('the reply after the key is replaced',async()=>sessionReply(person,rotatedConversation,reply),300);
+ assert.ok(rotatedAnswer.body.includes(reply),rotatedAnswer.body);
+ const [,rotatedKey,rotatedFile]=results.slice(seen).map(String).map(text=>text.match(/key=([0-9a-f]{64}) file=([0-9a-f]{64})/)).find(Boolean)??[];
+ assert.equal(rotatedKey,rotatedHash,'the Agent\'s next Run reads the replaced key, with no Engine restart');
+ assert.equal(rotatedFile,fileHash,'the key not typed again keeps its value');
  // The App is the first Agent's own: a Run on the second Agent is sent no tool of the server (#30, probe question 1).
  assert.ok(first.second&&first.secondProfile,'the first Company has a second Agent on a profile of its own');
  await pointAtFakeModel(firstEngine,first.secondProfile);
@@ -742,7 +760,7 @@ try {
  assert.equal(JSON.stringify(otherTools).includes('mcp__sandbox-proof__'),false,'the App reaches the first Agent\'s Run only');
  assert.equal(otherTools.some(tool=>String(tool?.name??'').endsWith('__prove')),false,'the second Agent is offered no tool of the App');
  assert.equal((await disconnectApp(target,key)).state,'disconnected','Remove takes the server out of the profile');
- writeProof({step:'sandbox-mcp',marker,sandbox_host:host,profile:first.profile,cwd,key_hash:hash,file_hash:heldHash,key_file:path});
+ writeProof({step:'sandbox-mcp',marker,sandbox_host:host,profile:first.profile,cwd,key_hash:hash,file_hash:heldHash,key_file:path,rotated_key_hash:rotatedKey});
 } finally { if(model) { model.close(); model.closeAllConnections(); } await disconnectApp(target,key).catch(()=>{}); }
 }
 } else if(step==='sandbox-key') {

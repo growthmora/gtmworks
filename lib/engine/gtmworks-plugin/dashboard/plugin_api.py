@@ -1,6 +1,8 @@
 """The plugin's own route on the Engine's management listener (#884), mounted at /api/plugins/gtmworks/ behind the
 Engine's key: gtmworks says, for the main Agent's profile (?profile=), which session is an Owner's, and takes a person's
-marks off again when they stop being an Owner (#886). Nothing here opens a connection out of the Engine."""
+marks off again when they stop being an Owner (#886); and, for any Agent's profile, that its live command server of a name
+restarts from its saved entry once no Run of it is in progress (#1108, servers.py). Nothing here opens a connection out
+of the Engine."""
 from __future__ import annotations
 
 import importlib.util
@@ -10,10 +12,16 @@ from typing import Optional
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
-# The dashboard imports this file on its own; the marks module sits beside the plugin's __init__.py.
-_spec = importlib.util.spec_from_file_location("gtmworks_plugin_marks", pathlib.Path(__file__).resolve().parent.parent / "marks.py")
-marks = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(marks)
+# The dashboard imports this file on its own; the plugin's modules sit beside its __init__.py.
+def _beside(name: str):
+    spec = importlib.util.spec_from_file_location(f"gtmworks_plugin_{name}", pathlib.Path(__file__).resolve().parent.parent / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+marks = _beside("marks")
+servers = _beside("servers")
 
 router = APIRouter()
 
@@ -38,3 +46,12 @@ def mark(body: Mark):
 @router.delete("/owner-sessions")
 def forget(person: str = Query(min_length=1, max_length=200)):
     return {"ok": True, "person": person, "removed": marks.forget(person)}
+
+
+class Restart(BaseModel):
+    server: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")
+
+
+@router.post("/server-restarts")
+def restart(body: Restart):
+    return {"ok": True, "server": body.server, "asked": servers.ask(body.server)}

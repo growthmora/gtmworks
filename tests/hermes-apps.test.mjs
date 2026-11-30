@@ -17,6 +17,8 @@ const refsOf=entry=>Object.entries(entry?.env??{});
 const back=key=>`http://127.0.0.1:3000/api/apps/callback/${key}`;
 async function companyEngine() {
  const fake=await fakeHermes();
+ // gtmworks's plugin arrives with every install (#1056): a server saved again asks it to restart the live one (#1108).
+ fake.settings.bundledPlugin=true;
  const name=companyProfile(company);
  const install={address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'};
  await provideProfile(install,{name,soul:'',config:profileConfig(name)});
@@ -606,6 +608,41 @@ test('replacing a key\'s value writes it under a new name, keeps the others, and
   assert.equal(await replaceCommandKeys(target,'odoo',[{name:'ODOO_API_KEY',value:'a\u0000b'}]),'failed');
   assert.equal(await replaceCommandKeys(target,'missing',[{name:'ODOO_API_KEY',value:'x'}]),'failed');
   assert.equal(JSON.stringify([profile.env,servers()]),before,'nothing changed');
+ } finally { await fake.close(); }
+});
+
+// #1108: the Engine reconnects a server only when its name is added or removed, so a key replaced under the same name
+// would reach a running Agent only at the gateway's next start. Once the new entry is installed, the plugin is asked to
+// restart that server from it, before the old value is deleted; a first Add asks nothing, as no server runs yet.
+test('a replaced key asks the plugin to restart the server once the new entry is in place', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'old-odoo'}]}),null);
+  assert.deepEqual(fake.settings.serverRestarts.get(target.profile)??[],[],'a first Add asks no restart');
+  const oldName=entryKey(profile,'odoo','ODOO_API_KEY');
+  assert.equal(await replaceCommandKeys(target,'odoo',[{name:'ODOO_API_KEY',value:'new-odoo'}]),null);
+  const asked=fake.settings.serverRestarts.get(target.profile)??[];
+  assert.deepEqual(asked.map(one=>one.server),['odoo'],'the server is asked to restart once');
+  assert.deepEqual(asked[0].entry,servers().odoo,'it is asked with the new entry already installed');
+  assert.notEqual(asked[0].entry.enabled,false,'and on');
+  const at=fake.settings.managementRequests.findIndex(request=>request.path?.startsWith('/api/plugins/gtmworks/server-restarts'));
+  const oldGone=fake.settings.managementRequests.findIndex(request=>request.method==='DELETE'&&request.path?.startsWith('/api/env')&&request.body?.key===oldName);
+  assert.ok(at>=0&&oldGone>at,'the old value is deleted only after the restart is asked');
+ } finally { await fake.close(); }
+});
+
+// #1108: an ask the plugin refuses fails the replacement like any other step: the old entry is put back with its value.
+test('a replacement whose restart is refused puts the old entry back with its value', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const profile=fake.settings.profiles.get(target.profile);
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'old-odoo'}]}),null);
+  const before={env:{...profile.env},refs:refsOf(servers().odoo).map(([name])=>name)};
+  fake.settings.serverRestartFail.add(`${target.profile}:odoo`);
+  assert.equal(await replaceCommandKeys(target,'odoo',[{name:'ODOO_API_KEY',value:'new-odoo'}]),'failed');
+  assert.deepEqual(profile.env,before.env,'the old value is untouched and the new one is gone');
+  assert.deepEqual(refsOf(servers().odoo).map(([name])=>name),before.refs,'the entry in place reads the old value');
  } finally { await fake.close(); }
 });
 

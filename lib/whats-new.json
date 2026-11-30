@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1108,
+  "date": "2026-11-30",
+  "en": { "title": "A replaced key works from the agent’s next run", "body": "A key you replace on a command server now reaches every agent that has the server on from its next run, with no restart of the Engine, and a run already using the server finishes on the key it started with." },
+  "ar": { "title": "المفتاح اللي بتغيّره بيشتغل من أول تشغيل جاي للوكيل", "body": "المفتاح اللي بتغيّره في سيرفر أمر بقى يوصل لكل وكيل السيرفر شغّال عنده من أول تشغيل جاي ليه، من غير ما المحرك يعمل ريستارت، والتشغيل اللي شغّال بالسيرفر دلوقتي بيخلص على المفتاح اللي بدأ بيه." }
+ },
+ {
   "issue": 1095,
   "date": "2026-11-30",
   "en": { "title": "A chat runs on its agent’s model", "body": "A Conversation has no model of its own any more: every chat runs on the model set in its Agent’s settings, so there is one place to change it. A chat that had a model of its own carries on with its Agent’s from the update, and nothing is asked." },
