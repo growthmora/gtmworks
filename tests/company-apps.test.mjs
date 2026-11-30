@@ -382,6 +382,8 @@ test('a command server is handed to the Engine as ssh into the work sandbox, fro
 
 test('Test probes a command server without leaving it, and a changed command replaces the server', async () => {
  const fake=await engineServing(company);
+ // The plugin arrives with the install (#1056): a server saved again asks it to restart the live one (#1108).
+ fake.settings.bundledPlugin=true;
  try {
   makeProfile(fake,companyProfile(company));
   const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
@@ -469,6 +471,8 @@ test('a keyed command server asks for its values again for another Agent, and Re
 // is gone, and the Activity log names the key; turning it off for one Agent removes that Agent's keys only, named too.
 test('a key is replaced for one Agent by name, and turning the server off for one Agent removes that Agent\'s keys only', async () => {
  const fake=await engineServing(company);
+ // The plugin arrives with the install (#1056): a server saved again asks it to restart the live one (#1108).
+ fake.settings.bundledPlugin=true;
  try {
   for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
   const driver=driverAt(fake);
@@ -486,6 +490,9 @@ test('a key is replaced for one Agent by name, and turning the server off for on
   assert.equal(lead$().env[entryKey(lead$(),'odoo','ODOO_URL')],b64('https://odoo.example'),'the key not typed again is kept');
   assert.equal(writer$().env[entryKey(writer$(),'odoo','ODOO_API_KEY')],b64('writer-secret'),'another Agent\'s copy is its own');
   assert.deepEqual(omar.logged,[['app_keys_replaced','odoo',lead,['ODOO_API_KEY']]],'the Activity log names the key replaced');
+  // The rotated Agent's live server is asked to restart from the new entry (#1108); the other Agent's is left alone.
+  assert.deepEqual((fake.settings.serverRestarts.get(companyProfile(company))??[]).map(one=>one.server),['odoo']);
+  assert.deepEqual(fake.settings.serverRestarts.get(agentProfile(writer))??[],[]);
   // A reason that echoes a kept key cannot be redacted, since its value was not typed: the state goes back, the words do not.
   fake.settings.appErrors.odoo='refused https://odoo.example and rotated-again';
   assert.deepEqual(await change({agent:lead,action:'rotate',keys:[{name:'ODOO_API_KEY',value:'rotated-again'}]}),{status:200,body:{status:'attention'}});

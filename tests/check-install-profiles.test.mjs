@@ -136,6 +136,21 @@ test('the Kanban step\'s proof keeps every field it names, the attachment\'s pat
  for(const field of read) assert.ok(named.includes(field),`the job reads ${field}, which the step prints`);
 });
 
+// #1108: the install job reads the command-server step's hashes from its proof line, and the proof keeps only the fields
+// it names: a field the step prints but the proof drops fails the job though the step passed (run 46507207200).
+test('the command server step\'s proof keeps every field the step prints and the job reads', () => {
+ const call=script.match(/writeProof\(\{(step:'sandbox-mcp',[^}]*)\}\)/)?.[1];
+ assert.ok(call,'the step prints its line');
+ const named=call.split(',').map(part=>part.split(':')[0]);
+ assert.ok(named.includes('rotated_key_hash'),'the line names the replaced key\'s hash');
+ const figures=Object.fromEntries(named.map(field=>[field,`${field}-value`]));
+ assert.deepEqual(Object.keys(JSON.parse(proof(figures))).sort(),[...named].sort(),'the proof keeps every field the step names');
+ const job=readFileSync('scripts/ci-install-check.sh','utf8');
+ const read=[...job.matchAll(/"([a-z_]+)\\?":[^\n]*sandbox-mcp-proof\.log/g)].map(found=>found[1]);
+ assert.ok(read.includes('rotated_key_hash'),'the job reads the replaced key\'s hash');
+ for(const field of read) assert.ok(named.includes(field),`the job reads ${field}, which the step prints`);
+});
+
 // Spec #831 (#833): the step ran past its area's 12 minutes on run 45841934073 having printed nothing. Its time is now its
 // clock's: a budget that fits its area (open-design then, the proxy area since #911) beside what it runs before, a line as each phase ends, every wait
 // held inside the budget (the waits it makes itself and the fake model's hold on a reviewer alike), and no fixed wait for

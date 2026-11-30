@@ -16,9 +16,13 @@ its route (dashboard/plugin_api.py), that a session is an Owner's; the tool read
 Engine's own volume (marks.py), so it decides with no call out of the Engine. In a marked session it makes the new Agent's
 profile from inside the Engine and answers with the profile's name; in any other it refuses with a reason the Agent can say.
 
+A command server saved again under its own name (a replaced key, #1108) restarts in the gateway once no Run of its
+profile is in progress, so the Agent's next Run uses it: gtmworks asks for it through the plugin's route once the new entry
+is installed, and the plugin's turn hooks make it (servers.py).
+
 What it leans on: the session comes from the documented ``session_id`` the dispatcher passes a handler; making a profile
-comes from Engine internals (``hermes_cli.profiles``), listed in docs/engine-probes/plugin-tool.md, whose probe is the
-check at each Engine pin bump.
+comes from Engine internals (``hermes_cli.profiles``), listed in docs/engine-probes/plugin-tool.md, and restarting a
+server from others listed in docs/engine-probes/server-restart.md; their probes are the check at each Engine pin bump.
 """
 from __future__ import annotations
 
@@ -27,7 +31,7 @@ import os
 import re
 import uuid
 
-from . import marks
+from . import marks, servers
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -217,8 +221,28 @@ def _rule(_info) -> str:
     return RULE
 
 
+def _home() -> str:
+    from hermes_constants import get_hermes_home
+    return str(get_hermes_home())
+
+
+def _turn(kwargs) -> tuple:
+    return (str(kwargs.get("session_id") or ""), str(kwargs.get("turn_id") or kwargs.get("task_id") or ""))
+
+
+def _turn_started(**kwargs) -> None:
+    servers.turn_started(_home(), _turn(kwargs))
+
+
+def _turn_ended(**kwargs) -> None:
+    servers.turn_ended(_home(), _turn(kwargs))
+
+
 def register(ctx) -> None:
     # Every profile gets the rule; only the main Agent's profile is offered the tool (#1056, #884).
     ctx.register_system_prompt_section(RULE_SECTION, _rule)
+    # Every profile's turns are counted, so an asked server restart waits for none of them to be in progress (#1108).
+    ctx.register_hook("pre_llm_call", _turn_started)
+    ctx.register_hook("on_session_end", _turn_ended)
     if MAIN_PROFILE.match(_profile()):
         ctx.register_tool(name=TOOL, toolset="gtmworks", schema=SCHEMA, handler=make_agent, description=SCHEMA["description"])

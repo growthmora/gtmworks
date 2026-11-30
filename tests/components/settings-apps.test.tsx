@@ -532,7 +532,7 @@ test('a rotated key is sent by name to every Agent that has the server on, and t
   await expect.poll(() => sent).toEqual([
     { company: 'c-1', agent: lead, app: 'odoo', action: 'rotate', keys: [{ name: 'ODOO_API_KEY', value: 'rotated-value' }] },
     { company: 'c-1', agent: writer, app: 'odoo', action: 'rotate', keys: [{ name: 'ODOO_API_KEY', value: 'rotated-value' }] }]);
-  await expect.poll(() => toast.mock.calls.at(-1)).toEqual(['New values for ODOO_API_KEY · Lead, Writer: used from the server’s next start']);
+  await expect.poll(() => toast.mock.calls.at(-1)).toEqual(['New values for ODOO_API_KEY · Lead, Writer: used from each agent’s next run']);
   await expect.poll(() => (screen.getByRole('textbox', { name: 'Value ODOO_API_KEY' }).element() as HTMLTextAreaElement).value).toBe('');
   await screen.unmount();
   const arabic = await render(<AppDetail place={settings} company="c-1" owner rtl item={made} text={ar} failed={false}/>);
