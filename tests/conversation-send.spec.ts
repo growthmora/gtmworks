@@ -196,6 +196,9 @@ test('two messages sent while the Agent works run in order, and each shows waiti
  await expect(person(page).filter({hasText:'Third'})).toContainText(waiting);
  fake.settings.release(first);
  await expect(page.locator('.msg[data-author=agent]').first()).toHaveText(/Reply to: First/,{timeout:30000});
+ // The queued message stays after the reply it waits behind, never before it (#1101).
+ const order=await page.locator('.turns .msg').evaluateAll(nodes=>nodes.map(node=>node.textContent??''));
+ expect(order.findIndex(text=>text.includes('Reply to: First'))).toBeLessThan(order.findIndex(text=>text.includes('Second')));
  await expect(person(page).filter({hasText:'Second'})).not.toContainText(waiting,{timeout:20000});
  await expect(person(page).filter({hasText:'Third'})).toContainText(waiting);
  fake.settings.release(second);

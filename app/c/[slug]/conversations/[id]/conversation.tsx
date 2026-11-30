@@ -561,7 +561,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    if(kept.has(message.body)) return false;
    kept.add(message.body); return true;
   })}:null;
-  const base=page?{...record,messages:[...page.messages,...sent.waiting].sort((one,two)=>one.created_at.localeCompare(two.created_at)),pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
+  const keptEnded=sent.waiting.filter(message=>message.ended);
+  const activeSends=sent.waiting.filter(message=>!message.ended);
+  const base=page?{...record,messages:[...page.messages,...keptEnded].sort((one,two)=>one.created_at.localeCompare(two.created_at)).concat(activeSends),pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
  },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,retryRuns]);
