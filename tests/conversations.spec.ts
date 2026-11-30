@@ -25,13 +25,11 @@ function attachAgents(fake:Awaited<ReturnType<typeof laneHermes>>) {
  query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
   on conflict (company_id) do update set tools_confirmed=true,tools_pending=false`);
  for(const [name,makeDefault] of [['Mona',true],['Nour',false]] as const) {
-  const id=randomUUID(), connection=randomUUID(), profile=`ag-${id.replaceAll('-','')}`;
-  // Each Agent on its own profile, confirmed, as the worker leaves one it made (#121).
+  const id=randomUUID(), connection=randomUUID(), profile=makeDefault?`co-${company.replaceAll('-','')}`:`ag-${id.replaceAll('-','')}`;
+  // The main Agent on the Company's profile; every other on its own profile, confirmed, as the worker leaves one it made (#121).
   query(`do $$ begin
-   set local session_replication_role=replica;
-   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${id}','${company}',true);
+   ${makeDefault?'':`insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${id}','${company}',true);`}
    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${id}','${company}','${connection}','${name}','Marketing',${makeDefault},'${profile}');
-   set local session_replication_role=origin;
   end $$;`);
   agents[name]={id,profile,connection};
   // Each Agent's own profile is one the lane's Engine serves, so a send is a Run there (#883).

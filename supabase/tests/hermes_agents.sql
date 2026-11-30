@@ -33,7 +33,7 @@ insert into public.hermes_agents(company_id,name,speciality,profile) values ('10
 select throws_ok($$update public.hermes_agents set is_default=true where name='Other'$$,'42501','hermesMainNotOwn','and the mark cannot be moved onto it either');
 insert into public.hermes_agents(company_id,name,speciality,profile) values ('10000000-0000-0000-0000-000000000001','Own','Writing','co-10000000000000000000000000000001');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select throws_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select id from public.hermes_agents where name='Own'))$$,'P0001','hermesMainAgent','the Company''s own Agent is refused even when another Agent carries the mark');
+select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select id from public.hermes_agents where name='Own'))$$,'an Agent sharing the Company''s profile but not the mark can still be removed');
 reset role;
 select ok((select relrowsecurity from pg_class where oid='public.hermes_agents'::regclass),'RLS enabled');
 select ok(not has_function_privilege('anon','public.manage_hermes_agent(uuid,uuid)','execute'),'anonymous callers cannot remove agents');
