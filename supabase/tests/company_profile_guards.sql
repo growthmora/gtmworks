@@ -31,6 +31,7 @@ select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 -- The previous version's provider put each Company with no Agent on the shared `default` profile (#342 dropped it).
 reset role;
+-- The previous release's shared `default` profile, staged on purpose (#1096).
 set local session_replication_role=replica;
 insert into public.hermes_agents(company_id,name,speciality,is_default,profile) select c.id,'Lead','General',true,'default' from public.companies c
  where not exists(select 1 from public.hermes_agents a where a.company_id=c.id) and exists(select 1 from public.members m where m.company_id=c.id and m.role='owner' and m.removed_at is null);

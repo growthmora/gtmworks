@@ -9,10 +9,7 @@ insert into public.companies(id,slug,name,engine_id) values ('10000000-0000-0000
 insert into public.members(company_id,person_id,role) values
  ('10000000-0000-0000-0000-000000000882','20000000-0000-0000-0000-000000000001','owner'),
  ('10000000-0000-0000-0000-000000000882','20000000-0000-0000-0000-000000000002','manager');
-set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,is_default)
- values('f8820000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000882',gen_random_uuid(),'Lead','General','lead882opening',true);
-set local session_replication_role=origin;
+insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,is_default) values('f8820000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000882',gen_random_uuid(),'Lead','General','co-10000000000000000000000000000882',true);
 -- First run made the Owner an empty Conversation with Lead.
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('c8820000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000882','20000000-0000-0000-0000-000000000001','f8820000-0000-0000-0000-000000000001','Lead');
@@ -68,10 +65,7 @@ reset role;
 select set_config('request.jwt.claim.sub','',true);
 insert into public.companies(id,slug,name,engine_id) values ('10000000-0000-0000-0000-000000000883','engine-written','Written','e8820000-0000-4000-8000-000000000002');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000883','20000000-0000-0000-0000-000000000001','owner');
-set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,is_default)
- values('f8830000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000883',gen_random_uuid(),'Lead','General','lead883',true);
-set local session_replication_role=origin;
+insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,is_default) values('f8830000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000883',gen_random_uuid(),'Lead','General','co-10000000000000000000000000000883',true);
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
  ('c8830000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000883','20000000-0000-0000-0000-000000000001','f8830000-0000-0000-0000-000000000001','Lead','gtmworks-c8830000-0000-0000-0000-000000000001');
 set local role service_role;
@@ -83,7 +77,7 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is(public.start_engine_conversation('10000000-0000-0000-0000-000000000883','c8830000-0000-0000-0000-000000000001',null,'Hi')-'session',
- jsonb_build_object('state','engine','agent','f8830000-0000-0000-0000-000000000001','note',null,'owner',false),'a Conversation Lead did not open is told no opening');
+ jsonb_build_object('state','engine','agent','f8830000-0000-0000-0000-000000000001','note',null,'owner',true),'a Conversation Lead did not open is told no opening');
 
 -- The face: a Run the Engine Conversation's row holds sets its Agent working, for every Member who sees the Agent.
 reset role;

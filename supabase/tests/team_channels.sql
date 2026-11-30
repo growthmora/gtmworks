@@ -6,12 +6,9 @@ update public.members set removed_at=now() where company_id='10000000-0000-0000-
 -- RS Learning's seeded Members: the Owner (عمر), the Manager (مدير), a Contributor (مراجع), the Viewer (مشاهد) and a
 -- second Contributor (عضو). Lead is the main Agent, Faye is shown to the Manager and the Contributor, Secret to nobody
 -- but the Owner.
-set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a2400000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f2400000-0000-0000-0000-000000000001','Lead','General',true,'default'),
+insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('a2400000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f2400000-0000-0000-0000-000000000001', 'Lead', 'General', true, 'co-10000000000000000000000000000001'),
  ('a2400000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f2400000-0000-0000-0000-000000000002','Faye','Marketing',false,'default'),
  ('a2400000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','f2400000-0000-0000-0000-000000000003','Secret','Hidden',false,'default');
-set local session_replication_role=origin;
 insert into public.member_agent_access(company_id,person_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a2400000-0000-0000-0000-000000000002'),
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a2400000-0000-0000-0000-000000000002');

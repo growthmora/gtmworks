@@ -9,11 +9,8 @@ select plan(40);
 -- RS Learning's seeded Members: the Owner, the Manager, the Contributor, the Viewer and a second Contributor. Faye is an
 -- Agent shown to the Contributor; Lead is the main Agent, shown to everyone. The Viewer is in the channel and does not
 -- see Faye, so the Card is on their board nowhere.
-set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a1510000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1510000-0000-0000-0000-000000000001','Faye','Marketing',false,'default'),
- ('a1510000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1510000-0000-0000-0000-000000000002','Lead','General',true,'default');
-set local session_replication_role=origin;
+insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('a1510000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1510000-0000-0000-0000-000000000001','Faye','Marketing',false,'default'),
+ ('a1510000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'f1510000-0000-0000-0000-000000000002', 'Lead', 'General', true, 'co-10000000000000000000000000000001');
 insert into public.member_agent_access(company_id,person_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a1510000-0000-0000-0000-000000000001');
 create temporary table made(label text, id uuid) on commit drop;
