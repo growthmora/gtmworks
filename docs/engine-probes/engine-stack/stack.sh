@@ -132,9 +132,15 @@ ready() {
   # shellcheck disable=SC1090
   . "$ENV_FILE"
   try_http() {
-    docker run --rm --network "$NET" --entrypoint node "$NODE" -e \
-      'fetch(process.argv[1],{headers:process.argv[2]?{Authorization:"Bearer "+process.argv[2]}:{},signal:AbortSignal.timeout(15000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))' \
-      "$1" "${2:-}" > /dev/null 2>&1
+    # With the listeners published on loopback (a rootless daemon, no host route to the bridge) the check runs on
+    # the host: a container on the bridge cannot reach the host's 127.0.0.1.
+    if [ "${STACK_PUBLISH:-0}" = 1 ]; then
+      node -e 'fetch(process.argv[1],{headers:process.argv[2]?{Authorization:"Bearer "+process.argv[2]}:{},signal:AbortSignal.timeout(15000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))' "$1" "${2:-}" > /dev/null 2>&1
+    else
+      docker run --rm --network "$NET" --entrypoint node "$NODE" -e \
+        'fetch(process.argv[1],{headers:process.argv[2]?{Authorization:"Bearer "+process.argv[2]}:{},signal:AbortSignal.timeout(15000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))' \
+        "$1" "${2:-}" > /dev/null 2>&1
+    fi
   }
   tries=90
   while :; do

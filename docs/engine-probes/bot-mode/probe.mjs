@@ -1,9 +1,9 @@
-// Probe of #969 and #1026: how much of Hermes's Bot Mode can gtmworks use from a server, with no Desktop program? It
-// builds nothing in the product: it asks eight questions of a throwaway Engine of `engine-stack/` (#823), started by
-// run.sh with the install's managed configuration and a Work sandbox, through the Engine's own routes only (the Run
-// API, the management listener's REST routes and its JSON-RPC socket `/api/ws`, the Engine's local gateway socket for a
-// person's side of a prompt), and the fake model's record of what it was sent. It ends with one verdict for each of the
-// five parts, and exits non-zero when an answer differs from the record (docs/engine-probes/bot-mode.md).
+// Probe of #969, #1026, #1027 and #1052: how much of Hermes's Bot Mode can gtmworks use from a server, with no Desktop
+// program? It builds nothing in the product: it asks ten questions of a throwaway Engine of `engine-stack/` (#823),
+// started by run.sh with the install's managed configuration and a Work sandbox, through the Engine's own routes only
+// (the Run API, the management listener's REST routes and its JSON-RPC socket `/api/ws`, the Engine's local gateway
+// socket for a person's side of a prompt), and the fake model's record of what it was sent. It ends with one verdict for
+// each of the five parts, and exits non-zero when an answer differs from the record (docs/engine-probes/bot-mode.md).
 import {execFileSync,spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -30,6 +30,29 @@ async function rpc(method,params={}) {
   socket.onmessage=frame=>{ const data=JSON.parse(frame.data); if(data.id!==1) return; clearTimeout(timer); socket.close(); if(data.error) reject(new Error(`${method}: ${JSON.stringify(data.error)}`)); else resolve(data.result); };
   socket.onerror=()=>{ clearTimeout(timer); reject(new Error(`${method}: the socket failed`)); };
  });
+}
+
+// gtmworks's own management socket (#1052): the one it keeps for a profile's marking and the Screen, opened with the
+// Engine's key as `?token=` (hermes_cli/web_routers/chat_ws.py:650). The check keeps it open and resumes a Bot Chat on
+// it, then asks whether the Engine counts it as the viewer a Bot Chat turn needs.
+async function management() {
+ const socket=new WebSocket(`${engine.manage.replace(/^http/,'ws')}/api/ws?token=${encodeURIComponent(engine.key)}`);
+ const waiting=new Map(); let next=0;
+ await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(new Error('management /api/ws: no gateway.ready in 30 s')),30000);
+  socket.onmessage=frame=>{
+   const data=JSON.parse(frame.data);
+   if(data.method==='event') { if(data.params?.type==='gateway.ready') { clearTimeout(timer); resolve(); } return; }
+   waiting.get(data.id)?.(data); waiting.delete(data.id);
+  };
+  socket.onerror=()=>{ clearTimeout(timer); reject(new Error('management /api/ws: the socket failed')); };
+ });
+ const call=(method,params={})=>new Promise((resolve,reject)=>{
+  const id=++next; const timer=setTimeout(()=>{ waiting.delete(id); reject(new Error(`${method}: no answer on the management socket in 30 s`)); },30000);
+  waiting.set(id,data=>{ clearTimeout(timer); resolve(data); });
+  socket.send(JSON.stringify({jsonrpc:'2.0',id,method,params}));
+ });
+ return {call,close:()=>socket.close()};
 }
 
 // --- reads ----------------------------------------------------------------------------------------------------------
@@ -380,6 +403,70 @@ await main(async()=>{
  record('7-command-deny',helper7e.code===0&&deniedDone.status==='completed'&&/"status": "blocked"/.test(deniedResult)&&/denied by user|You denied this command/.test(deniedResult),
   'a person can refuse the command; it does not run, and the tool result says so');
 
+ // --- 7f. A person on gtmworks's own management socket (#1052) ----------------------------------------------------
+ // The check the team chat's questions rest on: can gtmworks attach to a Bot Chat over the management listener's
+ // JSON-RPC socket, the one it already speaks for the profile's marking and the Screen, and be the viewer a turn's
+ // prompt needs? The socket is the standalone dashboard's process, so a viewer there is not the gateway's viewer. It
+ // runs here, before question 8 unmarks every profile: the same Bot Mode the working gateway viewer was measured in.
+ const socket7f=await management();
+ const bare7f=await socket7f.call('session.resume',{session_id:chat.id,omit_messages:true});
+ const resumed7f=await socket7f.call('session.resume',{profile:ALPHA,session_id:chat.id,omit_messages:true});
+ const resumedKeys=Object.keys(resumed7f.result??{});
+ say(`question 7f: on the management listener's /api/ws, session.resume on ${ALPHA}'s Bot Chat: without a profile it answered ${bare7f.error?.code} ${JSON.stringify(bare7f.error?.message)}; with profile ${ALPHA} it answered ${resumed7f.error?`${resumed7f.error.code} ${resumed7f.error.message}`:`a snapshot with keys ${JSON.stringify(resumedKeys)} and prompts ${'prompts' in (resumed7f.result??{})?'present':'absent'}`}`);
+ const m7f=mark();
+ const t7f=Date.now();
+ const asking7f=await startRun(ALPHA,`Ask ${m7f}.\nCALL clarify {"questions":[{"question":"Which plan ${m7f}?","choices":["Starter","Team"]}]}\nREPLY plan ${m7f}`,{session_id:chat.id});
+ let shown7f=null; let answer7f=null;
+ for(let i=0;i<50;i++) {
+  const snap=await socket7f.call('session.resume',{profile:ALPHA,session_id:chat.id,omit_messages:true});
+  shown7f=(snap.result?.prompts??[]).find(one=>one.kind==='clarify')??null;
+  // A prompt the socket can see is answered at once, with its own ids, before the Run is waited on: a turn waiting
+  // for an answer would otherwise be waited for forever.
+  if(shown7f) { answer7f=await socket7f.call('clarify.respond',{profile:ALPHA,session_id:chat.id,execution_generation:shown7f.execution_generation,prompt_id:shown7f.prompt_id,answer:'Team'}); break; }
+  const read=await readRun(ALPHA,asking7f.run_id);
+  if(!['running','queued','started','claimed'].includes(read.status)) break;
+  await sleep(200);
+ }
+ const asked7f=await waitRun(ALPHA,asking7f.run_id);
+ const question7f=String((await messages(ALPHA,chat.id)).filter(one=>one.role==='tool'&&one.tool_name==='clarify').at(-1)?.content);
+ // With no prompt exposed, the method is asked with an id it never gave: the call proves only whether the method
+ // exists on this socket.
+ answer7f=answer7f??await socket7f.call('clarify.respond',{profile:ALPHA,session_id:chat.id,execution_generation:1,prompt_id:'none',answer:'Team'});
+ const askedSeconds=Date.now()-t7f;
+ say(`question 7f: with that socket attached, the question: ${shown7f?`a prompt showed (${JSON.stringify(shown7f)}) and clarify.respond answered ${JSON.stringify(answer7f.result??answer7f.error)}`:'no prompt ever showed'}; the Run ended ${asked7f.status} after ${seconds(askedSeconds)}; the clarify tool answered ${JSON.stringify(question7f.slice(0,300))}`);
+ if(!shown7f) say(`question 7f: clarify.respond on the same socket answered ${answer7f.error?.code} ${JSON.stringify(answer7f.error?.message??answer7f.result)}`);
+ const saved7f=(await manage(`/api/config${q(ALPHA)}`)).json?.approvals?.timeout;
+ await must(`set ${ALPHA}'s approval timeout`,manage(`/api/config${q(ALPHA)}`,{method:'PUT',body:{config:{approvals:{timeout:5}}}}));
+ try {
+  const m7fb=mark();
+  const t7fb=Date.now();
+  const flagged7f=await startRun(ALPHA,`Clean ${m7fb}.\nCALL terminal {"command":"rm -rf /work/probe-${m7fb}"}\nREPLY cleaned ${m7fb}`,{session_id:chat.id});
+  let approval7f=null; let allow7f=null;
+  for(let i=0;i<40;i++) {
+   const snap=await socket7f.call('session.resume',{profile:ALPHA,session_id:chat.id,omit_messages:true});
+   approval7f=(snap.result?.prompts??[]).find(one=>one.kind==='approval')??null;
+   if(approval7f) { allow7f=await socket7f.call('approval.respond',{profile:ALPHA,session_id:chat.id,execution_generation:approval7f.execution_generation,prompt_id:approval7f.prompt_id,choice:'once'}); break; }
+   const read=await readRun(ALPHA,flagged7f.run_id);
+   if(!['running','queued','started','claimed'].includes(read.status)) break;
+   await sleep(500);
+  }
+  const flaggedDone7f=await waitRun(ALPHA,flagged7f.run_id);
+  const terminal7f=String((await messages(ALPHA,chat.id)).filter(one=>one.role==='tool'&&one.tool_name==='terminal').at(-1)?.content);
+  allow7f=allow7f??await socket7f.call('approval.respond',{profile:ALPHA,session_id:chat.id,execution_generation:1,prompt_id:'none',choice:'once'});
+  const flaggedSeconds=Date.now()-t7fb;
+  say(`question 7f: with that socket attached, a flagged command (approvals.timeout 5 s): ${approval7f?`a prompt showed (${JSON.stringify(approval7f)}) and approval.respond answered ${JSON.stringify(allow7f.result??allow7f.error)}`:'no prompt ever showed'}; the Run ended ${flaggedDone7f.status} after ${seconds(flaggedSeconds)}; the terminal tool answered ${JSON.stringify(terminal7f.slice(0,300))}`);
+  if(!approval7f) say(`question 7f: approval.respond on the same socket answered ${allow7f.error?.code} ${JSON.stringify(allow7f.error?.message??allow7f.result)}`);
+  record('7-management-socket',bare7f.error?.code===4007&&resumedKeys.length>0&&!('prompts' in (resumed7f.result??{}))
+   &&shown7f===null&&asked7f.status==='completed'&&askedSeconds<15000&&/"outcome": "undelivered"/.test(question7f)&&/destination refused/.test(question7f)
+   &&answer7f.error?.code===-32601&&approval7f===null&&flaggedDone7f.status==='completed'&&flaggedSeconds>=5000&&flaggedSeconds<30000
+   &&/"status": "blocked"/.test(terminal7f)&&/No answer within 5 seconds/.test(terminal7f)&&allow7f.error?.code===4000,
+   'a client on the management listener\'s socket is NOT a viewer holding session:respond: it can resume the session, but the snapshot has no prompts, a question is still declined at once (outcome undelivered, destination refused), a flagged command still waits approvals.timeout and is refused (the Engine\'s five-second timeout, not a shorter refusal), clarify.respond is unknown on that socket and approval.respond does not take the prompt\'s params. The dashboard and the gateway are separate processes; the viewer is attached inside the gateway process, whose ticket-gated native socket only the Desktop, the CLI and a process inside the Engine (gtmworks\'s plugin) can open');
+ } finally {
+  // Restore the profile's own window even when the check fails, so a kept stack is left as it was.
+  await manage(`/api/config${q(ALPHA)}`,{method:'PUT',body:{config:{approvals:{timeout:saved7f??300}}}}).catch(()=>null);
+ }
+ socket7f.close();
+
  // --- 8. A message to a profile that is no Agent -------------------------------------------------------------------
  // A fresh sender with its own Bot Chat asks the root profile (@hermes) and a profile made as gtmworks makes the
  // Company's shared space: POST /api/profiles {name: "cs-<id>", no_skills} and no Run API key. The sender's bot loop
@@ -556,12 +643,13 @@ await main(async()=>{
  say('VERDICT shared permanent chat with names: usable with a named change — the Engine makes, keeps and queues one Bot Chat per Agent with no Desktop, but keeps no person\'s name (gtmworks keeps delivery_id → Member per message), streams nothing live for a Bot Chat turn (only run.completed: the screen reads the turn from the session) and cannot stop one (Stop cancels the Run, the turn finishes)');
  say('VERDICT a Routine\'s result in the chat: usable as shipped — deliver "bot-chat" instead of "local": the result arrives by itself within a minute of the run, [SILENT] leaves nothing, a failure notice arrives as a diagnostic turn; each result costs one more model turn, the Agent\'s answer to it');
  say('VERDICT Agent-to-Agent messages: usable with a named change — message_agent is delivered and answered under the install\'s managed ssh backend (its delivery runs on the Engine, never in the Work sandbox), and the reply is written into the sender\'s Bot Chat at once, but with no Desktop nothing wakes the sender: gtmworks starts a Run in the sender\'s Bot Chat when the reply lands');
- say('VERDICT a team chat turn and a person: usable with a named change — without a viewer attached the Engine refuses a question at once (outcome undelivered) and a flagged command waits approvals.timeout (300 s) and is denied; with a viewer attached the turn waits (the question\'s prompt on the session with timeout_s 3600, the command\'s with 300) and the person answers it there. The Run\'s own /clarify and /approval routes answer 409 not_found for a Bot Chat turn, so gtmworks adds the viewer itself: its plugin runs inside the Engine and can attach through the Engine\'s own gateway client, carry the prompt to the team chat and post the answer back. Without that change the team chat cannot ask a person anything');
+ say('VERDICT a team chat turn and a person: usable with a named change — without a viewer attached the Engine refuses a question at once (outcome undelivered) and a flagged command waits approvals.timeout (300 s) and is denied; with a viewer attached the turn waits (the question\'s prompt on the session with timeout_s 3600, the command\'s with 300) and the person answers it there. A client on the management listener\'s socket is NOT that viewer (#1052, question 7f): the dashboard is a separate process, so it sees no prompt, the question is still declined, the flagged command still waits and is refused, clarify.respond is unknown there and approval.respond does not take the prompt\'s params. The viewer must be inside the gateway process, whose ticket-gated native socket only the Desktop, the CLI and a process inside the Engine can open; gtmworks\'s plugin is the way in. Without that change the team chat cannot ask a person anything');
  say('VERDICT a message to a profile that is no Agent: no limit, by Omar\'s decision (ADR 0020, vault decision 0095) — marking any profile makes message_agent live on the whole install: an Agent messages the root profile and the Company\'s shared space (whose Run API refuses every Run), and the Engine mints their Bot Chats, runs turns there with message_agent offered, and carries the answers back. No Engine setting keeps such a profile out: hiding is presentation, its instructions only reach its prompt, the protocol switch is the sender\'s and takes the team chat with it, and only deleting the profile from the live roster stops a delivery. Agents keep the Engine\'s full power and no gate is added; the one harm that matters, a rewritten Company knowledge, is closed by the Engine\'s own lock on the Skill in the shared space (question 9).');
  // The recorded result. An answer that differs means the Engine changed or the record is stale.
  const expected={1:true,2:true,3:true,4:true,5:true,6:true,'2-stream':true,'2-install-wide':true,'2-stop-reaches-turn':false,'6-woken':false,'6-wake-run':true,
   '7-no-person':true,'7-person':true,'7-command-no-person':true,'7-command-allow':true,'7-command-deny':true,
-  '8-root':true,'8-space':true,'8-hidden':true,'8-instructions':true,'8-target-switch':true,'8-sender-switch':true,'8-loop-guard':true,'8-roster':true,'8-gate':true,'9-space-lock':true};
+  '8-root':true,'8-space':true,'8-hidden':true,'8-instructions':true,'8-target-switch':true,'8-sender-switch':true,'8-loop-guard':true,'8-roster':true,'8-gate':true,'9-space-lock':true,
+  '7-management-socket':true};
  const changed=Object.entries(expected).filter(([key,value])=>answers[key]!==value);
  if(changed.length) fail('the Engine answered differently than the recorded result',changed.map(([key])=>`question ${key}`).join(', '));
 });

@@ -535,6 +535,16 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // keeps the call and its answer. `agentsMade` lists each profile the tool made.
   agentAsks:/** @type {(input:string)=>{name:string,speciality:string,instructions:string}|null} */(()=>null),
   agentsMade:/** @type {string[]} */([]),
+  // #1031: the Engine's own `message_agent`, offered inside a Bot Chat turn only (the probe's question 6), chosen from
+  // the turn's input: the Agent names another profile and its message. The asking turn keeps the call, the Engine's
+  // `queued` answer and its own reply; the target's Bot Chat is made if it has none and holds the message under the
+  // Engine's head (`Message from 🤖 <title> (@<profile>): `) with the target's reply; and the reply comes back into the
+  // asker's Bot Chat as a `process_complete` notice, as `_persist_reply_when_done` writes it for a Run API sender.
+  // Nothing wakes the asker, as the pinned Engine measured. `messageAgentReply` is what the target answers (the reply
+  // function by default); `messageAgentFails` makes the delivery fail instead, its notice carrying the error.
+  messageAsks:/** @type {(input:string)=>{target:string,message:string}|null} */(()=>null),
+  messageAgentReply:/** @type {((message:string,target:string)=>string)|null} */(null),
+  messageAgentFails:false,
   // #886: an Engine that cannot make the profile (the plugin's own words after "could not make the Agent: "), or null.
   // Each answer of the tool in a Run is given to `reply` as its fourth argument, so a test's main Agent can say it.
   agentMakeFails:/** @type {string|null} */(null),
@@ -894,6 +904,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   }
   if(run.card&&!run.stopped) madeCard(run,found);
   if(run.agent&&!run.stopped) madeAgent(run,found);
+  const asked=run.botChat&&!run.stopped?messagedAgent(run,found):null;
   // A Run whose model call fails (#879; `ending` failed, `failure` its words) writes no reply: the session holds the
   // person's message and the calls made, and the Run's record names the failure.
   // So does a Run every account of whose ran out (#622, `outOfQuota`): its record names the Engine's own usage words.
@@ -910,6 +921,47 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   run.liveEnded=true;
   run.liveDone=true;
   endEvents(run.id,'run.completed');
+  if(asked) setTimeout(()=>deliverToAgent(run,asked),settings.livePace);
+ };
+ // #1031: a Bot Chat turn's `message_agent` call (`messageAsks`), kept in the asking turn as the Engine keeps it: the
+ // call, then the tool's `queued` answer naming the target by its @handle (tools/bot_mode_dm.py _start_delivery).
+ const handleOf=profile=>profile==='default'?'hermes':profile;
+ const messagedAgent=(run,found)=>{
+  const ask=settings.messageAsks(inputText(run.input));
+  if(!ask) return null;
+  const target=String(ask.target).replace(/^@/,'')==='hermes'?'default':String(ask.target).replace(/^@/,'');
+  const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
+  const delivery=randomUUID().replaceAll('-','');
+  const at=Date.now()/1000;
+  found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'message_agent',arguments:JSON.stringify({target:ask.target,message:ask.message})}}],finish_reason:'tool_calls',timestamp:at},
+   {role:'tool',tool_call_id:call,tool_name:'message_agent',content:JSON.stringify({status:'queued',delivery_id:delivery,to:`@${handleOf(target)}`,reply_delivery:'notification',detail:'Durably queued for the live Bot Chat owner. Do NOT wait or resend; finish your turn.',process_id:`proc_${delivery.slice(0,12)}`}),timestamp:at});
+  return {target,message:ask.message,delivery,process:`proc_${delivery.slice(0,12)}`};
+ };
+ // The delivery, on the Engine and never in the sandbox: the target's Bot Chat, made if it has none, holds the message
+ // under the head message_agent writes (bot_mode_dm.py:288) and the target's answer; then the reply comes back to the
+ // asker's Bot Chat as a `process_complete` notice (`_persist_reply_when_done`), the runner's command naming the target
+ // with `-p <profile>` and its output the delivery's JSON line. Nothing starts a turn for the asker.
+ const deliverToAgent=(run,asked)=>{
+  if(!settings.botChats.has(asked.target)) {
+   const id=`local-${randomUUID().replaceAll('-','')}`;
+   settings.botChats.set(asked.target,{id,title:'Bot Chat'});
+   settings.sessions.set(id,{profile:asked.target,messages:[],started_at:Date.now()/1000});
+   settings.sessionTitles.set(`${asked.target}:${id}`,'Bot Chat');
+  }
+  const chat=settings.botChats.get(asked.target);
+  const there=settings.sessions.get(chat.id);
+  const title=settings.botMarks.get(run.profile)?.['hermes-bots']?.title??run.profile;
+  const head=`Message from 🤖 ${title} (@${handleOf(run.profile)}): `;
+  const at=Date.now()/1000;
+  const answer=settings.messageAgentFails?null:(settings.messageAgentReply??(text=>settings.reply(text,[],[],[])))(asked.message,asked.target);
+  if(answer!==null) there.messages.push({role:'user',content:`${head}${asked.message}`,timestamp:at,display_kind:'internal_notification',platform_message_id:`bot:${asked.delivery}`},
+   {role:'assistant',content:answer,finish_reason:'stop',timestamp:at+0.001});
+  const output=answer!==null?JSON.stringify({outcome:`@${handleOf(asked.target)} replied.`,reply:answer,status:'settled',delivery_id:asked.delivery})
+   :JSON.stringify({error:'The teammate could not be reached.',reason:'runtime_unavailable'});
+  const command=`/opt/hermes/.venv/bin/python /opt/hermes/tools/bot_mode_dm.py --run-delivery --author '{"id":"bot:${run.profile}","name":"${handleOf(run.profile)}","is_bot":true}' query-file /tmp/hermes-dm-${asked.delivery.slice(0,8)} --profile-home ${asked.target==='default'?'/opt/data':`/opt/data/profiles/${asked.target}`} /opt/hermes/.venv/bin/hermes -p ${asked.target}`;
+  const home=settings.sessions.get(run.sessionId);
+  home?.messages.push({role:'user',content:`[IMPORTANT: Background process ${asked.process} ${answer!==null?'completed normally (exit code 0)':'exited (exit code 1)'}.\nCommand: ${command}\nOutput:\n${output}]`,
+   timestamp:at+0.002,display_kind:'process_complete',display_metadata:{display_text:`Background Process ${answer!==null?'Finished':'Failed (exit 1)'}: ${command.slice(0,77)}...`}});
  };
  // The Engine's notifier (#844): a Card made from a session wakes that session with a user turn naming the Card and its
  // result, which the session's Agent answers; the session's next Run holds it.
