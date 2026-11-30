@@ -55,6 +55,7 @@ select json_build_object(
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='waiting_items' and column_name='channel_message_id')
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='waiting_items' and column_name='note_id')
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='company_log' and column_name='card_agent_id')
+  and exists(select 1 from pg_trigger where tgrelid='public.company_log'::regclass and tgname='company_log_append_only' and tgenabled='O')
   and has_function_privilege('authenticated','public.waiting_list(uuid)','execute')
   and not has_function_privilege('anon','public.waiting_list(uuid)','execute')
 );

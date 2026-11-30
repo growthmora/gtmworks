@@ -52,6 +52,10 @@ drop policy if exists card_agent_visible_write on public.company_log;
 alter table public.company_log add column card_agent_id uuid;
 comment on column public.company_log.card_agent_id is 'The Agent of the old-board Card this row names, or of its Conversation, so the log hides it from a Member that Agent is hidden from (#1093).';
 
+-- The backfills rewrite rows the log keeps whole; its append-only guard is suspended for them and put back before this
+-- migration ends, so an install that already holds log rows updates as an empty one does.
+alter table public.company_log disable trigger company_log_append_only;
+
 update public.company_log l
 set card_agent_id = coalesce(w.agent_id, v.agent_id)
 from public.work_cards w
@@ -74,6 +78,8 @@ where l.source = 'channel_permissions' and l.source_id = p.id and l.details->>'c
 update public.company_log l set details = l.details || jsonb_build_object('channel_id', m.channel_id)
 from public.agent_handovers h join public.channel_messages m on m.id = h.channel_message_id
 where l.source in ('agent_handovers','channel_handover_replies') and l.source_id = h.id and h.channel_message_id is not null and l.details->>'channel_id' is null;
+
+alter table public.company_log enable trigger company_log_append_only;
 
 create or replace function public.log_card_activity() returns trigger
 language plpgsql security definer set search_path='' as $$
