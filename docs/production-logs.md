@@ -42,11 +42,16 @@ password, anything shaped like a token, and short digit runs such as authenticat
 - `"event":"message_drawn"`: from a person pressing Send in a Conversation until their own message was drawn, measured
   by their browser and reported to `POST /api/waits` (#762). Fields: `company`, `conversation`, `ms`. At most 120 lines
   a minute from the browser's reports; never a message's text.
-- `"event":"run_started"`: from a message being stored until the Engine started its Run, written by the one starter of
-  a Conversation's turns once the Run is recorded (#762). Fields: `company`, `conversation`, `ms`.
-- `"event":"reply_drawn"`: from a Run's end until its reply was drawn in the person's browser, reported to
-  `POST /api/waits` (#762). Fields: `company`, `conversation`, `ms`, and `from`: `stream` when the end is the moment the
-  Steps stream said the Run ended, `stored` when no stream was read and the reply's own stored time is used.
+- `"event":"reply_drawn"`: from the moment a Conversation's live read (#876) said a Run ended until its reply was
+  painted, measured on the person's browser's own clock and reported to `POST /api/waits` (#1066). Fields: `company`,
+  `conversation`, `ms`. One line per reply whose Run that page saw working and followed to its end: a Run its person
+  started there (a send, an answer, Try again, or the first message from the Agent's empty chat), or one whose steps or
+  words the live read carried. The reply is the Agent's message in the turn of the person's message that Run carried, so
+  no other Run's reply is timed against its end. No line is written when the tab was hidden at any moment between the
+  Run's end and the paint, when the reply was already drawn as the end was read, or when no Run the page saw working came
+  before the reply (a Conversation opened after it, a tab that came back, a reload). A Run that failed or was stopped,
+  and the team chat, write none. Vault decision 0071's target: under
+  1 second.
 - `"event":"agent_setting_saved"`: one line per `POST /api/agent-settings` (an Agent's or the Company's model, a
   sub-agent setting or another Engine setting, or a learning mode), written once its answer has gone. Fields: `company`, `setting` (the
   setting's name, `settings` for several at once, `learning` for a mode), `status` (the answer's HTTP status) and `ms`,
