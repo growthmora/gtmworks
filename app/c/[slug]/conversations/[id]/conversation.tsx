@@ -625,7 +625,10 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // The session's last message is the person's and no Run of the row works (#877): the Agent gave no reply (its Run was
  // lost, or failed with the Engine). Try again asks it again with those words, as a new Run of their own.
  const said=engine.page?.messages.at(-1);
- const noReply=writer&&engine.mode==='engine'&&said?.author==='person'&&!run.following&&!run.working&&!sent.waiting.some(message=>!message.ended);
+ // A kept message newer than the session's last one is the one a person means to retry; it was never stored, so the
+ // no-reply action on the older message is not offered (#1101).
+ const keptNewer=sent.waiting.some(message=>message.ended&&message.created_at>(said?.created_at??''));
+ const noReply=writer&&engine.mode==='engine'&&said?.author==='person'&&!run.following&&!run.working&&!sent.waiting.some(message=>!message.ended)&&!keptNewer;
  const [asking,setAsking]=useState(false);
  // One send key per message left with no reply: a second press after an answer that was lost replays that Run.
  const againKeys=useRef(new Map<number,string>());
