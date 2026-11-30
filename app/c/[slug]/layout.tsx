@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
 import { approvalQueue } from '@/lib/approval-queue';
 import Shell from '@/app/shell';
+import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 // Every Company page, with Settings as a layer over it (#612). The Shell (the sidebar and the frame) is drawn here once
 // (#789): moving between the Company's pages draws only the page, which draws its own top bar and content
@@ -25,5 +26,5 @@ export default async function CompanyLayout({children,settings,params}:{children
  // its list's rows here, and the Engine's Cards that wait on the reader by the browser, from the board read (#841).
  // A count that could not be read leaves the pill empty until the sidebar's poll counts it, never the whole Shell an error.
  const approvals=approvalQueue(db,company.id,reader.user.id,reader.role).then(({rows})=>rows,()=>undefined);
- return <><div className="contents" data-workspace><Shell company={company} companies={reader.companies} personId={reader.user.id} personName={reader.person?.name||reader.user.email||''} role={roleNames[reader.role]||''} owner={reader.role==='owner'} manage={reader.manage} canWrite={reader.canWrite} approvalCount={approvals}>{children}</Shell></div>{settings}</>;
+ return <><div className="contents" data-workspace><Shell company={company} companies={reader.companies} personId={reader.user.id} personName={reader.person?.name||reader.user.email||''} role={roleNames[reader.role]||''} owner={roleAtLeast(reader.role,'owner')} manage={reader.manage} canWrite={reader.canWrite} approvalCount={approvals}>{children}</Shell></div>{settings}</>;
 }

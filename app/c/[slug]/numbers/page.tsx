@@ -16,6 +16,7 @@ import { SystemMark } from '../log/icons';
 import { AgentFace } from '@/components/agent-face';
 import { NoApp, NumbersFigures, NumbersHead, WaitingRow } from './parts';
 import { NumbersPlaceholder } from './numbers-client';
+import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 // The Numbers page (#35, design-reference: renderDashboard). The four figures, the leads chart and the channel table
 // are read only from the Company's connected apps; "Waiting on you" (its rows; the board's Cards are the Engine's, #846) and "What the agents did this week" are
@@ -37,7 +38,7 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
    <div className="dash">
     <NumbersHead t={t} slug={slug} period={period}/>
     <Suspense key={period} fallback={<NumbersPlaceholder/>}>
-     <Figures db={db} company={company.id} slug={slug} period={period} writer={role!=='viewer'} queue={queue} t={t} language={language}/>
+     <Figures db={db} company={company.id} slug={slug} period={period} writer={roleAtLeast(role,'contributor')} queue={queue} t={t} language={language}/>
     </Suspense>
    </div>
   </main>

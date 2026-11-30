@@ -20,6 +20,7 @@ import { readAgentSkills } from '@/lib/company-skills.mjs';
 import { readAgentInstructions } from '@/lib/agent-instructions.mjs';
 import { readAgentVoice } from '@/lib/agent-voice.mjs';
 import { readAgentPermissions } from '@/lib/standing-permissions.mjs';
+import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 // One part of Settings that the Engine backs (#791, #898, ADR 0030), read by the browser after its section is drawn, so
 // no Settings page waits on the Engine: Models' sign-ins, model choices, provider keys, each Provider's models and
@@ -42,7 +43,7 @@ type Ask={db:Db,company:string,role:string,person:string,agent:string,skill:stri
 // Skill), and its read.
 const parts:Record<string,{section:string,agent?:boolean,skill?:boolean,read:(ask:Ask)=>Promise<unknown>}>={
  signIns:{section:'models',read:({db,company})=>readCompanySignIns(db,{company})},
- models:{section:'models',read:({db,company,role})=>readCompanyModels(db,{company,owner:role==='owner'})},
+ models:{section:'models',read:({db,company,role})=>readCompanyModels(db,{company,owner:roleAtLeast(role,'owner')})},
  keys:{section:'models',read:({db,company})=>readCompanyKeys(db,service(),{company})},
  providers:{section:'models',read:({db,company})=>readProviderModels(db,{company})},
  speech:{section:'models',read:({db,company})=>readCompanySpeech(db,{company})},
@@ -59,7 +60,7 @@ const parts:Record<string,{section:string,agent?:boolean,skill?:boolean,read:(as
  how:{section:'agents',agent:true,read:({db,company,agent})=>readAgentInstructions(db,{company,agent})},
  voice:{section:'agents',agent:true,read:({db,company,agent})=>readAgentVoice(db,{company,agent})},
  permissions:{section:'agents',agent:true,read:({db,company,agent})=>readAgentPermissions(db,{company,agent}).catch(()=>({state:'failed',permissions:null}))},
- agentModel:{section:'agents',agent:true,read:({db,company,agent,role})=>readCompanyModels(db,{company,agent,owner:role==='owner'}).catch(()=>({models:null}))},
+ agentModel:{section:'agents',agent:true,read:({db,company,agent,role})=>readCompanyModels(db,{company,agent,owner:roleAtLeast(role,'owner')}).catch(()=>({models:null}))},
 };
 export async function GET(request:NextRequest) {
  try {

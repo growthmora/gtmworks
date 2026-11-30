@@ -11,6 +11,7 @@ import { toast } from './toast';
 import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/lib/company-sign-in.mjs';
 import { keyAccount, nameKey, nameLimit } from '@/lib/provider-names.mjs';
 import { inOrder, providerOn, type Placed } from '@/lib/provider-order.mjs';
+import { subscriptionIds, subscriptionProviders, type SubscriptionProvider } from '@/lib/subscription-providers.mjs';
 
 // The Company's Providers (#617, spec #611; GLOSSARY: Provider): one list of the ways its Engine reaches models, a
 // subscription the Company signed in to or an API key it holds, each with its brand's own mark, and the selected one's
@@ -23,7 +24,6 @@ import { inOrder, providerOn, type Placed } from '@/lib/provider-order.mjs';
 // Providers in order and switches one off and on again in its details (#619, lib/provider-order.mjs); a switched-off
 // Provider keeps its sign-in or key, so switching it on needs no new sign-in.
 
-type SubscriptionProvider='openai-codex'|'anthropic';
 type KeyRow={provider:string,label:string,set:boolean};
 export type Named={agent:string|null,name:string|null};
 export type ProviderKeysData={keys:KeyRow[]|null,waiting:Named[]|null,leftover:Named[]|null,unknown:Named[]|null};
@@ -32,11 +32,12 @@ type ProvidersSubscriptions={available:boolean,signIns:CompanySignIns['signIns']
 // served: the provider itself said it serves this model to the key (#643).
 export type ProviderModelsData=Record<string,{model:string,served?:true}[]>;
 
-// Each subscription shows its product's mark, the reference's ChatGPT and Claude (#424).
-const subscriptionLogo:Record<SubscriptionProvider,string>={'openai-codex':'openai',anthropic:'claude'};
-const subscriptionName:Record<SubscriptionProvider,string>={'openai-codex':'signInChatGPT',anthropic:'signInClaude'};
+// Each subscription shows its product's mark, the reference's ChatGPT and Claude (#424), and its name, both as
+// lib/subscription-providers.mjs describes it (#1081).
+const subscriptionLogo=Object.fromEntries(subscriptionProviders.map(one=>[one.id,one.logo])) as Record<SubscriptionProvider,string>;
+const subscriptionName=Object.fromEntries(subscriptionProviders.map(one=>[one.id,one.message])) as Record<SubscriptionProvider,string>;
 const stateText:Record<SubscriptionState,string>={connected:'signInConnected',mainAgentOnly:'signInMainAgentOnly',someAgentsOnly:'signInSomeAgentsOnly',notConnected:'signInNotConnected'};
-const subscriptions:SubscriptionProvider[]=['openai-codex','anthropic'];
+const subscriptions=subscriptionIds;
 // `account` is the Engine's id of a subscription account, or `key` for a key: what the Provider's name is kept by.
 // `own` is its kind's own name, which it reads under until the Owner names it. A subscription the Engine lists no account
 // for (an older sign-in left on an Agent's profile, or a list the Engine did not answer) is one row for its provider.

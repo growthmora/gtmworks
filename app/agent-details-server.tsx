@@ -16,6 +16,7 @@ import { AgentMemoryPart, AgentPermissionsPart } from '@/app/agent-details-parts
 import { AgentRoutines } from '@/app/agent-routines';
 import { companyKnowledgeHref } from '@/lib/settings-overlay.mjs';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
+import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
 export type AgentDetailsView={status:AgentFaceState,tab:DetailsTab,tabs:Record<DetailsTab,ReactNode>};
@@ -56,19 +57,19 @@ export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:
 
  // The Agent's Library (#194): the Owner and Managers open it, and the route refuses anyone below them. Its folder is
  // read in the browser after the panel is drawn, so no page waits on the Engine.
- const library=role==='owner'||role==='manager'?<AgentLibrary company={company} slug={slug} agent={agent} name={name}/>:undefined;
+ const library=roleAtLeast(role,'manager')?<AgentLibrary company={company} slug={slug} agent={agent} name={name}/>:undefined;
 
  return {status:faceOf(agent).state,tab:pickTab(tab),
   // The Agent's Screen (#712): read in the browser after the panel is drawn; Wake it is for a Member who is not a Viewer.
-  tabs:detailsTabs({t,slug,agent,screen:<AgentScreen key={`screen-${agent}`} company={company} agent={agent} name={name} canWake={writer}/>,activity,tools:<ConnectedTools company={company} agent={agent} name={name} owner={role==='owner'}/>,
+  tabs:detailsTabs({t,slug,agent,screen:<AgentScreen key={`screen-${agent}`} company={company} agent={agent} name={name} canWake={writer}/>,activity,tools:<ConnectedTools company={company} agent={agent} name={name} owner={roleAtLeast(role,'owner')}/>,
    // The Agent's Routines (#205): read in the browser too; the Owner and Managers change them, as in Settings (#31).
-   routines:<AgentRoutines key={agent} company={company} agent={agent} name={name} canManage={role==='owner'||role==='manager'} canWrite={writer}/>,
+   routines:<AgentRoutines key={agent} company={company} agent={agent} name={name} canManage={roleAtLeast(role,'manager')} canWrite={writer}/>,
    // Its standing permissions (#166) and its memory (#350) are its own Engine profile's: each is read from the browser
    // when shown (#769, ADR 0030), so the details never wait on the Engine and no part holds another.
-   permissions:<AgentPermissionsPart key={`standing-${agent}`} company={company} agent={agent} canRevoke={role==='owner'||role==='manager'}/>,tasks:tasksTab,library,
+   permissions:<AgentPermissionsPart key={`standing-${agent}`} company={company} agent={agent} canRevoke={roleAtLeast(role,'manager')}/>,tasks:tasksTab,library,
    // The files it handed over in a channel left with Channels (#922), and a Conversation's open in the Conversation
    // (#880): the list holds none, and #923 decides what it lists.
    fileCount:0,
-   memory:<AgentMemoryPart key={agent} company={company} agent={{id:agent,name}} canReset={role==='owner'} canEdit={role==='owner'||role==='manager'} canForget={role==='owner'} knowledgeHref={companyKnowledgeHref(slug,role)}/>,
+   memory:<AgentMemoryPart key={agent} company={company} agent={{id:agent,name}} canReset={roleAtLeast(role,'owner')} canEdit={roleAtLeast(role,'manager')} canForget={roleAtLeast(role,'owner')} knowledgeHref={companyKnowledgeHref(slug,role)}/>,
    log,logCount:count??rows.length})};
 }
