@@ -144,6 +144,26 @@ test('a poll\'s read is held, and a second poll within 15 seconds asks the Engin
  } finally { await fake.close(); }
 });
 
+test('an answer is published as its own profile returns, while a later profile is still being read', async () => {
+ const fake=await engine();
+ try {
+  const {routine:leadRoutine}=await createRoutine(at(fake,leadProfile),{name:'Brief',prompt:'Write the brief',schedule:'0 9 * * *'});
+  const {routine:adsRoutine}=await createRoutine(at(fake,adsProfile),{name:'Leads',prompt:'Check the leads',schedule:'*/15 * * * *'});
+  running(fake,leadProfile,leadRoutine,new Date(Date.now()-60_000));
+  running(fake,adsProfile,adsRoutine,new Date(Date.now()-60_000));
+  // The first profile (lead) answers at once; the second's Engine read is held, as a slow Engine does.
+  fake.settings.managedDelay=(method,path)=>method==='GET'&&String(path).startsWith('/api/cron/jobs')&&path.includes(adsProfile)?600:null;
+  forgetRunningRoutines();
+  const refresh=refreshCompanyRoutines(company,{db:service()});
+  const end=Date.now()+2000;
+  while(!heldRoutines(company)[lead]&&Date.now()<end) await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(heldRoutines(company)[lead]?.length,1,'the first answer is held while the second is still read');
+  assert.equal(heldRoutines(company)[ads],undefined);
+  await refresh;
+  assert.deepEqual(Object.keys(heldRoutines(company)).sort(),[lead,ads].sort(),'and the second arrives when it answers');
+ } finally { fake.settings.managedDelay=null; await fake.close(); }
+});
+
 test('an answered profile replaces its runs at once, and one the Engine did not answer for keeps its last runs to age out', () => {
  forgetRunningRoutines();
  const now=Date.now();
