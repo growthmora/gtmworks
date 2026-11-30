@@ -12111,6 +12111,12 @@ end $$;
 ALTER FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent uuid, message text) OWNER TO postgres;
 
 --
+-- Name: FUNCTION start_engine_conversation(c uuid, conversation uuid, agent uuid, message text); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent uuid, message text) IS 'A send of a Conversation: its session, Agent, note and opening (#1095: no model).';
+
+--
 -- Name: start_general_read(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 

@@ -64,10 +64,10 @@ test('the four columns are still made by the schema, and the previous release\'s
  for (const name of conversationModelFunctions) assert.match(schema, new RegExp(`^CREATE FUNCTION public\\.${name}\\(`, 'm'), name);
 });
 
-// The ticket's migrations drop nothing and delete no row.
-test('the migration of #1095 drops no table, column or function and deletes no row', () => {
- const names = readdirSync('supabase/migrations').filter(name => /_conversation_agent_model(?:\.verify)?\.sql$/.test(name));
- assert.equal(names.length, 2, 'the migration and its verify file are read');
+// The ticket's two steps drop nothing and delete no row.
+test('the first step and the cutover of #1095 drop no table, column or function and delete no row', () => {
+ const names = readdirSync('supabase/migrations').filter(name => /_conversation_agent_model(?:_cutover)?(?:\.verify)?\.sql$/.test(name));
+ assert.equal(names.length, 4, 'the first step, the cutover and their verify files are read');
  for (const name of names) {
   const sql = readFileSync(`supabase/migrations/${name}`, 'utf8').replace(/--.*$/gm, '');
   assert.doesNotMatch(sql, /\bdrop\s+(?:table|function|column)\b/i, name);

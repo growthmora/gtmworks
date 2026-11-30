@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(31);
 -- #882, #883: on the Engine, in every Company, the main Agent opens its Owner's first Conversation once, but writes
 -- no message: the row marks it, and its first send gives it its session and tells the Run the opening's names. A send
 -- names no model (#1095), and an Agent whose Engine Conversation holds an open Run is working.
@@ -43,6 +43,19 @@ select is(public.start_engine_conversation('10000000-0000-0000-0000-000000000882
 select is(public.open_engine_conversation('10000000-0000-0000-0000-000000000882','c8820000-0000-0000-0000-000000000001',null,'And more')->>'session',(select answer->>'session' from answered),'the previous release''s send answers as this one''s');
 reset role;
 select is((select hermes_session_id from public.conversations where id='c8820000-0000-0000-0000-000000000001'),(select answer->>'session' from answered),'the row holds it');
+
+-- #1095 keeps the two functions the previous release calls: a model the Engine refused still takes the Conversation back
+-- to the one it had, for its own person only. The columns stay until their removal spec.
+update public.conversations set model='{"provider":"openrouter","model":"anthropic/claude-sonnet"}',
+ model_before='{"provider":"anthropic","model":"claude-opus"}' where id='c8820000-0000-0000-0000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claims','{"aal":"aal1"}',true);
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select is(public.refuse_conversation_model('10000000-0000-0000-0000-000000000882','c8820000-0000-0000-0000-000000000001','{"provider":"openrouter","model":"anthropic/claude-sonnet"}'),false,'another Member cannot');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select is(public.refuse_conversation_model('10000000-0000-0000-0000-000000000882','c8820000-0000-0000-0000-000000000001','{"provider":"openrouter","model":"anthropic/claude-sonnet"}'),true,'its person can');
+reset role;
+select is((select model from public.conversations where id='c8820000-0000-0000-0000-000000000001'),'{"provider":"anthropic","model":"claude-opus"}'::jsonb,'and it is on the model it had');
 
 set local role service_role;
 select is(public.open_lead_conversation('10000000-0000-0000-0000-000000000882','20000000-0000-0000-0000-000000000001','c8820000-0000-0000-0000-000000000004','Hi'),null::uuid,
