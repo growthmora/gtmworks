@@ -31,7 +31,7 @@ function remembered(conversation:string|undefined):Sending[] {
 // `release` (#876) lets go of the drawn messages a read already holds, by their drawn ids, and of no other.
 // `end` (#1101) marks the messages a Run of this page carried as ended: whatever the Engine kept or dropped, they are the
 // person's, never the Agent working, once their Run is over.
-export function useSending(place?:{company:string;conversation:string}):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void,end:(run:string|null)=>void,claim:(run:string)=>void,handed:(key:string,body:string,run?:string)=>void} {
+export function useSending(place?:{company:string;conversation:string}):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void,end:(run:string|null)=>void,claim:(run:string)=>void,handed:(key:string,body:string,run?:string,files?:readonly string[])=>void} {
  const conversation=place?.conversation;
  // What this tab sent is read here, before the first drawn transcript: the page draws the placeholder until the
  // Engine's read lands, so what this browser kept of its own sends changes no streamed HTML.
@@ -89,10 +89,10 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
    change(current=>current.map(sending=>sending.handed&&!sending.run&&!sending.ended?{...sending,run}:sending));
   };
   // A message handed from the Agent's empty chat, drawn at once while its Run works (#876; app/agent-chat.tsx). Its Run
-  // comes with the send's answer, so it is kept under it from the start (#1101).
-  const handed=(key:string,body:string,run?:string)=>{
+  // comes with the send's answer, so it is kept under it from the start, and an image's names draw with its words (#1101).
+  const handed=(key:string,body:string,run?:string,files:readonly string[]=[])=>{
    const id=++sent;
-   change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:[],at:new Date().toISOString(),posting:false,handed:true as const,...(run?{run}:{})}]);
+   change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:[...files],at:new Date().toISOString(),posting:false,handed:true as const,...(run?{run}:{})}]);
   };
   return {start,reading,release,end,claim,handed};
  });
@@ -110,8 +110,8 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
 }
 // A new Conversation's first message (#876), handed from the Agent's empty chat to the Conversation the page moves to,
 // so it is drawn there at once while its Run works. Kept in the page's memory for a short time only, never stored.
-const handed=new Map<string,{key:string,body:string,run?:string}>();
-export function handSent(conversation:string,sent:{key:string,body:string,run?:string}) { handed.set(conversation,sent); setTimeout(()=>handed.delete(conversation),15000); }
+const handed=new Map<string,{key:string,body:string,run?:string,files?:string[]}>();
+export function handSent(conversation:string,sent:{key:string,body:string,run?:string,files?:string[]}) { handed.set(conversation,sent); setTimeout(()=>handed.delete(conversation),15000); }
 // Whether a first message waits to be handed to this Conversation: its Run is this page's own send (#1066).
 export function sentHere(conversation:string) { return handed.has(conversation); }
 export function takeSent(conversation:string) { const sent=handed.get(conversation); handed.delete(conversation); return sent??null; }

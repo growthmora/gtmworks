@@ -169,8 +169,8 @@ function rememberPage(storage:string,page:EnginePage) {
 function useEnginePage(company:string,conversation:string) {
  const storage=engineKey(company,conversation);
  // A chat this page just started with its first message (#1072) holds nothing but that message, which the page draws as
- // it sends: its transcript starts as read and empty, never as the placeholder, and its first read lands in it. A first
- // message with files is not handed over (its files are the Engine's), so that chat waits for its read as any other.
+ // it sends: its transcript starts as read and empty, never as the placeholder, and its first read lands in it. A
+ // message with images is handed too, its words and their names drawn until the Engine's own row is read (#1101).
  const sentInto=useSentIntoNewChat(conversation);
  // A chat reached inside the page (not the server's HTML being hydrated) draws the read this browser kept in its first
  // frame, rather than after it: the placeholder never stands while the answer is already here.
@@ -348,8 +348,8 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
   // Whether this page saw the Run working: it started it, or the read carried a step or a word of its reply (the empty
   // view every read opens with is neither), across the reads a cut-short one repeats.
   let seen=!next&&!opened;
-  // The Run the read follows, as its view lines name it.
-  let readRun:string|null=null;
+  // The Run the read follows, as its view lines name it, and the Run a terminal line names when no view came first.
+  let readRun:string|null=null; let endRun:string|null=null;
   const read=async(failures:number):Promise<void>=>{
    let end:string|null=null; let said=''; let told:Unfinished|null=null;
    try {
@@ -369,7 +369,8 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
        const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveAskingLine|LiveMade; buffer=buffer.slice(at+1);
        if('end' in line) {
-        end=line.end; told='outcome' in line&&line.outcome?line as Unfinished:null;
+        end=line.end; const named=(line as {run?:unknown}).run; endRun=typeof named==='string'?named:null;
+        told='outcome' in line&&line.outcome?line as Unfinished:null;
         // The reply's wait starts as the end line is read, not when the stream closes after it. A Run that failed or
         // was stopped has no reply to wait for: only one that ended well is timed.
         if(end==='ended'&&seen&&!told) runEndedRef.current(readRun);
@@ -390,7 +391,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
     const settleEnd=()=>{
      reading.current=null; setView(null); setReply(''); setAsking(null);
      // The message this Run carried is the person's from here, kept or stored: the Agent is not working on it (#1101).
-     const bare=told?.run??readRun;
+     const bare=told?.run??endRun??readRun;
      if(bare) namedRunRef.current(bare);
      letGoRef.current(bare);
      // A Run that did not finish says so; one that ended well, or one the Engine no longer knows, says nothing more.
@@ -488,7 +489,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const [handedHere]=useState(()=>sentHere(conversation.id));
  const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim);
  // The first message of a new Conversation, sent from the Agent's empty chat, is drawn here at once (#876).
- useEffect(()=>{ const first=takeSent(conversation.id); if(first) handed(first.key,first.body,first.run); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{ const first=takeSent(conversation.id); if(first) handed(first.key,first.body,first.run,first.files); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
  // What the transcript draws: the Engine's messages once they were read, with the messages sent here that the session
  // does not hold yet, and the frame's own states.
  // The person's messages the page held when each sent message was first drawn: only a message the session holds beyond
