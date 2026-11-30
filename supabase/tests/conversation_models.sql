@@ -2,7 +2,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(41);
 -- #158. Ads in RS Learning, shown to every Member; one Conversation with Ads each for the Owner (1), the Manager (2), a
--- Contributor (3) and the Viewer (4), and a second one for the Owner.
+-- Contributor (3) and the Viewer (4), and a second one for the Owner. #1095 took the choice out of this release's product:
+-- these functions stay with their meaning for the previous release (ADR 0023), and the removal spec drops them with the
+-- two columns.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values ('e8000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001','Ads','Ads','model-test');
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||n)::uuid,'e8000000-0000-0000-0000-000000000002' from generate_series(2,4) n;

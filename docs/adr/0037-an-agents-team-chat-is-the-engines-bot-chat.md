@@ -1,9 +1,11 @@
 ---
-status: accepted
+status: accepted, partly superseded by ADR 0041
 date: 2026-11-29
 ---
 
 # An Agent's team chat is the Engine's Bot Chat
+
+> Partly superseded by [ADR 0041](0041-pressing-an-agent-opens-its-team-chat-and-gtmworks-watches-it-inside-the-engine.md) (Omar, 2026-11-30): item 3 is superseded, pressing an Agent opens its team chat and a pen opens a private Conversation; item 7 is superseded, the team chat shows live Steps and has Stop, because gtmworks watches the chat as a viewer inside the Engine, and nothing is asked of Hermes's maintainers for them. The other items stand.
 
 Omar's decisions of 2026-11-28 (vault decisions 0088 and 0089, a grill of five questions after the probe of #969). It changes item 6 of [ADR 0033](0033-an-interface-and-a-gatekeeper-over-hermes.md), where an Agent only makes a Card for another Agent, and item 4 of [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md) for this one feature.
 

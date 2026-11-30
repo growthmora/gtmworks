@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { namedIn, productCode, productFiles } from './switched-off.mjs';
+import { namedIn, productCode, productFiles, profileFlags, profileRecordFunctions } from './switched-off.mjs';
 
 // #1057 (spec #1054): what is an Agent's own is written once, when its profile is made, and nothing confirms it. The
 // records of what was written and confirmed on a profile, and of the shared space, are switched off: no product code
@@ -9,9 +9,6 @@ import { namedIn, productCode, productFiles } from './switched-off.mjs';
 // each still names a profile for a function that stays (supabase/register.json says which, with the reason), and the
 // previous release keeps calling the functions until a removal spec drops them (ADR 0023, ADR 0036 item 6). The install
 // proof's update areas drive the previous release with its own columns, so they are no part of this check.
-export const profileFlags = ['tools_confirmed', 'tools_pending', 'skills_shared'];
-export const profileRecordFunctions = ['company_profile_work', 'agent_profile_work', 'shared_skills_work', 'record_shared_skills',
- 'forget_shared_space', 'shared_skills_active'];
 const names = [...profileFlags, ...profileRecordFunctions];
 /** @param {string} text */
 const named = text => namedIn(names, text);

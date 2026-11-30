@@ -56,29 +56,73 @@ export const oldConversationTables = ['conversation_messages', 'conversation_att
 // tests/old-company-choices-off.test.mjs (#935): the Company's old stored choices, its three tables first, then the
 // functions and columns that kept them.
 export const storedChoiceTables = ['company_fallback_models', 'company_provider_models', 'provider_names'];
+export const storedChoiceColumns = {
+ agent_profiles: ['model_choice', 'learning_mode_choice'],
+ company_profiles: ['model_choice', 'learning_mode_choice'],
+};
 export const storedChoiceNames = ['company_fallback_models', 'set_company_fallback_model', 'fallback_model_work',
  'model_choice', 'learning_mode_choice', 'set_agent_model', 'set_agent_learning_mode', 'company_learning_modes',
  'company_provider_models', 'set_provider_model', 'provider_names', 'rename_provider'];
+// tests/profile-records-off.test.mjs (#1057): the set-up flags of a Company's and an Agent's profile record, and the
+// work and record functions that kept them.
+export const profileFlags = ['tools_confirmed', 'tools_pending', 'skills_shared'];
+export const profileFlagColumns = { agent_profiles: profileFlags, company_profiles: profileFlags };
+export const profileRecordFunctions = ['company_profile_work', 'agent_profile_work', 'shared_skills_work', 'record_shared_skills',
+ 'forget_shared_space', 'shared_skills_active'];
 // tests/agent-row-off.test.mjs (#1058): the record of which Agent keeps a Company's profile, and the two columns of an
 // Agent's row it alone wrote.
 export const agentRowTables = ['company_profile_keepers'];
 export const agentRowColumns = { hermes_agents: ['instructions', 'apps'] };
+// tests/conversation-model-off.test.mjs (#1095): the two columns that held a Conversation's own model, and the two
+// functions that set and refused it. They stay for the previous release (ADR 0023) and leave with their removal spec.
+export const conversationModelColumns = { conversations: ['model', 'model_before'] };
+export const conversationModelFunctions = ['set_conversation_model', 'refuse_conversation_model'];
+
+const channelNames = JSON.parse(readFileSync('tests/channel-names.json', 'utf8'));
+/** @type {Record<string,{issue:number,tables:string[],functions:string[],columns?:Record<string,string[]>}>} */
+const removedNames = JSON.parse(readFileSync('tests/removed-names.json', 'utf8'));
+/** The tables and columns that the features ADR 0033 item 6 removes leave with them. */
+const removedColumns = {};
+for (const { columns = {} } of Object.values(removedNames)) for (const [table, names] of Object.entries(columns)) {
+ removedColumns[table] = [...(removedColumns[table] || []), ...names];
+}
+
+// The groups the register and the check of what leaves read (#1033, #1090): each switch-off check is one group, with the
+// tables, columns and functions it lists. A group's label is what the generated page calls it.
+/** @type {{key:string,label:string,check:string,tables?:string[],columns?:Record<string,string[]>,functions?:string[]}[]} */
+export const switchOffGroups = [
+ { key: 'old-board', label: 'The old board', check: 'tests/old-board-off.test.mjs', tables: oldCardTables },
+ { key: 'old-conversation', label: 'The old Conversation record', check: 'tests/old-conversation-off.test.mjs', tables: oldConversationTables },
+ { key: 'channels', label: 'Channels', check: 'tests/channels-off.test.mjs', tables: channelNames.tables, functions: channelNames.functions },
+ { key: 'stored-choices', label: 'The Company\'s old stored choices', check: 'tests/old-company-choices-off.test.mjs', tables: storedChoiceTables, columns: storedChoiceColumns, functions: storedChoiceNames },
+ { key: 'removed', label: 'The features ADR 0033 item 6 removes', check: 'tests/removed-off.test.mjs',
+  tables: Object.values(removedNames).flatMap(({ tables }) => tables),
+  columns: removedColumns,
+  functions: Object.values(removedNames).flatMap(({ functions }) => functions) },
+ { key: 'agent-row', label: 'The record of old installs', check: 'tests/agent-row-off.test.mjs', tables: agentRowTables, columns: agentRowColumns },
+ { key: 'profile-records', label: 'The records of a profile\'s set-up', check: 'tests/profile-records-off.test.mjs', columns: profileFlagColumns, functions: profileRecordFunctions },
+ { key: 'conversation-model', label: 'A Conversation\'s own model', check: 'tests/conversation-model-off.test.mjs', columns: conversationModelColumns, functions: conversationModelFunctions },
+];
 
 /** Each table a switch-off check lists, with the check's file. @returns {Map<string,string[]>} */
 export function switchedOffTables() {
- const channels = JSON.parse(readFileSync('tests/channel-names.json', 'utf8')).tables;
- /** @type {Record<string,{tables:string[]}>} */
- const removed = JSON.parse(readFileSync('tests/removed-names.json', 'utf8'));
- /** @type {[string,string[]][]} */
- const checks = [
-  ['tests/old-board-off.test.mjs', oldCardTables],
-  ['tests/old-conversation-off.test.mjs', oldConversationTables],
-  ['tests/channels-off.test.mjs', channels],
-  ['tests/old-company-choices-off.test.mjs', storedChoiceTables],
-  ['tests/removed-off.test.mjs', Object.values(removed).flatMap(({ tables }) => tables)],
-  ['tests/agent-row-off.test.mjs', agentRowTables],
- ];
  const off = new Map();
- for (const [check, tables] of checks) for (const table of tables) off.set(table, [...(off.get(table) || []), check]);
+ for (const group of switchOffGroups) for (const table of group.tables || []) off.set(table, [...(off.get(table) || []), group.check]);
+ return off;
+}
+
+/** Each column a switch-off check lists, with the check's file. @returns {Map<string,{column:string,checks:string[]}[]>} */
+export function switchedOffColumns() {
+ /** @type {Map<string,{column:string,checks:string[]}[]>} */
+ const off = new Map();
+ for (const group of switchOffGroups) for (const [table, columns] of Object.entries(group.columns || {})) {
+  const listed = off.get(table) || [];
+  for (const column of columns) {
+   const entry = listed.find(item => item.column === column);
+   if (entry) entry.checks.push(group.check);
+   else listed.push({ column, checks: [group.check] });
+  }
+  off.set(table, listed);
+ }
  return off;
 }

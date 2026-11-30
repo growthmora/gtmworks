@@ -64,7 +64,6 @@ The pull request is the one that added the screen to the tool, with its side-by-
 | `request-made` | #117 |
 | `plus-menu` | #330 |
 | `plus-menu-channel` | #330 |
-| `plus-menu-model` | #330 |
 | `plus-apps` | #330 |
 | `new-channel` | #118 |
 | `card-chat` | #237 |

@@ -7,9 +7,9 @@ import { signIn } from './sign-in';
 // #620 (spec #611), #939 (spec #935), on the app: RS Learning holds two Providers of one kind, its Claude subscription (on
 // its Engine's root profile) and an Anthropic key (in its shared space), each offering Claude Opus and Claude Sonnet. It
 // was updated from a release that kept a switch for each model: the database still says Sonnet is off on both. A model
-// has no switch now: the Providers list draws none, and the chat's "+" menu, Lead's model choice and the Fallback model
-// each offer Sonnet again, once, with Claude's mark. A model no Provider lists is refused by both writers. A Manager
-// reads each Provider's models, and the route that changed a switch is gone.
+// has no switch now: the Providers list draws none, and Lead's model choice and the Fallback model each offer Sonnet
+// again, once, with Claude's mark; a chat offers no model of its own (#1095). A model no Provider lists is refused by the
+// Agent's setting. A Manager reads each Provider's models, and the route that changed a switch is gone.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
@@ -46,24 +46,6 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const field=(page:Page)=>page.locator('.composer__input');
-const plus=(page:Page)=>page.locator('.composer .composer__btn[aria-haspopup="menu"]');
-async function conversation(page:Page) {
- await page.goto(`/c/rs-learning/chat/${lead}`);
- await field(page).fill('Plan the launch');
- await field(page).press('Enter');
- await page.waitForURL(/\/conversations\/[0-9a-f-]{36}$/);
- return page.url();
-}
-// The chat's "+" menu: each model choice it offers, and whether each draws Claude's mark.
-async function chatPicks(page:Page,at:string) {
- await page.goto(at);
- await expect(async()=>{ await plus(page).click(); await expect(page.getByRole('menu').getByRole('menuitemradio').first()).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
- const items=page.getByRole('menu').getByRole('menuitemradio');
- const picks=await items.evaluateAll(nodes=>nodes.map(node=>({text:(node as HTMLElement).innerText.replace(/\s+/g,' ').trim(),claude:!!node.querySelector('.tool-tile svg path[fill="#D97757"]')})));
- await page.keyboard.press('Escape');
- return picks;
-}
 // Lead's own model choice on its Settings page, with the same marks.
 async function agentPicks(page:Page) {
  await page.goto(`/c/rs-learning/settings?agent=${lead}`);
@@ -88,12 +70,10 @@ async function details(page:Page,entry:string) {
 const switches=()=>rows(`select entry,model,enabled from public.company_provider_models where company_id='${company}' order by entry,model`);
 const before=[{entry:'key-anthropic',model:'claude-sonnet-4-6',enabled:false},{entry:'sub-anthropic',model:'claude-sonnet-4-6',enabled:false}];
 
-// One test per screen (#665): they run in order and share the conversation.
-let chat='';
+// One test per screen (#665): they run in order.
 test.describe('every model a switched-on Provider lists is offered once, with its mark, though the database says it was switched off',()=>{
  test('each Provider lists both models with no switch beside them', async({page},testInfo)=>{
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  chat=await conversation(page);
   for(const entry of ['sub-anthropic','key-anthropic']) {
    const list=await details(page,entry);
    await expect(list.getByRole('listitem')).toHaveText([/^\s*claude-opus-4-6\s*$/,/^\s*claude-sonnet-4-6\s*$/]);
@@ -104,26 +84,18 @@ test.describe('every model a switched-on Provider lists is offered once, with it
   await page.screenshot({path:testInfo.outputPath('provider-models-no-switch.png')});
  });
 
- test('the chat\'s "+" menu, Lead\'s model choice and the Fallback model each offer both, once, with Claude\'s mark', async({page},testInfo)=>{
+ test('Lead\'s model choice and the Fallback model each offer both, once, with Claude\'s mark', async({page},testInfo)=>{
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  const picks=await chatPicks(page,chat);
-  expect(offered(picks)).toEqual(models);
-  expect(picks.every(pick=>pick.claude)).toBe(true);
   const own=await agentPicks(page);
   expect(offered(own)).toEqual(models);
   expect(own.every(pick=>pick.claude)).toBe(true);
   await page.screenshot({path:testInfo.outputPath('agent-picker-both.png')});
   expect((await fallbackPicks(page)).map(text=>text.split(' ')[0])).toEqual(models);
-  // Chosen in the chat, Sonnet is kept on the Conversation.
-  const picked=await page.request.post('/api/conversations',{data:{company,conversation:chat.split('/').pop(),intent:'model',choice:{provider:'anthropic',model:'claude-sonnet-4-6'}}});
-  expect(picked.status()).toBe(200);
   expect(switches()).toEqual(before);
  });
 
- test('a model no Provider lists is refused by both writers, and the Engine is never asked to change a model', async({page})=>{
+ test('a model no Provider lists is refused by the Agent\'s setting, and the Engine is never asked to change a model', async({page})=>{
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  const picked=await page.request.post('/api/conversations',{data:{company,conversation:chat.split('/').pop(),intent:'model',choice:{provider:'anthropic',model:'claude-haiku-9'}}});
-  expect([picked.status(),(await picked.json()).error]).toEqual([409,'conversationModelNotEnabled']);
   const written=await page.request.post('/api/agent-settings',{data:{company,agent:lead,setting:'model',value:'anthropic/claude-haiku-9'}});
   expect([written.status(),(await written.json()).error]).toEqual([409,'settingModelNotEnabled']);
   expect(fake.settings.profiles.get(co)?.model).toBe('claude-opus-4-6');
