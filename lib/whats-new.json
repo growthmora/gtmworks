@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1095,
+  "date": "2026-11-30",
+  "en": { "title": "A chat runs on its agent’s model", "body": "A Conversation has no model of its own any more: every chat runs on the model set in its Agent’s settings, so there is one place to change it. A chat that had a model of its own carries on with its Agent’s from the update, and nothing is asked." },
+  "ar": { "title": "المحادثة بقت شغالة على موديل الوكيل", "body": "المحادثة مبقاش ليها موديل خاص بيها: كل محادثة بقت شغالة على الموديل اللي متظبط في إعدادات الوكيل، فبقت فيه حتة واحدة تغيّره منها. أي محادثة كان ليها موديل خاص بيها هتكمّل على موديل الوكيل من التحديث، ومفيش حاجة هتتسأل." }
+ },
+ {
   "issue": 1072,
   "date": "2026-11-29",
   "en": { "title": "A chat shows its messages without a loading flash", "body": "A chat you just started, or one you reload after reading it in this tab, now goes straight to its messages, with no loading placeholder in between, even on a slow device." },

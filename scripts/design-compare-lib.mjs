@@ -160,10 +160,6 @@ export const screens = {
   // #153. The composer's "+" menu, opened in the Conversation with Lead.
   'plus-menu': { reference: { steps: [{ click: '.composer [data-action="plus-menu"]:visible' }, { waitFor: '[data-plus-menu]:not([hidden])' }, { finish: '[data-plus-menu]:not([hidden])' }] }, builtPath: '/c/rs-learning/chat',
    builtSteps: [{ click: '.composer__btn[aria-haspopup="menu"]' }, { waitFor: '.composer .menu' }, { finish: '.composer .menu' }] },
-  // #158. The same menu in a Conversation, scrolled to its end: Connect apps and the Owner's Model. Built: a Conversation's
-  // own address (pass --built-path /c/rs-learning/conversations/<id>; its Model rows are the Agent's Engine's).
-  'plus-menu-model': { reference: { steps: [{ click: '.composer [data-action="plus-menu"]:visible' }, { waitFor: '[data-plus-menu]:not([hidden])' }, { finish: '[data-plus-menu]:not([hidden])' }, { scrollTo: '[data-plus-menu]:not([hidden]) [data-action="pick-model"]:last-child' }] }, builtPath: null,
-   builtSteps: [{ click: '.composer__btn[aria-haspopup="menu"]' }, { waitFor: '.composer .menu [role="menuitemradio"]' }, { finish: '.composer .menu' }, { scrollTo: '.composer .menu [role="menuitemradio"]:last-child' }] },
   // #202. The composer's "+" menu, Connect apps: the apps sheet over the Conversation with Lead, the keyboard in its search.
   'plus-apps': { reference: { steps: [{ click: '.composer [data-action="plus-menu"]:visible' }, { waitFor: '[data-plus-menu]:not([hidden])' }, { click: '[data-plus-menu]:not([hidden]) [data-action="open-apps"]' }, { waitFor: '#apps[open] #apps-q' }, { finish: '#apps[open]' }] }, builtPath: '/c/rs-learning/chat',
    builtSteps: [{ click: '.composer__btn[aria-haspopup="menu"]' }, { waitFor: '.composer .menu' }, { click: '.composer .menu [aria-haspopup="dialog"]' }, { waitFor: 'dialog.apps-sheet[open] #apps-q' }, { finish: 'dialog.apps-sheet[open]' }] },

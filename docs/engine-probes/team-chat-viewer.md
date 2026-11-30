@@ -1,0 +1,140 @@
+# Where are a team chat turn's live Steps and its Stop? (team chat grill, 2026-11-30)
+
+**On the chat's own event stream, which only a viewer attached to the Engine's gateway is sent.** gtmworks carries a
+person's message into a team chat as a Run and reads that Run. The Engine runs the turn in the Bot Chat's own queue and
+publishes every Step of it on the session's event stream; the Run is told only how the turn ended. Hermes Desktop shows
+live Steps and Stop in a Bot's Bot Chat on the same pinned Engine because it is attached to that stream as a viewer.
+gtmworks is not attached to it, so its team chat shows nothing until the reply lands and cannot stop a turn (ADR 0037
+item 7). It is one missing connection, and it is the same one a question or a permission request in a team chat needs
+(`bot-mode.md`, question 7, #1052).
+
+| Part | Verdict | Why |
+| --- | --- | --- |
+| Live Steps in a team chat | **there, for a viewer** | A viewer on the gateway's socket is sent `message.start`, `agent.step`, `tool.generating`, `tool.start`, `tool.complete`, `message.delta` and `message.complete` as they happen, for a turn started on the Run API. That Run's own stream carries only `run.completed` (question 1). |
+| Stop in a team chat | **there, for a viewer** | The viewer's `session.interrupt`, with the turn's execution generation, ends the turn within a second: the Run reads `cancelled` and the reply never arrives. The Run's own `/stop` only ends the Run while the turn finishes (question 2; `bot-mode.md`, question 2). |
+| Leaving the chat and coming back | **nothing is lost** | A turn runs with no viewer attached. A viewer that attaches mid-turn reads `running: true` and is sent every Step from then on (question 3). The Steps before it attached are in the session, where gtmworks already reads a turn. |
+| The way in from gtmworks | **one viewer inside the Engine** | The gateway's own listener is on loopback inside the Engine's container. Hermes's own door for a client on another machine is its Webapp, which is that listener bound where others reach it; it is behind a person's sign-in and refuses the Engine's key (question 4). A process inside the Engine reaches the gateway with the Engine's own client, as Hermes's own dashboard does. |
+
+Measured on 2026-11-30 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
+the image `scripts/engine-template.yml` pins, unmodified, with the fake model of `engine-stack/`. The Engine runs with
+the install's managed configuration mounted where the template mounts it. The probe starts each turn as gtmworks does,
+with `POST /p/<profile>/v1/runs {input, session_id: <Bot Chat>}` on the Run API, and watches the same chat as the Desktop
+does: `viewer.py` runs inside the Engine's container, attaches through the Engine's own client
+(`hermes_cli/gateway_client.py`, `connect_gateway`), calls `session.resume` and prints every frame it is sent.
+
+Run it again with `sh docs/engine-probes/team-chat-viewer/run.sh` (about four minutes). It stands up the throwaway Engine
+of `docs/engine-probes/engine-stack/` (#823), runs `team-chat-viewer/probe.mjs`, prints the lines in section 4 and
+removes everything it made. An answer other than the recorded one exits non-zero. On a rootless Docker run it as
+`STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/team-chat-viewer/run.sh`.
+
+# 1. What the Engine answered
+
+Profile `alpha` is marked as a Bot and its Bot Chat is made as `lib/engine/bot-chat.mjs` makes it.
+
+| Question | What was asked | Answer |
+| --- | --- | --- |
+| 1. Live Steps | A viewer attached to alpha's Bot Chat (`session.resume {session_id, omit_messages: true}`); then a Run in that chat whose model waits 2 s, calls `skills_list` and replies; the Run's own `GET …/events` read beside it | **The viewer is sent the turn as it happens; the Run is not.** The Run's event stream: `["run.completed"]`. The viewer's frames, in order: `session.info`, `message.start`, `agent.step`, `thinking.delta`, `tool.generating`, `message.delta`, `tool.start`, `tool.complete`, `agent.step`, `session.usage`, `message.delta`, `message.complete`. `tool.start` names the tool, its call id and its arguments (`{"name": "skills_list", "tool_call_id": "call_0_skills_list", "args": {}}`); `tool.complete` adds the result and `is_error`; `message.delta` carries the reply's text as it is written; `message.complete` carries the whole reply and `outcome: completed`. Every turn frame carries the turn's `execution_generation`, its `admission_id` and a sequence number. |
+| 2. Stop | A viewer attached; a Run whose model takes 20 s; two seconds after the turn's first frame the viewer sends `session.interrupt {session_id, execution_generation}` | **The turn stops.** The interrupt answered the session's handle. The viewer was sent `agent.print` "⚡ Interrupted during API call." and `message.complete` with `outcome: cancelled`. The Run ended `cancelled` 3.1 s after it started. 22 s later, past the model's 20 s, the chat held the person's message and one assistant message, the Engine's own "Your request was not processed. Send it again if you still want me to carry it out."; the reply the model would have given never arrived. |
+| 3. A viewer that arrives mid-turn | A Run whose model waits 6 s, calls `skills_list` and replies, with no viewer attached; a viewer attaches 2.5 s in | **It joins the turn.** Its `session.resume` read `running: true`, the turn's `execution_generation` and the stream's `last_sequence`. It was then sent `tool.generating`, `tool.start`, `tool.complete`, `agent.step`, `message.delta` and `message.complete`. The Run ended `completed`, as with no viewer. |
+| 4. The way in from outside | The Engine's listening sockets, read inside its container; then `webapp: {enabled: true, host: 0.0.0.0, port: 9120}` written to its `config.yaml` and the Engine restarted; then, from another container on the Engine's network, `GET /api/profiles` and `/api/ws?token=` on port 9120 with the Engine's key and with the Webapp's own stored browser credential (`webapp/session-token`) | **Loopback by default; a person's sign-in when opened.** Before: the Run API on `:8642` and the management listener on `:9119` at the network's address, and the gateway's own listener on `127.0.0.1` at a port the Engine picks. With the Webapp on, that listener is `0.0.0.0:9120`. `GET /api/profiles` there answered 401 `{"error": "session_expired", …, "login_url": "/login"}` for both credentials, and `/api/ws?token=` refused both. |
+
+# 2. The source behind each answer
+
+All paths are in the pinned image, under `/opt/hermes`.
+
+- **Why the Run carries only its end.** A Run whose session is the Bot Chat is admitted to that chat's queue and then
+  driven by the queue's receipt alone (`gateway/platforms/api_server_runs.py:1011`, `_execute_run_via_live_owner`): "The
+  receipt is the only truth about the turn … `/stop` cannot reach the owner's turn". It publishes `run.<status>` and
+  nothing else. An ordinary Run publishes its Steps on the Run itself (`:1072`, `_run_event(run_id, "message.delta", …)`).
+- **Where the Steps go instead.** The turn's runner publishes each Step as an execution event on the session
+  (`gateway/run_turn_runner.py:208`, `_publish_execution` → `authority.publish_execution`): `tool.start` and
+  `tool.complete` in `gateway/run_turn_progress.py:855`, `message.delta` in `gateway/run_turn_runner.py:308`. For a turn
+  of a local session, which a Bot Chat is, the runner also installs the viewer's sinks
+  (`gateway/run_turn_runner.py:1354`, `local_viewer_events.wire`): `tool.generating`, `thinking.delta`, `agent.print`
+  (`gateway/local_viewer_events.py:35–58`). The module's own account: "Turn events a local viewer (the classic CLI, TUI,
+  Desktop) reads from the canonical stream."
+- **Who is sent them.** A client that calls `session.resume` on the gateway's socket is attached to the session and
+  subscribed to its stream (`gateway/session_controls.py:615`, `resume` → `authority.attach`; the reply carries
+  `running`, `execution_generation`, `last_sequence`, `subscription_id`, `prompts`). `session.events.since` reads the
+  stream again from a sequence number (`:239`).
+- **Stop.** `session.interrupt` (`gateway/session_controls.py:909`) → `SessionAuthority.interrupt`
+  (`gateway/session_authority.py:934`): it needs the `session:control` capability and the turn's own generation
+  (`stale_generation` otherwise), and interrupts the agent that runs the turn.
+- **The same viewer answers a prompt.** A question or a flagged command of a Bot Chat turn waits only when a subscriber
+  holds `session:respond` (`gateway/session_local.py:114`, `_unanswerable_clarify`), and is answered with
+  `clarify.respond` and `approval.respond` on the same socket (`gateway/session_controls.py:931`, `:937`). Measured in
+  `bot-mode.md`, questions 7b to 7e.
+- **The management listener is not that viewer.** It is the standalone dashboard, a process of its own
+  (`/opt/hermes/docker/s6-rc.d/dashboard/run`), with no session authority (`bot-mode.md`, question 7f). When that process
+  takes a prompt for a chat the gateway owns, it forwards the prompt to the owner and relays back two frames only: "Not
+  its deltas" (`tui_gateway/owner_forward.py:44`, `_RELAYED = {"message.start", "message.complete"}`).
+- **The gateway's own listener.** "The native session WebSocket (ticketed `/api/ws` — every local CLI/TUI/Desktop
+  session)" (`gateway/run_api.py:1–14`). It binds `127.0.0.1` at an ephemeral port unless the Webapp is on
+  (`gateway/webapp_listener.py:47`, `WebappSettings.bind`). A local client's ticket is minted on the owner-only control
+  socket (`hermes_cli/gateway_client.py:273`, `_session_ticket`).
+- **Hermes's own remote door.** `webapp.enabled` binds that listener to `webapp.host`/`webapp.port`, and the host may
+  only be a loopback name or a wildcard (`gateway/webapp_listener.py:1–15`, `:106`). A wildcard bind "is gated by
+  dashboard sign-in like any non-loopback listener". Behind that gate a socket opens with a signed-in browser's one-use
+  ticket or a signed-in user's access token, and "the legacy in-process `_SESSION_TOKEN` is rejected in gated mode"
+  (`hermes_cli/web_server_chat.py:204–227`). The sign-in is a person's: a password or an OAuth provider
+  (`docker/s6-rc.d/dashboard/run:31–36`). This last part was read, not run: the probe measured the refusal of the two
+  standing credentials a server could hold, not a signed-in session.
+- **A process inside the Engine reaching the gateway.** Hermes's own standalone dashboard does it for a session edit: it
+  discovers the gateway that serves the profile and dials it with `connect_gateway` (`hermes_cli/web_server_sessions.py:252`,
+  `_mutate_via_gateway_owner`). gtmworks's plugin route is mounted in that same dashboard process
+  (`lib/engine/gtmworks-plugin/dashboard/plugin_api.py`), and `viewer.py` is that same client, run as the Engine's user.
+
+# 3. What this means
+
+- **One connection gives the team chat everything Hermes Desktop's Bot Chat has.** A viewer attached to the chat is sent
+  the Steps, may stop the turn, and is the viewer a question or a permission request waits for. ADR 0037 item 7 ("no
+  live steps and no Stop … asked of Hermes's maintainers") rested on reading the Run's stream; nothing needs asking of
+  the maintainers.
+- **The viewer is gtmworks's plugin, inside the Engine.** It is the fallback #1052 named and left undecided. The
+  alternative, Hermes's Webapp, needs a wildcard bind on the Engine, which the sandbox's network would reach
+  (`scripts/engine-template.yml`, #390), a second listener and a person's sign-in kept by a server. The plugin needs one
+  route on the listener gtmworks already speaks to, behind the Engine's key, and Hermes's own client. It leans on
+  Engine internals (`hermes_cli.gateway_client`, `hermes_cli.gateway_runtime`), so each bump of the Engine pin runs this
+  probe again (ADR 0039's accepted limit).
+- **gtmworks still starts the turn on the Run API.** The Run's `delivery_id` is what links a message to the Member who
+  wrote it (ADR 0037 item 2). The viewer adds the watching, the Stop and the answers; it does not replace the send.
+- **With nobody on the chat there is no viewer.** A turn runs the same and its reply is read from the session, as today;
+  a question is declined at once and a flagged command waits the Engine's window and is refused (`bot-mode.md`, 7a and
+  7c). A Member who opens the chat mid-turn joins it.
+- **A stopped turn leaves the Engine's own line** in the chat, "Your request was not processed. Send it again if you
+  still want me to carry it out.", stored as the Agent's message.
+- **Not asked here.** What a second viewer on the same chat is sent, and a plugin route that holds the connection open
+  for a browser, are the build's to prove on the fake Engine and on this stack.
+
+# 4. The run
+
+```
+engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
+run api: http://127.0.0.1:28711/health 200
+management: http://127.0.0.1:28712/api/profiles 200
+env file: /tmp/gtmworks-engine-stack/team-chat-viewer.env
+engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+alpha's Bot Chat: local-2e426a03df69ae2ae2502c803c1c31264fe2f2ce3d21a3f40e6b6d2f2778914f
+question 1: the viewer attached (running false, prompts []); the Run ended completed
+question 1: the Run's own event stream: ["run.completed"]
+question 1: the viewer was sent 25 frames: gateway.ready, session.info, message.start, session.info, platforms.changed, agent.step, thinking.delta×2, tool.generating, thinking.delta, message.delta, tool.start, tool.complete, agent.step, session.usage, thinking.delta×2, message.delta, thinking.delta, session.usage, session.info, message.complete, session.info, platforms.changed×2
+question 1: its tool.start names {"name":"skills_list","tool_call_id":"call_0_skills_list","args":{}}; its message.complete carries {"text":"the skills are listed 5c2b2e7e","outcome":"completed"}
+YES question 1-live-steps: a viewer on the gateway's socket is sent a Bot Chat turn's Steps as they happen (message.start, agent.step, tool.generating, tool.start, tool.complete, message.delta, message.complete), for a turn started on the Run API, while that Run's own stream carries only run.completed
+question 2: the viewer's session.interrupt, sent with the turn's execution generation 2, answered {"execution_state":"running"}
+question 2: the Run ended cancelled after 3.1 s (its model was to take 20 s); the viewer's frames: gateway.ready, session.info, message.start, session.info, platforms.changed, agent.step, thinking.delta×2, agent.print, session.usage, session.info, message.complete, session.info, platforms.changed
+question 2: its message.complete: {"text":"Operation interrupted: waiting for model response (2.2s elapsed).","outcome":"cancelled"}
+question 2: 22 s later, past the model's 20 s, the chat holds 2 new messages: ["user:Message from Mona: a long job 42be7143.","assistant:Your request was not processed. Send it again if you still want me to carry it out."]
+YES question 2-stop: the viewer's session.interrupt stops a Bot Chat turn started on the Run API: the turn ends within a second, its Run reads cancelled, and the reply the model would have given never arrives (the Run's own /stop only ends the Run while the turn finishes: docs/engine-probes/bot-mode.md, question 2)
+question 3: a viewer attaching 2.5 s into a turn read running true, generation 3, last_sequence 37; the Run ended completed
+question 3: it was then sent 20 frames: gateway.ready, thinking.delta, tool.generating, thinking.delta, message.delta, tool.start, tool.complete, agent.step, session.usage, thinking.delta, platforms.changed, thinking.delta, message.delta, thinking.delta, session.usage, session.info, message.complete, session.info, platforms.changed×2
+YES question 3-late-viewer: a turn does not depend on a viewer: it runs with none attached, a viewer that attaches mid-turn reads running true and is sent every Step from then on, and the turn ends the same
+question 4: the Engine listens on ["127.0.0.1:51169","172.29.56.10:9119","172.29.56.10:8642","127.0.0.11:39081"] (the Run API on 8642 and the management listener on 9119 at the network's address; the gateway's own listener on loopback)
+question 4: with webapp.enabled on a wildcard bind the gateway's listener is 0.0.0.0:9120; GET /api/profiles there with the Engine's key answered 401 {"error":"session_expired","detail":"Unauthorized","reason":"invalid_or_expired_session","login_url":"/login"}; with the Webapp's own stored browser credential 401
+question 4: /api/ws?token= on that listener: the Engine's key refused, the stored browser credential refused
+YES question 4-webapp-gate: the gateway's own listener is on loopback unless Hermes's Webapp is turned on, and a Webapp bound where another container reaches it is behind the dashboard's sign-in: it refuses the Engine's key and its own stored browser credential on REST and on /api/ws, so a server has no standing credential for it
+
+VERDICT live Steps in a team chat: there, for a viewer — the Engine sends a Bot Chat turn's Steps on the session's own event stream, to a viewer attached on the gateway's socket, and nothing of them on the Run that carried the message. gtmworks reads the Run, so it sees only the end.
+VERDICT Stop in a team chat: there, for a viewer — session.interrupt on the gateway's socket stops the turn; the Run's own /stop cannot.
+VERDICT leaving and coming back: nothing is lost — the turn runs with no viewer, and a viewer that attaches mid-turn is sent the rest.
+VERDICT the way in: one viewer inside the Engine — the gateway's socket is local to the Engine, and Hermes's own remote door (the Webapp) is a person's sign-in, not a server's key. The same viewer is what a question or a permission request needs (docs/engine-probes/bot-mode.md, question 7).
+```
