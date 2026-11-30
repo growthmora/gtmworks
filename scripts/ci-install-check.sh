@@ -2644,15 +2644,56 @@ grep -Fx 'Update now button: on. Automatic updates: off.' "$RUNNER_TEMP/updater-
 grep -Fx 'Updater: cron, every minute' "$RUNNER_TEMP/updater-status.log" || fail 'status names the updater'
 # v0.0.1 is out: the Owner clicks Update now, and one run of the updater installs it, as the timer would.
 echo '[{"tag_name":"v0.0.0"},{"tag_name":"v0.0.1"}]' > "$releases/releases.json"
+# Before writing a backup, update needs twice the last archive's size free (#1115): a filesystem that answers with less
+# makes the check fail with a plain message, before the backup and before anything changes.
+head_before=$(cat .install-release) || fail 'read the release before the low-space update'
+web_before=$(compose ps -q web) || fail 'read the web container before the low-space update'
+mkdir -p backups "$RUNNER_TEMP/low-space-bin"
+dd if=/dev/zero of="backups/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-1.tgz" bs=1048576 count=1 2> /dev/null || fail 'make a last archive of 1 MiB'
+printf '%s\n' '#!/bin/sh' "echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'" "echo 'fake 1000000 1 100 1% /'" > "$RUNNER_TEMP/low-space-bin/df"
+chmod 755 "$RUNNER_TEMP/low-space-bin/df"
+if PATH="$RUNNER_TEMP/low-space-bin:$PATH" gtmworks update > "$RUNNER_TEMP/low-space.log" 2>&1; then cat "$RUNNER_TEMP/low-space.log"; fail 'an update without room for its backup must fail'; fi
+cat "$RUNNER_TEMP/low-space.log"
+grep -F 'Not enough free space in ' "$RUNNER_TEMP/low-space.log" || fail 'the low-space refusal says what is wrong'
+grep -F 'Nothing was changed.' "$RUNNER_TEMP/low-space.log" || fail 'the low-space refusal says nothing changed'
+[[ $(cat .install-release) == "$head_before" && $(compose ps -q web) == "$web_before" ]] || fail 'the low-space refusal changes nothing'
+rm -f backups/gtmworks-*.tgz
+# The update keeps the newest 10 archives plus the newest of each of the last 7 days (#1115): 24 dated archives, four a
+# day for the six days before today, and its own become the 13 kept; the file the owner put there stays.
+keep_file='backups/not-a-backup.txt'
+: > "$keep_file"
+for age in 1 2 3 4 5 6; do
+  day=$(date -u -d "$age days ago" +%Y%m%d) || fail 'date a seeded backup'
+  for n in 1 2 3 4; do printf '%s' "$day-$n" > "backups/gtmworks-${day}T0${n}0000Z-$$.tgz"; done
+done
+[[ $(find backups -maxdepth 1 -name 'gtmworks-*.tgz' | wc -l) == 24 ]] || fail 'the update starts with 24 dated archives'
 [[ $(owner request) == requested ]] || fail "the Owner's request is recorded"
 # The cron line itself runs it, as cron's shell would (its `\%` read back as `%`), not a command typed here.
 cron_command=$(grep -F '# gtmworks updater' "$CRONTAB_FILE" | sed -E 's/^([^ ]+ ){5}//; s/\\%/%/g')
 sh -c "$cron_command" || { cat .gtmworks-updater.log; fail 'the cron line runs the updater, which runs the update'; }
 [[ $(cat .install-release) == "$next" && $(cat .gtmworks-version) == v0.0.1 ]] || fail 'the updater installed the newest release of the channel'
+archive=$(sed -n 's/^Backup: //p' .gtmworks-updater.log | tail -n 1)
+[[ -n $archive && -f $archive ]] || fail 'the update keeps the archive it just made'
+[[ $(find backups -maxdepth 1 -name 'gtmworks-*.tgz' | wc -l) == 13 ]] || fail 'the update keeps the newest 10 archives and the newest of each of the last 7 days'
+for age in 1 2; do
+  day=$(date -u -d "$age days ago" +%Y%m%d) || fail 'date a kept backup'
+  for n in 1 2 3 4; do
+    [[ -f "backups/gtmworks-${day}T0${n}0000Z-$$.tgz" ]] || fail "the update keeps the ten newest archives (day $age, $n)"
+  done
+done
+for age in 3 4 5 6; do
+  day=$(date -u -d "$age days ago" +%Y%m%d) || fail 'date a kept daily backup'
+  [[ -f "backups/gtmworks-${day}T040000Z-$$.tgz" ]] || fail "the update keeps the newest archive of day $age"
+  for n in 1 2 3; do
+    [[ ! -e "backups/gtmworks-${day}T0${n}0000Z-$$.tgz" ]] || fail "the update removes an older archive of day $age"
+  done
+done
+[[ -f $keep_file ]] || fail 'the update touches no file gtmworks did not make'
 [[ $(state) == 'updated v0.0.1' ]] || fail 'the updater records the version it installed'
 [[ $(owner read) == 'updated v0.0.1 button-on' ]] || fail 'the Owner reads Updated to v0.0.1'
 probe 'after the updater'
-gtmworks status || fail 'healthy after the updater'
+gtmworks status | tee "$RUNNER_TEMP/updater-status-after.log" || fail 'healthy after the updater'
+grep -E '^Backups: 13 archives, .+ in .*/backups\.$' "$RUNNER_TEMP/updater-status-after.log" || fail 'gtmworks status prints the count and total size of backups'
 # The button off: the Owner is refused, and a request recorded before is ignored by the updater.
 gtmworks update-button off || fail 'gtmworks update-button off'
 [[ $(owner refused) == refused ]] || fail 'with the button off the request is refused'

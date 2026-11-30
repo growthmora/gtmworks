@@ -549,6 +549,47 @@ test('a release image without its get.sh: the command comes from the release tag
  assert.equal(m.file('gtmworks.sh'),getText);
 });
 
+test('gtmworks update prunes backups/ to the newest ten and one per day, and leaves other files alone', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const backups=join(m.dir,'backups');
+ mkdirSync(backups,{recursive:true});
+ const day=offset=>new Date(Date.now()-offset*86400000).toISOString().slice(0,10).replaceAll('-','');
+ // Four a day for each of the six days before today, a file the owner put there, and the backup the installer makes
+ // (the fixture's own name, which gtmworks did not make and must leave alone).
+ for(let age=1;age<=6;age++) for(let n=1;n<=4;n++) writeFileSync(join(backups,`gtmworks-${day(age)}T0${n}0000Z-1.tgz`),`old ${age}-${n}`);
+ writeFileSync(join(backups,'notes.txt'),'mine');
+ ok(m.gtmworks(['update']));
+ const kept=readdirSync(backups).filter(name=>/^gtmworks-\d{8}T\d{6}Z-/.test(name)).sort();
+ // The ten newest, and the newest of days 4 to 6; days 1 and 2 keep all four and day 3 its two newest, by the ten.
+ assert.equal(kept.length,13,kept.join('\n'));
+ for(const age of [1,2]) for(let n=1;n<=4;n++) assert.ok(kept.includes(`gtmworks-${day(age)}T0${n}0000Z-1.tgz`),`day ${age} archive ${n}`);
+ for(const age of [3,4,5,6]) assert.ok(kept.includes(`gtmworks-${day(age)}T040000Z-1.tgz`),`newest of day ${age}`);
+ for(const name of [`gtmworks-${day(3)}T010000Z-1.tgz`,`gtmworks-${day(4)}T010000Z-1.tgz`,`gtmworks-${day(6)}T030000Z-1.tgz`]) {
+  assert.equal(kept.includes(name),false,`${name} is pruned`);
+ }
+ assert.ok(existsSync(join(backups,'notes.txt')),'a file gtmworks did not make is untouched');
+ assert.ok(existsSync(join(backups,'gtmworks-test.tgz')),'the backup the update made is kept');
+});
+
+test('a backup with less than twice the last archive free stops before changing anything', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const backups=join(m.dir,'backups');
+ mkdirSync(backups,{recursive:true});
+ const today=new Date().toISOString().slice(0,10).replaceAll('-','');
+ writeFileSync(join(backups,`gtmworks-${today}T000000Z-1.tgz`),Buffer.alloc(1024*1024));
+ // The filesystem answers 100 KiB free: two of the 1 MiB archive do not fit, even after nothing is pruned.
+ writeFileSync(join(m.root,'bin/df'),'#!/bin/sh\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\nfake 1000000 1 100 1%% /\\n"\n',{mode:0o755});
+ m.clear();
+ const failed=m.gtmworks(['update']);
+ assert.equal(failed.status,1,failed.stdout); assert.match(failed.stderr,/Not enough free space in .*\/backups for the backup: it needs about 2097152 bytes/);
+ assert.match(failed.stderr,/Nothing was changed\./);
+ assert.deepEqual(m.installer(),[],'no backup and no update ran');
+ assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
+ assert.equal(existsSync(join(backups,`gtmworks-${today}T000000Z-1.tgz`)),true,'the last archive stays');
+});
+
 test('a fetched command that is not the gtmworks installer is refused before anything changes, and the old copy stays', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
