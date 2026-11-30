@@ -7948,9 +7948,9 @@ begin
  select * into current_agent from public.hermes_agents where id=a and company_id=c;
  if current_agent.id is null then raise exception 'hermesAgentNotFound' using errcode='P0002'; end if;
  if current_agent.is_default then raise exception 'hermesMainAgent' using errcode='P0001'; end if;
- delete from public.hermes_agents where id=a;
  select name into actor from public.people where id=auth.uid();
  perform public.log_agent_event(c,auth.uid(),actor,a,'REMOVE_HERMES_AGENT','{}');
+ delete from public.hermes_agents where id=a;
 end;
 $$;
 

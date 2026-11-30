@@ -23,6 +23,6 @@ select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000
  'an Owner removes another Agent');
 reset role;
 select is((select concat_ws('|',action,details->>'agent_name') from public.company_log where company_id='10000000-0000-0000-0000-000000000001' and action='agent_removed' order by id desc limit 1),
- 'agent_removed','the change is in the company log');
+ 'agent_removed|Scout','the change is in the company log');
 select * from finish();
 rollback;
