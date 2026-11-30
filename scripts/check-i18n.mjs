@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 // The Role is Administrator / أدمن (#902). The install owner (صاحب التثبيت) and the CLI's --owner flag are not the Role.
@@ -53,11 +53,27 @@ export function literalProblems(file, source) {
  return [...new Set(problems)];
 }
 function files(directory) {return readdirSync(directory,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?files(`${directory}/${entry.name}`):[`${directory}/${entry.name}`]);}
+// The split catalogues are found by their files, so no second list of their names can fall behind: a name is one with
+// either language's file beside the other's.
+export function splitCatalogueProblems(directory='lib/messages') {
+ const names=new Set(readdirSync(directory).flatMap(file=>{ const match=file.match(/^(.+)\.(?:en|ar)\.json$/); return match?[match[1]]:[]; }));
+ const problems=[];
+ for(const name of [...names].sort()) {
+  const messages={};
+  for(const language of ['en','ar']) {
+   const file=`${directory}/${name}.${language}.json`;
+   if(!existsSync(file)) { problems.push(`${name}: a split catalogue needs both languages, and ${file} is missing`); continue; }
+   messages[language]=JSON.parse(readFileSync(file,'utf8'));
+  }
+  if(messages.en&&messages.ar) problems.push(...catalogueProblems(messages.en,messages.ar).map(problem=>`${name}: ${problem}`));
+ }
+ return problems;
+}
 export function checkI18n() {
  const en=JSON.parse(readFileSync('lib/messages/en.json','utf8')),ar=JSON.parse(readFileSync('lib/messages/ar.json','utf8'));
  const problems=catalogueProblems(en,ar);
  // Strings used only by server components live in their own pair so the browser bundle does not carry them.
- for(const name of ['skills','member-note','conversation','ready-made','agent-card','apps']) problems.push(...catalogueProblems(JSON.parse(readFileSync(`lib/messages/${name}.en.json`,'utf8')),JSON.parse(readFileSync(`lib/messages/${name}.ar.json`,'utf8'))).map(problem=>`${name}: ${problem}`));
+ problems.push(...splitCatalogueProblems());
  for(const file of [...files('app'),...files('lib'),...files('components')].filter(file=>/\.(tsx?|mjs)$/.test(file)&&!file.endsWith('.d.mts'))) problems.push(...literalProblems(file,readFileSync(file,'utf8')));
  return problems;
 }

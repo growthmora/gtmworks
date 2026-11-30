@@ -2,7 +2,7 @@ import { test, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fakeHermes } from './fake-hermes.mjs';
 import { callLimit, engineRequest, EngineFailure, forgetListeners, listenerHealth } from '../lib/engine/transport.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
@@ -184,9 +184,10 @@ test('no module outside the transport makes a request to an Engine', ()=>{
  for(const path of files) {
   if(path===join('lib','engine','transport.mjs')) continue;
   const text=readFileSync(path,'utf8');
-  const driver=path.startsWith(join('lib','engine'))||/^lib[/\\]hermes/.test(path);
+  // lib/engine-targets.mjs is not under lib/engine: the separator keeps it, and every other module, outside the driver.
+  const driver=path.startsWith(join('lib','engine')+sep)||/^lib[/\\]hermes/.test(path);
   if(driver&&/\bfetch\(|new WebSocket\(/.test(text)) offenders.push(`${path}: a request of its own`);
-  if(/url\.port\s*=\s*'9119'|\/v1\/runs['`/]|managementRoot\(/.test(text)&&!driver) offenders.push(`${path}: an Engine listener's address`);
+  if(/url\.port\s*=\s*'9119'|\b9119\b|\b8642\b|\/v1\/runs['`/]|managementRoot\(/.test(text)&&!driver) offenders.push(`${path}: an Engine listener's address`);
  }
  assert.deepEqual(offenders,[]);
 });

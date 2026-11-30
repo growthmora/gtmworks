@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // Components with their own catalogue (kept out of the catalogue every route loads) translate through a local helper;
 // every key they ask for is in both of their catalogues, so a typo fails here, not at render.
@@ -27,4 +29,16 @@ test('every key a split catalogue owner asks for is in its catalogue in both lan
    for (const key of keys) assert.ok(Object.hasOwn(catalogue, key), `${file}: ${key} in ${name}.${language}.json`);
   }
  }
+});
+test('the message check finds every split catalogue by its files, and needs both languages', async () => {
+ const { splitCatalogueProblems } = await import('../scripts/check-i18n.mjs');
+ const dir = mkdtempSync(join(tmpdir(), 'split-catalogues-'));
+ try {
+  writeFileSync(join(dir, 'pair.en.json'), JSON.stringify({ k: 'Hello {0}' }));
+  writeFileSync(join(dir, 'pair.ar.json'), JSON.stringify({ k: 'أهلاً {1}' }));
+  writeFileSync(join(dir, 'alone.en.json'), JSON.stringify({ k: 'Hello' }));
+  const problems = splitCatalogueProblems(dir);
+  assert.ok(problems.includes('pair: k: interpolation parameters differ'), problems.join('\n'));
+  assert.ok(problems.some(problem => /^alone: a split catalogue needs both languages, and .*alone\.ar\.json is missing$/.test(problem)), problems.join('\n'));
+ } finally { rmSync(dir, { recursive: true, force: true }); }
 });
