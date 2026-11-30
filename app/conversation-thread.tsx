@@ -42,8 +42,10 @@ const replyCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(m
 // What each drawn message is known by for its rise (lib/arrivals), and the element it is drawn as (its key in the list).
 // A message drawn as it was sent (`sending`, #756), and a turn still waiting (`queued`), are drawn again as the stored
 // message once the record holds it or its Run starts, under a new id, so the person's words are known by their text and
-// how many times it was said before: the stored message is the same one, drawn as another element, and does not rise
-// again. A typed answer to a question is the person's words the same way. A made Agent's card is known by its Agent.
+// how many times it was said before, and are drawn as that one element: the stored message is the same one, the element
+// stays in place, and a rise it began goes on without starting again (#1072: a new chat's first read can land while the
+// message it sent still rises). A typed answer to a question is the person's words the same way. A made Agent's card is
+// known by its Agent.
 const saidKinds=new Set([undefined,'queued','sending','answer']);
 const arrivals=(messages:ConversationRecord['messages']):Arrival[]=>{
  const said=new Map<string,number>();
@@ -51,7 +53,8 @@ const arrivals=(messages:ConversationRecord['messages']):Arrival[]=>{
   const element=`${message.kind||'m'}${message.id}`;
   if(message.author!=='person'||!saidKinds.has(message.kind)) return {key:element,element};
   const times=said.get(message.body)??0; said.set(message.body,times+1);
-  return {key:`said:${times}:${message.body}`,element};
+  const key=`said:${times}:${message.body}`;
+  return {key,element:key};
  });
 };
 // A card can be drawn first in a turn of its own and moved into the Agent's reply once it is in, which draws it again
@@ -203,7 +206,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    :message.author==='engine'?<li key={`summary${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="summary"><ShellIcon name="spark" className="note__icon"/><span><b>{c('conversationEngineSummary')}</b>{!!message.body&&<> <bdi dir="auto">{message.body}</bdi></>}</span></li>
    // #477: a job an asked Agent handed on is its own quiet row between the turns.
    :message.kind==='handedOn'&&message.cards?.[0]?.kind==='handed'?handed(message.cards[0],`handedOn${message.id}`,'li',rise(index).trim()||undefined)
-   :message.author==='person'?<li key={`${message.kind||'m'}${message.id}`} className={`turn turn--user msg${(message.kind==='queued'||message.kind==='sending')&&message.behind?' is-queued':''}${message.posting?' is-sending':''}${rise(index)}`} data-author="person" data-kind={message.kind} aria-busy={message.posting?true:undefined}>
+   :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${(message.kind==='queued'||message.kind==='sending')&&message.behind?' is-queued':''}${message.posting?' is-sending':''}${rise(index)}`} data-author="person" data-kind={message.kind} aria-busy={message.posting?true:undefined}>
    {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}
    {names&&<div className="sender sender--user"><bdi>{message.author_name||t('teamChatMember')}</bdi></div>}
    {!!message.body.trim()&&<div className="bubble-row"><ReaderTime at={message.created_at} className="bubble__time"/><div className="bubble bubble--user" dir="auto">{message.body}</div></div>}

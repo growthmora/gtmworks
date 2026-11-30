@@ -111,6 +111,7 @@ test('the message the session holds takes the drawn one\'s place once read: one 
  await expect.poll(() => turnOf('Plan the December campaign').length).toBe(1);
  const [drawn] = turnOf('Plan the December campaign');
  expect(drawn.classList.contains('msg-in'), 'the message rises in as it is sent').toBe(true);
+ const risen = drawn.getAnimations()[0];
  answer(Response.json({ conversation: 'cv-2' }));
  // Answered: no longer marked as sending.
  await expect.poll(() => turnOf('Plan the December campaign')[0]?.getAttribute('aria-busy')).toBeNull();
@@ -118,7 +119,8 @@ test('the message the session holds takes the drawn one\'s place once read: one 
  await expect.poll(() => turnOf('Plan the December campaign')[0]?.getAttribute('data-kind'), { timeout: 4000 }).toBeNull();
  const [kept] = turnOf('Plan the December campaign');
  expect(turnOf('Plan the December campaign'), 'drawn once').toHaveLength(1);
- expect(kept.classList.contains('msg-in'), 'the stored message does not rise in again').toBe(false);
+ expect(kept, 'the stored message is the drawn one, kept in its place (#1072)').toBe(drawn);
+ expect(kept.getAnimations().filter(animation => animation !== risen && (animation as CSSAnimation).animationName === 'gw-rise'), 'and does not rise in again').toEqual([]);
  expect(userTurns().indexOf(kept), 'in the same place').toBe(1);
  await expect.element(screen.getByText('Here is the plan.'), { timeout: 4000 }).toBeVisible();
  expect(turnOf('Plan the December campaign')).toHaveLength(1);
