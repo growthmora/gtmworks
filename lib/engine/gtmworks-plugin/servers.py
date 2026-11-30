@@ -41,6 +41,8 @@ _turns: dict[str, dict[tuple, float]] = {}
 _applied: dict[tuple, float] = {}
 # The profiles whose restart is running now.
 _running: set[str] = set()
+# Each profile's servers this plugin stopped whose connection has not come back yet.
+_stopped: dict[str, set[str]] = {}
 
 
 def _db():
@@ -104,11 +106,20 @@ def _restart(home: str, wanted: dict[str, float]) -> None:
             from tools.mcp_tool_common import _core
             with _profile_runtime_scope(Path(home)):
                 live = _live(set(wanted))
+                # A server this plugin stopped whose connection did not come back is connected again on the retry,
+                # though it is no longer live.
+                with _guard:
+                    stopped = set(_stopped.get(home, ()))
                 if live:
                     shutdown_mcp_servers(scope=_core._mcp_registry_scope(), names=live)
+                    with _guard:
+                        _stopped.setdefault(home, set()).update(live)
+                if live or stopped:
                     with suppress_interactive_oauth():
                         discovery.reconcile_mcp_servers_with_config()
-                    logger.info("gtmworks: MCP server(s) %s restarted from their saved entry", ", ".join(sorted(live)))
+                    with _guard:
+                        _stopped.pop(home, None)
+                    logger.info("gtmworks: MCP server(s) %s restarted from their saved entry", ", ".join(sorted(live | stopped)))
             with _guard:
                 for server, at in wanted.items():
                     _applied[(home, server)] = max(at, _applied.get((home, server), 0))
