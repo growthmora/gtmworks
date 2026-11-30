@@ -81,5 +81,37 @@
    "routine_results_seen",
    "take_morning_lease"
   ]
+ },
+ "handover": {
+  "issue": 1031,
+  "tables": ["agent_handovers", "note_runs"],
+  "functions": [
+   "answer_handover",
+   "begin_handover",
+   "close_handover_answer",
+   "close_handover_follow_up",
+   "close_handover_target",
+   "command_handover",
+   "conversation_handover_agents",
+   "conversation_handovers",
+   "end_handovers_stopped",
+   "handover_hand_to_agent",
+   "handover_not_finished",
+   "handover_root",
+   "handover_run_stopped",
+   "handover_runs_stopping",
+   "handover_start_unsure",
+   "handover_writer",
+   "handovers_due",
+   "keep_marked_handover_stopped",
+   "lead_hand_to_agent",
+   "may_hand_to_agent",
+   "pin_handover_tools",
+   "release_handover_start",
+   "stop_conversation_handovers",
+   "stop_late_handover_run",
+   "stop_open_handovers",
+   "stopped_runs_open"
+  ]
  }
 }

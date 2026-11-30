@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1031,
+  "date": "2026-11-29",
+  "en": { "title": "Agents message each other in their team chats", "body": "An Agent now asks another Agent from its team chat: both team chats show the message and the reply, with the other Agent's face and name, and the asking Agent carries on by itself once the reply arrives. From your private chat, an Agent makes a Card for another Agent instead." },
+  "ar": { "title": "الوكلاء بقوا يبعتوا لبعض في شات الفريق", "body": "الوكيل بقى يسأل وكيل تاني من شات الفريق بتاعه: شات الفريق بتاع الاتنين بيبيّن الرسالة والرد، بوش واسم الوكيل التاني، والوكيل اللي سأل بيكمّل لوحده أول ما الرد يوصل. ومن محادثتك الخاصة، الوكيل بيعمل بطاقة للوكيل التاني بدل كده." }
+ },
+ {
   "issue": 1058,
   "date": "2026-11-29",
   "en": { "title": "An agent whose profile is gone is shown as missing", "body": "An agent the agent engine no longer holds is drawn as Missing on its page and in the agents list, with one line to restore the engine’s backup or remove the agent, and nothing makes it again; a conversation with it says the agent is missing and sends nothing. The old code that moved an agent off a company’s profile is gone, so an install still holding a second agent there is refused before the update and told to update to v0.2.0 first." },

@@ -2,7 +2,7 @@
 -- served only installs from before ADR 0016 is gone. This first step keeps the previous release serving on its own
 -- functions (ADR 0023): it adds the one reader that names the Agent on a Company's own profile from the Engine's own
 -- naming rule, and stops listing the old `default` profile's move as work, since this release has no code that moves an
--- Agent between profiles. Its cutover (20270510000001_lost_profile_missing_cutover.sql) stops the keeper record being
+-- Agent between profiles. Its cutover (20270511000001_lost_profile_missing_cutover.sql) stops the keeper record being
 -- read, once the previous release no longer serves. Nothing is dropped and no row is deleted.
 
 -- The Agent on a Company's own profile `co-<company id>`, as the Engine names it: the main Agent when it runs there,

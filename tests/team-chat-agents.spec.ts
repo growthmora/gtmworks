@@ -1,0 +1,117 @@
+import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { laneHermes } from './lane-hermes';
+import { signIn } from './sign-in';
+
+// #1031 (spec #1017, ADR 0037 item 6): Agents message each other from their team chats with the Engine's own
+// message_agent, and the team sees both sides. The fake Engine plays the exchange the probe of #969 measured
+// (tests/fake-hermes.mjs messageAsks): the ask and the tool's answer in the asking Agent's chat, the message under the
+// Engine's head and its reply in the other Agent's chat (made by the Engine if it had none), and the reply back in the
+// asking Agent's chat as a process notice, with nothing waking it. The lane's worker starts the one Run that carries the
+// asking Agent on (lib/agent-replies.mjs). No wrapper or head of the Engine's is ever drawn.
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const company='10000000-0000-0000-0000-000000000001';
+const omar='20000000-0000-0000-0000-000000000001';
+const profileOf=(id:string)=>`ag-${id.replaceAll('-','')}`;
+let fake:Awaited<ReturnType<typeof laneHermes>>;
+let mona=''; let reach='';
+const chatOf=(agent:string)=>fake.settings.botChats.get(profileOf(agent));
+const runsIn=(agent:string)=>fake.settings.runs.filter(run=>run.session===chatOf(agent)?.id);
+const wakes=(agent:string)=>runsIn(agent).filter(run=>String(run.input).startsWith('[gtmworks]'));
+const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
+// Nothing of the Engine's own wrapping reaches the page: its head, its process notice, its tool answer, or the wake's words.
+const noWrapper=async(page:Page)=>{
+ for(const text of ['Message from 🤖','[IMPORTANT','Background process','bot_mode_dm','"status"','[gtmworks]','carry on with it']) await expect(page.locator('main .turns')).not.toContainText(text);
+};
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ query(`update public.people set name='Omar',language='en' where id='${omar}'`);
+ query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
+ query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
+  on conflict (company_id) do update set tools_confirmed=true,tools_pending=false`);
+ mona=randomUUID(); reach=randomUUID();
+ // Two Agents, each on its own Engine profile, the main one shown to every Member and Reach shown to the Owner.
+ query(`do $$ begin
+  insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${mona}','${company}',true),('${reach}','${company}',true);
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
+   ('${mona}','${company}','${randomUUID()}','Mona','Marketing',true,'${profileOf(mona)}'),
+   ('${reach}','${company}','${randomUUID()}','Reach','Meta ads',false,'${profileOf(reach)}');
+ end $$;`);
+ for(const agent of [mona,reach]) fake.settings.profiles.set(profileOf(agent),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ fake.settings.livePace=10;
+ fake.settings.messageAsks=input=>input.includes('Ask Reach')?{target:profileOf(reach),message:'How many leads came in this week?'}
+  :input.includes('Ask the root')?{target:'hermes',message:'Ping from Mona.'}:null;
+ fake.settings.messageAgentReply=(message,target)=>target==='default'?'Pong.':'42 leads came in.';
+ fake.settings.reply=(input:string)=>input.startsWith('[gtmworks]')?'Reach says 42 leads: I will plan the week with that.':'I asked.';
+});
+test.afterAll(async()=>{ await fake?.close(); });
+
+test('an Agent messages another from its team chat: both chats show both sides, and the asking Agent carries on once',async({page})=>{
+ test.setTimeout(180000);
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
+ await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
+ await send(page,'Ask Reach for the leads');
+ // Mona's own message to Reach, under Mona's name, sent to Reach; then Reach's reply with Reach's face and name.
+ const asked=page.locator('.msg[data-kind=toAgent]');
+ await expect(asked).toHaveCount(1,{timeout:20000});
+ await expect(asked.locator('.sender bdi').first()).toHaveText('Mona');
+ await expect(asked.locator('.sender__to')).toHaveText('to Reach');
+ await expect(asked.locator('.bubble')).toHaveText('How many leads came in this week?');
+ const answered=page.locator('.msg[data-kind=fromAgent]');
+ await expect(answered).toHaveCount(1,{timeout:20000});
+ await expect(answered.locator('.sender bdi').first()).toHaveText('Reach');
+ await expect(answered.locator('.sender .face')).toHaveAttribute('data-agent',reach);
+ await expect(answered.locator('.sender__to')).toHaveText('to Mona');
+ await expect(answered.locator('.bubble')).toHaveText('42 leads came in.');
+ // The worker starts one Run in Mona's chat for the reply, and Mona carries on with it, under the reply.
+ await expect.poll(()=>wakes(mona).length,{timeout:30000}).toBe(1);
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('I will plan the week with that',{timeout:20000});
+ await noWrapper(page);
+ // Two more passes of the worker (every 5 seconds) start no second Run for the same reply.
+ await page.waitForTimeout(12000);
+ expect(wakes(mona).length).toBe(1);
+ await page.reload();
+ await expect(page.locator('.msg[data-kind=fromAgent] .bubble')).toHaveText('42 leads came in.');
+ await noWrapper(page);
+ // Reach's own team chat, which the Engine made for the message: Mona's message with Mona's face and name, to Reach,
+ // then Reach's reply under its own name.
+ await page.goto(`/c/rs-learning/team/${reach}`);
+ await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Reach'})).toBeVisible();
+ const from=page.locator('.msg[data-kind=fromAgent]');
+ await expect(from).toHaveCount(1);
+ await expect(from.locator('.sender bdi').first()).toHaveText('Mona');
+ await expect(from.locator('.sender .face')).toHaveAttribute('data-agent',mona);
+ await expect(from.locator('.sender__to')).toHaveText('to Reach');
+ await expect(from.locator('.bubble')).toHaveText('How many leads came in this week?');
+ await expect(page.locator('.msg[data-author=agent]').last().locator('.bubble')).toHaveText('42 leads came in.');
+ await expect(page.locator('.msg[data-author=agent]').last().locator('.sender bdi').first()).toHaveText('Reach');
+ await noWrapper(page);
+ // Nothing woke Reach: it answered once, in the message's own turn.
+ expect(wakes(reach)).toEqual([]);
+});
+
+test('a message to the Engine\'s root profile, and its reply, are plain lines naming that profile in the sender\'s chat',async({page})=>{
+ test.setTimeout(180000);
+ const before=wakes(mona).length;
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
+ await send(page,'Ask the root for a ping');
+ const to=page.locator('.note[data-kind=profileTo]');
+ await expect(to).toHaveCount(1,{timeout:20000});
+ await expect(to).toHaveText('To @hermes Ping from Mona.');
+ const reply=page.locator('.note[data-kind=profileReply]');
+ await expect(reply).toHaveCount(1,{timeout:20000});
+ await expect(reply).toHaveText('Reply from @hermes Pong.');
+ // The root's reply carries Mona on as any other's does.
+ await expect.poll(()=>wakes(mona).length,{timeout:30000}).toBe(before+1);
+ await noWrapper(page);
+ // The same lines in Egyptian Arabic.
+ query(`update public.people set language='ar' where id='${omar}'`);
+ await page.reload();
+ await expect(page.locator('.note[data-kind=profileTo]')).toHaveText('لـ @hermes Ping from Mona.');
+ await expect(page.locator('.note[data-kind=profileReply]')).toHaveText('رد من @hermes Pong.');
+ query(`update public.people set language='en' where id='${omar}'`);
+});

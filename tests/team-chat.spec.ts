@@ -160,14 +160,20 @@ test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  expect(runsIn().length).toBe(before);
 });
 
-test('a turn of a kind this ticket does not draw yet is a plain line of the chat, never hidden',async({page})=>{
+test('a message from a profile that is no Agent is a line naming it, and a turn of a kind not drawn yet is a plain line, never hidden',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
- // Another Agent's message, as the Engine stores it in the chat (bot_mode_dm.py): a user turn gtmworks did not write, so
- // it has no writer's row, and no ticket draws it yet. (A Routine's result is drawn as that Routine's since #1029.)
- fake.settings.sessions.get(chatOf().id)!.messages.push({role:'user',content:'Message from 🤖 Alpha Writer (@alpha): Today: three leads came in.',timestamp:Date.now()/1000,display_kind:'internal_notification'});
+ // Another profile's message, as the Engine stores it in the chat (bot_mode_dm.py): a user turn gtmworks did not write, so
+ // it has no writer's row. A profile that is no Agent of the Company is named by its handle (#1031); the Engine's head is
+ // never drawn. A user turn of no shape gtmworks draws is a plain line. (A Routine's result is drawn as that Routine's
+ // since #1029.)
+ const at=Date.now()/1000;
+ fake.settings.sessions.get(chatOf().id)!.messages.push({role:'user',content:'Message from 🤖 Alpha Writer (@alpha): Today: three leads came in.',timestamp:at,display_kind:'internal_notification'},
+  {role:'user',content:'The Engine restarted overnight.',timestamp:at+0.001,display_kind:'internal_notification'});
  await page.reload();
- await expect(page.locator('.note[data-kind=plain]').last()).toContainText('Today: three leads came in.');
+ await expect(page.locator('.note[data-kind=profileFrom]').last()).toHaveText('From @alpha Today: three leads came in.');
+ await expect(page.locator('main .turns')).not.toContainText('Message from 🤖');
+ await expect(page.locator('.note[data-kind=plain]').last()).toContainText('The Engine restarted overnight.');
 });
 
 test('a chat longer than one page opens on its newest and reads earlier messages when asked',async({page})=>{
@@ -180,9 +186,9 @@ test('a chat longer than one page opens on its newest and reads earlier messages
  // The newest page is drawn, with the way back to the older messages, whose oldest line is not on it yet.
  const earlier=page.getByRole('button',{name:'Load earlier messages'});
  await expect(earlier).toBeVisible();
- await expect(page.locator('.note[data-kind=plain]').filter({hasText:'Old line 1.'})).toHaveCount(0);
+ await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toHaveCount(0);
  await earlier.click();
- await expect(page.locator('.note[data-kind=plain]').filter({hasText:'Old line 1.'})).toBeVisible();
+ await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toBeVisible();
 });
 
 test('pressing an Agent opens the Member\'s private Conversation, which still has live steps and Stop',async({page})=>{

@@ -1,7 +1,7 @@
 import { checkSettings } from '../lib/settings.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { markConversationSessions } from '../lib/conversation-archive.mjs';
-import { driveHandovers } from '../lib/handovers.mjs';
+import { wakeAgentReplies } from '../lib/agent-replies.mjs';
 import { switchGoodMornings } from '../lib/good-morning-switch.mjs';
 import { keepRunningRoutines } from '../lib/routine-runs.mjs';
 import { selfHosted as isSelfHosted, enginePass } from '../lib/company-engine.mjs';
@@ -18,11 +18,11 @@ checkSettings();
 const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false}});
 let stopping=false;
 process.on('SIGTERM',()=>{stopping=true}); process.on('SIGINT',()=>{stopping=true});
-// Each kind of work keeps its own loop, so a start that waits on an engine never delays the others; a job Lead handed
-// another Agent (#317) is one. Channels are switched off (#922) and the old board's notes left with it (#846): neither
-// has a loop. A Conversation's Runs are the Engine's own (#883): the worker only
-// lets go of the Runs a row holds once they ended (Held Conversation Runs). A loop waits `every`
-// milliseconds between passes, and stops waiting as soon as the worker is asked to stop.
+// Each kind of work keeps its own loop, so a start that waits on an engine never delays the others. The Handover is gone
+// (#1031): Agents message each other from their team chats with the Engine's own tool, and no loop moves their Runs.
+// Channels are switched off (#922) and the old board's notes left with it (#846): neither has a loop. A Conversation's
+// Runs are the Engine's own (#883): the worker only lets go of the Runs a row holds once they ended (Held Conversation
+// Runs). A loop waits `every` milliseconds between passes, and stops waiting as soon as the worker is asked to stop.
 const pause=every=>new Promise(resolve=>{ const end=Date.now()+every; const tick=()=>stopping||Date.now()>=end?resolve():setTimeout(tick,Math.min(1000,end-Date.now())); tick(); });
 // The stack starts the worker beside the gateway and PostgREST (after a backup, an update), so the database may not answer
 // yet: wait up to a minute for one answer before the first pass. A database that never answers still fails every pass.
@@ -60,8 +60,11 @@ const switchMornings=async()=>{
  if(done.pending&&!stopping) setTimeout(switchMornings,60000).unref();
 };
 switchMornings();
-const keyWaits=new Map(); const providerAccounts=new Map();
-await Promise.all([loop('Handovers',()=>driveHandovers(db,{})),
+const keyWaits=new Map(); const providerAccounts=new Map(); const replies=new Map();
+await Promise.all([
+ // The exception for an Agent's reply (#1031, ADR 0036's exceptions to item 3): the Engine wakes no Agent when another
+ // profile's reply to its message lands in its team chat, so this check starts that one Run.
+ loop('Agent replies',()=>wakeAgentReplies(db,{seen:replies}),5000),
  // Each archived or restored Conversation's session takes the same mark in its Engine once the Engine answers (#674).
  loop('Conversation archive marks',()=>markConversationSessions(db),5000),
  // Which Routines each Agent runs now, so its face shows it working (#699); the database counts each set two minutes.
