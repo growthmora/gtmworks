@@ -49,7 +49,7 @@ def forget(person: str = Query(min_length=1, max_length=200)):
 
 
 class Restart(BaseModel):
-    server: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")
+    server: str = Field(pattern=servers.SERVER.pattern)
 
 
 @router.post("/server-restarts")

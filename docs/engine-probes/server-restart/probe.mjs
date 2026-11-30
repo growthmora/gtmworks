@@ -2,7 +2,7 @@
 // gateway restart, through gtmworks's plugin, and a Run in the middle of a call of the server is not cut. Run it through
 // run.sh, which stands up the throwaway Engine of engine-stack/ with the plugin mounted and this folder's server.py.
 import { createHash } from 'node:crypto';
-import { docker, engine, main, manage, must, makeProfile, restartEngine, sleep, startRun, waitRun } from '../engine-stack/engine.mjs';
+import { api, docker, engine, main, manage, must, makeProfile, restartEngine, runs, sleep, startRun, waitRun } from '../engine-stack/engine.mjs';
 
 const profile='alpha';
 const scope=`?profile=${profile}`;
@@ -74,5 +74,17 @@ await main(async()=>{
  expect('a Run started while another is in progress still reads',short(during.key),short(hashOf('second')));
  const after=await proved('after');
  expect('the next Run once none is in progress reads',short(after.key),short(hashOf('third')));
+
+ // 4. A Run stopped part way has no reply to end it with; the Engine still tells its end (on_session_end), so the next
+ // Run reads the next key.
+ const stopping=await startRun(profile,'DELAY 20\nREPLY never');
+ await sleep(3000);
+ await must('stop the Run',api(`${runs(profile)}/${encodeURIComponent(stopping.run_id)}/stop`,{method:'POST'}));
+ const stopped=await waitRun(profile,stopping.run_id,{timeout:180000});
+ console.log(`ok  the stopped Run ends ${stopped.status}`);
+ await save('fourth');
+ await ask();
+ const next=await proved('next');
+ expect('after a stopped Run, the next Run reads',short(next.key),short(hashOf('fourth')));
  console.log('PROBE PASSED');
 });

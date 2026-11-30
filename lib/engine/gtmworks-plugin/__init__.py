@@ -16,13 +16,13 @@ its route (dashboard/plugin_api.py), that a session is an Owner's; the tool read
 Engine's own volume (marks.py), so it decides with no call out of the Engine. In a marked session it makes the new Agent's
 profile from inside the Engine and answers with the profile's name; in any other it refuses with a reason the Agent can say.
 
-A command server saved again under its own name (a replaced key, #1108) restarts in the gateway at the start of the
-profile's next turn that no other turn of it overlaps: gtmworks asks for it through the plugin's route once the new entry
+A command server saved again under its own name (a replaced key, #1108) restarts in the gateway once no Run of its
+profile is in progress, so the Agent's next Run uses it: gtmworks asks for it through the plugin's route once the new entry
 is installed, and the plugin's turn hooks make it (servers.py).
 
 What it leans on: the session comes from the documented ``session_id`` the dispatcher passes a handler; making a profile
-comes from Engine internals (``hermes_cli.profiles``), listed in docs/engine-probes/plugin-tool.md, whose probe is the
-check at each Engine pin bump.
+comes from Engine internals (``hermes_cli.profiles``), listed in docs/engine-probes/plugin-tool.md, and restarting a
+server from others listed in docs/engine-probes/server-restart.md; their probes are the check at each Engine pin bump.
 """
 from __future__ import annotations
 
@@ -243,6 +243,6 @@ def register(ctx) -> None:
     ctx.register_system_prompt_section(RULE_SECTION, _rule)
     # Every profile's turns are counted, so an asked server restart waits for none of them to be in progress (#1108).
     ctx.register_hook("pre_llm_call", _turn_started)
-    ctx.register_hook("post_llm_call", _turn_ended)
+    ctx.register_hook("on_session_end", _turn_ended)
     if MAIN_PROFILE.match(_profile()):
         ctx.register_tool(name=TOOL, toolset="gtmworks", schema=SCHEMA, handler=make_agent, description=SCHEMA["description"])
