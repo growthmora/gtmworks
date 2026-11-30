@@ -12,7 +12,6 @@ import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import type { CompanyLooks } from '@/lib/agent-looks';
 import { localeFor } from '@/lib/i18n.mjs';
-import { MessageBox } from '@/app/conversation-composer';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -68,23 +67,6 @@ test('a message whose run the engine no longer knows is marked lost', async () =
  await expect.element(turn.getByText('Lost: the agent engine no longer has this reply.')).toBeVisible();
 });
 
-// #158: a message that waited its turn and was refused by the Engine for the Conversation's model is told as a sent one
-// is, with the model line under the composer and the message back in the box; a turn refused for any other reason
-// keeps its own line by the message, and once a later message follows, the model line has gone.
-for (const [language, line] of [['en', 'The agent engine did not take that model, so this chat stays on the model it had. Your message is still in the box.'], ['ar', 'محرك الوكلاء ماقبلش الموديل ده، فالمحادثة فضلت على الموديل اللي كانت عليه. رسالتك لسه في المربع.']] as const) test(`in ${language} a waiting message the Engine refuses for its model shows the model line under the composer, with the message back in the box`, async () => {
- const queued = { id: 0, author: 'person' as const, author_name: 'Omar', body: 'Now the email version', created_at: at, kind: 'queued' as const, failed: true };
- const screen = await render(view(talk([sent, { ...queued, model_refused: true }]), language));
- await expect.element(screen.getByRole('alert').filter({ hasText: line })).toBeVisible();
- expect(screen.container.querySelector('.composer-error')?.textContent).toBe(line);
- await expect.element(screen.getByRole('textbox')).toHaveValue('Now the email version');
- const other = await render(view(talk([sent, queued]), language));
- expect(other.container.querySelector('textarea')?.value).toBe('');
- expect(other.container.querySelector('.composer-error')).toBeNull();
- const later = await render(view(talk([sent, { ...queued, model_refused: true }, { ...sent, id: 3, body: 'Then the post' }]), language));
- expect(later.container.querySelector('textarea')?.value).toBe('');
- expect(later.container.querySelector('.composer-error')).toBeNull();
-});
-
 // #768, on the Engine (#875): a first read of the session's messages that fails, with no earlier read kept in this
 // browser, says the Conversation could not be read, with "Try again", which reads it again; a read that lands takes the
 // line away and draws the messages.
@@ -134,28 +116,6 @@ for (const [language, names, line] of [
  const unnamed = await render(transcript(talk([asking], { failed: true, modelRefused: { reason: 'access', owner: false } }), language));
  expect(unnamed.getByRole('alert').element().querySelector('bdi')).toBeNull();
  await unnamed.unmount();
-});
-
-// Review of #330: on the same mounted Conversation, the model line goes once the refused message is no longer the latest
-// (another tab sent one); the message in the box stays, and so does a line about something else.
-test('the model line goes when the refused message is no longer the latest, keeping the box\'s text and any other line', async () => {
- const modelLine = 'The agent engine did not take that model, so this chat stays on the model it had. Your message is still in the box.';
- const box = (refused?: { key: string, text: string }, send = async () => null as string | null) => <LanguageProvider language="en"><MessageBox placeholder="Message" send={send} refused={refused}/></LanguageProvider>;
- const refused = { key: 'k-1', text: 'Now the email version' };
- const screen = await render(box(refused));
- await expect.element(screen.getByRole('alert')).toHaveTextContent(modelLine);
- await screen.rerender(box());
- await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
- await expect.element(screen.getByRole('textbox')).toHaveValue('Now the email version');
- await screen.unmount();
-
- const unreachable = async () => 'conversationHermesFailed';
- const other = await render(box(refused, unreachable));
- await other.getByRole('button', { name: 'Send' }).click();
- await expect.element(other.getByRole('alert')).toHaveTextContent('The agent engine could not be reached. Your message was not sent; it is still in the box. Ask the install owner to start it. Try again');
- await other.rerender(box(undefined, unreachable));
- await expect.element(other.getByRole('alert')).toHaveTextContent('The agent engine could not be reached. Your message was not sent; it is still in the box. Ask the install owner to start it. Try again');
- await expect.element(other.getByRole('textbox')).toHaveValue('Now the email version');
 });
 
 for (const [language, dir, body, own] of [['en', 'ltr', 'خطة إطلاق الكورس for the Meta campaign', 'rtl'], ['ar', 'rtl', 'Plan the launch week', 'ltr']] as const) test(`in ${dir} the person's turn sits on the end side and the Agent's on the start side, and a message in the other script keeps its own direction`, async () => {

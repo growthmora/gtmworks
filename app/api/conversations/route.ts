@@ -2,9 +2,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
-import { companyEngine } from '@/lib/engine/handle.mjs';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
-import { readModelAccess, offeredModels, modelOffered } from '@/lib/provider-models.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { uuid } from '@/lib/conversations';
@@ -90,38 +88,6 @@ async function permit(db:Database,body:Record<string,unknown>) {
  return steered(await permitEngineRun(db,{company:body.company as string,conversation:body.conversation,run:body.run,permission:body.permission,choice:body.choice as PermissionChoice}));
 }
 
-// The "+" menu's Model (#158): the Owner picks, for their own Conversation, one of the models its Agent's Engine offers,
-// and every later Run of it is sent with it. The database refuses anyone else (set_conversation_model). The choice is a
-// provider and a model; null goes back to the Agent's own.
-async function pickModel(db:Database,body:Record<string,unknown>) {
- if(typeof body.conversation!=='string'||!uuid.test(body.conversation)) return refuse('conversationFailed',400);
- // A model no switched-on Provider of the Company lists is not offered, so it is not kept either (#620, #939). Only the Owner
- // picks (set_conversation_model checks it again), so anyone else is refused before the Providers are read.
- const choice=body.choice as {provider?:unknown,model?:unknown}|null|undefined;
- if(choice&&typeof choice==='object'&&typeof choice.provider==='string'&&typeof choice.model==='string') {
-  if((await db.rpc('is_company_owner',{c:body.company})).data!==true) return refuse('conversationNotAllowed',403);
-  const access=await readModelAccess(db,{company:body.company as string}).catch(()=>null);
-  if(!access) return refuse('conversationFailed',503);
-  if(!modelOffered(access,{provider:choice.provider,model:choice.model})) return refuse('conversationModelNotEnabled',409);
- }
- const {data,error}=await db.rpc('set_conversation_model',{c:body.company,conversation:body.conversation,choice:body.choice??null});
- if(error) return error.code==='22023'?refuse('conversationFailed',400):refuseFor(error.code);
- return reply({model:data});
-}
-
-// The models the Owner may pick from for their own Conversation: the Engine's own list for its Agent's profile, and the
-// one in use, the Conversation's choice or else the profile's own. Anyone else is answered as the database refuses them.
-async function models(db:Database,person:string,company:string,conversation:string) {
- if((await db.rpc('is_company_owner',{c:company})).data!==true) return refuse('conversationNotAllowed',403);
- const {data:found}=await db.from('conversations').select('model,hermes_agents(profile)').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle();
- const pinned=(found?.hermes_agents as {profile?:string}|null)?.profile;
- if(!found||!pinned) return refuse('conversationNotFound',404);
- const read=await (await companyEngine(company))?.on(pinned)?.models.read()||{state:'unreachable',current:null,models:[]};
- // Only the models a switched-on Provider of the Company lists, each once (#620, #939).
- const access=read.state==='found'?await readModelAccess(db,{company}).catch(()=>null):null;
- return reply({state:read.state,models:offeredModels(read.models,access),current:found.model??read.current});
-}
-
 // A page of the Conversation's messages, read from its Agent's Engine session (#875): the last 50 when it opens, then
 // the 50 before each time the person scrolls back. This is the messages' own request, never the page's (ADR 0030): the
 // frame, the Agent and the composer are drawn without it, and the browser keeps the last page it read while this one
@@ -151,7 +117,7 @@ async function usage(db:Database,person:string,company:string,conversation:strin
 }
 
 // Each write's intent and its handler; any other intent is a message to send.
-const writes={stop,answer,permit,model:pickModel};
+const writes={stop,answer,permit};
 
 async function respond(request:NextRequest) {
  try {
@@ -198,7 +164,6 @@ async function respond(request:NextRequest) {
   }
   if(body.intent==='read') return typeof body.conversation==='string'&&uuid.test(body.conversation)?await messages(db,user.id,body.company,body.conversation,body.offset,body.limit):refuse('conversationNotFound',404);
   if(body.intent==='usage') return typeof body.conversation==='string'&&uuid.test(body.conversation)?await usage(db,user.id,body.company,body.conversation):refuse('conversationNotFound',404);
-  if(body.intent==='models') return typeof body.conversation==='string'&&uuid.test(body.conversation)?await models(db,user.id,body.company,body.conversation):refuse('conversationNotFound',404);
   return refuse('conversationFailed',400);
  } catch { logActionFailure('conversation',new Error('Conversation request failed')); return refuse('conversationFailed',400); }
 }

@@ -8,10 +8,10 @@ A database function **stays** when product code calls it, or a trigger or policy
 
 | | All | Stay | Leave |
 |---|---|---|---|
-| Functions | 539 | 206 | 333 |
+| Functions | 539 | 203 | 336 |
 | Triggers | 81 | 24 | 57 |
 | Policies | 116 | 31 | 85 |
-| Switched-off columns | 20 | | |
+| Switched-off columns | 22 | | |
 | Known offenders | 57 | | |
 
 ## The old board (160)
@@ -482,11 +482,22 @@ Guarded by `tests/profile-records-off.test.mjs`.
 - `shared_skills_active`
 - `shared_skills_work`
 
-## No switched-off table (unreached by current code) (44)
+## A Conversation's own model (4)
+
+Guarded by `tests/conversation-model-off.test.mjs`.
+
+**Columns (2):** `conversations.model`, `conversations.model_before`
+
+**Functions (2):**
+
+- `refuse_conversation_model`
+- `set_conversation_model`
+
+## No switched-off table (unreached by current code) (45)
 
 No switched-off table, check, trigger or policy names these functions: they leave on their own when a clean-up drops them.
 
-**Functions (44):**
+**Functions (45):**
 
 - `agent_fields_valid`
 - `agent_may_move`
@@ -515,6 +526,7 @@ No switched-off table, check, trigger or policy names these functions: they leav
 - `manage_hermes_agent_leased`
 - `may_open_agent_for`
 - `mention_at`
+- `model_choice_valid`
 - `move_agent_profile`
 - `open_engine_conversation`
 - `open_first_conversation`

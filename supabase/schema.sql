@@ -12101,7 +12101,6 @@ begin
  end if;
  return jsonb_build_object('state','engine','agent',agent,'session',held,
   'note',(select n.note from public.member_notes n where n.company_id=c and n.person_id=auth.uid()),
-  'model',existing.model,'model_before',existing.model_before,
   'owner',public.may_use_lead_tools(c,agent,auth.uid()))
   || case when existing.lead_opening then jsonb_build_object('opening',jsonb_build_object(
    'owner',(select split_part(p.name,' ',1) from public.people p where p.id=auth.uid()),

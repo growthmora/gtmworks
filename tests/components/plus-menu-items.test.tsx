@@ -10,8 +10,8 @@ import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-// #158, the "+" menu's Connect apps and Model lines (design-reference: plusMenuHTML, pick-model). Its New channel line
-// left with Channels (#922): no Role has one.
+// #158, the "+" menu's Connect apps line (design-reference: plusMenuHTML). Its Model line left with #1095, a Conversation
+// runs on its Agent's model, and its New channel line with Channels (#922): no Role has one.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/c1', useSearchParams: () => null }));
 vi.mock('@/lib/link', () => ({
  default: ({ onClick, ...props }: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))} onClick={(event: MouseEvent<HTMLAnchorElement>) => { onClick?.(event); event.preventDefault(); }}/>,
@@ -20,72 +20,53 @@ vi.mock('@/lib/link', () => ({
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
-const conversation = 'c1000000-0000-0000-0000-000000000001';
 const role = (owner: boolean): ComposerPlace => ({ company, owner });
-// The Engine's apps (one connected) and models, and every pick the page sends.
+// The Engine's apps (one connected), which the menu's Connect apps line reads.
 function engine(company: string) {
- const picks: unknown[] = [];
- vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+ vi.stubGlobal('fetch', vi.fn(async (input: string) => {
   if (input.startsWith(`/api/company-apps?company=${company}`)) return Response.json({ apps: [{ key: 'klaviyo', name: 'Klaviyo', mark: 'K', category: 'sales', state: 'connected', agents: [], use: '', can: '', words: 'Klaviyo' },
    { key: 'notion', name: 'Notion', mark: 'N', category: 'content', state: 'off', agents: [], use: '', can: '', words: 'Notion' }] });
-  if (input.includes('intent=models')) return Response.json({ state: 'found', current: { provider: 'anthropic', model: 'claude-opus-4-6' },
-   models: [{ provider: 'anthropic', providerName: 'Anthropic', model: 'claude-opus-4-6' }, { provider: 'openrouter', providerName: 'OpenRouter', model: 'openai/gpt-5.5' }] });
-  if (init?.method === 'POST') { picks.push(JSON.parse(String(init.body))); return Response.json({ model: null }); }
   return new Response(null, { status: 404 });
  }));
- return picks;
 }
 // Each test reads its own Company, as the apps are kept per Company once read. The Shell draws the apps sheet around
 // the page, with the sidebar's Connect apps button.
 const composer = (place: ComposerPlace, language: Language = 'en') => render(<div className="gw" style={{ paddingTop: 520 }}><div className="composer-area">
  <LanguageProvider language={language}><AppsSheetProvider company={place.company} person="p1" owner={place.owner} rtl={language === 'ar'}><CallableAgentsProvider agents={[{ id: 'a1', connection_id: 'c1', name: 'Lead' }]}><ComposerPlaceProvider place={place}>
-  <AppsButton/><MessageBox placeholder="Write" send={async () => null} model={{ company: place.company, conversation, agent: 'Lead' }}/><ToastHost/>
+  <AppsButton/><MessageBox placeholder="Write" send={async () => null}/><ToastHost/>
  </ComposerPlaceProvider></CallableAgentsProvider></AppsSheetProvider></LanguageProvider>
 </div></div>);
 
-test('the Owner gets Connect apps with its count and the Engine\'s models, the one in use checked, and no New channel', async () => {
+test('the Owner gets Connect apps with its count, no Model and no New channel', async () => {
  const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a1' }; engine(place.company);
  const screen = await composer(place);
- await screen.getByRole('button', { name: 'More: call someone, commands, attach, model' }).click();
+ await screen.getByRole('button', { name: 'More: call someone, commands, attach' }).click();
  expect(screen.getByRole('menuitem', { name: /New channel/ }).elements()).toHaveLength(0);
  await expect.element(screen.getByRole('menuitem', { name: 'Connect apps Connect a new tool to an agent · 1 connected' })).toBeVisible();
- await expect.element(screen.getByText('Model', { exact: true })).toBeVisible();
- await expect.element(screen.getByRole('menuitemradio', { name: 'claude-opus-4-6 Anthropic' })).toHaveAttribute('aria-checked', 'true');
- await expect.element(screen.getByRole('menuitemradio', { name: 'openai/gpt-5.5 OpenRouter' })).toHaveAttribute('aria-checked', 'false');
-});
-
-test('picking a model closes the menu, gives the field the focus, sends the choice for this Conversation and shows the toast', async () => {
- const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a2' }; const picks = engine(place.company);
- const screen = await composer(place);
- await screen.getByRole('button', { name: /^More:/ }).click();
- await screen.getByRole('menuitemradio', { name: 'openai/gpt-5.5 OpenRouter' }).click();
- await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
- await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
- await expect.element(screen.getByText('Lead will think with openai/gpt-5.5')).toBeVisible();
- expect(picks).toEqual([{ company: place.company, conversation, intent: 'model', choice: { provider: 'openrouter', model: 'openai/gpt-5.5' } }]);
+ expect(screen.getByText('Model', { exact: true }).elements()).toHaveLength(0);
+ expect(screen.getByRole('menuitemradio').elements()).toHaveLength(0);
 });
 
 const roles = [
  { who: 'a Member who is not the Owner has only the count, no Model and no New channel', place: role(false), id: 'b1', label: 'More: call someone, commands, attach', sub: '1 connected' },
- { who: 'the Owner has the count with its line, Model and no New channel', place: role(true), id: 'b3', label: 'More: call someone, commands, attach, model', sub: 'Connect a new tool to an agent · 1 connected' },
+ { who: 'the Owner has the count with its line, no Model and no New channel', place: role(true), id: 'b3', label: 'More: call someone, commands, attach', sub: 'Connect a new tool to an agent · 1 connected' },
 ];
 test.each(roles)('$who', async ({ place, id, label, sub }) => {
  const company = `10000000-0000-0000-0000-0000000000${id}`; engine(company);
  const screen = await composer({ ...place, company });
  await screen.getByRole('button', { name: label }).click();
  await expect.element(screen.getByRole('menuitem', { name: `Connect apps ${sub}` })).toBeVisible();
- if (place.owner) await expect.element(screen.getByRole('menuitemradio').first()).toBeVisible();
  expect(screen.getByRole('menuitem', { name: /New channel/ }).elements()).toHaveLength(0);
- expect(screen.getByRole('menuitemradio').elements().length > 0).toBe(place.owner);
+ expect(screen.getByRole('menuitemradio').elements()).toHaveLength(0);
 });
 
 test('in Arabic the lines speak the reference\'s words', async () => {
  const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a4' }; engine(place.company);
  const screen = await composer(place, 'ar');
- await screen.getByRole('button', { name: 'إضافات: نادي حد، الأوامر، إرفاق، الموديل' }).click();
+ await screen.getByRole('button', { name: 'إضافات: نادي حد، الأوامر، إرفاق' }).click();
  expect(screen.getByRole('menuitem', { name: /قناة/ }).elements()).toHaveLength(0);
  await expect.element(screen.getByRole('menuitem', { name: 'ربط التطبيقات وصّل أداة جديدة لوكيل · 1 متوصل' })).toBeVisible();
- await expect.element(screen.getByText('الموديل', { exact: true })).toBeVisible();
+ expect(screen.getByText('الموديل', { exact: true }).elements()).toHaveLength(0);
 });
 
 // #202 (design-reference: the open-apps case and the apps sheet's close): Connect apps opens the sheet over the page,
