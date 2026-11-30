@@ -64,8 +64,11 @@ test('no product code names a stored Company-wide choice (#937, #938, #939, #940
  assert.deepEqual(foundIn(product), []);
 });
 
-// The migrations of #937 drop no table, drop no function of the stored choice and delete no row of the stored choice.
+// The migrations of #937 drop no table or function. A later migration may drop a function of another feature, never one
+// of the stored choice; it deletes, empties, changes or alters no row of the stored choice either.
 const first = '20270502000000';
+// The tickets' own migrations (#937, #938, #940): the check is strict for each of them.
+const own = '20270504000000';
 const ticketMigrations = () => readdirSync('supabase/migrations').filter(name => name.endsWith('.sql') && name.slice(0, 14) >= first);
 test('the Fallback model\'s migrations drop nothing and delete no row of the stored choice', () => {
  assert.ok(ticketMigrations().includes('20270502000000_fallback_model_applied.sql'), 'the ticket\'s own migration is read');
@@ -73,6 +76,7 @@ test('the Fallback model\'s migrations drop nothing and delete no row of the sto
  for (const name of ticketMigrations()) {
   const sql = readFileSync(`supabase/migrations/${name}`, 'utf8').replace(/--.*$/gm, '');
   assert.doesNotMatch(sql, /\bdrop\s+table\b/i, name);
+  if (name < own) assert.doesNotMatch(sql, /\bdrop\s+function\b/i, name);
   for (const [, dropped] of sql.matchAll(/\bdrop\s+function(?:\s+if\s+exists)?\s+(?:public\.)?(\w+)/gi)) {
    assert.ok(!stored.has(dropped), `${name} drops ${dropped}, a name of the stored choice`);
   }
