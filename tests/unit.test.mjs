@@ -344,13 +344,13 @@ test('what a person waited for is one line each, with ids and whole milliseconds
  const company='0B7E3A52-1c4d-4f6a-9b8e-2d5c7f1a3e90'; const conversation='1b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90';
  const now=new Date('2026-11-25T10:00:00Z');
  assert.deepEqual(JSON.parse(waitLine({event:'message_drawn',company,conversation,ms:41.6,body:'secret words'},{now})),{event:'message_drawn',at:'2026-11-25T10:00:00.000Z',company:company.toLowerCase(),conversation,ms:42});
- assert.deepEqual(JSON.parse(waitLine({event:'run_started',company,conversation,ms:812},{now})),{event:'run_started',at:'2026-11-25T10:00:00.000Z',company:company.toLowerCase(),conversation,ms:812});
- assert.deepEqual(JSON.parse(waitLine({event:'reply_drawn',company,conversation:'not an id',ms:300,from:'stream'},{now})),{event:'reply_drawn',at:'2026-11-25T10:00:00.000Z',company:company.toLowerCase(),conversation:null,ms:300,from:'stream'});
- assert.equal(JSON.parse(waitLine({event:'reply_drawn',company,conversation,ms:300,from:'anything'})).from,'stored');
+ // One way to measure the reply's wait (#1066): no `from` on its line, whatever the report says.
+ assert.deepEqual(JSON.parse(waitLine({event:'reply_drawn',company,conversation:'not an id',ms:300,from:'stream'},{now})),{event:'reply_drawn',at:'2026-11-25T10:00:00.000Z',company:company.toLowerCase(),conversation:null,ms:300});
+ assert.equal(waitLine({event:'run_started',company,conversation,ms:812}),null);
  assert.equal(waitLine({event:'chat_opened',company,conversation,ms:1}),null);
  assert.equal(waitLine({event:'message_drawn',company,conversation,ms:-1}),null);
  assert.equal(waitLine({event:'message_drawn',company,conversation,ms:Number.NaN}),null);
- // The browser's report: written once, the starter's own line refused, rate-limited as a client error is.
+ // The browser's report: written once, an unknown event (`run_started` left with #1066) refused, rate-limited as a client error is.
  const lines=[]; const allowed=senderLimiter({perSender:2,ceiling:100});
  const post=body=>waitResponse(new Request('http://localhost/api/waits',{method:'POST',body:JSON.stringify(body)}),{sender:'address:1',write:line=>lines.push(line),allowed});
  assert.equal((await post({event:'message_drawn',company,conversation,ms:50})).status,204);
