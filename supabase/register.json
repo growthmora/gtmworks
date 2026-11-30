@@ -441,9 +441,9 @@
    "check": "tests/removed-off.test.mjs"
   },
   "routine_runs_open": {
-   "group": "open",
-   "why": "Which Routines each Agent's profile runs now, copied from the Engine every 15 seconds for its face (#699).",
-   "question": "Switched off by #1035: the web server reads it from the Engine when a screen asks."
+   "group": "off",
+   "why": "Which Routines each Agent's profile runs now, copied from the Engine every 15 seconds for its face (#699), switched off by #1035 (spec #1032): the web server reads the Routines from the Engine when a screen asks, and holds them in memory.",
+   "check": "tests/removed-off.test.mjs"
   },
   "stopped_runs": {
    "group": "open",
@@ -465,11 +465,6 @@
   "Conversation archive marks": {
    "kind": "pushes to the Engine",
    "does": "Gives each archived or restored Conversation's session the same mark in its Engine once the Engine answers (#674)."
-  },
-  "Running Routines": {
-   "kind": "copies from the Engine",
-   "does": "Copies which Routines each Agent's profile runs now into routine_runs_open, so its face shows it working (#699).",
-   "why": "The face is computed in the database, which cannot ask the Engine; it goes with #1035, when the web server reads it from the Engine when a screen asks."
   },
   "Hermes": {
    "kind": "pushes to the Engine",

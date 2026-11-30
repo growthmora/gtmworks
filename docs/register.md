@@ -11,16 +11,16 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | people | 20 |
 | install | 6 |
 | exception | 8 |
-| off | 53 |
-| open | 9 |
+| off | 54 |
+| open | 8 |
 
-| Loops | 11 |
+| Loops | 10 |
 |---|---|
 | pushes to the Engine | 3 |
 | checks and corrects | 3 |
 | serves the Activity log | 1 |
 | drives Runs | 1 |
-| copies from the Engine | 3 |
+| copies from the Engine | 2 |
 
 ## Tables: people (20)
 
@@ -71,7 +71,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `provider_order` | The Owner's order of a Company's Provider accounts, their switches and names. | When the pinned Engine keeps a "held but not used" state, reorders its pool by a route and takes a name at a sign-in. |
 | `company_shared_spaces` | That a Company's shared Skills space is made, and the profile it names, which the Provider keys' copy reads (company_key_profiles, agent_key_wait_work). Its seen_at is read by no product code since #1057: the space is made once with its Company knowledge, and every profile reads it through what was written into it as it was made. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 
-## Tables: off (53)
+## Tables: off (54)
 
 | Table | Why it exists | Guarded by |
 |---|---|---|
@@ -127,9 +127,10 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `good_mornings` | Each morning's Good morning message and the Conversation it opened for each Member (#183), switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat. | `tests/removed-off.test.mjs` |
 | `note_runs` | The one Run of a note that called an Agent; nothing reads it since the Handover's code, its last reader, went (#1031). | `tests/removed-off.test.mjs` |
 | `routine_results` | Each finished run of a Routine, once copied from the Engine by the Good morning pass, switched off by #1030 (spec #1017): the Engine delivers a result into the team chat, and the face's read of it stays in the database until the removal spec. | `tests/removed-off.test.mjs` |
+| `routine_runs_open` | Which Routines each Agent's profile runs now, copied from the Engine every 15 seconds for its face (#699), switched off by #1035 (spec #1032): the web server reads the Routines from the Engine when a screen asks, and holds them in memory. | `tests/removed-off.test.mjs` |
 | `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. | `tests/removed-off.test.mjs` |
 
-## Tables: open (9)
+## Tables: open (8)
 
 | Table | Why it exists | The question |
 |---|---|---|
@@ -140,16 +141,14 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `conversations` | Each Conversation of a Member with an Agent, and the Engine session it is. | The next spec: which of its columns copy what the Engine holds, and whether they go. |
 | `hermes_agents` | Each Agent of a Company: its name, its speciality, its profile and who asked for it. | The next spec: which of its columns copy what the Engine holds, and whether they go. |
 | `reply_cards` | The cards an Agent's reply shows a person, and what became of each. | The next spec: the cards an Agent shows a person, and whether the Engine keeps them. |
-| `routine_runs_open` | Which Routines each Agent's profile runs now, copied from the Engine every 15 seconds for its face (#699). | Switched off by #1035: the web server reads it from the Engine when a screen asks. |
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes. | The next spec, with the Handover gone (#1031): whether Stop still needs it. |
 
-## Worker loops (11)
+## Worker loops (10)
 
 | Loop | Kind | What it does | Why it copies |
 |---|---|---|---|
 | Agent replies | drives Runs | Starts one Run in an Agent's team chat when another profile's reply to its message is the chat's newest message, keyed by that reply, so the Agent carries on by itself (#1031). | A written exception of ADR 0036 item 3: the pinned Engine wakes no Run API sender when the reply lands, and gives gtmworks's plugin no hook at that moment; it goes when the Engine wakes the Agent by itself, which the Bot Mode probe's 6-woken check shows at a bump of the pin. |
 | Conversation archive marks | pushes to the Engine | Gives each archived or restored Conversation's session the same mark in its Engine once the Engine answers (#674). |  |
-| Running Routines | copies from the Engine | Copies which Routines each Agent's profile runs now into routine_runs_open, so its face shows it working (#699). | The face is computed in the database, which cannot ask the Engine; it goes with #1035, when the web server reads it from the Engine when a screen asks. |
 | Hermes | pushes to the Engine | Makes each new Company's shared space, with its Company knowledge empty and locked, and its first profile, with the Run key, the start folder, the shared Skills line and its lock, once the Company's Engine answers; and attaches a Company with no Agent to it (#1057). Nothing else: it writes no tools and confirms nothing, and a profile the Engine lost is not made again (#1058). |  |
 | Agent profiles | pushes to the Engine | Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys, and moves an Agent still on its Company's profile onto its own (#121) until #1058 removes the move. It makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057). |  |
 | Card rows | checks and corrects | Forgets the row kept beside a Card whose task is gone from its Company's Engine (#836). |  |

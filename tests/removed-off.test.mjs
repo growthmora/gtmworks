@@ -72,6 +72,15 @@ test('the Projects page (#1034) lists work_projects, and the schema still has it
  assert.match(schema,/^CREATE TABLE public\.work_projects \(/m);
 });
 
+test('a running Routine\'s copy (#1035) lists routine_runs_open and the function that kept it, and the schema still has them', () => {
+ const { tables, functions } = features.routineRuns;
+ assert.deepEqual(tables,['routine_runs_open']);
+ assert.deepEqual(functions,['keep_running_routines']);
+ const schema=readFileSync('supabase/schema.sql','utf8');
+ assert.match(schema,/^CREATE TABLE public\.routine_runs_open \(/m);
+ for (const name of functions) assert.match(schema,new RegExp(`^CREATE FUNCTION public\\.${name}\\(`,'m'),name);
+});
+
 test('Good morning\'s machinery (#1030) lists its three tables, the copies of Routine results, its Conversation columns and every function made for it', () => {
  const { tables, columns, functions } = features.goodMorning;
  assert.deepEqual(tables,['agent_morning_leases','good_mornings','good_morning_results','routine_results']);
@@ -108,6 +117,8 @@ test('the check finds a removed table or function named in code, and passes name
  assert.deepEqual(removedNames("db.from('members').update({role,grant_publishing:true})"),[{name:'grant_publishing',line:1}]);
  assert.deepEqual(removedNames("await service.rpc('good_morning_work');\ndb.from('conversations').select('id,good_morning_day')"),[{name:'good_morning_work',line:1},{name:'good_morning_day',line:2}]);
  assert.deepEqual(removedNames("db.from('agent_rules_seen'); my_agent_rules(); // agent_rulesX"),[]);
+ assert.deepEqual(removedNames("db.from('routine_runs_open').select('routine_id')"),[{name:'routine_runs_open',line:1}]);
+ assert.deepEqual(removedNames("await service.rpc('keep_running_routines',{c})"),[{name:'keep_running_routines',line:1}]);
 });
 
 test('no product code names a table or a database function of a removed feature (#926)', () => {
