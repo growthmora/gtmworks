@@ -1,7 +1,7 @@
 -- #23's channel, its one Run and one reply per calling message now one per Agent it calls (#152 keeps the index below).
--- #1091 removed the trigger that gave every new Company its general Channel; the seeded Companies keep the ones they have.
+-- #1091 removed the trigger that gave every new Company its general Channel: a Company may hold none, and one at most.
 select json_build_object(
- 'every_company_has_one_general',not exists(select 1 from public.companies c where (select count(*) from public.channels k where k.company_id=c.id and k.kind='general')<>1),
+ 'at_most_one_general_per_company',not exists(select 1 from public.companies c where (select count(*) from public.channels k where k.company_id=c.id and k.kind='general')>1),
  'general_trigger_removed_by_1091',not exists(select 1 from pg_trigger where tgrelid='public.companies'::regclass and tgname='companies_general_channel' and not tgisinternal),
  'rls_on_all_three',(select bool_and(relrowsecurity) from pg_class where oid in ('public.channels'::regclass,'public.channel_messages'::regclass,'public.channel_runs'::regclass)),
  'no_client_table_writes',not has_table_privilege('authenticated','public.channels','insert,update,delete,truncate')
