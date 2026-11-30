@@ -12,7 +12,7 @@ A database function **stays** when product code calls it, or a trigger or policy
 | Triggers | 75 | 18 | 57 |
 | Policies | 116 | 31 | 85 |
 | Switched-off columns | 22 | | |
-| Known offenders | 40 | | |
+| Known offenders | 37 | | |
 
 ## The old board (160)
 
@@ -545,19 +545,17 @@ No switched-off table, check, trigger or policy names these functions: they leav
 - `set_agent_subagents`
 - `words_of`
 
-## Known offenders (40)
+## Known offenders (37)
 
 | Kind | Name | Names | Cleared by |
 |---|---|---|---|
 | function | `adopt_engine_agents` | tools_confirmed, tools_pending | #1097 |
-| function | `agent_face_states` | agent_access_requests, agent_change_proposals, agent_handovers, agent_rules, approval_steps, channel_agents, channel_messages, channel_people, channel_permissions, channel_runs, channels, conversation_run_ends, lead_agent_requests, note_runs, reply_cards, routine_results, routine_runs_open, work_cards, work_comments, work_stages | #1092 |
 | function | `agent_key_wait_work` | tools_confirmed | #1097 |
 | function | `agent_look_auto` | lead_agent_requests | #1097 |
 | function | `agent_look_in_use` | lead_agent_requests | #1097 |
 | function | `agent_permission_grants` | channel_permissions, channel_runs, reply_cards | #1094 |
 | function | `agent_permission_inflight` | channel_permissions, channel_runs, reply_cards | #1094 |
 | function | `agent_permission_sending` | channel_permissions, channel_runs, reply_cards | #1094 |
-| function | `agent_work` | agent_handovers, channel_messages, channel_people, channel_runs, channels, note_runs, routine_results, routine_runs_open, work_cards, work_comments | #1092 |
 | function | `approval_holds` | approval_steps | #1093 |
 | function | `archive_conversations` | agent_handovers, channel_messages, channel_runs, conversation_attachments, conversation_messages, conversation_queued_turns, conversation_run_ends, conversation_run_reservations, reply_cards, stopped_runs, work_cards | #1098 |
 | function | `can_see_card` | work_cards | #1093 |
@@ -575,7 +573,6 @@ No switched-off table, check, trigger or policy names these functions: they leav
 | function | `record_company_profile_made` | tools_confirmed, tools_pending | #1097 |
 | function | `refuse_log_change` | work_comments | #1093 |
 | function | `restore_conversations` | conversation_attachments, conversation_messages, work_cards | #1098 |
-| function | `see_agent_failure` | agent_handovers, channel_messages, channel_people, channel_runs, channels, note_runs, routine_results, routine_runs_open, work_cards, work_comments | #1092 |
 | function | `start_engine_conversation` | conversation_attachments, conversation_messages, work_cards | #1094 |
 | function | `stop_conversation_work` | agent_handovers, channel_messages, channel_runs, conversation_messages, conversation_queued_turns, conversation_run_ends, conversation_run_reservations, reply_cards, stopped_runs | #1094 |
 | function | `waiting_list` | agent_access_requests, agent_change_proposals, approval_steps, channel_agents, channel_messages, channel_people, channel_permissions, channel_runs, channels, conversation_run_ends, lead_agent_requests, reply_cards, work_cards, work_stages | #1093 |

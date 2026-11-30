@@ -471,7 +471,7 @@
   },
   "routine_results": {
    "group": "off",
-   "why": "Each finished run of a Routine, once copied from the Engine by the Good morning pass, switched off by #1030 (spec #1017): the Engine delivers a result into the team chat, and the face's read of it stays in the database until the removal spec.",
+   "why": "Each finished run of a Routine, once copied from the Engine by the Good morning pass, switched off by #1030 (spec #1017): the Engine delivers a result into the team chat, and no product code reads the copy since #1092 (spec #1089).",
    "check": "tests/removed-off.test.mjs"
   },
   "routine_runs_open": {

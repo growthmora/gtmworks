@@ -7,11 +7,6 @@
   },
   {
    "kind": "function",
-   "name": "agent_face_states",
-   "ticket": 1092
-  },
-  {
-   "kind": "function",
    "name": "agent_key_wait_work",
    "ticket": 1097
   },
@@ -39,11 +34,6 @@
    "kind": "function",
    "name": "agent_permission_sending",
    "ticket": 1094
-  },
-  {
-   "kind": "function",
-   "name": "agent_work",
-   "ticket": 1092
   },
   {
    "kind": "function",
@@ -129,11 +119,6 @@
    "kind": "function",
    "name": "restore_conversations",
    "ticket": 1098
-  },
-  {
-   "kind": "function",
-   "name": "see_agent_failure",
-   "ticket": 1092
   },
   {
    "kind": "function",

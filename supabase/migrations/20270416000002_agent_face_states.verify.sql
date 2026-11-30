@@ -1,11 +1,13 @@
 -- The one state read (#699): signed-in people call it and the two marks, as the reader; the marks table is read and
 -- written by those functions only; the Runs' facts stay inside; the previous release's agent_states is still there.
--- The worker alone keeps which Routines run now; no Member reads them, and the state read counts them as working.
+-- The worker alone keeps which Routines run now; no Member reads them, and since #1092 the state read works out what
+-- waits on the reader from the one wait that names an Agent, the keys a profile still waits for, and reads no waiting
+-- list of its own: the Routines a profile runs are the web server's held read, merged over this answer.
 select json_build_object(
  'states_for_people',has_function_privilege('authenticated','public.agent_face_states(uuid)','execute')
   and not has_function_privilege('anon','public.agent_face_states(uuid)','execute')
   and not has_function_privilege('service_role','public.agent_face_states(uuid)','execute'),
- 'states_as_reader',(select not prosecdef and 'search_path=""'=any(proconfig) and position('waiting_list' in pg_get_functiondef(oid))>0
+ 'states_as_reader',(select not prosecdef and 'search_path=""'=any(proconfig) and position('agent_key_waits' in pg_get_functiondef(oid))>0
   from pg_proc where oid='public.agent_face_states(uuid)'::regprocedure),
  'work_for_the_reader',(select prosecdef and position('can_see_agent' in pg_get_functiondef(oid))>0 and position('auth.uid()' in pg_get_functiondef(oid))>0
   from pg_proc where oid='public.agent_work(uuid)'::regprocedure),
