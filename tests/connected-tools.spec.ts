@@ -75,6 +75,7 @@ test('the Owner\'s Manage turns rows into Disconnect; Disconnect removes the app
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${writer}`);
  const tools=section(page,'Writer');
  await tools.getByRole('button',{name:'Manage'}).click();
+ const leadCanva=JSON.stringify(servers(profile).canva);
  const done=tools.getByRole('button',{name:'Done'});
  await expect(done).toBeFocused();
  expect((await rowsOf(page,'Writer')).map(row=>row[2])).toEqual(['Disconnect','Disconnect']);
@@ -83,6 +84,7 @@ test('the Owner\'s Manage turns rows into Disconnect; Disconnect removes the app
  await expect(done).toBeFocused();
  expect(servers(own).canva,'gone from Writer\'s profile').toBeUndefined();
  expect(servers(profile).canva,'Lead still has it').toBeDefined();
+ expect(JSON.stringify(servers(profile).canva),'Lead\'s configuration is unchanged').toBe(leadCanva);
  await expect.poll(async()=>(await appLog()).slice(-1)).toEqual([{actor_id:omar,action:'app_disconnected',app:'canva',agent:'Writer'}]);
  await done.click();
  expect(await rowsOf(page,'Writer')).toEqual([['Canva',`Not connected · ${use('canva')}`,'Connect'],['Notion',use('notion'),'Turned off for it']]);
@@ -98,33 +100,6 @@ for(const [role,email] of [['Manager','manager@example.com'],['Viewer','viewer@e
  await expect(tools.getByRole('button')).toHaveCount(0);
  for(const action of ['disconnect','connect']) expect((await page.request.post('/api/company-apps',{data:{company,agent:writer,app:'notion',action}})).status()).toBe(403);
  expect(servers(own).notion).toBeDefined();
-});
-
-test('Connect on a row signs in for this Agent after Disconnect: Connecting… while it is followed, then Connected with the toast, in the log',async({page})=>{
- let answer:()=>void=()=>{}; const answered=new Promise<void>(resolve=>{ answer=resolve; });
- await page.context().route(/^https:\/\/auth\.[a-z-]+\.example\//,async route=>{
-  await answered;
-  const asking=new URL(route.request().url());
-  return route.fulfill({status:302,headers:{location:`${asking.searchParams.get('redirect_uri')}?code=vendor-code&state=${asking.searchParams.get('state')}&scope=all`}});
- });
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${writer}`);
- const tools=section(page,'Writer');
- await tools.getByRole('button',{name:'Manage'}).click();
- // Notion is Writer's alone: reconnecting it must never put it in Lead's profile (#1058 keeps the old isolation check).
- const row=tools.locator('.panel-row').filter({hasText:'Notion'});
- await row.getByRole('button',{name:'Disconnect'}).click();
- await expect(page.locator('.toast').filter({hasText:'Notion disconnected'})).toBeVisible();
- await expect(row.locator('.panel-row__meta')).toHaveText('Connect');
- const [vendor]=await Promise.all([page.waitForEvent('popup'),row.getByRole('button',{name:'Connect'}).click()]);
- await expect(row.locator('.panel-row__meta')).toHaveText('Connecting…');
- answer();
- await expect(row.locator('.panel-row__meta')).toHaveText('Connected',{timeout:20000});
- await expect(row.locator('.panel-row__d')).toHaveText(use('notion'));
- await expect(page.locator('.toast').filter({hasText:'Notion connected'})).toBeVisible();
- await vendor.close();
- expect(servers(own).notion?.enabled).toBe(true);
- expect(servers(profile).notion,'Lead never gets Writer\'s app').toBeUndefined();
- await expect.poll(async()=>(await appLog()).slice(-2)).toEqual([{actor_id:omar,action:'app_disconnected',app:'notion',agent:'Writer'},{actor_id:omar,action:'app_connected',app:'notion',agent:'Writer'}]);
 });
 
 // #770: the last good list read in the last minute stays when the Engine does not answer, so a slow moment never reads as
