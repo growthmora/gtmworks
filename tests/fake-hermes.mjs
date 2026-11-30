@@ -875,6 +875,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   const found=settings.sessions.get(run.sessionId)??{profile:run.profile,messages:[]};
   settings.sessions.set(run.sessionId,found);
   const at=()=>Date.now()/1000;
+  // A Run that fails at model resolution ends before its turn begins: the pinned release stores no user row at all
+  // (gateway/run_turn_runner.py returns before _prepare_turn_message), and only the run.failed event names the cause.
+  if(settings.ending==='failed'&&settings.failure===noProviderError) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',{error:noProviderError}); return; }
   run.turnStarted=true;
   // The person's message as the Engine stores a Run's input (#876): its words (or its images' own parts, #880), marked
   // as the API's arrival, with the Run that submitted it (`display_metadata.submission_id`, the probe's stored shape).

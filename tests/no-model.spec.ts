@@ -73,12 +73,17 @@ test('a Member sees the same notice and line, telling them to ask the Owner, wit
 // this tab keeps them, and a later send is drawn beside them; a reload still draws the kept message.
 test('a failed Run\'s message stays in the chat, a later send is drawn beside it, and both survive a reload',async({page})=>{
  fake.settings.failure=noProvider;
+ // The session read cannot answer while the Run fails: the cause is known from the Run's end, and must show anyway.
+ fake.settings.managedFail=(method:string,path:string)=>path.includes('/messages')?503:null;
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
  await sendFromEmptyChat(page,'Keep this plan for later');
- await expect(page.locator('[data-outcome=no-model]')).toContainText(line);
+ const failed=page.locator('[data-outcome=no-model]');
+ await expect(failed).toContainText(line);
+ await expect(failed.getByRole('link',{name:connect})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
  await expect(page.locator('[data-live]')).toHaveCount(0);
  const kept=page.locator('.turn--user').filter({hasText:'Keep this plan for later'});
  await expect(kept).toBeVisible();
+ fake.settings.managedFail=null;
  // A send after the kept message is drawn at once while its Run works, and the kept one stays beside it.
  fake.settings.ending='completed'; fake.settings.failure=undefined; fake.settings.liveHold=true;
  const before=fake.settings.runs.length;
@@ -93,7 +98,7 @@ test('a failed Run\'s message stays in the chat, a later send is drawn beside it
  await expect(page.locator('.turn--user').filter({hasText:'Keep this plan for later'})).toBeVisible();
  await expect(page.locator('[data-live]')).toHaveCount(0);
  // A send after the reload gets an id above the kept one, so letting its stored row go keeps the kept message.
- fake.settings.ending='completed'; fake.settings.failure=undefined;
+ fake.settings.liveHold=false; fake.settings.ending='completed'; fake.settings.failure=undefined;
  await page.getByLabel('Message',{exact:true}).fill('And the owner?');
  await page.getByRole('button',{name:'Send',exact:true}).click();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the owner\?/,{timeout:30000});

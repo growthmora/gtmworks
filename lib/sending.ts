@@ -16,9 +16,10 @@ import { reportWait } from './waits';
 export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,queued?:true,ended?:true,handed?:true};
 export type Accepted={run?:string,queued?:boolean};
 export type Send=(key:string,body:string,files:readonly {name:string}[])=>(failure:string|null,accepted?:Accepted|null)=>void;
-// The messages this tab sent to one Conversation, as it keeps them: accepted sends only, the newest 20.
+// The messages this tab sent to one Conversation, as it keeps them: accepted sends only, the newest 50, the page its own
+// newest page draws from the Engine.
 const keptAt=(conversation:string)=>`gw-sending:${conversation}`;
-const mostKept=20;
+const mostKept=50;
 function remembered(conversation:string|undefined):Sending[] {
  if(!conversation||typeof window==='undefined') return [];
  try {
@@ -50,8 +51,8 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
   let sent=list.reduce((high,sending)=>Math.max(high,sending.id),0);
   const start:Send=(key,body,files)=>{
    accepted.delete(key); const id=++sent; pressed.set(id,performance.now());
-   // The same words as a message the Engine dropped stand for that one message: a send of them ends the drawn copy.
-   change(current=>[...current.filter(sending=>sending.key!==key&&!(sending.ended&&sending.body===body)),{id,key,body,files:files.map(file=>file.name),at:new Date().toISOString(),posting:true}]);
+   // One entry per send key, and every send keeps its own history: the same words said twice are two messages.
+   change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:files.map(file=>file.name),at:new Date().toISOString(),posting:true}]);
    return (failure,answer)=>{
     if(failure) { change(current=>current.filter(sending=>sending.key!==key)); return; }
     accepted.add(key);
@@ -91,7 +92,7 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
   // A message handed from the Agent's empty chat, drawn at once while its Run works (#876; app/agent-chat.tsx).
   const handed=(key:string,body:string)=>{
    const id=++sent;
-   change(current=>[...current.filter(sending=>sending.key!==key&&sending.body!==body),{id,key,body,files:[],at:new Date().toISOString(),posting:false,handed:true as const}]);
+   change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:[],at:new Date().toISOString(),posting:false,handed:true as const}]);
   };
   return {start,reading,release,end,claim,handed};
  });

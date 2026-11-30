@@ -385,6 +385,32 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
    } catch { if(stopped.signal.aborted) return; end='unreachable'; }
    if(stopped.signal.aborted) return;
    if(end==='ended'||end==='gone'||end==='none') {
+    // The end and its message are the person's at once, whatever the session read does: a read that cannot answer must
+    // not keep the Agent thinking (#1101).
+    const settleEnd=()=>{
+     reading.current=null; setView(null); setReply(''); setAsking(null);
+     // The message this Run carried is the person's from here, kept or stored: the Agent is not working on it (#1101).
+     const bare=told?.run??readRun;
+     if(bare) namedRunRef.current(bare);
+     letGoRef.current(bare);
+     // A Run that did not finish says so; one that ended well, or one the Engine no longer knows, says nothing more.
+     if(end==='ended'||end==='gone') setUnfinished(told?.outcome==='stopped'?{...told,said:!!said.trim()}:told);
+    };
+    // The transcript read, asked again a few times in the background when it may answer later.
+    const catchUp=async()=>{
+     for(let tries=0;;tries++) {
+      if(stopped.signal.aborted||await endedRef.current()!=='again'||tries>=3) return;
+      await new Promise(resolve=>setTimeout(resolve,Math.min(1000*2**tries,15000)));
+     }
+    };
+    if(told) {
+     // A failed or stopped Run shows its line now; its transcript catches up without holding the next Run.
+     settleEnd(); setWorking(false);
+     void catchUp();
+     if(end!=='none'||again.current) { const sent=again.current; again.current=false; if(!sent) setWorking(false); follow(!sent); }
+     else { again.current=false; setFollowing(false); }
+     return;
+    }
     // The live words stay until a read of the session holds the reply: a read that may answer later is asked again, one
     // that never will lets them go.
     let outcome=await endedRef.current();
@@ -394,13 +420,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
      outcome=await endedRef.current();
     }
     if(stopped.signal.aborted) return;
-    reading.current=null; setView(null); setReply(''); setAsking(null);
-    // The message this Run carried is the person's from here, kept or stored: the Agent is not working on it (#1101).
-    const bare=told?.run??readRun;
-    if(bare) namedRunRef.current(bare);
-    letGoRef.current(bare);
-    // A Run that did not finish says so; one that ended well, or one the Engine no longer knows, says nothing more.
-    if(end==='ended'||end==='gone') setUnfinished(told?.outcome==='stopped'?{...told,said:!!said.trim()}:told);
+    settleEnd();
     // The next Run the row holds, if any: after one that ended, or after a send made meanwhile.
     if(outcome==='read'&&(end!=='none'||again.current)) { const sent=again.current; again.current=false; if(!sent) setWorking(false); follow(!sent); } else { again.current=false; setWorking(false); setFollowing(false); }
     return;
