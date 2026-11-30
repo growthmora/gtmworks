@@ -330,6 +330,7 @@ test('a source update to the release that moves Agents skips the profile guard, 
  assert.match(install,/case "\$ref" in v0\.2\.\*\|v0\.3\.\*\) ;; \*\) refuse_agents_on_company_profile/);
  assert.match(install,/Run sh scripts\/install\.sh update v0\.3\.0 first, then run this update again\./);
  assert.match(install,/No migration ran: the release you run still serves\./);
+ assert.match(install,/compose up -d --wait --wait-timeout 300 db\n  # An archive whose Agents still share[\s\S]*?refuse_agents_on_company_profile \|\| return 1\n  apply_migrations \|\| return 1/);
 });
 
 // The update of an install the release before this one made adopts its Engine (#378, S1, S2): the volume and the key
@@ -760,8 +761,13 @@ if(args[0]==='compose') {
    console.log(args.at(-1)+'-stopped');
   }
  }
- if(args.includes('psql')) console.log(args.some(argument=>String(argument).includes('from public.company_engines'))
-  ?'http://gtmworks-engine-first:8642\\nhttp://gtmworks-engine-second-company:8642':'t');
+ if(args.includes('psql')) {
+  const sql=args.join(' ');
+  if(sql.includes('agents shape')) console.log('new');
+  else if(sql.includes('new profile agents')) console.log('0');
+  else console.log(args.some(argument=>String(argument).includes('from public.company_engines'))
+   ?'http://gtmworks-engine-first:8642\\nhttp://gtmworks-engine-second-company:8642':'t');
+ }
 } else if(args.includes('alpine:3.21')) {
  const command=args.slice(args.indexOf('alpine:3.21')+1);
  if(args.includes('--volumes-from')) {
@@ -1025,7 +1031,12 @@ if(args.includes('{{.State.Health.Status}}')) { console.log('healthy'); process.
 if(args.some(arg=>String(arg).includes('/data/ssh/id_ed25519'))) { console.log('client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost'); process.exit(0); }
 if(args[0]==='compose') {
  if(args.includes('ps')) console.log(args.at(-1)+'-id');
- if(args.includes('psql')) console.log(args.some(arg=>arg.includes('select e.address'))?'http://gtmworks-engine-first:8642':'t');
+ if(args.includes('psql')) {
+  const sql=args.join(' ');
+  if(sql.includes('agents shape')) console.log('new');
+  else if(sql.includes('new profile agents')) console.log('0');
+  else console.log(args.some(arg=>arg.includes('select e.address'))?'http://gtmworks-engine-first:8642':'t');
+ }
 } else if(args.includes('alpine:3.21')) {
  const command=args.slice(args.indexOf('alpine:3.21')+1);
  // The first Engine's data goes into the volume its own folder names, mounted at opt/data as before #386.
@@ -1088,7 +1099,12 @@ if(args.some(arg=>String(arg).includes('/data/ssh/id_ed25519'))) { console.log('
   if(args.includes('stop')) writeFileSync(cwd+'/stopped','yes');
   if(args.includes('up')) { writeFileSync(cwd+'/stopped','no'); if(args.includes('--force-recreate')) writeFileSync(cwd+'/env-at-up',readFileSync(cwd+'/.env.install')); }
   if(args.includes('ps')) console.log(args.at(-1)+'-stopped');
-  if(args.includes('psql')) console.log(args.some(arg=>arg.includes('select e.address'))?'http://gtmworks-engine-first:8642':'t');
+  if(args.includes('psql')) {
+  const sql=args.join(' ');
+  if(sql.includes('agents shape')) console.log('new');
+  else if(sql.includes('new profile agents')) console.log('0');
+  else console.log(args.some(arg=>arg.includes('select e.address'))?'http://gtmworks-engine-first:8642':'t');
+ }
  } else if(args.includes('alpine:3.21')) {
   const command=args.slice(args.indexOf('alpine:3.21')+1);
   if(args.includes('--volumes-from')) assert.ok(args.includes('gtmworks-install_hermes:/opt/data'),'the Engine volume is restored too');

@@ -1717,6 +1717,9 @@ elif [ "$operation" = restore ]; then
   # release's migrations are applied while only the database is up, before web and the worker read it, exactly as an
   # update applies them to a previous release's database (#378, C3).
   compose up -d --wait --wait-timeout 300 db
+  # An archive whose Agents still share a Company or the old `default` profile is restored through an earlier release
+  # that still moves them; this release has no move code (#1058). Nothing is migrated or started before the refusal.
+  refuse_agents_on_company_profile || return 1
   apply_migrations || return 1
   # The Engine's key is adopted before web and the worker are recreated (#378, X3): an archive made before #385 holds its
   # key in .env.install, which the containers read their environment from, so the key moves into the Engine's own file
