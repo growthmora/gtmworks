@@ -1,16 +1,24 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(24);
 -- The one state read of #699 (spec #694), worked out from what exists today (#1092, spec #1089): for the reader, every
 -- Agent they see is waiting, working, stuck, asleep or idle. RS Learning's Agents, each set up for one case. The
 -- Contributor (…03) and the Viewer (…04) are shown Ads, Copy and Writer; SEO is hidden from them. Aleem's Lead is
--- another Company's.
+-- another Company's. The six cases spec #1089 names for a database test are here: a Run open in a Conversation (Ads,
+-- and Copy's, whose Run asks its person a question on the Engine: the row's open Run is all a question leaves, since no
+-- list holds the Engine's own and the live turn draws it, spec #883); a question waiting on a person (Copy's key wait,
+-- the one wait that names an Agent, and the old record's question in Hook, which waits on nobody); a Routine running
+-- (Hook's, which the database no longer reads: the web server's held read of the Engine is merged over this answer,
+-- #1035, proved by tests/agent-face-states.test.mjs); a team chat turn (Hook's team channel Run, a Channel's row, which
+-- a turn today leaves none of: the team chat is the Engine's Bot Chat and gtmworks keeps no message it, ADR 0037); a
+-- Run that failed (Writer's, whose row keeps no end); and nothing happening (Lead asleep, New idle).
 --  Lead   main, made a month ago, no work since: asleep
 --  Ads    a Run open in the Owner's private Conversation (its row holds it): working, to every reader who sees it, and
 --         nothing more
 --  SEO    a Run open in the Owner's Conversation with it, hidden from the Contributor and the Viewer
---  Copy   waits on the Owner alone for the keys the Company's held Provider key has not given its own profile yet:
---         waiting, as "Waiting on you" lists it
+--  Copy   waits on the Owner alone for the keys the Company's held Provider key has not given its own profile yet, and
+--         works on the Run open in its Conversation, which asks the Owner a question: waiting for the Owner, and working
+--         under that state; for the Contributor and the Viewer, working and nothing of the wait
 --  Writer its last Run in the Owner's Conversation failed, and waits as that row's unseen Run: a Conversation keeps no
 --         end, so no reader is told it is stuck
 --  Hook   a row of every removed feature and no work of its own: a Routine the worker last saw running seconds ago and
@@ -42,12 +50,14 @@ insert into public.channels(id,company_id,kind,name,created_by,create_key) value
  ('c6990000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','team','Launch','20000000-0000-0000-0000-000000000001',gen_random_uuid());
 insert into public.channel_people(channel_id,company_id,person_id) values
  ('c6990000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001');
--- Each Agent's Conversation with the Owner, and the Run its row holds or held.
+-- Each Agent's Conversation with the Owner, and the Run its row holds or held. Copy's Run asks the Owner a question on
+-- the Engine, which the row does not record: an open Run is all a question leaves (spec #883).
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,open_runs,last_message_at,unseen_run) values
  ('b6990000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',(select agent from named where name='Ads'),'Ads',array['ads-1'],now()-interval '2 minutes',null),
  ('b6990000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',(select agent from named where name='SEO'),'SEO',array['seo-1'],now()-interval '1 minute',null),
  ('b6990000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',(select agent from named where name='Writer'),'Writer','{}',now()-interval '1 hour','written-1'),
- ('b6990000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',(select agent from named where name='Hook'),'Hook','{}',now()-interval '2 hours',null);
+ ('b6990000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',(select agent from named where name='Hook'),'Hook','{}',now()-interval '2 hours',null),
+ ('b6990000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',(select agent from named where name='Copy'),'Copy',array['copy-1'],now()-interval '3 minutes',null);
 create temp table chat(name text primary key, id uuid) on commit drop;
 insert into chat select agent_name,id from public.conversations where id::text like 'b6990000-%';
 grant select on chat to authenticated;
@@ -119,6 +129,9 @@ select results_eq($$select working,waiting,state from public.agent_face_states('
  $$values (true,false,'working')$$,'an Agent with a Run open in a Conversation works, and nothing waits on the reader of it');
 select ok((select last_work_at between now()-interval '3 minutes' and now() from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Ads')),
  'and that Run began with its Conversation''s last message');
+select results_eq($$select state,waiting,working from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Copy')$$,
+ $$values ('waiting',true,true)$$,
+ 'an Agent that waits on the reader for its keys and works on the Run open in its Conversation reads waiting, and working under it: the one state comes before the other, and a Run that asks its person a question is no different (spec #883)');
 select ok((select last_work_at is null and created_at < now()-interval '7 days' from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Lead')),
  'Lead has done nothing since it was made a month ago');
 select results_eq($$select state,working,waiting from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Hook')$$,
@@ -129,8 +142,10 @@ select is((select last_work_at from public.agent_face_states('10000000-0000-0000
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select results_eq($$select * from pg_temp.states()$$,
- $$values ('Ads','working'),('Copy','idle'),('Lead','asleep'),('Writer','idle')$$,
+ $$values ('Ads','working'),('Copy','working'),('Lead','asleep'),('Writer','idle')$$,
  'the Contributor reads the Agents shown to them: busy in the Owner''s Conversation, nothing of the Owner''s wait for keys, and no failure');
+select results_eq($$select state,waiting,working from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Copy')$$,
+ $$values ('working',false,true)$$,'the Agent waiting for its keys is working for the Contributor, and its wait names nobody but the Owner');
 select results_eq($$select waiting,failed_at,failed_conversation,failed_channel,failed_card from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Ads')$$,
  $$values (false,null::timestamptz,null::uuid,null::uuid,null::bigint)$$,'of the Owner''s private Conversation the Contributor learns only that Ads is busy');
 select is_empty($$select 1 from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='SEO')$$,
@@ -139,7 +154,7 @@ select is(public.wake_agent('10000000-0000-0000-0000-000000000001',(select agent
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
 select results_eq($$select * from pg_temp.states()$$,
- $$values ('Ads','working'),('Copy','idle'),('Lead','asleep'),('Writer','idle')$$,
+ $$values ('Ads','working'),('Copy','working'),('Lead','asleep'),('Writer','idle')$$,
  'the Viewer reads the Agents shown to them, and nothing waits on a Viewer');
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
