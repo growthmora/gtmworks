@@ -1,0 +1,1 @@
+| `database-offenders.json` | data: the database functions, triggers and policies that stay and still name a switched-off table or column, each with the ticket of spec #1089 that clears it (#1090). The check fails on an entry that no longer offends, and on an offender it leaves out. | — | database-functions.test.mjs | new |

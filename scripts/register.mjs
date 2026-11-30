@@ -22,7 +22,7 @@ const copies = 'copies from the Engine';
 export const kinds = ['pushes to the Engine', 'checks and corrects', 'serves the Activity log', 'drives Runs', copies];
 
 /**
- * @typedef {{group:string,why:string,goes?:string,check?:string,question?:string}} TableEntry
+ * @typedef {{group:string,why:string,goes?:string,check?:string,question?:string,columns?:Record<string,string>}} TableEntry
  * @typedef {{kind:string,does:string,why?:string}} LoopEntry
  * @typedef {{about?:string,tables:Record<string,TableEntry>,loops:Record<string,LoopEntry>}} Register
  */
@@ -31,6 +31,9 @@ export const kinds = ['pushes to the Engine', 'checks and corrects', 'serves the
 export const readRegister = (path = REGISTER) => JSON.parse(readFileSync(path, 'utf8'));
 /** Every table the schema snapshot makes, in its order. @param {string} schema */
 export const snapshotTables = schema => [...schema.matchAll(/^CREATE TABLE public\.(\w+) \(/gm)].map(match => match[1]);
+/** Every column the schema snapshot makes for each table. @param {string} schema @returns {Map<string,string[]>} */
+export const snapshotColumns = schema => new Map([...schema.matchAll(/^CREATE TABLE public\.(\w+) \(([\s\S]*?)^\);/gm)]
+ .map(match => [match[1], [...match[2].matchAll(/^    (?!CONSTRAINT\b)(\w+) /gm)].map(column => column[1])]));
 /** Every loop the worker starts, by the name it gives `loop(...)`, in any quote. @param {string} worker */
 export const workerLoops = worker => [...worker.matchAll(/(?<![\w.$])loop\s*\(\s*(['"`])((?:(?!\1)[^\\]|\\.)+)\1/g)].map(match => match[2]);
 /**
@@ -56,10 +59,11 @@ const unexplained = (/** @type {LoopEntry} */ entry) => entry.kind === copies &&
 
 /**
  * Every way the register and the tree disagree, as sentences; none when it holds.
- * @param {{register:Register,tables:string[],loops:string[],off:Map<string,string[]>,repeated?:string[]}} tree
- * `tables` are the snapshot's, `loops` the worker's, `off` each table a switch-off check lists with that check's file.
+ * @param {{register:Register,tables:string[],loops:string[],off:Map<string,string[]>,offColumns?:Map<string,{column:string,checks:string[]}[]>,columns?:Map<string,string[]>,repeated?:string[]}} tree
+ * `tables` are the snapshot's, `loops` the worker's, `off` each table a switch-off check lists with that check's file,
+ * `offColumns` each column a switch-off check lists with that check's file, `columns` every table's columns in the snapshot.
  */
-export function registerFaults({ register, tables, loops, off, repeated = [] }) {
+export function registerFaults({ register, tables, loops, off, offColumns = new Map(), columns = new Map(), repeated = [] }) {
  const faults = repeated.map(name => `${name} is on the register twice`);
  const entries = register.tables || {}; const running = register.loops || {};
  for (const name of tables) if (!(name in entries)) faults.push(`${name} is in the schema snapshot and not on the register`);
@@ -75,6 +79,18 @@ export function registerFaults({ register, tables, loops, off, repeated = [] }) 
   if (entry.group === 'off' && listed.length > 0 && said(entry.check) && !listed.includes(entry.check || '')) faults.push(`${name} names ${entry.check}, and ${listed.join(', ')} lists it`);
  }
  for (const name of off.keys()) if (!(name in entries) && tables.includes(name)) faults.push(`${name} is listed by ${off.get(name)?.join(', ')} and is not on the register`);
+ for (const [table, listed] of offColumns) {
+  const made = columns.get(table) || [];
+  for (const { column, checks } of listed) {
+   if (!made.includes(column)) faults.push(`${table}.${column} is listed by ${checks.join(', ')} and the schema does not make it`);
+   if (!(entries[table]?.columns || {})[column]) faults.push(`${table}.${column} is off in code and the register lacks it`);
+  }
+ }
+ for (const [table, entry] of Object.entries(entries)) for (const [column, why] of Object.entries(entry.columns || {})) {
+  if (!(columns.get(table) || []).includes(column)) faults.push(`${table}.${column} is a switched-off column the schema does not make`);
+  if (!said(why)) faults.push(`${table}.${column} has no reason`);
+  if (!(offColumns.get(table) || []).some(item => item.column === column)) faults.push(`${table}.${column} is on the register as switched off and no switch-off check lists it`);
+ }
  for (const name of new Set(loops)) if (!(name in running)) faults.push(`the worker runs the loop ${name}, which the register lacks`);
  for (const [name, entry] of Object.entries(running)) {
   if (!loops.includes(name)) faults.push(`the loop ${name} is on the register and the worker does not run it`);
@@ -102,7 +118,7 @@ export function registerPage(register) {
  const lines = [
   '# The register of tables and worker loops',
   '',
-  `Generated from \`${REGISTER}\` by \`node scripts/register.mjs write\`; never edit it by hand. \`tests/register.test.mjs\` fails when the register misses a table of \`supabase/schema.sql\` or a loop of \`worker/index.mjs\`, names one they lack, gives an entry no reason, or calls a table off that no switch-off check lists (#1033).`,
+  `Generated from \`${REGISTER}\` by \`node scripts/register.mjs write\`; never edit it by hand. \`tests/register.test.mjs\` fails when the register misses a table of \`supabase/schema.sql\` or a loop of \`worker/index.mjs\`, names one they lack, gives an entry no reason, calls a table off that no switch-off check lists, or misses a switched-off column one lists (#1033, #1090).`,
   '',
   `The move onto Hermes is done when no table is \`off\` or \`open\` and no loop copies from the Engine without a written reason (ADR 0036 item 3). Today: **${done ? 'done' : 'not done'}**.`,
   '',
@@ -120,10 +136,14 @@ export function registerPage(register) {
  for (const group of groups) {
   const rows = Object.entries(register.tables).filter(([, entry]) => entry.group === group);
   const extra = groupField[group];
-  lines.push(`## Tables: ${group} (${rows.length})`, '', extra ? `| Table | Why it exists | ${extra.label} |` : '| Table | Why it exists |', extra ? '|---|---|---|' : '|---|---|');
+  const columns = rows.some(([, entry]) => Object.keys(entry.columns || {}).length > 0);
+  const head = ['Table', 'Why it exists', ...(columns ? ['Switched-off columns'] : []), ...(extra ? [extra.label] : [])];
+  lines.push(`## Tables: ${group} (${rows.length})`, '', `| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`);
   for (const [name, entry] of rows) {
    const more = extra && (extra.field === 'check' ? `\`${entry.check}\`` : entry[extra.field]);
-   lines.push(extra ? `| \`${name}\` | ${cell(entry.why)} | ${cell(more || '')} |` : `| \`${name}\` | ${cell(entry.why)} |`);
+   const off = Object.keys(entry.columns || {}).map(column => `\`${column}\``).join(', ');
+   const cells = [`\`${name}\``, cell(entry.why), ...(columns ? [cell(off)] : []), ...(extra ? [cell(more || '')] : [])];
+   lines.push(`| ${cells.join(' | ')} |`);
   }
   lines.push('');
  }

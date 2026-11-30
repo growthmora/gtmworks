@@ -1,5 +1,5 @@
 {
- "about": "Every table of supabase/schema.sql and every loop worker/index.mjs starts, with its group or kind and the reason it exists (#1033, ADR 0036 item 3). tests/register.test.mjs keeps it true; docs/register.md shows it (node scripts/register.mjs write).",
+ "about": "Every table of supabase/schema.sql and every loop worker/index.mjs starts, with its group or kind and the reason it exists, and each table's switched-off columns beside it (#1033, #1090, ADR 0036 item 3). tests/register.test.mjs keeps it true; docs/register.md shows it (node scripts/register.mjs write).",
  "tables": {
   "agent_looks": {
    "group": "people",
@@ -55,7 +55,12 @@
   },
   "member_invitations": {
    "group": "people",
-   "why": "An invitation to a Company by email, with the Role the person will have."
+   "why": "An invitation to a Company by email, with the Role the person will have.",
+   "columns": {
+    "grant_publishing": "No product code reads or writes it since #931: a Role decides what a Member may publish, not three columns of the Member.",
+    "grant_money_figures": "No product code reads or writes it since #931: a Role decides who sees money figures, not three columns of the Member.",
+    "grant_customer_data": "No product code reads or writes it since #931: a Role decides who sees customer data, not three columns of the Member."
+   }
   },
   "member_notes": {
    "group": "people",
@@ -63,7 +68,12 @@
   },
   "members": {
    "group": "people",
-   "why": "Who belongs to which Company, and with which Role."
+   "why": "Who belongs to which Company, and with which Role.",
+   "columns": {
+    "grant_publishing": "No product code reads or writes it since #931: a Role decides what a Member may publish, not three columns of the Member.",
+    "grant_money_figures": "No product code reads or writes it since #931: a Role decides who sees money figures, not three columns of the Member.",
+    "grant_customer_data": "No product code reads or writes it since #931: a Role decides who sees customer data, not three columns of the Member."
+   }
   },
   "people": {
    "group": "people",
@@ -388,7 +398,14 @@
   "agent_profiles": {
    "group": "open",
    "why": "Names each Agent's own profile in its Company's Engine, for the functions that stay: the Company's profiles, a Run's target and the Provider keys. Its set-up flags (tools_confirmed, tools_pending, skills_shared) are read by no product code since #1057: a profile is made once with what is its own, and nothing confirms it (tests/profile-records-off.test.mjs).",
-   "question": "The next spec: the list of Agents kept in step with the Engine's profiles, which this row is part of."
+   "question": "The next spec: the list of Agents kept in step with the Engine's profiles, which this row is part of.",
+   "columns": {
+    "tools_confirmed": "No product code reads or writes it since #1057: a profile is made once with what is its own, and nothing confirms it.",
+    "tools_pending": "No product code reads or writes it since #1057: a profile is made once with what is its own, and nothing confirms it.",
+    "skills_shared": "No product code reads or writes it since #1057: a profile is made once with what is its own, and nothing confirms it.",
+    "model_choice": "No product code reads or writes it since #938: the model is applied to the Engine, not kept on the profile's record.",
+    "learning_mode_choice": "No product code reads or writes it since #938: the learning mode is applied to the Engine, not kept on the profile's record."
+   }
   },
   "company_profile_keepers": {
    "group": "off",
@@ -398,7 +415,14 @@
   "company_profiles": {
    "group": "open",
    "why": "That a Company's own profile, the main Agent's, is made in its Engine, which the one loop that still makes it reads (#1057), and the profile it names for the Company's profiles and the Provider keys. Its set-up flags (tools_confirmed, tools_pending, skills_shared) are read by no product code since #1057 (tests/profile-records-off.test.mjs).",
-   "question": "The next spec: whether the Company's profile is named from its Engine instead of a row of gtmworks."
+   "question": "The next spec: whether the Company's profile is named from its Engine instead of a row of gtmworks.",
+   "columns": {
+    "tools_confirmed": "No product code reads or writes it since #1057: a profile is made once with what is its own, and nothing confirms it.",
+    "tools_pending": "No product code reads or writes it since #1057: a profile is made once with what is its own, and nothing confirms it.",
+    "skills_shared": "No product code reads or writes it since #1057: a profile is made once with what is its own, and nothing confirms it.",
+    "model_choice": "No product code reads or writes it since #938: the model is applied to the Engine, not kept on the profile's record.",
+    "learning_mode_choice": "No product code reads or writes it since #938: the learning mode is applied to the Engine, not kept on the profile's record."
+   }
   },
   "company_shared_spaces": {
    "group": "exception",
@@ -408,7 +432,11 @@
   "conversations": {
    "group": "open",
    "why": "Each Conversation of a Member with an Agent, and the Engine session it is.",
-   "question": "The next spec: which of its columns copy what the Engine holds, and whether they go."
+   "question": "The next spec: which of its columns copy what the Engine holds, and whether they go.",
+   "columns": {
+    "good_morning": "No writer since #1075: Good morning is the main Agent's Routine, its result arriving in the team chat.",
+    "good_morning_day": "No writer since #1075: Good morning is the main Agent's Routine, its result arriving in the team chat."
+   }
   },
   "good_morning_results": {
    "group": "off",
@@ -423,7 +451,11 @@
   "hermes_agents": {
    "group": "open",
    "why": "Each Agent of a Company: its name, its speciality, its profile and who asked for it. Its instructions and apps columns are read by no product code since #1058: an Agent's instructions are its Engine profile's soul, and the Apps it lacks are not listed from a copy (tests/agent-row-off.test.mjs).",
-   "question": "The next spec: which of its columns copy what the Engine holds, and whether they go."
+   "question": "The next spec: which of its columns copy what the Engine holds, and whether they go.",
+   "columns": {
+    "instructions": "No reader since #1058: an Agent's instructions are its Engine profile's soul.",
+    "apps": "No reader since #1058: the Apps an Agent lacks are read from the Engine, not from a copy."
+   }
   },
   "note_runs": {
    "group": "off",
