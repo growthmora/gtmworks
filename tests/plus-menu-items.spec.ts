@@ -177,3 +177,19 @@ test('a Conversation that held a model of its own before the update runs on its 
  expect(fake.settings.profiles.get(profile)).toMatchObject({provider:'anthropic',model:'claude-opus-4-6'});
  expect(fake.settings.managementRequests.filter(request=>request.method!=='GET'&&/model|config/.test(request.path||''))).toEqual([]);
 });
+
+test('the Agent\'s settings set its model, and the Conversation\'s next Run names none',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ const conversation=await conversationWith(page,'Plan the launch');
+ await expect(page.locator('.msg').filter({hasText:'Reply to: Plan the launch'})).toBeVisible({timeout:20000});
+ // The Owner changes Lead's model in its settings, not in the Conversation.
+ const saved=await page.request.post('/api/agent-settings',{data:{company,agent:lead,setting:'model',value:'openrouter/openai/gpt-5.5'}});
+ expect(saved.status()).toBe(200);
+ expect(fake.settings.profiles.get(profile)).toMatchObject({provider:'openrouter',model:'openai/gpt-5.5'});
+ await field(page).fill('Write the first post');
+ await field(page).press('Enter');
+ await expect(page.locator('.msg').filter({hasText:'Reply to: Write the first post'})).toBeVisible({timeout:20000});
+ // Its Run names no model, so the Engine runs it on the model just set on the profile.
+ expect(runsOf(conversation).at(-1)).toEqual({input:'Write the first post'});
+ expect(fake.settings.profiles.get(profile)).toMatchObject({provider:'openrouter',model:'openai/gpt-5.5'});
+});
