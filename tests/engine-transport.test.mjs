@@ -184,10 +184,12 @@ test('no module outside the transport makes a request to an Engine', ()=>{
  for(const path of files) {
   if(path===join('lib','engine','transport.mjs')) continue;
   const text=readFileSync(path,'utf8');
-  // Only lib/engine is the driver: the separator keeps lib/engine-targets.mjs and lib/hermes-targets.mjs, which are
-  // outside it, from matching by name prefix.
+  // A request of its own is banned in the driver's modules and in a module named after them (lib/engine…, lib/hermes…);
+  // naming a listener's port is banned everywhere except the driver's own folder, and the separator keeps a module merely
+  // named lib/engine-targets.mjs or lib/hermes-targets.mjs outside it.
+  const engineNamed=path.startsWith(join('lib','engine'))||/^lib[/\\]hermes/.test(path);
   const driver=path.startsWith(join('lib','engine')+sep);
-  if(driver&&/\bfetch\(|new WebSocket\(/.test(text)) offenders.push(`${path}: a request of its own`);
+  if(engineNamed&&/\bfetch\(|new WebSocket\(/.test(text)) offenders.push(`${path}: a request of its own`);
   if(/url\.port\s*=\s*'9119'|\b9119\b|\b8642\b|\/v1\/runs['`/]|managementRoot\(/.test(text)&&!driver) offenders.push(`${path}: an Engine listener's address`);
  }
  assert.deepEqual(offenders,[]);
