@@ -378,6 +378,12 @@ end $$;
 ALTER FUNCTION public.agent_face_states(c uuid) OWNER TO postgres;
 
 --
+-- Name: FUNCTION agent_face_states(c uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.agent_face_states(c uuid) IS 'An Agent''s one state for the reader, from what exists today: waiting on its keys, working on a Conversation''s Run, stuck, asleep or idle (#1092).';
+
+--
 -- Name: agent_fields_valid(text, text, text[], text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -1024,6 +1030,12 @@ begin
 end $$;
 
 ALTER FUNCTION public.agent_work(c uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION agent_work(c uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.agent_work(c uuid) IS 'An Agent''s work for the reader: the Run a Conversation''s row holds, when it began, and the reader''s own mark. gtmworks keeps no end of a Run, so no failure is named since #1092.';
 
 --
 -- Name: agent_write(uuid, text, text, text, bigint, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
