@@ -1,5 +1,7 @@
 # How much of Hermes's Bot Mode can gtmworks use with no Desktop? (#969, #1026, #1027, #1052)
 
+> Read with [team-chat-viewer](team-chat-viewer.md) (2026-11-30): "a Bot Chat turn streams nothing live and cannot be stopped" is true of the Run that carries a message, which is what this probe read. The turn's Steps and its Stop are on the session, for a viewer attached on the gateway's socket.
+
 **Most of it, but not the two questions the team chat rests on.** With no Desktop program and no shell in the
 Engine's container, the Engine's own routes mark a profile as a Bot, make its one permanent Bot Chat, run people's
 turns in it one after the other, put a Routine's result in it by itself, and carry one Agent's message to another and
