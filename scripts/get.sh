@@ -820,7 +820,7 @@ op_status() {
   backups=$dir/backups
   if [ -d "$backups" ]; then
     count=$(backup_archives "$backups" | wc -l | tr -d ' ')
-    size=$(du -sh "$backups" 2> /dev/null | cut -f1)
+    size=$(du -sh "$backups/" 2> /dev/null | cut -f1)
     [ -n "$size" ] || size=0
   else
     count=0 size=0

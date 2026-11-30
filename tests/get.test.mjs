@@ -1222,6 +1222,16 @@ test('gtmworks status reports every service and fails when one is not healthy', 
  assert.match(healthy.stdout,/^worker +healthy \(running; it has no health check of its own\)$/m);
  assert.match(healthy.stdout,/http:\/\/gateway:8080\/api\/health 200/);
  assert.equal(healthy.stdout.trim().split('\n').at(-1),'All 3 services are healthy.');
+ // backups/ may be a symlink to a disk of its own: the count and total size read the directory it names.
+ const disk=join(m.root,'backup-disk');
+ mkdirSync(disk);
+ const today=new Date().toISOString().slice(0,10).replaceAll('-','');
+ writeFileSync(join(disk,`gtmworks-${today}T000000Z-1.tgz`),Buffer.alloc(1024*1024));
+ symlinkSync(disk,join(m.dir,'backups'));
+ const withBackups=m.gtmworks(['status']);
+ ok(withBackups);
+ assert.match(withBackups.stdout,/^Backups: 1 archives, [0-9.]+[KMG] in .*\/backups\.$/m);
+ assert.doesNotMatch(withBackups.stdout,/^Backups: 1 archives, 0 /m);
  const sick=m.gtmworks(['status'],{extra:{UNHEALTHY:'web'}});
  assert.equal(sick.status,1);
  assert.match(sick.stdout,/^web +NOT HEALTHY: exited$/m);
