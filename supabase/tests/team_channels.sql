@@ -180,11 +180,11 @@ reset role;
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000001','b2400000-0000-0000-0000-000000000002','contributor');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','b2400000-0000-0000-0000-000000000002',true);
-select is((select array_agg(kind||':'||unread) from public.channel_sidebar('10000000-0000-0000-0000-000000000001')),array['general:0'],'a Member who joins later starts with nothing unread in the general channel');
+select is((select array_agg(kind||':'||unread) from public.channel_sidebar('10000000-0000-0000-0000-000000000001')),array['general:1'],'a Member who joins later starts with the general channel''s history unread (#1091: no read row is written for them');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select lives_ok($$select public.post_channel_message('69000000-0000-0000-0000-000000000001',gen_random_uuid(),'Hello Nour')$$,'then someone writes there');
 select set_config('request.jwt.claim.sub','b2400000-0000-0000-0000-000000000002',true);
-select is((select unread from public.channel_sidebar('10000000-0000-0000-0000-000000000001') where kind='general'),1,'and it is new to them');
+select is((select unread from public.channel_sidebar('10000000-0000-0000-0000-000000000001') where kind='general'),2,'and the new message is new to them too');
 
 select * from finish();
 rollback;

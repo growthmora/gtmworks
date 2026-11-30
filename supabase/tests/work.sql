@@ -3,11 +3,22 @@ create extension if not exists pgtap with schema extensions;
 select plan(67);
 insert into public.company_engines(id,address,key_encrypted) values ('e3821000-0000-4000-8000-000000000008','http://engine:8642','cipher');
 insert into public.companies(id,slug,name,engine_id) values ('10000000-0000-0000-0000-000000000099','work-isolated','Test','e3821000-0000-4000-8000-000000000008');
+select is((select count(*)::int from public.work_stages where company_id='10000000-0000-0000-0000-000000000099'),0,'a new company gets none of the old board''s stages (#1091)');
+select is((select count(*)::int from public.work_labels where company_id='10000000-0000-0000-0000-000000000099'),0,'nor its labels (#1091)');
+-- The rows an install that already ran has (#1091): the triggers make none, so the isolation check writes the fixtures its
+-- own Company held before it proves another Company reads none of them.
+insert into public.work_stages(company_id,name,position,kind,board_column)
+ select '10000000-0000-0000-0000-000000000099',x.n,x.ord,case when x.ord=1 then 'ideas' when x.ord=5 then 'review' when x.ord>5 then 'after_review' else 'before_review' end,
+  (array['ideas','planned','progress','progress','waiting','planned','planned','live','live','done'])[x.ord]
+ from unnest(array['أفكار','بريف جاهز','كتابة','تصميم ومونتاج','مراجعة','معتمد','مجدول للنشر','منشور','إعلانات شغالة','خلص']) with ordinality as x(n,ord);
+insert into public.work_labels(company_id,name,color) values
+ ('10000000-0000-0000-0000-000000000099','static','#87bba2'),('10000000-0000-0000-0000-000000000099','reel','#bd8d81'),
+ ('10000000-0000-0000-0000-000000000099','carosel','#cdbb78'),('10000000-0000-0000-0000-000000000099','Paid','#a58bc1'),
+ ('10000000-0000-0000-0000-000000000099','content','#83a6be'),('10000000-0000-0000-0000-000000000099','Campaign','#d6a76f'),
+ ('10000000-0000-0000-0000-000000000099','Urgent','#d78484'),('10000000-0000-0000-0000-000000000099','Website','#8abbb7');
 insert into public.work_cards(company_id,stage_id,title) select company_id,id,'Private' from public.work_stages where company_id='10000000-0000-0000-0000-000000000099' and position=1;
 insert into public.work_creatives(company_id,card_id,name) select company_id,id,'Private' from public.work_cards where company_id='10000000-0000-0000-0000-000000000099';
 insert into storage.objects(bucket_id,name) values ('creatives','10000000-0000-0000-0000-000000000099/private.png');
-select is((select count(*)::int from public.work_stages where company_id='10000000-0000-0000-0000-000000000099'),10,'new company receives nine stages and Done (ADR 0013)');
-select is((select count(*)::int from public.work_labels where company_id='10000000-0000-0000-0000-000000000099'),8,'new company receives labels');
 update public.work_stages set position=1 where company_id='10000000-0000-0000-0000-000000000001' and kind='after_review';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000001',true);

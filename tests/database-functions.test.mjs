@@ -84,6 +84,14 @@ test('every entry on the list of known offenders names a ticket of spec #1089 (#
  for (const entry of JSON.parse(readFileSync(OFFENDERS, 'utf8')).offenders) assert.ok(SPEC_TICKETS.includes(entry.ticket), `${entry.kind} ${entry.name} names #${entry.ticket}`);
 });
 
+test('the database test that a new Company and a new Member touch no switched-off table lists every one (#1091)', () => {
+ const register = JSON.parse(readFileSync(REGISTER, 'utf8'));
+ const off = Object.entries(register.tables).filter(([, entry]) => entry.group === 'off').map(([name]) => name).sort();
+ const sql = readFileSync('supabase/tests/new_company_member_nothing.sql', 'utf8');
+ const block = /insert into off_tables\(name\) values([\s\S]*?);/.exec(sql)?.[1] || '';
+ assert.deepEqual([...block.matchAll(/'(\w+)'/g)].map(match => match[1]).sort(), off);
+});
+
 test('the check is red on a known offender named twice (#1090)', () => {
  const entry = tree().known[0];
  assert.deepEqual(changed(origin => origin.known.push({ ...entry })), [`the ${entry.kind} ${entry.name} is on the list of known offenders twice`]);

@@ -66,7 +66,7 @@ test('a first-owner link makes the Company with its sender as Owner, signed in; 
  expect(counts(baseURL!)).toEqual({accounts:1,people:1,companies:1,owners:1});
  expect(localQuery(`select c.name,c.engine_id is not null attached,m.role,m.grant_publishing,m.grant_money_figures,m.grant_customer_data,p.name person
   from public.companies c join public.members m on m.company_id=c.id join public.people p on p.id=m.person_id`,baseURL)).toEqual([
-  {name:held,attached:true,role:'owner',grant_publishing:true,grant_money_figures:true,grant_customer_data:true,person:input.name}]);
+  {name:held,attached:true,role:'owner',grant_publishing:false,grant_money_figures:false,grant_customer_data:false,person:input.name}]);
  expect(linkState(baseURL!)).toEqual([{used:true,secret_hash:ownerSecretHash(secret)}]);
  // Only the hash was kept: the secret is in no row, as only a printed link holds it.
  expect(localQuery(`select count(*)::int rows from public.company_owner_links where secret_hash='${secret}'`,baseURL)[0]).toEqual({rows:0});

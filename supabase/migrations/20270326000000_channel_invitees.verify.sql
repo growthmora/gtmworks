@@ -1,5 +1,6 @@
 -- #207: an invitation is a name, a Role and one quiet line in its Company's general channel, its email only for the
--- Owner and the Managers; a team channel holds the invitations it was given, and create_channel takes them.
+-- Owner and the Managers; a team channel holds the invitations it was given, and create_channel takes them. #1091 removed
+-- the trigger that wrote the line; an invitation writes nothing there now.
 select json_build_object(
  'invitees_table',to_regclass('public.channel_invitees') is not null,
  'notes_table',to_regclass('public.channel_notes') is not null,
@@ -8,7 +9,7 @@ select json_build_object(
   where oid='public.channel_members(uuid)'::regprocedure)) with ordinality t(name,position) where position>1)=array['person','name','role','invitation','email'],
  'email_only_for_the_owner_and_managers',position('can_manage_company' in pg_get_functiondef('public.channel_members(uuid)'::regprocedure))>0,
  'one_line_per_invitation',exists(select 1 from pg_constraint where conrelid='public.channel_notes'::regclass and contype='u'),
- 'note_once_written',(select count(*)::int from pg_trigger where tgfoid='public.note_member_invitation()'::regprocedure and tgrelid='public.member_invitations'::regclass and not tgisinternal)=2,
+ 'note_triggers_removed_by_1091',to_regprocedure('public.note_member_invitation()') is null,
  'invitee_writes',has_function_privilege('authenticated','public.set_channel_invitee(uuid,uuid,boolean)','execute'),
  'invitations_locked',position('for share' in pg_get_functiondef('public.set_channel_invitee(uuid,uuid,boolean)'::regprocedure))>0
   and position('for share' in pg_get_functiondef('public.create_channel_inviting(uuid,uuid,text,uuid[],uuid[],uuid[])'::regprocedure))>0,
