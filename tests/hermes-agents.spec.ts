@@ -72,7 +72,7 @@ test('integration: concurrent removals serialize, and the Company’s own Agent 
 
 test('isolation: every company role sees only its own agents; only an Owner changes assignments, and never another company\'s',async({browser})=>{
  test.setTimeout(120000);
- const made=agents({company,name:'RS agent',main:true},{company:other,name:'Other company agent',main:true});
+ const made=agents({company,name:'RS agent',main:true},{company:other,name:'Other company agent',main:true},{company,name:'RS extra'});
  // The Owner comes last, so the roles before it see the seeded assignment unchanged.
  const roles=[['manager@example.com','20000000-0000-0000-0000-000000000002','manager'],['agent1@example.com','30000000-0000-0000-0000-000000000001','contributor'],['reviewer@example.com','20000000-0000-0000-0000-000000000003','contributor'],['viewer@example.com','20000000-0000-0000-0000-000000000004','viewer'],['manager@example.com','20000000-0000-0000-0000-000000000002','owner']];
  try {
@@ -94,6 +94,15 @@ test('isolation: every company role sees only its own agents; only an Owner chan
      expect(refused.status()).toBe(409); expect((await refused.json()).error).toBe('hermesMainAgent');
     } else {
      expect(refused.status()).toBe(403); expect((await refused.json()).error).toBe('hermesNotAllowed');
+    }
+    // An Owner the seed did not make still removes another Agent, and the log names them; every other Role is refused.
+    const extra=await page.request.post(endpoint,{data:{company,agent:made[2].id}});
+    if(role==='owner') {
+     expect(extra.status()).toBe(200);
+     expect(JSON.parse(query(`select actor_id from public.company_log where action='agent_removed' and agent_id='${made[2].id}'`))).toEqual([{actor_id:person}]);
+    } else {
+     expect(extra.status()).toBe(403); expect((await extra.json()).error).toBe('hermesNotAllowed');
+     expect(JSON.parse(query(`select name from public.hermes_agents where id='${made[2].id}'`))).toEqual([{name:'RS extra'}]);
     }
     expect(JSON.parse(query(`select name,is_default from public.hermes_agents where id='${made[0].id}'`))).toEqual([{name:'RS agent',is_default:true}]);
    } finally { await context.close(); }
