@@ -23,17 +23,24 @@ async function engine() { const fake=await engineServing(company); profileOn(fak
 const running=(fake,profile,routine,startedAt)=>fake.settings.sessions.set(`cron_${routine.id}_${startedAt.getTime()}`,{profile,started_at:startedAt.getTime()/1000,active:true,messages:[]});
 const ended=(fake,profile,routine,startedAt)=>fake.settings.sessions.set(`cron_${routine.id}_${startedAt.getTime()}`,{profile,started_at:startedAt.getTime()/1000,ended_at:startedAt.getTime()/1000+1,messages:[]});
 
-// The web server's database: every Agent on a profile of its own (routine_agents), read a page at a time.
+// The web server's database: the Agent list as the database filters it for one Company, read a page at a time.
 function service({agents=[
  {company_id:company,agent_id:lead,profile:leadProfile},
  {company_id:company,agent_id:ads,profile:adsProfile},
  {company_id:company,agent_id:twin,profile:adsProfile},
  {company_id:other,agent_id:stranger,profile:otherProfile},
 ]}={}) {
- const db={pages:[],rpc:(name)=>{
+ const db={pages:[],filters:[],rpc:(name)=>{
   if(name!=='routine_agents') throw new Error(`unexpected ${name}`);
-  return {range:async(from,to)=>{ db.pages.push([from,to]); return db.agentsFail?{data:null,error:{message:'agents refused'}}
-   :{data:(db.many??agents).slice(from,to+1),error:null}; }};
+  /** @type {any} */ const builder={
+   eq:(/** @type {string} */ column,/** @type {unknown} */ value)=>{ db.filters.push([column,value]); return builder; },
+   range:async(/** @type {number} */ from,/** @type {number} */ to)=>{
+    db.pages.push([from,to]);
+    if(db.agentsFail) return {data:null,error:{message:'agents refused'}};
+    const rows=(db.many??agents).filter(row=>db.filters.every(([column,value])=>row[column]===value));
+    return {data:rows.slice(from,to+1),error:null};
+   }};
+  return builder;
  }};
  return db;
 }
@@ -60,6 +67,7 @@ test('the web read names what each Agent\'s own profile runs now, once for a pro
   running(fake,adsProfile,routine,startedAt);
   const db=service();
   const read=await readCompanyRoutines(company,{db});
+  assert.deepEqual(db.filters,[['company_id',company]],'the Company is the database\'s own filter, not a pass over every Company');
   assert.deepEqual(read[adsProfile],{agent:ads,runs:[{routine_id:routine.id,started_at:startedAt.toISOString()}]},'one Agent on the profile, though two share it');
   assert.deepEqual(read[leadProfile],{agent:lead,runs:[]},'a profile that runs none is answered as none');
   assert.equal(read[otherProfile],undefined,'another Company\'s Agent is not read');
@@ -96,14 +104,14 @@ test('a profile or Company the Engine did not answer for is left out, and a list
  } finally { await fake.close(); }
 });
 
-test('an install with more than 1,000 Agents is read a page at a time, so no Agent is left out', async () => {
+test('a Company with more than 1,000 Agents is read a page at a time, so no Agent is left out', async () => {
  const fake=await engine();
  try {
   const {routine}=await createRoutine(at(fake,adsProfile),{name:'Leads',prompt:'Check the leads',schedule:'*/15 * * * *'});
   running(fake,adsProfile,routine,new Date(Date.now()-60_000));
   const db=service();
-  // 1,000 Agents on profiles of no Engine record, then the Company's two: they come on the second page.
-  db.many=[...Array.from({length:1000},(_,n)=>({company_id:'10000000-0000-0000-0000-00000000f'+String(n).padStart(3,'0'),agent_id:lead,profile:`ag-${String(n).padStart(32,'0')}`})),
+  // 1,000 rows of this Company the read leaves out (no profile of an Agent's own), then the two it reads: the second page.
+  db.many=[...Array.from({length:1000},(_,n)=>({company_id:company,agent_id:lead,profile:`shared-${String(n).padStart(25,'0')}`})),
    {company_id:company,agent_id:lead,profile:leadProfile},{company_id:company,agent_id:ads,profile:adsProfile}];
   const read=await readCompanyRoutines(company,{db});
   assert.deepEqual(db.pages,[[0,999],[1000,1999]]);
