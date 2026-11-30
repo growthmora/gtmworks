@@ -18,7 +18,7 @@ test.beforeAll(({},testInfo)=>{
  freshSeed(testInfo);
  query(`do $$ begin
     insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,created_at,requested_by,apps,profile) values
-   ('${lead}','${company}','${leadConnection}','Lead','General',true,null,null,null,'made-lead'),
+   ('${lead}','${company}','${leadConnection}','Lead','General',true,null,null,null,'co-${company.replaceAll('-','')}'),
    ('${ads}','${company}','${adsConnection}','Meta Ads','Runs the Meta ads.',false,'2026-06-10T09:01:00Z','${omar}',array['Meta Ads Manager','Canva'],'made-ads'),
    ('${seo}','${company}','${seoConnection}','SEO','Writes the blog.',false,'2026-06-11T09:01:00Z','${omar}','{}','made-seo');
   -- The Manager is shown both (#15), so the made line is checked from someone who did not ask.

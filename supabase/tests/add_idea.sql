@@ -4,10 +4,10 @@ select plan(22);
 -- #188. RS Learning's Agents: Lead (main), Ads (shown to the Contributor) and Hidden (shown to nobody but an Owner);
 -- Aleem has an Agent of its own. The seed's Roles are the same as the board's.
 insert into public.hermes_agents(id,company_id,name,speciality,profile,is_default) values
- ('a1880000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Lead','General','idea-lead',true),
+ ('a1880000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Lead','General','co-10000000000000000000000000000001',true),
  ('a1880000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','Ads','Meta ads','idea-ads',false),
  ('a1880000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','Hidden','Search','idea-hidden',false),
- ('a1880000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000003','Lead','General','idea-aleem',true);
+ ('a1880000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000003','Lead','General','co-10000000000000000000000000000003',true);
 insert into public.member_agent_access(company_id,person_id,agent_id) values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a1880000-0000-0000-0000-000000000002');
 set local role authenticated;
 

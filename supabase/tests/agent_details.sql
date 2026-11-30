@@ -1,10 +1,12 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(12);
+set local session_replication_role=replica;
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('a2000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f2000000-0000-0000-0000-000000000001','Lead','General',true,'default'),
  ('a2000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f2000000-0000-0000-0000-000000000002','Ads','Ads',false,'default'),
  ('a2000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','f2000000-0000-0000-0000-000000000003','Lead','General',true,'default');
+set local session_replication_role=origin;
 insert into public.member_agent_access(company_id,person_id,agent_id) values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a2000000-0000-0000-0000-000000000002');
 -- #883: a Conversation's open Run is the one its row holds, begun with its last message; Aleem's Lead's row has no
 -- message stamped, so its Run began when the row was made.

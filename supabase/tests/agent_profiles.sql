@@ -213,14 +213,12 @@ select public.record_agent_profile((select agent from made where name='lead'),(s
 reset role;
 select is((select count(*)::int from public.agent_profiles),1,'the worker never writes an owner record');
 
-update public.hermes_agents set is_default=false where id='a7000000-0000-0000-0000-000000000002';
-update public.hermes_agents set is_default=true where id=(select agent from made where name='own');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
- ('a7100000-0000-0000-0000-000000000009','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',(select agent from made where name='own'),'Writer');
+ ('a7100000-0000-0000-0000-000000000009','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a7000000-0000-0000-0000-000000000002','Lead');
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id) values
  ('10000000-0000-0000-0000-000000000001','a7100000-0000-0000-0000-000000000009','person','20000000-0000-0000-0000-000000000001','Omar','I want someone for our ads',gen_random_uuid(),'run-9');
-select ok(public.may_use_lead_tools('10000000-0000-0000-0000-000000000001',(select agent from made where name='own'),'20000000-0000-0000-0000-000000000001'),
- 'an Agent on its own profile that the Owner makes the main Agent is Lead, and the Owner keeps Lead''s tools');
+select ok(public.may_use_lead_tools('10000000-0000-0000-0000-000000000001','a7000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001'),
+ 'the Company''s own Agent is Lead, and the Owner keeps Lead''s tools');
 set local role service_role;
 select is(public.lead_create_agent(conversation=>'a7100000-0000-0000-0000-000000000009',run=>'run-9',call=>'call-0',agent_name=>'Ads',job=>'Runs the ads.',apps=>'{}')->>'state','created',
  'that Lead makes Agents');
@@ -228,13 +226,11 @@ reset role;
 select is((select a.profile from public.lead_made_agents m join public.hermes_agents a on a.id=m.agent_id
   where m.conversation_id='a7100000-0000-0000-0000-000000000009'),'co-10000000000000000000000000000001',
  'and one made without a profile of its own goes on the Company''s profile, never on the main Agent''s own');
-update public.hermes_agents set is_default=false where id=(select agent from made where name='own');
-update public.hermes_agents set is_default=true where id='a7000000-0000-0000-0000-000000000002';
 
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001','remove',(select agent from own))$$,'the Owner removes the Agent');
+select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select agent from own))$$,'the Owner removes the Agent');
 reset role;
 select is((select count(*)::int from public.agent_profiles),0,'and its owner record goes with it');
 select * from finish();

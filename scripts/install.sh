@@ -1382,6 +1382,42 @@ refuse_agents_on_company_profile() {
   echo "This install still has an Agent on an old profile. Update to v0.3.0 first (or start v0.3.0 if you already run it) and let its worker finish the move, then run this again. No migration ran: the release you run still serves." >&2
   return 1
 }
+# #1096: the main Agent is the Agent on its Company's own profile. An update whose mark was moved puts it back in the
+# first migration, which writes one Activity log line; a Company with no Agent on its own profile has nothing to put it
+# back on, so the update is refused before it changes anything and names the Companies, as the old-profile guard above
+# does (#1058). An install from before the profile column is that guard's (its Agents share a Company profile), so this
+# reads only a current Agents table.
+refuse_moved_main_agent() {
+  shape=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+    "/* agents shape */ select case when to_regclass('public.hermes_agents') is null then 'none'
+      when exists(select 1 from information_schema.columns where table_schema='public' and table_name='hermes_agents' and column_name='profile') then 'new'
+      else 'old' end;" 2> /dev/null) || shape=
+  case "$shape" in
+    none|old) return 0;;
+    new) ;;
+    *)
+      echo "The update reads this install's Agents from its database: start gtmworks (sh scripts/install.sh), then run this again." >&2
+      return 1;;
+  esac
+  moved=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+    "/* moved main agents */ select count(*) from (select c.id from public.companies c
+      where exists(select 1 from public.hermes_agents a where a.company_id=c.id and a.is_default
+        and a.profile<>public.company_engine_profile(c.id))
+       and not exists(select 1 from public.hermes_agents k where k.company_id=c.id and k.profile=public.company_engine_profile(c.id))) moved;" 2> /dev/null) || moved=
+  case "$moved" in
+    ''|*[!0-9]*)
+      echo "The update reads this install's main Agents from its database: start gtmworks (sh scripts/install.sh), then run this again." >&2
+      return 1;;
+    0) return 0;;
+  esac
+  companies=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+    "/* moved main companies */ select string_agg(c.name, ', ' order by c.name) from public.companies c
+      where exists(select 1 from public.hermes_agents a where a.company_id=c.id and a.is_default
+        and a.profile<>public.company_engine_profile(c.id))
+       and not exists(select 1 from public.hermes_agents k where k.company_id=c.id and k.profile=public.company_engine_profile(c.id));" 2> /dev/null) || companies=
+  echo "This install has a Company with no Agent on its own profile: $companies. The main Agent is the Company's own, so this release cannot put its mark back. No migration ran: the release you run still serves." >&2
+  return 1
+}
 complete_env() {
   docker run --rm --env-file "$1" -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs missing > .install-lock/missing
   if [ -s .install-lock/missing ]; then
@@ -1720,6 +1756,7 @@ elif [ "$operation" = restore ]; then
   # An archive whose Agents still share a Company or the old `default` profile is restored through an earlier release
   # that still moves them; this release has no move code (#1058). Nothing is migrated or started before the refusal.
   refuse_agents_on_company_profile || return 1
+  refuse_moved_main_agent || return 1
   apply_migrations || return 1
   # The Engine's key is adopted before web and the worker are recreated (#378, X3): an archive made before #385 holds its
   # key in .env.install, which the containers read their environment from, so the key moves into the Engine's own file
@@ -1773,6 +1810,7 @@ elif [ "$operation" = update ] && [ -n "$release_image" ]; then
   test -z "${2:-}" || { echo 'A release install updates to the next release: put its docker-compose.install.yml and install.sh here, then run sh install.sh update.' >&2; exit 1; }
   refuse_several_companies || return 1
   refuse_agents_on_company_profile || return 1
+  refuse_moved_main_agent || return 1
 elif [ "$operation" = update ] && [ "$GTMWORKS_UPDATE_DOWNLOADED" = 1 ]; then
   # The installer the update downloaded, which finishes it with its own steps: its migrations in their stages (ADR 0023),
   # its work sandbox image and keys, its Engines. The installer that downloaded it may be older than the profile guard
@@ -1781,6 +1819,7 @@ elif [ "$operation" = update ] && [ "$GTMWORKS_UPDATE_DOWNLOADED" = 1 ]; then
     echo "The new release's files are already on disk; no migration ran and the running release still serves. Run sh scripts/install.sh update v0.3.0 first, then run this update again." >&2
     return 1
   fi
+  refuse_moved_main_agent || return 1
   # The run that downloaded it kept the previous release's Engine files in the scratch folder this one inherited. An
   # installer from before #479 listed no sandbox parts beside them; nothing of a sandbox is made yet, so the list is
   # made here.
@@ -1796,6 +1835,7 @@ elif [ "$operation" = update ]; then
   # A release that still moves Agents is the way out for an install the guard would refuse: download it, let its worker
   # finish the move, then run this update again (#1058).
   case "$ref" in v0.2.*|v0.3.*) ;; *) refuse_agents_on_company_profile || return 1;; esac
+  refuse_moved_main_agent || return 1
   echo "Downloading update source: $ref"
   docker run --rm -e GH_TOKEN -v "$PWD:/install" alpine:3.21 sh -ec '
     if [ -n "${GH_TOKEN:-}" ]; then
@@ -1848,7 +1888,7 @@ fi
 # A plain install run on an install the previous release made (its `hermes` container, no Engine folder) moves it to this
 # release as an update does, so it is refused the same way when that install holds several Companies on its one Engine,
 # before anything is pulled, migrated or replaced.
-if [ "$operation" = install ] && previous_release_engine; then refuse_several_companies || exit 1; refuse_agents_on_company_profile || exit 1; fi
+if [ "$operation" = install ] && previous_release_engine; then refuse_several_companies || exit 1; refuse_agents_on_company_profile || exit 1; refuse_moved_main_agent || exit 1; fi
 if [ -n "$release_image" ]; then
   docker pull "$release_image"
   # From here the files on disk belong to this release until the run finishes, so backup and restore wait for that. An
@@ -1878,6 +1918,7 @@ if [ "$operation" = install ]; then
   # A repeat install starts the database first, then refuses an old-profile install before any migration, exactly as an
   # update does (#1058). A fresh database has no Agents, so this reads zero.
   refuse_agents_on_company_profile || exit 1
+  refuse_moved_main_agent || exit 1
 fi
 # The image every Company's work sandbox runs (#392, ADR 0020): pulled from the release's pin or built from this
 # checkout, and recorded before anything can make a Company's sandbox. It comes before the migrations (#397), so an

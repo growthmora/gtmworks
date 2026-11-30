@@ -27,7 +27,7 @@ test.beforeAll(({},testInfo)=>{
   update public.people set language='en' where id='${omar}';
   delete from public.member_agent_access where company_id='${company}';
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${id(1)}','Lead','General',true,'team-lead'),
+   ('${lead}','${company}','${id(1)}','Lead','General',true,'co-${company.replaceAll('-','')}'),
    ('${ads}','${company}','${id(2)}','Meta Ads','Runs the Meta ads.',false,'team-ads'),
    ('${seo}','${company}','${id(3)}','SEO','Writes for search.',false,'team-seo')
   on conflict (id) do nothing;

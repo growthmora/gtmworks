@@ -69,9 +69,12 @@ const first = '20270502000000';
 const ticketMigrations = () => readdirSync('supabase/migrations').filter(name => name.endsWith('.sql') && name.slice(0, 14) >= first);
 test('the Fallback model\'s migrations drop nothing and delete no row of the stored choice', () => {
  assert.ok(ticketMigrations().includes('20270502000000_fallback_model_applied.sql'), 'the ticket\'s own migration is read');
+ // A later cutover removes the previous release's functions by design (ADR 0023); what this ticket keeps untouched is
+ // its own stored choice and the functions that kept it.
+ const kept = storedChoiceNames.map(name => name.replaceAll('_', '\\_')).join('|');
  for (const name of ticketMigrations()) {
   const sql = readFileSync(`supabase/migrations/${name}`, 'utf8').replace(/--.*$/gm, '');
-  assert.doesNotMatch(sql, /\bdrop\s+(?:table|function)\b/i, name);
+  assert.doesNotMatch(sql, new RegExp(`\\bdrop\\s+(?:table|function)\\b[^;]*\\b(?:${kept})\\b`, 'i'), name);
   assert.doesNotMatch(sql, /\b(?:delete\s+from|truncate(?:\s+table)?|update|alter\s+table)\s+(?:only\s+)?(?:public\.)?company_fallback_models\b/i, name);
  }
 });

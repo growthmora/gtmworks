@@ -4,8 +4,10 @@ select plan(51);
 -- #207: an invited person is in the general channel from the invite, with the name made from their email, their Role and
 -- "Invite sent"; the Owner and the Managers see the email, everyone else does not. A team channel holds the invitations it
 -- was given, and they become Members of it when they join.
+set local session_replication_role=replica;
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('a2070000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f2070000-0000-0000-0000-000000000001','Lead','General',true,'default');
+set local session_replication_role=origin;
 insert into auth.users(id,email) values
  ('a2070000-0000-0000-0000-000000000010','delivery@example.test'),
  ('a2070000-0000-0000-0000-000000000011','mona_ali+ads@example.test'),

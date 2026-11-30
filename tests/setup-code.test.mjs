@@ -113,6 +113,7 @@ case "$*" in
   exec env -i PATH="$PATH" sh -c 'set -a; case "$1" in /*) . "$1";; *) . "./$1";; esac; set +a; shift; exec node "$@"' sh "$file" "$INSTALL_ENV" \${all##*install-env.mjs };;
  *'count(*) from public.companies'*) echo 1;;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+ *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
  *'exec -T db psql'*) cat > /dev/null;;
  *'exec -T web node'*) echo "$SETUP_STATE";;
  *' config --hash gateway') echo "gateway $(cat "$STATE/compose-hash" 2> /dev/null || echo one)";;

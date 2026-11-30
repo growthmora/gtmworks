@@ -6,11 +6,13 @@ select plan(70);
 -- role. Sending its form claims it once, in one transaction, and the new Member sees the chosen Agents and the main one.
 -- Making and using a link are written in the Company log. #951 adds the list of links still waiting and cancelling one,
 -- which stops it at once and is written in the log too.
+set local session_replication_role=replica;
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('a9500000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f9500000-0000-0000-0000-000000000001','Lead','General',true,'default'),
  ('a9500000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f9500000-0000-0000-0000-000000000002','Ads','Ads',false,'default'),
  ('a9500000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','f9500000-0000-0000-0000-000000000003','SEO','SEO',false,'default'),
  ('a9500000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000003','f9500000-0000-0000-0000-000000000004','Aleem Ads','Ads',false,'default');
+set local session_replication_role=origin;
 -- An Administrator of Aleem alone, to show one Company's Administrator reaches no other Company's links.
 insert into auth.users(id,email) values
  ('a9500000-0000-0000-0000-000000000010','aleem-admin@example.test'),

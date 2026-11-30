@@ -4,6 +4,7 @@ select plan(97);
 -- #152. RS Learning's seeded Members: the Owner (1), the Manager (2), a Contributor (3) and the Viewer (4). Lead is the
 -- main Agent, seen by everyone; Faye is shown to the Manager and the Contributor, and SEO, Reach and Lead Writer to the
 -- Contributor only; Secret is shown to nobody but the Owner. The general channel is 69000000-0000-0000-0000-000000000001.
+set local session_replication_role=replica;
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,instructions,profile) values
  ('a2500000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f2500000-0000-0000-0000-000000000001','Lead','General',true,null,'channel-calls-test'),
  ('a2500000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f2500000-0000-0000-0000-000000000002','Faye','Marketing',false,'Write short.','channel-calls-test'),
@@ -11,6 +12,7 @@ insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_
  ('a2500000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','f2500000-0000-0000-0000-000000000004','Reach','Outreach',false,null,'channel-calls-test'),
  ('a2500000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000001','f2500000-0000-0000-0000-000000000005','Lead Writer','Copy',false,null,'channel-calls-test'),
  ('a2500000-0000-0000-0000-000000000006','10000000-0000-0000-0000-000000000001','f2500000-0000-0000-0000-000000000006','Secret','Hidden',false,null,'channel-calls-test');
+set local session_replication_role=origin;
 insert into public.member_agent_access(company_id,person_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a2500000-0000-0000-0000-000000000002'),
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a2500000-0000-0000-0000-000000000002'),

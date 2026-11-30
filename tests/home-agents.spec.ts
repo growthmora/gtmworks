@@ -23,7 +23,7 @@ test.beforeAll(async({},testInfo)=>{
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000005','${reviewer}');
   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}');
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${aleemLead}','${aleem}','${id(11)}','Lead','General',true,'home-aleem-lead'),
+   ('${aleemLead}','${aleem}','${id(11)}','Lead','General',true,'co-${aleem.replaceAll('-','')}'),
    ('${lead}','${company}','${id(12)}','Lead','General',true,'co-${company.replaceAll('-','')}'),
    ('${ads}','${company}','${id(13)}','Meta Ads','Runs the Meta ads.',false,'${profileOf(ads)}'),
    ('${seo}','${company}','${id(14)}','SEO','Writes the blog.',false,'home-seo');

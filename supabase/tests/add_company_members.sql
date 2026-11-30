@@ -22,11 +22,13 @@ insert into public.members(company_id,person_id,role) values
  ('10000000-0000-0000-0000-000000000003','b9520000-0000-0000-0000-000000000005','viewer'),
  ('19000000-0000-0000-0000-000000000004','b9520000-0000-0000-0000-000000000003','owner'),
  ('19000000-0000-0000-0000-000000000004','b9520000-0000-0000-0000-000000000002','contributor');
+set local session_replication_role=replica;
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('a9520000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f9520000-0000-0000-0000-000000000001','Lead','General',true,'default'),
  ('a9520000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f9520000-0000-0000-0000-000000000002','Ads','Ads',false,'default'),
  ('a9520000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','f9520000-0000-0000-0000-000000000003','SEO','SEO',false,'default'),
  ('a9520000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000003','f9520000-0000-0000-0000-000000000004','Aleem Ads','Ads',false,'default');
+set local session_replication_role=origin;
 
 select ok(has_function_privilege('authenticated','public.add_company_member(uuid,uuid,text,uuid[])','execute')
  and not has_function_privilege('anon','public.add_company_member(uuid,uuid,text,uuid[])','execute')

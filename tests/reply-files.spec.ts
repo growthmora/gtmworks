@@ -34,11 +34,13 @@ test('an Agent\'s reply hands over a PDF and an image from its work folder, and 
   fake.settings.fileBytes.set(`${work}/report/page-01.png`,{body:png,type:'image/png'});
   fake.settings.reply=()=>`The report is ready.\nMEDIA:/work/${profile}/report/market-vs-platform-report.pdf\nMEDIA:/work/${profile}/report/page-01.png\nMEDIA:/opt/data/auth.json`;
   query(`do $$ begin
+   set local session_replication_role=replica;
     insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values ('${id}','${company}',true,true);
     update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
     insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${id}','${company}','${randomUUID()}','Trainer','Training',true,'${profile}');
     insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${companyProfile}',true)
      on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+   set local session_replication_role=origin;
    end $$;`);
   await ownerSignIn(page);
   await page.goto('/c/rs-learning/chat');

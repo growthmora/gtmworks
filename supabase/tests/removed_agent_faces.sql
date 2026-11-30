@@ -6,7 +6,7 @@ select plan(25);
 -- job in the Owner's Conversation with Lead (done) and another that still waits; in the general channel the Owner called
 -- Ads, Ads answered, and Lead handed Ads a job there (done); Ads has a Card it worked on. Karim belongs to Aleem only.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a7020000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f7020000-0000-0000-0000-000000000001','Lead','General',true,'default'),
+ ('a7020000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f7020000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
  ('a7020000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f7020000-0000-0000-0000-000000000002','Ads','Ads',false,'default');
 insert into auth.users(id,email) values ('e7020000-0000-0000-0000-000000000001','karim.removed@example.test');
 insert into public.people(id,name) values ('e7020000-0000-0000-0000-000000000001','Karim');
@@ -50,7 +50,7 @@ select is((select to_agent::text||' '||to_name from public.channel_handovers('69
 
 -- 2. The Owner removes Ads.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001','remove','a7020000-0000-0000-0000-000000000002')$$,'the Owner removes Ads');
+select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001','a7020000-0000-0000-0000-000000000002')$$,'the Owner removes Ads');
 
 -- 3. Its look stays, unchanged, with its name kept beside it.
 select results_eq($$select shape,colour,temperament from public.agent_looks where agent_id='a7020000-0000-0000-0000-000000000002'$$,

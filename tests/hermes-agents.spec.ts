@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 
-// The Company's Agents on the bundled Hermes, the only Hermes (#342): an Owner chooses the main Agent and removes one,
-// naming its successor; nobody attaches an Agent or connects a Hermes by hand.
+// The Company's Agents on the bundled Hermes, the only Hermes (#342): the main Agent is the Company's own and cannot be
+// moved or removed (#1096); an Owner removes another Agent. Nobody attaches an Agent or connects a Hermes by hand.
 const company='10000000-0000-0000-0000-000000000001';
 const other='10000000-0000-0000-0000-000000000002';
 const owner='20000000-0000-0000-0000-000000000001';
@@ -23,7 +23,7 @@ function agents(...rows:{company:string,name:string,main?:boolean}[]) {
 }
 const cleanup=(rows:{id:string}[])=>query(`delete from public.hermes_agents where id in (${rows.map(row=>`'${row.id}'`).join(',')})`);
 
-test('the Owner makes another Agent the main one and removes the main one only after choosing its successor; nothing is attached by hand',async({page})=>{
+test('the main Agent is the Company’s own and is refused; an Owner removes another one',async({page})=>{
  const made=agents({company,name:'Mona',main:true},{company,name:'Nour'});
  const [mona,nour]=made;
  const post=(body:object)=>page.request.post(endpoint,{data:{company,...body}});
@@ -31,41 +31,42 @@ test('the Owner makes another Agent the main one and removes the main one only a
   await ownerSignIn(page);
   const panel=page.getByRole('region',{name:'Connected agents'});
   await expect(panel.getByText('Mona',{exact:true})).toBeVisible();
-  await expect(panel.getByText('Default agent',{exact:true})).toHaveCount(1);
-  // No form to attach an Agent, and no way to a Hermes connection.
+  await expect(panel.getByText('Main agent',{exact:true})).toHaveCount(1);
+  // No form to attach an Agent, no way to a Hermes connection, and no way to make another Agent main.
   await expect(panel.getByRole('button',{name:'Attach agent',exact:true})).toHaveCount(0);
   await expect(panel.getByRole('textbox')).toHaveCount(0);
+  await expect(panel.getByRole('button',{name:'Make default',exact:true})).toHaveCount(0);
   expect((await post({intent:'attach',name:'Pasted',speciality:'Writing'})).status()).toBe(400);
-  expect((await post({intent:'remove',agent:mona.id})).status()).toBe(409);
+  // The main Agent's row says why it cannot be removed.
   const monaRow=panel.locator('.detail-row').filter({has:page.getByText('Mona',{exact:true})});
-  await expect(monaRow.getByLabel('Choose the next default agent before removing this one.')).toBeVisible();
-  const noSuccessor=page.waitForResponse(response=>response.url().endsWith(endpoint)&&response.request().method()==='POST');
-  await monaRow.getByRole('button',{name:'Remove agent Mona',exact:true}).click();
-  const removalRefused=await noSuccessor;
-  expect(removalRefused.status()).toBe(409); expect((await removalRefused.json()).error).toBe('hermesNextDefault');
-  await expect(panel.getByRole('alert')).toHaveText('Choose the next default agent before removing this one.');
-  await monaRow.getByRole('button',{name:'Choose the next default agent before removing this one.'}).click();
-  await page.getByRole('menuitemradio').filter({hasText:'Nour'}).click();
-  await monaRow.getByRole('button',{name:'Remove agent Mona',exact:true}).click();
-  await expect(panel.getByText('Mona',{exact:true})).toHaveCount(0);
-  await expect(panel.getByText('Nour',{exact:true})).toBeVisible();
-  await expect(panel.getByText('Default agent',{exact:true})).toHaveCount(1);
-  // The removal and its successor are in the company log.
-  expect(JSON.parse(query(`select actor_id,details->>'replacement_id' as next from public.company_log where agent_id='${mona.id}' and action='agent_removed'`))).toEqual([{actor_id:owner,next:nour.id}]);
-  const removed=await post({intent:'remove',agent:nour.id}); expect(removed.status()).toBe(200);
-  expect((await removed.json()).agents.map((agent:{id:string})=>agent.id)).not.toContain(nour.id);
+  await expect(monaRow.getByText('The main agent is the company’s own agent. It can’t be removed.',{exact:true})).toBeVisible();
+  await expect(monaRow.getByRole('button',{name:'Remove agent Mona',exact:true})).toHaveCount(0);
+  const mainRefused=await post({agent:mona.id});
+  expect(mainRefused.status()).toBe(409); expect((await mainRefused.json()).error).toBe('hermesMainAgent');
+  // An old page's "Make it main" is refused too, and never removes the Agent it names.
+  expect((await post({intent:'default',agent:mona.id})).status()).toBe(409);
+  // Another Agent is removed as before.
+  const nourRow=panel.locator('.detail-row').filter({has:page.getByText('Nour',{exact:true})});
+  await nourRow.getByRole('button',{name:'Remove agent Nour',exact:true}).click();
+  await expect(panel.getByText('Nour',{exact:true})).toHaveCount(0);
+  await expect(panel.getByText('Mona',{exact:true})).toBeVisible();
+  await expect(panel.getByText('Main agent',{exact:true})).toHaveCount(1);
+  // The removal is in the company log, with no successor named.
+  expect(JSON.parse(query(`select actor_id,details ? 'replacement_id' as replaced from public.company_log where agent_id='${nour.id}' and action='agent_removed'`))).toEqual([{actor_id:owner,replaced:false}]);
+  expect(JSON.parse(query(`select is_default from public.hermes_agents where id='${mona.id}'`))).toEqual([{is_default:true}]);
  } finally { cleanup(made); }
 });
 
-test('integration: concurrent default changes serialize, so the Company keeps exactly one main Agent',async({page})=>{
- const made=agents({company,name:'Agent 0',main:true},{company,name:'Agent 1'});
+test('integration: concurrent removals serialize, and the Company’s own Agent stays main',async({page})=>{
+ const made=agents({company,name:'Lead',main:true},{company,name:'Agent 1'},{company,name:'Agent 2'});
  const post=(body:object)=>page.request.post(endpoint,{data:{company,...body}});
  try {
   await ownerSignIn(page);
-  const defaults=await Promise.all(made.map(agent=>post({intent:'default',agent:agent.id})));
-  expect(defaults.map(response=>response.status())).toEqual([200,200]);
+  const removed=await Promise.all(made.filter(agent=>!agent.main).map(agent=>post({agent:agent.id})));
+  expect(removed.map(response=>response.status())).toEqual([200,200]);
   const listed=(await (await page.request.get(`${endpoint}?company=${company}`)).json()).agents;
   expect(listed.filter((agent:{is_default:boolean})=>agent.is_default)).toHaveLength(1);
+  expect(listed.find((agent:{is_default:boolean})=>agent.is_default).name).toBe('Lead');
  } finally { cleanup(made); }
 });
 
@@ -86,17 +87,13 @@ test('isolation: every company role sees only its own agents; only an Owner chan
     const own=await page.request.get(`${endpoint}?company=${company}`); expect(own.status()).toBe(200);
     const agent=(await own.json()).agents.find((row:{name:string})=>row.name==='RS agent'); expect(agent).toBeTruthy();
     expect((await page.request.get(`${endpoint}?company=${other}`)).status()).toBe(404);
-    for(const intent of ['default','remove']) {
-     expect((await page.request.post(endpoint,{data:{company:other,intent,agent:agent.id}})).status()).toBe(404);
-     if(role==='owner') continue;
-     const refused=await page.request.post(endpoint,{data:{company,intent,agent:agent.id}});
-     expect(refused.status()).toBe(403); expect((await refused.json()).error).toBe('hermesNotAllowed');
-    }
+    expect((await page.request.post(endpoint,{data:{company:other,agent:agent.id}})).status()).toBe(404);
+    const refused=await page.request.post(endpoint,{data:{company,agent:agent.id}});
     if(role==='owner') {
-     // An Owner the seed did not make still manages the company's agents, and the change is logged under them.
-     const kept=await page.request.post(endpoint,{data:{company,intent:'default',agent:agent.id}});
-     expect(kept.status()).toBe(200);
-     expect(JSON.parse(query(`select actor_id from public.company_log where action='agent_made_main' and agent_id='${agent.id}'`))).toEqual([{actor_id:person}]);
+     // The Company's own Agent is refused to its Owner too, and nothing is logged.
+     expect(refused.status()).toBe(409); expect((await refused.json()).error).toBe('hermesMainAgent');
+    } else {
+     expect(refused.status()).toBe(403); expect((await refused.json()).error).toBe('hermesNotAllowed');
     }
     expect(JSON.parse(query(`select name,is_default from public.hermes_agents where id='${made[0].id}'`))).toEqual([{name:'RS agent',is_default:true}]);
    } finally { await context.close(); }

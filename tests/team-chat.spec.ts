@@ -32,8 +32,10 @@ test.beforeAll(async({},testInfo)=>{
  // The Agent on its own Engine profile, confirmed, as the worker leaves one it made (#121), and the Company's default so
  // every Member sees it.
  query(`do $$ begin
+   set local session_replication_role=replica;
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${lead}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Mona','Marketing',true,'${profile}');
+  set local session_replication_role=origin;
  end $$;`);
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // The Agent answers each turn with the sender's name, so the reply is seen to follow the right message.

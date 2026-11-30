@@ -8,11 +8,13 @@ insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_sha
  ('a4780000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001',true,true),
  ('a4780000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000001',true,true),
  ('a4780000-0000-0000-0000-000000000014','10000000-0000-0000-0000-000000000001',true,true);
+set local session_replication_role=replica;
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile,instructions) values
  ('a4780000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','f4780000-0000-0000-0000-000000000011','Lead','Runs the team',true,'co-10000000000000000000000000000001','Lead the team.'),
  ('a4780000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001','f4780000-0000-0000-0000-000000000012','Ads','Meta ads and their numbers',false,'ag-a4780000000000000000000000000012','Run the Meta ads.'),
  ('a4780000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000001','f4780000-0000-0000-0000-000000000013','Writer','Posts and articles',false,'ag-a4780000000000000000000000000013','Write the posts.'),
  ('a4780000-0000-0000-0000-000000000014','10000000-0000-0000-0000-000000000001','f4780000-0000-0000-0000-000000000014','Critic','Reviews claims',false,'ag-a4780000000000000000000000000014','Review.');
+set local session_replication_role=origin;
 insert into public.company_profiles(company_id,profile,skills_shared,tools_confirmed) values
  ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true,true);
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values

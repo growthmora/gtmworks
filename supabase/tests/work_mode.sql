@@ -8,7 +8,9 @@ select is((select string_agg(distinct coalesce(work_mode,'none'),',') from publi
 insert into public.company_engines(id,address,key_encrypted) values ('e3821000-0000-4000-8000-000000000009','http://engine:8642','cipher'),('e3821000-0000-4000-8000-00000000000a','http://engine:8642','cipher');
 insert into public.companies(id,slug,name,work_mode,engine_id) values ('10000000-0000-0000-0000-000000000090','fresh-start','Fresh start',null,'e3821000-0000-4000-8000-000000000009'),('10000000-0000-0000-0000-000000000091','no-lead-yet','No Lead yet',null,'e3821000-0000-4000-8000-00000000000a');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000090','20000000-0000-0000-0000-000000000001','owner'),('10000000-0000-0000-0000-000000000090','20000000-0000-0000-0000-000000000002','manager'),('10000000-0000-0000-0000-000000000090','20000000-0000-0000-0000-000000000003','contributor'),('10000000-0000-0000-0000-000000000090','20000000-0000-0000-0000-000000000004','viewer'),('10000000-0000-0000-0000-000000000091','20000000-0000-0000-0000-000000000001','owner');
+set local session_replication_role=replica;
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('a0000000-0000-0000-0000-000000000090','10000000-0000-0000-0000-000000000090','f0000000-0000-0000-0000-000000000090','Lead','General',true,'fresh');
+set local session_replication_role=origin;
 select ok(not has_function_privilege('anon','public.choose_work_mode(uuid,text)','execute'),'an anonymous visitor cannot answer');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);

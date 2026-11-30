@@ -28,8 +28,10 @@ function attachAgents(fake:Awaited<ReturnType<typeof laneHermes>>) {
   const id=randomUUID(), connection=randomUUID(), profile=`ag-${id.replaceAll('-','')}`;
   // Each Agent on its own profile, confirmed, as the worker leaves one it made (#121).
   query(`do $$ begin
+   set local session_replication_role=replica;
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${id}','${company}',true);
    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${id}','${company}','${connection}','${name}','Marketing',${makeDefault},'${profile}');
+   set local session_replication_role=origin;
   end $$;`);
   agents[name]={id,profile,connection};
   // Each Agent's own profile is one the lane's Engine serves, so a send is a Run there (#883).

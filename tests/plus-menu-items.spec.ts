@@ -148,7 +148,7 @@ test('in a Company worked alone the Owner has no New channel',async({page})=>{
  const alone='10000000-0000-0000-0000-000000000002'; const [connection,sage]=[randomUUID(),randomUUID()];
  query(`do $$ begin
   update public.companies set work_mode='alone' where id='${alone}';
-    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${sage}','${alone}','${connection}','Sage','General',true,'plus-alone');
+    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${sage}','${alone}','${connection}','Sage','General',true,'co-${alone.replaceAll('-','')}');
  end $$;`);
  await signIn(page,'omar@example.com',`/c/rs-consultations/chat/${sage}`);
  await expect(plus(page)).toHaveAttribute('aria-label','More: call someone, commands, attach');

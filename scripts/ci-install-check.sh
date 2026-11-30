@@ -1857,10 +1857,43 @@ docker run --rm --network gtmworks-install_default curlimages/curl:8.12.1 -sf -X
   -d '{"name":"Good morning","prompt":"[gtmworks: good morning]\nWrite the morning summary for the team: what is waiting on people today and what ran overnight.","schedule":"30 8 * * *","deliver":"local","timezone":"Africa/Cairo"}' \
   "http://hermes:9119/api/cron/jobs?profile=$profile" > /dev/null || fail "stage the previous release's Good morning job"
 staged_soul_b64=$(printf '%s' "$staged_person" | base64 -w0) || fail 'encode the staged instructions'
+# #1096, before the update: the mark was moved off the Company's own Agent and an Agent runs on its profile instead, so
+# the update must put the mark back and log one line. First, a Company with no Agent on its own profile at all: this
+# update cannot put it back, and must refuse before changing anything and name the Company.
+lead_agent=$(db -c "select id from public.hermes_agents where company_id='$company' and is_default") || fail 'read the main Agent before the update'
+[[ -n $lead_agent ]] || fail 'the previous release has a main Agent'
+moved_agent=$(db -c 'select gen_random_uuid()') || fail 'a second Agent id for the moved main mark'
+db -c "insert into public.agent_profiles(agent_id,company_id) values ('$moved_agent','$company');
+ insert into public.hermes_agents(id,company_id,profile,name,speciality,is_default) values ('$moved_agent','$company','ag-${moved_agent//-/}','Moved mark','Checks the main Agent restore.',false);
+ insert into public.agent_profiles(agent_id,company_id) values ('$lead_agent','$company') on conflict do nothing;
+ update public.hermes_agents set profile='ag-${lead_agent//-/}' where id='$lead_agent';
+ update public.hermes_agents set is_default=false where id='$lead_agent';
+ update public.hermes_agents set is_default=true where id='$moved_agent';" \
+  || fail 'stage a Company with no Agent on its own profile and the mark on another Agent'
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
+if sh install.sh update > "$RUNNER_TEMP/moved-main.log" 2>&1; then
+  cat "$RUNNER_TEMP/moved-main.log"
+  fail 'an update of a Company with no Agent on its own profile must be refused'
+fi
+cat "$RUNNER_TEMP/moved-main.log"
+grep -F 'This install has a Company with no Agent on its own profile: Proxy Company.' "$RUNNER_TEMP/moved-main.log" \
+  || fail 'the moved-main refusal names the Company'
+[[ $(compose ps -q web) == "$web" ]] || fail 'the moved-main refusal replaced the previous release web container'
+[[ $(db -c "select to_regclass('public.company_engines') is null") == t ]] || fail 'the moved-main refusal applied no migration'
+# Put the Company's own Agent back and move the mark onto another one: the update puts it back and logs it once.
+db -c "update public.hermes_agents set profile='$profile' where id='$lead_agent';
+ update public.hermes_agents set is_default=false where id='$lead_agent';
+ update public.hermes_agents set is_default=true where id='$moved_agent';
+ delete from public.agent_profiles where agent_id='$lead_agent';" \
+  || fail 'stage a moved main mark the update can put back'
 gateway_before=$(gateway_starts_count gtmworks-install-hermes-1) || fail "the previous Engine's gateway starts are read before the update"
 sh install.sh update || fail 'release update'
 no_mailbox
+[[ $(db -c "select is_default from public.hermes_agents where id='$lead_agent'") == t ]] || fail "the update put the main mark back on the Company's own Agent"
+[[ $(db -c "select is_default from public.hermes_agents where id='$moved_agent'") == f ]] || fail 'the update took the moved main mark off the other Agent'
+[[ $(db -c "select count(*) from public.company_log where company_id='$company' and action='agent_made_main' and agent_id='$lead_agent' and actor_kind='system'") == 1 ]] \
+  || fail 'the update logged the restored main mark once, as gtmworks itself'
+db -c "delete from public.hermes_agents where id='$moved_agent'" || fail 'remove the Agent the moved main mark was staged on'
 main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the update"
 gateway_after=$(gateway_starts_count "$(first_engine_id)") || fail "the Engine's gateway starts are read after the update"
 plugin_gateway_no_restart "$gateway_before" "$gateway_after" || fail "gtmworks restarts no gateway after the update"
