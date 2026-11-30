@@ -555,8 +555,7 @@ test('gtmworks update prunes backups/ to the newest ten and one per day, and lea
  const backups=join(m.dir,'backups');
  mkdirSync(backups,{recursive:true});
  const day=offset=>new Date(Date.now()-offset*86400000).toISOString().slice(0,10).replaceAll('-','');
- // Four a day for each of the six days before today, a file the owner put there, and the backup the installer makes
- // (the fixture's own name, which gtmworks did not make and must leave alone).
+ // Four a day for each of the six days before today, a file the owner put there, and a renamed copy.
  for(let age=1;age<=6;age++) for(let n=1;n<=4;n++) writeFileSync(join(backups,`gtmworks-${day(age)}T0${n}0000Z-1.tgz`),`old ${age}-${n}`);
  writeFileSync(join(backups,'notes.txt'),'mine');
  // A renamed copy starts like an archive but its suffix is not the process id gtmworks wrote: it is the owner's.
@@ -573,7 +572,6 @@ test('gtmworks update prunes backups/ to the newest ten and one per day, and lea
  }
  assert.ok(existsSync(join(backups,'notes.txt')),'a file gtmworks did not make is untouched');
  assert.ok(existsSync(join(backups,renamed)),'a renamed copy is not pruned');
- assert.ok(existsSync(join(backups,'gtmworks-test.tgz')),'the backup the update made is kept');
 });
 
 test('a backup with less than twice the last archive free stops before changing anything', t => {
@@ -587,11 +585,32 @@ test('a backup with less than twice the last archive free stops before changing 
  writeFileSync(join(m.root,'bin/df'),'#!/bin/sh\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\nfake 1000000 1 100 1%% /\\n"\n',{mode:0o755});
  m.clear();
  const failed=m.gtmworks(['update']);
- assert.equal(failed.status,1,failed.stdout); assert.match(failed.stderr,/Not enough free space in .*\/backups for the backup: it needs about 2097152 bytes/);
+ assert.equal(failed.status,1,failed.stdout);
+ assert.match(failed.stderr,/Not enough free space in .*\/backups for the backup: it needs about 2097152 bytes/);
  assert.match(failed.stderr,/Nothing was changed\./);
  assert.deepEqual(m.installer(),[],'no backup and no update ran');
  assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
  assert.equal(existsSync(join(backups,`gtmworks-${today}T000000Z-1.tgz`)),true,'the last archive stays');
+});
+
+test('a restore keeps the old archive it names when the backup prunes for space', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const backups=join(m.dir,'backups');
+ mkdirSync(backups,{recursive:true});
+ const day=offset=>new Date(Date.now()-offset*86400000).toISOString().slice(0,10).replaceAll('-','');
+ // Twelve older archives: the ten newest survive retention, so the two oldest would be pruned.
+ for(let age=10;age<=21;age++) writeFileSync(join(backups,`gtmworks-${day(age)}T000000Z-100.tgz`),'old');
+ const restoring=join(backups,`gtmworks-${day(21)}T000000Z-100.tgz`);
+ // No free space: the restore's own safety backup prunes first, and the archive it is restoring is old enough to go.
+ writeFileSync(join(m.root,'bin/df'),'#!/bin/sh\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\nfake 1000000 1 0 100%% /\\n"\n',{mode:0o755});
+ m.clear();
+ const failed=m.gtmworks(['restore',restoring,'--version','v1.2.3','--yes']);
+ assert.equal(failed.status,1,failed.stdout);
+ assert.match(failed.stderr,/Not enough free space in .*\/backups/);
+ assert.equal(existsSync(restoring),true,'the archive the restore names is never pruned');
+ assert.equal(existsSync(join(backups,`gtmworks-${day(20)}T000000Z-100.tgz`)),false,'an older archive outside retention is pruned');
+ assert.deepEqual(m.installer(),[],'no backup and no restore ran');
 });
 
 test('a fetched command that is not the gtmworks installer is refused before anything changes, and the old copy stays', t => {

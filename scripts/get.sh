@@ -392,18 +392,18 @@ check_backup_space() {
   [ -n "$last" ] || return 0
   size=$(wc -c < "$dir/backups/$last" 2> /dev/null) || return 0
   need=$((size * 2))
-  free=$(backup_free_bytes "$dir")
+  free=$(backup_free_bytes "$dir/backups")
   case "$free" in
     ''|*[!0-9]*)
-      printf 'Could not read the free space in %s, so this backup skips the space check.\n' "$dir" >&2
+      printf 'Could not read the free space in %s, so this backup skips the space check.\n' "$dir/backups" >&2
       return 0;;
   esac
   [ "$free" -lt "$need" ] || return 0
   prune_backups "$dir/backups" "$restore_archive"
-  free=$(backup_free_bytes "$dir")
+  free=$(backup_free_bytes "$dir/backups")
   case "$free" in
     ''|*[!0-9]*)
-      printf 'Could not read the free space in %s, so this backup skips the space check.\n' "$dir" >&2
+      printf 'Could not read the free space in %s, so this backup skips the space check.\n' "$dir/backups" >&2
       return 0;;
   esac
   [ "$free" -ge "$need" ] || fail "Not enough free space in $dir/backups for the backup: it needs about $need bytes (twice the last archive's $size), and $free bytes are free even after old backups were pruned. Move backups off this machine or free space, then run this again. Nothing was changed."
