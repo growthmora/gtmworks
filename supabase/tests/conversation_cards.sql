@@ -5,11 +5,8 @@ select plan(46);
 -- Contributor (…03) starts every Conversation below. The Card is made when the reply's transaction ends, so here it is
 -- judged at once, as a Run closed in its own transaction is; the deferral itself is checked near the end.
 set constraints public.conversation_reply_card immediate;
-set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a1440000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c1440000-0000-0000-0000-000000000001','Lead','General',true,'cards-lead'),
+insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('a1440000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'c1440000-0000-0000-0000-000000000001', 'Lead', 'General', true, 'co-10000000000000000000000000000001'),
  ('a1440000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','c1440000-0000-0000-0000-000000000002','Ads','Runs the Meta ads.',false,'cards-ads');
-set local session_replication_role=origin;
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001',p,'a1440000-0000-0000-0000-000000000002'
  from unnest(array['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004','20000000-0000-0000-0000-000000000005']::uuid[]) p;

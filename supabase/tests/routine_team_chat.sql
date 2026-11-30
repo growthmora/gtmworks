@@ -4,10 +4,8 @@ select plan(6);
 -- #1029: a Routine's "send the result to the team chat" switch is turned by an active Owner or Manager only, as every
 -- Routine change is, and each turn is one row of the Company log naming the Routine and no schedule. RS Learning: 1
 -- Owner, 2 Manager, 3 Contributor. The setting itself is the Engine's: no table keeps it.
-set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e1000000-0000-0000-0000-000000001029','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001029','Ads','Meta ads',false,'ag-e1000000000000000000000000001029');
-set local session_replication_role=origin;
+insert into public.agent_profiles(agent_id,company_id) values ('e1000000-0000-0000-0000-000000001029','10000000-0000-0000-0000-000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('e1000000-0000-0000-0000-000000001029','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001029','Ads','Meta ads',false,'ag-e1000000000000000000000000001029');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);

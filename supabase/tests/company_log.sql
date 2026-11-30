@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(21);
 -- One log for the Company (#11). Seed people: Omar owns every Company; 0004 is a Viewer of RS Learning only; 0005 is a
 -- Contributor of RS Learning and Aleem; 30000000-…-0001 is a role Agent (the writer) in RS Learning.
 set local role authenticated;
@@ -39,8 +39,11 @@ select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000
 select is((select concat_ws('|',actor_id::text,subject,action,details->>'agent_name') from public.company_log where source='hermes_agent_audit' and company_id='10000000-0000-0000-0000-000000000001' order by id desc limit 1),
  '20000000-0000-0000-0000-000000000001|agent|agent_removed|Scribe','an Agent change writes a log row naming the Agent');
 select ok((select agent_id from public.company_log where source='hermes_agent_audit' and company_id='10000000-0000-0000-0000-000000000001' order by id desc limit 1)=current_setting('test.scribe')::uuid,'the row points at the Agent');
+select set_config('test.elsewhere',(select id::text from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000002' and name='Elsewhere'),true);
 select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000002',(select id from public.hermes_agents where name='Elsewhere'))$$,'a change in another Company');
-select is((select count(*)::int from public.company_log where company_id='10000000-0000-0000-0000-000000000002' and action='agent_removed'),1,'the Owner of both reads it');
+select is((select concat_ws('|',action,details->>'agent_name') from public.company_log where company_id='10000000-0000-0000-0000-000000000002' and action='agent_removed' order by id desc limit 1),
+ 'agent_removed|Elsewhere','the Owner of both reads it, naming the Agent');
+select ok((select agent_id from public.company_log where company_id='10000000-0000-0000-0000-000000000002' and action='agent_removed' order by id desc limit 1)=current_setting('test.elsewhere')::uuid,'and its row points at that Agent');
 
 -- Scope: a Member reads only their own Companies' rows.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(18);
 -- #1096: the main Agent is the Company's own Agent. An Owner removes another Agent; the main Agent is refused, and no
 -- function moves the mark or names a replacement.
 insert into public.hermes_agents(company_id,name,speciality,is_default,profile) values
@@ -11,11 +11,19 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select throws_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select id from public.hermes_agents where name='Nour'))$$,'42501','hermesNotAllowed','a Manager cannot remove an Agent');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select set_config('test.nour',(select id::text from public.hermes_agents where name='Nour'),true);
 select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select id from public.hermes_agents where name='Nour'))$$,'the Owner removes another Agent');
 select is((select details ? 'replacement_id' from public.company_log where action='agent_removed' and company_id='10000000-0000-0000-0000-000000000001'),false,'the log records no replacement');
+select is((select details->>'agent_name'||'|'||(agent_id=current_setting('test.nour')::uuid)::text from public.company_log where action='agent_removed' and company_id='10000000-0000-0000-0000-000000000001' order by id desc limit 1),
+ 'Nour|true','the log keeps the removed Agent''s name and id');
 select throws_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select id from public.hermes_agents where name='Mona'))$$,'P0001','hermesMainAgent','removing the main Agent is refused');
 select throws_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001','ffffffff-ffff-ffff-ffff-ffffffffffff')$$,'P0002','hermesAgentNotFound','an unknown Agent is not found');
 select is(to_regprocedure('public.manage_hermes_agent(uuid,text,uuid,uuid)'),null::regprocedure,'no function takes an intent or a replacement');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
+select is((select count(*)::int from public.hermes_agents),1,'a member sees only their own company''s Agent');
+select is((select count(*)::int from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000002'),0,'another company''s Agents are hidden');
+select throws_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select id from public.hermes_agents where name='Mona'))$$,'42501','hermesNotAllowed','a plain Member cannot manage the main Agent');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select throws_ok($$update public.hermes_agents set is_default=false$$,'42501',null,'direct writes cannot bypass default rules');
 reset role;
 select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,is_default,profile) values ('10000000-0000-0000-0000-000000000001','Other','Design',true,'co-10000000000000000000000000000001')$$,'23505',null,'unique index independently forbids a second default');

@@ -5,9 +5,8 @@ select plan(12);
 -- row of the Company log naming the person and the Agent, with nothing of the notes. RS Learning: 1 Owner, 2 Manager,
 -- 3 Contributor, 4 Viewer. Ads is not the main Agent, so a Member without a grant for it does not see it (#15).
 -- Written without the guards, as company_apps.sql does: the functions read only which profile is whose.
-set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e1000000-0000-0000-0000-000000000081','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000081','Lead','General',true,'co-10000000000000000000000000000001'),
+insert into public.agent_profiles(agent_id,company_id) values ('e1000000-0000-0000-0000-000000000082','10000000-0000-0000-0000-000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('e1000000-0000-0000-0000-000000000081','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000081','Lead','General',true,'co-10000000000000000000000000000001'),
  ('e1000000-0000-0000-0000-000000000082','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000082','Ads','Meta ads',false,'ag-e1000000000000000000000000000082'),
  ('e1000000-0000-0000-0000-000000000083','10000000-0000-0000-0000-000000000003','e0000000-0000-0000-0000-000000000083','Sara','Writing',true,'co-10000000000000000000000000000003');
 insert into public.company_profiles(company_id,profile,tools_confirmed) values
@@ -16,8 +15,6 @@ insert into public.company_profiles(company_id,profile,tools_confirmed) values
 insert into public.company_profile_keepers(company_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000081'),
  ('10000000-0000-0000-0000-000000000003','e1000000-0000-0000-0000-000000000083');
-insert into public.agent_profiles(agent_id,company_id) values ('e1000000-0000-0000-0000-000000000082','10000000-0000-0000-0000-000000000001');
-set local session_replication_role=origin;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);

@@ -5,12 +5,10 @@ select plan(35);
 -- asked before the Engine), and each change is one row of the Company log on the Agent naming who did it and the old and
 -- the new value (log_agent_morning: "off" or the time). RS Learning: 1 Owner, 2 Manager, 3 Contributor,
 -- 4 Viewer. Written without the guards, as agent_routines.sql does.
-set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e1000000-0000-0000-0000-000000000182','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000182','Lead','General',true,'co-10000000000000000000000000000001'),
+insert into public.agent_profiles(agent_id,company_id) values ('e1000000-0000-0000-0000-000000000184','10000000-0000-0000-0000-000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('e1000000-0000-0000-0000-000000000182','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000182','Lead','General',true,'co-10000000000000000000000000000001'),
  ('e1000000-0000-0000-0000-000000000184','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000184','Ads','Meta ads',false,'ag-e1000000000000000000000000000184'),
  ('e1000000-0000-0000-0000-000000000183','10000000-0000-0000-0000-000000000003','e0000000-0000-0000-0000-000000000183','Sara','Writing',true,'co-10000000000000000000000000000003');
-set local session_replication_role=origin;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
