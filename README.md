@@ -545,7 +545,7 @@ Next: the first real Company goes live on gtmworks, then keys for sandbox tools,
 - ✅ Install with one line, update with one click
 - 🟡 Hermes inside, one Engine and one work sandbox per Company (merged, waiting for the release, #572)
 - ✅ Lead, the main Agent, runs the team and makes new Agents
-- 🟡 Every Agent asks any other Agent for a job (Handovers) (merged, waiting for the release, #572)
+- ✅ Every Agent asks any other Agent for a job (Handovers): replaced by Agents messaging each other in their team chats (#1031)
 - ✅ Conversations and "Waiting on you"
 - 🟡 Board, Cards and Routines (merged, waiting for the release, #572)
 - ✅ Company knowledge, Skills and memory
@@ -555,7 +555,7 @@ Next: the first real Company goes live on gtmworks, then keys for sandbox tools,
 - ✅ English and Egyptian Arabic, dictation in Egyptian Arabic
 - 🟡 Open Design, installed by you and connected from Apps: Agents make designs
 - ✅ Watch the Agent's screen, take control for one session, and finish a step it hands you there
-- 🟡 Stop ends a whole Handover chain
+- ✅ Stop ends a whole Handover chain: replaced with the Handover (#1031)
 - 🟡 Numbers from connected apps (page built, no live source yet)
 - ⚪ RS Academy on gtmworks: first Agents, deep knowledge
 - ✅ A key for command MCP servers in the sandbox

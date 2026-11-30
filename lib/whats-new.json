@@ -6,6 +6,12 @@
   "ar": { "title": "الشات بيظهر رسايله من غير وميض تحميل", "body": "الشات اللي لسه بادئه، أو اللي بتعمله ريلود بعد ما قريته في نفس التاب، بيروح على رسايله على طول، من غير شكل التحميل في النص، حتى على جهاز بطيء." }
  },
  {
+  "issue": 1031,
+  "date": "2026-11-29",
+  "en": { "title": "Agents message each other in their team chats", "body": "An Agent now asks another Agent from its team chat: both team chats show the message and the reply, with the other Agent's face and name, and the asking Agent carries on by itself once the reply arrives. From your private chat, an Agent makes a Card for another Agent instead." },
+  "ar": { "title": "الوكلاء بقوا يبعتوا لبعض في شات الفريق", "body": "الوكيل بقى يسأل وكيل تاني من شات الفريق بتاعه: شات الفريق بتاع الاتنين بيبيّن الرسالة والرد، بوش واسم الوكيل التاني، والوكيل اللي سأل بيكمّل لوحده أول ما الرد يوصل. ومن محادثتك الخاصة، الوكيل بيعمل بطاقة للوكيل التاني بدل كده." }
+ },
+ {
   "issue": 1030,
   "date": "2026-11-29",
   "en": { "title": "Good morning arrives in the main Agent's team chat", "body": "Good morning is now one of the main Agent's recurring tasks, with its result sent to the team chat: the message arrives there each morning and the Agent answers it, no new chat is opened for each member, and you time, pause or delete it in Recurring tasks like any other. An existing Good morning keeps its time." },
