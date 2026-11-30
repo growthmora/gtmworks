@@ -27,14 +27,14 @@ test('an unknown Role, or an unknown requirement, is never allowed', () => {
 // Screens and lib/ modules ask roleAtLeast, never compare a Role's name by hand. What stays is a fact about a row, an
 // option or a value that is not the reader's Role; each is listed here with its reason, and a new one fails this test.
 const kept = [
- ['app/c/[slug]/[[...section]]/actions.ts', "before?.role==='owner'", 'the last Owner is not demoted or removed: the row changed is an Owner'],
- ['app/c/[slug]/[[...section]]/actions.ts', "values.role!=='owner'", 'the last Owner is not demoted: the Role the row is given'],
- ['app/c/[slug]/[[...section]]/members.tsx', "r!=='owner'", 'the Owner option of the Role picker: an option, not the reader'],
- ['app/c/[slug]/[[...section]]/members.tsx', "member?.role==='owner'", 'the row being edited is an Owner, so its Role picker keeps Owner'],
- ['app/c/[slug]/[[...section]]/members.tsx', "m.role!=='owner'", 'the member row is not an Owner'],
- ['app/team-table.tsx', "member.role!=='owner'", 'the team table: the row is not an Owner'],
- ['app/team-table.tsx', "member.role==='owner'", 'the team table marks the Owner row as seeing every Agent'],
- ['lib/agent-details.mjs', "member.role === 'owner'", 'another Member of the Company is an Owner'],
+ ['app/c/[slug]/[[...section]]/actions.ts', "before?.role==='owner'", 'the last Administrator is not demoted or removed: the row changed is an Administrator'],
+ ['app/c/[slug]/[[...section]]/actions.ts', "values.role!=='owner'", 'the last Administrator is not demoted: the Role the row is given'],
+ ['app/c/[slug]/[[...section]]/members.tsx', "r!=='owner'", 'the Administrator option of the Role picker: an option, not the reader'],
+ ['app/c/[slug]/[[...section]]/members.tsx', "member?.role==='owner'", 'the row being edited is an Administrator, so its Role picker keeps Administrator'],
+ ['app/c/[slug]/[[...section]]/members.tsx', "m.role!=='owner'", 'the member row is not an Administrator'],
+ ['app/team-table.tsx', "member.role!=='owner'", 'the team table: the row is not an Administrator'],
+ ['app/team-table.tsx', "member.role==='owner'", 'the team table marks the Administrator row as seeing every Agent'],
+ ['lib/agent-details.mjs', "member.role === 'owner'", 'another Member of the Company is an Administrator'],
  ['app/agent-empty-chat.tsx', "empty.reader==='owner'", "the empty chat's reader kind ('alone', 'owner', 'member'), not a Role"],
 ];
 const names = '(owner|manager|contributor|viewer)';
