@@ -152,6 +152,15 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const waitsOnPerson=!!engineLive&&record.asking===true;
  useReportRun(conversation.agent_id,waitsOnPerson?'ended':working?(steps&&(steps.steps.length||steps.now)?'working':'thinking'):failed||record.asking?'ended':'well');
  const live=landing.view;
+ // The Run working now replies under the message it carries: the person's messages still queued behind it (#877) stay
+ // under its live turn, as the reference draws a message typed mid-step, never above it (#1101, #1118). The live turn
+ // is one more keyed item of the list, so no message or the turn itself is drawn again as the queue moves on.
+ let under=messages.length;
+ while(under>0&&messages[under-1].author==='person'&&(messages[under-1].kind==='queued'||messages[under-1].kind==='sending')&&messages[under-1].behind) under--;
+ const withLive=(turns:ReactNode[])=>{
+  if(working) turns.splice(under,0,<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply}>{engineLive?.card}</LiveTurn>);
+  return turns;
+ };
  const rise=(index:number)=>rises(drawn[index])&&!(messages[index].author==='agent'&&landing.landed(messages[index].id))?' msg-in':'';
  // The sender's face: the Conversation's Agent's, or the one the message itself names — a job command's answer is the
  // target Agent's, drawn with its own face (#358).
@@ -159,7 +168,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const fileHref=(file:{id:number,key?:string})=>`/c/${slug}/files/conversation/${conversation.id}/${file.key??''}`;
  const face=(size:number,agent?:string,name=conversation.agent_name)=><span aria-hidden="true"><AgentFace agent={agent||conversation.face} name={name} size={size}/></span>;
  return <>
-  <ol className="turns" aria-label={t('conversationMessages')}>{messages.map((message,index)=>
+  <ol className="turns" aria-label={t('conversationMessages')}>{withLive(messages.map((message,index)=>
    // A turn of a kind this screen does not draw yet (#1027: another Agent's message, the Engine's own notice) is a plain
    // line of the chat, never hidden.
    message.kind==='plain'?<li key={`plain${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="plain"><span dir="auto">{message.body}</span></li>
@@ -205,8 +214,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
    {message.cards?.map(card=>card.kind==='made'?<Fragment key={card.agent.id}><MadeCard slug={slug} agent={card.agent} fresh={rises(madeArrival(message,card.agent.id))}/>{card.agent.fresh&&<AgentMadeToast company={company} slug={slug} agent={card.agent}/>}</Fragment>
     :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!drawnCards.has(card.card.id)} chips={record.lead===true} may={record.permit}/>)}
-  </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:[])}</Fragment>)}
-   {working&&<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply}>{engineLive?.card}</LiveTurn>}</ol>
+  </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:[])}</Fragment>))}
+  </ol>
   {working&&!waitsOnPerson&&<WorkingLine view={live} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}
   {failed&&(modelCause
    // The Company has no model at all (#422), or a model error a retry cannot fix (#457): sending again cannot work, so

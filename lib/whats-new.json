@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1118,
+  "date": "2026-11-30",
+  "en": { "title": "A message sent while an agent replies waits under that reply", "body": "A message you send while an agent is still writing its reply now waits under the reply, in the order the agent will read it, rather than above the reply until the reply is saved." },
+  "ar": { "title": "الرسالة اللي بتبعتها والوكيل بيرد بتستنى تحت رده", "body": "لو بعت رسالة والوكيل لسه بيكتب رده، رسالتك بتستنى تحت الرد بالترتيب اللي الوكيل هيقراها بيه، مش فوق الرد لحد ما يتحفظ." }
+ },
+ {
   "issue": 1092,
   "date": "2026-11-30",
   "en": { "title": "An agent’s face no longer waits on something that is gone", "body": "A face is worked out only from what exists today: a Run open in a Conversation, a Routine the agent engine lists as running, and the keys its Agent still waits for. A mention, a question or a failure a removed feature left — a Channel’s, the old board’s, a Handover’s — no longer makes a face read waiting on you or stuck, so a face agrees with the lists you can act on." },
