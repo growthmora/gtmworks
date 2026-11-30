@@ -1,18 +1,14 @@
 -- #1091 (spec #1089, ADR 0023): a new Company and a new Member get nothing from features that left the product. Making a
 -- Company no longer writes a general Channel, an Owner approval step or the old board's stages and labels, a new Member
 -- no longer gets a Channel read, an invitation no longer writes a Channel note, and removing an Agent no longer deletes
--- its Handovers. The rows already written stay where they are: nothing is deleted and nothing is dropped.
+-- its Handovers. The rows already written stay where they are: nothing is deleted and nothing is dropped but the trigger
+-- functions, in the cutover.
 --
--- This first step keeps the previous release serving on its own signatures (ADR 0023): it drops the triggers and gives
--- the functions the previous release calls the same arguments with a body that writes none of it. Its cutover
--- (20270513000001_new_company_member_nothing_cutover.sql) removes the trigger functions once that release no longer serves.
-
-drop trigger if exists companies_general_channel on public.companies;
-drop trigger if exists company_approval_defaults on public.companies;
-drop trigger if exists company_work_defaults on public.companies;
-drop trigger if exists members_general_read on public.members;
-drop trigger if exists member_invitations_note_insert on public.member_invitations;
-drop trigger if exists member_invitations_note_reopen on public.member_invitations;
+-- The previous release keeps every trigger and every trigger function until its cutover
+-- (20270513000001_new_company_member_nothing_cutover.sql): a failed update leaves that release serving with the Company
+-- and Member creation it had. This first step only gives the four functions its code calls the same arguments with a body
+-- that writes none of the switched-off Grants (#931); the cutover removes the creation triggers, the trigger functions
+-- and the Handover delete once this release answers.
 
 -- The Grants are switched off (#931): a Member is made without the three columns, which keep their default, and the
 -- previous release's call keeps its meaning.
@@ -133,14 +129,3 @@ begin
  select c.slug into slug from public.companies c where c.id=link.company_id;
  return slug;
 end $_$;
-
--- A removed Agent keeps its name beside its face for history, and its Handovers stay with the records that hold them
--- (#1031): nothing here deletes a row of a switched-off table.
-create or replace function public.keep_removed_agent() returns trigger
-    language plpgsql security definer
-    set search_path to ''
-    as $$
-begin
- update public.agent_looks set kept_name=old.name where agent_id=old.id and company_id=old.company_id;
- return old;
-end $$;
