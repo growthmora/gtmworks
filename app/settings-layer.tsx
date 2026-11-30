@@ -9,6 +9,7 @@ import { OnSettingsAddress } from './settings-address';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { changeAgentLook, resetAgentLook } from './agent-look-actions';
+import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 export type SettingsQuery = Parameters<typeof SettingsOverlay>[0]['query'];
 
@@ -33,5 +34,5 @@ export default async function SettingsLayer({slug,query}:{slug:string,query:Sett
  // Each step's time, written once the response has gone (docs/production-logs.md: settings_opened).
  const render=settingsRenderKind(await headers(),slug,query);
  after(()=>logSettingsOpen(timing,company.id,render));
- return <OnSettingsAddress slug={slug}><LooksProvider looks={looks} change={membership?.role==='owner'?{company:company.id,slug,save:changeAgentLook,reset:resetAgentLook}:null}><SettingsOverlay slug={slug} company={company} userId={user.id} role={membership?.role || ''} personName={person?.name || user.email || ''} workMode={company.work_mode} query={query}/></LooksProvider></OnSettingsAddress>;
+ return <OnSettingsAddress slug={slug}><LooksProvider looks={looks} change={roleAtLeast(membership?.role,'owner')?{company:company.id,slug,save:changeAgentLook,reset:resetAgentLook}:null}><SettingsOverlay slug={slug} company={company} userId={user.id} role={membership?.role || ''} personName={person?.name || user.email || ''} workMode={company.work_mode} query={query}/></LooksProvider></OnSettingsAddress>;
 }

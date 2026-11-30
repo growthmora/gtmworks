@@ -11,6 +11,7 @@ import { toast } from './toast';
 import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/lib/company-sign-in.mjs';
 import { keyAccount, nameKey, nameLimit } from '@/lib/provider-names.mjs';
 import { inOrder, providerOn, type Placed } from '@/lib/provider-order.mjs';
+import { subscriptionById, subscriptionIds as subscriptions, type SubscriptionProvider } from '@/lib/subscription-providers.mjs';
 
 // The Company's Providers (#617, spec #611; GLOSSARY: Provider): one list of the ways its Engine reaches models, a
 // subscription the Company signed in to or an API key it holds, each with its brand's own mark, and the selected one's
@@ -23,7 +24,6 @@ import { inOrder, providerOn, type Placed } from '@/lib/provider-order.mjs';
 // Providers in order and switches one off and on again in its details (#619, lib/provider-order.mjs); a switched-off
 // Provider keeps its sign-in or key, so switching it on needs no new sign-in.
 
-type SubscriptionProvider='openai-codex'|'anthropic';
 type KeyRow={provider:string,label:string,set:boolean};
 export type Named={agent:string|null,name:string|null};
 export type ProviderKeysData={keys:KeyRow[]|null,waiting:Named[]|null,leftover:Named[]|null,unknown:Named[]|null};
@@ -32,11 +32,9 @@ type ProvidersSubscriptions={available:boolean,signIns:CompanySignIns['signIns']
 // served: the provider itself said it serves this model to the key (#643).
 export type ProviderModelsData=Record<string,{model:string,served?:true}[]>;
 
-// Each subscription shows its product's mark, the reference's ChatGPT and Claude (#424).
-const subscriptionLogo:Record<SubscriptionProvider,string>={'openai-codex':'openai',anthropic:'claude'};
-const subscriptionName:Record<SubscriptionProvider,string>={'openai-codex':'signInChatGPT',anthropic:'signInClaude'};
+// Each subscription shows its product's mark, the reference's ChatGPT and Claude (#424), and its name, both as
+// lib/subscription-providers.mjs describes it (#1081).
 const stateText:Record<SubscriptionState,string>={connected:'signInConnected',mainAgentOnly:'signInMainAgentOnly',someAgentsOnly:'signInSomeAgentsOnly',notConnected:'signInNotConnected'};
-const subscriptions:SubscriptionProvider[]=['openai-codex','anthropic'];
 // `account` is the Engine's id of a subscription account, or `key` for a key: what the Provider's name is kept by.
 // `own` is its kind's own name, which it reads under until the Owner names it. A subscription the Engine lists no account
 // for (an older sign-in left on an Agent's profile, or a list the Engine did not answer) is one row for its provider.
@@ -50,14 +48,14 @@ function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns'],acco
  const signed=subscriptions.flatMap((provider):Entry[]=>{
   if(!signIns||signIns[provider].state==='notConnected') return [];
   const held=(accounts??[]).filter(row=>row.provider===provider);
-  if(signIns[provider].state!=='connected'||!held.length) return [{id:entryId('subscription',provider),kind:'subscription' as const,provider,account:null,name:t(subscriptionName[provider]),own:t(subscriptionName[provider]),state:signIns[provider].state,exhausted:false,on:true}];
-  return held.map((row,at)=>{ const placed=at?`${t(subscriptionName[provider])} ${at+1}`:t(subscriptionName[provider]);
+  if(signIns[provider].state!=='connected'||!held.length) return [{id:entryId('subscription',provider),kind:'subscription' as const,provider,account:null,name:t(subscriptionById[provider].message),own:t(subscriptionById[provider].message),state:signIns[provider].state,exhausted:false,on:true}];
+  return held.map((row,at)=>{ const placed=at?`${t(subscriptionById[provider].message)} ${at+1}`:t(subscriptionById[provider].message);
    return {id:`sub-${provider}-${row.account}`,kind:'subscription' as const,provider,account:row.account,name:names[nameKey(provider,row.account)]??placed,own:placed,state:'connected' as const,exhausted:row.exhausted,on:providerOn(order,{provider,account:row.account})}; });
  });
  const held=(keys??[]).filter(row=>row.set).map(row=>({id:entryId('key',row.provider),kind:'key' as const,provider:row.provider,account:keyAccount,name:names[nameKey(row.provider,keyAccount)]??row.label,own:row.label,state:'set' as const,exhausted:false,on:providerOn(order,{provider:row.provider,account:keyAccount})}));
  return inOrder([...signed,...held],order);
 }
-const tileOf=(entry:{kind:Entry['kind'],provider:string,name:string}):{key:string,mark:string}=>({key:entry.kind==='subscription'?subscriptionLogo[entry.provider as SubscriptionProvider]:entry.provider,mark:entry.kind==='subscription'?'':letterOf(entry.name)});
+const tileOf=(entry:{kind:Entry['kind'],provider:string,name:string}):{key:string,mark:string}=>({key:entry.kind==='subscription'?subscriptionById[entry.provider as SubscriptionProvider].logo:entry.provider,mark:entry.kind==='subscription'?'':letterOf(entry.name)});
 const partial=(state:Entry['state'])=>state==='mainAgentOnly'||state==='someAgentsOnly';
 
 export function CompanyProviders({company,companyName,owner,subscriptions:subs,keys,models=null,names={},order:read={}}:{company:string,companyName:string,owner:boolean,subscriptions:ProvidersSubscriptions,keys:ProviderKeysData|null,models?:ProviderModelsData|null,names?:Record<string,string>,order?:Record<string,Placed>|null}) {
@@ -144,7 +142,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
      <header className="pv-head"><span className="pv-head__t"><h5 className="pv-name" id="pv-d-add-name" tabIndex={-1}>{t('providersAdd')}</h5></span></header>
      <h6 className="pv-group">{t('providersSubscriptions')}<InfoTip about={t('providersSubscriptions')} id="pv-add-sub-info">{t('signInWhat')} {t('providersAnotherAccount')} {t('signInOneAccount')}</InfoTip></h6>
      {subs.available&&subs.signIns?<div className="panel-card">{subscriptions.map(provider=><div className="sub-row" key={provider} id={`add-sub-${provider}`}>
-      <SubscriptionActions company={company} companyName={companyName} owner={owner} provider={provider} name={t(subscriptionName[provider])} state={subs.signIns![provider].state} row/>
+      <SubscriptionActions company={company} companyName={companyName} owner={owner} provider={provider} name={t(subscriptionById[provider].message)} state={subs.signIns![provider].state} row/>
      </div>)}</div>
       :<div className="panel-card"><p className="panel-empty">{t(subs.signIns===null&&subs.available?'signInUnknown':'signInNoProfile')}</p></div>}
      <h6 className="pv-group">{t('providersKeys')}<InfoTip about={t('providersKeys')} id="pv-add-key-info">{t('settingsModelsKeyWhat')} {t('settingsModelsProviderKeysHint')}</InfoTip></h6>

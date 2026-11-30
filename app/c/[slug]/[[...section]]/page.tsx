@@ -19,6 +19,7 @@ import BoardViews from './board-views';
 import Waiting from './waiting';
 import Usage from './usage';
 import { managedUsage } from '@/lib/company-app-items';
+import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string}>}) { const {t}=await getI18n();
  const {slug,section:parts}=await params; const oldCard=parts?.[0]==='work'&&parts?.[1]==='board'&&parts.length>2; const section=oldCard?'work/board':parts?.join('/') || 'home';
@@ -35,7 +36,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // A Company worked alone has no Member permissions to set (#10); its Invite link form is in the settings overlay.
  if(section==='settings/members'&&company.work_mode==='alone') redirect(`/c/${slug}/settings?section=members`);
  const canCreate=canCreateCard({role:role});
- const manage=['owner','manager'].includes(role); const canOwner=role==='owner';
+ const manage=roleAtLeast(role,'manager'); const canOwner=roleAtLeast(role,'owner');
  // Usage is the Owner's and the Managers' (#32), checked here for the page as the database checks each read.
  if(section==='usage'&&!manage) notFound();
  // The board (spec #831): the Company's Engine's own Kanban board. Its frame is drawn here from nothing the Engine keeps,

@@ -15,6 +15,7 @@ import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from '@/lib/supabase-config';
 import AgentChat from './agent-chat';
 import type { EmptyChat } from '@/app/agent-empty-chat';
+import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 // One of the Company's Agents as this page reads it, the details' `made` columns included.
 type AgentRow={id:string,connection_id:string,name:string,speciality:string,is_default:boolean,template:string|null,created_at?:string|null,requested_by?:string|null,requester?:unknown};
@@ -37,7 +38,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  if(parts&&!agent) notFound();
  // Any Member but a Viewer may write (#287); the database decides, as it does for every send.
  const writer=reader.canWrite;
- const owner=role==='owner';
+ const owner=roleAtLeast(role,'owner');
  // Every Member who may write opens the gallery: the Owner adds a role there, a Manager or a Contributor asks for one (#189).
  const newAgent=(mode==='agent'||mode==='ready')&&!!agent?.is_default&&!!writer;
  const alone=company.work_mode==='alone';
