@@ -39,6 +39,8 @@ _guard = threading.Lock()
 _homes: dict[str, threading.Lock] = {}
 _turns: dict[str, dict[tuple, float]] = {}
 _applied: dict[tuple, float] = {}
+# The profiles whose restart is running now.
+_running: set[str] = set()
 
 
 def _db():
@@ -86,12 +88,12 @@ def _live(names: set[str]) -> set[str]:
                 if owner == scope and key in _core._servers and _key_name(key) in names}
 
 
-def _restart(home: str, names: set[str]) -> None:
-    """The live servers of these names stopped and connected again from their entries, inside the profile's own scope.
-    It runs on a thread of its own, as the Engine's housekeeping does, so no session's tool scope of the turn that
-    asked is bound while the profile's connections are keyed."""
-    failed: list[BaseException] = []
-
+def _restart(home: str, wanted: dict[str, float]) -> None:
+    """The live servers asked for stopped and connected again from their entries, inside the profile's own scope. It runs
+    on a thread of its own, as the Engine's housekeeping does, so no session's tool scope of the turn that asked is bound
+    while the profile's connections are keyed. A request counts as done only once its restart finished without a fault,
+    so a failed one, a slow one that later fails included, is tried again; while one runs, no second starts for the
+    profile."""
     def work() -> None:
         try:
             from pathlib import Path
@@ -101,37 +103,48 @@ def _restart(home: str, names: set[str]) -> None:
             from tools.mcp_tool_lifecycle import shutdown_mcp_servers
             from tools.mcp_tool_common import _core
             with _profile_runtime_scope(Path(home)):
-                live = _live(names)
-                if not live:
-                    return
-                shutdown_mcp_servers(scope=_core._mcp_registry_scope(), names=live)
-                with suppress_interactive_oauth():
-                    discovery.reconcile_mcp_servers_with_config()
-                logger.info("gtmworks: MCP server(s) %s restarted from their saved entry", ", ".join(sorted(live)))
-        except BaseException as exc:  # noqa: BLE001 - the turn goes on; the request is tried again at the next turn
-            failed.append(exc)
+                live = _live(set(wanted))
+                if live:
+                    shutdown_mcp_servers(scope=_core._mcp_registry_scope(), names=live)
+                    with suppress_interactive_oauth():
+                        discovery.reconcile_mcp_servers_with_config()
+                    logger.info("gtmworks: MCP server(s) %s restarted from their saved entry", ", ".join(sorted(live)))
+            with _guard:
+                for server, at in wanted.items():
+                    _applied[(home, server)] = max(at, _applied.get((home, server), 0))
+        except BaseException:  # noqa: BLE001 - the turn goes on; the request is tried again at the next start or end
+            logger.warning("gtmworks: an asked MCP server restart failed", exc_info=True)
+        finally:
+            with _guard:
+                _running.discard(home)
 
+    with _guard:
+        if home in _running:
+            return
+        _running.add(home)
     worker = threading.Thread(target=work, name="gtmworks-server-restart", daemon=True)
-    worker.start()
+    try:
+        worker.start()
+    except BaseException:
+        with _guard:
+            _running.discard(home)
+        raise
     worker.join(RESTART_WAIT)
     if worker.is_alive():
-        # Still connecting: it finishes on its own thread, and is not started a second time.
+        # Still connecting: it finishes on its own thread, and is not started a second time meanwhile.
         logger.warning("gtmworks: an asked MCP server restart is still running after %s s", RESTART_WAIT)
-        return
-    if failed:
-        raise failed[0]
 
 
 def _restart_asked(home: str) -> None:
     """Every server asked since this process started, and not yet restarted here, restarts; the caller holds the profile's
     lock and has seen no turn of it in progress."""
     try:
+        with _guard:
+            done = dict(_applied)
         wanted = {server: at for server, at in pending().items()
-                  if at >= STARTED and _applied.get((home, server), 0) < at}
+                  if at >= STARTED and done.get((home, server), 0) < at}
         if wanted:
-            _restart(home, set(wanted))
-            for server, at in wanted.items():
-                _applied[(home, server)] = at
+            _restart(home, wanted)
     except Exception:  # noqa: BLE001 - a failed restart never stops a turn; the next start or end tries again
         logger.warning("gtmworks: an asked MCP server restart failed", exc_info=True)
 

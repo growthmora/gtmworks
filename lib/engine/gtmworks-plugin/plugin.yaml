@@ -1,6 +1,6 @@
 name: gtmworks
 version: 1.0.0
-description: "gtmworks: the main Agent's tool that makes an Agent when an Administrator of the Company asks, the publishing-and-spending rule in every Agent's prompt, and the restart of a command server saved again with a new key. Revision 98db697b0325."
+description: "gtmworks: the main Agent's tool that makes an Agent when an Administrator of the Company asks, the publishing-and-spending rule in every Agent's prompt, and the restart of a command server saved again with a new key. Revision cb0d46dde9d4."
 author: gtmworks
 provides_tools:
   - gtmworks_make_agent
