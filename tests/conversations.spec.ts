@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Request } from './fresh-seed';
+import { test, expect, type Page, type Request, type Route } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { execFileSync } from 'node:child_process';
@@ -75,9 +75,16 @@ test('The Owner starts a private conversation from the board and from Home, and 
   const text=`Plan the launch week خطة الإطلاق ${Date.now()}`;
   await page.getByLabel('Message',{exact:true}).fill(text);
   await page.evaluate(()=>{(window as unknown as {stayed:boolean}).stayed=true;});
+  // The chat just started holds only the message sent, drawn at once: its first read, here a second late, shows no
+  // placeholder before it lands (#1072).
+  const reads=(url:URL)=>url.pathname==='/api/conversations'&&url.searchParams.get('intent')==='read';
+  const lateRead=async(route:Route)=>{ await new Promise(resolve=>setTimeout(resolve,1000)); await route.continue().catch(()=>{}); };
+  await page.route(reads,lateRead);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
   const conversation=page.url().split('/').pop()!;
+  await expect(page.locator('.msg[data-author=person]')).toHaveText(new RegExp(text));
+  await page.unroute(reads,lateRead);
   // While the Run is open its Agent's tile thinks; when it ends the face is done for a moment, then idle, its dot too
   // (#184, #697).
   const face=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'}).locator('.fw');
@@ -92,9 +99,14 @@ test('The Owner starts a private conversation from the board and from Home, and 
   const runs=fake.settings.requests.filter(request=>request.method==='POST'&&request.path?.endsWith('/v1/runs'));
   expect(runs.map(request=>request.path)).toEqual([`/p/${Nour.profile}/v1/runs`]);
   expect(fake.settings.runs.map(run=>run.sessionId),'the Run is on the Conversation\'s own session').toEqual([sessionOf(conversation)]);
-  // A chat that arrives whole shows no placeholder (#172): opened, or reached from the sidebar.
+  // A chat that arrives whole shows no placeholder (#172): opened, or reached from the sidebar. Opened again, its
+  // messages are this browser's last read, drawn once the page's code runs (#875): until then the server's placeholder
+  // waits unseen however late that code arrives (#1072), here a second late.
+  const late=async(route:Route)=>{ await new Promise(resolve=>setTimeout(resolve,1000)); await route.continue().catch(()=>{}); };
+  await page.route('**/_next/static/chunks/**',late);
   await page.reload();
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
+  await page.unroute('**/_next/static/chunks/**',late);
   await page.locator('.nav a[href$="/work/board"]').click();
   await expect(page.locator('.board')).toBeVisible();
   await page.locator(`#sb-recent a[href="/c/rs-learning/conversations/${conversation}"]`).click();

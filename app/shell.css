@@ -304,6 +304,8 @@
 .gw .sk-line { height: 14px; }
 .gw .sk-msg { display: grid; gap: 8px; }
 .gw .sk-hold { animation: gw-sk-hold 0s 400ms both; }
+/* A chat's placeholder whose read this browser holds stays out of sight until the page draws that read (#1072). */
+.gw .sk-hold[data-held] { visibility: hidden; }
 /* Text for assistive technology only. */
 /* A page's loading frame (app/frame.tsx PageFrame, #771): while it shows, the page it replaces stays mounted out of sight. */
 .gw .app-content[aria-busy="true"] > :not(.page-loading) { display: none; }
