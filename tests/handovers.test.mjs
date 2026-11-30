@@ -106,7 +106,7 @@ test('Lead\'s handover runs the job on the target\'s own profile, then a follow-
  assert.equal(followUp[0].conversation,conversation,'in the same conversation session');
  assert.match(followUp[0].input,/Three ad sets, 30 days, EGP 9,000\./);
  assert.deepEqual(followUp[0].tools,[],'the follow-up writes the reply, it does not hand on again');
- assert.equal(followUp[0].instructions,'Lead the team.','it runs as the Lead on the Company\'s profile, with its instructions');
+ assert.equal(followUp[0].instructions,null,'it runs as the Lead on the Company\'s profile, whose soul is its instructions');
  assert.deepEqual(messages,[{author:'agent',body:'Ads planned the March intake: three ad sets, 30 days, EGP 9,000.',run:followUp[0].id}]);
  // The arguments are the names the handover functions declare: PostgREST resolves a call by them, so one that names
  // another leaves the leg where it is (a Card still follows the handover, #147).

@@ -79,6 +79,7 @@ case "$*" in
  *alpine:3.21*) while [ "$1" != alpine:3.21 ]; do shift; done; shift; "$@";;
  *validate*) exit "\${VALIDATION_EXIT:-0}";;
  *'count(*) from public.companies'*) echo 1;;
+ *'information_schema.columns'*) echo 0;;
  *'exec -T db psql'*) cat > "$MIGRATION_SQL"; if [ "\${FAIL_MIGRATION:-1}" = 1 ]; then echo 'ERROR: division by zero' >&2; exit 3; fi;;
 esac
 `,{mode:0o755});
@@ -169,6 +170,7 @@ case "$*" in
  *alpine:3.21*) exit 0;;
  *'nginx -t'*) exit "\${GATEWAY_CONFIG_EXIT:-0}";;
  *'count(*) from public.companies'*) echo 1;;
+ *'information_schema.columns'*) echo 0;;
  *'exec -T db psql'*) cat > /dev/null; exit "\${MIGRATION_EXIT:-0}";;
 esac
 `,{mode:0o755});
@@ -223,6 +225,7 @@ case "$*" in
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'count(*) from public.companies'*) echo "$COMPANIES";;
+ *'information_schema.columns'*) echo "$AGENT_PROFILES";;
  *'label=com.docker.compose.service=hermes'*) echo "\${OLD_HERMES:-}";;
  *'exec -T db psql'*) cat > "$MIGRATION_SQL";;
  *install-env.mjs*) :;;
@@ -251,7 +254,7 @@ esac
    command=mode==='install'?['scripts/install.sh']:['scripts/install.sh','update','main'];
   }
   const commands=join(directory,'commands');
-  const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,MIGRATION_SQL:join(directory,'migration.sql'),GH_TOKEN:''};
+  const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,MIGRATION_SQL:join(directory,'migration.sql'),GH_TOKEN:'',AGENT_PROFILES:'0'};
   return {directory,run:extra=>{ writeFileSync(commands,''); const result=spawnSync('sh',command,{cwd:directory,env:{...env,...extra},encoding:'utf8'}); return {...result,commands:readFileSync(commands,'utf8'),file:()=>readFileSync(join(directory,'.env.install'),'utf8'),migrated:()=>existsSync(env.MIGRATION_SQL)}; }};
  };
  // A plain install run on an install the previous release made (its `hermes` container, no Engine folder) moves it as an
@@ -284,11 +287,26 @@ esac
    assert.equal(existsSync(join(install.directory,'.install-lock')),false,mode);
   }
   // A count the install cannot read is no guess: the update stops rather than put two Companies on one Engine.
-  const unreadable=install.run({COMPANIES:''});
+  const unreadable=install.run({COMPANIES:'',AGENT_PROFILES:'0'});
   assert.equal(unreadable.status,1,mode);
   assert.match(unreadable.stderr,/The update reads this install's Companies from its database:/,mode);
   assert.doesNotMatch(unreadable.commands,/--single-transaction/,mode);
   assert.equal(unreadable.file(),existing,mode);
+  // An install from before ADR 0016 still holds an Agent other than its main Agent on a Company's profile: this release
+  // has no code that moves it, so the update stops before anything changes and names the release to pass through first.
+  for(const agents of ['1','5']) {
+   const held=install.run({COMPANIES:'1',AGENT_PROFILES:agents});
+   assert.equal(held.status,1,`${mode}: ${held.stderr}`);
+   assert.match(held.stderr,/This install still has an Agent other than its main Agent on a Company's profile\. Update to v0\.2\.0 first, then run this again\. Nothing was changed: the release you run still serves\./,mode);
+   assert.equal(held.migrated(),false,mode);
+   assert.equal(held.file(),existing,mode);
+   assert.equal(existsSync(join(install.directory,'.install-lock')),false,mode);
+  }
+  // A count the install cannot read is no guess here either.
+  const unreadableAgents=install.run({COMPANIES:'1',AGENT_PROFILES:''});
+  assert.equal(unreadableAgents.status,1,mode);
+  assert.match(unreadableAgents.stderr,/The update reads this install's Agents from its database:/,mode);
+  assert.doesNotMatch(unreadableAgents.commands,/--single-transaction/,mode);
   // One Company, or none, goes on with the update.
   const one=install.run({COMPANIES:'1'});
   assert.equal(one.status,0,`${mode}: ${one.stderr}`);
@@ -1510,6 +1528,7 @@ case "$*" in
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'count(*) from public.companies'*) echo 1;;
+ *'information_schema.columns'*) echo 0;;
  *alpine:3.21*) exit 0;;
  *'exec -T db psql'*) cat > /dev/null;;
 esac

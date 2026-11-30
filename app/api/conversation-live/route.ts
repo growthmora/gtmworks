@@ -49,8 +49,8 @@ export async function GET(request:NextRequest) {
   const {data:found}=await db.from('conversations').select('id,agent_id,open_runs,unseen_run,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',user.id).maybeSingle<{id:string,agent_id:string|null,open_runs:string[]|null,unseen_run:string|null,hermes_session_id:string|null}>();
   if(!found) return refuse('conversationNotFound',404);
   if(!found.agent_id) return only({end:'none'});
-  const target=await agentEngine(db,{company,agent:found.agent_id});
-  if(target.state==='missing') return refuse('conversationNotFound',404);
+  const target=await agentEngine(db,{company,agent:found.agent_id,presence:true});
+  if(target.state==='missing'||target.state==='profileMissing') return refuse('conversationNotFound',404);
   // The oldest open Run first: the Engine runs a session's Runs in the order they were started.
   // A Run that did not finish while nobody had the Conversation open, which the worker let go of (#882), is told next.
   const run=found.open_runs?.[0]??found.unseen_run;

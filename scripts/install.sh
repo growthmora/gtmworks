@@ -1337,6 +1337,26 @@ refuse_several_companies() {
   echo "This install has $companies Companies on one Engine. Each Company now needs its own Engine, and this release has no path for an install with more than one Company. Nothing was changed: the release you run still serves." >&2
   return 1
 }
+# An install made before ADR 0016 kept every Agent of a Company on the Company's profile, and this release has no code that
+# moves one to a profile of its own (#1058): refuse the update before it changes anything, so the release that runs keeps
+# serving untouched. A Company with only its main Agent on its profile needs no move and goes on. The count comes from the
+# install's running database; an install too old for the profile column counts a Company with more than one Agent, which is
+# the same shape. v0.2.0 is the release that moved each Agent to its own profile.
+refuse_agents_on_company_profile() {
+  agents=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+    "select case when to_regclass('public.hermes_agents') is null then 0
+      when exists(select 1 from information_schema.columns where table_schema='public' and table_name='hermes_agents' and column_name='profile')
+       then (select count(*) from public.hermes_agents a where a.profile='co-'||replace(a.company_id::text,'-','') and not a.is_default)
+      else (select count(*) from (select company_id from public.hermes_agents group by company_id having count(*)>1) x) end;" 2> /dev/null) || agents=
+  case "$agents" in
+    ''|*[!0-9]*)
+      echo "The update reads this install's Agents from its database: start gtmworks (sh scripts/install.sh), then run this again." >&2
+      return 1;;
+    0) return 0;;
+  esac
+  echo "This install still has an Agent other than its main Agent on a Company's profile. Update to v0.2.0 first, then run this again. Nothing was changed: the release you run still serves." >&2
+  return 1
+}
 complete_env() {
   docker run --rm --env-file "$1" -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs missing > .install-lock/missing
   if [ -s .install-lock/missing ]; then
@@ -1724,6 +1744,7 @@ elif [ "$operation" = update ] && [ -n "$release_image" ]; then
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
   test -z "${2:-}" || { echo 'A release install updates to the next release: put its docker-compose.install.yml and install.sh here, then run sh install.sh update.' >&2; exit 1; }
   refuse_several_companies || return 1
+  refuse_agents_on_company_profile || return 1
 elif [ "$operation" = update ] && [ "$GTMWORKS_UPDATE_DOWNLOADED" = 1 ]; then
   # The installer the update downloaded, which finishes it with its own steps: its migrations in their stages (ADR 0023),
   # its work sandbox image and keys, its Engines.
@@ -1737,6 +1758,7 @@ elif [ "$operation" = update ]; then
   engine_files=kept
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
   refuse_several_companies || return 1
+  refuse_agents_on_company_profile || return 1
   ref=${2:-main}
   case "$ref" in ''|*[!a-zA-Z0-9._/-]*) echo 'Invalid version reference.' >&2; exit 1;; esac
   echo "Downloading update source: $ref"
@@ -1791,7 +1813,7 @@ fi
 # A plain install run on an install the previous release made (its `hermes` container, no Engine folder) moves it to this
 # release as an update does, so it is refused the same way when that install holds several Companies on its one Engine,
 # before anything is pulled, migrated or replaced.
-if [ "$operation" = install ] && previous_release_engine; then refuse_several_companies || exit 1; fi
+if [ "$operation" = install ] && previous_release_engine; then refuse_several_companies || exit 1; refuse_agents_on_company_profile || exit 1; fi
 if [ -n "$release_image" ]; then
   docker pull "$release_image"
   # From here the files on disk belong to this release until the run finishes, so backup and restore wait for that. An

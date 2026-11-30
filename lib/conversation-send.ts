@@ -24,6 +24,7 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
   let said=null;
   for(let offset=0;;) {
    const page=await conversationMessagesPage(db,company,target,{offset,limit:50});
+   if(page.state==='agentMissing') return {state:'refused',error:'conversationAgentMissing',status:409};
    if(page.state!=='found') return {state:'refused',error:page.state==='notSeen'?'conversationNotFound':'conversationUnread',status:page.state==='notSeen'?404:503};
    said=page.messages.at(-1)??null;
    if(said||!page.hasMore) break;

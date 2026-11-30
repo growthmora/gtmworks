@@ -4476,6 +4476,21 @@ end $$;
 ALTER FUNCTION public.company_needs_engine() OWNER TO postgres;
 
 --
+-- Name: company_profile_agent(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.company_profile_agent(c uuid) RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select a.id from public.hermes_agents a
+ where a.company_id=c and a.profile=public.company_engine_profile(c)
+ order by a.is_default desc,a.created_at nulls first,a.id limit 1;
+$$;
+
+ALTER FUNCTION public.company_profile_agent(c uuid) OWNER TO postgres;
+
+--
 -- Name: company_profile_keeper(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -4483,9 +4498,7 @@ CREATE FUNCTION public.company_profile_keeper(c uuid) RETURNS uuid
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select coalesce((select k.agent_id from public.company_profile_keepers k where k.company_id=c),
-  (select a.id from public.hermes_agents a where a.company_id=c and a.profile=public.company_engine_profile(c)
-   order by a.is_default desc,a.created_at nulls first,a.id limit 1));
+ select public.company_profile_agent(c);
 $$;
 
 ALTER FUNCTION public.company_profile_keeper(c uuid) OWNER TO postgres;
@@ -4497,20 +4510,19 @@ ALTER FUNCTION public.company_profile_keeper(c uuid) OWNER TO postgres;
 CREATE FUNCTION public.company_profile_make_work() RETURNS TABLE(company_id uuid, profile text, made boolean, space_made boolean, attach boolean, move boolean)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
-    AS $_$
- select w.id,public.company_engine_profile(w.id),w.made,w.space_made,w.attach,w.move from (
+    AS $$
+ select w.id,public.company_engine_profile(w.id),w.made,w.space_made,w.attach,false from (
   select c.id,
    exists(select 1 from public.company_profiles p where p.company_id=c.id) as made,
    exists(select 1 from public.company_shared_spaces s where s.company_id=c.id) as space_made,
-   not exists(select 1 from public.hermes_agents a where a.company_id=c.id) as attach,
-   exists(select 1 from public.hermes_agents a where a.company_id=c.id and a.profile<>public.company_engine_profile(c.id) and a.profile !~ '^ag-[0-9a-f]{32}$') as move
+   not exists(select 1 from public.hermes_agents a where a.company_id=c.id) as attach
   from public.companies c
   where exists(select 1 from public.members m where m.company_id=c.id and m.role='owner' and m.removed_at is null)) w
- where not w.made or not w.space_made or w.attach or w.move
+ where not w.made or not w.space_made or w.attach
  order by (w.made and w.space_made and not w.attach),
   case when w.made and w.space_made and not w.attach then md5(w.id::text||date_trunc('minute',now())::text) end,w.id
  limit 100;
-$_$;
+$$;
 
 ALTER FUNCTION public.company_profile_make_work() OWNER TO postgres;
 
@@ -21188,6 +21200,13 @@ GRANT ALL ON FUNCTION public.company_learning_modes(c uuid) TO authenticated;
 --
 
 REVOKE ALL ON FUNCTION public.company_needs_engine() FROM PUBLIC;
+
+--
+-- Name: FUNCTION company_profile_agent(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.company_profile_agent(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.company_profile_agent(c uuid) TO service_role;
 
 --
 -- Name: FUNCTION company_profile_keeper(c uuid); Type: ACL; Schema: public; Owner: postgres

@@ -97,7 +97,7 @@ test('the verify and second steps make the first Company\'s second Agent through
  assert.equal(script.match(/lead_create_agent',\{conversation:first\.conversation/g).length,1,'one place makes the first Company\'s second Agent');
  for(const name of ['verify','second']) assert.match(branch(name),/await makeFirstSecondAgent\(/,`${name} makes it through the helper`);
  assert.match(branch('second'),/writeFileSync\(state,/,'second keeps the Agent for the sandbox steps');
- assert.match(branch('second'),/checkProfile\(firstEngine,first\.secondProfile\)/,'second checks the moved Agent\'s profile');
+ assert.match(branch('second'),/checkProfile\(firstEngine,first\.secondProfile\)/,'second checks the second Agent\'s own profile');
 });
 
 // Spec #831 (#833): the board's proof works only through the Engine's own Kanban routes and the dispatcher. It asks for a

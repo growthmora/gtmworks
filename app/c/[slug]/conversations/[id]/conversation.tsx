@@ -139,7 +139,7 @@ function ConversationNotRead({again}:{again:()=>void}) {
 // could not be read, with Try again.
 type EnginePage={messages:ConversationRecord['messages'],nextOffset:number,hasMore:boolean};
 type Refreshed='read'|'again'|'stop';
-type EngineRead=(EnginePage&{state:'found'})|{state:'none'|'notSeen'|'missing'|'refused'|'unreachable'|'unread'};
+type EngineRead=(EnginePage&{state:'found'})|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'|'unread'};
 const engineReads=new Map<string,EnginePage>();
 const engineKey=(company:string,conversation:string)=>`gw-conversation:${company}:${conversation}`;
 function rememberedPage(storage:string):EnginePage|null {
@@ -162,7 +162,7 @@ function rememberPage(storage:string,page:EnginePage) {
 function useEnginePage(company:string,conversation:string) {
  const storage=engineKey(company,conversation);
  const [page,setPage]=useState<EnginePage|null>(null);
- const [mode,setMode]=useState<'reading'|'engine'|'unread'>('reading');
+ const [mode,setMode]=useState<'reading'|'engine'|'unread'|'missing'>('reading');
  const [failed,setFailed]=useState(false);
  const [older,setOlder]=useState(false);
  const [moreFailed,setMoreFailed]=useState(false);
@@ -194,6 +194,9 @@ function useEnginePage(company:string,conversation:string) {
   if(held&&!pageRef.current) { pageRef.current=held; setPage(held); setMode('engine'); }
   void readUsage();
   const readNow=await read(0);
+  // The Engine no longer holds the Agent's profile (#1058): it is not made again, and the page says it is missing. No
+  // later read can answer, so the read ends.
+  if(readNow.state==='agentMissing') { setMode('missing'); return 'stop'; }
   // A Conversation whose session the Engine has not made yet (no Run started on it) holds no message.
   if(readNow.state==='none') {
    if(!pageRef.current) { const empty={messages:[],nextOffset:0,hasMore:false}; pageRef.current=empty; setPage(empty); }
@@ -595,6 +598,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  }}><div className="transcript__col">
   {team&&<PrivateLine agent={conversation.agent_name}/>}
   {welcome&&agent&&<LeadWelcome agent={agent} suggest={writer?suggest:undefined}/>}
+  {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{c('conversationAgentMissing')}</p>}
   {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>run.follow()} details={!!agent} live={{...(stored?{view:null,reply:'',working:false}:{view:run.view,reply:run.reply,working:run.working,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
    ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,again:asking?undefined:()=>void askAgain()}}/>}

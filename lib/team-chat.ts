@@ -138,6 +138,7 @@ async function openChat(db:Database,engine:AgentEngine,{company,agent,name}:{com
 export async function teamChatPage(db:Database,{company,agent,make=true,offset=0,run}:{company:string,agent:string,make?:boolean,offset?:number,run?:string}):Promise<TeamChatPage> {
  if(!uuid.test(company)||!uuid.test(agent)||!Number.isSafeInteger(offset)||offset<0) return {state:'missing'};
  const target=await agentEngine(db,{company,agent});
+ if(target.state==='profileMissing') return {state:'missing'};
  if(target.state!=='found'&&target.state!=='noEngine') return {state:target.state==='failed'?'failed':'missing'};
  const row={id:target.agent.agent,name:target.agent.name};
  // A Member who may not write (a Viewer) reads the chat and has no composer.

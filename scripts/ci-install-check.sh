@@ -1751,6 +1751,28 @@ db -c "begin; set local session_replication_role=replica;
    end loop; end \$\$;
   delete from public.companies where id='00000000-0000-4000-8000-000000000239'; commit;" || fail 'remove the probe Company'
 [[ $(db -c 'select count(*) from public.companies') == 1 ]] || fail 'the previous release install has its one Company again'
+# An install made to look older than ADR 0016 (#1058): a second Agent still runs on the Company's profile, recorded as its
+# keeper so the previous release's worker leaves it there. This release has no code that moves one, so the update is
+# refused before it migrates, replaces or restarts anything, and names the release to pass through first.
+compose stop worker > /dev/null || fail 'stop the previous release worker before the old profile probe'
+probe_agent=$(db -c "insert into public.hermes_agents(company_id,profile,name,speciality,is_default) values ('$company','$profile','Release probe','Checks the old profile refusal.',false) returning id") \
+  || fail 'an Agent on the Company profile as an install from before ADR 0016 held one'
+db -c "insert into public.company_profile_keepers(company_id,agent_id) values ('$company','$probe_agent') on conflict (company_id) do update set agent_id=excluded.agent_id" \
+  || fail 'the old profile probe keeps the Company profile'
+if sh install.sh update > "$RUNNER_TEMP/old-profile.log" 2>&1; then
+  cat "$RUNNER_TEMP/old-profile.log"
+  fail 'an update of an install with a second Agent on a Company profile must be refused'
+fi
+cat "$RUNNER_TEMP/old-profile.log"
+grep -F 'This install still has an Agent other than its main Agent on a Company' "$RUNNER_TEMP/old-profile.log" || fail 'the refusal names the Agent on a Company profile'
+grep -F 'Update to v0.2.0 first' "$RUNNER_TEMP/old-profile.log" || fail 'the refusal names the release to pass through first'
+[[ $(compose ps -q web) == "$web" ]] || fail 'the old profile refusal replaced the previous release web container'
+[[ $(cat .install-release) == "$serving" ]] || fail 'the old profile refusal left the release it runs'
+[[ $(db -c "select to_regclass('public.company_engines') is null") == t ]] || fail 'the old profile refusal applied no migration'
+[[ $(db -c "select count(*) from public.hermes_agents where id='$probe_agent'") == 1 ]] || fail 'the old profile refusal left the Agent'
+db -c "delete from public.company_profile_keepers where agent_id='$probe_agent'; delete from public.hermes_agents where id='$probe_agent';" \
+  || fail 'remove the old profile probe'
+compose start worker > /dev/null || fail 'start the previous release worker after the old profile probe'
 # The code word scripts/check-install-engines.mjs looks for (lib/engine-targets.mjs), told to the Company's Agent before the update.
 docker exec -i gtmworks-install-hermes-1 sh -ec 'printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"' sh "$profile" "backup-${company//-/}" \
   || fail "write the code word in the Company's profile"

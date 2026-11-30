@@ -389,6 +389,8 @@
   "agentStatusAsleep": "Asleep",
   "agentStatusListening": "Listening",
   "agentStatusThinking": "Thinking",
+  "agentMissing": "Missing",
+  "agentProfileMissing": "This agent’s profile is gone from the agent engine. Restore the engine’s backup, or remove the agent.",
   "agentLatestActivity": "Latest activity",
   "agentActivityEmpty": "Nothing done this week yet. Send it a message and it’ll start.",
   "agentTools": "Connected tools",
