@@ -1365,10 +1365,11 @@ refuse_agents_on_company_profile() {
       # Before the profile column an Agent's profile is its connection's: one Agent on the old shared `default` profile is
       # as unmigrated as a Company with several Agents on its own profile.
       agents=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
-        "/* old profile agents */ select count(*) from (
-          select a.company_id from public.hermes_agents a join public.hermes_connections h on h.id=a.connection_id
-          group by a.company_id having count(*)>1
-           or bool_or(coalesce(h.profile,'')<>'co-'||replace(a.company_id::text,'-',''))) x;" 2> /dev/null) || agents=;;
+        "/* old profile agents */ select
+          (select count(*) from (select a.company_id from public.hermes_agents a join public.hermes_connections h on h.id=a.connection_id
+            where h.profile='co-'||replace(a.company_id::text,'-','') group by a.company_id having count(*)>1) x)
+          + (select count(*) from public.hermes_agents a join public.hermes_connections h on h.id=a.connection_id
+             where h.profile is null or (h.profile<>'co-'||replace(a.company_id::text,'-','') and h.profile !~ '^ag-[0-9a-f]{32}$'));" 2> /dev/null) || agents=;;
     *)
       agents=;;
   esac
