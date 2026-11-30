@@ -943,7 +943,8 @@ fi
 # answers a hash of the exact value it received, which must be the job's own hash. While the call holds, the host's Docker
 # lists both containers' processes: the server is a process of the sandbox, the Engine holds only the ssh client that
 # reaches it, no base64 form of the value is on any command line in either container, and nowhere under /work. Then the job
-# releases the call and reads where it wrote.
+# releases the call and reads where it wrote. The key is then replaced with no Engine restart, and the Agent's next Run
+# reads the new value's hash (#1108): gtmworks's plugin restarts the server from its new entry at that Run's start.
 mcp_marker="sandbox-mcp-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 # The random part is the key's own single-line mark: the leak checks look for it as well as for the base64 form, so the
 # decoded value is caught too, written whole or one line of it.
@@ -957,13 +958,18 @@ mcp_file_mark="proof-file-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 mcp_file="{\"mark\":\"$mcp_file_mark\","$'\n'"\"line\":\"سطر\"}"
 mcp_file_hash=$(printf '%s' "$mcp_file" | sha256sum | cut -d' ' -f1)
 mcp_file_b64=$(printf '%s' "$mcp_file" | base64 -w0)
+# The key replaced while the Engine runs (#1108): the Agent's next Run, with no Engine restart, reads the new value.
+mcp_new_key_mark="proof-new-key-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+mcp_new_key="$mcp_new_key_mark-$(printf 'سطر\nجديد')"
+mcp_new_key_hash=$(printf '%s' "$mcp_new_key" | sha256sum | cut -d' ' -f1)
+mcp_new_key_b64=$(printf '%s' "$mcp_new_key" | base64 -w0)
 docker exec -i "$sandbox" sh -ec 'mkdir -p /work/tools; cat > /work/tools/sandbox-proof-mcp.mjs' < scripts/sandbox-proof-mcp.mjs \
   || fail 'place the small MCP server in the work sandbox'
 GTMW_MCP_KEY="$mcp_key" GTMW_MCP_FILE="$mcp_file" engine_node "$engine_key" - sandbox-mcp-add "$mcp_marker" < scripts/check-install-profiles.mjs \
   || fail 'a command server the Owner adds is ssh into the work sandbox with its key, and Test lists its tool'
 docker restart "$engine_id" > /dev/null || fail 'restart the Engine'
 engine_healthy "$engine_id" 60 || fail 'the Engine is healthy after its restart'
-GTMW_MCP_KEY="$mcp_key" GTMW_MCP_FILE="$mcp_file" engine_node "$engine_key" - sandbox-mcp "$mcp_marker" < scripts/check-install-profiles.mjs > sandbox-mcp-proof.log 2>&1 &
+GTMW_MCP_KEY="$mcp_key" GTMW_MCP_FILE="$mcp_file" GTMW_MCP_NEW_KEY="$mcp_new_key" engine_node "$engine_key" - sandbox-mcp "$mcp_marker" < scripts/check-install-profiles.mjs > sandbox-mcp-proof.log 2>&1 &
 mcp_check=$!
 mcp_calling=''
 for attempt in $(seq 1 420); do
@@ -1008,15 +1014,26 @@ mcp_key_file=$(docker exec "$sandbox" sed -n 's/.* path=\(\/dev\/shm\/gtmw-key-[
 docker exec "$sandbox" touch "/work/$first/$mcp_marker.release" || fail 'release the call'
 mcp_status=0; wait "$mcp_check" || mcp_status=$?
 # The log is read for the value before it is printed, so a leak is never shown.
-if grep -Fq -e "$mcp_key_mark" -e "$mcp_key_b64" -e "$mcp_file_mark" -e "$mcp_file_b64" sandbox-mcp-proof.log; then fail 'the proof log holds no key value'; fi
+if grep -Fq -e "$mcp_key_mark" -e "$mcp_key_b64" -e "$mcp_file_mark" -e "$mcp_file_b64" -e "$mcp_new_key_mark" -e "$mcp_new_key_b64" sandbox-mcp-proof.log; then fail 'the proof log holds no key value'; fi
 (( mcp_status == 0 )) || { cat sandbox-mcp-proof.log >&2; fail 'a command server the Owner adds runs in the work sandbox and an Agent calls its tool'; }
 cat sandbox-mcp-proof.log
 grep -Fq "\"key_hash\":\"$mcp_key_hash\"" sandbox-mcp-proof.log || fail "the command server received the key's exact value under its own name"
 grep -Fq "\"file_hash\":\"$mcp_file_hash\"" sandbox-mcp-proof.log || fail "the command server read the key file's exact value at the path its name holds"
-# The key file's folder goes when its server ends (ADR 0038). Remove took the server out of the profile; the Engine stops
-# a removed server on its own MCP reconcile tick (23 s to over 4 min here), so the job ends it as a stop does: SIGTERM to
-# the helper alone, which passes it on to the server and waits, and the folder must then be gone with the server.
-mcp_key_folder=${mcp_key_file%/*}
+grep -Fq "\"rotated_key_hash\":\"$mcp_new_key_hash\"" sandbox-mcp-proof.log || fail "a key replaced with no Engine restart reaches the Agent's next Run"
+# The key file's folder goes when its server ends (ADR 0038). The first server was stopped by the restart that followed
+# its key's replacement (#1108): its folder must be gone already. The replacement server reads its file key from a folder
+# of its own. Remove took it out of the profile; the Engine stops a removed server on its own MCP reconcile tick (23 s to
+# over 4 min here), so the job ends it as a stop does: SIGTERM to the helper alone, which passes it on to the server and
+# waits, and its folder must then be gone with the server.
+for attempt in $(seq 1 30); do
+  docker exec "$sandbox" test -e "${mcp_key_file%/*}" || break
+  (( attempt < 30 )) || fail "the first server's key file folder is gone once the restart stopped it"
+  sleep 1
+done
+mcp_rotated_key_file=$(sed -n 's/.*"rotated_key_file":"\([^"]*\)".*/\1/p' sandbox-mcp-proof.log | tail -n 1)
+[[ $mcp_rotated_key_file == /dev/shm/gtmw-key-*/PROOF_FILE && $mcp_rotated_key_file != "$mcp_key_file" ]] \
+  || fail 'the restarted server names a key file folder of its own'
+mcp_key_folder=${mcp_rotated_key_file%/*}
 docker exec "$sandbox" pkill -TERM -f '^python3 -c import base64' || true
 for attempt in $(seq 1 30); do
   docker exec "$sandbox" test -e "$mcp_key_folder" || break
