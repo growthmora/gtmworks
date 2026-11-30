@@ -1870,6 +1870,7 @@ db -c "insert into public.agent_profiles(agent_id,company_id) values ('$moved_ag
  update public.hermes_agents set is_default=false where id='$lead_agent';
  update public.hermes_agents set is_default=true where id='$moved_agent';" \
   || fail 'stage a Company with no Agent on its own profile and the mark on another Agent'
+migrations_before=$(migrations) || fail 'read the migrations before the moved-main refusal'
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
 if sh install.sh update > "$RUNNER_TEMP/moved-main.log" 2>&1; then
   cat "$RUNNER_TEMP/moved-main.log"
@@ -1879,7 +1880,7 @@ cat "$RUNNER_TEMP/moved-main.log"
 grep -F 'This install has a Company with no Agent on its own profile: Proxy Company.' "$RUNNER_TEMP/moved-main.log" \
   || fail 'the moved-main refusal names the Company'
 [[ $(compose ps -q web) == "$web" ]] || fail 'the moved-main refusal replaced the previous release web container'
-[[ $(db -c "select to_regclass('public.company_engines') is null") == t ]] || fail 'the moved-main refusal applied no migration'
+[[ $(migrations) == "$migrations_before" ]] || fail 'the moved-main refusal applied no migration'
 # Put the Company's own Agent back and move the mark onto another one: the update puts it back and logs it once.
 db -c "update public.hermes_agents set profile='$profile' where id='$lead_agent';
  update public.hermes_agents set is_default=false where id='$lead_agent';
