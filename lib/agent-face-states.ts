@@ -30,8 +30,10 @@ const placeOf=(row:Row):FailurePlace|null=>row.failed_conversation?{conversation
 // given (app/sidebar-live). The Routines each Agent's profile runs now (#1035) are the web server's held answer for the
 // Company, merged in: an Agent whose Routine runs is working unless something waits on the reader, and the database's
 // state says everything else. An answer older than two minutes counts as none (lib/running-routines.mjs).
-export async function agentFaceStates(db:Database,company:string,routines:Record<string,unknown>=heldRoutines(company)):Promise<{available:boolean,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
+export async function agentFaceStates(db:Database,company:string,given?:Record<string,unknown>):Promise<{available:boolean,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
  const {data,error}=await db.rpc('agent_face_states',{c:company});
+ // Read after the database answers, so an answer that aged out while it read is not counted.
+ const routines=given??heldRoutines(company);
  const faces=new Map(((error?null:data) as Row[]|null||[]).map(row=>{
   const running=Boolean(routines[row.agent]);
   const state:AgentFaceState=running&&row.state!=='waiting'?'working':row.state;
