@@ -549,6 +549,92 @@ test('a release image without its get.sh: the command comes from the release tag
  assert.equal(m.file('gtmworks.sh'),getText);
 });
 
+test('gtmworks update prunes backups/ to the newest ten and one per day, and leaves other files alone', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const backups=join(m.dir,'backups');
+ mkdirSync(backups,{recursive:true});
+ const day=offset=>new Date(Date.now()-offset*86400000).toISOString().slice(0,10).replaceAll('-','');
+ // Four a day for each of the six days before today, a file the owner put there, and a renamed copy.
+ for(let age=1;age<=6;age++) for(let n=1;n<=4;n++) writeFileSync(join(backups,`gtmworks-${day(age)}T0${n}0000Z-1.tgz`),`old ${age}-${n}`);
+ writeFileSync(join(backups,'notes.txt'),'mine');
+ // A renamed copy starts like an archive but its suffix is not the process id gtmworks wrote: it is the owner's.
+ const renamed=`gtmworks-${day(6)}T000000Z-123-manual-copy.tgz`;
+ writeFileSync(join(backups,renamed),'mine');
+ ok(m.gtmworks(['update']));
+ const kept=readdirSync(backups).filter(name=>/^gtmworks-\d{8}T\d{6}Z-\d+\.tgz$/.test(name)).sort();
+ // The ten newest, and the newest of days 4 to 6; days 1 and 2 keep all four and day 3 its two newest, by the ten.
+ assert.equal(kept.length,13,kept.join('\n'));
+ for(const age of [1,2]) for(let n=1;n<=4;n++) assert.ok(kept.includes(`gtmworks-${day(age)}T0${n}0000Z-1.tgz`),`day ${age} archive ${n}`);
+ for(const age of [3,4,5,6]) assert.ok(kept.includes(`gtmworks-${day(age)}T040000Z-1.tgz`),`newest of day ${age}`);
+ for(const name of [`gtmworks-${day(3)}T010000Z-1.tgz`,`gtmworks-${day(4)}T010000Z-1.tgz`,`gtmworks-${day(6)}T030000Z-1.tgz`]) {
+  assert.equal(kept.includes(name),false,`${name} is pruned`);
+ }
+ assert.ok(existsSync(join(backups,'notes.txt')),'a file gtmworks did not make is untouched');
+ assert.ok(existsSync(join(backups,renamed)),'a renamed copy is not pruned');
+});
+
+test('a backup with less than twice the last archive free stops before changing anything', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const backups=join(m.dir,'backups');
+ mkdirSync(backups,{recursive:true});
+ const today=new Date().toISOString().slice(0,10).replaceAll('-','');
+ writeFileSync(join(backups,`gtmworks-${today}T000000Z-1.tgz`),Buffer.alloc(1024*1024));
+ // The backup disk has room, but the archive is written in the install folder first, which has none: the update must
+ // still refuse before anything stops.
+ writeFileSync(join(m.root,'bin/df'),'#!/bin/sh\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\ncase "$2" in */backups) echo "fake 1000000 1 100000 1% /";; *) echo "fake 1000000 1 0 100% /";; esac\n',{mode:0o755});
+ m.clear();
+ const failed=m.gtmworks(['update']);
+ assert.equal(failed.status,1,failed.stdout);
+ assert.match(failed.stderr,/Not enough free space in .*\/backups for the backup: it needs about 2097152 bytes/);
+ assert.match(failed.stderr,/Nothing was changed\./);
+ assert.deepEqual(m.installer(),[],'no backup and no update ran');
+ assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
+ assert.equal(existsSync(join(backups,`gtmworks-${today}T000000Z-1.tgz`)),true,'the last archive stays');
+});
+
+test('a restore keeps the old archive it names, even through a symlink, when the backup prunes for space', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const backups=join(m.dir,'backups');
+ mkdirSync(backups,{recursive:true});
+ const day=offset=>new Date(Date.now()-offset*86400000).toISOString().slice(0,10).replaceAll('-','');
+ // Twelve older archives: the ten newest survive retention, so the two oldest would be pruned.
+ for(let age=10;age<=21;age++) writeFileSync(join(backups,`gtmworks-${day(age)}T000000Z-100.tgz`),'old');
+ const target=join(backups,`gtmworks-${day(21)}T000000Z-100.tgz`);
+ const restoring=join(backups,'latest.tgz');
+ symlinkSync(target,restoring);
+ // No free space: the restore's own safety backup prunes first, and the archive it is restoring is old enough to go.
+ writeFileSync(join(m.root,'bin/df'),'#!/bin/sh\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\nfake 1000000 1 0 100%% /\\n"\n',{mode:0o755});
+ m.clear();
+ const failed=m.gtmworks(['restore',restoring,'--version','v1.2.3','--yes']);
+ assert.equal(failed.status,1,failed.stdout);
+ assert.match(failed.stderr,/Not enough free space in .*\/backups/);
+ assert.equal(existsSync(target),true,'the archive the restore names through its symlink is never pruned');
+ assert.equal(existsSync(join(backups,`gtmworks-${day(20)}T000000Z-100.tgz`)),false,'an older archive outside retention is pruned');
+ assert.deepEqual(m.installer(),[],'no backup and no restore ran');
+});
+
+test('a space check that cannot read one folder skips instead of pruning and refusing', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const backups=join(m.dir,'backups');
+ mkdirSync(backups,{recursive:true});
+ const today=new Date().toISOString().slice(0,10).replaceAll('-','');
+ writeFileSync(join(backups,`gtmworks-${today}T000000Z-1.tgz`),'old');
+ // The backup folder answers nothing (a stale network mount), the install folder answers zero: one unreadable value
+ // skips the check rather than pruning and then refusing with an empty size.
+ writeFileSync(join(m.root,'bin/df'),'#!/bin/sh\ncase "$2" in */backups) echo "df: stale mount" >&2; exit 1;; *) echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "fake 1000000 1 0 100% /";; esac\n',{mode:0o755});
+ m.clear();
+ const updated=m.gtmworks(['update']);
+ ok(updated);
+ assert.doesNotMatch(updated.stderr,/integer expression expected/);
+ assert.doesNotMatch(updated.stderr,/Not enough free space/);
+ assert.deepEqual(m.installer(),[`${hex('a')} backup ${backups}`,`${hex('c')} update`]);
+ assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
+});
+
 test('a fetched command that is not the gtmworks installer is refused before anything changes, and the old copy stays', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
@@ -1138,6 +1224,16 @@ test('gtmworks status reports every service and fails when one is not healthy', 
  assert.match(healthy.stdout,/^worker +healthy \(running; it has no health check of its own\)$/m);
  assert.match(healthy.stdout,/http:\/\/gateway:8080\/api\/health 200/);
  assert.equal(healthy.stdout.trim().split('\n').at(-1),'All 3 services are healthy.');
+ // backups/ may be a symlink to a disk of its own: the count and total size read the directory it names.
+ const disk=join(m.root,'backup-disk');
+ mkdirSync(disk);
+ const today=new Date().toISOString().slice(0,10).replaceAll('-','');
+ writeFileSync(join(disk,`gtmworks-${today}T000000Z-1.tgz`),Buffer.alloc(1024*1024));
+ symlinkSync(disk,join(m.dir,'backups'));
+ const withBackups=m.gtmworks(['status']);
+ ok(withBackups);
+ assert.match(withBackups.stdout,/^Backups: 1 archives, [0-9.]+[KMG] in .*\/backups\.$/m);
+ assert.doesNotMatch(withBackups.stdout,/^Backups: 1 archives, 0 /m);
  const sick=m.gtmworks(['status'],{extra:{UNHEALTHY:'web'}});
  assert.equal(sick.status,1);
  assert.match(sick.stdout,/^web +NOT HEALTHY: exited$/m);

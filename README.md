@@ -466,6 +466,17 @@ optional directory after `backup` changes the destination.
 Archives have owner-only permissions (600); copy them to private storage on another
 machine. The default `backups/` directory is excluded from Git and image builds.
 
+An update prunes `backups/`: it keeps the newest 10 archives and the newest archive
+of each of the last 7 days, and removes the rest, matching only the archives gtmworks
+itself made (`gtmworks-<date>-<number>.tgz`). The archive the update just made and the
+archive a restore names are never removed, and `gtmworks backup <directory>` with an
+explicit destination never prunes that folder. Change the two numbers with
+`GTMWORKS_BACKUP_KEEP` (default 10) and `GTMWORKS_BACKUP_KEEP_DAYS` (default 7) in
+`.env.install`. Before writing a backup, update checks that twice the last archive's
+size is free; when it is not, it prunes first, and if that is still not enough it stops
+with a clear message, changing nothing. `gtmworks status` prints how many archives
+`backups/` holds and their total size.
+
 ## Restore
 
 ```sh

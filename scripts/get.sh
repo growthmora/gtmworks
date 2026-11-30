@@ -64,7 +64,7 @@ USAGE
 wrong() { printf '%s\n' "$*" >&2; usage; }
 
 command_mode=no operation= archive= version= channel= dir= backup=yes yes=no provider= company= company_command=no setting=
-destination=
+destination= restore_archive=
 while [ $# -gt 0 ]; do
   case "$1" in
     --command) command_mode=yes;;
@@ -319,7 +319,99 @@ in_install() {
     || fail "There is no gtmworks install in $dir. Install it with: $line"
   cd "$dir"
 }
+# The archives gtmworks itself names in a backups folder (#1115): gtmworks-<UTC date>T<UTC time>Z-<pid>.tgz, newest
+# first. A file the owner put there, or another program named, never matches, so pruning never touches it.
+backup_archives() {
+  for archive in "$1"/gtmworks-*.tgz; do
+    [ -f "$archive" ] || continue
+    name=${archive##*/}
+    case "$name" in
+      gtmworks-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z-[0-9]*.tgz) ;;
+      *) continue;;
+    esac
+    # The digits after Z- are the process id gtmworks wrote, and the whole suffix must be digits: a renamed copy such as
+    # gtmworks-20200101T120000Z-123-manual.tgz is the owner's, not ours.
+    pid=${name#gtmworks-????????T??????Z-}
+    pid=${pid%.tgz}
+    case "$pid" in ''|*[!0-9]*) continue;; esac
+    printf '%s\n' "$name"
+  done | sort -r
+}
+# A retention number from the install's own settings (.env.install), with its default when the install names none (#1115).
+backup_number() {
+  value=$(sed -n "s/^$1=//p" "$dir/.env.install" 2> /dev/null | tail -n 1)
+  case "$value" in
+    '') printf '%s\n' "$2";;
+    *[!0-9]*) printf 'The setting %s in %s is not a whole number, so gtmworks uses %s.\n' "$1" "$dir/.env.install" "$2" >&2
+      printf '%s\n' "$2";;
+    *) printf '%s\n' "$value";;
+  esac
+}
+# The newest $GTMWORKS_BACKUP_KEEP archives, plus the newest archive of each of the last $GTMWORKS_BACKUP_KEEP_DAYS days
+# (#1115), are kept in the install's backups folder; the rest go. $2 names an archive that is never removed.
+prune_backups() {
+  backups=$1 protected=${2:-}
+  archives=$(backup_archives "$backups")
+  [ -n "$archives" ] || return 0
+  count=$(backup_number GTMWORKS_BACKUP_KEEP 10)
+  days=$(backup_number GTMWORKS_BACKUP_KEEP_DAYS 7)
+  keep=$(printf '%s\n' "$archives" | awk -v count="$count" -v days="$days" -v today="$(date -u +%Y%m%d)" '
+    # A calendar date as a day number: days since 1970-01-01 in the proleptic Gregorian calendar.
+    function day(date, y,m,d,era,yoe,doy,doe) {
+      y=substr(date,1,4)+0; m=substr(date,5,2)+0; d=substr(date,7,2)+0
+      y-=m<=2
+      era=int((y>=0?y:y-399)/400); yoe=y-era*400
+      doy=int((153*(m+(m>2?-3:9))+2)/5)+d-1
+      doe=yoe*365+int(yoe/4)-int(yoe/100)+doy
+      return era*146097+doe-719468
+    }
+    { names[NR]=$0 }
+    END {
+      today_days=day(today)
+      for (i=1; i<=NR; i++) if (i<=count) print names[i]
+      for (i=1; i<=NR; i++) {
+        age=today_days-day(substr(names[i],10,8))
+        if (age>=0 && age<days && !kept[age]++) print names[i]
+      }
+    }')
+  [ -z "$protected" ] || keep="$keep
+${protected##*/}"
+  printf '%s\n' "$archives" | while IFS= read -r name; do
+    if printf '%s\n' "$keep" | grep -Fqx -- "$name"; then continue; fi
+    rm -f -- "$backups/$name" || printf 'Could not remove the old backup %s.\n' "$backups/$name" >&2
+  done
+}
+# The bytes free on the filesystem of $1.
+backup_free_bytes() { df -Pk "$1" 2> /dev/null | awk 'NR==2 { print $4 * 1024 }'; }
+backup_space_readable() { case "$1" in ''|*[!0-9]*) return 1;; esac; }
+# Before a backup is written (#1115): the archive about to be made is the size of the last one, and the old one stays
+# while it is written, so twice its size must be free. When it is not, old archives are pruned first; when that is still
+# not enough the update stops here, before the backup or any change.
+check_backup_space() {
+  [ -d "$dir/backups" ] || return 0
+  last=$(backup_archives "$dir/backups" | head -n 1)
+  [ -n "$last" ] || return 0
+  size=$(wc -c < "$dir/backups/$last" 2> /dev/null) || return 0
+  need=$((size * 2))
+  free_backups=$(backup_free_bytes "$dir/backups")
+  free_stage=$(backup_free_bytes "$dir")
+  if ! backup_space_readable "$free_backups" || ! backup_space_readable "$free_stage"; then
+    printf 'Could not read the free space in %s, so this backup skips the space check.\n' "$dir" >&2
+    return 0
+  fi
+  if [ "$free_backups" -ge "$need" ] && [ "$free_stage" -ge "$need" ]; then return 0; fi
+  prune_backups "$dir/backups" "$restore_archive"
+  free_backups=$(backup_free_bytes "$dir/backups")
+  free_stage=$(backup_free_bytes "$dir")
+  if ! backup_space_readable "$free_backups" || ! backup_space_readable "$free_stage"; then
+    printf 'Could not read the free space in %s, so this backup skips the space check.\n' "$dir" >&2
+    return 0
+  fi
+  [ "$free_backups" -ge "$need" ] && [ "$free_stage" -ge "$need" ] \
+    || fail "Not enough free space in $dir/backups for the backup: it needs about $need bytes (twice the last archive's $size) there and in $dir, where it is written before it moves. $free_backups bytes are free in $dir/backups and $free_stage in $dir. Move backups off this machine or free space, then run this again. Nothing was changed."
+}
 take_backup() {
+  check_backup_space
   run_installer backup "$dir/backups" > "$stage/backup.log" 2>&1 || { cat "$stage/backup.log" >&2; return 1; }
   grep -v '^Backup: ' "$stage/backup.log" || true
   archive_made=$(sed -n 's/^Backup: //p' "$stage/backup.log" | tail -n 1)
@@ -539,6 +631,7 @@ update_to() {
   fi
   record_target "$target"
   place_command
+  prune_backups "$dir/backups" "$archive"
   now=$(database_migrations) || now=
   say "gtmworks $target is running: $release_ref"
   [ -z "$archive" ] || say "Backup: $archive"
@@ -650,6 +743,9 @@ op_restore() {
   esac
   [ -f "$archive" ] || fail "There is no backup archive at $archive."
   in_install
+  # The archive this restore names is never pruned by the backup's own free-space check below (#1115). A symlink is
+  # resolved first, so pruning protects the archive it names, not only the link's name.
+  restore_archive=$(readlink -f "$archive" 2> /dev/null) || restore_archive=$archive
   lock_update
   check_project_owner
   if [ -z "$version" ]; then run_installer restore "$archive"; return; fi
@@ -722,6 +818,15 @@ op_status() {
   in_install
   say "gtmworks $(recorded | grep . || echo '(unrecorded version)') in $dir: $(cat .install-release 2> /dev/null || echo 'no finished install')"
   [ -z "$(pending)" ] || say "An update to gtmworks $(pending) did not finish: run gtmworks install to finish it."
+  backups=$dir/backups
+  if [ -d "$backups" ]; then
+    count=$(backup_archives "$backups" | wc -l | tr -d ' ')
+    size=$(du -sh "$backups/" 2> /dev/null | cut -f1)
+    [ -n "$size" ] || size=0
+  else
+    count=0 size=0
+  fi
+  say "Backups: $count archives, $size in $backups."
   if row=$(updates read 2> /dev/null); then
     IFS='|' read -r button auto _ <<ROW
 $row
