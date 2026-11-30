@@ -79,8 +79,8 @@ case "$*" in
  *alpine:3.21*) while [ "$1" != alpine:3.21 ]; do shift; done; shift; "$@";;
  *validate*) exit "\${VALIDATION_EXIT:-0}";;
  *'count(*) from public.companies'*) echo 1;;
- *'old profile agents'*) echo 0;;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) cat > "$MIGRATION_SQL"; if [ "\${FAIL_MIGRATION:-1}" = 1 ]; then echo 'ERROR: division by zero' >&2; exit 3; fi;;
 esac
 `,{mode:0o755});
@@ -171,8 +171,8 @@ case "$*" in
  *alpine:3.21*) exit 0;;
  *'nginx -t'*) exit "\${GATEWAY_CONFIG_EXIT:-0}";;
  *'count(*) from public.companies'*) echo 1;;
- *'old profile agents'*) echo 0;;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) cat > /dev/null; exit "\${MIGRATION_EXIT:-0}";;
 esac
 `,{mode:0o755});
@@ -227,9 +227,9 @@ case "$*" in
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'count(*) from public.companies'*) echo "$COMPANIES";;
- *'old profile agents'*) echo "$AGENT_PROFILES";;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo "$AGENT_PROFILES";;
  *'label=com.docker.compose.service=hermes'*) echo "\${OLD_HERMES:-}";;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) cat > "$MIGRATION_SQL";;
  *install-env.mjs*) :;;
 esac
@@ -902,7 +902,7 @@ case "$*" in
  *'tar -tvzf'*) printf '%s\\n' "\${ARCHIVE_LISTING:-drwxr-xr-x root/root 0 var/lib/storage/}";;
  *'tar -xOzf'*'.engines/'*) printf 'ENGINE_KEY=%s\\n' "\${ARCHIVE_ENGINE_KEY:-${'a'.repeat(64)}}";;
  *'tar -xOzf'*'engines.list'*) printf '%s\\n' "\${ARCHIVE_MANIFEST:-}";;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) echo t;;
 esac
 `,{mode:0o755});
@@ -1135,7 +1135,7 @@ case "$*" in
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'tar -tzf'*) printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install;;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) echo f;;
 esac
 `,{mode:0o755});
@@ -1165,7 +1165,7 @@ case "$*" in
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *validate*) exit "\${VALIDATION_EXIT:-0}";;
  *engine-key*) printf '%s\n' "$ENGINE_KEY";;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) printf '%s\n' "$*" > "$INSTALL_SQL.args"; n=$(ls "$INSTALL_SQL".* 2> /dev/null | grep -c '\.[0-9]*$' || true); cat > "$INSTALL_SQL.$n"; cp "$INSTALL_SQL.$n" "$INSTALL_SQL";;
 esac
 `,{mode:0o755});
@@ -1220,7 +1220,7 @@ case "$*" in
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\\n';;
  *validate*) exit 0;;
  *engine-key*) printf '%s\\n' "$ENGINE_KEY";;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) n=$(cat "$ATTEMPTS" 2> /dev/null || echo 0); echo $((n+1)) > "$ATTEMPTS"
    cat > "$INSTALL_SQL.$n"; cp "$INSTALL_SQL.$n" "$INSTALL_SQL"
    if [ -n "\${DEADLOCKED:-}" ] && [ "$n" = 0 ]; then echo 'psql:/migrations/002_deadlocked.sql:11: ERROR:  deadlock detected' >&2; exit 3; fi
@@ -1275,7 +1275,7 @@ case "$*" in
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
   *validate*) exit 0;;
   *engine-key*) printf '%s\\n' "$ENGINE_KEY";;
-  *'old profile agents'*) echo 0;;
+  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
   *'exec -T db psql'*) cat > /dev/null;;
 esac
 `,{mode:0o755});
@@ -1414,7 +1414,7 @@ case "$*" in
   for argument do [ "$previous" = --env-file ] && file=$argument; previous=$argument; done
   if [ -z "$file" ]; then exec node "$INSTALL_ENV" \${all##*install-env.mjs }; fi
   exec env -i PATH="$PATH" sh -c 'set -a; case "$1" in /*) . "$1";; *) . "./$1";; esac; set +a; shift; exec node "$@"' sh "$file" "$INSTALL_ENV" \${all##*install-env.mjs };;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) cat > /dev/null;;
  *'exec -T web node'*setup_is_open*) echo closed;;
  *'exec -T web node -e '*api/health*)
@@ -1469,7 +1469,7 @@ test('a backup or a restore on an install the previous release made is refused b
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
   *'label=com.docker.compose.service=hermes'*) echo hermes-container;;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) echo t;;
 esac
 `,{mode:0o755});
@@ -1504,7 +1504,7 @@ test('a failed backup leaves no Engine folder and no adopted key behind', t => {
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) echo t;;
  *'alpine:3.21'*)
   case "$*" in *'tar -czf'*) echo 'partial-archive' >&2; exit 9;; esac;;
@@ -1539,9 +1539,9 @@ case "$*" in
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'count(*) from public.companies'*) echo 1;;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *alpine:3.21*) exit 0;;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) cat > /dev/null;;
 esac
 `,{mode:0o755});
@@ -1593,7 +1593,7 @@ case "$*" in
   case "$*" in *"$FAIL_ENGINE"*) exit 1;; esac
   grep -qx "$*" "$JOINED" 2> /dev/null;;
  *'network connect '*) echo "$*" >> "$JOINED";;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) echo t;;
 esac
 `,{mode:0o755});
@@ -1638,7 +1638,7 @@ case "$*" in
  *' ps -q worker'*) echo worker-id;;
  *'network inspect '*) exit 1;;
  *'alpine:3.21'*'tar -czf'*) echo 'archive' >&2;;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) echo t;;
 esac
 `,{mode:0o755});
@@ -1677,7 +1677,7 @@ test('an archive that cannot be copied or listed is refused as unreadable', t =>
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
   *'tar -tzf'*) keep=; for argument do [ "$previous" = -tzf ] && keep=$argument; previous=$argument; done; [ -z "\${LIST_FAIL:-}" ] || exit 7; printf '%s\\n' "$ARCHIVE_ENTRIES";;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) echo t;;
 esac
 `,{mode:0o755});
@@ -1782,7 +1782,7 @@ case "$*" in
  *'tar -xOzf'*'engines.list'*) printf '%s\\n' first;;
  *'tar -xOzf'*'.engines/'*) printf 'ENGINE_KEY=%s\\n' "${'a1'.repeat(32)}";;
  *'select e.address from public.company_engines'*) printf '%s\\n' \${RESTORED_ENGINES:-http://gtmworks-engine-first:8642};;
- *'old profile agents'*) echo 0;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'exec -T db psql'*) cat > /dev/null; echo t;;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;

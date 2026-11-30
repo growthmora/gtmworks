@@ -1344,15 +1344,33 @@ refuse_several_companies() {
 # The count comes from the install's running database; an install too old for the profile column counts a Company with more
 # than one Agent, which is the same shape. v0.2.0 is the release that moves each Agent to its own profile.
 refuse_agents_on_company_profile() {
-  agents=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
-    "/* old profile agents */ select case when to_regclass('public.hermes_agents') is null then 0 else
-      (select count(*) from (select company_id from public.hermes_agents a
-        where to_jsonb(a)->>'profile'='co-'||replace(a.company_id::text,'-','') group by company_id having count(*)>1) x)
-      + (select count(*) from public.hermes_agents a
-         where coalesce(to_jsonb(a)->>'profile','')<>'' and to_jsonb(a)->>'profile'<>'co-'||replace(a.company_id::text,'-','')
-          and to_jsonb(a)->>'profile' !~ '^ag-[0-9a-f]{32}$')
-      + (select count(*) from (select company_id from public.hermes_agents a
-         where to_jsonb(a)->>'profile' is null group by company_id having count(*)>1) x) end;" 2> /dev/null) || agents=
+  # The shape of the Agents table first: a fresh install has none yet (install-db.sql only sets roles), an install before
+  # the Agent profile column has only hermes_connections.profile, and a current one has hermes_agents.profile. Each query
+  # below then names only columns that exist, so an absent table or column is never resolved.
+  shape=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+    "/* agents shape */ select case when to_regclass('public.hermes_agents') is null then 'none'
+      when exists(select 1 from information_schema.columns where table_schema='public' and table_name='hermes_agents' and column_name='profile') then 'new'
+      else 'old' end;" 2> /dev/null) || shape=
+  case "$shape" in
+    none) agents=0;;
+    new)
+      agents=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+        "/* new profile agents */ select
+          (select count(*) from (select company_id from public.hermes_agents a
+            where a.profile='co-'||replace(a.company_id::text,'-','') group by company_id having count(*)>1) x)
+          + (select count(*) from public.hermes_agents a
+             where a.profile<>'co-'||replace(a.company_id::text,'-','') and a.profile !~ '^ag-[0-9a-f]{32}$');" 2> /dev/null) || agents=;;
+    old)
+      # Before the profile column an Agent's profile is its connection's: one Agent on the old shared `default` profile is
+      # as unmigrated as a Company with several Agents on its own profile.
+      agents=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+        "/* old profile agents */ select count(*) from (
+          select a.company_id from public.hermes_agents a join public.hermes_connections h on h.id=a.connection_id
+          group by a.company_id having count(*)>1
+           or bool_or(coalesce(h.profile,'')<>'co-'||replace(a.company_id::text,'-',''))) x;" 2> /dev/null) || agents=;;
+    *)
+      agents=;;
+  esac
   case "$agents" in
     ''|*[!0-9]*)
       echo "The update reads this install's Agents from its database: start gtmworks (sh scripts/install.sh), then run this again." >&2

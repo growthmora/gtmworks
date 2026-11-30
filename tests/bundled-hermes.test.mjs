@@ -321,7 +321,7 @@ case "$*" in
   fi
   exec node "$INSTALL_ENV" \${all##*install-env.mjs };;
  *'exec -T db psql'*)
-  case "$*" in *'count(*) from public.companies'*) echo 1;; *'old profile agents'*) echo 0;; *) cat > /dev/null;; esac;;
+  case "$*" in *'count(*) from public.companies'*) echo 1;; *'agents shape'*) echo new;; *'new profile agents'*) echo 0;; *) cat > /dev/null;; esac;;
 esac
 `;
 const envText=env=>Object.entries(env).map(([name,value])=>`${name}=${value}`).join('\n');
