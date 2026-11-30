@@ -119,12 +119,17 @@ test('a run Hermes no longer knows is read as lost, not as unreachable',async()=
 test('a run that failed because the Engine has no model provider says so; any other failure does not',async()=>{
  const fake=await fakeHermes(); fake.settings.ending='failed'; fake.settings.failure=noProviderError;
  try {
-  const run=await startRun({...connection(fake),input:'Hello',sessionKey:'s',idempotencyKey:'k'});
-  assert.deepEqual(await readRun({...connection(fake),run}),{status:'failed',output:null,session:'s',usage:{input:14000,output:12},noModel:true});
+  // The pinned release's record for a failure before the turn began carries a plain "couldn't connect" line in output;
+  // the AuthError's own words ride on the run.failed event's error, which is where the cause is read (#1101).
+  const start={...connection(fake),input:'Hello',sessionId:'s',idempotencyKey:'k'};
+  const run=await startRun(start);
+  assert.deepEqual(await readRun({...connection(fake),run}),{status:'failed',output:null,session:'s',usage:null,noModel:true});
   assert.equal((await engineFor(connection(fake)).read(run)).noModel,true);
+  // Another Run, failed at model resolution for a refused key: its event names no provider cause, and neither does the record.
   fake.settings.failure='⚠️ Provider authentication failed: HTTP 401: invalid x-api-key';
-  assert.equal((await readRun({...connection(fake),run})).noModel,undefined);
-  assert.equal((await engineFor(connection(fake)).read(run)).noModel,undefined);
+  const other=await startRun({...start,idempotencyKey:'k2'});
+  assert.equal((await readRun({...connection(fake),run:other})).noModel,undefined);
+  assert.equal((await engineFor(connection(fake)).read(other)).noModel,undefined);
  } finally { await fake.close(); }
 });
 
