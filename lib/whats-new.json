@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1131,
+  "date": "2026-12-01",
+  "en": { "title": "An agent makes images with the company’s ChatGPT sign-in", "body": "With a ChatGPT sign-in connected in Providers, every agent can make images with no new key: Settings → Models gains “Images are made with”, and an Administrator applies it to every agent at once. A company with no way to make images is told so, and what would add one." },
+  "ar": { "title": "الوكيل بيعمل صور بتسجيل دخول ChatGPT بتاع الشركة", "body": "لو فيه تسجيل دخول ChatGPT متوصّل في المزوّدين، كل وكيل يقدر يعمل صور من غير مفتاح جديد: إعدادات → المزوّدين بقى فيها «الصور بتتعمل بـ»، والأدمن بيطبّقها على كل الوكلاء مرة واحدة. والشركة اللي مفيش عندها طريقة تعمل صور بتتقالها، وإيه اللي هيضيف واحدة." }
+ },
+ {
   "issue": 1128,
   "date": "2026-12-01",
   "en": { "title": "An agent does the job in the chat, and makes a Card only when you ask", "body": "In your private chat with the main agent, it now does the work there instead of turning every job into a Card for another agent. It makes a Card on the board only when you ask for one, or when a Card it is working needs more Cards, and in its team chat it messages the agent whose job it is." },

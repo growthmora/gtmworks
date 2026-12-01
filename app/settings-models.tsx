@@ -16,9 +16,12 @@ import { ApplyBar, useCompanyApply } from './company-apply';
 // a key the Owner types goes straight to the route that hands it to the Engine and is then cleared from the page.
 
 export type ModelOption={provider:string,providerName:string,model:string};
+// One way the Company can make images (#1131), as the Engine's image backend route names it; `chatgpt` is the Engine's
+// own `openai_codex` marker for the backend that runs on a ChatGPT sign-in, and the only row gtmworks names in words.
+export type ImageOption={name:string,chatgpt:boolean};
 type ModelSetting={key:string,type:'string'|'number'|'boolean'|'select',choices:string[]|null,default:unknown,value:unknown,limits:{min?:number,max?:number,integer?:boolean}|null,label:string};
-export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,options:ModelOption[],effort:string|null,learning?:'auto'|'ask'|'mixed'|null,settings:ModelSetting[],fallback?:{model:string|null}|null};
-export type ModelsData={default:{options:ModelOption[]},agents:AgentModels[]};
+export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,options:ModelOption[],effort:string|null,learning?:'auto'|'ask'|'mixed'|null,settings:ModelSetting[],fallback?:{model:string|null}|null,image?:{name:string|null}|null};
+export type ModelsData={default:{options:ModelOption[]},agents:AgentModels[],images?:{options:ImageOption[]}|null};
 import type { Named } from './settings-providers';
 
 const modelOf=(option:ModelOption)=>`${option.provider}/${option.model}`;
@@ -182,6 +185,51 @@ export function FallbackModel({company,owner,agents,options,readAt}:{company:str
     <ModelRows idOf={option=>option?`mdl-fb-${option.provider}-${option.model}`:'mdl-fb-none'} options={rows} value={apply.value} disabled={apply.applying} pick={apply.pick} extra={extra}
      none={{title:t('settingsFallbackNone'),hint:t('settingsFallbackNoneHint')}}/></div>
   </ApplyBar>
+ </section>;
+}
+
+// The Company's image backend (#1131, spec #1126; vault decision 0099): what every Agent makes images with, applied to
+// every Agent and never stored. The Engine's own image backend route says which rows the Company can use now, and the
+// picker names the ChatGPT sign-in one in words; a Company with none says so and what would add one. A value the Engine
+// does not offer any more stays drawn, saying Agents cannot make images with it.
+type HeldImage={name:string|null};
+const imageKey=(company:string,agent:string)=>`image:${company}:${agent}`;
+export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],options:ImageOption[]|null,readAt:number}) {
+ const {t,language}=useI18n(); const rtl=language==='ar';
+ const rows0=options??[];
+ const initial=rows0.find(option=>option.chatgpt)?.name??rows0[0]?.name??null;
+ const apply=useCompanyApply<HeldImage>({agents,readAt,applied:t('settingsImagesApplied'),initial,
+  entries:agents.map(agent=>({key:imageKey(company,agent.id),server:agent.image??null})),valueOf:held=>held.name,heldFor:name=>({name}),
+  request:value=>send('/api/image-provider',{company,value})});
+ const optionsOf=(value:string|null)=>rows0.find(option=>option.name===value)??null;
+ const label=(value:string|null)=>value===null?t('settingsImagesNone'):optionsOf(value)?.chatgpt?t('settingsImagesChatgpt'):<bdi>{value}</bdi>;
+ const text=(value:string|null)=>value===null?t('settingsImagesNone'):optionsOf(value)?.chatgpt?t('settingsImagesChatgpt'):value;
+ // A value no row offers now has a row of its own, so the picker still shows what the Agents hold.
+ const extra=apply.value!==null&&!optionsOf(apply.value)?apply.value:null;
+ const rows=(extra?[...rows0,{name:extra,chatgpt:false}]:rows0);
+ const chosen=rows.findIndex(option=>option.name===apply.value);
+ const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
+  const step=moveChoice(event,rtl); if(step===null) return;
+  const next=chosen<0?index:Math.max(0,Math.min(rows.length-1,chosen+step));
+  apply.pick(rows[next].name);
+  document.getElementById(`mdl-img-${next}`)?.focus();
+ };
+ return <section className="dp-sec" aria-labelledby="md-h-images" id="md-images"><Label id="md-h-images" info={t('settingsImagesHint')}>{t('settingsImages')}</Label>
+  {options===null
+   ?<div className="panel-card"><p className="panel-empty">{t('settingsImagesUnreadNow')}</p></div>
+   :options.length===0
+   ?<div className="panel-card"><p className="panel-empty">{t('settingsImagesNoBackend')}</p></div>
+   :<ApplyBar apply={apply} id="md-images" owner={owner} ownerOnly={t('settingsImagesOwnerOnly')} nameOf={label} textOf={text}
+     words={{all:t('settingsImagesAll','{0}'),differ:t('settingsImagesDiffer','{0}','{1}','{2}'),unread:t('settingsImagesUnread','{0}'),confirm:t('settingsImagesConfirm','{0}'),
+      confirmOver:t('settingsImagesConfirmOver','{0}'),error:code=>t(code==='imageNotAllowed'?'settingsImagesOwnerOnly':code==='imageNotEnabled'?'settingsImagesNotEnabled':'settingsImagesError')}}>
+     <div className="panel-card" role="radiogroup" aria-labelledby="md-h-images" aria-busy={apply.applying||undefined}>
+      {rows.map((option,index)=>{ const on=option.name===apply.value; return <button type="button" className="panel-row" role="radio" id={`mdl-img-${index}`} key={option.name}
+       aria-checked={on} tabIndex={on||(chosen<0&&index===0)?0:-1} disabled={apply.applying} onClick={()=>apply.pick(option.name)} onKeyDown={event=>move(event,index)}>
+       <span className="panel-row__text"><span className="panel-row__t">{option.chatgpt?t('settingsImagesChatgpt'):<bdi>{option.name}</bdi>}</span>
+        {!(option.chatgpt||optionsOf(option.name))&&<span className="panel-row__d">{t('settingsImagesUnavailable')}</span>}</span>
+       {on&&<span className="panel-row__meta" aria-hidden="true">✓</span>}</button>; })}
+     </div>
+    </ApplyBar>}
  </section>;
 }
 

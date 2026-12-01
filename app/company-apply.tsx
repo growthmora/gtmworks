@@ -16,17 +16,18 @@ import { ArchiveConfirm } from './archive-confirm';
 
 // `entries` are each Agent's held value under its own key (null: its profile could not be read), `valueOf` the value a
 // held entry stands for and `heldFor` the entry a written Agent then holds. `request` is the one request that applies a
-// value to every Agent; its answer names each Agent's outcome.
+// value to every Agent; its answer names each Agent's outcome. `initial` is the value the picker starts on when no Agent
+// holds one yet, for a section whose value has no None row (#1131).
 type Outcome={agent?:unknown,name?:unknown,outcome?:unknown};
 export type ApplyAgent={id:string,name:string};
-export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readAt,applied}:{agents:ApplyAgent[],entries:{key:string,server:T|null}[],
- valueOf:(held:T)=>string|null,heldFor:(value:string|null)=>T,request:(value:string|null)=>Promise<Awaited<ReturnType<typeof send>>>,readAt:number,applied:string}) {
+export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readAt,applied,initial=null}:{agents:ApplyAgent[],entries:{key:string,server:T|null}[],
+ valueOf:(held:T)=>string|null,heldFor:(value:string|null)=>T,request:(value:string|null)=>Promise<Awaited<ReturnType<typeof send>>>,readAt:number,applied:string,initial?:string|null}) {
  const held=useSavedEach<T|null>(entries,readAt);
  // undefined: the Agent's profile could not be read now.
  const values=held.map(one=>one===null?undefined:valueOf(one));
  const common=mostHeld(values);
  const [picked,setPicked]=useState<string|null|undefined>(undefined);
- const value=picked===undefined?common??null:picked;
+ const value=picked===undefined?(common??initial):picked;
  const [confirming,setConfirming]=useState(false); const [applying,setApplying]=useState(false);
  const [error,setError]=useState(''); const [missed,setMissed]=useState<string[]>([]);
  // The Agents read that hold another value than `of`; an Agent not read holds none known.

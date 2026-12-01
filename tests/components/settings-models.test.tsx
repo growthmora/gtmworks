@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import { SpeechToText, FallbackModel, AgentFallbackModel, AgentLearningFact, DefaultModel, EachAgent, AgentModel, DefaultEffort, type AgentModels, type ModelOption } from '@/app/settings-models';
+import { SpeechToText, FallbackModel, ImagesMadeWith, AgentFallbackModel, AgentLearningFact, DefaultModel, EachAgent, AgentModel, DefaultEffort, type AgentModels, type ModelOption, type ImageOption } from '@/app/settings-models';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
 import en from '@/lib/messages/en.json';
@@ -496,6 +496,57 @@ test('an Administrator applies a Fallback model after a confirmation that names 
   expect(refresh).not.toHaveBeenCalled();
 });
 
+// #1131: the Company's image backend. The Engine's own route says which rows the Company can use; the section names the
+// ChatGPT sign-in one in words, says what every Agent makes images with or how many use another, applies the pick to
+// every Agent, and tells a Company with none what would add one.
+const imageOptions: ImageOption[] = [{ name: 'FAL.ai', chatgpt: false }, { name: 'OpenAI (Codex auth)', chatgpt: true }];
+const imageTeam = (held: ({ name: string | null } | null)[]) => held.map((image, at) => agent({ id: `img-${at}`, name: ['Lead', 'Writer', 'Ads'][at], image }));
+const imageLine = () => document.querySelector('#md-images-held')?.textContent;
+test('the section says what every Agent makes images with, starts on the ChatGPT sign-in, and applies it to every Agent', async () => {
+  const engine = heldAnswer();
+  const images = '20000000-0000-0000-0000-000000001131';
+  const screen = await renderNode(<><ToastHost/><ImagesMadeWith readAt={Date.now()} company={images} owner agents={imageTeam([{ name: null }, { name: null }])} options={imageOptions}/></>);
+  // Nothing is held yet, and the picker starts on the ChatGPT sign-in rather than on nothing.
+  await expect.poll(imageLine).toBe(en.settingsImagesAll.replace('{0}', en.settingsImagesNone));
+  const chatgpt = screen.getByRole('radio', { name: en.settingsImagesChatgpt });
+  await expect.element(chatgpt).toHaveAttribute('aria-checked', 'true');
+  await screen.getByRole('button', { name: en.settingsApply }).click();
+  const dialog = screen.getByRole('dialog', { name: en.settingsImagesConfirm.replace('{0}', en.settingsImagesChatgpt) });
+  await expect.element(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: en.settingsApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(1);
+  expect(engine.sent[0]).toEqual({ url: '/api/image-provider', method: 'POST', body: { company: images, value: 'OpenAI (Codex auth)' } });
+  engine.answer(200, { image: 'OpenAI (Codex auth)', savedAt: Date.now(), agents: [{ agent: 'img-0', name: 'Lead', outcome: 'written' }, { agent: 'img-1', name: 'Writer', outcome: 'written' }] });
+  await expect.element(screen.getByText(en.settingsImagesApplied)).toBeVisible();
+  await expect.poll(imageLine).toBe(en.settingsImagesAll.replace('{0}', en.settingsImagesChatgpt));
+  // The other row is a name the Engine gave, kept as it is, and picking it writes its own row.
+  await screen.getByRole('radio', { name: 'FAL.ai' }).click();
+  await screen.getByRole('button', { name: en.settingsApply }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(2);
+  expect(engine.sent[1]).toEqual({ url: '/api/image-provider', method: 'POST', body: { company: images, value: 'FAL.ai' } });
+  engine.answer(400, { error: 'imageNotEnabled' });
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsImagesNotEnabled);
+  expect(refresh).not.toHaveBeenCalled();
+});
+
+test('a Company with no image backend is told so, and a member reads what makes images with no control, in both languages', async () => {
+  const none = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001132" owner agents={imageTeam([{ name: 'OpenAI (Codex auth)' }])} options={[]}/>);
+  await expect.element(none.getByText(en.settingsImagesNoBackend)).toBeVisible();
+  expect(document.querySelector('#md-images-apply')).toBeNull();
+  await none.unmount();
+  const arNone = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001133" owner agents={imageTeam([{ name: null }])} options={[]}/>, 'ar');
+  await expect.element(arNone.getByText(ar.settingsImagesNoBackend)).toBeVisible();
+  await arNone.unmount();
+  const member = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001134" owner={false}
+    agents={imageTeam([{ name: 'OpenAI (Codex auth)' }, { name: 'FAL.ai' }])} options={imageOptions}/>, 'ar');
+  await expect.poll(imageLine).toBe(ar.settingsImagesDiffer.replace('{0}', '1').replace('{1}', '2').replace('{2}', ar.settingsImagesChatgpt));
+  expect(document.querySelectorAll('#md-images [role=radio]')).toHaveLength(0);
+  await expect.element(member.getByText(ar.settingsImagesOwnerOnly)).toBeVisible();
+  await member.unmount();
+  const unread = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001135" owner agents={imageTeam([null])} options={null}/>);
+  await expect.element(unread.getByText(en.settingsImagesUnreadNow)).toBeVisible();
+});
 test('after an apply most Agents did not take, the picker keeps the value applied, so applying again retries it', async () => {
   const engine = heldAnswer();
   const screen = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000940" owner agents={team([{ model: null }, { model: null }, { model: null }])} options={options}/>);

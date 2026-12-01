@@ -583,6 +583,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   noAccountText:usageLimitFirstError,
   configDefaults:/** @type {any} */({}),configSchema:/** @type {{fields:Record<string,any>,category_order:string[]}} */({fields:{},category_order:[]}),
   configWriteFail:/** @type {Set<string>} */(new Set()),
+  // The image backends the Engine's picker lists for a profile (#1131; GET /api/tools/toolsets/image_gen/config and PUT
+  // .../provider): a row is ready when the credential it names is there, the ChatGPT sign-in row by the root profile's,
+  // which every profile reads. `id` is what the picker writes into `image_gen.provider`.
+  imageBackends:/** @type {{name:string,id:string,post_setup?:string,signIn?:string,env?:string}[]} */([
+   {name:'FAL.ai',id:'fal',env:'FAL_KEY'},
+   {name:'OpenAI (Codex auth)',id:'openai-codex',post_setup:'openai_codex',signIn:'openai-codex'}]),
   envWriteFail:/** @type {Set<string>} */(new Set()),serverCreateFail:/** @type {Set<string>} */(new Set()),serverCreateDrop:/** @type {Set<string>} */(new Set()),serverCreateLost:/** @type {Set<string>} */(new Set()),configGarbleAt:/** @type {Map<string,number>} */(new Map()),serverDeleteFail:/** @type {Set<string>} */(new Set()),envDeleteFail:/** @type {Set<string>} */(new Set()),
   // A profile whose every management request is answered with this status (#937): 403 refuses it, 503 does not answer.
   profileStatus:/** @type {Map<string,number>} */(new Map()),
@@ -779,6 +785,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    rows.push({id:randomUUID().replaceAll('-','').slice(0,6),label:`${account}@example.com`,auth_type:'oauth',source:first?'device_code':'manual:device_code',priority:rows.length,access_token:token,account});
   }};
  const profileOf=name=>name==='default'?{config:settings.defaultConfig,credentials:settings.defaultCredentials}:settings.profiles.get(name);
+ const imageProviderOfRow=(home,row)=>home?.config?.image_gen?.provider===row.id;
  const allowlistOf=name=>{ const list=profileOf(name)?.config?.command_allowlist; return Array.isArray(list)?list:[]; };
  // A request in the pinned release's words, with the keys it is reported under and the ones an always answer keeps.
  // The message a run paused in (#647), kept in its session once: the person's message, then the assistant message with
@@ -1635,6 +1642,31 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(settings.speakRefusal) return send(response,400,{detail:settings.speakRefusal});
     if(settings.speakLarge) return send(response,200,{ok:true,data_url:`data:audio/mpeg;base64,${'A'.repeat(4*1024*1024+16)}`,mime_type:'audio/mpeg',provider:'edge'});
     return send(response,200,{ok:true,data_url:settings.speakDataUrl,mime_type:'audio/mpeg',provider:(home.config?.tts?.provider)||'edge'});
+   }
+   // The Engine's image backend picker (#1131): the rows a profile can use now, the one it uses, and the pick that writes
+   // the row's own id into its config. `status` is the Engine's readiness, so a row without its key or sign-in is listed
+   // but never offered by gtmworks.
+   if(url.pathname==='/api/tools/toolsets/image_gen/config'||url.pathname==='/api/tools/toolsets/image_gen/provider') {
+    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
+    const env=(scoped==='default'?settings.defaultEnv:home.env)||{};
+    const rows=settings.imageBackends.map(row=>{
+     const ready=row.signIn?Boolean(home.credentials?.[row.signIn]||settings.defaultCredentials[row.signIn]):Boolean(env[row.env??'']);
+     return {name:row.name,badge:'',tag:'',env_vars:row.env?[{key:row.env,prompt:row.env,url:null,default:null,is_set:Boolean(env[row.env])}]:[],
+      post_setup:row.post_setup??null,requires_nous_auth:false,managed_nous_feature:null,is_active:imageProviderOfRow(home,row),
+      status:ready?'ready':row.signIn?'needs_auth':'needs_keys'};
+    });
+    if(url.pathname.endsWith('/config')&&request.method==='GET')
+     return send(response,200,{name:'image_gen',has_category:true,providers:rows,active_provider:rows.find(row=>row.is_active)?.name??null});
+    if(url.pathname.endsWith('/provider')&&request.method==='PUT') {
+     const row=settings.imageBackends.find(found=>found.name===body?.provider);
+     if(!row) return send(response,400,{detail:`Unknown provider ${JSON.stringify(body?.provider)} for toolset 'image_gen'`});
+     if(!settings.staleConfig) {
+      home.config={...home.config,image_gen:{...(home.config.image_gen||{}),provider:row.id}};
+      if(scoped==='default') settings.defaultConfig=home.config;
+     }
+     return send(response,200,{ok:true,name:'image_gen',provider:row.name});
+    }
+    return send(response,405,{detail:'Method Not Allowed'});
    }
    // The Engine's defaults take no profile and its schema is built from them (web_routers/config_env.py 95-110).
    if(url.pathname==='/api/config/defaults'&&request.method==='GET') return send(response,200,settings.configDefaults);

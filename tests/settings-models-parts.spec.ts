@@ -67,6 +67,27 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
  });
 }
 
+test('the models screen says what makes the Company\'s images and applies the ChatGPT sign-in to every Agent',async({page})=>{
+ fake.settings.defaultCredentials['openai-codex']='test-codex-token';
+ try {
+  await page.setViewportSize({width:1440,height:900});
+  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+  const images=section(page,'md-h-images');
+  await expect(images).toBeVisible({timeout:15000});
+  // The Engine's own row is the ChatGPT sign-in, named in gtmworks's words, and the picker starts on it.
+  await expect(images.getByRole('radio',{name:en('settingsImagesChatgpt')})).toHaveAttribute('aria-checked','true');
+  expect((await images.textContent())??'').toContain(en('settingsImagesChatgpt'));
+  // Applying goes to every Agent, and the screen says what they make images with afterwards.
+  await images.getByRole('button',{name:en('settingsApply')}).click();
+  await page.getByRole('dialog').last().getByRole('button',{name:en('settingsApply')}).click();
+  await expect(page.locator('#md-images-held')).toContainText(en('settingsImagesChatgpt'),{timeout:15000});
+  // A Company with no sign-in has no row to offer, and the screen says what would add one.
+  delete fake.settings.defaultCredentials['openai-codex'];
+  await page.reload();
+  await expect(section(page,'md-h-images')).toContainText(en('settingsImagesNoBackend'),{timeout:15000});
+ } finally { delete fake.settings.defaultCredentials['openai-codex']; }
+});
+
 test('a part whose read fails keeps its last good read and says it is read again; with none it shows its own line',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');

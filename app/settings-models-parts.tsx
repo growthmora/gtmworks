@@ -1,7 +1,7 @@
 'use client';
 import type { ComponentProps, ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { CompanyProviders, SpeechToText, DefaultModel, FallbackModel, EachAgent, DefaultEffort } from './settings-lazy';
+import { CompanyProviders, SpeechToText, DefaultModel, FallbackModel, ImagesMadeWith, EachAgent, DefaultEffort } from './settings-lazy';
 import type { CompanySignIns } from '@/lib/company-sign-in.mjs';
 import type { ModelsData, SpeechData } from './settings-models';
 import type { ProviderKeysData, ProviderModelsData } from './settings-providers';
@@ -49,6 +49,7 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
   {choices?<DefaultModel company={company} owner={owner} agents={choices.agents} options={choices.default.options} readAt={models.readAt}/>:<Line>{t(models.state==='reading'?'settingsPartReading':'settingsModelsUnread')}</Line>}
   {again(models)}
   {choices?<FallbackModel company={company} owner={owner} agents={choices.agents} options={choices.default.options} readAt={models.readAt}/>:null}
+  {choices?<ImagesMadeWith company={company} owner={owner} agents={choices.agents} options={choices.images?.options??null} readAt={models.readAt}/>:null}
   <DefaultEffort/>
   {choices?<EachAgent company={company} owner={owner} models={choices} readAt={models.readAt}/>:null}
   {speech.data!==undefined||speech.state==='failed'?<SpeechToText company={company} owner={owner} data={speech.data??{provider:null,keys:null,missing:null}} readAt={speech.readAt}/>:<Line>{t('settingsPartReading')}</Line>}
