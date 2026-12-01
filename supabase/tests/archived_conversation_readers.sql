@@ -34,6 +34,8 @@ insert into decisions
   'public.card_chat_person(uuid,bigint)','public.card_wait(public.work_cards)','public.reply_card_waits(public.reply_cards)']) fn
  union all select 'public.start_engine_conversation(uuid,uuid,uuid,text)','exempt','a send on the Engine (#876, #883) in the one Conversation its caller names: the app brings an archived one back in its Engine, where the mark is kept since #1098, and it lists no Conversations'
  union all select 'public.record_permission_allowed(uuid,uuid,text[])','exempt','who allowed a command for good on the one Conversation its caller names (#883): it reads that row for its Agent, archived or not, and lists no Conversations'
+ union all select fn,'exempt','the Agent''s hold for an Always allow on the one Conversation its caller names (#1125): it reads that row for its Agent, archived or not, and lists no Conversations' from unnest(array[
+  'public.begin_permission_delivery(uuid,uuid)','public.end_permission_delivery(uuid,uuid,timestamptz)']) fn
  union all select fn,'exempt','the open Run of the one Conversation its caller names (#876), held and let go on its row: archived or not, it lists no Conversations' from unnest(array[
   'public.hold_conversation_run(uuid,uuid,text)','public.end_conversation_run(uuid,text)']) fn
  union all select fn,'exempt','the worker''s (#882): it lists the Runs the rows hold, archived or not, and lets go of one the Engine says ended; it lists no Conversations to a person' from unnest(array[

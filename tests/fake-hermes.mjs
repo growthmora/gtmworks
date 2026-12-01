@@ -521,6 +521,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // `permits` keeps every approval request's status and body; with `flatPermitErrors` the route answers a refusal's code
   // at the top of its body instead of under `error`.
   permits:/** @type {{run:string,status:number,body:any}[]} */([]),flatPermitErrors:false,
+  // An approval held open at the Engine (#1125): the next one waits for the promise this gives, called with its Run.
+  holdPermit:/** @type {((run:string)=>Promise<void>)|null} */(null),
   expireApproval(run) { const waiting=settings.runs.find(found=>found.id===run)?.approvals.find(asking=>!asking.settled); if(waiting) waiting.settled='expired'; return !!waiting; },
   ending:'completed',failure:/** @type {string|undefined} */(undefined),usage:/** @type {object|undefined} */({input_tokens:14000,output_tokens:12}),
   // The management listener (Hermes's dashboard, a second port): its profiles, and the status it answers with when
@@ -1334,6 +1336,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     }
     let body=null; try { body=JSON.parse(raw); } catch { body=null; }
     if(runAction[2]==='approval') {
+     // `holdPermit` keeps the next approval open at the Engine until the promise it gives settles (#1125); the route
+     // then answers it as it would have on arrival.
+     if(settings.holdPermit) { const held=settings.holdPermit; settings.holdPermit=null; return void held(runAction[1]).then(()=>{ approve(); }); }
+     return approve();
+    }
+    function approve() {
      const permitted=(status,result)=>{ settings.permits.push({run:runAction[1],status,body}); return send(response,status,settings.flatPermitErrors&&result.error?result.error:result); };
      if(!run) return permitted(404,{error:{message:`Run not found: ${runAction[1]}`,code:'run_not_found'}});
      if(!body||typeof body!=='object') return permitted(400,{error:{message:'Invalid JSON'}});
