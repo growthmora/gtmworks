@@ -53,10 +53,8 @@ set local role authenticated;
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 select pg_temp.read_all();
 reset role;
-select results_eq($$select who,kind,id,title,asked_by,card_id,conversation_id from waits order by who$$,
- $$select n,'permission'::text,current_setting('test.card'||n)::bigint,'delete the old exports'::text,'Ads'::text,
-   case when n=3 then current_setting('test.board')::bigint end,('e2650000-0000-0000-0000-00000000000'||n)::uuid from unnest(array[1,2,3,5]) n$$,
- 'each person who can decide has their own request, named by the Agent and what it asks, its chat''s Card with it');
+select is_empty($$select who,kind,id,title,asked_by,card_id,conversation_id from waits order by who$$,
+ 'no permission request is a row of "Waiting on you": the kind left with its feature (#1093)');
 
 -- The chat's Card waits on its person, as a question or a handed step does (#146), so the board draws it under
 -- "Waiting on you", and every reader of the Card reads that wait.
@@ -127,10 +125,8 @@ select set_config('test.ch2',(select id::text from public.channel_permissions wh
 set local role authenticated;
 select pg_temp.read_all();
 reset role;
-select results_eq($$select who,kind,id,title,asked_by,card_id,conversation_id from waits order by who,id$$,
- $$values (3,'channel_permission'::text,current_setting('test.ch1')::bigint,'delete the old exports'::text,'Ads'::text,null::bigint,null::uuid),
-  (3,'channel_permission',current_setting('test.ch2')::bigint,'delete the old backups','Ads',null,null)$$,
- 'only the Member who called the Agent has the channel''s requests in their list');
+select is_empty($$select who,kind,id,title,asked_by,card_id,conversation_id from waits order by who,id$$,
+ 'no channel request is a row of "Waiting on you" either: the kind left with Channels (#1093)');
 select results_eq($$select who,n from readable order by who$$,$$values (1,2),(2,2),(3,2),(4,2),(5,2),(6,0)$$,
  'every Member in the channel reads them, and nobody outside the Company does');
 
@@ -175,7 +171,7 @@ select pg_temp.read_all();
 reset role;
 select is((select count(*)::int from waits),0,'and neither waits on anyone');
 select is((select details from public.company_log where action='agent_permission_decided' and source='channel_permissions'),
- '{"permission":{"text":"delete the old exports","choice":"once"},"private":true,"teller":"20000000-0000-0000-0000-000000000003"}'::jsonb,'the decision the Engine took is logged once, privately');
+ '{"permission":{"text":"delete the old exports","choice":"once"},"private":true,"teller":"20000000-0000-0000-0000-000000000003","channel_id":"69000000-0000-0000-0000-000000000001"}'::jsonb,'the decision the Engine took is logged once, privately, naming its Channel (#1093)');
 
 select * from finish();
 rollback;

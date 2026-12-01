@@ -114,12 +114,11 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001'
 select is((select count(*)::int from public.conversation_agent_access('fb000000-0000-0000-0000-000000000003')),0,'the Owner reads no card of another person''s Conversation');
 select is((select count(*)::int from public.agent_access_requests where state in ('offered','dismissed')),0,
  'nor a card its Member has not sent, or answered "No, never mind": it stays theirs');
-select results_eq($$select id,title,body,asked_by from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_access' order by id$$,
- $$values (current_setting('test.a')::bigint,'Reach','Campaigns and ads','مراجع'),(current_setting('test.q')::bigint,'Quill','Articles','مراجع')$$,
- 'the Owner has one item per Agent asked for, the asked twice once, and none for the card answered "no"');
+select is_empty($$select id,title,body,asked_by from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_access' order by id$$,
+ 'no request waits on the Owner: the queue left with its feature (#1093)');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select results_eq($$select id,title from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_access'$$,
- $$values (current_setting('test.a')::bigint,'Reach')$$,'the Manager has only the Agent they see');
+select is_empty($$select id,title from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_access'$$,
+ 'and none waits on the Manager, with the queue gone (#1093)');
 
 -- Only an Owner, or a Manager who sees the Agent, answers.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);

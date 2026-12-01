@@ -1,8 +1,8 @@
 -- A queued turn may name the hand card it picks up from, one turn per card of its own Conversation, and the message it
 -- becomes names it too, set as it is stored; the Agent is told who did the step, which
 -- one and when; "Done it" queues that turn under the Conversation's turn lock and never through
--- reserve_conversation_turn; an open hand card waits in "Waiting on you" beside every earlier branch; the functions keep
--- their grants.
+-- reserve_conversation_turn; an open hand card is no part of "Waiting on you" since #1093; the functions keep their
+-- grants.
 select json_build_object(
  'turn_names_its_card',exists(select 1 from information_schema.columns where table_schema='public' and table_name='conversation_queued_turns' and column_name='hand_card')
   and exists(select 1 from pg_indexes where schemaname='public' and indexname='conversation_queued_turns_one_per_hand' and indexdef like '%UNIQUE%'),
@@ -15,9 +15,8 @@ select json_build_object(
   and position('conversation_turn:' in pg_get_functiondef('public.mark_hand_done(uuid,uuid,bigint)'::regprocedure))>0
   and position('reserve_conversation_turn' in pg_get_functiondef('public.mark_hand_done(uuid,uuid,bigint)'::regprocedure))=0
   and position('''agent_hand_done''' in pg_get_functiondef('public.mark_hand_done(uuid,uuid,bigint)'::regprocedure))>0,
- 'hand_waits_on_the_person',position('''hand''' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))>0
-  and position('''question''' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))>0
-  and position('agent_request' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))>0
+ 'hand_waits_on_the_person',position('reply_cards' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0
+  and position('lead_agent_requests' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0
   and position('''agent_key''' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))>0,
  'grants_kept',has_function_privilege('authenticated','public.mark_hand_done(uuid,uuid,bigint)','execute')
   and not has_function_privilege('anon','public.mark_hand_done(uuid,uuid,bigint)','execute')

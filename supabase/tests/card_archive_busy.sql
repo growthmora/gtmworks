@@ -102,9 +102,9 @@ select public.move_work_card_to_column('10000000-0000-0000-0000-000000000001',pg
 
 -- Before: each thing that waits on someone is in their list.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select is(pg_temp.waits(),'approval,mention','the Manager waits on the approval and the note''s mention');
+select is(pg_temp.waits(),'','nothing of the old board or of Channels is in the Manager''s list (#1093)');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
-select is(pg_temp.waits(),'channel_permission,channel_question,hand,permission,question','the first Contributor waits on the chat''s question, permission and step and the room''s question and permission');
+select is(pg_temp.waits(),'','nor in the first Contributor''s: the stored cards and the room''s items left it (#1093)');
 
 -- What would stop: one line per thing, only for the Cards where something stops.
 select is(pg_temp.stops(pg_temp.cards()),

@@ -4,7 +4,7 @@ select json_build_object(
  'note_time_stamped',exists(select 1 from pg_trigger where tgrelid='public.work_comments'::regclass and tgname='work_comments_note_time' and tgenabled='O'),
  'notes_never_deleted',exists(select 1 from pg_trigger where tgrelid='public.work_comments'::regclass and tgname='work_comments_never_deleted' and tgenabled='O'),
  'comment_activity_once',(select tgtype & 28 = 4 from pg_trigger where tgrelid='public.work_comments'::regclass and tgname='work_audit'),
- 'log_follows_edit',exists(select 1 from pg_trigger where tgrelid='public.work_comments'::regclass and tgname='work_comments_log_edit' and tgenabled='O'),
+ 'log_follows_edit',not exists(select 1 from pg_trigger where tgrelid='public.work_comments'::regclass and tgname='work_comments_log_edit' and tgenabled='O'),
  'mentions_read',exists(select 1 from pg_trigger where tgrelid='public.work_comments'::regclass and tgname='work_comments_mentions' and tgenabled='O'),
  'one_item_per_note',exists(select 1 from pg_indexes where schemaname='public' and tablename='waiting_items' and indexname='waiting_items_one_per_note'),
  'item_opens_the_note',has_column_privilege('authenticated','public.waiting_items','note_id','select'),

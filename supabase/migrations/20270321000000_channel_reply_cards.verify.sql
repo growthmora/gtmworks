@@ -21,8 +21,9 @@ select json_build_object(
   and not has_function_privilege('service_role','public.channel_run_sessions(uuid,bigint)','execute'),
  'helpers_private',(select bool_and(not has_function_privilege(r,f,'execute')) from unnest(array['anon','authenticated','service_role']) r,
   unnest(array['public.channel_can_show_cards(uuid,uuid,uuid)']) f),
- 'log_read_by_channel',position('in_channel' in (select qual from pg_policies where schemaname='public' and tablename='company_log' and policyname='company_log_read'))>0
-  and position('reply_cards' in (select qual from pg_policies where schemaname='public' and tablename='company_log' and policyname='company_log_read'))>0,
+ 'log_read_by_channel',position('in_channel' in (select qual from pg_policies where schemaname='public' and tablename='company_log' and policyname='company_log_read'))=0
+  and position('reply_cards' in (select qual from pg_policies where schemaname='public' and tablename='company_log' and policyname='company_log_read'))=0
+  and position('can_see_agent' in (select qual from pg_policies where schemaname='public' and tablename='company_log' and policyname='company_log_read'))>0,
  'card_offers_two',position('''show_draft''' in pg_get_functiondef('public.pin_channel_run(bigint,jsonb)'::regprocedure))>0
   and position('''show_review''' in pg_get_functiondef('public.pin_channel_run(bigint,jsonb)'::regprocedure))>0
   and position('''hand_over''' in pg_get_functiondef('public.pin_channel_run(bigint,jsonb)'::regprocedure))>0

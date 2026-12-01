@@ -66,11 +66,11 @@ select is((select title from public.waiting_items where channel_message_id=(sele
 -- The mentioned Member reads their item, and only them.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='channel_mention'),1,
- 'the mentioned Member finds their item in their own list');
+select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='channel_mention'),0,
+ 'the mentioned Member reads no Channel item in their list: the kind left with Channels (#1093)');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
-select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='channel_mention'),1,
- 'so does a Viewer, who is mentioned as anyone else is');
+select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='channel_mention'),0,
+ 'nor does a Viewer, who is mentioned as anyone else is');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='channel_mention'),0,
  'a Member the message does not name reads none of it');
@@ -92,8 +92,9 @@ delete from public.channel_people where channel_id=(select id from team) and per
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='channel_mention'),0,
- 'taken out of the channel, its Member no longer sees the item in their list');
-select is((select count(*)::int from public.waiting_items where kind='channel_mention'),0,'nor by reading the table');
+ 'taken out of the channel, its Member still reads no Channel item in the list');
+select is((select count(*)::int from public.waiting_items where kind='channel_mention' and person_id='20000000-0000-0000-0000-000000000003'),1,
+ 'and their own item stays in the table, which the list no longer names');
 reset role;
 insert into public.channel_people(channel_id,company_id,person_id,added_by)
  values ((select id from team),'10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000001');

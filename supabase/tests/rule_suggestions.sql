@@ -73,12 +73,12 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005'
 insert into seen select 5,(select count(*) from public.agent_rules),(select count(*) from public.waiting_list(current_setting('test.c')::uuid) where kind='rule_suggestion'),
  (select count(*) from public.company_log where action='agent_rule_suggested'),(select count(*) from public.company_log where action='agent_rule_suggested' and details->>'private'='true');
 reset role;
-select results_eq($$select * from seen order by n$$,$$values (1,1,1,1,1),(2,1,1,1,1),(3,1,0,1,1),(4,0,0,0,0),(5,0,0,0,0)$$,
- 'the teller, the Owner and the Manager read the suggestion and its log line; only the Owner and the Manager have it waiting');
+select results_eq($$select * from seen order by n$$,$$values (1,1,0,1,1),(2,1,0,1,1),(3,1,0,1,1),(4,0,0,0,0),(5,0,0,0,0)$$,
+ 'the teller, the Owner and the Manager read the suggestion and its log line; since #1093 none has it waiting');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select results_eq($$select kind,title,body,asked_by from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='rule_suggestion'$$,
- $$values ('rule_suggestion','From now on, write every Saudi ad in a light Saudi dialect','Ads','مراجع')$$,'"Waiting on you" names the rule, the Agent and who told it');
+select is_empty($$select kind,title,body,asked_by from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='rule_suggestion'$$,
+ 'no learning suggestion is a row of "Waiting on you": the rule record left with its feature (#1093)');
 
 -- Deciding: only from one's own item, only an Owner or a Manager.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);

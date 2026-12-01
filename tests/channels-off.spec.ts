@@ -10,8 +10,8 @@ import { signIn } from './sign-in';
 // #923: nothing a person reads lists, counts or names a Channel. The database is given a Channel message, a team channel
 // archived with its own message, an item of each Channel kind in "Waiting on you" and a log row about a Channel, all
 // written straight into it: All conversations, its search and its Archived list hold no Channel row; "Waiting on you",
-// its count in the sidebar's poll and the Numbers page leave out every Channel item though the database still returns
-// them; the routes that took a Channel refuse one as any unknown place; and the log row reads in words, with no link.
+// its count in the sidebar's poll and the Numbers page leave out every Channel item, and since #1093 the database does
+// too; the routes that took a Channel refuse one as any unknown place; and the log row reads in words, with no link.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
@@ -108,7 +108,6 @@ test('All conversations, its search and its Archived list hold no Channel, thoug
 test('an item of each Channel kind, written straight into the database, is neither listed nor counted in Waiting on you',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
  const before=await (await page.request.get(`/api/sidebar?company=${company}`)).json() as {approvals:number};
- const kindsBefore=waitingKinds();
  query(`do $$ declare asked bigint; said bigint; begin
   insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values ('${company}','${general}','person','${omar}','Omar','@Lead plan the spring launch','${randomUUID()}') returning id into asked;
   insert into public.channel_runs(message_id,ordinal,company_id,channel_id,agent_id,agent_name,session,input,run_id,profile,attempts,attempted_at)
@@ -121,8 +120,8 @@ test('an item of each Channel kind, written straight into the database, is neith
   insert into public.channel_messages(company_id,channel_id,author,agent_id,author_name,body,reply_to) values ('${company}','${general}','agent','${lead}','Lead','@Omar which tone for the launch?',asked) returning id into said;
   insert into public.waiting_items(company_id,person_id,kind,title,channel_message_id) values ('${company}','${omar}','channel_mention','general',said);
  end $$;`);
- // The database still returns each of them to Omar: the function changes with the Channel tables (spec #921).
- expect(waitingKinds()).toEqual([...kindsBefore,'channel_hand','channel_mention','channel_permission','channel_question'].sort());
+ // The database no longer returns any of them to Omar: the Channel kinds left "Waiting on you" (#1093).
+ expect(waitingKinds().filter(kind=>kind.startsWith('channel_'))).toEqual([]);
  const asked=/Which week for the launch|Publish the launch post|Post the launch to the page|which tone for the launch/;
  await page.reload();
  // Omar has nothing else waiting on him in this Company: the column and the sidebar's entry still say so.

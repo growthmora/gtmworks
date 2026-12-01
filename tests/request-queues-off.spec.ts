@@ -6,8 +6,8 @@ import { openNavigation, signIn } from './sign-in';
 // opened for them, or wants an Agent's setting changed tells an Administrator. RS Learning's database is given what a
 // previous release left, written straight into it: مراجع's waiting request for a Blog Writer, their request to open Quill
 // (hidden from them), Ads's proposed model change from their Conversation, the made request Reach came from with the
-// look it gave Reach, and the log rows they wrote. The tables stay, unread: waiting_list still returns the three items,
-// and no screen lists, counts, marks or draws them; Reach keeps its look; the log rows read in words.
+// look it gave Reach, and the log rows they wrote. The tables stay, unread: since #1093 waiting_list answers none of the
+// three items either, and no screen lists, counts, marks or draws them; Reach keeps its look; the log rows read in words.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
@@ -57,8 +57,8 @@ test.beforeAll(({},testInfo)=>{
 });
 
 test('a request, a request to open an Agent and a change proposal written straight into the database are neither listed nor counted in Waiting on you',async({page})=>{
- // The database still returns them to Omar: its function changes with the drop (spec #926).
- expect(waitingKinds()).toEqual(expect.arrayContaining(['agent_access','agent_change','agent_request']));
+ // The database no longer returns them to Omar: the queue left "Waiting on you" with its feature (#1093).
+ expect(waitingKinds().filter(kind=>['agent_access','agent_change','agent_request'].includes(kind))).toEqual([]);
  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
  const column=page.getByRole('region',{name:'Waiting on you'});
  await expect(column.getByText('Nothing waiting on you')).toBeVisible();
