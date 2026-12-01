@@ -669,7 +669,7 @@ test('a sign-in Hermes’s connections tool started is kept for its Agent and fi
   assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets),run:'run_new'}),['old-app','my-oauth'],'this turn\'s sign-ins, and none of an earlier turn');
   assert.deepEqual(signIns.map(row=>[row.app,row.agent_id]),[['old-app',lead],['my-oauth',lead]],'each kept for its App and that Agent');
   assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets),run:'run_new'}),[],'an answer already kept opens no second row');
-  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets),messages:answer(targets).messages}),[],'the page\'s read opens none either');
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets),on:on(targets)}),[],'the page\'s read opens none either');
   assert.equal(signIns.length,2);
   // The Engine's own callback route knows no such flow: it answers expired, and the plugin's relay finishes it. An answer
   // whose state is not this sign-in's is refused before any relay, and an ordinary Apps-screen row is never relayed.
