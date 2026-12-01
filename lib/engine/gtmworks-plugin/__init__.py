@@ -115,11 +115,14 @@ SETTING_SCHEMA = {
         "type": "object",
         "properties": {
             "agent": {"type": "string", "description": "The Agent's name, as people call it."},
-            "setting": {"type": "string", "enum": SETTING_KEYS,
-                        "description": ("The setting to change: model (provider/model, as the settings screen lists it), "
-                                        "fallback_model (provider/model, or an empty value for none), "
-                                        "agent.reasoning_effort (thinking effort), learning_mode (ask or auto), or "
-                                        "instructions (the Agent's standing instructions).")},
+            # No enum: the Engine validates tool_call's arguments against the schema, and a held key must reach the
+            # handler to be refused with its reason, not fail as an argument the schema does not know.
+            "setting": {"type": "string",
+                        "description": ("The setting to change, one of " + ", ".join(SETTING_KEYS) + ": model "
+                                        "(provider/model, as the settings screen lists it), fallback_model "
+                                        "(provider/model, or an empty value for none), agent.reasoning_effort "
+                                        "(thinking effort), learning_mode (ask or auto), or instructions (the Agent's "
+                                        "standing instructions). A setting the Engine holds for every Agent is refused.")},
             "value": {"type": "string", "description": "The new value, as text."},
         },
         "required": ["agent", "setting", "value"],
