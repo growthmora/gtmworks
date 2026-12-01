@@ -197,7 +197,8 @@ try {
  assert.ok(lead?.is_default,`the main Agent runs on ${profile}`);
  assert.equal(await prepareServer(target,{key:'check-tool-oauth',url:`${publicUrl}/oauth/mcp`,auth:'oauth',redirectUri:back('check-tool-oauth')}),null,'the tool\'s App is on the Agent\'s Apps screen');
  assert.equal((await manageAt('/api/config',{method:'PUT',body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:`http://web:${toolPort}/v1`,api_key:'fake-model-key',context_length:128000}}})})).status,200,`${profile} asks this check's model`);
- const sessionOf=async conversation=>(await service.from('conversations').select('hermes_session_id').eq('id',conversation).single()).data?.hermes_session_id??null;
+ // The Conversation is the person's own: only they read its row (the service role holds no grant on it).
+ const sessionOf=async conversation=>(await person.from('conversations').select('hermes_session_id').eq('id',conversation).maybeSingle()).data?.hermes_session_id??null;
  const toolAnswers=async session=>{
   const page=await manageAt(`/api/sessions/${encodeURIComponent(session)}/messages?order=oldest&limit=50`);
   return (page.body?.messages??[]).filter(message=>message.role==='tool'&&message.tool_name==='manage_connections').map(message=>{ try { return JSON.parse(String(message.content)); } catch { return {raw:String(message.content)}; } });
@@ -239,8 +240,9 @@ try {
  let state='attention';
  for(let tries=0;tries<40&&state!=='connected';tries++) { await new Promise(resolve=>setTimeout(resolve,500)); state=await stateOf('check-tool-oauth'); }
  assert.equal(state,'connected','the Apps screen reads the App connected for that Agent');
- const logged=(await service.from('company_audit').select('actor_id,agent_id,action,app').eq('company_id',company).eq('app','check-tool-oauth')).data??[];
- assert.ok(logged.some(row=>row.action==='app_connected'&&row.actor_id===user.id&&row.agent_id===lead.id),'the Activity log names the person and the Agent');
+ // The Activity log as the person reads it: the connect names who asked and, in its details, the App and the Agent.
+ const logged=(await person.from('company_log').select('actor_id,action,details').eq('company_id',company).eq('action','app_connected')).data??[];
+ assert.ok(logged.some(row=>row.actor_id===user.id&&row.details?.app==='check-tool-oauth'&&row.details?.agent_name===lead.name),`the Activity log names the person and the Agent: ${JSON.stringify(logged)}`);
  assert.deepEqual(await disconnectApp(target,'check-tool-oauth'),{state:'disconnected'},'check-tool-oauth removed');
  console.log(JSON.stringify({connections:'refused without an Owner\'s mark; the Conversation\'s live read kept it; the Agent said the link; the app\'s callback finished it through the plugin\'s relay; connected for the Agent; logged'}));
 } finally { toolModel.close(); }
