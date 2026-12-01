@@ -734,8 +734,7 @@ jobs:
       - name: test packages for the install browser check
         if: ${{ matrix.area == 'proxy' }}
         run: npm ci --ignore-scripts
-      # The update source is the commit this run checked out and built the image from: a pull request's merge with main,
-      # not its head, so the Engine loads the plugin revision the image expects (#1181).
+      # The update source is the commit the run checked out and built: a pull request's merge, not its head (#1181).
       - name: the install proof
         env:
           DOCKER_HOST: tcp://127.0.0.1:2375
