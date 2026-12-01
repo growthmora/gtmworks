@@ -16,6 +16,8 @@ const engineSh=command=>dockerExec('-u','10000',engine.container,'sh','-c',comma
 const sandboxSh=command=>dockerExec('-u','pn',sandbox,'sh','-c',command);
 function dockerExec(...args) { return execFileSync('docker',['exec',...args],{encoding:'utf8'}).trim(); }
 const files=command=>{ try { return engineSh(command).split('\n').filter(Boolean).sort(); } catch { return []; } };
+// A snapshot of a folder that must be there: a failed scan throws instead of reading as an empty folder.
+const scan=command=>engineSh(command).split('\n').filter(Boolean).sort();
 const jsonOf=answer=>{ try { return JSON.parse(answer); } catch { return null; } };
 const marked=()=>Date.now().toString(36);
 // One turn of an Agent's Run: the fake model calls one tool (the Engine's bridge for a deferred one) and answers.
@@ -63,19 +65,22 @@ await main(async()=>{
  say(`video_analyze read ${video} through the ssh backend, wrote ${copy} on the Engine and deleted it, and wrote nothing at the Agent's path`);
 
  // 3. video_gen: the provider's result is saved under the Engine's own cache of the profile, at a path the Engine names.
+ const generatedCache=`/opt/data/profiles/${profile}/cache/generated/videos`;
  const generated=await answer('make a video',[call('video_generate',{prompt:'a cat riding a bike'})]);
  if(generated.success!==true) throw new Error(`video_generate failed: ${JSON.stringify(generated).slice(0,400)}`);
  const videoPath=String(generated.video??'');
- if(!videoPath.startsWith(`/opt/data/profiles/${profile}/cache/generated/videos/`)) throw new Error(`video_generate wrote ${videoPath}, not the Engine's own cache`);
+ if(!videoPath.startsWith(`${generatedCache}/`)) throw new Error(`video_generate wrote ${videoPath}, not the Engine's own cache`);
  if(!files(`find ${videoPath} -type f 2>/dev/null`).length) throw new Error(`video_generate's file ${videoPath} is not on the Engine`);
  say(`video_generate saved ${videoPath} on the Engine, at the Engine's own path`);
 
  // 4. x_search: one HTTPS request from the Engine's container, and no write at all. The profile holds a test key, so
- // xAI refuses it; on a closed network the request fails the same way, before any file is touched.
- const beforeSearch=files(`find ${cache}/generated/videos -type f 2>/dev/null`);
+ // xAI refuses it; on a closed network the request fails the same way, before any file is touched. The snapshot covers
+ // both of the Engine's cache folders the three tools write in, and a folder the scan cannot read fails the probe.
+ const snapshot=()=>[...scan(`find ${cache} -type f`),...scan(`find ${generatedCache} -type f`)];
+ const beforeSearch=snapshot();
  const searched=await answer('search X',[call('x_search',{query:'gtmworks'})]);
  if(searched.tool!=='x_search') throw new Error(`x_search answered ${JSON.stringify(searched).slice(0,400)}`);
- const afterSearch=files(`find ${cache}/generated/videos -type f 2>/dev/null`);
+ const afterSearch=snapshot();
  if(JSON.stringify(beforeSearch)!==JSON.stringify(afterSearch)) throw new Error('x_search wrote a file');
  say(`x_search made one request to xAI from the Engine and wrote nothing: ${String(searched.error??'error').slice(0,160)}`);
  say('video and video_gen join the tools every Agent gets; x_search does too: none runs code an Agent supplies in the Engine, and none writes where an Agent names.');
