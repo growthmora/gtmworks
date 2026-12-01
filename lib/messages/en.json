@@ -271,6 +271,8 @@
   "conversationReplyPlaceholder": "Reply to {0}…",
   "conversationNotAllowed": "Your role cannot start or write in a conversation.",
   "conversationNotFound": "Conversation or agent not found.",
+  "conversationAgentMissing": "This agent’s profile is gone from the agent engine, so nothing was sent. Restore the engine’s backup, or remove the agent.",
+  "conversationUnread": "This Conversation couldn’t be read.",
   "conversationHermesFailed": "The agent engine could not be reached. Your message was not sent; it is still in the box. Ask the install owner to start it.",
   "conversationEngineNotReached": "The agent engine could not be reached. Try again.",
   "conversationEngineBusy": "Not sent: the agent engine is already working on as many replies as it takes. Your message is still in the box.",
