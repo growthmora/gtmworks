@@ -4,7 +4,7 @@ import { engineRecord, withDriver } from './engine-records.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { partQueue } from '../lib/settings-part-queue.mjs';
 import { callLimit } from '../lib/engine/transport.mjs';
-import { profileCallsAtOnce } from '../lib/profile-calls.mjs';
+import { profileCallsAtOnce } from '../lib/call-gate.mjs';
 import { readCompanyApps, readCompanyUsage, readCompaniesUsage, testCompanyApp } from '../lib/company-apps.mjs';
 import { readCompanyLearning } from '../lib/company-learning.mjs';
 import { readCompanyRoutines } from '../lib/agent-routines.mjs';
