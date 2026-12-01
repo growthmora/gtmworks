@@ -1,6 +1,6 @@
 name: gtmworks
 version: 1.0.0
-description: "gtmworks: the main Agent's tool that makes an Agent when an Administrator of the Company asks, the rules in every Agent's prompt (publishing and spending, doing the work in the chat, and connecting only an App an Administrator asked for), the restart of a command server saved again with a new key, and the way back that finishes a sign-in Hermes's own connections tool started. Revision e309dcb8b91e."
+description: "gtmworks: the main Agent's tool that makes an Agent when an Administrator of the Company asks, the rules in every Agent's prompt (publishing and spending, doing the work in the chat, and connecting only an App an Administrator asked for), the restart of a command server saved again with a new key, and the way back that finishes a sign-in Hermes's own connections tool started. Revision e6948ebb7ea3."
 author: gtmworks
 provides_tools:
   - gtmworks_make_agent

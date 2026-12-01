@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { withDriver, engineServing } from './engine-records.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { readApps, testApp, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp } from '../lib/engine/apps.mjs';
+import { readApps, testApp, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, prepareServer } from '../lib/engine/apps.mjs';
 import { readUsage } from '../lib/engine/sessions.mjs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, noteToolSignIns, callbackOf, readAgentSession, readAgentTools, readCompanyUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
@@ -638,30 +638,35 @@ test('a sign-in Hermes’s connections tool started is kept for its Agent and fi
   const profile=companyProfile(company);
   makeProfile(fake,profile);
   fake.settings.bundledPlugin=true;
+  // The App, as the Apps screen adds it: in the Agent's profile, with gtmworks's way back.
+  const at={address:fake.address,managementAddress:fake.managementAddress,profile,key:'test-only-key'};
+  assert.equal(await prepareServer(at,{key:'my-oauth',url:'https://oauth.example/mcp',auth:'oauth',redirectUri:callbackOf('my-oauth')}),null);
   const signIns=[];
   const omar=sessions(fake,{person:owner,isOwner:true,signIns,agents:[leadRow]});
   const member_=sessions(fake,{person:member,isOwner:false,signIns,agents:[leadRow]});
   const conversation='40000000-0000-0000-0000-000000000001';
   const back=key=>callbackOf(key);
+  const now=Date.now()/1000;
   const answer=targets=>({state:'found',messages:[
-   {role:'tool',tool_name:'manage_connections',content:JSON.stringify({targets:[{name:'old-app',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=old-state&redirect_uri=${encodeURIComponent(back('old-app'))}`}]})},
-   {role:'tool',tool_name:'manage_connections',content:JSON.stringify({targets})}]});
+   // A day-old answer, and one of this Run's first call: the stale one could never complete, the recent one is kept.
+   {role:'tool',tool_name:'manage_connections',timestamp:now-86400,content:JSON.stringify({targets:[{name:'stale-app',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=stale-state&redirect_uri=${encodeURIComponent(back('stale-app'))}`}]})},
+   {role:'tool',tool_name:'manage_connections',timestamp:now,content:JSON.stringify({targets:[{name:'old-app',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=old-state&redirect_uri=${encodeURIComponent(back('old-app'))}`}]})},
+   {role:'tool',tool_name:'manage_connections',timestamp:now,content:JSON.stringify({targets})}]});
   const on=targets=>({profile,sessions:{messages:async()=>answer(targets)}});
   const targets=[
    {name:'my-oauth',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=state-oauth-1&redirect_uri=${encodeURIComponent(back('my-oauth'))}`},
    {name:'bare-app',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=state-bare-2&redirect_uri=${encodeURIComponent('http://127.0.0.1:33357/callback')}`},
    {name:'gmail',kind:'hosted',action:'connect',state:'refused'},
    {name:'connected-app',kind:'mcp',action:'authorize',state:'connected'}];
-  // The call that just ended is the last answer in the session; an older answer stays `initiated` there for good, so it
-  // is never kept again. Only an App the tool left waiting with gtmworks's way back counts: one it installed itself comes
-  // back to the Engine's loopback. A Member who is not an Administrator keeps none: the database refuses, as on the Apps
-  // screen.
+  // Every answer of the last few minutes counts (a Run that ended before it was followed may have authorized two Apps),
+  // but a day-old answer can never complete and is never opened. Only an App the tool left waiting with gtmworks's way
+  // back counts: one it installed itself comes back to the Engine's loopback. A Member who is not an Administrator keeps
+  // none: the database refuses, as on the Apps screen.
   assert.deepEqual(await noteToolSignIns(member_.db,{company,conversation,profile,session:'s-1',on:on(targets)}),[],'only an Administrator keeps one');
-  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets)}),['my-oauth'],'the last call\'s sign-in only');
-  assert.equal(signIns.length,1);
-  assert.deepEqual([signIns[0].app,signIns[0].agent_id],['my-oauth',lead],'kept for that App and that Agent');
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets)}),['old-app','my-oauth'],'this Run\'s sign-ins, and none a day old');
+  assert.deepEqual(signIns.map(row=>[row.app,row.agent_id]),[['old-app',lead],['my-oauth',lead]],'each kept for its App and that Agent');
   assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets)}),[],'an answer already kept opens no second row');
-  assert.equal(signIns.length,1);
+  assert.equal(signIns.length,2);
   // The Engine's own callback route knows no such flow: it answers expired, and the plugin's relay finishes it. A wrong
   // state is refused by the receiver the flow waits on.
   fake.settings.oauthReceivers.set(`${profile}:my-oauth`,'the-state');
@@ -671,7 +676,7 @@ test('a sign-in Hermes’s connections tool started is kept for its Agent and fi
   assert.deepEqual(omar.logged,[['app_connected','my-oauth',lead]],'the Activity log names the person and the Agent');
   assert.ok(fake.settings.appTokens.has(`${profile}:my-oauth`),'the Engine saved the App’s sign-in');
   assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets)}),[],'a finished sign-in is never opened again');
-  assert.equal(signIns.length,1,'and no second row is made');
+  assert.equal(signIns.length,2,'and no second row is made');
   assert.equal(JSON.stringify([fake.settings.appTokens,...signIns]).includes('the-state'),false,'no code or state is kept in the row');
  } finally { await fake.close(); }
 });
