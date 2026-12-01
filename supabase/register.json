@@ -131,7 +131,7 @@
   },
   "agent_permission_revokes": {
    "group": "exception",
-   "why": "The hold a revoke of a standing permission takes on its Agent while it reads and writes the list, so no other revoke runs and no Always allow gtmworks delivers is handed to the Engine meanwhile (#166).",
+   "why": "The hold a revoke of a standing permission takes on its Agent while it reads and writes the list, and an Always allow from a Conversation takes while it is delivered, so no other revoke runs and no Always allow gtmworks delivers is handed to the Engine meanwhile (#166, #1125).",
    "goes": "When the Engine's settings route can remove one entry, or writes the list with a version."
   },
   "company_key_holds": {

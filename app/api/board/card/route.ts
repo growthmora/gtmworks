@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { uuid } from '@/lib/company-apps.mjs';
+import { isTaskId } from '@/lib/task-id.mjs';
 import { supabase } from '@/lib/supabase';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { readCompanyCard } from '@/lib/company-card.mjs';
@@ -15,11 +16,11 @@ export async function GET(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'cardNotAllowed'},401);
   const company=request.nextUrl.searchParams.get('company'); const card=request.nextUrl.searchParams.get('card');
-  if(!company||!uuid.test(company)||!card||!/^[A-Za-z0-9_-]{1,64}$/.test(card)) return reply({error:'cardInvalid'},400);
+  if(!company||!uuid.test(company)||!isTaskId(card)) return reply({error:'cardInvalid'},400);
   const allowed=await routePermission(db,'app/api/board/card/route.ts','GET',company,user.id);
   if(allowed==='failed') return reply({error:'cardUnreachable'},503);
   if(allowed!=='allowed') return reply({error:'cardNotFound'},404);
-  const read=await readCompanyCard(db,{company,card});
+  const read=await readCompanyCard(db,{company,card,me:user.id});
   if(read.state==='found') return reply({card:read.card});
   if(read.state==='missing') return reply({error:'cardNotFound'},404);
   if(read.state==='invalid') return reply({error:'cardInvalid'},400);
