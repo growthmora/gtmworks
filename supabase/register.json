@@ -121,7 +121,7 @@
   },
   "agent_key_waits": {
    "group": "exception",
-   "why": "An Agent waiting for its own profile to receive the Company's Provider keys before it starts (#660).",
+   "why": "An Agent waiting for its own profile to receive the Company's Provider keys before it starts (#660), or, in a Company holding no key, for a removed key a worker pass wrote after the removal to be taken from it (#1152).",
    "goes": "When a Provider's API key can be kept once by the Engine for every profile (probe #936)."
   },
   "agent_permission_revoked": {

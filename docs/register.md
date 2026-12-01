@@ -66,7 +66,7 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 | Table | Why it exists | What lets it go |
 |---|---|---|
-| `agent_key_waits` | An Agent waiting for its own profile to receive the Company's Provider keys before it starts (#660). | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
+| `agent_key_waits` | An Agent waiting for its own profile to receive the Company's Provider keys before it starts (#660), or, in a Company holding no key, for a removed key a worker pass wrote after the removal to be taken from it (#1152). | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 | `agent_permission_revoked` | Each entry a revoke took out of an Agent's profile, and when, so a grant older than that revoke names no one and is never written back by a later one (#166). | When the Engine's settings route can remove one entry, or writes the list with a version. |
 | `agent_permission_revokes` | The hold a revoke of a standing permission takes on its Agent while it reads and writes the list, so no other revoke runs and no Always allow gtmworks delivers is handed to the Engine meanwhile (#166). | When the Engine's settings route can remove one entry, or writes the list with a version. |
 | `company_key_holds` | Whether a Company holds a Provider's API key, and whether a copy of it into the profiles is changing or uncertain. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |

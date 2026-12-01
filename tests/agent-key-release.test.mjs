@@ -155,5 +155,9 @@ test('a clean-up wait whose profile the Engine does not hold ends at once, and o
   assert.deepEqual(await pass(overtaken,fake),{released:0});
   assert.deepEqual(fake.settings.profiles.get(other).env,{},'its key is taken all the same');
   assert.equal(overtaken.waits.size,1,'a key change since the count read leaves it for the next pass');
+  // The Owner set the key again: the space holds it, so the profile keeps the copy the set wrote.
+  fake.settings.profiles.get(space).env={OPENROUTER_API_KEY:known}; fake.settings.profiles.get(other).env={OPENROUTER_API_KEY:known};
+  assert.deepEqual(await pass(database([],{clean:[row(other,7)]}),fake),{released:1});
+  assert.equal(fake.settings.profiles.get(other).env.OPENROUTER_API_KEY,known,'a key the space holds again is never taken');
  } finally { await fake.close(); }
 });
