@@ -310,7 +310,7 @@ CREATE FUNCTION public.agent_change_listed(change text, setting text) RETURNS bo
   when 'toolset' then setting='delegation'
   when 'setting' then setting in ('delegation.model','delegation.provider','delegation.max_concurrent_children','delegation.reasoning_effort',
    'delegation.max_spawn_depth','memory.memory_enabled','memory.memory_char_limit','memory.write_approval','skills.write_approval',
-   'display.personality','timezone','agent.reasoning_effort','tts.speed','stt.language')
+   'display.personality','timezone','agent.reasoning_effort','tts.speed')
   else false end;
 $$;
 
