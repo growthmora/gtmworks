@@ -477,19 +477,22 @@ writeProof({step:'toolsets-prepare',profile});
 const pair=JSON.parse(readFileSync(state,'utf8'));
 const first=pair[0];
 const firstEngine=await engineFor(first.company);
-const results=[];
 const toolSearchPlan=messages=>{
- const last=messages.at(-1);
- return last?.role==='user'&&JSON.stringify(last.content).includes('CALL tool_search')
-  ?{id:`call_${randomUUID()}`,type:'function',function:{name:'tool_search',arguments:JSON.stringify({queries:['video','x_search']})}}:null;
+ // The newest user message is the Run's own instruction; a tool message after it means the call is answered.
+ const at=messages.findLastIndex(message=>message.role==='user');
+ if(at<0||!JSON.stringify(messages[at].content).includes('CALL tool_search')) return null;
+ if(messages.slice(at+1).some(message=>message.role==='tool')) return null;
+ return {id:`call_${randomUUID()}`,type:'function',function:{name:'tool_search',arguments:JSON.stringify({queries:['video','x_search']})}};
 };
-const {model}=await fakeModel([],results,toolSearchPlan);
+const {model}=await fakeModel([],[],toolSearchPlan);
 try {
  const profile=first.profile;
- // An Agent's Run on the pinned Engine asks its tool bridge for the three toolsets this release turned on.
+ // An Agent's Run on the pinned Engine asks its tool bridge for the three toolsets this release turned on, and the
+ // Engine's own session record answers what the bridge said.
+ const session=`toolsets-${randomUUID()}`;
  const start=await fetch(`${firstEngine.address}/p/${encodeURIComponent(profile)}/v1/runs`,{method:'POST',
   headers:{Authorization:`Bearer ${firstEngine.key}`,'Content-Type':'application/json'},
-  body:JSON.stringify({input:'CALL tool_search {"queries":["video","x_search"]}\nREPLY ok',session_id:`toolsets-${randomUUID()}`})});
+  body:JSON.stringify({input:'CALL tool_search {"queries":["video","x_search"]}\nREPLY ok',session_id:session})});
  assert.equal(start.status,202,`${profile}'s Run starts`);
  const {run_id}=await start.json();
  const ended=await until('the toolsets Run ends',async()=>{
@@ -497,9 +500,11 @@ try {
   return ['queued','started','running','claimed'].includes(read.status)?null:read;
  },180);
  assert.ok(['completed','failed'].includes(ended.status),JSON.stringify(ended).slice(0,300));
+ const page=await (await manage(firstEngine,`/api/sessions/${encodeURIComponent(session)}/messages?profile=${encodeURIComponent(profile)}&order=oldest&limit=60`)).json();
+ const answers=(page.messages??[]).filter(message=>message.role==='tool').map(message=>String(message.content));
  const tools=['video_analyze','video_generate','x_search'];
- const found=results.find(answer=>tools.every(name=>answer.includes(`"${name}"`)));
- assert.ok(found,`an Agent's Run is offered ${tools.join(', ')} through its tool bridge: ${String(results.at(-1)).slice(0,400)}`);
+ const found=answers.find(answer=>tools.every(name=>answer.includes(`"${name}"`)));
+ assert.ok(found,`an Agent's Run is offered ${tools.join(', ')} through its tool bridge: ${String(answers.at(-1)).slice(0,400)}`);
  writeProof({step:'toolsets',profile,tools});
 } finally { model.close(); model.closeAllConnections(); }
 } else if(step==='second') {
