@@ -1,8 +1,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(50);
--- #166. Who allowed each entry an "Always allow" keeps in the Engine, and when, is the person's own record
--- (record_permission_allowed, #883); the old reply cards are read by none of these functions (#1094); everyone who sees the Agent reads that, only an active Owner or Manager who sees it may revoke,
+-- #166. Who allowed each entry an "Always allow" keeps in the Engine, and when, is the person's own
+-- record (record_permission_allowed, #883); the old reply cards are read by none of these functions
+-- (#1094); everyone who sees the Agent reads that, only an active Owner or Manager who sees it may revoke,
 -- and a revoke is one Company log row. RS Learning: 1 Owner, 2 Manager, 3 and 5 Contributors, 4 Viewer. Ads (own
 -- profile) is shown to 2-5; SEO (own profile) to nobody but the Owner. Karim is a Manager of Aleem only, whose Sara is
 -- another Company's Agent.

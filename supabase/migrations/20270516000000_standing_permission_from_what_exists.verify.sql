@@ -22,6 +22,12 @@ select json_build_object(
   and has_function_privilege('authenticated','public.agent_permission_sending(uuid,uuid)','execute')
   and not has_function_privilege('anon','public.agent_permission_grants(uuid,uuid)','execute')
   and not has_function_privilege('anon','public.agent_permission_sending(uuid,uuid)','execute'),
+ 'earlier_grants_kept',not exists(select 1 from public.reply_cards r join public.conversations v on v.id=r.conversation_id and v.company_id=r.company_id
+   cross join unnest(r.allows) a
+   join public.hermes_agents h on h.id=v.agent_id and h.company_id=v.company_id
+   where r.kind='permission' and r.state='decided' and r.content->>'choice'='always' and r.decided_by is not null and r.decided_at is not null
+    and length(a) between 1 and 1000 and exists(select 1 from public.people p where p.id=r.decided_by)
+    and not exists(select 1 from public.agent_permission_allowed w where w.agent_id=v.agent_id and w.company_id=r.company_id and w.entry=a and w.allowed_at=r.decided_at)),
  'nothing_dropped',to_regclass('public.reply_cards') is not null and to_regclass('public.channel_permissions') is not null
   and to_regclass('public.agent_handovers') is not null
   and to_regprocedure('public.stop_conversation_work(uuid)') is not null and to_regprocedure('public.conversation_title(uuid,text)') is not null

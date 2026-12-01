@@ -8,6 +8,26 @@
 -- Nothing is dropped: every table, column, function and grant stays. The functions keep their signatures and their
 -- callers, so the previous release runs against this schema unchanged (ADR 0023).
 
+-- Who allowed an entry before the present path recorded it (#166, before #1059) was kept only on the old reply cards
+-- and the Channels' requests. It is copied once into the present record, so every grant made then still names its
+-- person and its time; a later revoke still names no one older than it (agent_permission_revoked).
+insert into public.agent_permission_allowed(company_id,agent_id,entry,allowed_by,allowed_at)
+select g.company_id,g.agent_id,g.entry,g.who,g.at from (
+ select r.company_id,v.agent_id,a entry,r.decided_by who,r.decided_at at from public.reply_cards r
+  join public.conversations v on v.id=r.conversation_id and v.company_id=r.company_id
+  cross join unnest(r.allows) a
+  where r.kind='permission' and r.state='decided' and r.content->>'choice'='always'
+ union all
+ select q.company_id,u.agent_id,a,q.decided_by,q.decided_at from public.channel_permissions q
+  join public.channel_runs u on u.message_id=q.message_id and u.run_id=q.run_id
+  cross join unnest(q.allows) a
+  where q.state='decided' and q.content->>'choice'='always'
+) g
+where g.agent_id is not null and g.who is not null and g.at is not null and length(g.entry) between 1 and 1000
+ and exists(select 1 from public.hermes_agents h where h.id=g.agent_id and h.company_id=g.company_id)
+ and exists(select 1 from public.people p where p.id=g.who)
+ and not exists(select 1 from public.agent_permission_allowed w where w.agent_id=g.agent_id and w.company_id=g.company_id and w.entry=g.entry and w.allowed_at=g.at);
+
 -- Who allowed each of the Agent's entries, and when: the present path's record, less any entry a later revoke took out.
 create or replace function public.agent_permission_grants(c uuid, agent uuid)
 returns table(entry text, allowed_by text, allowed_at timestamptz)
