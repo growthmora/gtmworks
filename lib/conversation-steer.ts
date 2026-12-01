@@ -84,11 +84,12 @@ export async function permitEngineRun(db:Database,steer:Steer&{permission:string
  // (begin_permission_delivery, ADR 0036's note of 2026-11-29): while a revoke holds it, the press is refused and nothing
  // is delivered or recorded; while it is being delivered, a revoke of the Agent waits. The hold ends once the Engine
  // answered; one whose answer never came is left to run out by itself (a minute), as the choice may still land.
+ // Another tab's claim on the card is answered first, as ever; a claim this press cannot deliver is let go.
+ if(!claimAnswer(steer.run,steer.permission,{choice:steer.choice})) return lapsed();
  const held=steer.choice==='always'?await holdAgent(db,steer):null;
- if(held&&'error' in held) return held;
- let landing=false;
+ if(held&&'error' in held) { forgetAnswer(steer.run,steer.permission); return held; }
+ let mayStillLand=false;
  try {
-  if(!claimAnswer(steer.run,steer.permission,{choice:steer.choice})) return lapsed();
   const delivered=await open.engine.runs.permit(steer.run,steer.permission,steer.choice);
   if(delivered==='answered') {
    confirmAnswer(steer.run,steer.permission);
@@ -100,10 +101,10 @@ export async function permitEngineRun(db:Database,steer:Steer&{permission:string
    return {state:'decided',choice:steer.choice,at,first:true};
   }
   forgetAnswer(steer.run,steer.permission);
-  landing=delivered==='unreachable';
-  return landing?{error:'conversationEngineNotReached',status:502}:lapsed();
+  mayStillLand=delivered==='unreachable';
+  return mayStillLand?{error:'conversationEngineNotReached',status:502}:lapsed();
  } finally {
-  if(held&&!landing) await db.rpc('end_permission_delivery',{c:steer.company,conversation:steer.conversation,held:held.until}).then(()=>{},()=>{});
+  if(held&&!mayStillLand) await db.rpc('end_permission_delivery',{c:steer.company,conversation:steer.conversation,held:held.until}).then(()=>{},()=>{});
  }
 }
 // The Agent's hold for one Always allow: the time it lasts until, or the refusal. Another holder is a revoke, or another
