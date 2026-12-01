@@ -8,11 +8,11 @@ A mark has a short life: gtmworks marks a session again before each Run it start
 
 A mark names the tools it lets the session use (#1133): an Owner's Conversation with any Agent may start an App's
 sign-in, and only the Owner's Conversation with the main Agent may use the team tools: make an Agent, change an Agent's setting or
-remove an Agent (#885, #1134, #1136). A mark written by an earlier release names none, and lets both.
+remove an Agent (#885, #1134, #1136). A mark written by an earlier release names no tool, and lets every one.
 
-When a mark was written tells the removal tool that the Administrator wrote again (#1136): gtmworks marks the session
-before each Run it starts for the Administrator's message, and at no other time, so a mark newer than the one a removal
-was asked under is a new message from them (removals.py)."""
+When a mark was written tells the removal tool which turn a new message from the Administrator started (#1136): gtmworks
+marks the session before each Run it starts for their message, and the plugin keeps the mark each turn began under
+(removals.py)."""
 from __future__ import annotations
 
 import json

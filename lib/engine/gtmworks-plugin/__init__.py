@@ -15,8 +15,8 @@ folder in the Work sandbox, the line that reads the Company's shared Skills fold
 (#1057). The settings tool writes one Agent's own profile: its model, its Fallback model, its thinking effort, its
 learning mode or its instructions, through the same shape gtmworks's settings screens write, and answers the value before
 and after. Neither is written or checked again by gtmworks. The removal tool deletes another Agent's profile with the
-Engine's own delete_profile, only in a later turn than the one it was first asked in (removals.py); gtmworks then removes
-the Agent's own rows.
+Engine's own delete_profile, only in a later turn than the one it was first asked in, which its ``pre_llm_call`` hook
+tells it (removals.py); gtmworks then removes the Agent's own rows.
 
 The rule is a section of every session's system prompt (#1056), so it reaches a Run, a team chat turn, a Routine and a
 board worker on every profile, and no profile's own settings or instructions remove it. gtmworks tells the plugin, through
@@ -627,15 +627,22 @@ REMOVE_SCHEMA = {
 }
 
 
-def _goes(name: str) -> str:
-    return (f"Removing {name} removes for good its memory, Skills, Routines, keys and every Conversation with it, and "
+def _asking(name: str, waiting: bool) -> str:
+    """What the main Agent tells the Administrator before a removal: what goes for good, and that it waits for their
+    answer in a new message."""
+    goes = (f"Removing {name} removes for good its memory, Skills, Routines, keys and every Conversation with it, and "
             "cannot be undone. Nothing is removed yet.")
+    if waiting:
+        return (f"{goes} The Administrator has not answered yet: ask them whether to remove {name}, and call again "
+                "only after they answer yes in a new message.")
+    return f"{goes} Ask the Administrator whether to remove {name}, and call again for {name} only after they answer yes in a new message."
 
 
 def remove_agent(args: dict, **kwargs) -> str:
     session = str(kwargs.get("session_id") or "")
     mark = marks.read(session)
-    # A team tool, as the make tool: a mark for App sign-ins alone (an Owner's Conversation with another Agent) lets none.
+    # A team tool, as the make tool: a mark for App sign-ins alone (an Administrator's Conversation with another Agent)
+    # lets none.
     if not marks.allows(mark, "make"):
         return _refused(NOT_OWNER_REMOVE)
     name = str(args.get("agent") or "").strip()
@@ -652,19 +659,14 @@ def remove_agent(args: dict, **kwargs) -> str:
             return _refused(f"No Agent named {name} is on the team.")
         person = mark["person"]
         asked = removals.asked(session)
-        if not removals.answered(asked, person, found.name, mark.get("marked")):
-            same = bool(asked) and asked["person"] == person and asked["agent_profile"] == found.name
-            if same:
-                # Asked again before the Administrator wrote: what was asked stays under its own mark.
-                return _answer(True, agent=found.display_name, removed=False,
-                               ask=(f"{_goes(found.display_name)} The Administrator has not answered yet: ask them whether "
-                                    f"to remove {found.display_name}, and call again only after they answer yes in a new "
-                                    "message."))
-            removals.ask(session, person, found.name, mark.get("marked") or 0)
-            return _answer(True, agent=found.display_name, removed=False,
-                           ask=(f"{_goes(found.display_name)} Ask the Administrator whether to remove "
-                                f"{found.display_name}, and call again for {found.display_name} only after they answer "
-                                "yes in a new message."))
+        current = removals.turn(session)
+        if not removals.answered(asked, person, found.name, current):
+            waiting = removals.same(asked, person, found.name) and bool(current) and current["turn_id"] == asked["turn_id"]
+            # Asked again in the turn it was asked in: what was asked stays under its own turn. Anything else is a
+            # first call, for the Agent it names.
+            if not waiting:
+                removals.ask(session, person, found.name, current)
+            return _answer(True, agent=found.display_name, removed=False, ask=_asking(found.display_name, waiting))
         profiles.delete_profile(found.name, yes=True)
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
         return _refused(f"The Engine could not remove the Agent ({type(exc).__name__}).")
@@ -675,6 +677,17 @@ def remove_agent(args: dict, **kwargs) -> str:
     except Exception:  # noqa: BLE001 - the profile is already gone; the slow pass finds nothing, the reply still says so
         pass
     return _answer(True, agent=found.display_name, profile=found.name, removed=True)
+
+
+def _removal_turn(session_id="", turn_id="", **kwargs) -> None:
+    """At the start of each turn of the main Agent, in a session marked for the team tools: the turn's own id and the
+    mark it began under, which the removal tool reads to tell a later turn from the one it asked in (removals.py)."""
+    try:
+        mark = marks.read(str(session_id or ""))
+        if marks.allows(mark, "make") and turn_id:
+            removals.began(str(session_id), str(turn_id), mark.get("marked") or 0)
+    except Exception:  # noqa: BLE001 - a turn not kept only means no removal is carried out in it
+        pass
 
 
 def _rule(_info) -> str:
@@ -737,3 +750,5 @@ def register(ctx) -> None:
                           description=SETTING_SCHEMA["description"])
         ctx.register_tool(name=REMOVE_TOOL, toolset="gtmworks", schema=REMOVE_SCHEMA, handler=remove_agent,
                           description=REMOVE_SCHEMA["description"])
+        # Each turn's own id, so a removal is carried out only in a turn after the one it was asked in (#1136).
+        ctx.register_hook("pre_llm_call", _removal_turn)

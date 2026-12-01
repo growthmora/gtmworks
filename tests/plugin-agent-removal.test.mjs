@@ -9,9 +9,9 @@ import { tmpdir } from 'node:os';
 // #1136 (spec #1124): the main Agent removes an Agent for an Administrator, after asking once. The plugin's Python is
 // imported with a stand-in hermes_cli.profiles (the Engine's list and its delete) and its own store on a file of the
 // test's, so the two-turn rule is held as the plugin keeps it: a first call removes nothing and says what goes for good;
-// only a call after gtmworks marked the session again (the Administrator's next message starts a new Run) removes, and
-// only the Agent named first. A call in the same turn, a call naming another Agent, the main Agent itself and a session
-// no Administrator asked in remove nothing.
+// only a call in a later turn, one that began after gtmworks marked the session again for the Administrator's next
+// message, removes, and only the Agent named first. A call in the same turn (even after the Administrator wrote again
+// while it ran), a call naming another Agent, the main Agent itself and a session no Administrator asked in remove nothing.
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const plugin=join(root,'lib/engine/gtmworks-plugin');
 const script=String.raw`
@@ -68,21 +68,35 @@ module.marks.read = read
 def call(agent, session='s'):
     return json.loads(module.remove_agent({'agent': agent}, session_id=session))
 
+turns = iter(range(1, 100))
+def turn(marked_at=None):
+    # A new message from the Administrator: gtmworks marks the session again, then its Run starts a turn.
+    if marked_at is not None:
+        marked['s'] = marked_at
+    module._removal_turn(session_id='s', turn_id=f's:s:{next(turns)}')
+
 out = {}
 out['unmarked'] = call('Writer', 'unmarked')
 out['signins'] = call('Writer', 'signins')
+turn()
 out['main'] = call('Lead')
 out['unknown'] = call('Nobody')
 out['first'] = call('Writer')
 out['same_turn'] = call('Writer')
+# The Administrator writes again while this turn is still running: the mark is newer, but the turn is the same one.
+marked['s'] = 1.5
+out['same_turn_after_message'] = call('Writer')
 out['held_after_same_turn'] = writer in held
-marked['s'] = 2.0
+turn(2.0)
 out['other'] = call('SEO')
 out['held_after_other'] = [writer in held, seo in held]
-marked['s'] = 3.0
+turn(3.0)
 out['writer_after_other'] = call('Writer')
 out['held_after_writer_named_again'] = writer in held
-marked['s'] = 4.0
+# A new turn with no newer mark (no message from the Administrator started it) carries nothing out.
+module._removal_turn(session_id='s', turn_id='s:s:unasked')
+out['turn_without_message'] = call('Writer')
+turn(4.0)
 out['confirmed'] = call('Writer')
 out['deleted'] = deleted
 out['again'] = call('Writer')
@@ -110,6 +124,7 @@ test('the main Agent asks once, and removes only the Agent named first, in a lat
   // Asked and "confirmed" in the same turn, with no new message from the Administrator: nothing is removed.
   assert.equal(out.same_turn.removed,false);
   assert.match(out.same_turn.ask,/has not answered yet/);
+  assert.equal(out.same_turn_after_message.removed,false,'a message sent while the turn runs does not make it a later turn');
   assert.equal(out.held_after_same_turn,true);
   // A later call naming another Agent removes nothing: it asks again, for that Agent.
   assert.deepEqual([out.other.removed,out.other.agent],[false,'SEO']);
@@ -117,6 +132,7 @@ test('the main Agent asks once, and removes only the Agent named first, in a lat
   // Naming the first Agent again after that is a new first call: the confirmation is for the Agent named last.
   assert.equal(out.writer_after_other.removed,false);
   assert.equal(out.held_after_writer_named_again,true);
+  assert.equal(out.turn_without_message.removed,false,'a turn no new message started carries nothing out');
   // After the Administrator's answer, in a later turn, the Agent named is removed and the act is kept.
   assert.deepEqual([out.confirmed.success,out.confirmed.removed,out.confirmed.agent],[true,true,'Writer']);
   assert.deepEqual(out.deleted,[`ag-${'a'.repeat(32)}`]);
