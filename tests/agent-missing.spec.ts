@@ -89,5 +89,10 @@ test('a Conversation with the missing Agent says so and sends nothing',async({pa
  const answer=await page.request.post('/api/conversations',{data:{company,conversation:'6f000000-0000-0000-0000-000000000001',agent:writer,sendKey:randomUUID(),message:'Write the launch post.'}});
  expect(answer.status()).toBe(409);
  expect((await answer.json()).error).toBe('conversationAgentMissing');
+ // Sent from the composer, the refusal is its line under the box, and the page stays (#1120: it fell to the error page).
+ await page.getByRole('textbox',{name:'Message'}).fill('Write the launch post.');
+ await page.getByRole('button',{name:'Send',exact:true}).click();
+ await expect(page.locator('.composer-error')).toHaveText('This agent’s profile is gone from the agent engine, so nothing was sent. Restore the engine’s backup, or remove the agent.');
+ await expect(page.getByRole('textbox',{name:'Message'})).toBeVisible();
  expect(fake.settings.runs.length,'nothing is sent').toBe(runs);
 });

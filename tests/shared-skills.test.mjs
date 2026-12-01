@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineRecord, engineServing } from './engine-records.mjs';
-import { makeSharedSpace as provideCompanySharedSpace, sharedSpace } from '../lib/shared-skills.mjs';
+import { makeSharedSpace as provideCompanySharedSpace, sharedSpace, lockedSkills, sharedSkillNames, noBusinessLines } from '../lib/shared-skills.mjs';
 import { knowledgeSkill, readKnowledge, saveKnowledge } from '../lib/company-knowledge-skill.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
-import { provideSharedSpace, provideCompanySpace, writeSharedSkill, releaseSharedSkill } from '../lib/engine/skills.mjs';
+import { provideSharedSpace, provideCompanySpace, writeSharedSkill, releaseSharedSkill, holdSharedSkill } from '../lib/engine/skills.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
@@ -17,6 +17,7 @@ const hex=id=>id.replaceAll('-','');
 const space=company=>`cs-${hex(company)}`;
 const folder=company=>`/opt/data/profiles/${space(company)}/skills`;
 const [lead,made]=['co-'+hex(rs),'ag-a0000000000000000000000000000002'];
+const made1=company=>`ag-b${hex(company).slice(1)}`;
 for(const company of [rs,aleem]) engineRecord(company,{address:'http://127.0.0.1:9'});
 const bothServing=async(/** @type {any} */ options)=>{ const fake=await engineServing(rs,options); engineRecord(aleem,fake); return fake; };
 const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
@@ -49,36 +50,88 @@ test('a Company\'s shared space is made once with its Company knowledge empty an
  } finally { await fake.close(); }
 });
 
-test('a profile made reading the shared folder lists the Company knowledge as shared, holds it locked, and nothing writes it again', async () => {
+test('a profile made reading the shared folder lists each locked shared Skill as shared, holds each locked, and nothing writes them again', async () => {
  const fake=await bothServing();
  try {
-  const space1=await provideCompanySpace(install(fake),{name:space(rs),skill:'company-knowledge',content:knowledgeSkill({})});
+  const space1=await provideCompanySpace(install(fake),{name:space(rs),skills:lockedSkills});
   assert.equal(space1.state,'provided');
   const asked=fake.settings.managementRequests.length;
-  for(const name of [lead,made]) assert.equal((await provideProfile(install(fake),{name,soul:'',config:profileConfig(name),shared:{folder:space1.folder,skill:'company-knowledge'}})).state,'configured');
+  for(const name of [lead,made]) assert.equal((await provideProfile(install(fake),{name,soul:'',config:profileConfig(name),shared:{folder:space1.folder,skills:sharedSkillNames}})).state,'configured');
   const makes=fake.settings.managementRequests.slice(asked);
   for(const name of [lead,made]) {
    assert.deepEqual(fake.settings.profiles.get(name).config,{...profileConfig(name),skills:{external_dirs:[folder(rs)]}},name);
-   assert.ok(fake.settings.skillLocks.has(`${name}:company-knowledge`),`${name} holds the Company knowledge locked`);
    const listed=await (await fetch(`${fake.managementAddress}/api/skills?profile=${name}`,{headers:{Authorization:'Bearer test-only-key'}})).json();
-   assert.deepEqual(listed.filter(skill=>skill.name==='company-knowledge').map(skill=>[skill.provenance,skill.locked]),[['external',true]],name);
+   for(const skill of ['company-knowledge','business-lines']) {
+    assert.ok(fake.settings.skillLocks.has(`${name}:${skill}`),`${name} holds ${skill} locked`);
+    assert.deepEqual(listed.filter(row=>row.name===skill).map(row=>[row.provenance,row.locked]),[['external',true]],`${name} ${skill}`);
+   }
   }
   // Made once: the key, the settings and the lock are written, and nothing is read back.
   const written=makes.filter(request=>request.path.endsWith(`?profile=${made}`)).map(request=>`${request.method} ${request.path.split('?')[0]}`);
-  assert.deepEqual(written,['PUT /api/env','PUT /api/config','PUT /api/skills/lock']);
+  assert.deepEqual(written,['PUT /api/env','PUT /api/config','PUT /api/skills/lock','PUT /api/skills/lock']);
+ } finally { await fake.close(); }
+});
+
+test('the shared space is made with every locked Skill, each empty and locked there, and a space with more is made the same way', async () => {
+ // #1155: the space holds any number of locked Skills, not only the Company knowledge.
+ const fake=await bothServing();
+ try {
+  assert.deepEqual(sharedSkillNames,['company-knowledge','business-lines']);
+  assert.equal((await provideCompanySharedSpace(await companyEngine(rs),rs)).state,'provided');
+  assert.equal(skillOf(fake,rs,'business-lines'),noBusinessLines,'the Business lines start with none');
+  for(const skill of sharedSkillNames) assert.ok(fake.settings.skillLocks.has(`${space(rs)}:${skill}`),`${skill} locked on the space`);
+  const three=[...lockedSkills,{name:'house-rules',content:'---\nname: house-rules\ndescription: Rules\n---\nNone.\n'}];
+  const made=await provideCompanySpace(install(fake),{name:space(aleem),skills:three});
+  assert.equal(made.state,'provided');
+  for(const {name,content} of three) {
+   assert.equal(skillOf(fake,aleem,name),content,name);
+   assert.ok(fake.settings.skillLocks.has(`${space(aleem)}:${name}`),`${name} locked on the space`);
+  }
+  assert.equal((await provideProfile(install(fake),{name:made1(aleem),soul:'',config:profileConfig(made1(aleem)),shared:{folder:made.folder,skills:three.map(skill=>skill.name)}})).state,'configured');
+  for(const {name} of three) assert.ok(fake.settings.skillLocks.has(`${made1(aleem)}:${name}`),`the profile holds ${name} locked`);
+  assert.deepEqual((await provideCompanySpace(install(fake),{name:space(aleem),skills:[]})).state,'failed','a space needs a Skill');
+  assert.deepEqual((await provideProfile(install(fake),{name:made1(aleem),soul:'',config:profileConfig(made1(aleem)),shared:{folder:made.folder,skills:[]}})).state,'failed');
+ } finally { await fake.close(); }
+});
+
+test('a space made before a Skill joined the list is given it once, and a profile made before it is locked on it once', async () => {
+ // #1155: the first start after the update gives an older space the new Skill and every older profile its lock.
+ const fake=await bothServing();
+ try {
+  const old=await provideCompanySpace(install(fake),{name:space(rs),skills:[lockedSkills[0]]});
+  await provideProfile(install(fake),{name:made,soul:'',config:profileConfig(made),shared:{folder:old.folder,skills:['company-knowledge']}});
+  assert.deepEqual(await holdSharedSkill(install(fake),{profile:made,skill:'business-lines'}),{state:'absent'},'not in the space yet');
+  fake.settings.skills.get(space(rs)).set('company-knowledge','---\nname: company-knowledge\ndescription: x\n---\nKept.\n');
+  assert.equal((await provideCompanySharedSpace(await companyEngine(rs),rs)).state,'provided');
+  assert.match(skillOf(fake,rs),/Kept\./,'the Company knowledge keeps its text');
+  assert.equal(skillOf(fake,rs,'business-lines'),noBusinessLines);
+  assert.ok(fake.settings.skillLocks.has(`${space(rs)}:business-lines`));
+  assert.equal(fake.settings.skillLocks.has(`${made}:business-lines`),false);
+  assert.deepEqual(await holdSharedSkill(install(fake),{profile:made,skill:'business-lines'}),{state:'locked'});
+  assert.ok(fake.settings.skillLocks.has(`${made}:business-lines`));
+  const asked=fake.settings.managementRequests.length;
+  assert.deepEqual(await holdSharedSkill(install(fake),{profile:made,skill:'business-lines'}),{state:'unchanged'},'a second start writes nothing');
+  assert.deepEqual(fake.settings.managementRequests.slice(asked).map(request=>request.method),['GET']);
+  // A profile that reads no shared folder, one holding its own Skill by that name, and one the Engine does not have.
+  fake.settings.profiles.get(made).config.skills={};
+  assert.deepEqual(await holdSharedSkill(install(fake),{profile:made,skill:'business-lines'}),{state:'absent'});
+  fake.settings.skills.set(made,new Map([['business-lines','---\nname: business-lines\ndescription: mine\n---\nMine.\n']]));
+  assert.deepEqual(await holdSharedSkill(install(fake),{profile:made,skill:'business-lines'}),{state:'absent'},'an own Skill of the name is not locked here');
+  assert.deepEqual(await holdSharedSkill(install(fake),{profile:'ag-f0000000000000000000000000000009',skill:'business-lines'}),{state:'missing'});
+  for(const profile of [space(rs),'default']) assert.deepEqual(await holdSharedSkill(install(fake),{profile,skill:'business-lines'}),{state:'failed'},profile);
  } finally { await fake.close(); }
 });
 
 test('a profile is not made reading a space whose Skill the Engine lost, so a later make can try again', async () => {
  const fake=await bothServing();
  try {
-  const made1=await provideCompanySpace(install(fake),{name:space(rs),skill:'company-knowledge',content:knowledgeSkill({})});
+  const made1=await provideCompanySpace(install(fake),{name:space(rs),skills:lockedSkills});
   fake.settings.skills.get(space(rs)).delete('company-knowledge');
-  assert.equal((await provideProfile(install(fake),{name:lead,soul:'',config:profileConfig(lead),shared:{folder:made1.folder,skill:'company-knowledge'}})).state,'failed');
+  assert.equal((await provideProfile(install(fake),{name:lead,soul:'',config:profileConfig(lead),shared:{folder:made1.folder,skills:sharedSkillNames}})).state,'failed');
   // The next make finds the space again, makes the Skill empty, and the profile is made.
-  const again=await provideCompanySpace(install(fake),{name:space(rs),skill:'company-knowledge',content:knowledgeSkill({})});
+  const again=await provideCompanySpace(install(fake),{name:space(rs),skills:lockedSkills});
   assert.equal(again.state,'provided');
-  assert.equal((await provideProfile(install(fake),{name:lead,soul:'',config:profileConfig(lead),shared:{folder:again.folder,skill:'company-knowledge'}})).state,'configured');
+  assert.equal((await provideProfile(install(fake),{name:lead,soul:'',config:profileConfig(lead),shared:{folder:again.folder,skills:sharedSkillNames}})).state,'configured');
   assert.ok(fake.settings.skillLocks.has(`${lead}:company-knowledge`));
  } finally { await fake.close(); }
 });
@@ -87,9 +140,9 @@ test('a space whose lock the Engine refuses is not provided, so no profile is ma
  const fake=await bothServing();
  try {
   fake.settings.skillLockFail=true;
-  assert.equal((await provideCompanySpace(install(fake),{name:space(rs),skill:'company-knowledge',content:knowledgeSkill({})})).state,'failed');
+  assert.equal((await provideCompanySpace(install(fake),{name:space(rs),skills:lockedSkills})).state,'failed');
   fake.settings.skillLockFail=false;
-  assert.equal((await provideCompanySpace(install(fake),{name:space(rs),skill:'company-knowledge',content:knowledgeSkill({})})).state,'provided');
+  assert.equal((await provideCompanySpace(install(fake),{name:space(rs),skills:lockedSkills})).state,'provided');
   assert.ok(fake.settings.skillLocks.has(`${space(rs)}:company-knowledge`));
  } finally { fake.settings.skillLockFail=false; await fake.close(); }
 });
@@ -99,7 +152,7 @@ test('the Company knowledge people saved is kept when the space is made again', 
  try {
   const engine=await companyEngine(rs);
   const first=await provideCompanySharedSpace(engine,rs);
-  await provideProfile(install(fake),{name:lead,soul:'',config:profileConfig(lead),shared:{folder:first.folder,skill:'company-knowledge'}});
+  await provideProfile(install(fake),{name:lead,soul:'',config:profileConfig(lead),shared:{folder:first.folder,skills:sharedSkillNames}});
   const people={rpc:async(name,args)=>name==='check_company_knowledge'?{data:args.body,error:null}:name==='company_engine_target'?{data:[{profile:lead,profiles:[lead]}],error:null}:{data:null,error:null}};
   assert.equal(await saveKnowledge(people,{company:rs,part:'voice',body:'Like a colleague.'}),'companyKnowledgeSaved');
   assert.equal((await provideCompanySharedSpace(engine,rs)).state,'provided');
@@ -113,14 +166,14 @@ test('the driver asks the Engine about reserved names only, and a refused key is
   const hermes=install(fake);
   assert.deepEqual(await provideSharedSpace(hermes,{name:'co-'+hex(rs)}),{state:'failed',folder:null});
   assert.deepEqual(await provideSharedSpace(hermes,{name:'default'}),{state:'failed',folder:null});
-  assert.deepEqual(await provideCompanySpace(hermes,{name:'default',skill:'company-knowledge',content:'x'}),{state:'failed',folder:null});
+  assert.deepEqual(await provideCompanySpace(hermes,{name:'default',skills:[{name:'company-knowledge',content:'x'}]}),{state:'failed',folder:null});
   assert.deepEqual(await writeSharedSkill(hermes,{space:lead,name:'company-knowledge',content:'x'}),{state:'failed'});
   for(const profile of [space(rs),'default','writer']) assert.deepEqual(await releaseSharedSkill(hermes,{profile,skill:'team-lessons'}),{state:'failed'},profile);
-  assert.deepEqual((await provideProfile(hermes,{name:lead,soul:'',config:profileConfig(lead),shared:{folder:'relative/skills',skill:'company-knowledge'}})).state,'failed');
+  assert.deepEqual((await provideProfile(hermes,{name:lead,soul:'',config:profileConfig(lead),shared:{folder:'relative/skills',skills:sharedSkillNames}})).state,'failed');
   assert.deepEqual(fake.settings.managementRequests,[]);
   const refused={...hermes,key:'wrong-key'};
   assert.deepEqual(await provideSharedSpace(refused,{name:space(rs)}),{state:'refused',folder:null});
-  assert.deepEqual(await provideCompanySpace(refused,{name:space(rs),skill:'company-knowledge',content:'x'}),{state:'refused',folder:null});
+  assert.deepEqual(await provideCompanySpace(refused,{name:space(rs),skills:[{name:'company-knowledge',content:'x'}]}),{state:'refused',folder:null});
   assert.deepEqual(await writeSharedSkill(refused,{space:space(rs),name:'company-knowledge',content:'x'}),{state:'refused'});
   assert.deepEqual(await releaseSharedSkill(refused,{profile:lead,skill:'team-lessons'}),{state:'refused'});
   assert.deepEqual(await provideSharedSpace({...hermes,address:'http://8.8.8.8:8642',managementAddress:undefined},{name:space(rs)}),{state:'unreachable',folder:null});

@@ -304,3 +304,17 @@ or a review, or being worked as stopped with its Agent, and a done Card done aga
 Card puts it back to `ready` and asks for a tick, so its Agent goes on. Nothing gtmworks can ask puts a Card back into
 `blocked` or `review` on this Engine without starting it: a Card that waited on you comes back stopped in Planned, not
 in Waiting on you.
+
+## 11. A Card a person stopped, and one its Agent scheduled (#906)
+
+Read in the pinned image's source (`hermes_cli/kanban_db.py` schedule_task, `tools/kanban_tools.py` kanban_schedule,
+`plugins/kanban/dashboard/plugin_api.py` get_board), not measured. Both a person's Stop (reclaim, then `PATCH status:
+scheduled`) and an Agent's own `kanban_schedule` leave a Card `scheduled`, with a `scheduled` event whose payload is
+`{reason}`. An Agent's tool ends the Run it is in (`expected_run_id` is its own), so the event's `run_id` names that Run;
+gtmworks parks a Card only once no Run is open (the reclaim ended it, or a restore holds a Card with none), and the
+event names none. The Engine records no time a scheduled Card is due. So gtmworks reads a `scheduled` Card as stopped
+only when its latest `scheduled` event has no Run (`lib/engine/board.mjs` parkedByPerson).
+
+`GET /board` counts every link of a Card (`link_counts.parents`), done and archived parents included, and carries no
+event. A `scheduled` Card, and a `todo` Card with a link, are read whole (`GET /tasks/{id}`) for the parents it still
+waits for and how it was parked.

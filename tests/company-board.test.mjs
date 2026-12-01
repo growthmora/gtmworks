@@ -66,9 +66,10 @@ test('every Card on the Engine is in its column with its title, its Agent and it
   // The answer names no profile and no key: the browser never learns how the Engine is reached.
   const sent=JSON.stringify(read);
   for(const secret of [fake.settings.key,companyProfile,profileOf(ads),fake.address,fake.managementAddress]) assert.ok(!sent.includes(secret),secret);
-  // The board was read on the management listener with the Engine's key, and nothing was written there.
+  // The board was read on the management listener with the Engine's key, and nothing was written there: the board, and
+  // the Card that may wait for another read whole for the Cards it still waits for (#906).
   const asked=fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban'));
-  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`),['GET /api/plugins/kanban/board']);
+  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`),['GET /api/plugins/kanban/board',`GET /api/plugins/kanban/tasks/${waits}`]);
   assert.equal(asked[0].authorization,`Bearer ${fake.settings.key}`);
  } finally { await fake.close(); }
 });
@@ -195,5 +196,34 @@ test('each Card carries its Project name, and one only hidden Cards hold is not 
   assert.equal(shown[launch].project,'Spring launch');
   assert.equal(shown[plain].project,null);
   assert.ok(!JSON.stringify(read).includes('Secret project'));
+ } finally { await fake.close(); }
+});
+
+// #906: "Waits for N" counts the Cards a Card still waits for, not every Card it was linked to: one done or archived is
+// waited for no more, on the board and in the Card's window.
+test('a Card waits for its open parents only', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const card=fields=>kanban.task(fields).id;
+  const parents=[card({title:'Brief',status:'done'}),card({title:'Photos',status:'done'}),card({title:'Prices',status:'ready'})];
+  const waits=card({title:'Launch post',status:'todo'});
+  for(const parent of parents) kanban.link(parent,waits);
+  // A Card whose parents are all done, which the Engine has not promoted yet: it waits for none.
+  const free=card({title:'Thank-you email',status:'todo'});
+  kanban.link(parents[0],free); kanban.link(parents[1],free);
+  const shown=Object.fromEntries((await readCompanyBoard(reader(),{company,me:omar})).cards.map(found=>[found.id,found.symbol]));
+  assert.deepEqual(shown[waits],{kind:'waits',count:1});
+  assert.equal(shown[free],null);
+  const { readCompanyCard }=await import('../lib/company-card.mjs');
+  const windowReader={...reader(),from:table=>{ const read={select:()=>read,eq:()=>read,is:()=>read,order:()=>read,maybeSingle:async()=>({data:table==='members'?{role:'owner'}:null,error:null}),then:(done,failed)=>Promise.resolve({data:table==='members'?members:[],error:null}).then(done,failed)}; return read; }};
+  assert.deepEqual((await readCompanyCard(windowReader,{company,me:omar,card:waits})).card.symbol,{kind:'waits',count:1});
+  assert.equal((await readCompanyCard(windowReader,{company,me:omar,card:free})).card.symbol,null);
+  // A Card the Engine does not answer for whole waits for one, never the board's count of every link.
+  fake.settings.managedFail=(method,path)=>path===`/api/plugins/kanban/tasks/${waits}`?500:null;
+  const unread=Object.fromEntries((await readCompanyBoard(reader(),{company,me:omar})).cards.map(found=>[found.id,found.symbol]));
+  assert.deepEqual(unread[waits],{kind:'waits',count:1});
+  kanban.link(card({title:'Logo',status:'ready'}),waits);
+  assert.deepEqual(Object.fromEntries((await readCompanyBoard(reader(),{company,me:omar})).cards.map(found=>[found.id,found.symbol]))[waits],{kind:'waits',count:1});
  } finally { await fake.close(); }
 });

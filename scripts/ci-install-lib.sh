@@ -6,6 +6,14 @@
 # A failure keeps the sentence and the prefix of the area that prints it: fail_prefix names the step the area ran in
 # before the move (#402).
 fail() { echo "${fail_prefix}$1" >&2; exit 1; }
+# An area's `install.sh update "$INSTALL_REF"` downloads that commit's source, while the install it updates and the image
+# its checks run in come from this checkout: a source other than the checkout (a pull request's head behind its merge
+# with main) has the Engine load another plugin revision than the image expects, and the checks after it wait out their
+# job (#1181). Each such area asks first, so that difference fails at once with both commits named.
+update_source_is_checkout() {
+  local checkout; checkout=$(git rev-parse HEAD) || fail 'the checked-out commit is read before the update'
+  [ "${INSTALL_REF:-}" = "$checkout" ] || fail "the update source ${INSTALL_REF:-(no INSTALL_REF)} is not the checked-out commit $checkout"
+}
 # The failed update prints the update's own log before its sentence.
 fail_update() { cat update.log >&2; fail "$1"; }
 # An area starts from the proof's own sentence and the summary trap (#402, #411), so no area relies on what an earlier
@@ -108,7 +116,9 @@ web_image_tag() { sed -n '/^  web:$/,/^  [a-z]/s/^    image: //p' docker-compose
 # database, so the backup area writes them before its archive and reads them back after the restore.
 lifecycle() { engine_node "$(first_engine_key)" - "$1" < scripts/check-install.mjs; }
 # Each Engine is its own Compose project (ADR 0018), so removing the install removes every one of them: the first
-# Engine, every Company's Engine under .engines/, and the one container a release before #385 ran an Engine in.
+# Engine, every Company's Engine under .engines/, and the one container a release before #385 ran an Engine in. Each
+# Engine's Screen driver (#711) stays after it exits with the Engine's data volume mounted, so it goes before the volumes:
+# left behind, it keeps the volume and the next install's Engine starts on the removed one's data (#850).
 remove_engine() {
   for folder in .engines/*/; do
     [ -f "$folder/.env" ] || continue
@@ -116,11 +126,11 @@ remove_engine() {
     volume=$(engine_value "$folder" VOLUME)
     network=$(engine_value "$folder" NETWORK)
     slug=${name#gtmworks-engine-}
-    docker rm -f "$name" "gtmworks-sandbox-$slug" "gtmworks-exit-$slug" > /dev/null 2>&1 || true
+    docker rm -f "$name" "gtmworks-sandbox-$slug" "gtmworks-exit-$slug" "gtmworks-screen-driver-$slug" > /dev/null 2>&1 || true
     docker volume rm "$volume" "gtmworks-work-$slug" "gtmworks-sandbox-hostkey-$slug" > /dev/null 2>&1 || true
     docker network rm "$network" "gtmworks-work-$slug" "gtmworks-exit-$slug" > /dev/null 2>&1 || true
   done
-  docker rm -f gtmworks-engine-first gtmworks-sandbox-first gtmworks-exit-first > /dev/null 2>&1 || true
+  docker rm -f gtmworks-engine-first gtmworks-sandbox-first gtmworks-exit-first gtmworks-screen-driver-first > /dev/null 2>&1 || true
   docker volume rm gtmworks-install_hermes gtmworks-work-first gtmworks-sandbox-hostkey-first > /dev/null 2>&1 || true
   docker network rm gtmworks-engine-first gtmworks-work-first gtmworks-exit-first > /dev/null 2>&1 || true
   docker rm -f gtmworks-install-hermes-1 > /dev/null 2>&1 || true
@@ -143,6 +153,24 @@ remove_work_disks() {
   rmdir .work-disks 2> /dev/null || true
 }
 remove_install() { compose down -v && remove_engine; }
+# Whether a removed install left no Engine behind (#850): no container of an Engine, its sandbox, exit or Screen driver,
+# and no Engine's data volume, so the next install starts on an empty one.
+removed_install_left_nothing() {
+  local containers volumes
+  containers=$(docker ps -aq --filter 'name=^gtmworks-(engine|sandbox|exit|screen-driver)-') || return 1
+  volumes=$(docker volume ls -q) || return 1
+  [[ -z $containers ]] && ! grep -Eq '^(gtmworks-install_hermes|gtmworks-engine-.*)$' <<< "$volumes"
+}
+# Whether every Engine of a fresh install holds none of the given markers in its data volume (#850): a restore checked
+# afterwards for what was written before the backup proves the restore brought it back, not a volume left behind.
+fresh_engines_hold_none() {
+  local engines engine
+  # No running Engine proves nothing, so it fails.
+  engines=$(docker ps -q --filter 'name=^gtmworks-engine-') && [[ -n $engines ]] || return 1
+  for engine in $engines; do
+    docker exec "$engine" sh -c 'for marker; do grep -rqsF -- "$marker" /opt/data && exit 1; done; exit 0' sh "$@" || return 1
+  done
+}
 # An area starts on a fresh isolated Docker machine (#406): whatever an earlier area or an earlier run left there is
 # removed first, settings and all, so an area never needs another one to have run and never carries its state.
 reset_install() {

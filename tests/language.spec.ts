@@ -80,14 +80,15 @@ test('English default, account language across sessions/devices, automatic conte
  const titles=[`بطاقة من الإعدادات 1440 ${suffix}`,`Settings card 1440 ${suffix}`];
  const calendarTitles=[`ع 1440 ${suffix.toString(36)}`,`A 1440 ${suffix.toString(36)}`];
  // The board, a Card's window, Home and the calendar read the Company's Engine's board (spec #831, #845, #846): each
- // title is a Card on the fake Engine, dated today through the board's own route.
+ // title is a Card on the fake Engine, made and dated today through the board's own route, as the Manager makes one. A
+ // Card with no Agent the board did not make is no Manager's to reach (#912), so none is put straight on the Engine.
  const fake=await laneHermes();
  const ids:string[]=[];
  try {
  for(const title of [...titles,...calendarTitles]) {
-  const card=fake.settings.kanban.task({title,status:'ready'}).id; ids.push(card);
-  const dated=await page.request.patch('/api/board/cards',{data:{company:'10000000-0000-0000-0000-000000000001',card,publishOn:new Date().toISOString().slice(0,10)}});
-  expect(dated.status()).toBe(200);
+  const made=await page.request.post('/api/board/cards',{data:{company:'10000000-0000-0000-0000-000000000001',key:crypto.randomUUID(),title,description:'',assignee:'',publishOn:new Date().toISOString().slice(0,10)}});
+  expect(made.status()).toBe(200);
+  ids.push((await made.json()).made);
  }
  try {
   for(const language of ['en','ar'] as const) {

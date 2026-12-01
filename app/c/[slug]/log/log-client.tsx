@@ -1,24 +1,14 @@
 'use client';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
-import { dateFormatter, dayOf, daysBack, groupByDay } from '@/lib/activity-log.mjs';
+import { dayOf, daysBack, groupByDay } from '@/lib/activity-log.mjs';
 import { workDate } from '@/lib/work-date.mjs';
 import Link from '@/lib/link';
+import { clockOf, useZone } from '@/app/agent-made';
 
-// The server cannot know the reader's time zone, so it and the first browser render both use UTC, hidden (log.css,
-// globals.css); once hydrated the reader's own zone groups the days and draws the times.
-const never=()=>()=>{};
-const useZone=()=>useSyncExternalStore(never,()=>undefined,()=>'UTC' as string|undefined);
-
-// The time of day in the reader's language and zone, from a formatter built once (lib/activity-log dateFormatter).
-const timeOf=(value:string,language:string,zone:string|undefined)=>dateFormatter(language==='ar'?'ar-EG-u-nu-latn':'en-US-u-nu-latn',{hour:'numeric',minute:'2-digit',timeZone:zone}).format(new Date(value));
-
-export function LogTime({value}:{value:string}) {
- const {language}=useI18n(); const zone=useZone();
- return <time className="lg-time num" dateTime={value} data-utc={zone}>{timeOf(value,language,zone)}</time>;
-}
-
+// The days are grouped and named in the reader's own zone, by the one reader-zone rule (app/agent-made.tsx useZone): in
+// UTC and hidden on the server and the first browser render (log.css, globals.css), the reader's zone once hydrated.
 // Today, Yesterday, then the weekday and date (design-reference: dayName).
 function useDayName() {
  const {t,language}=useI18n(); const zone=useZone();
@@ -46,7 +36,7 @@ export function LogDays({items,oldestFirst=false}:{items:{id:number,at:string,no
 
 export function FeedWhen({value,className='feed__m'}:{value:string,className?:string}) {
  const {zone,name}=useDayName(); const {language}=useI18n();
- const time=timeOf(value,language,zone);
+ const time=clockOf(value,language,zone,'numeric');
  return <time className={className} dateTime={value} data-utc={zone}>{name(dayOf(value,zone))} · {time}</time>;
 }
 
