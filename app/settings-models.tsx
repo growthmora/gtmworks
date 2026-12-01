@@ -204,10 +204,13 @@ export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:st
  const optionsOf=(value:string|null)=>rows0.find(option=>option.name===value)??null;
  const label=(value:string|null)=>value===null?t('settingsImagesNone'):optionsOf(value)?.chatgpt?t('settingsImagesChatgpt'):<bdi>{value}</bdi>;
  const text=(value:string|null)=>value===null?t('settingsImagesNone'):optionsOf(value)?.chatgpt?t('settingsImagesChatgpt'):value;
- // A value no row offers now has a row of its own, so the picker still shows what the Agents hold.
- const extra=apply.value!==null&&!optionsOf(apply.value)?apply.value:null;
- const rows=(extra?[...rows0,{name:extra,chatgpt:false}]:rows0);
+ // Only the rows the Engine offers now are selectable; a value the Agents hold that is no longer offered stays in the
+ // status line (and the apply waits for a row that can run), never as a checked choice the Engine would refuse.
+ const rows=rows0;
  const chosen=rows.findIndex(option=>option.name===apply.value);
+ // A value the Agents hold that the Engine no longer offers is named in the line and the hint, and nothing is written
+ // until a ready row is picked.
+ const heldUnavailable=typeof apply.common==='string'&&!optionsOf(apply.common)?apply.common:null;
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
   const step=moveChoice(event,rtl); if(step===null) return;
   const next=chosen<0?index:Math.max(0,Math.min(rows.length-1,chosen+step));
@@ -215,18 +218,19 @@ export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:st
   document.getElementById(`mdl-img-${next}`)?.focus();
  };
  return <section className="dp-sec" aria-labelledby="md-h-images" id="md-images"><Label id="md-h-images" info={t('settingsImagesHint')}>{t('settingsImages')}</Label>
+  {heldUnavailable&&<p className="set-hint">{t('settingsImagesUnavailableNow',heldUnavailable)}</p>}
   {options===null
    ?<div className="panel-card"><p className="panel-empty">{t('settingsImagesUnreadNow')}</p></div>
    :options.length===0
    ?<div className="panel-card"><p className="panel-empty">{t('settingsImagesNoBackend')}</p></div>
-   :<ApplyBar apply={apply} id="md-images" owner={owner} ownerOnly={t('settingsImagesOwnerOnly')} nameOf={label} textOf={text}
+   :<ApplyBar apply={apply} id="md-images" owner={owner} blocked={!optionsOf(apply.value)} ownerOnly={t('settingsImagesOwnerOnly')} nameOf={label} textOf={text}
      words={{all:t('settingsImagesAll','{0}'),differ:t('settingsImagesDiffer','{0}','{1}','{2}'),unread:t('settingsImagesUnread','{0}'),confirm:t('settingsImagesConfirm','{0}'),
-      confirmOver:t('settingsImagesConfirmOver','{0}'),error:code=>t(code==='imageNotAllowed'?'settingsImagesOwnerOnly':code==='imageNotEnabled'?'settingsImagesNotEnabled':'settingsImagesError')}}>
+      confirmOver:t('settingsImagesConfirmOver','{0}'),error:code=>t(code==='imageNotAllowed'?'settingsImagesOwnerOnly':code==='imageNotEnabled'?'settingsImagesNotEnabled':'settingsImagesError'),
+      missing:t('settingsImagesMissing','{0}')}}>
      <div className="panel-card" role="radiogroup" aria-labelledby="md-h-images" aria-busy={apply.applying||undefined}>
       {rows.map((option,index)=>{ const on=option.name===apply.value; return <button type="button" className="panel-row" role="radio" id={`mdl-img-${index}`} key={option.name}
        aria-checked={on} tabIndex={on||(chosen<0&&index===0)?0:-1} disabled={apply.applying} onClick={()=>apply.pick(option.name)} onKeyDown={event=>move(event,index)}>
-       <span className="panel-row__text"><span className="panel-row__t">{option.chatgpt?t('settingsImagesChatgpt'):<bdi>{option.name}</bdi>}</span>
-        {!(option.chatgpt||optionsOf(option.name))&&<span className="panel-row__d">{t('settingsImagesUnavailable')}</span>}</span>
+       <span className="panel-row__text"><span className="panel-row__t">{option.chatgpt?t('settingsImagesChatgpt'):<bdi>{option.name}</bdi>}</span></span>
        {on&&<span className="panel-row__meta" aria-hidden="true">✓</span>}</button>; })}
      </div>
     </ApplyBar>}

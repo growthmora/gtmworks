@@ -8,10 +8,12 @@ import {execFileSync} from 'node:child_process';
 import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {engine,fail,main,makeProfile,manage,must,sleep,startRun,waitRun} from '../engine-stack/engine.mjs';
+import {docker,engine,fail,main,makeProfile,manage,must,sleep,startRun,waitRun} from '../engine-stack/engine.mjs';
 
 const first='ag-0000000000000000000000000011310';
 const second='ag-0000000000000000000000000011311';
+const lead='co-0000000000000000000000000011310';
+const space='cs-0000000000000000000000000011310';
 const selected='OpenAI (Codex auth)';
 const signIn='openai_codex';
 const say=(...parts)=>console.log('image-provider:',...parts);
@@ -62,6 +64,11 @@ await main(async()=>{
  say('managed configuration enables only gtmworks\'s plugin: plugins.enabled [gtmworks]');
  await makeProfile(first);
  await makeProfile(second);
+ // The main Agent's own profile and the Company's shared Skills folder, for the plugin's make_agent path below (#1057).
+ await makeProfile(lead);
+ await makeProfile(space);
+ docker('exec','-u','0',engine.container,'sh','-c',
+  `mkdir -p /opt/data/profiles/${space}/skills/company-knowledge && chown -R 10000:10000 /opt/data/profiles/${space}`);
 
  // 1. No setting and no sign-in: the Engine lists the ChatGPT row, no profile uses it, and the tool is not offered.
  const before=await matrix(first);
@@ -78,10 +85,41 @@ await main(async()=>{
  await pick(second,selected);
  const config=await saved(first);
  if(config.image_gen?.provider!=='openai-codex') fail('the picker writes image_gen.provider',JSON.stringify(config.image_gen));
+ const secondConfig=await saved(second);
+ if(secondConfig.image_gen?.provider!=='openai-codex') fail('the picker writes image_gen.provider to the second profile',JSON.stringify(secondConfig.image_gen));
  const afterPick=await matrix(first);
  if(afterPick.active_provider!==selected) fail('the read-back names the picked row',JSON.stringify(afterPick.active_provider));
+ const secondPick=await matrix(second);
+ if(secondPick.active_provider!==selected) fail("the second profile's read-back names the picked row",JSON.stringify(secondPick.active_provider));
  if(rowOf(afterPick).status!=='needs_auth') fail('the ChatGPT row still needs its sign-in',rowOf(afterPick).status);
- say('the picker wrote image_gen.provider',config.image_gen.provider,'and the read-back named',JSON.stringify(afterPick.active_provider));
+ say('the picker wrote image_gen.provider to both profiles and each read-back named',JSON.stringify(afterPick.active_provider),'and',JSON.stringify(secondPick.active_provider));
+ // The plugin's own creation path, not a search of its source: a marked Owner's session calls gtmworks_make_agent in the
+ // Engine, and the profile it makes has the main Agent's saved image_gen.provider.
+ await pick(lead,selected);
+ const made=execFileSync('docker',['exec','-i','-u','10000',engine.container,'/opt/hermes/.venv/bin/python','-'],{encoding:'utf8',
+  input:`import importlib.util, json, sys
+sys.dont_write_bytecode = True
+from pathlib import Path
+from hermes_constants import set_hermes_home_override
+from hermes_cli.config import read_user_config_raw
+set_hermes_home_override('/opt/data/profiles/${lead}')
+spec = importlib.util.spec_from_file_location('gtmworks', '/opt/hermes/plugins/gtmworks/__init__.py',
+                                             submodule_search_locations=['/opt/hermes/plugins/gtmworks'])
+plugin = importlib.util.module_from_spec(spec)
+sys.modules['gtmworks'] = plugin
+spec.loader.exec_module(plugin)
+plugin.marks.mark('probe-owner-session', 'Probe Person')
+answer = json.loads(plugin.make_agent({'name': 'Probe Made Agent', 'speciality': 'Makes one test image.',
+                                      'instructions': 'Do the probe.'}, session_id='probe-owner-session'))
+print('MAKE_ANSWER=' + json.dumps(answer))
+if not answer.get('success'):
+    raise SystemExit(1)
+config = read_user_config_raw(Path('/opt/data/profiles') / answer['profile'] / 'config.yaml')
+print('IMAGE_PROVIDER=' + str((config.get('image_gen') or {}).get('provider')))
+`});
+ const provider=/^IMAGE_PROVIDER=(.*)$/m.exec(made)?.[1];
+ if(provider!=='openai-codex') fail("the plugin's make_agent copies the image backend",made.slice(-800));
+ say("the plugin's gtmworks_make_agent made an Agent whose saved image backend is",provider);
  // The row is still not ready, so the Engine's own tool availability check leaves the tool out of the context: the setting
  // alone does not offer it, and the row's `ready` is what does (step 3).
  const waiting=await imageCall(first);
@@ -95,11 +133,11 @@ await main(async()=>{
   // The Engine caches a tool's availability probe for 30 s (tools/registry.py _CHECK_FN_TTL_SECONDS), and the Run above
   // just recorded the "no credential" verdict; the next probe, inside a new turn, sees the sign-in after that.
   await sleep(35000);
-  const ready=await matrix(first);
-  const both=(await Promise.all([matrix(first),matrix(second)])).map(listing=>rowOf(listing).status);
-  if(rowOf(ready).status!=='ready'||both.some(status=>status!=='ready')) fail('the ChatGPT row is ready for every Agent',JSON.stringify(both));
-  if(ready.active_provider!==selected) fail('the read-back still names the picked row',JSON.stringify(ready.active_provider));
-  say('with a test credential in the root profile: the ChatGPT row is ready for',first,'and',second,'and the active backend is',JSON.stringify(ready.active_provider));
+  const [ready,other]=await Promise.all([matrix(first),matrix(second)]);
+  if(rowOf(ready).status!=='ready'||rowOf(other).status!=='ready') fail('the ChatGPT row is ready for every Agent',JSON.stringify([rowOf(ready).status,rowOf(other).status]));
+  if(ready.active_provider!==selected||other.active_provider!==selected) fail('both profiles keep the picked row',JSON.stringify([ready.active_provider,other.active_provider]));
+  say('with a test credential in the root profile: the ChatGPT row is ready for',first,'and',second,'and both name the active backend',
+   JSON.stringify(ready.active_provider));
   const search=await toolSearch(first);
   const found=search?.tools?.image_generate;
   if(!found) fail('tool_search offers image_generate with the sign-in',JSON.stringify(search));

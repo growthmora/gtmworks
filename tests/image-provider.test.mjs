@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { engineServing, withNoEngine } from './engine-records.mjs';
 import { applyCompanySetting } from '../lib/company-apply.mjs';
 import { readCompanyModels } from '../lib/engine-settings.mjs';
@@ -96,17 +95,38 @@ test('an Administrator applies the Company\'s image backend to every Agent, and 
  } finally { await fake.close(); }
 });
 
-test('a new Agent starts with the main Agent\'s image backend, in the worker path and in the plugin\'s own copy',async()=>{
+test('an Agent the Engine says cannot use the chosen backend is named missing, never written or counted as holding it',async()=>{
+ const fake=await engineServing(company); signedIn(fake);
+ try {
+  for(const name of [co,writer]) fake.settings.profiles.set(name,profile());
+  // Only the main Agent has the FAL key; the ChatGPT sign-in serves both, so FAL is offered by the Company but not by
+  // the writer's own Engine profile.
+  fake.settings.profiles.get(co).env.FAL_KEY='fal-test-key';
+  const db=session();
+  const answer=await applyCompanySetting(db,{company,setting:'imageProvider',value:'FAL.ai'});
+  assert.deepEqual(answer,{state:'applied',value:'FAL.ai',agents:[
+   {agent:'a0',name:'Lead',outcome:'written'},{agent:'a1',name:'Writer',outcome:'missing'}]});
+  assert.equal(imageAt(fake,co),'fal');
+  assert.equal(imageAt(fake,writer),null,'the writer is not written the value it cannot use');
+  assert.deepEqual(logged(db).map(row=>row.agent),['a0'],'only an Agent written is logged');
+  // An Agent that already holds the value but lacks its credential now is still named missing, never unchanged.
+  fake.settings.profiles.get(writer).config.image_gen={provider:'fal'};
+  const again=session();
+  const second=await applyCompanySetting(again,{company,setting:'imageProvider',value:'FAL.ai'});
+  assert.deepEqual(second.agents.map(row=>row.outcome),['unchanged','missing']);
+  assert.deepEqual(logged(again),[]);
+ } finally { await fake.close(); }
+});
+
+test('a new Agent starts with the main Agent\'s image backend in the worker path',async()=>{
  const fake=await fakeHermes();
  try {
   signedIn(fake); fake.settings.seedModel={provider:'openai-codex',model:'gpt-5.5'};
   fake.settings.profiles.set(co,profile({image_gen:{provider:'openai-codex'}}));
   assert.deepEqual(await provideAgent(connection(fake,co),{name:writer,instructions:'Write.',mainAgent:co}),{state:'provided'});
   assert.equal(imageAt(fake,writer),'openai-codex');
-  // The plugin's tool writes the same value into a profile it makes, so an Agent made in a chat starts the same way.
-  const plugin=readFileSync('lib/engine/gtmworks-plugin/__init__.py','utf8');
-  assert.match(plugin,/"image_gen"/);
-  assert.match(plugin,/provider": image/);
+  // The plugin's own creation path is exercised on the pinned Engine (docs/engine-probes/image-provider.md): a marked
+  // session's gtmworks_make_agent makes a profile whose saved config holds the main Agent's image_gen.provider.
  } finally { await fake.close(); }
 });
 

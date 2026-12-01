@@ -530,6 +530,34 @@ test('the section says what every Agent makes images with, starts on the ChatGPT
   expect(refresh).not.toHaveBeenCalled();
 });
 
+test('a backend the Agents use that the Company cannot use now is shown as the current value, never offered as a choice', async () => {
+  const onlyChatgpt = imageOptions.filter(option => option.chatgpt);
+  const screen = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001136" owner agents={imageTeam([{ name: 'FAL.ai' }, { name: 'FAL.ai' }])} options={onlyChatgpt}/>);
+  // The current value stays in the line, and the picker offers only what can run; the apply waits for a ready choice.
+  await expect.poll(imageLine).toBe(en.settingsImagesAll.replace('{0}', 'FAL.ai'));
+  await expect.element(screen.getByText(en.settingsImagesUnavailableNow.replace('{0}', 'FAL.ai'))).toBeVisible();
+  expect(document.querySelectorAll('#md-images [role=radio]')).toHaveLength(1);
+  expect([...document.querySelectorAll('#md-images [role=radio]')].map(row => row.getAttribute('aria-checked'))).toEqual(['false']);
+  const apply = screen.getByRole('button', { name: en.settingsApply });
+  await expect.element(apply).toBeDisabled();
+  await screen.getByRole('radio', { name: en.settingsImagesChatgpt }).click();
+  await expect.element(apply).toBeEnabled();
+  await expect.element(screen.getByRole('radio', { name: en.settingsImagesChatgpt })).toHaveAttribute('aria-checked', 'true');
+  await screen.unmount();
+});
+
+test('an Agent the Engine says cannot use the applied backend is named, and no success is claimed', async () => {
+  const engine = heldAnswer();
+  const missing = '20000000-0000-0000-0000-000000001137';
+  const screen = await renderNode(<><ToastHost/><ImagesMadeWith readAt={Date.now()} company={missing} owner agents={imageTeam([{ name: 'OpenAI (Codex auth)' }, { name: 'OpenAI (Codex auth)' }])} options={imageOptions}/></>);
+  await screen.getByRole('button', { name: en.settingsApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(1);
+  engine.answer(200, { image: 'OpenAI (Codex auth)', savedAt: Date.now(), agents: [{ agent: 'img-0', name: 'Lead', outcome: 'written' }, { agent: 'img-1', name: 'Writer', outcome: 'missing' }] });
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsImagesMissing.replace('{0}', 'Writer'));
+  expect(document.body.textContent).not.toContain(en.settingsImagesApplied);
+  await screen.unmount();
+});
+
 test('a Company with no image backend is told so, and a member reads what makes images with no control, in both languages', async () => {
   const none = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001132" owner agents={imageTeam([{ name: 'OpenAI (Codex auth)' }])} options={[]}/>);
   await expect.element(none.getByText(en.settingsImagesNoBackend)).toBeVisible();
