@@ -105,3 +105,7 @@ All paths are in the pinned image, under `/opt/hermes`.
 `scripts/engine-managed.yml`, and `video` and `video_gen` leave `noAgentGets`. ADR 0042 records this with the reason for
 every other toolset of the pinned Engine. `browser` and `tts` stay off on the same rule: the first runs the Agent's code
 in the Engine's container, the second writes at a path the Agent names on the Engine's disk.
+
+A generated video is saved on the Engine's disk under the profile's `cache/generated/videos`, where the Library's two
+roots (`work` and `cache/generated/images`) and a reply's `MEDIA:` line do not reach it; giving the person a way to open
+one is #1141, outside this decision.

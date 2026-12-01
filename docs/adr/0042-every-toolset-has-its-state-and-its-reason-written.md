@@ -121,4 +121,7 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
   they are offered to every Agent's Run either way.
 - An Agent can now ask the Engine to analyse a video or make one, and to search X; each spends its provider's quota, and
   a video generation can take minutes of a Run.
+- A generated video is written to the Engine's own `cache/generated/videos`, which neither the Library's roots
+  (`work`, `cache/generated/images`) nor a reply's `MEDIA:` line reads yet; delivering it is #1141, a product surface of
+  its own, and not part of this decision.
 - Giving these tools their keys is another ticket of #1126; nothing here configures a provider or a credential.
