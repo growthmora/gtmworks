@@ -682,8 +682,12 @@ test('a sign-in Hermes’s connections tool started is kept for its Agent and fi
   assert.deepEqual(await finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state:'engine-state-1'}}),{slug:'rs-consultations',outcome:'failed'},'an Apps screen row is never relayed');
   assert.equal(fake.settings.appTokens.has(`${profile}:my-oauth`),false,'and it asks no receiver either');
   // A sign-in of that App started later (another Conversation, or the Apps screen) is the open one: this turn's older
-  // answer never takes it over, even though its own row is gone.
-  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',person:owner,on:on(targets),run:'run_new'}),[],'an older answer never replaces a newer open sign-in of that App');
+  // answer never takes it over, even though its own row is gone — and a later status call in the same turn does not make
+  // this App's answer look newer than it was.
+  signIns[1].started_at=new Date((said+10)*1000).toISOString();
+  const chatty={state:'found',messages:[...answer(targets).messages,
+   {role:'tool',timestamp:said+20,tool_name:'manage_connections',content:JSON.stringify({status:'settled',targets:[]})}]};
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',person:owner,on:{profile,sessions:{messages:async()=>chatty}},run:'run_new'}),[],'an older answer never replaces a newer open sign-in of that App');
   assert.equal(signIns[1].flow_id,'engine-flow-01234567');
   signIns.splice(1,1,{...signIns[1],flow_id:realFlow});
   assert.deepEqual(await finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state:'state-oauth-1'}}),
