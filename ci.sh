@@ -63,6 +63,7 @@ case "${1:-check}" in
   bash ci.sh budgets
   bash ci.sh integration
   bash ci.sh chat-open
+  bash ci.sh cloud-verify
   ;;
  fast | static | components)
   # The fast layer's steps at the same time, each with its own result (scripts/ci-fast.mjs, #258): `static` leaves out
@@ -152,6 +153,25 @@ case "${1:-check}" in
   wait_lanes
   LANE=0 bash scripts/web.sh build
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=1 npx playwright test --project=alone --no-deps
+  ;;
+ cloud-verify)
+  # The walk a cloud session runs before a push (docs/agents/cloud-verify.md), as a stage of its own (#1221, decision
+  # 0100): `npm run cloud:up` brings the stack up with the fake Engine and signs the seeded Owner in, and
+  # `npm run cloud:verify` walks first run, sign-in, a message, Numbers, the board and Apps, writing a screenshot of each
+  # step to test-results/cloud-verify, which the job keeps with the run. The stack is stopped after the walk, passed or
+  # not; its logs stay in $TMPDIR/gtmworks-cloud.
+  # CI restores the dependencies by the lock file's hash and the browser from the fast job's caches before this, as the
+  # shards do (#404): the stamp cloud:up reads says they are the lock file's, so it installs nothing again.
+  if [[ "${CI:-}" == "true" ]]; then
+    sha256sum package-lock.json | cut -d' ' -f1 > node_modules/.gtmworks-lock-hash
+  fi
+  load_images
+  images_loaded
+  npm run cloud:up
+  walked=0
+  npm run cloud:verify -- --out test-results/cloud-verify || walked=$?
+  npm run cloud:down
+  exit "$walked"
   ;;
  images)
   # Every Supabase image the jobs use, pulled once and archived for the Actions cache (the supabase-images job, #259).
@@ -257,5 +277,5 @@ case "${1:-check}" in
   export INSTALL_LANE_FOREIGN_OWNER=1
   DOCKER_HOST=$machine bash scripts/ci-install-check.sh "$@"
   ;;
-  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | chat-open | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | staged-update | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
+  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | staged-update | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
 esac

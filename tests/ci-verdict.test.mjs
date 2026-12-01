@@ -12,7 +12,7 @@ import { resolve } from 'node:path';
 // when any area failed or was cancelled. The fast job's steps (scripts/ci-fast.mjs, #258) are listed one by one, and
 // each must succeed; its component tests may be skipped only when the first job did not ask for them.
 const script = resolve('scripts/ci-verdict.mjs');
-const stages = ['IMAGE', 'DATABASE', 'INTEGRATION', 'CHAT_OPEN', 'INSTALL'];
+const stages = ['IMAGE', 'DATABASE', 'INTEGRATION', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
 const fastSteps = 'discovery=success docs=success i18n=success openapi=success lint=success typecheck=success knip=success node=success components=success';
 const green = {
   CHANGES_RESULT: 'success', FAST_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true',
@@ -123,10 +123,49 @@ test('the chat-open job runs the one command and check reads its result (#421)',
   assert.equal(env.CHAT_OPEN_RESULT, '${{ needs.chat-open.result }}');
 });
 
+// #1221 (decision 0100): the walk a cloud session runs before a push (`npm run cloud:verify`) is a stage of CI, switched
+// by the browser suite's own answer, and `check` judges it by the rule every stage has: asked for and not green is red.
+test('the cloud walk: green passes; failed, cancelled, or skipped while asked for is red; skipped when not asked for passes (#1221)', () => {
+  assert.equal(verdict({ CLOUD_VERIFY_RUN: 'true', CLOUD_VERIFY_RESULT: 'success' }), 0, 'green');
+  assert.equal(verdict({ CLOUD_VERIFY_RUN: 'true', CLOUD_VERIFY_RESULT: 'failure' }), 1, 'failed');
+  assert.equal(verdict({ CLOUD_VERIFY_RUN: 'true', CLOUD_VERIFY_RESULT: 'cancelled' }), 1, 'cancelled');
+  assert.equal(verdict({ CLOUD_VERIFY_RUN: 'true', CLOUD_VERIFY_RESULT: 'skipped' }), 1, 'skipped when asked for');
+  assert.equal(verdict({ CLOUD_VERIFY_RUN: 'false', CLOUD_VERIFY_RESULT: 'skipped' }), 0, 'skipped when not asked for');
+  // A walk nobody asked for that ran and failed, or whose answer is unknown, is still red.
+  assert.equal(verdict({ CLOUD_VERIFY_RUN: 'false', CLOUD_VERIFY_RESULT: 'failure' }), 1);
+  assert.equal(verdict({ CLOUD_VERIFY_RUN: undefined, CLOUD_VERIFY_RESULT: 'skipped' }), 1);
+  assert.equal(verdict({ CLOUD_VERIFY_RESULT: undefined }), 1, 'no result at all');
+});
+
+test('the cloud-verify job walks with the browser suite\'s answer, keeps its screenshots, and check reads its result (#1221)', async () => {
+  const { load } = await import('js-yaml');
+  const { readFileSync } = await import('node:fs');
+  const { jobs } = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
+  const walk = jobs['cloud-verify'];
+  assert.ok(walk, 'the workflow has a cloud-verify job');
+  assert.deepEqual(walk.needs, ['changes']);
+  assert.equal(walk.if, jobs['chat-open'].if, 'switched as the browser suite\'s own jobs are');
+  assert.equal(walk.if, "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}");
+  assert.equal(walk.steps.find(step => step.name === 'cloud verify').run, './ci.sh cloud-verify');
+  const shots = walk.steps.find(step => step.name === 'upload the walk\'s screenshots');
+  assert.ok(shots, 'the walk\'s screenshots are uploaded');
+  assert.equal(shots.if, 'always()', 'kept whether the walk passed or failed');
+  assert.equal(shots.with.path, 'test-results/cloud-verify/');
+  const env = jobs.check.steps.at(-1).env;
+  assert.equal(env.CLOUD_VERIFY_RUN, '${{ needs.changes.outputs.integration }}');
+  assert.equal(env.CLOUD_VERIFY_RESULT, '${{ needs.cloud-verify.result }}');
+  // The arm brings the stack up and walks it, writing the screenshots where the job uploads them.
+  const ci = readFileSync('ci.sh', 'utf8');
+  const start = ci.indexOf('\n cloud-verify)');
+  assert.ok(start >= 0, 'ci.sh has a cloud-verify arm');
+  const arm = ci.slice(start, ci.indexOf('\n  ;;', start));
+  assert.ok(arm.indexOf('npm run cloud:up') >= 0 && arm.indexOf('npm run cloud:up') < arm.indexOf('npm run cloud:verify -- --out test-results/cloud-verify'), arm);
+});
+
 // #410: a job that runs past its `timeout-minutes` ends as a failure or as cancelled, the two ways GitHub ends it, and
 // either turns the required check red for the install proof and the browser suite alike.
 test('a job that ran past its limit turns check red', () => {
-  for (const stage of ['INSTALL', 'INTEGRATION']) {
+  for (const stage of ['INSTALL', 'INTEGRATION', 'CLOUD_VERIFY']) {
     for (const result of ['failure', 'cancelled']) assert.equal(verdict({ [`${stage}_RESULT`]: result }), 1, `${stage}=${result}`);
   }
 });
@@ -258,7 +297,7 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   const step = jobs.check.steps.at(-1);
   assert.equal(step.run, 'node scripts/ci-verdict.mjs');
   assert.equal(jobs.check.if, '${{ always() }}');
-  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'image', 'database', 'integration', 'chat-open', 'install']);
+  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', 'install']);
   // The image build is judged by what the browser suite or the install proof asked for, by the job's own result, and by
   // the manual run the measurement always makes (#403, #411).
   assert.equal(step.env.IMAGE_RUN, "${{ needs.changes.outputs.integration != 'false' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}");

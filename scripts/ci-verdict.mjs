@@ -7,13 +7,15 @@
 // install proof is one stage (#406): its job runs one matrix entry per area, so that one result is red when any area
 // failed or was cancelled — GitHub's own result for the matrix, with fail-fast off — and it is skipped only when the
 // install proof was not asked for. The chat's open time is one stage (#421): its job runs with a machine to itself
-// whenever the browser suite is asked for, and it is skipped only when the browser suite is not. A draft pull request
+// whenever the browser suite is asked for, and it is skipped only when the browser suite is not. The cloud walk is one
+// stage the same way (#1221, decision 0100): the walk a cloud session runs before a push (`npm run cloud:verify`) runs in
+// its own job whenever the browser suite is asked for, and asked for and not green is red. A draft pull request
 // runs what a ready one runs (#405, replacing the draft rule
 // of #333), so there is no draft state to read: a suite a draft's files need must succeed like any other. A failed or
 // cancelled stage is always red.
 const env = process.env;
 // The navigation budgets are not a stage: they run on main only and never judge a pull request (#257, #805).
-const stages = ['IMAGE', 'DATABASE', 'INTEGRATION', 'CHAT_OPEN', 'INSTALL'];
+const stages = ['IMAGE', 'DATABASE', 'INTEGRATION', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
 const keys = ['CHANGES_RESULT', 'FAST_RESULT', 'COMPONENTS_RUN', ...stages.flatMap(stage => [`${stage}_RUN`, `${stage}_RESULT`])];
 console.log(keys.map(key => `${key}=${env[key] ?? ''}`).join(' '));
 const fast = new Map((env.FAST_STEPS ?? '').split(' ').filter(Boolean).map(pair => pair.split('=')));

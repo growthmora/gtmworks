@@ -17,15 +17,18 @@ const budgets = {
   // One lane's stack, one build and the one chat-open test, with the machine to itself (#421). The first estimate for
   // the run that starts it; the job says its measured minutes in the pull request that adds it.
   'chat-open': { limit: 8, measured: 5 },
+  // The cloud walk with the stack it brings up (#1221), measured on the run its comment in the workflow names.
+  'cloud-verify': { limit: 12, measured: 8, run: 0 },
   check: { limit: 3, measured: 0.1 },
 };
 const MAX = 12;
 // What the full check runs. `budgets` and `install-measure` are not part of it: they run on main and on a manual run.
 // `supabase-images` is not part of it either: it only warms a cache, never fails a run, and after a cache-key change it
 // pulls every Supabase image, so its limit is not one of the check's.
-const fullCheck = ['changes', 'fast', 'image', 'database', 'integration', 'chat-open', 'install', 'check'];
+const fullCheck = ['changes', 'fast', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', 'install', 'check'];
 
-const { jobs } = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
+const text = readFileSync('.github/workflows/ci.yml', 'utf8');
+const { jobs } = load(text);
 
 test('the budget table covers the jobs of the full check, and check needs only jobs it covers', () => {
   assert.deepEqual(Object.keys(budgets).sort(), [...fullCheck].sort());
@@ -38,6 +41,19 @@ test('every job of the full check has its limit, at most 12 minutes and near its
     assert.equal(jobs[name]['timeout-minutes'], limit, `${name} carries its budget`);
     assert.ok(limit <= MAX, `${name} is at most ${MAX} minutes`);
     assert.equal(limit, Math.min(MAX, Math.max(3, Math.ceil(measured * 1.5))), `${name}: one and a half times its measured minutes, kept between 3 and 12`);
+  }
+});
+
+// A limit set from a measured run names that run beside the limit in the workflow (#1221): the comment just above the
+// job's `timeout-minutes` says the minutes measured and the run they were measured on.
+test('a job whose budget names its measured run carries that run and its minutes beside its limit', () => {
+  for (const [name, { limit, measured, run }] of Object.entries(budgets)) {
+    if (run === undefined) continue;
+    const start = text.indexOf(`\n  ${name}:\n`);
+    assert.ok(start >= 0, `${name} is a job`);
+    const comment = text.slice(start, text.indexOf(`timeout-minutes: ${limit}\n`, start)).split('\n').filter(line => /^\s+#/.test(line)).join(' ');
+    assert.match(comment, new RegExp(`\\b${measured} min measured on run ${run}\\b`), `${name} names its measured run`);
+    assert.match(String(run), /^\d{11}$/, `${name}: a run of this repository's CI`);
   }
 });
 
