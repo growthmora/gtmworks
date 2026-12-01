@@ -880,7 +880,11 @@ marker="memory-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker exec -i "$engine_id" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$first" "$marker" || fail "write a memory in the first company's profile"
 engine_node "$engine_key" - verify "$marker" < scripts/check-install-profiles.mjs || fail "runs on each company profile answer, and a company's memory and knowledge stay in its own runs"
 # The toolsets this release turned on for every Agent are offered to an Agent's Run on the pinned Engine, with the fake
-# model standing in for the video provider and the xAI key another ticket of #1126 gives (#1120, ADR 0042).
+# model standing in for the video provider and the xAI key another ticket of #1126 gives (#1120, ADR 0042). The profile
+# gets them first, then the Engine restarts as a Settings change reaches it, so the requirement checks see them from cold.
+engine_node "$engine_key" - toolsets-prepare < scripts/check-install-profiles.mjs || fail 'the Agent profile takes a test video provider and xAI key'
+docker restart "$engine_id" >/dev/null || fail 'restart the Engine after the video provider settings'
+engine_healthy "$engine_id" 120 || fail 'the Engine is healthy after the video provider settings'
 engine_node "$engine_key" - toolsets < scripts/check-install-profiles.mjs | tee toolsets-proof.log || fail "an Agent's Run is offered X search, video analysis and video generation"
 # Apps (#30, #458), on the first company's profile with no vendor sign-in: every entry of the pinned Engine's catalogue is
 # offered; connecting a catalogue app writes no tool filter and comes back through gtmworks; and the Owner's own server is

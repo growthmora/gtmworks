@@ -14,10 +14,11 @@
 //     serves no Run and holds the one shared Skills folder read by exactly its own Agents. Then a fake key for a provider
 //     the Engine catalogues is set through the driver (#124): it is set in the first Company's space and both of its
 //     Agents' profiles, in none of the second Company's and never the root, and removed from both again.
-//   toolsets: an Agent's Run on the pinned Engine is offered the toolsets this release turned on for every Agent (#1120,
-//     ADR 0042): X search, video analysis and video generation. Hermes hides a tool whose provider or key is missing, so
-//     the profile is given the fake model as its video provider and a test xAI key, as another ticket of #1126 gives the
-//     real ones; the Run's tool bridge must then name all three.
+//   toolsets-prepare, then the Engine restarts, then toolsets: an Agent's Run on the pinned Engine is offered the
+//     toolsets this release turned on for every Agent (#1120, ADR 0042): X search, video analysis and video generation.
+//     Hermes hides a tool whose provider or key is missing, so the profile is given the fake model as its video provider
+//     and a test xAI key, as another ticket of #1126 gives the real ones; the job restarts the Engine so the requirement
+//     checks see them from cold, and the Run's tool bridge must then name all three.
 //   second: the first Company's second Agent alone, made as verify makes it on a profile of its own, for the sandbox
 //     steps when no verify ran before them (the agents-sandbox area, #553).
 //   capacity <with-skills|no-skills>: ten more Agent profiles in the first Company on its Engine, each printed with its
@@ -458,6 +459,20 @@ try {
  writeFileSync(state,JSON.stringify(pair),{mode:0o600});
  writeProof({step:'verify',companies:pair.map(shown),memory,skills:lessons,keys:keyedStates,provider});
 } finally { model.close(); model.closeAllConnections(); }
+} else if(step==='toolsets-prepare') {
+// Hermes hides a tool whose provider or key is missing; the install holds none, so the profile is given the fake model as
+// its video provider and a test xAI key, the same shape another ticket of #1126 gives the real one (#1120, ADR 0042).
+// The install job restarts the Engine after this, so the requirement checks see the settings from cold.
+const pair=JSON.parse(readFileSync(state,'utf8'));
+const profile=pair[0].profile;
+const firstEngine=await engineFor(pair[0].company);
+for(const [key,value] of Object.entries({OPENROUTER_API_KEY:'install-check',OPENROUTER_BASE_URL:'http://web:8080/api/v1',XAI_API_KEY:'install-check'})) {
+ const given=await manage(firstEngine,`/api/env?profile=${encodeURIComponent(profile)}`,{method:'PUT',body:JSON.stringify({key,value})});
+ assert.equal(given.status,200,`${profile} holds ${key}`);
+}
+const pointed=await manage(firstEngine,`/api/config?profile=${encodeURIComponent(profile)}`,{method:'PUT',body:JSON.stringify({config:{video_gen:{provider:'openrouter',model:'fake-video'}}})});
+assert.equal(pointed.status,200,`${profile} has a video provider`);
+writeProof({step:'toolsets-prepare',profile});
 } else if(step==='toolsets') {
 const pair=JSON.parse(readFileSync(state,'utf8'));
 const first=pair[0];
@@ -471,14 +486,6 @@ const toolSearchPlan=messages=>{
 const {model}=await fakeModel([],results,toolSearchPlan);
 try {
  const profile=first.profile;
- // Hermes gates these tools on a provider or a key; the install holds none, so its profile is given the fake model as its
- // video provider and a test xAI key, the same shape another ticket of #1126 gives the real one (#1120, ADR 0042).
- for(const [key,value] of Object.entries({OPENROUTER_API_KEY:'install-check',OPENROUTER_BASE_URL:'http://web:8080/api/v1',XAI_API_KEY:'install-check'})) {
-  const given=await manage(firstEngine,`/api/env?profile=${encodeURIComponent(profile)}`,{method:'PUT',body:JSON.stringify({key,value})});
-  assert.equal(given.status,200,`${profile} holds ${key}`);
- }
- const pointed=await manage(firstEngine,`/api/config?profile=${encodeURIComponent(profile)}`,{method:'PUT',body:JSON.stringify({config:{video_gen:{provider:'openrouter',model:'fake-video'}}})});
- assert.equal(pointed.status,200,`${profile} has a video provider`);
  // An Agent's Run on the pinned Engine asks its tool bridge for the three toolsets this release turned on.
  const start=await fetch(`${firstEngine.address}/p/${encodeURIComponent(profile)}/v1/runs`,{method:'POST',
   headers:{Authorization:`Bearer ${firstEngine.key}`,'Content-Type':'application/json'},
