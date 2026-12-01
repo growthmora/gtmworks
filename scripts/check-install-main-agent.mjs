@@ -177,7 +177,7 @@ const givenApp=(request,response,raw)=>{
 // The command server: a one-tool MCP server over stdio, run by python3 in the sandbox, that says whether its key arrived
 // (by its digest, so the value is in no argument). One line of hex: an argument holds no line break.
 const givenCommandScript=String.raw`import hashlib,json,os,sys
-ok=hashlib.sha256(os.environ.get("GIVEN_SECRET","").encode()).hexdigest()==sys.argv[1]
+ok=hashlib.sha256(os.environ.get("GIVEN_SECRET","").encode()).hexdigest()==sys.argv[2]
 for line in sys.stdin:
     try: m=json.loads(line)
     except ValueError: continue
