@@ -1706,6 +1706,7 @@
   "symReview": "محتاجة مراجعة",
   "symFailed": "وقف بعد محاولتين",
   "symStopped": "اتوقف",
+  "symScheduled": "متأجلة لبعدين",
   "symWaits": "مستنية بطاقة تانية",
   "symWaitsN": "مستنية {0} بطاقات",
   "symOnYou": "عليك انت",

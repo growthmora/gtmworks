@@ -10,12 +10,12 @@ import type { BoardCard } from '@/app/board-read';
 // assistive technology reads. "On you" (the hand) marks a Card that waits on the reader (#841).
 type SymbolKind=CardSymbol['kind']|'onYou';
 const symbols:{[kind in SymbolKind]:{icon?:ShellIconName,tone:'ok'|'wait'|'bad'|'mute'}}={
- working:{tone:'ok'},question:{icon:'ask',tone:'wait'},review:{icon:'needsReview',tone:'wait'},failed:{icon:'alert',tone:'bad'},stopped:{icon:'stop',tone:'mute'},waits:{icon:'hourglass',tone:'mute'},
+ working:{tone:'ok'},question:{icon:'ask',tone:'wait'},review:{icon:'needsReview',tone:'wait'},failed:{icon:'alert',tone:'bad'},stopped:{icon:'stop',tone:'mute'},scheduled:{icon:'clock',tone:'mute'},waits:{icon:'hourglass',tone:'mute'},
  // A review's outcome, which only the Card's own read knows (#839): no board Card carries one.
  sentBack:{icon:'sendBack',tone:'mute'},passed:{icon:'passed',tone:'ok'},
  onYou:{icon:'hand',tone:'wait'},
 };
-const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',failed:'symFailed',stopped:'symStopped',waits:'symWaits',sentBack:'symSentBack',passed:'symPassed',onYou:'symOnYou'} as const;
+const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',waits:'symWaits',sentBack:'symSentBack',passed:'symPassed',onYou:'symOnYou'} as const;
 
 /** A Card's own address: it opens over the board (#835). */
 export const cardAddress=(slug:string,id:string)=>`/c/${slug}/work/board?card=${encodeURIComponent(id)}`;
