@@ -8,11 +8,11 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 
 | Tables | 96 |
 |---|---|
-| people | 20 |
-| install | 6 |
+| people | 22 |
+| install | 7 |
 | exception | 8 |
-| off | 57 |
-| open | 5 |
+| off | 58 |
+| open | 1 |
 
 | Loops | 10 |
 |---|---|
@@ -22,7 +22,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | drives Runs | 1 |
 | copies from the Engine | 2 |
 
-## Tables: people (20)
+## Tables: people (22)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
@@ -46,17 +46,20 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `team_chat_opens` | When each Member last opened each Agent's team chat (#1028), so the sidebar marks a chat with a newer message: no message, text or session of the chat. |  |
 | `team_chat_writers` | Who wrote each message a person sends in an Agent's team chat (#1027): the Engine's delivery id and the Member, and no text of any message. |  |
 | `waiting_items` | "Waiting on you": what is addressed to one Member, by kind, until they act where it came from. |  |
+| `conversations` | Each Conversation, which is about people: whose it is, with which Agent, who archived it, and the Engine session it is. open_runs, unseen_run and last_message_at let an Agent's face and the unread mark be drawn without waiting on the Engine (ADR 0030), and the Held Conversation Runs loop lets go of a Run only once it ended; agent_name and kept_agent_id are how history shows a Conversation's Agent. | `good_morning`, `good_morning_day`, `model`, `model_before` |
+| `hermes_agents` | Each Agent of a Company, which is about people: its name and speciality as people see it, written once when it is made, who may talk to it, who asked for it and when, the mark of the main Agent, and the name of its profile, named nowhere else (#1097). Its instructions, apps and template are read by no product code. | `instructions`, `apps`, `template` |
 
-## Tables: install (6)
+## Tables: install (7)
 
-| Table | Why it exists |
-|---|---|
-| `company_app_sign_ins` | An App's sign-in a person started for a Company, so its answer is handed on only for that sign-in and that person. |
-| `company_engines` | Each Company's Engine: where it answers and the key gtmworks reaches it with. |
-| `good_morning_switches` | That the first start after #1030 turned on "send the result to the team chat" for the Good morning job of each Company there was at the update, or found none, so it is done once and a switch a person turns off afterwards stays off. |
-| `install_owner` | Which account is the install owner, the one person who reaches the Engine's own dashboard (#915). |
-| `install_updates` | Update now: that an Owner asked for an update, what the host's updater did, and the install owner's two switches (#443). |
-| `setup_claim` | That first run is done for this install, so deleting product rows never reopens setup. |
+| Table | Why it exists | Switched-off columns |
+|---|---|---|
+| `company_app_sign_ins` | An App's sign-in a person started for a Company, so its answer is handed on only for that sign-in and that person. |  |
+| `company_engines` | Each Company's Engine: where it answers and the key gtmworks reaches it with. |  |
+| `good_morning_switches` | That the first start after #1030 turned on "send the result to the team chat" for the Good morning job of each Company there was at the update, or found none, so it is done once and a switch a person turns off afterwards stays off. |  |
+| `install_owner` | Which account is the install owner, the one person who reaches the Engine's own dashboard (#915). |  |
+| `install_updates` | Update now: that an Owner asked for an update, what the host's updater did, and the install owner's two switches (#443). |  |
+| `setup_claim` | That first run is done for this install, so deleting product rows never reopens setup. |  |
+| `company_profiles` | The worker's record that a Company's first profile, the main Agent's, is made in its Engine, which the one loop that makes it reads (#1057), and the mark of the start-time soul upgrade (lead_soul_checked). Its set-up flags and its model, sub-agent and learning-mode choices are switched off (#1097). | `tools_confirmed`, `tools_pending`, `skills_shared`, `model_choice`, `learning_mode_choice`, `subagents` |
 
 ## Tables: exception (8)
 
@@ -71,77 +74,74 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `provider_order` | The Owner's order of a Company's Provider accounts, their switches and names. | When the pinned Engine keeps a "held but not used" state, reorders its pool by a route and takes a name at a sign-in. |
 | `company_shared_spaces` | That a Company's shared Skills space is made, and the profile it names, which the Provider keys' copy reads (company_key_profiles, agent_key_wait_work). Its seen_at is read by no product code since #1057: the space is made once with its Company knowledge, and every profile reads it through what was written into it as it was made. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 
-## Tables: off (57)
+## Tables: off (58)
 
-| Table | Why it exists | Guarded by |
-|---|---|---|
-| `agent_access_requests` | The request queues, removed by ADR 0033 (#930). | `tests/removed-off.test.mjs` |
-| `agent_change_proposals` | The request queues, removed by ADR 0033 (#930). | `tests/removed-off.test.mjs` |
-| `agent_requests` | Stopped two clicks on the old board's «ask an Agent» from making two Cards (agent_write); nothing writes it since the old board was switched off (#846). | `tests/removed-off.test.mjs` |
-| `agent_rules` | The rule record, removed by ADR 0033 (#929). | `tests/removed-off.test.mjs` |
-| `approval_steps` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
-| `channel_agents` | Channels, switched off (#921, #922). | `tests/channels-off.test.mjs` |
-| `channel_archives` | Channels, switched off (#921, #922). | `tests/channels-off.test.mjs` |
-| `channel_attachments` | Channels, switched off (#921, #922). | `tests/channels-off.test.mjs` |
-| `channel_invitees` | Channels, switched off (#921, #922). | `tests/channels-off.test.mjs` |
-| `channel_messages` | Channels, switched off (#921, #922). | `tests/channels-off.test.mjs` |
-| `channel_notes` | Channels, switched off (#921, #922). | `tests/channels-off.test.mjs` |
-| `channel_people` | Channels, switched off (#921, #922). | `tests/channels-off.test.mjs` |
-| `channel_permissions` | Channels, switched off (#921, #922). | `tests/channels-off.test.mjs` |
-| `channel_reads` | Channels, switched off (#921, #922). | `tests/channels-off.test.mjs` |
-| `channel_runs` | Channels, switched off (#921, #922). | `tests/channels-off.test.mjs` |
-| `channels` | Channels, switched off (#921, #922). | `tests/channels-off.test.mjs` |
-| `company_fallback_models` | A Company-wide choice that is applied, not stored (#935). | `tests/old-company-choices-off.test.mjs` |
-| `company_provider_models` | A Company-wide choice that is applied, not stored (#935). | `tests/old-company-choices-off.test.mjs` |
-| `conversation_attachments` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). | `tests/old-conversation-off.test.mjs` |
-| `conversation_messages` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). | `tests/old-conversation-off.test.mjs` |
-| `conversation_notes` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). | `tests/old-conversation-off.test.mjs` |
-| `conversation_queued_turns` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). | `tests/old-conversation-off.test.mjs` |
-| `conversation_run_ends` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). | `tests/old-conversation-off.test.mjs` |
-| `conversation_run_notes` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). | `tests/old-conversation-off.test.mjs` |
-| `conversation_run_ran_out` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). | `tests/old-conversation-off.test.mjs` |
-| `conversation_run_reservations` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). | `tests/old-conversation-off.test.mjs` |
-| `conversation_run_resets` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). | `tests/old-conversation-off.test.mjs` |
-| `invitation_agent_access` | The Agents an invitation by email would show; nothing writes it since invite links keep them (company_link_agents). | `tests/removed-off.test.mjs` |
-| `lead_agent_requests` | The request queues, removed by ADR 0033 (#930). | `tests/removed-off.test.mjs` |
-| `lead_agent_temperaments` | The temperament Lead gave an Agent it was about to make; nothing writes it since the main Agent makes Agents with the Engine's own tool. | `tests/removed-off.test.mjs` |
-| `lead_made_agents` | The Conversation an Agent made the old way was asked for in; nothing writes it since the main Agent makes Agents with the Engine's own tool (#884). | `tests/removed-off.test.mjs` |
-| `provider_names` | A Company-wide choice that is applied, not stored (#935). | `tests/old-company-choices-off.test.mjs` |
-| `role_permissions` | The Grants, removed by ADR 0033 (#931). | `tests/removed-off.test.mjs` |
-| `work_activity` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
-| `work_assignees` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
-| `work_attachments` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
-| `work_card_labels` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
-| `work_card_moves` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
-| `work_card_visits` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
-| `work_cards` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
-| `work_checklist` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
-| `work_comments` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
-| `work_creatives` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
-| `work_labels` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
-| `work_stages` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
-| `work_versions` | The old board, switched off when the board became the Engine's own Kanban board (#846). | `tests/old-board-off.test.mjs` |
-| `agent_handovers` | The Handover, removed by #1031 (spec #1017): Agents message each other from their team chats. | `tests/removed-off.test.mjs` |
-| `agent_morning_leases` | The lease an Owner or a Manager took while the Good morning job was settled on the main Agent, switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent. | `tests/removed-off.test.mjs` |
-| `company_profile_keepers` | Which Agent keeps its Company's profile after the first move to profiles of their own (#121), switched off by #1058: no Agent is moved between profiles, and the Agent on a Company's own profile is named from the Engine's own rule (company_profile_agent). | `tests/agent-row-off.test.mjs` |
-| `good_morning_results` | The Routine results a morning's message was drawn from, switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat. | `tests/removed-off.test.mjs` |
-| `good_mornings` | Each morning's Good morning message and the Conversation it opened for each Member (#183), switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat. | `tests/removed-off.test.mjs` |
-| `note_runs` | The one Run of a note that called an Agent; nothing reads it since the Handover's code, its last reader, went (#1031). | `tests/removed-off.test.mjs` |
-| `reply_cards` | The cards gtmworks's own tools stored under a reply, switched off by #1059 (spec #1054): a Run carries no tool of gtmworks's, and a Conversation draws only the Engine's own question and permission request from the live turn. | `tests/removed-off.test.mjs` |
-| `routine_results` | Each finished run of a Routine, once copied from the Engine by the Good morning pass, switched off by #1030 (spec #1017): the Engine delivers a result into the team chat, and no product code reads the copy since #1092 (spec #1089). | `tests/removed-off.test.mjs` |
-| `routine_runs_open` | Which Routines each Agent's profile runs now, copied from the Engine every 15 seconds for its face (#699), switched off by #1035 (spec #1032): the web server reads the Routines from the Engine when a screen asks, and holds them in memory. | `tests/removed-off.test.mjs` |
-| `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054). | `tests/removed-off.test.mjs` |
-| `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. | `tests/removed-off.test.mjs` |
-
-## Tables: open (5)
-
-| Table | Why it exists | Switched-off columns | The question |
+| Table | Why it exists | Switched-off columns | Guarded by |
 |---|---|---|---|
-| `agent_profile_leftovers` | A removed Agent's profile in the Engine, by name, until no key is left in it. |  | The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them. |
-| `agent_profiles` | Names each Agent's own profile in its Company's Engine, for the functions that stay: the Company's profiles, a Run's target and the Provider keys. Its set-up flags (tools_confirmed, tools_pending, skills_shared) are read by no product code since #1057: a profile is made once with what is its own, and nothing confirms it (tests/profile-records-off.test.mjs). | `tools_confirmed`, `tools_pending`, `skills_shared`, `model_choice`, `learning_mode_choice` | The next spec: the list of Agents kept in step with the Engine's profiles, which this row is part of. |
-| `company_profiles` | That a Company's own profile, the main Agent's, is made in its Engine, which the one loop that still makes it reads (#1057), and the profile it names for the Company's profiles and the Provider keys. Its set-up flags (tools_confirmed, tools_pending, skills_shared) are read by no product code since #1057 (tests/profile-records-off.test.mjs). | `tools_confirmed`, `tools_pending`, `skills_shared`, `model_choice`, `learning_mode_choice` | The next spec: whether the Company's profile is named from its Engine instead of a row of gtmworks. |
-| `conversations` | Each Conversation of a Member with an Agent, and the Engine session it is. | `good_morning`, `good_morning_day`, `model`, `model_before` | The next spec: which of its columns copy what the Engine holds, and whether they go. |
-| `hermes_agents` | Each Agent of a Company: its name, its speciality, its profile and who asked for it. Its instructions and apps columns are read by no product code since #1058: an Agent's instructions are its Engine profile's soul, and the Apps it lacks are not listed from a copy (tests/agent-row-off.test.mjs). | `instructions`, `apps` | The next spec: which of its columns copy what the Engine holds, and whether they go. |
+| `agent_access_requests` | The request queues, removed by ADR 0033 (#930). |  | `tests/removed-off.test.mjs` |
+| `agent_change_proposals` | The request queues, removed by ADR 0033 (#930). |  | `tests/removed-off.test.mjs` |
+| `agent_requests` | Stopped two clicks on the old board's «ask an Agent» from making two Cards (agent_write); nothing writes it since the old board was switched off (#846). |  | `tests/removed-off.test.mjs` |
+| `agent_rules` | The rule record, removed by ADR 0033 (#929). |  | `tests/removed-off.test.mjs` |
+| `approval_steps` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
+| `channel_agents` | Channels, switched off (#921, #922). |  | `tests/channels-off.test.mjs` |
+| `channel_archives` | Channels, switched off (#921, #922). |  | `tests/channels-off.test.mjs` |
+| `channel_attachments` | Channels, switched off (#921, #922). |  | `tests/channels-off.test.mjs` |
+| `channel_invitees` | Channels, switched off (#921, #922). |  | `tests/channels-off.test.mjs` |
+| `channel_messages` | Channels, switched off (#921, #922). |  | `tests/channels-off.test.mjs` |
+| `channel_notes` | Channels, switched off (#921, #922). |  | `tests/channels-off.test.mjs` |
+| `channel_people` | Channels, switched off (#921, #922). |  | `tests/channels-off.test.mjs` |
+| `channel_permissions` | Channels, switched off (#921, #922). |  | `tests/channels-off.test.mjs` |
+| `channel_reads` | Channels, switched off (#921, #922). |  | `tests/channels-off.test.mjs` |
+| `channel_runs` | Channels, switched off (#921, #922). |  | `tests/channels-off.test.mjs` |
+| `channels` | Channels, switched off (#921, #922). |  | `tests/channels-off.test.mjs` |
+| `company_fallback_models` | A Company-wide choice that is applied, not stored (#935). |  | `tests/old-company-choices-off.test.mjs` |
+| `company_provider_models` | A Company-wide choice that is applied, not stored (#935). |  | `tests/old-company-choices-off.test.mjs` |
+| `conversation_attachments` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). |  | `tests/old-conversation-off.test.mjs` |
+| `conversation_messages` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). |  | `tests/old-conversation-off.test.mjs` |
+| `conversation_notes` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). |  | `tests/old-conversation-off.test.mjs` |
+| `conversation_queued_turns` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). |  | `tests/old-conversation-off.test.mjs` |
+| `conversation_run_ends` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). |  | `tests/old-conversation-off.test.mjs` |
+| `conversation_run_notes` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). |  | `tests/old-conversation-off.test.mjs` |
+| `conversation_run_ran_out` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). |  | `tests/old-conversation-off.test.mjs` |
+| `conversation_run_reservations` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). |  | `tests/old-conversation-off.test.mjs` |
+| `conversation_run_resets` | The old Conversation record, switched off when a Conversation's messages became the Engine's alone (#883). |  | `tests/old-conversation-off.test.mjs` |
+| `invitation_agent_access` | The Agents an invitation by email would show; nothing writes it since invite links keep them (company_link_agents). |  | `tests/removed-off.test.mjs` |
+| `lead_agent_requests` | The request queues, removed by ADR 0033 (#930). |  | `tests/removed-off.test.mjs` |
+| `lead_agent_temperaments` | The temperament Lead gave an Agent it was about to make; nothing writes it since the main Agent makes Agents with the Engine's own tool. |  | `tests/removed-off.test.mjs` |
+| `lead_made_agents` | The Conversation an Agent made the old way was asked for in; nothing writes it since the main Agent makes Agents with the Engine's own tool (#884). |  | `tests/removed-off.test.mjs` |
+| `provider_names` | A Company-wide choice that is applied, not stored (#935). |  | `tests/old-company-choices-off.test.mjs` |
+| `role_permissions` | The Grants, removed by ADR 0033 (#931). |  | `tests/removed-off.test.mjs` |
+| `work_activity` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
+| `work_assignees` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
+| `work_attachments` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
+| `work_card_labels` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
+| `work_card_moves` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
+| `work_card_visits` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
+| `work_cards` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
+| `work_checklist` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
+| `work_comments` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
+| `work_creatives` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
+| `work_labels` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
+| `work_stages` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
+| `work_versions` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
+| `agent_handovers` | The Handover, removed by #1031 (spec #1017): Agents message each other from their team chats. |  | `tests/removed-off.test.mjs` |
+| `agent_morning_leases` | The lease an Owner or a Manager took while the Good morning job was settled on the main Agent, switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent. |  | `tests/removed-off.test.mjs` |
+| `agent_profiles` | Named each Agent's own profile a second time, switched off by #1097: the Agent's own row names it (agent_own_profile), and adopting an Agent the main Agent made writes only that row. | `tools_confirmed`, `tools_pending`, `skills_shared`, `model_choice`, `learning_mode_choice`, `subagents` | `tests/agent-profiles-off.test.mjs` |
+| `company_profile_keepers` | Which Agent keeps its Company's profile after the first move to profiles of their own (#121), switched off by #1058: no Agent is moved between profiles, and the Agent on a Company's own profile is named from the Engine's own rule (company_profile_agent). |  | `tests/agent-row-off.test.mjs` |
+| `good_morning_results` | The Routine results a morning's message was drawn from, switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat. |  | `tests/removed-off.test.mjs` |
+| `good_mornings` | Each morning's Good morning message and the Conversation it opened for each Member (#183), switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat. |  | `tests/removed-off.test.mjs` |
+| `note_runs` | The one Run of a note that called an Agent; nothing reads it since the Handover's code, its last reader, went (#1031). |  | `tests/removed-off.test.mjs` |
+| `reply_cards` | The cards gtmworks's own tools stored under a reply, switched off by #1059 (spec #1054): a Run carries no tool of gtmworks's, and a Conversation draws only the Engine's own question and permission request from the live turn. |  | `tests/removed-off.test.mjs` |
+| `routine_results` | Each finished run of a Routine, once copied from the Engine by the Good morning pass, switched off by #1030 (spec #1017): the Engine delivers a result into the team chat, and no product code reads the copy since #1092 (spec #1089). |  | `tests/removed-off.test.mjs` |
+| `routine_runs_open` | Which Routines each Agent's profile runs now, copied from the Engine every 15 seconds for its face (#699), switched off by #1035 (spec #1032): the web server reads the Routines from the Engine when a screen asks, and holds them in memory. |  | `tests/removed-off.test.mjs` |
+| `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054). |  | `tests/removed-off.test.mjs` |
+| `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. |  | `tests/removed-off.test.mjs` |
+
+## Tables: open (1)
+
+| Table | Why it exists | The question |
+|---|---|---|
+| `agent_profile_leftovers` | A removed Agent's profile in the Engine, by name, until no key is left in it. | The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them. |
 
 ## Worker loops (10)
 

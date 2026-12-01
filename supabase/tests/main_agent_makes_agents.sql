@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(19);
 -- #885: an Owner's Conversation with the main Agent is the one a send names as an Owner's, for the main Agent's plugin;
 -- the Agents the Engine made that gtmworks lacks are added by the server alone, with an automatic Look, a line in the
 -- Activity log naming the Owner (or gtmworks, for one the slow check found), and the rule that picks who sees them.
@@ -34,8 +34,10 @@ reset role;
 select is((select row(name,speciality,profile,requested_by,is_default)::text from public.hermes_agents where id='b8850000-0000-0000-0000-000000000001'),
  row('SEO','Writes the blog for search.','ag-b8850000000000000000000000000001','20000000-0000-0000-0000-000000000001'::uuid,false)::text,'with its name, its speciality, its own profile and the Owner who asked');
 select is((select count(*)::int from public.agent_looks where agent_id='b8850000-0000-0000-0000-000000000001'),1,'it is given an automatic Look');
-select is((select row(tools_confirmed,tools_pending)::text from public.agent_profiles where agent_id='b8850000-0000-0000-0000-000000000001'),row(true,true)::text,
- 'and its profile is the worker''s to give the fixed set of tools');
+-- #1097: its profile is named in its row alone, with no second record.
+select is((select public.agent_own_profile(a.company_id,a.id) from public.hermes_agents a where a.id='b8850000-0000-0000-0000-000000000001'),
+ 'ag-b8850000000000000000000000000001','and its own profile is read from its row');
+select is((select count(*)::int from public.agent_profiles where agent_id='b8850000-0000-0000-0000-000000000001'),0,'with no second record of it');
 select is((select row(actor_id,actor_kind,action,details->>'agent_name',details->>'job')::text from public.company_log where agent_id='b8850000-0000-0000-0000-000000000001'),
  row('20000000-0000-0000-0000-000000000001'::uuid,'person','agent_made_by_main','SEO','Writes the blog for search.')::text,'the Activity log says the Owner made it through the main Agent');
 set local role service_role;

@@ -1,7 +1,9 @@
 -- #1055 (spec #1054): a made profile is recorded as made without the per-Agent sub-agents choice, and the previous
 -- release's writers, switch and tool-check functions stay (ADR 0023). Nothing is dropped.
 select json_build_object(
- 'records_a_made_company_profile',position('tools_confirmed' in pg_get_functiondef('public.record_company_profile_made(uuid,text)'::regprocedure))>0
+ -- Since #1097 the record of a made Company profile writes no set-up flag.
+ 'records_a_made_company_profile',position('company_profiles' in pg_get_functiondef('public.record_company_profile_made(uuid,text)'::regprocedure))>0
+  and position('tools_confirmed' in pg_get_functiondef('public.record_company_profile_made(uuid,text)'::regprocedure))=0
   and position('subagents' in pg_get_functiondef('public.record_company_profile_made(uuid,text)'::regprocedure))=0,
  'records_a_made_agent_profile',position('tools_confirmed' in pg_get_functiondef('public.record_agent_profile_made(uuid,text)'::regprocedure))>0
   and position('subagents' in pg_get_functiondef('public.record_agent_profile_made(uuid,text)'::regprocedure))=0,
