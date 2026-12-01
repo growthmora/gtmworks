@@ -9760,6 +9760,47 @@ $$;
 ALTER FUNCTION public.record_lead_soul(c uuid, engine_profile text) OWNER TO postgres;
 
 --
+-- Name: record_main_agent_removal(uuid, text, uuid, uuid, text, double precision); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_main_agent_removal(c uuid, act text, actor uuid, agent uuid, agent_name text, acted_at double precision) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare current_agent public.hermes_agents; v uuid;
+begin
+ if c is null or agent is null or act is null or act !~ '^[0-9a-f]{32}$' then raise exception 'removalInvalid' using errcode='22023'; end if;
+ -- The same lock as remove_agent_for_good and adopt_engine_agents: a removal and an adoption of one Agent never interleave.
+ perform pg_advisory_xact_lock(hashtextextended('hermes_agents',0));
+ if exists(select 1 from public.company_log g
+   where g.company_id=c and g.source='hermes_agent_audit' and g.details ? 'act' and g.details->>'act'=act) then return false; end if;
+ if not public.was_company_owner_at(c,actor,acted_at) then raise exception 'removalNotAllowed' using errcode='42501'; end if;
+ select * into current_agent from public.hermes_agents where id=agent;
+ if current_agent.id is not null and current_agent.company_id<>c then raise exception 'removalAgentUnknown' using errcode='P0002'; end if;
+ if current_agent.id is not null and (current_agent.is_default or current_agent.id=public.company_profile_keeper(c))
+  then raise exception 'hermesMainAgent' using errcode='P0001'; end if;
+ if current_agent.id is null and exists(select 1 from public.company_log g
+   where g.company_id=c and g.agent_id=agent and g.action='agent_removed') then return false; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,actor,public.log_actor_kind(c,actor),(select name from public.people where id=actor),
+   'agent',agent,public.log_agent_action('REMOVE_HERMES_AGENT'),
+   jsonb_strip_nulls(jsonb_build_object('agent_name',coalesce(current_agent.name,nullif(left(btrim(coalesce(agent_name,'')),100),'')),'act',act)),
+   'hermes_agent_audit',nextval('public.agent_log_ids'),now());
+ if current_agent.id is null then return true; end if;
+ -- As remove_agent_for_good: every Conversation with the Agent, then its row.
+ for v in select x.id from public.conversations x where x.company_id=c and x.agent_id=agent order by x.id loop
+  begin
+   delete from public.conversations x where x.id=v;
+  exception when foreign_key_violation then null;
+  end;
+ end loop;
+ delete from public.hermes_agents where id=agent;
+ return true;
+end $_$;
+
+ALTER FUNCTION public.record_main_agent_removal(c uuid, act text, actor uuid, agent uuid, agent_name text, acted_at double precision) OWNER TO postgres;
+
+--
 -- Name: record_main_agent_setting(uuid, text, uuid, uuid, text, jsonb, jsonb, text, double precision); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12778,6 +12819,28 @@ begin
 end $$;
 
 ALTER FUNCTION public.wake_agent(c uuid, agent uuid) OWNER TO postgres;
+
+--
+-- Name: was_company_owner_at(uuid, uuid, double precision); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.was_company_owner_at(c uuid, actor uuid, acted_at double precision) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select actor is not null and acted_at is not null
+  and exists(select 1 from public.members m where m.company_id=c and m.person_id=actor)
+  and coalesce(
+   (select coalesce(a.after_data->>'role',a.before_data->>'role') from public.member_audit a
+     where a.company_id=c and a.person_id=actor and a.created_at <= to_timestamp(acted_at)
+     order by a.created_at desc, a.id desc limit 1),
+   (select m.role::text from public.members m where m.company_id=c and m.person_id=actor)
+  ) = 'owner'
+  and not exists(select 1 from public.members m where m.company_id=c and m.person_id=actor
+   and m.removed_at is not null and m.removed_at <= to_timestamp(acted_at));
+$$;
+
+ALTER FUNCTION public.was_company_owner_at(c uuid, actor uuid, acted_at double precision) OWNER TO postgres;
 
 --
 -- Name: words_of(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
@@ -22907,6 +22970,13 @@ REVOKE ALL ON FUNCTION public.record_lead_soul(c uuid, engine_profile text) FROM
 GRANT ALL ON FUNCTION public.record_lead_soul(c uuid, engine_profile text) TO service_role;
 
 --
+-- Name: FUNCTION record_main_agent_removal(c uuid, act text, actor uuid, agent uuid, agent_name text, acted_at double precision); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_main_agent_removal(c uuid, act text, actor uuid, agent uuid, agent_name text, acted_at double precision) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_main_agent_removal(c uuid, act text, actor uuid, agent uuid, agent_name text, acted_at double precision) TO service_role;
+
+--
 -- Name: FUNCTION record_main_agent_setting(c uuid, act text, actor uuid, agent uuid, setting text, old_value jsonb, new_value jsonb, field text, acted_at double precision); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23834,6 +23904,12 @@ GRANT ALL ON FUNCTION public.waiting_list(c uuid) TO authenticated;
 
 REVOKE ALL ON FUNCTION public.wake_agent(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.wake_agent(c uuid, agent uuid) TO authenticated;
+
+--
+-- Name: FUNCTION was_company_owner_at(c uuid, actor uuid, acted_at double precision); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.was_company_owner_at(c uuid, actor uuid, acted_at double precision) FROM PUBLIC;
 
 --
 -- Name: FUNCTION words_of(asking jsonb); Type: ACL; Schema: public; Owner: postgres

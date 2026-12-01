@@ -54,7 +54,9 @@ A row whose rule is "Recorded" is a question the issue asks as "what happens": i
 # 3. Read, not run
 
 - **gtmworks's own rows.** What gtmworks does with its Agent row and its Conversations when the plugin's record says an
-  Agent was removed is the spec's to build (#1136); the probe reads only what gtmworks's driver answers.
+  Agent was removed is the spec's to build; the probe reads only what gtmworks's driver answers. #1136 built it: the
+  database removes the Agent's row and its Conversations in the call that writes the act (`record_main_agent_removal`),
+  so no Conversation is left waiting on the removed Agent's Run.
 - **A Routine due during the removal.** Its job list is in the folder that went, so no tick finds it after; a Routine
   running at that moment was not measured.
 - **The Work sandbox.** The removed Agent's folder in the Company's work folder (`/work/<profile>`) is the sandbox's and

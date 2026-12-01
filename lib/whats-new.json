@@ -12,6 +12,12 @@
   "ar": { "title": "الوكيل الرئيسي بيغيّر إعدادات وكيل للأدمن", "body": "في محادثة خاصة مع الوكيل الرئيسي، الأدمن يقدر يطلب منه يغيّر موديل وكيل تاني، أو الموديل البديل، أو مجهود التفكير، أو طريقة التعلّم، أو التعليمات. بيقول القيمة قبل وبعد، وصفحة إعدادات الوكيل بتظهر القيمة الجديدة، وسجل النشاط فيه الفعلة باسم الأدمن. أي حد تاني، وشات الفريق، بيترفض وبيتقاله ليه." }
  },
  {
+  "issue": 1136,
+  "date": "2026-12-01",
+  "en": { "title": "The main agent removes an agent for an Administrator, after asking once", "body": "In a private chat with the main agent, an Administrator can ask it to remove another agent. It first says what goes for good, the agent’s memory, Skills, Routines, keys and every chat with it, and asks; it removes the agent only after your answer. The agent then leaves the agents list, the sidebar and your chats, as it does from Settings, and the Activity log has the removal under your name. The main agent never removes itself." },
+  "ar": { "title": "الوكيل الرئيسي بيشيل وكيل للأدمن، بعد ما يسأل مرة", "body": "في محادثة خاصة مع الوكيل الرئيسي، الأدمن يقدر يطلب منه يشيل وكيل تاني. الأول بيقول إيه اللي هيروح خالص، ذاكرة الوكيل ومهاراته وروتيناته ومفاتيحه وكل محادثة معاه، وبيسأل؛ ومش بيشيل الوكيل غير بعد ردك. بعدها الوكيل بيختفي من قايمة الوكلاء والشريط الجانبي ومحادثاتك، زي ما بيحصل من الإعدادات، وسجل النشاط فيه الشيل باسمك. الوكيل الرئيسي عمره ما بيشيل نفسه." }
+ },
+ {
   "issue": 1131,
   "date": "2026-12-01",
   "en": { "title": "An agent makes images with the company’s ChatGPT sign-in", "body": "With a ChatGPT sign-in connected in Providers, every agent can make images with no new key: Settings → Models gains “Images are made with”, and an Administrator applies it to every agent at once. A company with no way to make images is told so, and what would add one." },

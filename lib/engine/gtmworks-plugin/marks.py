@@ -7,17 +7,20 @@ A mark has a short life: gtmworks marks a session again before each Run it start
 (a missed removal) ends by itself.
 
 A mark names the tools it lets the session use (#1133): an Owner's Conversation with any Agent may start an App's
-sign-in, and only the Owner's Conversation with the main Agent may use the team tools: make an Agent or change an
-Agent's setting (#885, #1134). A mark written by an earlier
-release names none, and lets both."""
+sign-in, and only the Owner's Conversation with the main Agent may use the team tools: make an Agent, change an Agent's setting or
+remove an Agent (#885, #1134, #1136). A mark written by an earlier release names none, and lets both.
+
+When a mark was written tells the removal tool that the Administrator wrote again (#1136): gtmworks marks the session
+before each Run it starts for the Administrator's message, and at no other time, so a mark newer than the one a removal
+was asked under is a new message from them (removals.py)."""
 from __future__ import annotations
 
 import json
 import time
 
 NAME = "gtmworks"
-# The tools a mark can name: `make` the main Agent's team tools (making an Agent and changing an Agent's setting, #885,
-# #1134), `connections` Hermes's own sign-in tool (#1133).
+# The tools a mark can name: `make` the main Agent's team tools (making an Agent, changing an Agent's setting and removing
+# an Agent, #885, #1134, #1136), `connections` Hermes's own sign-in tool (#1133).
 TOOLS = ("make", "connections")
 # How long a mark lasts when gtmworks names no life, and the longest it may name.
 DEFAULT_SECONDS = 900
@@ -95,7 +98,7 @@ def read(session_id: str) -> dict | None:
         return None
     db = _db()
     try:
-        row = db.execute("SELECT person, until, tools, access, unread FROM owner_sessions WHERE session_id = ?",
+        row = db.execute("SELECT person, until, tools, access, unread, marked FROM owner_sessions WHERE session_id = ?",
                          (session_id,)).fetchone()
     finally:
         db.close()
@@ -106,7 +109,7 @@ def read(session_id: str) -> dict | None:
     except ValueError:
         access = None
     return {"person": row[0], "until": row[1], "tools": [tool for tool in (row[2] or "").split(",") if tool],
-            "access": access, "unread": bool(row[4])}
+            "access": access, "unread": bool(row[4]), "marked": row[5]}
 
 
 def allows(mark_: dict | None, tool: str) -> bool:
