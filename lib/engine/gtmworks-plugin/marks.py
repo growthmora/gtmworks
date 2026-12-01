@@ -7,6 +7,7 @@ A mark has a short life: gtmworks marks a session again before each Run it start
 (a missed removal) ends by itself."""
 from __future__ import annotations
 
+import json
 import time
 
 NAME = "gtmworks"
@@ -19,7 +20,13 @@ def _db():
     from plugins.plugin_storage import plugin_db
     db = plugin_db(NAME)
     db.execute("CREATE TABLE IF NOT EXISTS owner_sessions (session_id TEXT PRIMARY KEY, person TEXT NOT NULL, "
-               "marked REAL NOT NULL, until REAL NOT NULL)")
+               "marked REAL NOT NULL, until REAL NOT NULL, access TEXT, unread INTEGER NOT NULL DEFAULT 0)")
+    # A mark set before #1134 has no access list or unread flag; a release adds them to the profile's own store in place.
+    columns = {row[1] for row in db.execute("PRAGMA table_info(owner_sessions)")}
+    if "access" not in columns:
+        db.execute("ALTER TABLE owner_sessions ADD COLUMN access TEXT")
+    if "unread" not in columns:
+        db.execute("ALTER TABLE owner_sessions ADD COLUMN unread INTEGER NOT NULL DEFAULT 0")
     return db
 
 
@@ -30,13 +37,34 @@ def life(seconds) -> float:
     return float(min(max(int(seconds), 1), LONGEST_SECONDS))
 
 
-def mark(session_id: str, person: str, seconds=None) -> float:
+def _access(access):
+    """The Provider and model list gtmworks offered for this Company, short and plain; None means it did not say."""
+    if access is None:
+        return None
+    rows = []
+    for entry in list(access)[:64]:
+        if not isinstance(entry, dict):
+            continue
+        provider = str(entry.get("provider") or "")[:64]
+        if not provider:
+            continue
+        models = entry.get("models")
+        if models is not None:
+            models = [str(model)[:200] for model in list(models)[:500] if isinstance(model, str)]
+        rows.append({"provider": provider, "models": models})
+    return rows
+
+
+def mark(session_id: str, person: str, seconds=None, access=None, unread=False) -> float:
     now = time.time()
     until = now + life(seconds)
+    offered = _access(access)
     db = _db()
     try:
         with db:
-            db.execute("INSERT OR REPLACE INTO owner_sessions VALUES (?, ?, ?, ?)", (session_id, person, now, until))
+            db.execute("INSERT OR REPLACE INTO owner_sessions VALUES (?, ?, ?, ?, ?, ?)",
+                       (session_id, person, now, until, None if offered is None else json.dumps(offered, separators=(",", ":")),
+                        1 if unread else 0))
     finally:
         db.close()
     return until
@@ -48,12 +76,17 @@ def read(session_id: str) -> dict | None:
         return None
     db = _db()
     try:
-        row = db.execute("SELECT person, until FROM owner_sessions WHERE session_id = ?", (session_id,)).fetchone()
+        row = db.execute("SELECT person, until, access, unread FROM owner_sessions WHERE session_id = ?",
+                         (session_id,)).fetchone()
     finally:
         db.close()
     if not row or row[1] <= time.time():
         return None
-    return {"person": row[0], "until": row[1]}
+    try:
+        access = json.loads(row[2]) if isinstance(row[2], str) else None
+    except ValueError:
+        access = None
+    return {"person": row[0], "until": row[1], "access": access, "unread": bool(row[3])}
 
 
 def forget(person: str) -> int:

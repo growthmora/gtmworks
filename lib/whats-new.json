@@ -6,6 +6,12 @@
   "ar": { "title": "الأدمن بيدي الأداة مفتاحها", "body": "إعدادات → مفاتيح الأدوات فيها المفاتيح اللي أدوات المحرك تقدر تستخدمها، زي البحث في النت والصور والفيديو، وكل مفتاح بيعمل إيه، وأنهي أدوات بتستخدمه، وتجيبه منين. المفتاح اللي بتحطه بيوصل لكل وكيل، وللي هيتعمل بعدين، ومش بيظهر تاني." }
  },
  {
+  "issue": 1134,
+  "date": "2026-12-01",
+  "en": { "title": "The main agent changes an agent’s settings for an Administrator", "body": "In a private chat with the main agent, an Administrator can ask it to change another agent’s model, Fallback model, thinking effort, learning mode or instructions. It says the value before and after, the agent’s settings page shows the new value, and the Activity log has the act under the Administrator’s name. Anyone else, and a Team chat, is refused and told why." },
+  "ar": { "title": "الوكيل الرئيسي بيغيّر إعدادات وكيل للأدمن", "body": "في محادثة خاصة مع الوكيل الرئيسي، الأدمن يقدر يطلب منه يغيّر موديل وكيل تاني، أو الموديل البديل، أو مجهود التفكير، أو طريقة التعلّم، أو التعليمات. بيقول القيمة قبل وبعد، وصفحة إعدادات الوكيل بتظهر القيمة الجديدة، وسجل النشاط فيه الفعلة باسم الأدمن. أي حد تاني، وشات الفريق، بيترفض وبيتقاله ليه." }
+ },
+ {
   "issue": 1131,
   "date": "2026-12-01",
   "en": { "title": "An agent makes images with the company’s ChatGPT sign-in", "body": "With a ChatGPT sign-in connected in Providers, every agent can make images with no new key: Settings → Models gains “Images are made with”, and an Administrator applies it to every agent at once. A company with no way to make images is told so, and what would add one." },

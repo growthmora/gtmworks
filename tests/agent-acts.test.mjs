@@ -1,0 +1,193 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { engineServing } from './engine-records.mjs';
+import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
+import { provideProfile } from '../lib/engine/agents.mjs';
+import { adoptAgentActs, agentSettingTool } from '../lib/agent-acts.mjs';
+import { keepMadeAgents } from '../lib/made-agents.mjs';
+import { companyEngine } from '../lib/engine/handle.mjs';
+import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
+import { liveLines } from '../lib/live-steps.mjs';
+
+// #1134 (spec #1124) against the Hermes wire fake: an Administrator's private Conversation with the main Agent has its
+// session marked, its Run calls gtmworks's plugin tool to change another Agent's setting, the Agent's own profile holds
+// the new value, and gtmworks reads the plugin's record of the act and asks the database to write the Activity log row
+// naming the Administrator. An unmarked session (a Manager's Conversation, a Team chat) is refused and changes nothing; a
+// key the managed configuration holds is refused with its reason. The slow check writes an act the Conversation did not
+// see.
+const company='10000000-0000-0000-0000-000000000134';
+const main=companyProfile(company);
+const owner='20000000-0000-0000-0000-000000000001';
+const agent='a1340000-0000-0000-0000-000000000001';
+const agentProfile=`ag-${'a1340000-0000-0000-0000-000000000001'.replaceAll('-','')}`;
+const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
+const asked={agent:'SEO',setting:'agent.reasoning_effort',value:'high'};
+
+/** The main Agent's profile with gtmworks's plugin loaded, and an Agent of the team called SEO. */
+async function withPlugin(fake) {
+ const config=profileConfig(main);
+ assert.equal((await provideProfile(install(fake),{name:main,soul:'',config})).state,'configured');
+ fake.settings.bundledPlugin=true;
+ fake.settings.profiles.set(agentProfile,{soul:'You write the blog.',provider:'anthropic',model:'claude-sonnet-4-6',
+  key:'test-only-key',config:{agent:{reasoning_effort:'low'},memory:{write_approval:false},skills:{write_approval:false}},
+  credentials:{},display_name:'SEO',description:'Writes the blog.',description_auto:true,bot_title:null});
+ fake.settings.settingAsks=input=>input.startsWith('Change')?asked:null;
+}
+/** The database the acts ask: it records each call and writes an act once, as record_main_agent_setting does. */
+function adopting({unknown=new Set()}={}) {
+ const calls=/** @type {any[]} */([]); const written=new Set(); const adopted=new Set();
+ return {calls,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
+  calls.push({name,args});
+  if(name==='adopt_engine_agents') {
+   for(const profile of args.profiles) adopted.add(profile.profile);
+   return {data:unknown.has(agent)?[agent]:[],error:null};
+  }
+  if(name==='record_main_agent_setting') {
+   if(unknown.has(args.agent)&&!adopted.has(agentProfile)) return {data:null,error:{code:'P0002'}};
+   if(written.has(args.act)) return {data:false,error:null};
+   written.add(args.act); return {data:true,error:null};
+  }
+  return {data:null,error:null};
+ }};
+}
+/** Plays one Run to its end, as the live read follows it. */
+async function played(fake,run) {
+ const lines=[]; for await(const line of liveLines(run,readRunEvents({...install(fake),profile:main,run}),{reply:true})) lines.push(line);
+ return lines;
+}
+/** A marked session's Run asking the settings tool, and the tool's answer in the session. */
+async function settingRun(fake,session,input='Change the SEO agent') {
+ const run=/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input,idempotencyKey:`setting-${crypto.randomUUID()}`}));
+ const lines=await played(fake,run);
+ const answer=fake.settings.sessions.get(session)?.messages.filter(message=>message.role==='tool').at(-1);
+ return {run,lines,answer:answer?JSON.parse(String(answer.content)):null};
+}
+
+test('a marked session changes another Agent\'s setting, the profile holds it, and the act names the Administrator', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  const on=(await companyEngine(company))?.on(main);
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
+  const {lines,answer}=await settingRun(fake,session);
+  assert.deepEqual(lines.filter(line=>'steps' in line).at(-1)?.steps,[{tool:agentSettingTool,preview:'SEO agent.reasoning_effort',state:'done'}]);
+  assert.deepEqual([answer?.success,answer?.agent,answer?.old,answer?.new,answer?.changed],[true,'SEO','low','high',true]);
+  assert.equal(fake.settings.profiles.get(agentProfile)?.config?.agent?.reasoning_effort,'high','the Agent\'s own profile holds the new value');
+  assert.equal(fake.settings.settingActs.length,1);
+  // Only this session's acts are read for a Conversation's live write, and the database is asked for the one row.
+  assert.deepEqual(await on?.plugin.agentActs({session:`gtmworks-${crypto.randomUUID()}`}),{state:'found',acts:[]});
+  const db=adopting();
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on, session}}),{written:1,cursor:1});
+  const [call]=db.calls;
+  assert.equal(call.name,'record_main_agent_setting');
+  assert.ok(call.args.acted_at>0,'the act\'s own time is passed, so the role they held then is known');
+  const {acted_at,...sent}=call.args;
+  assert.deepEqual({...sent,act:'<the plugin\'s id>'},{c:company,act:'<the plugin\'s id>',actor:owner,
+   agent,setting:'agent.reasoning_effort',old_value:'low',new_value:'high',field:null});
+  assert.match(String(call.args.act),/^[0-9a-f]{32}$/);
+  // The plugin's id writes the row once, however often the record is read.
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on, session}}),{written:0,cursor:1});
+ } finally { await fake.close(); }
+});
+
+test('a Manager\'s Conversation and a Team chat are refused with the reason, and nothing changes', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  const before=structuredClone(fake.settings.profiles.get(agentProfile));
+  // A Manager's private Conversation is never marked (the send names only an active Owner's); a Team chat is shared.
+  const managerSession=`gtmworks-manager-${crypto.randomUUID()}`;
+  const teamChat=`local-${crypto.randomUUID().replaceAll('-','')}`;
+  fake.settings.botChats.set(main,{id:teamChat,title:'Bot Chat'});
+  fake.settings.sessions.set(teamChat,{profile:main,messages:[]});
+  assert.deepEqual((await (await companyEngine(company))?.on(main)?.plugin.agentActs({session:teamChat})),{state:'found',acts:[]});
+  for(const session of [managerSession,teamChat]) {
+   const {lines,answer}=await settingRun(fake,session);
+   assert.deepEqual(lines.filter(line=>'steps' in line).at(-1)?.steps?.map(step=>step.state),['failed'],'the tool refuses');
+   assert.match(answer?.error,/Only an Administrator of this Company can change an Agent's settings/);
+  }
+  assert.deepEqual(fake.settings.profiles.get(agentProfile),before,'no setting changed');
+  assert.deepEqual(fake.settings.settingActs,[],'no act is recorded');
+  const db=adopting();
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on:(await companyEngine(company))?.on(main),session:teamChat}}),{written:0,cursor:0});
+  assert.deepEqual(db.calls,[]);
+ } finally { await fake.close(); }
+});
+
+test('a held setting and an unknown Agent are refused, and the slow check writes an act a Conversation did not see', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  const on=(await companyEngine(company))?.on(main);
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  await on?.plugin.markOwner({session,person:owner});
+  fake.settings.settingAsks=()=>({agent:'SEO',setting:'platform_toolsets',value:'web'});
+  const held=await settingRun(fake,session);
+  assert.match(held.answer?.error,/holds this setting for every Agent/);
+  fake.settings.settingAsks=()=>({agent:'Nobody',setting:'model',value:'anthropic/claude-sonnet-4-6'});
+  const unknown=await settingRun(fake,session);
+  assert.match(unknown.answer?.error,/No Agent named Nobody/);
+  assert.deepEqual(fake.settings.settingActs,[],'a refusal records nothing');
+  // An act the Conversation's live read missed is written by the slow check, with the Administrator it named.
+  fake.settings.settingActs.push({seq:1,id:'0123456789abcdef0123456789abcdef',tool:agentSettingTool,session,
+   person:owner,agent_profile:agentProfile,agent_name:'SEO',setting:'agent.reasoning_effort',old:'low',new:'high',old_chars:null,new_chars:null,at:1});
+  const db=adopting();
+  const rows=[{company_id:company,profile:main}];
+  const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
+  const memory={drift:0}; const now=()=>1_800_000_000_000;
+  assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:1});
+  assert.deepEqual(db.calls.filter(call=>call.name==='record_main_agent_setting').map(call=>call.args.actor),[owner]);
+ } finally { await fake.close(); }
+});
+
+test('the slow check reads every page of the plugin\'s record, not only its newest', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  // More acts than one page, as if the worker was away while they were carried out.
+  for(let n=1;n<=201;n++) fake.settings.settingActs.push({seq:n,id:String(n).padStart(32,'0'),tool:agentSettingTool,
+   session:`away-${n}`,person:owner,agent_profile:agentProfile,agent_name:'SEO',setting:'agent.reasoning_effort',
+   old:'low',new:'high',old_chars:null,new_chars:null,at:n});
+  const on=(await companyEngine(company))?.on(main);
+  const db=adopting();
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:201,cursor:201},'both pages are read');
+  assert.equal(db.calls.filter(call=>call.name==='record_main_agent_setting').length,201);
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on},since:201}),{written:0,cursor:201},'and the cursor leaves nothing behind');
+ } finally { await fake.close(); }
+});
+
+test('an act whose Agent was made before its row was adopted is written after the Agent is added', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  // The Engine holds the made Agent, but gtmworks has no row for it yet: record_main_agent_setting answers P0002.
+  fake.settings.settingActs.push({seq:1,id:'6123456789abcdef0123456789abcdef',tool:agentSettingTool,session:'unwatched',
+   person:owner,agent_profile:agentProfile,agent_name:'SEO',setting:'agent.reasoning_effort',old:'low',new:'high',
+   old_chars:null,new_chars:null,at:1});
+  const on=(await companyEngine(company))?.on(main);
+  const db=adopting({unknown:new Set([agent])});
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:1,cursor:1},'the act is written after the Agent is added');
+  assert.deepEqual(db.calls.map(call=>call.name),['record_main_agent_setting','adopt_engine_agents','record_main_agent_setting']);
+  assert.equal(db.calls[1].args.owner,null,'the Agent is adopted as the slow check does, naming no one');
+ } finally { await fake.close(); }
+});
+
+test('a made-Agents read that fails leaves the act for the next pass, and a later read writes it', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  fake.settings.settingActs.push({seq:1,id:'7123456789abcdef0123456789abcdef',tool:agentSettingTool,session:'unwatched',
+   person:owner,agent_profile:agentProfile,agent_name:'SEO',setting:'agent.reasoning_effort',old:'low',new:'high',
+   old_chars:null,new_chars:null,at:1});
+  const real=(await companyEngine(company))?.on(main);
+  assert.ok(real);
+  let readable=false;
+  const on={plugin:{agentActs:options=>real.plugin.agentActs(options),
+   madeAgents:async()=>readable?real.plugin.madeAgents():{state:'unreachable'}}};
+  const db=adopting({unknown:new Set([agent])});
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:0,cursor:0},'a failed read is not an Agent that will never exist');
+  readable=true;
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:1,cursor:1},'the next read adopts the Agent and writes the act');
+ } finally { await fake.close(); }
+});
