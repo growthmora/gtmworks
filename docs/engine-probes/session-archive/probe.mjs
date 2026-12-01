@@ -7,7 +7,9 @@ import {randomUUID} from 'node:crypto';
 import {engine,main,fail,makeProfile,startRun,waitRun,percentile,timed,ms,loadCores,loadAverage,cores} from '../engine-stack/engine.mjs';
 import {markSession,readSessionList} from '../../../lib/engine/sessions.mjs';
 
-const ROUNDS=Number(process.env.PROBE_ROUNDS||20);
+const ROUNDS=Number(process.env.PROBE_ROUNDS??20);
+// A round count that times nothing would pass with no time at all.
+if(!Number.isSafeInteger(ROUNDS)||ROUNDS<1) { console.error(`PROBE_ROUNDS is a whole number of rounds above 0, not ${process.env.PROBE_ROUNDS}`); process.exit(2); }
 const MANY=20;
 const BUDGET=2; // seconds (#661: the confirmed state is back within 2 s)
 const profile='alpha';
