@@ -107,6 +107,9 @@ export async function GET(request:NextRequest) {
   const settled=await told();
   if(settled) {
    await db.rpc('end_conversation_run',{conversation,run});
+   // A Run that ended before this read began is never followed: its own connections call is kept here, so the link in its
+   // reply still finishes (a sign-in already kept is never replaced).
+   await signIns();
    const made=main?await adopted():null;
    return made?new Response(new Blob([line(made),line(settled)]),{headers}):only(settled);
   }
@@ -132,6 +135,8 @@ export async function GET(request:NextRequest) {
      }
      if('end' in value&&(value.end==='ended'||value.end==='gone')) {
       await db.rpc('end_conversation_run',{conversation,run});
+      // The Run's own connections call, kept once more at its end: the answer is surely in the session by now.
+      await signIns();
       const made=main?await adopted():null;
       if(made) controller.enqueue(line(made));
      }

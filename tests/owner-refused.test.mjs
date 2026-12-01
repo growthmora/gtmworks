@@ -31,13 +31,16 @@ async function withPlugin(fake,company) {
  fake.settings.agentAsks=input=>input.startsWith('Make')?asked:null;
 }
 
-/** The sender's database, as start_engine_conversation answers it: `owner` says whether the sender is an active Owner now. */
-function reader(company,lead,session,who) {
+/**
+ * The sender's database, as start_engine_conversation answers it: `owner` says whether the sender is an active Owner now,
+ * and `agents` what company_app_agents answers for the Company (its main Agent alone by default).
+ */
+function reader(company,lead,session,who,agents=[{agent:lead,name:'Lead',profile:companyProfile(company),main:true,own:true}]) {
  return {
   from:()=>{ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({data:{id:lead,open_runs:[]},error:null}),then:(done)=>done({data:[{id:lead,name:'Lead',is_default:true}],error:null})}; return chain; },
-  rpc:async(/** @type {string} */ name)=>{
-   if(name==='start_engine_conversation') return {data:{state:'engine',agent:lead,session,note:null,owner:who.owner},error:null};
-   if(name==='company_app_agents') return {data:[{agent:lead,name:'Lead',profile:companyProfile(company),main:true}],error:null};
+  rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
+   if(name==='start_engine_conversation') return {data:{state:'engine',agent:args?.agent??lead,session,note:null,owner:who.owner},error:null};
+   if(name==='company_app_agents') return {data:agents,error:null};
    return {data:null,error:null};
   }};
 }
@@ -138,4 +141,25 @@ test('an Owner of Company A makes Agents in Company A\'s Engine only', async () 
   assert.equal((await forgetOwnerMarks(reader(companyB,leadB,session,{owner:false}),{company:companyB,person:owner})).state,'forgotten');
   assert.deepEqual([...(fakeA.settings.ownerSessions.get(companyProfile(companyA))?.keys()??[])],[session]);
  } finally { engineRecord(companyB,null); await fakeA.close(); await fakeB.close(); }
+});
+
+test('an Owner who chatted with an Agent of its own loses that Agent\'s mark too', async () => {
+ // #1133: an Owner's Conversation is marked on whichever Agent's profile it is with, so losing the Role takes the mark off
+ // every profile of the Company that can hold one, not the main Agent's alone.
+ const fake=await engineServing(companyA);
+ try {
+  await withPlugin(fake,companyA);
+  const writerA='a8860000-0000-0000-0000-00000000001a';
+  const own=`ag-${'c'.repeat(32)}`;
+  assert.equal((await provideProfile(install(fake),{name:own,soul:'',config:profileConfig(own)})).state,'configured');
+  const agents=[{agent:leadA,name:'Lead',profile:companyProfile(companyA),main:true,own:true},{agent:writerA,name:'Writer',profile:own,main:false,own:true}];
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  const who={owner:true};
+  const started=await startConversationRun(reader(companyA,leadA,session,who,agents),service,{company:companyA,person:owner,conversation:`c-${session}`,agent:writerA,message:'Hello.',sendKey:'k1'});
+  assert.equal(started.state,'started');
+  assert.deepEqual([...(fake.settings.ownerSessions.get(own)?.keys()??[])],[session],'the Owner\'s mark is on the Agent\'s own profile');
+  who.owner=false;
+  assert.deepEqual(await forgetOwnerMarks(reader(companyA,leadA,session,who,agents),{company:companyA,person:owner}),{state:'forgotten',removed:1});
+  assert.deepEqual([...(fake.settings.ownerSessions.get(own)?.keys()??[])],[],'the mark is taken off it');
+ } finally { await fake.close(); }
 });
