@@ -17,7 +17,8 @@ const viewer='20000000-0000-0000-0000-000000000004';
 const id=(n:number)=>`67000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const connection=(n:number)=>`68000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const chat=(n:number)=>`63000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
-// Lead is the main Agent; no Agent has a ready-made role (#1097), so the second suggestion is the general one. SEO is
+// Lead is the main Agent; Meta Ads keeps the writer role an older release gave it,
+// but nothing reads an Agent's template since #1097, so its second suggestion is the general one. SEO is
 // hidden from the Member and the Viewer; Analyst has no Conversation with either yet.
 const [lead,ads,seo,copy,analyst]=[11,12,13,14,15].map(n=>id(n));
 const analystProfile=`ag-${analyst.replaceAll('-','')}`;
@@ -32,12 +33,12 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${analyst}','${company}',true);
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${connection(1)}','Lead','General',true,'co-${company.replaceAll('-','')}'),
-   ('${ads}','${company}','${connection(2)}','Meta Ads','Runs the Meta ads.',false,'pick-ads'),
-   ('${seo}','${company}','${connection(3)}','SEO','Writes the blog.',false,'pick-seo'),
-   ('${copy}','${company}','${connection(4)}','Copy','Writes the copy.',false,'pick-copy'),
-   ('${analyst}','${company}','${connection(5)}','Analyst','Reads the numbers.',false,'${analystProfile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,template,profile) values
+   ('${lead}','${company}','${connection(1)}','Lead','General',true,null,'co-${company.replaceAll('-','')}'),
+   ('${ads}','${company}','${connection(2)}','Meta Ads','Runs the Meta ads.',false,'writer','pick-ads'),
+   ('${seo}','${company}','${connection(3)}','SEO','Writes the blog.',false,null,'pick-seo'),
+   ('${copy}','${company}','${connection(4)}','Copy','Writes the copy.',false,null,'pick-copy'),
+   ('${analyst}','${company}','${connection(5)}','Analyst','Reads the numbers.',false,null,'${analystProfile}');
   insert into public.member_agent_access(company_id,person_id,agent_id) values
    ('${company}','${reviewer}','${ads}'),('${company}','${reviewer}','${copy}'),('${company}','${reviewer}','${analyst}'),
    ('${company}','${viewer}','${ads}'),('${company}','${viewer}','${copy}'),('${company}','${viewer}','${analyst}');

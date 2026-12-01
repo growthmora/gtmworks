@@ -11,7 +11,7 @@ import { profileConfig } from '../lib/agent-toolsets.mjs';
 // Conversation shows one row under the reply, drawn from the step the Engine reported for the call, that names the Card
 // and its Agent and opens it over the board; gtmworks keeps nothing for it and makes no Handover. When the Card is done
 // the Engine wakes the session that made it with the result, so the Conversation's next Run, on that same session, holds it.
-// RS Learning: Lead, the main Agent, and Ads, on a profile of its own, seen by the Contributor,
+// RS Learning: Lead, the main Agent, and Ads, made from the meta role on a profile of its own, seen by the Contributor,
 // the Manager and the Viewer as well as the Owner.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
@@ -37,9 +37,9 @@ test.beforeAll(async({browser},testInfo)=>{
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   query(`do $$ begin
    set local session_replication_role=replica;
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-    ('${lead}','${company}','${id(4)}','Lead','General',true,'${profile}'),
-    ('${ads}','${company}','${id(5)}','Ads','Runs the Meta ads.',false,'${adsProfile}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile,template) values
+    ('${lead}','${company}','${id(4)}','Lead','General',true,'${profile}',null),
+    ('${ads}','${company}','${id(5)}','Ads','Runs the Meta ads.',false,'${adsProfile}','meta');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.company_profile_keepers(company_id,agent_id) values ('${company}','${lead}') on conflict (company_id) do update set agent_id=excluded.agent_id;

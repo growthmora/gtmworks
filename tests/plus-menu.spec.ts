@@ -16,8 +16,9 @@ const contributor='20000000-0000-0000-0000-000000000003';
 const profile=`co-${company.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const id=(n:number)=>`68153000-0000-0000-0000-${String(n).padStart(12,'0')}`;
-// Faye's empty chat is the one open; Reach is the Agent called. Reach is hidden from the Contributor (مراجع). No Agent
-// has a ready-made role (#1097), so the Commands are "/agent" alone.
+// Faye's empty chat is the one open; Reach is the Agent called. Reach is hidden from the Contributor (مراجع). Reach and
+// Sage keep the ready-made roles an older release gave them (meta, writer): since #1097 nothing reads an Agent's
+// template, so the Commands are "/agent" alone even for them.
 const [faye,reach,sage]=[id(11),id(12),id(13)];
 
 test.describe.configure({mode:'serial'});
@@ -29,9 +30,9 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`do $$ begin
   update public.people set language='en' where id in ('${omar}','${contributor}');
-    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values
-   ('${faye}','${company}','${id(1)}','Faye','Marketing','${profile}'),('${reach}','${company}','${id(2)}','Reach','Outreach','${profile}'),
-   ('${sage}','${company}','${id(3)}','Sage','SEO','${profile}');
+    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,template) values
+   ('${faye}','${company}','${id(1)}','Faye','Marketing','${profile}',null),('${reach}','${company}','${id(2)}','Reach','Outreach','${profile}','meta'),
+   ('${sage}','${company}','${id(3)}','Sage','SEO','${profile}','writer');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${contributor}','${faye}');
@@ -105,8 +106,8 @@ test('in a Conversation the Commands are /agent alone, after "/" and in the "+" 
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
  const plus=page.getByRole('button',{name:/^More: call someone, commands/});
  await plus.click();
- // No Agent was made from a ready-made role (#1097), so no job command is listed; Connect apps comes after /agent
- // (design-reference: CMDS).
+ // Reach and Sage keep the roles an older release gave them, and no job command is listed for either (#1097);
+ // Connect apps comes after /agent (design-reference: CMDS).
  await expect.poll(async()=>(await groups(page)).Commands).toEqual(['Ask for a new agent','Attach a file','Connect apps']);
  // The "/" list offers the same Command, with the command in code after the line; opening it closes the "+" menu.
  await page.getByRole('textbox',{name:'Message'}).fill('/');
