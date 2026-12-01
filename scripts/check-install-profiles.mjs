@@ -1,4 +1,4 @@
-// CI runs this on stdin inside /app in the installed web container, in three steps, with two Companies on two Engines
+// CI runs this on stdin inside /app in the installed web container, in the steps below, with two Companies on two Engines
 // (#382, ADR 0018). It prints names, states and counts only, never a key or any other value of the install's environment
 // (lib/install-proof.mjs).
 //   prepare: the install's two Companies, each already made on its own Engine by the installer and `gtmworks company
@@ -14,6 +14,10 @@
 //     serves no Run and holds the one shared Skills folder read by exactly its own Agents. Then a fake key for a provider
 //     the Engine catalogues is set through the driver (#124): it is set in the first Company's space and both of its
 //     Agents' profiles, in none of the second Company's and never the root, and removed from both again.
+//   toolsets: an Agent's Run on the pinned Engine is offered the toolsets this release turned on for every Agent (#1120,
+//     ADR 0042): X search, video analysis and video generation. Hermes hides a tool whose provider or key is missing, so
+//     the profile is given the fake model as its video provider and a test xAI key, as another ticket of #1126 gives the
+//     real ones; the Run's tool bridge must then name all three.
 //   second: the first Company's second Agent alone, made as verify makes it on a profile of its own, for the sandbox
 //     steps when no verify ran before them (the agents-sandbox area, #553).
 //   capacity <with-skills|no-skills>: ten more Agent profiles in the first Company on its Engine, each printed with its
@@ -453,6 +457,43 @@ try {
  assert.deepEqual(await providerKeys(),[false,false,false,false,false,false,false],'the key is removed again');
  writeFileSync(state,JSON.stringify(pair),{mode:0o600});
  writeProof({step:'verify',companies:pair.map(shown),memory,skills:lessons,keys:keyedStates,provider});
+} finally { model.close(); model.closeAllConnections(); }
+} else if(step==='toolsets') {
+const pair=JSON.parse(readFileSync(state,'utf8'));
+const first=pair[0];
+const firstEngine=await engineFor(first.company);
+const results=[];
+const toolSearchPlan=messages=>{
+ const last=messages.at(-1);
+ return last?.role==='user'&&String(last.content).includes('CALL tool_search')
+  ?{id:`call_${randomUUID()}`,type:'function',function:{name:'tool_search',arguments:JSON.stringify({queries:['video','x_search']})}}:null;
+};
+const {model}=await fakeModel([],results,toolSearchPlan);
+try {
+ const profile=first.profile;
+ // Hermes gates these tools on a provider or a key; the install holds none, so its profile is given the fake model as its
+ // video provider and a test xAI key, the same shape another ticket of #1126 gives the real one (#1120, ADR 0042).
+ for(const [key,value] of Object.entries({OPENROUTER_API_KEY:'install-check',OPENROUTER_BASE_URL:'http://web:8080/api/v1',XAI_API_KEY:'install-check'})) {
+  const given=await manage(firstEngine,`/api/env?profile=${encodeURIComponent(profile)}`,{method:'PUT',body:JSON.stringify({key,value})});
+  assert.equal(given.status,200,`${profile} holds ${key}`);
+ }
+ const pointed=await manage(firstEngine,`/api/config?profile=${encodeURIComponent(profile)}`,{method:'PUT',body:JSON.stringify({config:{video_gen:{provider:'openrouter',model:'fake-video'}}})});
+ assert.equal(pointed.status,200,`${profile} has a video provider`);
+ // An Agent's Run on the pinned Engine asks its tool bridge for the three toolsets this release turned on.
+ const start=await fetch(`${firstEngine.address}/p/${encodeURIComponent(profile)}/v1/runs`,{method:'POST',
+  headers:{Authorization:`Bearer ${firstEngine.key}`,'Content-Type':'application/json'},
+  body:JSON.stringify({input:'CALL tool_search {"queries":["video","x_search"]}\nREPLY ok',session_id:`toolsets-${randomUUID()}`})});
+ assert.equal(start.status,202,`${profile}'s Run starts`);
+ const {run_id}=await start.json();
+ const ended=await until('the toolsets Run ends',async()=>{
+  const read=await (await fetch(`${firstEngine.address}/p/${encodeURIComponent(profile)}/v1/runs/${encodeURIComponent(run_id)}`,{headers:{Authorization:`Bearer ${firstEngine.key}`}})).json();
+  return ['queued','started','running','claimed'].includes(read.status)?null:read;
+ },180);
+ assert.ok(['completed','failed'].includes(ended.status),JSON.stringify(ended).slice(0,300));
+ const tools=['video_analyze','video_generate','x_search'];
+ const found=results.find(answer=>tools.every(name=>answer.includes(`"${name}"`)));
+ assert.ok(found,`an Agent's Run is offered ${tools.join(', ')} through its tool bridge: ${String(results.at(-1)).slice(0,400)}`);
+ writeProof({step:'toolsets',profile,tools});
 } finally { model.close(); model.closeAllConnections(); }
 } else if(step==='second') {
 const pair=JSON.parse(readFileSync(state,'utf8'));

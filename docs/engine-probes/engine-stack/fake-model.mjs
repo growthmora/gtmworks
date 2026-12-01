@@ -43,7 +43,12 @@ const plan=(messages,tools)=>{
 const videos=new Map();
 let videoCount=0;
 const videoBytes=Buffer.from('fake-generated-video-bytes');
+// An HTTPS proxy a probe points the Engine at: the CONNECT names the host and port the tool dialled, so a probe sees a
+// request leave the Engine without reaching the real endpoint (#1120). The answer is a refusal, never a tunnel.
+const tunnels=[];
 const videoRoutes=(request,response,url)=>{
+ if(url==='/tunnels') { response.writeHead(200,{'Content-Type':'application/json'}); response.end(JSON.stringify({tunnels})); return true; }
+ if(request.method==='GET'&&url==='/api/v1/videos') { response.writeHead(200,{'Content-Type':'application/json'}); response.end(JSON.stringify({count:videos.size})); return true; }
  if(url==='/api/v1/videos/models') { response.writeHead(200,{'Content-Type':'application/json'}); response.end(JSON.stringify({data:[{id:'fake-video',name:'Fake Video',supported_durations:[5],supported_resolutions:['720p'],supported_aspect_ratios:['16:9'],generate_audio:false,seed:false}]})); return true; }
  if(request.method==='POST'&&url==='/api/v1/videos') {
   const id=`vid_fake_${++videoCount}`; videos.set(id,{id,status:'completed'});
@@ -101,3 +106,9 @@ const server=createServer((request,response)=>{
  });
 });
 server.listen(8080,'0.0.0.0');
+// The Engine's HTTPS proxy for a probe: a CONNECT is the tool's request leaving the Engine, and the tunnel is refused.
+server.on('connect',(request,socket)=>{
+ tunnels.push(request.url);
+ socket.write('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n');
+ socket.destroy();
+});

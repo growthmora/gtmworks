@@ -25,10 +25,13 @@ if [ -z "${ENGINE_CONTAINER:-}" ]; then
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
 $REPO/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro"
   # As scripts/engine-template.yml: a failing cont-init hook stops the Engine, and the workers' scratch is the root's.
-  # AUX_DELAY_MS holds the aux model's answer so the probe sees the copy `video_analyze` writes before it deletes it.
+  # AUX_DELAY_MS holds the aux model's answer so the probe sees the copy `video_analyze` writes before it deletes it;
+  # HTTPS_PROXY is the fake model, which records the CONNECT x_search makes and refuses the tunnel, so the probe never
+  # needs the real xAI endpoint.
   export AUX_DELAY_MS=1500
   export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2
-TMPDIR=/opt/data/cache/scratch"
+TMPDIR=/opt/data/cache/scratch
+HTTPS_PROXY=http://fake-model:8080"
   sh "$REPO/docs/engine-probes/engine-stack/stack.sh" run toolsets sh "$HERE/run.sh"
   exit
 fi

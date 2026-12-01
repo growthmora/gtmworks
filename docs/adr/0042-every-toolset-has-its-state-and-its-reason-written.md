@@ -32,7 +32,10 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
      the Engine's own `cache/video/temp_video_files`, then sends it to the vision model from the Engine's container. An
      install's backend is `ssh`, so a path on the Engine's disk is not a path an Agent can name.
    - `video_gen`'s `video_generate` (and xAI's edit/extend tools) sends a prompt to the configured provider and saves the
-     result under the Engine's own `cache/generated/videos` of the profile, not at a path the Agent names.
+     result under the Engine's own `cache/generated/videos` of the profile, not at a path the Agent names. A local image
+     is read through the terminal backend and inlined, and a path on the Engine's disk is refused by the Engine's own
+     confinement step; the xAI edit/extend tools take a public HTTPS URL only, so the xAI plugin's local-media branch is
+     reached only by a `local` terminal backend, which an install never runs.
    - `x_search` sends one authenticated HTTPS request to xAI's Responses API from the Engine's container and writes
      nothing. It needs xAI credentials; giving a tool its key is another ticket of #1126, and a tool that is on may
      still lack its key.
@@ -62,7 +65,7 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
 | `vision` | on | — | — |
 | `video` | on | Video analysis: reads the video through the terminal backend, copies it only into the Engine's own cache, sends it to the vision model from the Engine's container (probe, section 2). | — |
 | `image_gen` | on | — | — |
-| `video_gen` | on | Video generation: the provider's result is saved under the Engine's own `cache/generated/videos` of the profile, never at a path an Agent names (probe, section 2). | — |
+| `video_gen` | on | Video generation: the provider's result is saved under the Engine's own `cache/generated/videos` of the profile, never at a path an Agent names; a local image is confined through the terminal backend, an Engine path is refused, and the xAI edit tool takes a public URL only (probe, section 2). | — |
 | `skills` | on | — | — |
 | `todo` | on | — | — |
 | `memory` | on | — | — |

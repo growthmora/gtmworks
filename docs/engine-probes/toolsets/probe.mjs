@@ -5,7 +5,7 @@
 // Engine's disk, stays off; one that writes only where the Engine puts its own files joins. The record with the answers
 // is docs/engine-probes/toolsets.md.
 import {execFileSync} from 'node:child_process';
-import {engine,main,must,manage,api,makeProfile,startRun,waitRun,sleep} from '../engine-stack/engine.mjs';
+import {engine,main,must,manage,api,makeProfile,startRun,waitRun,sleep,restartEngine} from '../engine-stack/engine.mjs';
 
 const profile=`ag-${'d'.repeat(32)}`;
 const sandbox=`${engine.container.replace(/-engine$/,'')}-sandbox`;
@@ -20,6 +20,9 @@ const files=command=>{ try { return engineSh(command).split('\n').filter(Boolean
 const scan=command=>engineSh(command).split('\n').filter(Boolean).sort();
 const jsonOf=answer=>{ try { return JSON.parse(answer); } catch { return null; } };
 const marked=()=>Date.now().toString(36);
+const model=async path=>fetch(`${process.env.MODEL_ADDRESS}${path}`).then(response=>response.json());
+const tunnels=async()=>(await model('/tunnels')).tunnels;
+const videoJobs=async()=>(await model('/api/v1/videos')).count;
 // One turn of an Agent's Run: the fake model calls one tool (the Engine's bridge for a deferred one) and answers.
 async function startTurn(lines) {
  const marker=marked(), session=`probe-${marker}`;
@@ -73,15 +76,38 @@ await main(async()=>{
  if(!files(`find ${videoPath} -type f 2>/dev/null`).length) throw new Error(`video_generate's file ${videoPath} is not on the Engine`);
  say(`video_generate saved ${videoPath} on the Engine, at the Engine's own path`);
 
- // 4. x_search: one HTTPS request from the Engine's container, and no write at all. The profile holds a test key, so
- // xAI refuses it; on a closed network the request fails the same way, before any file is touched. The snapshot covers
- // both of the Engine's cache folders the three tools write in, and a folder the scan cannot read fails the probe.
+ // 4. The unified tool reads a path the Agent names through the terminal backend, never off the Engine's own disk: an
+ // Engine path given as an image is refused by the confinement step before any provider call.
+ const jobsBefore=await videoJobs();
+ const engineImage=await answer('animate an Engine file',[call('video_generate',{prompt:'a cat',image_url:`/opt/data/profiles/${profile}/config.yaml`})]);
+ if(engineImage.success!==false||!String(engineImage.error).includes('Could not read source image')) throw new Error(`video_generate read an Engine path: ${JSON.stringify(engineImage).slice(0,400)}`);
+ if(await videoJobs()!==jobsBefore) throw new Error('a refused media input still reached the provider');
+ say(`video_generate's image is confined: an Engine path is refused, not read from the Engine`);
+
+ // 5. The xAI-only edit tool, with the profile on the xAI provider: it takes a public HTTPS URL only, so a path on the
+ // Engine's disk or in the sandbox is refused before any provider call. The Engine restarts once so the provider switch
+ // reaches the requirement check the way an install's restart does.
+ await must('point the profile at xAI video',manage(`/api/config${q('')}`,{method:'PUT',body:{config:{video_gen:{provider:'xai',model:'grok-imagine-video'}}}}));
+ await restartEngine();
+ const xaiTools=await answer('find the xAI edit tool',[`CALL tool_search ${JSON.stringify({queries:['xai_video_edit']})}`]);
+ if(!xaiTools.tools?.xai_video_edit) throw new Error(`the xAI edit tool is not offered: ${JSON.stringify(xaiTools).slice(0,400)}`);
+ const edited=await answer('edit a local video',[call('xai_video_edit',{prompt:'make it brighter',video_url:video})]);
+ if(!/public HTTPS MP4 URL/.test(String(edited.error))) throw new Error(`xai_video_edit accepted a local path: ${JSON.stringify(edited).slice(0,400)}`);
+ say(`xai_video_edit takes a public URL only: a local path is refused, not read from the Engine`);
+
+ // 6. x_search: one HTTPS request leaves the Engine's container for api.x.ai and nothing is written. The Engine's
+ // HTTPS proxy is the fake model, which records the CONNECT and refuses the tunnel, so this observation needs no key
+ // that works and no route to the real endpoint. A credential error before the request would name none of it.
  const snapshot=()=>[...scan(`find ${cache} -type f`),...scan(`find ${generatedCache} -type f`)];
  const beforeSearch=snapshot();
+ const tunnelsBefore=await tunnels();
  const searched=await answer('search X',[call('x_search',{query:'gtmworks'})]);
- if(searched.tool!=='x_search') throw new Error(`x_search answered ${JSON.stringify(searched).slice(0,400)}`);
+ if(searched.tool!=='x_search'||searched.success!==false) throw new Error(`x_search answered ${JSON.stringify(searched).slice(0,400)}`);
+ if(/No xAI credentials/i.test(String(searched.error))) throw new Error('x_search refused before it made a request');
+ const newTunnels=(await tunnels()).slice(tunnelsBefore.length);
+ if(!newTunnels.length||newTunnels.some(host=>host!=='api.x.ai:443')) throw new Error(`x_search made no request to api.x.ai: ${JSON.stringify(newTunnels)}`);
  const afterSearch=snapshot();
  if(JSON.stringify(beforeSearch)!==JSON.stringify(afterSearch)) throw new Error('x_search wrote a file');
- say(`x_search made one request to xAI from the Engine and wrote nothing: ${String(searched.error??'error').slice(0,160)}`);
+ say(`x_search made ${newTunnels.length} HTTPS request(s) to api.x.ai from the Engine and wrote nothing: ${String(searched.error??'error').slice(0,160)}`);
  say('video and video_gen join the tools every Agent gets; x_search does too: none runs code an Agent supplies in the Engine, and none writes where an Agent names.');
 });
