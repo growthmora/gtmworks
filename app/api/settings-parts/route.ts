@@ -28,7 +28,8 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 // speech-to-text; the work sandbox, usage, learning, a learned Skill's page, Routines and the Company knowledge text; and
 // on an Agent's page its About, Skills, How it works, voice, standing permissions, model choices. Each
 // part is its own request, so one the Engine is slow to answer holds up no other, and the browser sends at most four at
-// once (lib/settings-part-queue.mjs). Each part is read by the Roles its section opens for (lib/settings-overlay.mjs),
+// once (lib/settings-part-queue.mjs); a part that reads every Agent's profile holds a few Engine calls open at most
+// (lib/profile-calls.mjs, #899). Each part is read by the Roles its section opens for (lib/settings-overlay.mjs),
 // with the reader's own session, so an Agent the reader is not shown reads as not found. `readAt` is when the read
 // started, so a save the page holds from after it stands (app/settings-saved.ts). A part the Engine did not answer comes
 // back as its unread shape, and the browser keeps its last good read.
