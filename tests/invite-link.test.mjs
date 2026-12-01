@@ -69,3 +69,14 @@ test('the join page asks for a name, email and password, and nothing about the C
   assert.equal(inviteLinkInput(read({...values,...change})),null,JSON.stringify(change));
  assert.deepEqual(inviteLinkInput(read({...values,role:'owner',company:'Other'})),{name:'نور',email:'nour@example.com',language:'ar',password:'long-enough-1'});
 });
+
+test('an email taken by an account an ended invitation left unused is taken over on the server, never deleted (#966)', () => {
+ // Only after Auth refuses the email as taken does the server ask, by the email the form sent, whether its account is unused.
+ assert.match(route,/exists\)[\s\S]{0,700}rpc\('invite_link_unused_account',\{account_email:input\.email\}\)/);
+ assert.match(route,/updateUserById\(unused,\{password:input\.password,email_confirm:true\}\)/);
+ // Any other account keeps its refusal.
+ assert.match(route,/typeof unused!=='string'\) return NextResponse\.redirect\(again\('emailTaken'\),303\)/);
+ // A failed claim puts the taken-over account back without the password; only an account this request made is deleted.
+ assert.match(route,/takenOver\s*\?\s*await admin\.rpc\('invite_link_release_account',\{person\}\)[^\n]*data!==true[^\n]*\n\s*:\s*await admin\.auth\.admin\.deleteUser\(person\)/);
+ assert.equal(route.match(/deleteUser\(/g).length,1);
+});

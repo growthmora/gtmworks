@@ -79,16 +79,38 @@ export async function permitEngineRun(db:Database,steer:Steer&{permission:string
  const asked=read.state==='running'?read.permission:null;
  if(asked?.id!==steer.permission) return lapsed();
  if(!asked.choices.includes(steer.choice)) return {error:'conversationFailed',status:400};
+ // "Always allow" writes the Agent's standing permissions, a list the Engine's settings route replaces whole (#1125). It
+ // is handed to the Engine only under the Agent's hold, the one a revoke takes while it reads and writes that list
+ // (begin_permission_delivery, ADR 0036's note of 2026-11-29): while a revoke holds it, the press is refused and nothing
+ // is delivered or recorded; while it is being delivered, a revoke of the Agent waits. The hold ends once the Engine
+ // answered; one whose answer never came is left to run out by itself (a minute), as the choice may still land.
+ // Another tab's claim on the card is answered first, as ever; a claim this press cannot deliver is let go.
  if(!claimAnswer(steer.run,steer.permission,{choice:steer.choice})) return lapsed();
- const delivered=await open.engine.runs.permit(steer.run,steer.permission,steer.choice);
- if(delivered==='answered') {
-  confirmAnswer(steer.run,steer.permission);
-  // Who allowed the command for good is the person's own record (#166, ADR 0033): kept once the Engine took it, as the
-  // entries the Engine named. One that cannot be written leaves the standing entry unnamed, and the choice stands.
-  const allows=(asked.allows??[]).filter(key=>!key.includes('\u0000')&&key.toWellFormed()===key);
-  if(steer.choice==='always'&&allows.length) await db.rpc('record_permission_allowed',{c:steer.company,conversation:steer.conversation,entries:allows}).then(()=>{},()=>{});
-  return {state:'decided',choice:steer.choice,at,first:true};
+ const held=steer.choice==='always'?await holdAgent(db,steer):null;
+ if(held&&'error' in held) { forgetAnswer(steer.run,steer.permission); return held; }
+ let mayStillLand=false;
+ try {
+  const delivered=await open.engine.runs.permit(steer.run,steer.permission,steer.choice);
+  if(delivered==='answered') {
+   confirmAnswer(steer.run,steer.permission);
+   // Who allowed the command for good is the person's own record (#166, ADR 0033): kept once the Engine took it, as
+   // the entries the Engine named, before the hold ends, so a revoke after it writes them back. One that cannot be
+   // written leaves the standing entry unnamed, and the choice stands.
+   const allows=(asked.allows??[]).filter(key=>!key.includes('\u0000')&&key.toWellFormed()===key);
+   if(steer.choice==='always'&&allows.length) await db.rpc('record_permission_allowed',{c:steer.company,conversation:steer.conversation,entries:allows}).then(()=>{},()=>{});
+   return {state:'decided',choice:steer.choice,at,first:true};
+  }
+  forgetAnswer(steer.run,steer.permission);
+  mayStillLand=delivered==='unreachable';
+  return mayStillLand?{error:'conversationEngineNotReached',status:502}:lapsed();
+ } finally {
+  if(held&&!mayStillLand) await db.rpc('end_permission_delivery',{c:steer.company,conversation:steer.conversation,held:held.until}).then(()=>{},()=>{});
  }
- forgetAnswer(steer.run,steer.permission);
- return delivered==='unreachable'?{error:'conversationEngineNotReached',status:502}:lapsed();
+}
+// The Agent's hold for one Always allow: the time it lasts until, or the refusal. Another holder is a revoke, or another
+// Always allow of the Agent being delivered; the person tries again in a moment.
+async function holdAgent(db:Database,steer:Steer):Promise<{until:string}|Refused> {
+ const {data,error}=await db.rpc('begin_permission_delivery',{c:steer.company,conversation:steer.conversation});
+ if(error) return error.code==='42501'?{error:'conversationNotAllowed',status:403}:{error:'permissionFailed',status:503};
+ return typeof data==='string'?{until:data}:{error:'permissionRevokeBusy',status:409};
 }
