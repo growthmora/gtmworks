@@ -14,24 +14,33 @@ type Asking={chats:ArchivedChat[],stops:ArchiveStop[]};
 // Archiving and restoring the person's own Conversations from any place that lists them (All conversations, the
 // sidebar, the chat's head; design-reference-card: cvArchive, cvRestore). Archiving first asks the database what it
 // would stop and, only when something does, asks once naming each thing ("Archive and stop"); then "Archived" with Undo,
-// which restores them. Restoring says "Restored". `changed` runs with the ids each time some changed, after the page's
-// own server reads are asked again (the sidebar, the counts). `confirm` is the dialog to draw while it asks.
+// which restores them. Restoring says "Restored". Each is written in the Engine at the click (#1098): one the Engine
+// did not take is named and left as it was, and an Engine that did not answer changes nothing and says so. `changed`
+// runs with the ids each time some changed, after the page's own server reads are asked again (the sidebar, the counts).
+// `confirm` is the dialog to draw while it asks.
 export function useConversationArchive(company:string,changed?:(ids:string[],archived:boolean)=>void) {
- const {t}=useI18n(); const router=useRouter();
+ const {t,locale}=useI18n(); const router=useRouter();
  const [asking,setAsking]=useState<Asking|null>(null);
  const done=(ids:string[],archived:boolean)=>{ router.refresh(); changed?.(ids,archived); };
+ // The mark is the Engine session's own (#1098): a Conversation the Engine did not take stays as it was, and is named.
+ const titles=(chats:ArchivedChat[])=>new Intl.ListFormat(locale,{type:'conjunction'}).format(chats.map(chat=>chat.title));
  const restore=async(chats:ArchivedChat[])=>{
   const result=await archiveConversations(company,'restore',chats.map(chat=>chat.id)).catch(()=>null);
-  if(result?.state!=='done') { toast(t('conversationRestoreRefused'),{icon:'x'}); return; }
+  if(result?.state!=='done') { toast(t(result?.state==='refused'&&result.engine==='down'?'conversationRestoreEngineDown':'conversationRestoreRefused'),{icon:'x'}); return; }
+  const missed=chats.filter(chat=>!result.done.includes(chat.id));
   done(result.done,false);
-  toast(result.done.length>1?t('conversationsRestoredToast',result.done.length):t('conversationRestoredToast'),{icon:'restore'});
+  if(missed.length) toast(t('conversationsPartlyRestored',result.done.length,titles(missed)),{icon:'restore'});
+  else toast(result.done.length>1?t('conversationsRestoredToast',result.done.length):t('conversationRestoredToast'),{icon:'restore'});
  };
  const archiveNow=async(chats:ArchivedChat[])=>{
   const result=await archiveConversations(company,'archive',chats.map(chat=>chat.id)).catch(()=>null);
-  if(result?.state!=='done') { toast(t('conversationArchiveRefused'),{icon:'x'}); return; }
+  if(result?.state!=='done') { toast(t(result?.state==='refused'&&result.engine==='down'?'conversationArchiveEngineDown':'conversationArchiveRefused'),{icon:'x'}); return; }
   const archived=chats.filter(chat=>result.done.includes(chat.id));
+  const missed=chats.filter(chat=>!result.done.includes(chat.id));
   done(result.done,true);
-  toast(result.done.length>1?t('conversationsArchivedToast',result.done.length):t('conversationArchivedToast'),{icon:'archive',action:{label:t('boardUndo'),run:()=>{ void restore(archived); }}});
+  const undo={label:t('boardUndo'),run:()=>{ void restore(archived); }};
+  if(missed.length) toast(t('conversationsPartlyArchived',result.done.length,titles(missed)),{icon:'archive',action:undo});
+  else toast(result.done.length>1?t('conversationsArchivedToast',result.done.length):t('conversationArchivedToast'),{icon:'archive',action:undo});
  };
  const archive=async(chats:ArchivedChat[])=>{
   if(!chats.length) return;

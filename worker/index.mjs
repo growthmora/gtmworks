@@ -1,6 +1,5 @@
 import { checkSettings } from '../lib/settings.mjs';
 import { createClient } from '@supabase/supabase-js';
-import { markConversationSessions } from '../lib/conversation-archive.mjs';
 import { wakeAgentReplies } from '../lib/agent-replies.mjs';
 import { switchGoodMornings } from '../lib/good-morning-switch.mjs';
 import { selfHosted as isSelfHosted, enginePass } from '../lib/company-engine.mjs';
@@ -64,8 +63,6 @@ await Promise.all([
  // The exception for an Agent's reply (#1031, ADR 0036's exceptions to item 3): the Engine wakes no Agent when another
  // profile's reply to its message lands in its team chat, so this check starts that one Run.
  loop('Agent replies',()=>wakeAgentReplies(db,{seen:replies}),5000),
- // Each archived or restored Conversation's session takes the same mark in its Engine once the Engine answers (#674).
- loop('Conversation archive marks',()=>markConversationSessions(db),5000),
  // A new Company's Engine may not answer yet when the Company is made: its shared space and its first profile are made
  // once it does, and nothing else is done here (#1057).
  selfHosted&&loop('Hermes',()=>keepCompanyProfiles(db),2000),

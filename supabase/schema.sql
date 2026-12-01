@@ -4588,7 +4588,7 @@ CREATE FUNCTION public.conversation_archive_stops(c uuid, chats uuid[]) RETURNS 
     AS $$
  select v.id, s.kind, s.agent_name, s.agent_id
  from public.own_conversations(c) v cross join lateral public.conversation_work_stops(v.id) s
- where v.id=any(chats) and v.archived_at is null
+ where v.id=any(chats)
  order by v.id, array_position(array['run','question','permission','hand'],s.kind);
 $$;
 
@@ -7509,14 +7509,18 @@ declare v uuid;
 begin
  if auth.uid() is null or not public.is_member(c) then raise exception 'conversationArchiveNotAllowed' using errcode='42501'; end if;
  for v in select o.id from public.own_conversations(c) o where o.id=any(chats) order by o.id loop
-  perform 1 from public.conversations x where x.id=v for update;
-  update public.conversations x set archived_at=null, archived_by=null, session_archived=null where x.id=v;
   perform public.log_conversation_archive(v,archived,auth.uid());
   return next v;
  end loop;
 end $$;
 
 ALTER FUNCTION public.log_conversations_archived(c uuid, chats uuid[], archived boolean) OWNER TO postgres;
+
+--
+-- Name: FUNCTION log_conversations_archived(c uuid, chats uuid[], archived boolean); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.log_conversations_archived(c uuid, chats uuid[], archived boolean) IS 'Logs who archived or restored each of the person''s Conversations; the mark is the Engine session''s own (#1098).';
 
 --
 -- Name: log_engine_dashboard(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12028,11 +12032,10 @@ begin
    returning * into existing;
   held := existing.hermes_session_id;
  else
-  -- Writing in an archived Conversation brings it back, logged as the person's.
+  -- Writing in an archived Conversation brings it back in its Engine (lib/conversation-session-marks.ts, unarchiveOnWrite).
   update public.conversations set hermes_session_id=coalesce(hermes_session_id,'gtmworks-'||gen_random_uuid()::text),
-   last_message_at=greatest(last_message_at,now()),archived_at=null,archived_by=null
+   last_message_at=greatest(last_message_at,now())
    where id=conversation returning hermes_session_id into held;
-  if existing.archived_at is not null then perform public.log_conversation_archive(conversation,false,auth.uid()); end if;
  end if;
  return jsonb_build_object('state','engine','agent',agent,'session',held,
   'note',(select n.note from public.member_notes n where n.company_id=c and n.person_id=auth.uid()),
