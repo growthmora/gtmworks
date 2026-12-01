@@ -646,38 +646,48 @@ test('a sign-in Hermes’s connections tool started is kept for its Agent and fi
   const member_=sessions(fake,{person:member,isOwner:false,signIns,agents:[leadRow]});
   const conversation='40000000-0000-0000-0000-000000000001';
   const back=key=>callbackOf(key);
-  const now=Date.now()/1000;
+  // Two turns: the first authorized `stale-app`, a later one this Run's Apps. Only the newest turn's answers count, so an
+  // ordinary later turn never reads an older answer again, and each answer is kept once.
   const answer=targets=>({state:'found',messages:[
-   // A day-old answer, and one of this Run's first call: the stale one could never complete, the recent one is kept.
-   {role:'tool',tool_name:'manage_connections',timestamp:now-86400,content:JSON.stringify({targets:[{name:'stale-app',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=stale-state&redirect_uri=${encodeURIComponent(back('stale-app'))}`}]})},
-   {role:'tool',tool_name:'manage_connections',timestamp:now,content:JSON.stringify({targets:[{name:'old-app',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=old-state&redirect_uri=${encodeURIComponent(back('old-app'))}`}]})},
-   {role:'tool',tool_name:'manage_connections',timestamp:now,content:JSON.stringify({targets})}]});
+   {role:'user',display_metadata:{submission_id:'run_old'},content:'an earlier turn'},
+   {role:'tool',tool_name:'manage_connections',content:JSON.stringify({targets:[{name:'stale-app',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=stale-state&redirect_uri=${encodeURIComponent(back('stale-app'))}`}]})},
+   {role:'assistant',content:'ok'},
+   {role:'user',display_metadata:{submission_id:'run_new'},content:'another turn'},
+   {role:'tool',tool_name:'manage_connections',content:JSON.stringify({targets:[{name:'old-app',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=old-state&redirect_uri=${encodeURIComponent(back('old-app'))}`}]})},
+   {role:'tool',tool_name:'manage_connections',content:JSON.stringify({targets})}]});
   const on=targets=>({profile,sessions:{messages:async()=>answer(targets)}});
   const targets=[
    {name:'my-oauth',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=state-oauth-1&redirect_uri=${encodeURIComponent(back('my-oauth'))}`},
    {name:'bare-app',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=state-bare-2&redirect_uri=${encodeURIComponent('http://127.0.0.1:33357/callback')}`},
    {name:'gmail',kind:'hosted',action:'connect',state:'refused'},
    {name:'connected-app',kind:'mcp',action:'authorize',state:'connected'}];
-  // Every answer of the last few minutes counts (a Run that ended before it was followed may have authorized two Apps),
-  // but a day-old answer can never complete and is never opened. Only an App the tool left waiting with gtmworks's way
-  // back counts: one it installed itself comes back to the Engine's loopback. A Member who is not an Administrator keeps
-  // none: the database refuses, as on the Apps screen.
-  assert.deepEqual(await noteToolSignIns(member_.db,{company,conversation,profile,session:'s-1',on:on(targets)}),[],'only an Administrator keeps one');
-  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets)}),['old-app','my-oauth'],'this Run\'s sign-ins, and none a day old');
+  // Every answer of this turn counts (a Run that ended before it was followed may have authorized two Apps), and an
+  // earlier turn's answer is never read again. Only an App the tool left waiting with gtmworks's way back counts: one it
+  // installed itself comes back to the Engine's loopback. A Member who is not an Administrator keeps none: the database
+  // refuses, as on the Apps screen. The page's own read, without the Run, takes the newest turn the same way.
+  assert.deepEqual(await noteToolSignIns(member_.db,{company,conversation,profile,session:'s-1',on:on(targets),run:'run_new'}),[],'only an Administrator keeps one');
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets),run:'run_new'}),['old-app','my-oauth'],'this turn\'s sign-ins, and none of an earlier turn');
   assert.deepEqual(signIns.map(row=>[row.app,row.agent_id]),[['old-app',lead],['my-oauth',lead]],'each kept for its App and that Agent');
-  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets)}),[],'an answer already kept opens no second row');
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets),run:'run_new'}),[],'an answer already kept opens no second row');
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets),messages:answer(targets).messages}),[],'the page\'s read opens none either');
   assert.equal(signIns.length,2);
-  // The Engine's own callback route knows no such flow: it answers expired, and the plugin's relay finishes it. A wrong
-  // state is refused by the receiver the flow waits on.
-  fake.settings.oauthReceivers.set(`${profile}:my-oauth`,'the-state');
-  assert.deepEqual(await finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state:'wrong'}}),{slug:'rs-consultations',outcome:'failed'},'the receiver refuses a wrong state');
-  assert.deepEqual(await finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state:'the-state'}}),
+  // The Engine's own callback route knows no such flow: it answers expired, and the plugin's relay finishes it. An answer
+  // whose state is not this sign-in's is refused before any relay, and an ordinary Apps-screen row is never relayed.
+  fake.settings.oauthReceivers.set(`${profile}:my-oauth`,'state-oauth-1');
+  assert.deepEqual(await finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state:'wrong-state-x'}}),{slug:'rs-consultations',outcome:'failed'},'another sign-in\'s answer is refused');
+  assert.equal(fake.settings.appTokens.has(`${profile}:my-oauth`),false,'and no receiver is asked');
+  const realFlow=signIns[1].flow_id;
+  signIns.splice(1,1,{...signIns[1],flow_id:'engine-flow-01234567'});
+  assert.deepEqual(await finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state:'engine-state-1'}}),{slug:'rs-consultations',outcome:'failed'},'an Apps screen row is never relayed');
+  assert.equal(fake.settings.appTokens.has(`${profile}:my-oauth`),false,'and it asks no receiver either');
+  signIns.splice(1,1,{...signIns[1],flow_id:realFlow});
+  assert.deepEqual(await finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state:'state-oauth-1'}}),
    {slug:'rs-consultations',outcome:'connected',conversation},'the person comes back to the Conversation the link was given in');
   assert.deepEqual(omar.logged,[['app_connected','my-oauth',lead]],'the Activity log names the person and the Agent');
   assert.ok(fake.settings.appTokens.has(`${profile}:my-oauth`),'the Engine saved the App’s sign-in');
   assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets)}),[],'a finished sign-in is never opened again');
   assert.equal(signIns.length,2,'and no second row is made');
-  assert.equal(JSON.stringify([fake.settings.appTokens,...signIns]).includes('the-state'),false,'no code or state is kept in the row');
+  assert.equal(JSON.stringify([fake.settings.appTokens,...signIns]).includes('state-oauth-1'),false,'no code or state is kept in the row');
  } finally { await fake.close(); }
 });
 

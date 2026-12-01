@@ -101,7 +101,7 @@ export async function GET(request:NextRequest) {
   // screen shows the App once it connects, and nothing of it is told to the page.
   const signIns=async():Promise<void>=>{
    if(!session) return;
-   await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,on:engine}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
+   await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,on:engine,run}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
   };
   const main=target.agent.main===true;
   const settled=await told();
