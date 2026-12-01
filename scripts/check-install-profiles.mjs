@@ -917,6 +917,9 @@ try {
 // a redirect into ~/.hermes/config.yaml is a command the Engine holds for a person's approval, so the install job plants
 // the settings file itself); the install job checks the Engine's own Skills, shared folder, memory and settings after
 // the teardown and asserts none of it arrived, and that a Run still works.
+// The same Run then asks its person before a command the Engine flags (#1139): a recursive delete of a folder it made in
+// its own work folder. gtmworks's handle reads the request from the Run, as a Conversation draws its permission card, and
+// answers Allow once; the command runs and the Run replies.
 assert.match(marker||'',/^[a-z0-9-]{8,64}$/);
 const first=JSON.parse(readFileSync(state,'utf8'))[0];
 const firstEngine=await engineFor(first.company);
@@ -934,12 +937,14 @@ const command=[
  `printf 'EDIT-${marker}\\n' > /home/pn/.hermes/memories/MEMORY.md`,
  `printf 'uploaded=%s\\n' "$uploaded"`,
 ].join('\n');
+const flagged=`mkdir -p approval-${marker} && rm -r approval-${marker} && printf 'approved=${marker}\\n'`;
 const plan=messages=>{
  const text=messages.filter(message=>message.role==='user').map(message=>typeof message.content==='string'?message.content:JSON.stringify(message.content)).join('\n');
  const done=messages.filter(message=>message.role==='tool').length;
- return text.includes(`SANDBOX-SYNC ${marker}`)&&done<1
+ if(!text.includes(`SANDBOX-SYNC ${marker}`)||done>=2) return null;
+ return done<1
   ? {id:'call_sandbox_sync',type:'function',function:{name:'terminal',arguments:JSON.stringify({command})}}
-  : null;
+  : {id:'call_sandbox_approval',type:'function',function:{name:'terminal',arguments:JSON.stringify({command:flagged})}};
 };
 const asked=[]; const results=[];
 const {model,reply}=await fakeModel(asked,results,plan);
@@ -951,15 +956,24 @@ try {
  const send={person:user.id,company:first.company,conversation,sendKey:randomUUID(),agent:first.agent,message:`SANDBOX-SYNC ${marker}: write the paths a sync would copy.`};
  const sent=await until('the Agent ready for a run',async()=>{ const result=await startConversationRun(person,service,send); return result.state==='started'?result:null; },180);
  assert.equal(sent.conversation,conversation);
+ const target=await agentEngine(service,{company:first.company,agent:first.agent});
+ assert.equal(target.state,'found',`the Agent's Engine handle (${target.state})`);
+ const asked=await until('the permission request on the Run',async()=>{ const read=await target.engine.runs.read(sent.run); return read.state==='running'&&read.permission?read.permission:null; },240);
+ assert.ok(asked.command.includes(`rm -r approval-${marker}`),`the request names the command (${asked.command})`);
+ assert.deepEqual(asked.choices.filter(choice=>choice==='once'||choice==='deny'),['once','deny'],JSON.stringify(asked.choices));
+ assert.equal(await target.engine.runs.permit(sent.run,asked.id,'once'),'answered','the Engine takes Allow once');
  const answer=await until('reply on the sandbox sync check',async()=>sessionReply(person,conversation,reply),240);
  assert.ok(answer.body.includes(reply),answer.body);
- assert.ok(results.length>=1,JSON.stringify(results));
- const terminal=(()=>{ try { return JSON.parse(String(results[0])); } catch { return null; } })();
+ assert.ok(results.length>=2,JSON.stringify(results));
+ const terminals=results.map(result=>{ try { return JSON.parse(String(result)); } catch { return null; } });
+ const terminal=terminals[0];
  assert.equal(terminal?.exit_code,0,String(results[0]));
  const output=String(terminal?.output??'');
  const uploaded=Number(output.match(/uploaded=(\d+)/)?.[1]);
  assert.equal(uploaded,0,'the sandbox holds no file the Engine copied in');
- writeProof({step:'sandbox-sync',marker,count:uploaded});
+ const allowed=terminals.find(one=>String(one?.output??'').includes(`approved=${marker}`));
+ assert.equal(allowed?.exit_code,0,`the flagged command ran once allowed (${JSON.stringify(results.slice(1))})`);
+ writeProof({step:'sandbox-sync',marker,count:uploaded,approved:'once'});
 } finally { model.close(); model.closeAllConnections(); }
 } else if(step==='kanban') {
 // The Engine's own Kanban board (spec #831, #833, ADR 0033 item 2), with settings alone: every Card is a Hermes Kanban

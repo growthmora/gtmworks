@@ -341,9 +341,10 @@ test('an answer Hermes could not take, or one to an address no longer allowed, i
  } finally { await fake.close(); }
 });
 
-// #163, as the pinned release does it (api_server_runs.py _make_approval_notify, _handle_run_approval): a Run that stops
-// to ask before an action reports waiting_for_approval with the request in `approval`; the driver reads it as running
-// with the request, and the choice goes on the Run's own route with exactly {choice, request_id}.
+// #163, as the pinned release does it (#1139, measured: api_server_authority_runs.py run_projection, respond_run): a Run
+// that stops to ask before an action reports waiting_for_approval with the request in pending_controls; the driver reads
+// it as running with the request, its id carrying the turn's generation, and the choice goes on the Run's own route with
+// exactly {request_id, execution_generation, choice}.
 const permits=(/** @type {any} */ fake,/** @type {{description:string,command:string,choices?:string[]}[]} */ approvals)=>{ fake.settings.approvals=()=>approvals; fake.settings.reply=(/** @type {string} */ input,/** @type {unknown[]} */ _answers,/** @type {(string|null)[]} */ choices)=>`Reply to: ${input} (${choices.map(choice=>choice??'not allowed').join(', ')})`; };
 const sentPermits=(/** @type {any} */ fake)=>fake.settings.permits.map((/** @type {{status:number,body:any}} */ {status,body})=>[status,body]);
 const deletes={description:'recursive delete',command:'rm -rf /tmp/exports'};
@@ -353,15 +354,16 @@ test('a waiting Run reads as running with the request: its id, its words and its
  try {
   const engine=engineFor(connection(fake)); const run=/** @type {string} */(await engine.start({conversation:'s',input:'Clean up',idempotencyKey:'k'}));
   const [first,second]=fake.settings.runs[0].approvals;
+  // The pinned request names no pattern keys, so what an always answer of a flagged command keeps is not known here.
   assert.deepEqual(await engine.read(run),{state:'running',reply:null,session:'s',usage:null,
-   permission:{id:first.request_id,description:'recursive delete',command:'rm -rf /tmp/exports',choices:['once','always','deny'],allows:['recursive delete']}});
-  assert.equal(await engine.permit(run,first.request_id,'once'),'answered');
-  assert.deepEqual((await engine.read(run)).permission,{id:second.request_id,description:'',command:'curl -X POST https://example.com',choices:['once','deny'],allows:[]},
+   permission:{id:`${first.request_id}@1`,description:'recursive delete',command:'rm -rf /tmp/exports',choices:['once','always','deny'],allows:[]}});
+  assert.equal(await engine.permit(run,`${first.request_id}@1`,'once'),'answered');
+  assert.deepEqual((await engine.read(run)).permission,{id:`${second.request_id}@1`,description:'',command:'curl -X POST https://example.com',choices:['once','deny'],allows:[]},
    'a request Hermes will not keep for later offers once and deny only');
  } finally { await fake.close(); }
 });
 
-test('Allow once, Always allow and Don\'t allow each post exactly the choice and the request\'s id, once, and the same Run goes on',async()=>{
+test('Allow once, Always allow and Don\'t allow each post exactly the request\'s id, its generation and the choice, once, and the same Run goes on',async()=>{
  const fake=await fakeHermes(); permits(fake,[deletes,deletes,deletes]);
  try {
   const engine=engineFor(connection(fake)); const run=/** @type {string} */(await engine.start({conversation:'s',input:'Clean up',idempotencyKey:'k'}));
@@ -370,7 +372,7 @@ test('Allow once, Always allow and Don\'t allow each post exactly the choice and
    assert.equal(await engine.permit(run,/** @type {string} */(permission?.id),choice),'answered');
   }
   const ids=fake.settings.runs[0].approvals.map((/** @type {{request_id:string}} */ asking)=>asking.request_id);
-  assert.deepEqual(sentPermits(fake),[[200,{choice:'once',request_id:ids[0]}],[200,{choice:'always',request_id:ids[1]}],[200,{choice:'deny',request_id:ids[2]}]]);
+  assert.deepEqual(sentPermits(fake),[[200,{request_id:ids[0],execution_generation:1,choice:'once'}],[200,{request_id:ids[1],execution_generation:1,choice:'always'}],[200,{request_id:ids[2],execution_generation:1,choice:'deny'}]]);
   assert.ok(fake.settings.requests.some(request=>request.method==='POST'&&request.path===`/p/writer/v1/runs/${run}/approval`&&request.authorization==='Bearer test-only-key'));
   assert.deepEqual(await engine.read(run),{state:'completed',reply:'Reply to: Clean up (once, always, deny)',session:'s',usage:{input:14000,output:12}});
   assert.equal(fake.settings.runs.length,1,'no second Run');
@@ -408,7 +410,7 @@ test('a refusal whose code is at the top of the body reads the same: a request H
   const second=/** @type {string} */((await engine.read(run)).permission?.id);
   assert.equal(await engine.permit(run,second,'once'),'answered');
   await engine.read(run);
-  assert.equal(await engine.permit(run,second,'once'),'gone','approval_not_active');
+  assert.equal(await engine.permit(run,second,'once'),'gone','stale_generation');
   assert.deepEqual(sentPermits(fake).map(([status,body])=>[status,body.choice]),[[200,'once'],[409,'deny'],[404,'once'],[200,'once'],[409,'once']]);
  } finally { await fake.close(); }
 });
