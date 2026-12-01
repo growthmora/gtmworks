@@ -81,17 +81,22 @@ test('the check is red on a listed offender that no longer offends, and on an of
   origin.known = origin.known.filter(entry => entry.name !== 'ready_role_looks');
  }), ['the function ready_role_looks stays and names agent_profiles, and is not on the list of known offenders']);
  assert.deepEqual(changed(origin => { origin.known.push({ kind: 'function', name: 'ready_role_looks', ticket: 1097 }); }),
-  ['the function ready_role_looks is on the list of known offenders and no longer names a switched-off table or column']);
+  ['the list of known offenders must stay empty since #1100, and holds function ready_role_looks']);
+});
+
+test('the list of known offenders is empty, and an entry added to it fails (#1094, #1100)', () => {
+ assert.deepEqual(JSON.parse(readFileSync(OFFENDERS, 'utf8')).offenders, [], 'no function, trigger or policy that stays names a switched-off table or column');
+ assert.deepEqual(changed(origin => { origin.known.push({ kind: 'function', name: 'is_member', ticket: 1094 }); }),
+  ['the list of known offenders must stay empty since #1100, and holds function is_member']);
+ // An entry matching a real offender is refused too: only the function is fixed, never the list.
+ assert.deepEqual(changed(origin => {
+  origin.database.functions.set('ready_role_looks', [`${origin.database.functions.get('ready_role_looks').join('\n')}\nperform 1 from public.agent_profiles;`]);
+  origin.known.push({ kind: 'function', name: 'ready_role_looks', ticket: 1097 });
+ }), ['the list of known offenders must stay empty since #1100, and holds function ready_role_looks']);
 });
 
 test('every entry on the list of known offenders names a ticket of spec #1089 (#1090)', () => {
  for (const entry of JSON.parse(readFileSync(OFFENDERS, 'utf8')).offenders) assert.ok(SPEC_TICKETS.includes(entry.ticket), `${entry.kind} ${entry.name} names #${entry.ticket}`);
-});
-
-test('the list of known offenders is empty, and an entry added to it is refused (#1094, #1100)', () => {
- assert.deepEqual(JSON.parse(readFileSync(OFFENDERS, 'utf8')).offenders, [], 'no function, trigger or policy that stays names a switched-off table or column');
- assert.deepEqual(changed(origin => { origin.known.push({ kind: 'function', name: 'is_member', ticket: 1094 }); }),
-  ['the function is_member is on the list of known offenders and no longer names a switched-off table or column']);
 });
 
 test('the database test that a new Company and a new Member touch no switched-off table lists every one (#1091)', () => {
@@ -108,7 +113,7 @@ test('the check is red on a known offender named twice (#1090)', () => {
  assert.deepEqual(changed(origin => {
   origin.database.functions.set('ready_role_looks', [`${origin.database.functions.get('ready_role_looks').join('\n')}\nperform 1 from public.agent_profiles;`]);
   origin.known.push({ ...entry }, { ...entry });
- }), ['the function ready_role_looks is on the list of known offenders twice']);
+ }), ['the function ready_role_looks is on the list of known offenders twice', 'the list of known offenders must stay empty since #1100, and holds function ready_role_looks']);
 });
 
 test('the page of what each group takes with it is fresh (#1090)', () => {

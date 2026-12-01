@@ -30,8 +30,8 @@ export const kinds = ['pushes to the Engine', 'checks and corrects', 'serves the
 
 /** @returns {Register} */
 export const readRegister = (path = REGISTER) => JSON.parse(readFileSync(path, 'utf8'));
-/** The worker loops ADR 0036's exceptions record, by the name each bullet gives (#1100). @param {string} text */
-export const adrExceptionLoops = text => [...(text.split('## Exceptions to item 3')[1] || '').matchAll(/\*\*The worker's "([^"]+)" loop\*\*/gi)].map(match => match[1]);
+/** The worker loops ADR 0036's exceptions record, by the name each bullet gives in that section alone (#1100). @param {string} text */
+export const adrExceptionLoops = text => [...((text.split('## Exceptions to item 3')[1] || '').split(/\n## /)[0]).matchAll(/\*\*The worker's "([^"]+)" loop\*\*/gi)].map(match => match[1]);
 /** Every table the schema snapshot makes, in its order. @param {string} schema */
 export const snapshotTables = schema => [...schema.matchAll(/^CREATE TABLE public\.(\w+) \(/gm)].map(match => match[1]);
 /** Every column the schema snapshot makes for each table. @param {string} schema @returns {Map<string,string[]>} */

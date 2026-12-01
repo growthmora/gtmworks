@@ -91,7 +91,7 @@ The last ticket of the move (spec #1089) settles the five tables the register he
 
 - **A Conversation has no model of its own.** It runs on its Agent's model: a Run names no model, the choice leaves every screen and route, and the two columns that kept it are switched off (#1095).
 - **The main Agent is fixed.** It is the Agent on the Company's own profile, always: "Make it main" leaves the screens, the database refuses to move the mark and to remove that Agent, and an install whose mark had moved puts it back in one Activity log entry (#1096).
-- **Removing an Agent deletes its profile in the Engine.** Its memory, Skills, Routines, keys and every Conversation with it go; what stays is the Activity log's record and the removed Agent's name and face wherever history draws them, and an answer other than removed leaves the Agent as it was (#1099).
+- **Removing an Agent deletes its profile in the Engine.** Its memory, Skills, Routines, keys and every Conversation with it go; what stays is the Activity log's record and the removed Agent's name and face wherever history draws them. The Engine answering that it removed the profile, or that it has none, lets gtmworks remove the Agent; any other answer leaves it as it was (#1099).
 
 The register ([docs/register.md](../register.md), #1033) counts the end of the move: **96 tables**, 22 about people, 7 that run the install, 8 written exceptions, 59 switched off and waiting for their removal specs, none open, and 30 switched-off columns; **9 worker loops**, 2 that push to the Engine, 3 that check and correct, 1 that serves the Activity log, 1 that drives Runs and 2 that copy from the Engine, both in the exceptions below.
 
