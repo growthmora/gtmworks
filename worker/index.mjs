@@ -5,6 +5,7 @@ import { switchGoodMornings } from '../lib/good-morning-switch.mjs';
 import { selfHosted as isSelfHosted, enginePass } from '../lib/company-engine.mjs';
 import { keepCompanyProfiles, releaseKeyWaits, keepLeadSouls } from '../lib/company-profiles.mjs';
 import { cleanUpProfiles } from '../lib/profile-cleanup.mjs';
+import { finishProfileShares } from '../lib/profile-shares.mjs';
 import { keepMadeAgents } from '../lib/made-agents.mjs';
 import { keepKanbanCards } from '../lib/kanban-card-rows.mjs';
 import { keepConversationRows } from '../lib/conversation-drift.mjs';
@@ -49,6 +50,14 @@ if(selfHosted) {
   if(done.pending||souls.pending) setTimeout(cleanUp,60000);
  };
  cleanUp();
+ // A profile the previous release made but had not yet pointed at the Company's shared Skills folder when the update
+ // stopped it is shared once, with its lock (#1074): the update's cutover lists them, which may come after this start, so
+ // this asks every minute until each listed profile is shared or gone; a later start finds none.
+ const finishShares=async()=>{
+  const done=await finishProfileShares(db).catch(error=>{ console.error('Profile shares:',error.message); return {pending:1}; });
+  if(done.pending&&!stopping) setTimeout(finishShares,60000).unref();
+ };
+ finishShares();
 }
 // Good morning is a Routine of the main Agent with "send the result to the team chat" on (#1030): the first start after
 // the update turns that switch on, once, for each Company's existing Good morning job, and records it. A Company whose

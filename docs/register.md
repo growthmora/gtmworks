@@ -1,15 +1,15 @@
 # The register of tables and worker loops
 
-Generated from `supabase/register.json` by `node scripts/register.mjs write`; never edit it by hand. `tests/register.test.mjs` fails when the register misses a table of `supabase/schema.sql` or a loop of `worker/index.mjs`, names one they lack, gives an entry no reason, puts a table in no group or in `open` (#1100), calls a table off that no switch-off check lists, misses a switched-off column one lists (#1033, #1090), leaves a loop that copies from the Engine out of ADR 0036's exceptions (#1100), or the worker runs a loop the register lists as gone (#1098).
+Generated from `supabase/register.json` by `node scripts/register.mjs write`; never edit it by hand. `tests/register.test.mjs` fails when the register misses a table of `supabase/schema.sql` or a loop of `worker/index.mjs`, names one they lack, gives an entry no reason, puts a table in no group or in `open` (#1100), calls a table off that no switch-off check lists, misses a switched-off column one lists (#1033, #1090), leaves a loop that copies from the Engine out of ADR 0036's exceptions (#1100), the worker runs a loop the register lists as gone (#1098), or a foreign key from `hermes_agents` to a switched-off table is added, removed or changes its action without the register (#1107).
 
 The move onto Hermes is done when no table is `off` and no loop copies from the Engine without a written reason (ADR 0036 item 3). A table carries one of four groups: people, install, exception, off. Today: **not done**.
 
 ## Counts
 
-| Tables | 96 |
+| Tables | 97 |
 |---|---|
 | people | 22 |
-| install | 7 |
+| install | 8 |
 | exception | 8 |
 | off | 59 |
 | Switched-off columns | 30 |
@@ -21,6 +21,27 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 | serves the Activity log | 1 |
 | drives Runs | 1 |
 | copies from the Engine | 2 |
+
+## Removing an Agent reaches switched-off tables only through foreign keys (14)
+
+gtmworks's own code touches no switched-off table when an Agent is removed (#1091). The database's foreign keys onto `hermes_agents` still do: a `cascade` deletes the removed Agent's rows in that table, a `set null` writes its Agent id to null and keeps the row for the history that reads it. Each key leaves with its table in that table's removal spec (ADR 0036 item 6); none is dropped before (#1107).
+
+| Table | Foreign key | When an Agent is removed |
+|---|---|---|
+| `agent_access_requests` | `agent_access_requests_agent_id_fkey` | cascade |
+| `agent_change_proposals` | `agent_change_proposals_agent_id_fkey` | cascade |
+| `agent_change_proposals` | `agent_change_proposals_proposed_by_fkey` | cascade |
+| `agent_profiles` | `agent_profiles_agent` | cascade |
+| `agent_rules` | `agent_rules_agent_id_fkey` | set null |
+| `channel_agents` | `channel_agents_company_id_agent_id_fkey` | cascade |
+| `channel_runs` | `channel_runs_agent_id_fkey` | set null |
+| `good_morning_results` | `good_morning_results_agent_id_fkey` | cascade |
+| `good_mornings` | `good_mornings_agent_id_fkey` | set null |
+| `invitation_agent_access` | `invitation_agent_access_agent_id_fkey` | cascade |
+| `lead_made_agents` | `lead_made_agents_agent_id_fkey` | set null |
+| `routine_results` | `routine_results_agent_id_fkey` | cascade |
+| `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
+| `work_cards` | `work_cards_agent_fkey` | set null |
 
 ## Tables: people (22)
 
@@ -49,13 +70,14 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 | `conversations` | Each Conversation, which is about people: whose it is, with which Agent, and the Engine session it is; its archived mark is that session's own, and who archived or restored it is conversation_archives's (#1098). open_runs, unseen_run and last_message_at let an Agent's face and the unread mark be drawn without waiting on the Engine (ADR 0030), and the Held Conversation Runs loop lets go of a Run only once it ended; agent_name and kept_agent_id are how history shows a Conversation's Agent. | `good_morning`, `good_morning_day`, `model`, `model_before`, `archived_at`, `archived_by`, `session_archived`, `session_mark_after`, `session_missing_since` |
 | `hermes_agents` | Each Agent of a Company, which is about people: its name and speciality as people see it, written once when it is made, who may talk to it, who asked for it and when, the mark of the main Agent, and the name of its profile, named nowhere else (#1097). Its instructions, apps and template are read by no product code. | `instructions`, `apps`, `template` |
 
-## Tables: install (7)
+## Tables: install (8)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
 | `company_app_sign_ins` | An App's sign-in a person started for a Company, so its answer is handed on only for that sign-in and that person. |  |
 | `company_engines` | Each Company's Engine: where it answers and the key gtmworks reaches it with. |  |
 | `good_morning_switches` | That the first start after #1030 turned on "send the result to the team chat" for the Good morning job of each Company there was at the update, or found none, so it is done once and a switch a person turns off afterwards stays off. |  |
+| `unshared_profiles` | The profiles the previous release made but had not pointed at the Company's shared Skills folder when the update stopped it, listed once by the update's cutover, each marked once the first start after the update shared it (#1074), so it is shared once and a line an Administrator removes afterwards stays removed. |  |
 | `install_owner` | Which account is the install owner, the one person who reaches the Engine's own dashboard (#915). |  |
 | `install_updates` | Update now: that an Owner asked for an update, what the host's updater did, and the install owner's two switches (#443). |  |
 | `setup_claim` | That first run is done for this install, so deleting product rows never reopens setup. |  |

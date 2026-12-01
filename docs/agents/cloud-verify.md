@@ -22,9 +22,13 @@ One command, about a minute and a half on a warm VM:
 3. rebuilds the local Supabase stack with its migrations and seed (`scripts/local-db.sh`);
 4. starts the fake Engine (`scripts/cloud-hermes.mjs`, the browser suite's fake Hermes) where the app looks for the
    bundled one, so a message to an Agent gets the reply `Reply to: <message>`;
-5. starts the app and its worker (`scripts/web.sh`, `next dev` on port 3000) in the background and waits until it answers;
-6. signs the seeded Administrator in with Chromium (`node scripts/cloud-verify.mjs --sign-in`), prints the page it reached, and
-   opens each page the journey walks once, so `next dev` has compiled them (see "A page's first compile" below).
+5. starts the app and its worker (`scripts/web.sh`, `next dev` on port 3000) in the background and waits until it answers.
+   The worker is a self-hosted install's (`WORKER_SELF_HOSTED=true`, #925): it makes each Company's own profile on the
+   fake Engine and puts Lead on it, as on an install, so a Company's apps and Agents can be read; the browser suite's
+   worker keeps none, and each spec writes the profiles it needs;
+6. signs the seeded Administrator in with Chromium (`node scripts/cloud-verify.mjs --sign-in`), prints the page it reached,
+   opens each page the journey walks once, so `next dev` has compiled them (see "A page's first compile" below), and waits
+   until every seeded Company has its own profile.
 
 It ends by printing:
 
@@ -49,14 +53,17 @@ With the app up, this walks the product's main journey in Chromium, driven by Pl
 page and in the local database:
 
 0. has the seeded Administrator open each page it walks (`journeyPages`), so the dev server compiles none of them mid-walk;
-1. empties the install, then walks first run from the setup link: creates the Administrator and the first Company, and checks
-   both in `public.companies` and `public.members` (role `owner`);
+1. empties the install, then walks first run from the setup link: creates the Administrator and the first Company, checks
+   both in `public.companies` and `public.members` (role `owner`), and waits for the worker to make the Company's own
+   profile and put Lead on it;
 2. signs out, signs back in with that email and password, answers "Alone" and lands in a Conversation with Lead;
 3. sends Lead a message and sees the reply on the page, and again after a reload, read from the Conversation's Engine session; the row names that session and `public.conversation_messages` holds nothing of it (#883);
 4. opens Numbers (the KPI dashboard) from the sidebar;
 5. puts the seed back, signs in as `omar@example.com`, opens RS Learning's Marketing board from the sidebar and finds,
    in In progress with its "Working on it now" symbol, the Card the fake Engine holds (`scripts/cloud-hermes.mjs`): the
-   board is the Company's Engine's own Kanban board (spec #831), read through gtmworks.
+   board is the Company's Engine's own Kanban board (spec #831), read through gtmworks;
+6. opens RS Learning's Settings → Apps and finds the catalogue the Company's Engine offers, none connected (#925): the
+   apps are read from the Company's own profile, which the worker made again for the seed put back.
 
 Screenshots of every step (`cloud-verify-NN-<step>.png`) go to `$TMPDIR/gtmworks-cloud/screens` (`--out DIR` puts them elsewhere); attach the ones
 that show your change to the pull request. The journey always ends with the seed back, its own Owner and Company gone too, also when a step
