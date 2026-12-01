@@ -88,6 +88,12 @@ test('every entry on the list of known offenders names a ticket of spec #1089 (#
  for (const entry of JSON.parse(readFileSync(OFFENDERS, 'utf8')).offenders) assert.ok(SPEC_TICKETS.includes(entry.ticket), `${entry.kind} ${entry.name} names #${entry.ticket}`);
 });
 
+test('the list of known offenders is empty, and an entry added to it is refused (#1094, #1100)', () => {
+ assert.deepEqual(JSON.parse(readFileSync(OFFENDERS, 'utf8')).offenders, [], 'no function, trigger or policy that stays names a switched-off table or column');
+ assert.deepEqual(changed(origin => { origin.known.push({ kind: 'function', name: 'is_member', ticket: 1094 }); }),
+  ['the function is_member is on the list of known offenders and no longer names a switched-off table or column']);
+});
+
 test('the database test that a new Company and a new Member touch no switched-off table lists every one (#1091)', () => {
  const register = JSON.parse(readFileSync(REGISTER, 'utf8'));
  const off = Object.entries(register.tables).filter(([, entry]) => entry.group === 'off').map(([name]) => name).sort();
