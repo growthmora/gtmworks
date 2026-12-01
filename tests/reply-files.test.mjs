@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readAgentWorkFile } from '../lib/reply-files.mjs';
+import { readReplyFile } from '../lib/reply-files.mjs';
 import { shownReply } from '../lib/media-tags.mjs';
 
 // #708, ADR 0028: an Agent hands a file it made in its own work folder by a `MEDIA:` line in its reply. gtmworks reads
@@ -16,7 +16,7 @@ function drivers() {
  const asked=[];
  const download=async(connection,{folder,name,root})=>{
   asked.push({profile:connection.profile,folder,name,root});
-  const found=work[`${folder}:${name}`];
+  const found=work[root==='work'?`${folder}:${name}`:`${root}:${folder}:${name}`];
   if(!found) return {state:'missing'};
   if(typeof found==='string') return {state:found};
   return {state:'found',name,type:found.type,size:found.body.byteLength,body:found.body};
@@ -24,7 +24,7 @@ function drivers() {
  return {asked,download};
 }
 // The Agent's handle as a file route holds it: its files capability reads the stand-in work folder above.
-const read=(path,d)=>readAgentWorkFile({profile,files:{download:file=>d.download({profile},file)}},path);
+const read=(path,d)=>readReplyFile({profile,files:{download:file=>d.download({profile},file)}},path);
 
 test('a file in the Agent\'s own work folder is read there, a raster image served as one by its name',async()=>{
  const d=drivers();
@@ -39,6 +39,35 @@ test('a tag outside the Agent\'s own work folder reads nothing, and no other fol
  for(const path of ['/opt/data/auth.json',`/work/${profile}/../ag-other/secret.pdf`,'/work/ag-00000000000000000000000000000000/report/market.pdf',`/work/${profile}/.hermes/x.pdf`])
   assert.deepEqual(await read(path,d),{state:'missing'},path);
  assert.deepEqual(d.asked,[]);
+});
+
+test('a video the Engine generated for the Agent is read from its own generated videos folder, and no other Engine path is',async()=>{
+ const d=drivers();
+ work['videos::openrouter_20261201_015352_6f76a9be.mp4']={type:'application/octet-stream',body:new Uint8Array([0,0,0,24])};
+ work['videos::long.mp4']='tooLarge';
+ try {
+  // The path the Engine's video_generate hands its Agent (docs/engine-probes/toolsets.md): read through the videos root.
+  const video=await read(`/opt/data/profiles/${profile}/cache/generated/videos/openrouter_20261201_015352_6f76a9be.mp4`,d);
+  assert.deepEqual([video.state,video.state==='found'&&video.name,video.state==='found'&&video.type],['found','openrouter_20261201_015352_6f76a9be.mp4','application/octet-stream']);
+  assert.deepEqual(await read(`/opt/data/profiles/${profile}/cache/generated/videos/long.mp4`,d),{state:'tooLarge'});
+  assert.deepEqual(await read(`/opt/data/profiles/${profile}/cache/generated/videos/gone.mp4`,d),{state:'missing'});
+  assert.deepEqual(d.asked.map(({profile:p,folder,name,root})=>[p,folder,name,root]),[[profile,'','openrouter_20261201_015352_6f76a9be.mp4','videos'],[profile,'','long.mp4','videos'],[profile,'','gone.mp4','videos']]);
+  d.asked.length=0;
+  // Another profile's videos, a folder inside the videos folder, a `..`, a hidden name, the images folder and any other
+  // Engine path are not the Agent's video: nothing is asked for.
+  for(const path of [
+   '/opt/data/profiles/ag-00000000000000000000000000000000/cache/generated/videos/openrouter_20261201_015352_6f76a9be.mp4',
+   `/opt/data/profiles/${profile}/cache/generated/videos/older/clip.mp4`,
+   `/opt/data/profiles/${profile}/cache/generated/videos/../../../memories/MEMORY.md`,
+   `/opt/data/profiles/${profile}/cache/generated/videos/.hidden.mp4`,
+   `/opt/data/profiles/${profile}/cache/generated/videos/`,
+   `/opt/data/profiles/${profile}/cache/generated/images/promo.png`,
+   `/opt/data/profiles/${profile}/memories/MEMORY.md`,
+   `/opt/data/profiles/${profile}/cache/generated/videos.mp4`,
+   '/cache/generated/videos/openrouter_20261201_015352_6f76a9be.mp4',
+  ]) assert.deepEqual(await read(path,d),{state:'missing'},path);
+  assert.deepEqual(d.asked,[]);
+ } finally { delete work['videos::openrouter_20261201_015352_6f76a9be.mp4']; delete work['videos::long.mp4']; }
 });
 
 test('a missing file and one over the size served are told apart from a delivered one, and a relative path is the Agent\'s own',async()=>{
