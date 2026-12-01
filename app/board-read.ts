@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useSyncExternalStore } from 'react';
-import type { CardColumn, CardSymbol } from '@/lib/board-columns.mjs';
+import type { BoardCard } from '@/lib/company-board.mjs';
 import { followBoard } from '@/app/board-live';
 
 // The board's read in the browser (spec #831, #834): the Company's Engine's own Kanban board, asked of gtmworks's own
@@ -13,10 +13,8 @@ import { followBoard } from '@/app/board-live';
 //
 // The read follows the Engine live (#840): a change the Engine reports, through gtmworks's own web server
 // (app/board-live.ts), reads the board again at once. While the stream is down the board reads again on a slow timer.
-// Whom a Card waits on (#841): a Member by name, or every Administrator and Manager (`person` null), and whether that is
-// the reader (`mine`).
-type CardWaits={mine:boolean,person:{id:string,name:string}|null};
-export type BoardCard={id:string,title:string,column:CardColumn,symbol:CardSymbol|null,agent:{id:string,name:string}|null,person?:{id:string,name:string}|null,waits?:CardWaits|null,comments:number,createdAt?:number|null,project?:string|null,publishOn?:string|null};
+// A Card is what the server's board read answers (lib/company-board.mjs), one type for both.
+export type { BoardCard };
 type Agent={id:string,name:string};
 export type Board={cards:BoardCard[],main:Agent|null};
 export type BoardRead={board:Board|null,state:'reading'|'read'|'failed'};

@@ -3,7 +3,8 @@ import type { i18n } from '@/lib/i18n.mjs';
 
 // Tokens per Agent of each company this person manages (#347, #32), each Agent's Hermes profile's own count
 // (managedUsage): a profile two Agents still share is one row with both names. Token counts only; prices depend on each
-// install's model plan. The usage page and the settings overlay's Usage section (#898: drawn in the browser) share them.
+// install's model plan. The settings overlay's Usage section draws them in the browser (#898); the old usage page's
+// address opens that section (#900).
 type T=ReturnType<typeof i18n>['t'];
 export function UsageTable({t,locale,rows}:{t:T,locale:string,rows:UsageRow[]}) {
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);

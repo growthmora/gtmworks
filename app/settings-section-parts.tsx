@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
-import { overlayHref, usageTotals, usageModels, usageHeaviest, usageEmpty } from '@/lib/settings-overlay.mjs';
+import { overlayHref, usageTotals, usageModels, usageHeaviest, usageEmpty, usageRead } from '@/lib/settings-overlay.mjs';
 import { knowledgeBlocks } from '@/lib/company-knowledge.mjs';
 import type { UsageRow } from '@/lib/company-app-items';
 import type { CompanyLearning } from '@/lib/company-learning.mjs';
@@ -37,7 +37,7 @@ export function SandboxNote({company,asked}:{company:string,asked:number}) {
 // Company they manage.
 export function UsagePart({slug,company,period,asked}:{slug:string,company:string,period:7|30,asked:number}) {
  const {t,locale}=useI18n();
- const read=useSettingsPart<UsageRow[]>(partUrl(company,'usage',{period:String(period)}),asked,Array.isArray);
+ const read=useSettingsPart<UsageRow[]>(partUrl(company,'usage',{period:String(period)}),asked,usageRead);
  const rows=read.data??[];
  const seg=<div className="segmented use-seg" role="group" aria-label={t('settingsPeriod')}>{([[7,'settingsLast7'],[30,'settingsLast30']] as const).map(([days,label])=><Link key={days} replace href={overlayHref(slug,'usage',days===30?{period:'30'}:{})} aria-pressed={period===days} id={`use-p-${days}`}>{t(label)}</Link>)}</div>;
  const head=<Head title={t('usage')} info={t('settingsUsageSub')} extra={seg}/>;
@@ -50,6 +50,8 @@ export function UsagePart({slug,company,period,asked}:{slug:string,company:strin
  const heaviestName=heaviest?new Intl.ListFormat(locale,{type:'unit'}).format(heaviest.agents.map(agent=>agent.name)):'—';
  const kpi=(label:string,value:ReactNode)=><div className="kpi"><span className="kpi__label">{label}</span><span className="kpi__val num">{value}</span></div>;
  return <>{head}
+  {/* The Engine not answering keeps the last good read on the page and says it is read again (#900). */}
+  {read.state==='failed'&&read.kept&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
   {usageEmpty(rows)?<div className="panel-card"><p className="panel-empty">{t('usageNone')}</p></div>:<>
    <div className="kpis use-kpis">{kpi(t('settingsTokens'),count(totals.tokens))}{kpi(t('usageSessions'),count(totals.sessions))}{kpi(t('usageHeaviest'),<bdi>{heaviestName}</bdi>)}</div>
    <section className="dp-sec" aria-labelledby="use-h"><Label id="use-h">{t('settingsPerAgent')}</Label>

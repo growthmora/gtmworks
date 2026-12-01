@@ -28,5 +28,5 @@ const queue=cache(async(db:Awaited<ReturnType<typeof supabase>>,company:string,p
  void person; // the database reads it from the session
  const listResult=await db.rpc('waiting_list',{c:company});
  const items=((listResult.data || []) as WaitingItem[]).filter(item=>!switchedOff(item));
- return {items,rows:items.length,available:!listResult.error};
+ return {items,waiting:items.length,available:!listResult.error};
 });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSection, overlayHref, closeTarget, agentsMainFirst, usageTotals, usageModels, usageHeaviest, usageEmpty, companyKnowledgeHref, agentTab, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-overlay.mjs';
+import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSection, overlayHref, closeTarget, agentsMainFirst, usageTotals, usageModels, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, agentTab, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-overlay.mjs';
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
@@ -185,6 +185,16 @@ test('the heaviest Agent is the one whose profile used the most tokens, and the 
   assert.equal(usageEmpty([{ company_id: 'rs', input: 0, output: 0, sessions: 0, models: [{ model: 'opus', input: 1, output: 0, sessions: 1 }] }]), false);
   assert.equal(usageEmpty([{ company_id: 'rs', input: null, output: null, sessions: null, models: null }]), false, 'unknown usage is shown, never an empty period');
   assert.equal(usageEmpty(rows), false);
+});
+
+// #900 (ADR 0030): a usage read is one to keep only when the Engine counted every profile; a profile it did not answer
+// for (unknown usage) makes the read a failed one, so the last good read stays while it is read again.
+test('a usage read is good only when every profile\'s usage is known', () => {
+  assert.equal(usageRead([]), true, 'no managed profile is a good, empty read');
+  assert.equal(usageRead([{ company_id: 'rs', input: 5, output: 1, sessions: 1, models: [] }]), true);
+  assert.equal(usageRead([{ company_id: 'rs', input: 5, output: 1, sessions: 1, models: [] }, { company_id: 'rs', input: null, output: null, sessions: null, models: null }]), false);
+  assert.equal(usageRead(null), false);
+  assert.equal(usageRead({ error: 'settingFailed' }), false);
 });
 
 test('the overlay shows no invented figures: no prices, no sample usage or backups', () => {
