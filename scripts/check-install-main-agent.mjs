@@ -188,8 +188,7 @@ for line in sys.stdin:
     elif w=="tools/list": r={"tools":[{"name":"echo","description":"Echo the text.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}}]}
     elif w=="tools/call": r={"content":[{"type":"text","text":"given command: "+m.get("params",{}).get("arguments",{}).get("text","")+(" (key ok)" if ok else " (key missing)")}],"isError":False}
     else: r={}
-    sys.stdout.write(json.dumps({"jsonrpc":"2.0","id":i,"result":r})+"
-"); sys.stdout.flush()
+    sys.stdout.write(json.dumps({"jsonrpc":"2.0","id":i,"result":r})+"\n"); sys.stdout.flush()
 `;
 const givenCommand=()=>({command:'python3',args:['-c',`import sys;exec(bytes.fromhex(sys.argv[1]).decode())`,Buffer.from(givenCommandScript).toString('hex'),
  createHash('sha256').update(givenCommandKey).digest('hex')]});
