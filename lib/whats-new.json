@@ -1,5 +1,11 @@
 [
  {
+  "issue": 906,
+  "date": "2026-12-01",
+  "en": { "title": "A card its agent scheduled is no longer shown as stopped", "body": "On the board, a card an agent put off until later shows “Scheduled for later” instead of “Stopped”, and it offers no Continue, so the agent’s plan is kept. “Waiting for” now counts only the cards that are not done yet." },
+  "ar": { "title": "البطاقة اللي وكيلها أجّلها مبقتش تبان إنها واقفة", "body": "في البورد، البطاقة اللي الوكيل أجّلها لبعدين بتظهر «متأجلة لبعدين» بدل «اتوقف»، ومفيهاش «كمّل»، فخطة الوكيل بتفضل زي ما هي. و«مستنية» بقت تعدّ البطاقات اللي لسه مخلصتش بس." }
+ },
+ {
   "issue": 904,
   "date": "2026-12-01",
   "en": { "title": "Running the install command again waits for the updater", "body": "Running the install command again to repair an install no longer stops with «Another install is running» when the every-minute updater happens to be checking: it waits up to a minute for that check to finish, then goes on." },

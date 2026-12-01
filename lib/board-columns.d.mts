@@ -5,8 +5,8 @@ export declare function columnOfStatus(status: string): CardColumn | null;
 export declare function statusOfColumn(column: string, waits: boolean): 'triage' | 'ready' | 'todo' | 'done' | null;
 export declare function moveTarget(column: string, key: string, rtl: boolean): CardColumn | null;
 // 'sentBack' and 'passed' are a review's outcome, which only a Card's own read knows (lib/company-card.mjs, #839).
-export type CardSymbol = {kind:'working'|'question'|'review'|'failed'|'stopped'|'sentBack'|'passed'} | {kind:'waits', count:number};
-export declare function cardSymbol(card: {status:string, failures:number, parents:number}): CardSymbol | null;
+export type CardSymbol = {kind:'working'|'question'|'review'|'failed'|'stopped'|'scheduled'|'sentBack'|'passed'} | {kind:'waits', count:number};
+export declare function cardSymbol(card: {status:string, failures:number, parents:number, stopped?:boolean}): CardSymbol | null;
 /** Whom a Card of the Engine's board waits on (#841): a person by id, every Administrator and Manager, or no one. */
 export type CardWaits = {person:string} | {leads:true};
 export declare function waitsOn(card: {status:string, person:string|null, maker:string|null}, members: Set<string>): CardWaits | null;
