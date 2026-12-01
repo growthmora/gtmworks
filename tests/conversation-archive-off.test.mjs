@@ -1,0 +1,60 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { conversationArchiveColumns, conversationArchiveFunctions, namedIn, productCode, productFiles } from './switched-off.mjs';
+import { workerLoops } from '../scripts/register.mjs';
+
+// #1098 (spec #1089, ADR 0036 item 3): a Conversation's archived mark is its Engine session's own, written at the click,
+// and gtmworks keeps no copy of it. No product code reads or writes the five columns that held gtmworks's copy and the
+// worker's carrying of it (conversations.archived_at, archived_by, session_archived, session_mark_after and
+// session_missing_since), or names the six functions that wrote the copy and carried it. Who archived and when is the
+// Activity log's (conversation_archives). The columns and functions stay, untouched, until their removal spec drops them
+// (ADR 0036 item 6); the previous release still calls the functions (ADR 0023), and nothing here drops them.
+// Every other table that has an archived_at or archived_by is switched off (the old board, Channels), so the two names
+// are found anywhere in product code.
+
+/** A product text with its comments blanked, their lines kept. @param {string} text */
+const withoutComments = text => text
+ .replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' '))
+ .replace(/\/\/[^\n]*/g, '');
+
+const archiveNames = text => namedIn([...conversationArchiveColumns.conversations, ...conversationArchiveFunctions], withoutComments(text));
+
+test('the check finds the archive mark\'s columns and functions named in code, and passes a name that only holds one', () => {
+ assert.deepEqual(archiveNames("const {data}=await db.from('conversations').select('id,archived_at').eq('id',id);\nawait db.rpc('archive_conversations',{c,chats});"),
+  [{ name: 'archived_at', line: 1 }, { name: 'archive_conversations', line: 2 }]);
+ assert.deepEqual(archiveNames("db.rpc('conversation_sessions_to_mark',{})\nrow.session_mark_after; row.archived_by\nawait db.rpc('restore_conversations',{c,chats})"),
+  [{ name: 'conversation_sessions_to_mark', line: 1 }, { name: 'archived_by', line: 2 }, { name: 'session_mark_after', line: 2 }, { name: 'restore_conversations', line: 3 }]);
+ // The Engine's own flag, a word that only ends in a name, and a comment are not the columns.
+ assert.deepEqual(archiveNames("set_session_archived(); session.archived; log_conversations_archived; // archived_at of a row"), []);
+});
+
+test('no product code reads the Conversation\'s own archive mark or names the functions that carried it (#1098)', () => {
+ const found = productFiles(productCode).flatMap(file => archiveNames(readFileSync(file, 'utf8')).map(({ name, line }) => `${file}:${line} ${name}`));
+ assert.deepEqual(found, []);
+});
+
+test('the worker starts no loop that carries an archive mark to the Engine (#1098)', () => {
+ const loops = workerLoops(readFileSync('worker/index.mjs', 'utf8'));
+ assert.ok(loops.length > 0, 'the worker\'s loops are read');
+ assert.ok(!loops.includes('Conversation archive marks'), 'the worker starts no archive loop');
+ assert.doesNotMatch(readFileSync('worker/index.mjs', 'utf8'), /conversation-archive|markConversationSessions/);
+});
+
+test('the five columns are still made by the schema, and the previous release\'s six functions stay', () => {
+ const schema = readFileSync('supabase/schema.sql', 'utf8');
+ const body = schema.match(/^CREATE TABLE public\.conversations \(([\s\S]*?)^\);/m)?.[1] || '';
+ for (const name of conversationArchiveColumns.conversations) assert.match(body, new RegExp(`^\\s+${name} `, 'm'), `conversations.${name}`);
+ for (const name of conversationArchiveFunctions) assert.match(schema, new RegExp(`^CREATE FUNCTION public\\.${name}\\(`, 'm'), name);
+});
+
+// The ticket's two steps drop nothing and delete no row.
+test('the first step and the cutover of #1098 drop no table, column or function and delete no row', () => {
+ const names = readdirSync('supabase/migrations').filter(name => /_conversation_archive_in_engine(?:_cutover)?(?:\.verify)?\.sql$/.test(name));
+ assert.equal(names.length, 4, 'the first step, the cutover and their verify files are read');
+ for (const name of names) {
+  const sql = readFileSync(`supabase/migrations/${name}`, 'utf8').replace(/--.*$/gm, '');
+  assert.doesNotMatch(sql, /\bdrop\s+(?:table|function|column)\b/i, name);
+  assert.doesNotMatch(sql, /\b(?:delete\s+from|truncate)\b/i, name);
+ }
+});

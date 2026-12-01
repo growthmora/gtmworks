@@ -31,7 +31,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  // The person's own Companies and the Conversation are read beside the sign-in check (RLS reads nothing without one),
  // and the Conversation is then held to the Company in the address.
  const [{t,language},reader,{data:found}]=await Promise.all([getI18n(),companyOf(slug),
-  uuid.test(id)?db.from('conversations').select(`${conversationColumns},company_id,archived_at,open_runs,unseen_run,lead_opening`).eq('id',id).maybeSingle():{data:null}]);
+  uuid.test(id)?db.from('conversations').select(`${conversationColumns},company_id,open_runs,unseen_run,lead_opening`).eq('id',id).maybeSingle():{data:null}]);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/conversations/${id}`)}`);
  const {user,company}=reader;
  if(!company||!uuid.test(id)) notFound();
@@ -71,9 +71,10 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
    {model:companyHasModel(db,{company:company.id}).catch(()=>null),company:company.id,person:user.id,conversation:id,language,owner:person?.name||'',lead:agent.name,companyName:company.name});
  // The Agent's details are handed over unread: the chat is drawn without waiting for them, and they take their place
  // when read (decision 0042). The title and the archived mark are the session's own (#881), as the lists' last read of
- // the Engine holds them; a session it holds nothing of yet is named by its Agent, as the lists name it.
+ // the Engine holds them; a session it holds nothing of yet is named by its Agent and is not archived, as the lists draw
+ // it (#1098: gtmworks keeps no mark of its own).
  const title=held?.title||held?.preview||conversationTitle({agent:conversation.agent_name});
- const archived=held?held.archived:!!conversation.archived_at;
+ const archived=held?.archived??false;
  return <Page title={t('chats')} agent={conversation.agent_id||undefined}>
   {/* Opening the Conversation wakes its Agent and sees a failure there, for this reader (#699). */}
   <OpenedHere company={company.id} agent={conversation.agent_id} place={{conversation:conversation.id}}/>
