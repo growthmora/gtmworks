@@ -18,9 +18,8 @@ insert into public.company_app_sign_ins(company_id,app,flow_id,started_by) value
 -- RS Learning (1): Lead, its main Agent, on the Company's own profile; Writer moved to its own; Analyst not moved yet.
 -- R&S Consultations (2) has its own Lead. The second Contributor (5) owns Aleem (3). Written without the guards: the
 -- functions read only which profile is whose.
-set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('3a000000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','3a000000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
+insert into public.agent_profiles(agent_id,company_id) values ('3a000000-0000-0000-0000-000000000021','10000000-0000-0000-0000-000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('3a000000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','3a000000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
  ('3a000000-0000-0000-0000-000000000021','10000000-0000-0000-0000-000000000001','3a000000-0000-0000-0000-000000000002','Writer','Writes',false,'ag-3a000000000000000000000000000021'),
  ('3a000000-0000-0000-0000-000000000031','10000000-0000-0000-0000-000000000001','3a000000-0000-0000-0000-000000000004','Analyst','Reads numbers',false,'co-10000000000000000000000000000001'),
  ('3a000000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000002','3a000000-0000-0000-0000-000000000003','Lead two','General',true,'co-10000000000000000000000000000002');
@@ -28,9 +27,7 @@ insert into public.company_profiles(company_id,profile,tools_confirmed) values
  ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true),
  ('10000000-0000-0000-0000-000000000002','co-10000000000000000000000000000002',true);
 insert into public.company_profile_keepers(company_id,agent_id) values ('10000000-0000-0000-0000-000000000001','3a000000-0000-0000-0000-000000000011');
-insert into public.agent_profiles(agent_id,company_id) values ('3a000000-0000-0000-0000-000000000021','10000000-0000-0000-0000-000000000001');
 update public.members set role='owner' where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000005';
-set local session_replication_role=origin;
 create function pg_temp.audit_agents() returns jsonb language sql security definer as $$
  select jsonb_agg(jsonb_build_array(action,app,agent_id) order by created_at,action) from public.company_audit where company_id='10000000-0000-0000-0000-000000000001' and app='canva';
 $$;

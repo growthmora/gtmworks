@@ -30,7 +30,7 @@ test.beforeAll(({},testInfo)=>{
  query(`do $$ begin
   update public.people set language='en' where id='${omar}';
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${connection(lead)}','Lead','General',true,'requests-lead'),
+   ('${lead}','${company}','${connection(lead)}','Lead','General',true,'co-${company.replaceAll('-','')}'),
    ('${ads}','${company}','${connection(ads)}','Ads','Runs the ads.',false,'requests-ads'),
    ('${quill}','${company}','${connection(quill)}','Quill','Writes the newsletter.',false,'requests-quill');
   -- Every Member but the Owner sees Ads; nobody but the Owner sees Quill.

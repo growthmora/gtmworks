@@ -26,7 +26,7 @@ test.beforeAll(({},testInfo)=>{
   delete from public.member_agent_access where company_id='${company}';
   delete from public.member_invitations where company_id='${company}';
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${id(1)}','Lead','General',true,'team-lead'),
+   ('${lead}','${company}','${id(1)}','Lead','General',true,'co-${company.replaceAll('-','')}'),
    ('${ads}','${company}','${id(2)}','Meta Ads','Runs the Meta ads.',false,'team-ads')
   on conflict (id) do nothing;
   insert into public.company_engines(id,address,key_encrypted) values ('${id(90)}','http://127.0.0.1:8642','seed');

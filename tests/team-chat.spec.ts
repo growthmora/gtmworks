@@ -14,10 +14,10 @@ const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[];
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
-const profileOf=(id:string)=>`ag-${id.replaceAll('-','')}`;
+const mainProfile=`co-${'10000000-0000-0000-0000-000000000001'.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 let lead='';
-const chatOf=()=>fake.settings.botChats.get(profileOf(lead))!;
+const chatOf=()=>fake.settings.botChats.get(mainProfile)!;
 const runsIn=()=>fake.settings.runs.filter(run=>run.session===chatOf()?.id);
 
 test.describe.configure({mode:'serial'});
@@ -28,13 +28,10 @@ test.beforeAll(async({},testInfo)=>{
  query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
  query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
   on conflict (company_id) do update set tools_confirmed=true,tools_pending=false`);
- lead=randomUUID(); const profile=profileOf(lead);
+ lead=randomUUID(); const profile=mainProfile;
  // The Agent on its own Engine profile, confirmed, as the worker leaves one it made (#121), and the Company's default so
  // every Member sees it.
- query(`do $$ begin
-  insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${lead}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Mona','Marketing',true,'${profile}');
- end $$;`);
+ query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Mona','Marketing',true,'${profile}')`);
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // The Agent answers each turn with the sender's name, so the reply is seen to follow the right message.
  fake.settings.reply=(input:string)=>{ const name=/^Message from ([^:]+):/.exec(input)?.[1]; return name?`Got it, ${name}.`:'Got it.'; };

@@ -169,6 +169,7 @@ case "$*" in
  *install-env.mjs\\ generate*) printf 'GENERATED=1\\n';;
  *'count(*) from public.companies'*) echo 1;;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+ *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
  *'exec -T db psql'*)
   # The cutover's own transaction is kept apart from the migrations before it (ADR 0023).
   cat > "$MIGRATION_SQL.in"

@@ -5,12 +5,10 @@ select plan(35);
 -- asked before the Engine), and each change is one row of the Company log on the Agent naming who did it and the old and
 -- the new value (log_agent_morning: "off" or the time). RS Learning: 1 Owner, 2 Manager, 3 Contributor,
 -- 4 Viewer. Written without the guards, as agent_routines.sql does.
-set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e1000000-0000-0000-0000-000000000182','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000182','Lead','General',true,'co-10000000000000000000000000000001'),
+insert into public.agent_profiles(agent_id,company_id) values ('e1000000-0000-0000-0000-000000000184','10000000-0000-0000-0000-000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('e1000000-0000-0000-0000-000000000182','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000182','Lead','General',true,'co-10000000000000000000000000000001'),
  ('e1000000-0000-0000-0000-000000000184','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000184','Ads','Meta ads',false,'ag-e1000000000000000000000000000184'),
  ('e1000000-0000-0000-0000-000000000183','10000000-0000-0000-0000-000000000003','e0000000-0000-0000-0000-000000000183','Sara','Writing',true,'co-10000000000000000000000000000003');
-set local session_replication_role=origin;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
@@ -58,15 +56,16 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001'
 select public.take_morning_lease('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000004');
 select is(public.morning_lease_profiles('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000004','{}',array['co-10000000000000000000000000000001']),
  array['ag-e1000000000000000000000000000184'],'the next holder finds the profiles still to settle and takes off the settled ones');
--- The main Agent changes only under a running lease, checked and changed in one transaction.
-select throws_ok($$select public.manage_hermes_agent_leased('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000002','default','e1000000-0000-0000-0000-000000000184')$$,
- '55P03','morningLeaseLost','a holder whose lease ran out changes no Agent');
-select is((select is_default from public.hermes_agents where id='e1000000-0000-0000-0000-000000000182'),true,'so Lead is still the main Agent');
-select lives_ok($$select public.manage_hermes_agent_leased('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000004','default','e1000000-0000-0000-0000-000000000184')$$,
- 'the holder makes another Agent main');
-select is((select is_default from public.hermes_agents where id='e1000000-0000-0000-0000-000000000184'),true,'and it is the main Agent');
-select throws_ok($$select public.manage_hermes_agent_leased('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000002','remove','e1000000-0000-0000-0000-000000000182')$$,
- '55P03','morningLeaseLost','nor does it remove one');
+-- Removing an Agent happens only under a running lease, checked and changed in one transaction; the main Agent is
+-- refused even then.
+select throws_ok($$select public.manage_hermes_agent_leased('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000002','e1000000-0000-0000-0000-000000000184')$$,
+ '55P03','morningLeaseLost','a holder whose lease ran out removes no Agent');
+select is((select count(*)::int from public.hermes_agents where id='e1000000-0000-0000-0000-000000000184'),1,'so Ads is still there');
+select lives_ok($$select public.manage_hermes_agent_leased('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000004','e1000000-0000-0000-0000-000000000184')$$,
+ 'the holder removes another Agent');
+select is((select count(*)::int from public.hermes_agents where id='e1000000-0000-0000-0000-000000000184'),0,'and it is removed');
+select throws_ok($$select public.manage_hermes_agent_leased('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000004','e1000000-0000-0000-0000-000000000182')$$,
+ 'P0001','hermesMainAgent','the main Agent is refused under a running lease too');
 select is((select count(*)::int from public.hermes_agents where id='e1000000-0000-0000-0000-000000000182'),1,'so Lead is still there');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select throws_ok($$select public.renew_morning_lease('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000003')$$,'42501','agentSettingNotAllowed','a Contributor renews none');

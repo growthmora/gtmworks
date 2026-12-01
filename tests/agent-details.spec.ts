@@ -29,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  // The Engine holds the profiles the Agents run on, so the page's presence read finds each one (#1058).
- for(const name of [profileOf(copy),profileOf(ads),profileOf(seo),'details-lead'])
+ for(const name of [profileOf(copy),profileOf(ads),profileOf(seo),rsProfile])
   fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // The open Run seeded below is still running on the Engine, so the worker leaves it working.
  fake.settings.heldElsewhere=run=>run==='details-run';
@@ -41,7 +41,7 @@ test.beforeAll(async({},testInfo)=>{
     insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}'),('${copy}','${company}');
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,created_at,requested_by,profile) values
    ('${copy}','${company}','${copyConnection}','Copy','Writes the copy.',false,now(),null,'${profileOf(copy)}'),
-   ('${lead}','${company}','${leadConnection}','Lead','General',true,now(),null,'details-lead'),
+   ('${lead}','${company}','${leadConnection}','Lead','General',true,now(),null,'${rsProfile}'),
    ('${ads}','${company}','${adsConnection}','Meta Ads','Runs the Meta ads.',false,'2026-06-10T09:01:00Z','${omar}','${profileOf(ads)}'),
    ('${seo}','${company}','${seoConnection}','SEO','Writes the blog.',false,now(),null,'details-seo');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${rsProfile}',true)

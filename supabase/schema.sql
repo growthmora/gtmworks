@@ -6070,6 +6070,23 @@ end $_$;
 ALTER FUNCTION public.guard_company_profile_agent() OWNER TO postgres;
 
 --
+-- Name: guard_main_agent_profile(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.guard_main_agent_profile() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if new.is_default and new.profile<>public.company_engine_profile(new.company_id) and new.profile !~ '^cs-[0-9a-f]{32}$' then
+  raise exception 'hermesMainNotOwn' using errcode='42501';
+ end if;
+ return new;
+end $_$;
+
+ALTER FUNCTION public.guard_main_agent_profile() OWNER TO postgres;
+
+--
 -- Name: guard_member(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -7934,54 +7951,43 @@ end $_$;
 ALTER FUNCTION public.make_password_link(c uuid, person uuid, link_hash text) OWNER TO postgres;
 
 --
--- Name: manage_hermes_agent(uuid, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: manage_hermes_agent(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.manage_hermes_agent(c uuid, intent text, a uuid, replacement uuid DEFAULT NULL::uuid) RETURNS void
+CREATE FUNCTION public.manage_hermes_agent(c uuid, a uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare current_agent public.hermes_agents; actor text; applied_replacement uuid;
+declare current_agent public.hermes_agents; actor text;
 begin
  if auth.uid() is null or not public.is_company_owner(c) then raise exception 'hermesNotAllowed' using errcode='42501'; end if;
  -- This install has few assignment writes; one lock serializes profile sharing and company defaults together.
  perform pg_advisory_xact_lock(hashtextextended('hermes_agents',0));
- if not exists(select 1 from public.companies where id=c) then raise exception 'hermesAgentNotFound' using errcode='P0002'; end if;
  select * into current_agent from public.hermes_agents where id=a and company_id=c;
  if current_agent.id is null then raise exception 'hermesAgentNotFound' using errcode='P0002'; end if;
- if intent='default' then
-  update public.hermes_agents set is_default=false where company_id=c and is_default;
-  update public.hermes_agents set is_default=true where id=a;
- elsif intent='remove' then
-  if current_agent.is_default and exists(select 1 from public.hermes_agents where company_id=c and id<>a) then
-   if replacement is null or not exists(select 1 from public.hermes_agents where company_id=c and id=replacement and id<>a) then raise exception 'hermesNextDefault'; end if;
-   update public.hermes_agents set is_default=false where id=a;
-   update public.hermes_agents set is_default=true where id=replacement;
-   applied_replacement:=replacement;
-  end if;
-  delete from public.hermes_agents where id=a;
- else raise exception 'hermesAgentFailed'; end if;
+ if current_agent.is_default or current_agent.id=public.company_profile_keeper(c) then raise exception 'hermesMainAgent' using errcode='P0001'; end if;
  select name into actor from public.people where id=auth.uid();
- perform public.log_agent_event(c,auth.uid(),actor,a,upper(intent)||'_HERMES_AGENT',jsonb_build_object('replacement_id',applied_replacement));
+ perform public.log_agent_event(c,auth.uid(),actor,a,'REMOVE_HERMES_AGENT','{}');
+ delete from public.hermes_agents where id=a;
 end;
 $$;
 
-ALTER FUNCTION public.manage_hermes_agent(c uuid, intent text, a uuid, replacement uuid) OWNER TO postgres;
+ALTER FUNCTION public.manage_hermes_agent(c uuid, a uuid) OWNER TO postgres;
 
 --
--- Name: manage_hermes_agent_leased(uuid, uuid, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: manage_hermes_agent_leased(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.manage_hermes_agent_leased(c uuid, holder uuid, intent text, a uuid, replacement uuid DEFAULT NULL::uuid) RETURNS void
+CREATE FUNCTION public.manage_hermes_agent_leased(c uuid, holder uuid, a uuid) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
 begin
  if not public.renew_morning_lease(c,holder) then raise exception 'morningLeaseLost' using errcode='55P03'; end if;
- perform public.manage_hermes_agent(c,intent,a,replacement);
+ perform public.manage_hermes_agent(c,a);
 end $$;
 
-ALTER FUNCTION public.manage_hermes_agent_leased(c uuid, holder uuid, intent text, a uuid, replacement uuid) OWNER TO postgres;
+ALTER FUNCTION public.manage_hermes_agent_leased(c uuid, holder uuid, a uuid) OWNER TO postgres;
 
 --
 -- Name: mark_agent_born(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -16657,6 +16663,12 @@ CREATE TRIGGER conversations_keep_agent BEFORE INSERT OR UPDATE ON public.conver
 CREATE TRIGGER conversations_visible_agent BEFORE INSERT ON public.conversations FOR EACH ROW EXECUTE FUNCTION public.refuse_hidden_agent();
 
 --
+-- Name: hermes_agents main_agent_profile; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER main_agent_profile BEFORE INSERT OR UPDATE OF is_default, profile, company_id ON public.hermes_agents FOR EACH ROW EXECUTE FUNCTION public.guard_main_agent_profile();
+
+--
 -- Name: member_audit member_audit_company_log; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -21510,6 +21522,12 @@ REVOKE ALL ON FUNCTION public.guard_card_conversation() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.guard_company_profile_agent() FROM PUBLIC;
 
 --
+-- Name: FUNCTION guard_main_agent_profile(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.guard_main_agent_profile() FROM PUBLIC;
+
+--
 -- Name: FUNCTION guard_member(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22164,18 +22182,18 @@ REVOKE ALL ON FUNCTION public.make_password_link(c uuid, person uuid, link_hash 
 GRANT ALL ON FUNCTION public.make_password_link(c uuid, person uuid, link_hash text) TO authenticated;
 
 --
--- Name: FUNCTION manage_hermes_agent(c uuid, intent text, a uuid, replacement uuid); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION manage_hermes_agent(c uuid, a uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.manage_hermes_agent(c uuid, intent text, a uuid, replacement uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.manage_hermes_agent(c uuid, intent text, a uuid, replacement uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.manage_hermes_agent(c uuid, a uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.manage_hermes_agent(c uuid, a uuid) TO authenticated;
 
 --
--- Name: FUNCTION manage_hermes_agent_leased(c uuid, holder uuid, intent text, a uuid, replacement uuid); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION manage_hermes_agent_leased(c uuid, holder uuid, a uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.manage_hermes_agent_leased(c uuid, holder uuid, intent text, a uuid, replacement uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.manage_hermes_agent_leased(c uuid, holder uuid, intent text, a uuid, replacement uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.manage_hermes_agent_leased(c uuid, holder uuid, a uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.manage_hermes_agent_leased(c uuid, holder uuid, a uuid) TO authenticated;
 
 --
 -- Name: FUNCTION mark_agent_born(agent uuid); Type: ACL; Schema: public; Owner: postgres

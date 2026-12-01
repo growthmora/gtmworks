@@ -5,9 +5,8 @@ select plan(18);
 -- Conversation with the main Agent for each Member with anything in a part of their card, never one for a Member with
 -- nothing. RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer, 5 Contributor. Written without the guards, as
 -- agent_routines.sql does.
-set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e1000000-0000-0000-0000-000000000181','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000181','Lead','General',true,'co-10000000000000000000000000000001'),
+insert into public.agent_profiles(agent_id,company_id) values ('e1000000-0000-0000-0000-000000000182','10000000-0000-0000-0000-000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('e1000000-0000-0000-0000-000000000181','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000181','Lead','General',true,'co-10000000000000000000000000000001'),
  ('e1000000-0000-0000-0000-000000000182','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000182','Ads','Meta ads',false,'ag-e1000000000000000000000000000182');
 -- The Contributor 3 works with Ads; the Manager and the Contributor 5 do not see it.
 insert into public.member_agent_access(company_id,person_id,agent_id) values
@@ -17,7 +16,6 @@ insert into public.conversations(id,company_id,person_id,agent_id,agent_name) va
  ('c1000000-0000-0000-0000-000000000181','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000005','e1000000-0000-0000-0000-000000000181','Lead');
 insert into public.waiting_items(company_id,person_id,kind,title,conversation_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000005','question','Which offer goes first?','c1000000-0000-0000-0000-000000000181');
-set local session_replication_role=origin;
 
 -- The worker records a run (as the service role): the Owner sees Ads's result and the Contributor 3 works with Ads; the
 -- stored question on the Contributor 5 waits on nobody since #1093, so they get no morning for it, and the Manager and

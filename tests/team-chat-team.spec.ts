@@ -15,7 +15,8 @@ const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[];
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
-const profileOf=(id:string)=>`ag-${id.replaceAll('-','')}`;
+const mainProfile=`co-${company.replaceAll('-','')}`;
+const profileOf=(id:string)=>id===lead?mainProfile:`ag-${id.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 let lead='';
 let hidden='';
@@ -33,7 +34,7 @@ test.beforeAll(async({},testInfo)=>{
  // Mona is the Company's default Agent, shown to every Member; Sami is shown to the Owner only.
  lead=randomUUID(); hidden=randomUUID();
  query(`do $$ begin
-  insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${lead}','${company}',true),('${hidden}','${company}',true);
+  insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${hidden}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
    ('${lead}','${company}','${randomUUID()}','Mona','Marketing',true,'${profileOf(lead)}'),
    ('${hidden}','${company}','${randomUUID()}','Sami','Sales',false,'${profileOf(hidden)}');

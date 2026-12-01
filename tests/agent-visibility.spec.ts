@@ -20,7 +20,7 @@ test.beforeAll(({},testInfo)=>{
  query(`do $$ begin
   update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000003');
     insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${id(1)}','Lead','General',true,'seen-lead'),
+   ('${lead}','${company}','${id(1)}','Lead','General',true,'co-${company.replaceAll('-','')}'),
    ('${ads}','${company}','${id(2)}','Meta Ads','Runs the Meta ads.',false,'seen-ads'),
    ('${seo}','${company}','${id(3)}','SEO','Writes the blog.',false,'seen-seo');
  end $$;`);
@@ -109,15 +109,15 @@ test('the board shows a Member the Cards of the Agents they see only, a Viewer t
  query(`do $$ begin
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000003','${ads}') on conflict do nothing;
-  insert into public.agent_profiles(agent_id,company_id) values ('${lead}','${company}'),('${ads}','${company}'),('${seo}','${company}') on conflict do nothing;
-  update public.hermes_agents set profile=public.agent_engine_profile(id) where id in ('${lead}','${ads}','${seo}');
+  insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}'),('${seo}','${company}') on conflict do nothing;
+  update public.hermes_agents set profile=public.agent_engine_profile(id) where id in ('${ads}','${seo}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
  end $$;`);
  const fake=await laneHermes();
  try {
   const profileOf=(agent:string)=>`ag-${agent.replaceAll('-','')}`;
-  fake.settings.kanban.task({title:'Lead plans the month',status:'triage',assignee:profileOf(lead)});
+  fake.settings.kanban.task({title:'Lead plans the month',status:'triage',assignee:`co-${company.replaceAll('-','')}`});
   fake.settings.kanban.task({title:'Ads runs the launch',status:'running',assignee:profileOf(ads)});
   fake.settings.kanban.task({title:'SEO drafts the blog',status:'ready',assignee:profileOf(seo)});
   const titles=(on:typeof page)=>on.locator('#board-cols .kcard .kcard__title');

@@ -14,7 +14,7 @@ insert into public.company_profiles(company_id,profile,skills_shared,tools_confi
 insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values
  ('e9000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',true),
  ('e9000000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000002',true);
-update public.hermes_agents set profile=public.agent_engine_profile(id) where id in ('e9000000-0000-0000-0000-000000000002','e9000000-0000-0000-0000-000000000012');
+update public.hermes_agents set profile=public.agent_engine_profile(id) where id='e9000000-0000-0000-0000-000000000002';
 -- An Agent the worker is moving: its record exists, but the Agent still names the Company's profile, so it is not choosable.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('e9000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000013','Mover','Writing',false,'co-10000000000000000000000000000001');

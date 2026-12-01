@@ -119,7 +119,7 @@ test('Advanced opens from the keyboard; Pause stays Soon, the main Agent cannot 
  await expect(view.locator('#set-advanced')).toHaveAttribute('open','');
  await expect(view.locator('#danger-pause')).toHaveAttribute('aria-disabled','true');
  await expect(view.locator('#danger-delete')).toHaveCount(0);
- await expect(view.getByText('It can’t be deleted while it’s the main agent. Make another agent main first.')).toBeVisible();
+ await expect(view.getByText('The main agent is the company’s own agent. It can’t be removed.')).toBeVisible();
 
  // Ads: Delete opens its confirmation, which takes the exact name before it acts; cancelled, Ads stays.
  await page.goto(agentPage(ads));

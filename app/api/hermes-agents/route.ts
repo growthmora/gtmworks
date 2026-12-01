@@ -19,13 +19,14 @@ async function respond(request:NextRequest) {
   if(!company) return reply({error:'hermesAgentNotFound'},404);
   if(!await routeAllowed(db,'app/api/hermes-agents/route.ts',request.method,body.company,user.id)) return reply({error:'hermesNotAllowed'},403);
   if(writing) {
-   if(!['default','remove'].includes(body.intent)||!body.agent||['agent','replacement'].some(key=>body[key]!==undefined&&(typeof body[key]!=='string'||!uuid.test(body[key])))) return reply({error:'hermesAgentFailed'},400);
-   // Make it main, or remove an Agent (with the main Agent's replacement). A Good morning job stays on the profile it is
-   // on, as every Routine does (#1030).
-   const {error}=await db.rpc('manage_hermes_agent',{c:body.company,intent:body.intent,a:body.agent,replacement:body.replacement??null});
+   // Removing an Agent. The main Agent is the Company's own and is refused; the database decides that once more. An
+   // intent from an older page is refused unless it is a removal, so a cached "Make it main" can never remove its Agent.
+   if(body.intent!==undefined&&body.intent!=='remove') return reply({error:body.intent==='default'?'hermesMainAgent':'hermesAgentFailed'},body.intent==='default'?409:400);
+   if(typeof body.agent!=='string'||!uuid.test(body.agent)) return reply({error:'hermesAgentFailed'},400);
+   const {error}=await db.rpc('manage_hermes_agent',{c:body.company,a:body.agent});
    if(error) {
-    const key=['hermesNextDefault','hermesAgentNotFound','hermesNotAllowed'].includes(error.message)?error.message:'hermesAgentFailed';
-    return reply({error:key},error.code==='42501'?403:error.code==='P0002'?404:key==='hermesNextDefault'?409:400);
+    const key=['hermesMainAgent','hermesAgentNotFound','hermesNotAllowed'].includes(error.message)?error.message:'hermesAgentFailed';
+    return reply({error:key},error.code==='42501'?403:error.code==='P0002'?404:key==='hermesMainAgent'?409:400);
    }
   }
   const {data:agents,error}=await db.from('hermes_agents').select(columns).eq('company_id',body.company).order('name');
