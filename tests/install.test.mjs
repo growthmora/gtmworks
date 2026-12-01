@@ -628,6 +628,35 @@ test('the install job leaves the successful update to issue 52 and keeps the fai
   "to_regclass('public.update_should_rollback') is null","fail_update 'old version healthy after failed update'"]) assert.ok(run.includes(text),text);
 });
 
+// The proof's update downloads the source of INSTALL_REF, while the install it updates and the web image it checks from
+// were built from the run's checkout. A pull request's run checks out its merge with main, so INSTALL_REF is that commit
+// (github.sha), never the branch's head: a head behind a plugin change on main made the Engine load another plugin
+// revision than the web image expects, and the agents area waited out its job (#1181).
+test('the install proof updates onto the commit the run checked out', t => {
+ const job=load(readFileSync('.github/workflows/ci.yml','utf8')).jobs;
+ for(const name of ['install','install-measure']) {
+  const step=job[name].steps.find(step=>step.env?.INSTALL_REF);
+  assert.equal(step.env.INSTALL_REF,'${{ github.sha }}',`${name} updates onto the checked-out commit`);
+ }
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-install-ref-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const git=(...args)=>spawnSync('git',['-c','user.name=t','-c','user.email=t@example.com',...args],{cwd:directory,encoding:'utf8'}).stdout.trim();
+ git('init','-q'); git('commit','-q','--allow-empty','-m','one'); const one=git('rev-parse','HEAD');
+ git('commit','-q','--allow-empty','-m','two'); const two=git('rev-parse','HEAD');
+ const lib=join(process.cwd(),'scripts/ci-install-lib.sh');
+ const guard=ref=>spawnSync('bash',['-c',`. "${lib}"; fail_prefix='install check failed: '; update_source_is_checkout`],{cwd:directory,env:{...process.env,INSTALL_REF:ref},encoding:'utf8'});
+ assert.equal(guard(two).status,0,'the checked-out commit');
+ const behind=guard(one);
+ assert.notEqual(behind.status,0,'another commit is refused before the update');
+ assert.match(behind.stderr,new RegExp(`install check failed: the update source ${one} is not the checked-out commit ${two}`));
+ assert.notEqual(guard('').status,0,'no INSTALL_REF is refused');
+ const run=installJob().steps.find(step=>step.env?.INSTALL_REF).run;
+ for(const update of ['sh scripts/install.sh update "$INSTALL_REF" > plugin-update.log','if sh scripts/install.sh update "$INSTALL_REF" > update.log']) {
+  const at=run.indexOf(update);
+  assert.ok(at>0&&run.lastIndexOf('update_source_is_checkout',at)>run.lastIndexOf('() {',at),`the guard runs in the area before ${update}`);
+ }
+});
+
 // The Agents' profiles, rules, knowledge, skills, memory and history live only in the bundled Engine's volume (#349), so
 // the install job writes a rule and the Company knowledge through the engine contract before the backup and reads both
 // back after the restore: a backup that left the volume out fails there.

@@ -6,7 +6,7 @@
 -- naming the Agent.
 --
 -- ADR 0023: the function keeps its signature and meaning for the previous release, which runs against this unchanged.
--- The cutover that follows (20270527000001_made_agent_key_wait_cutover.sql) lets a message reach such an Agent.
+-- The cutover that follows (20270528000001_made_agent_key_wait_cutover.sql) lets a message reach such an Agent.
 
 create or replace function public.adopt_engine_agents(c uuid, profiles jsonb, owner uuid DEFAULT NULL::uuid) RETURNS uuid[]
     LANGUAGE plpgsql SECURITY DEFINER

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { conversationArchiveColumns, conversationArchiveFunctions, namedIn, productCode, productFiles } from './switched-off.mjs';
+import { conversationArchiveColumns, conversationArchiveFunctions, namedIn, productCode, productFiles, withoutComments } from './switched-off.mjs';
 import { workerLoops } from '../scripts/register.mjs';
 
 // #1098 (spec #1089, ADR 0036 item 3): a Conversation's archived mark is its Engine session's own, written at the click,
@@ -13,11 +13,6 @@ import { workerLoops } from '../scripts/register.mjs';
 // Every other table that has an archived_at or archived_by is switched off (the old board, Channels), so the two names
 // are found anywhere in product code.
 
-/** A product text with its comments blanked, their lines kept. @param {string} text */
-const withoutComments = text => text
- .replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' '))
- .replace(/\/\/[^\n]*/g, '');
-
 const archiveNames = text => namedIn([...conversationArchiveColumns.conversations, ...conversationArchiveFunctions], withoutComments(text));
 
 test('the check finds the archive mark\'s columns and functions named in code, and passes a name that only holds one', () => {
@@ -25,6 +20,8 @@ test('the check finds the archive mark\'s columns and functions named in code, a
   [{ name: 'archived_at', line: 1 }, { name: 'archive_conversations', line: 2 }]);
  assert.deepEqual(archiveNames("db.rpc('conversation_sessions_to_mark',{})\nrow.session_mark_after; row.archived_by\nawait db.rpc('restore_conversations',{c,chats})"),
   [{ name: 'conversation_sessions_to_mark', line: 1 }, { name: 'archived_by', line: 2 }, { name: 'session_mark_after', line: 2 }, { name: 'restore_conversations', line: 3 }]);
+ // An address in a string before a call is not a comment: the call after it is still found.
+ assert.deepEqual(archiveNames('const url = "https://example.test"; db.rpc("archive_conversations", {});'), [{ name: 'archive_conversations', line: 1 }]);
  // The Engine's own flag, a word that only ends in a name, and a comment are not the columns.
  assert.deepEqual(archiveNames("set_session_archived(); session.archived; log_conversations_archived; // archived_at of a row"), []);
 });
