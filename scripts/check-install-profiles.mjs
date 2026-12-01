@@ -13,7 +13,9 @@
 //     Company's second Agent, and never an Agent of the other Company on its other Engine. Each Company's shared space
 //     serves no Run and holds the one shared Skills folder read by exactly its own Agents. Then a fake key for a provider
 //     the Engine catalogues is set through the driver (#124): it is set in the first Company's space and both of its
-//     Agents' profiles, in none of the second Company's and never the root, and removed from both again.
+//     Agents' profiles, in none of the second Company's and never the root, and removed from both again. Both rules of
+//     gtmworks's plugin are read in a Run's prompt, a Team chat turn's and a Routine's (#1056, #1128); the board step
+//     reads them in every board session's.
 //   second: the first Company's second Agent alone, made as verify makes it on a profile of its own, for the sandbox
 //     steps when no verify ran before them (the agents-sandbox area, #553).
 //   capacity <with-skills|no-skills>: ten more Agent profiles in the first Company on its Engine, each printed with its
@@ -61,7 +63,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 const {startConversationRun}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
 const {agentEngine}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
-const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
+const {findBotChat,sendBotChat}=await import(`${process.cwd()}/lib/engine/bot-chat.mjs`);
+const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
 const {writeProof,writeName,stepClock}=await import(`${process.cwd()}/lib/install-proof.mjs`);
@@ -336,7 +339,8 @@ try {
  // four Agents, and the fake model sees the marker in the first one's requests alone, on the other Engine never.
  const promptOf=raw=>{ try { const body=JSON.parse(raw); const system=body.messages?.find(message=>message.role==='system')?.content;
   return {body,text:typeof system==='string'?system:Array.isArray(system)?system.map(part=>part?.text||'').join('\n'):''}; } catch { return null; } };
- const ruleIn=sent=>sent.some(raw=>{ const one=promptOf(raw); return one?.body?.tools?.length&&one.text.includes(publishingRule); });
+ const rules=[publishingRule,doingWorkRule];
+ const ruleIn=sent=>sent.some(raw=>{ const one=promptOf(raw); return one?.body?.tools?.length&&rules.every(rule=>one.text.includes(rule)); });
  const memory=[], runAsks=[];
  for(const entry of pair) for(const [agent,profile] of [[entry.agent,entry.profile],[entry.second,entry.secondProfile]])
   runAsks.push(await ask(entry,agent,profile));
@@ -349,11 +353,10 @@ try {
  const after=afterAsks.map(one=>one.remembered);
  assert.deepEqual(after,[true,false]);
 
- // #1056: gtmworks's plugin arrives with the install and puts the publishing-and-spending rule in every session's system
- // prompt, so a Run, a Routine's run and a board worker's run carry it on the main Agent and on another Agent, and no
- // profile's own instructions or settings remove it.
- const rule=publishingRule;
- assert.ok(runAsks.every(one=>ruleIn(one.sent)),'the rule is in every Run\'s prompt, on the main Agent and on another Agent');
+ // #1056, #1128: gtmworks's plugin arrives with the install and puts both rules in every session's system prompt, so a
+ // Run, a Team chat turn, a Routine's run and a board worker's run carry them on the main Agent and on another Agent, and
+ // no profile's own instructions or settings remove them.
+ assert.ok(runAsks.every(one=>ruleIn(one.sent)),'both rules are in every Run\'s prompt, on the main Agent and on another Agent');
  for(const [agent,profile] of [[first.agent,first.profile],[first.second,first.secondProfile]]) {
   const routineMarker=`routine-${randomUUID().slice(0,8)}`;
   const job=await (await manage(firstEngine,`/api/cron/jobs?profile=${encodeURIComponent(profile)}`,{method:'POST',body:JSON.stringify({name:`install ${routineMarker}`,prompt:`Routine ${routineMarker}. Answer in one line.`,schedule:'every 12h',deliver:'local'})})).json();
@@ -363,18 +366,29 @@ try {
   assert.equal(triggered.status,200,`the Routine runs on ${profile}`);
   const sent=await until(`the Routine's run on ${profile} reached the model`,async()=>asked.slice(before).map(promptOf)
    .find(one=>one?.body?.tools?.length&&JSON.stringify(one.body.messages).includes(routineMarker))??null,90);
-  assert.ok(sent.text.includes(rule),`the rule is in the Routine's prompt on ${profile}`);
+  assert.ok(rules.every(rule=>sent.text.includes(rule)),`both rules are in the Routine's prompt on ${profile}`);
   await manage(firstEngine,`/api/cron/jobs/${encodeURIComponent(job.id)}?profile=${encodeURIComponent(profile)}`,{method:'DELETE'});
  }
+ // A Team chat turn is the Engine's Bot Chat session, where the Agent's message between Agents and a person's turns both
+ // land (#1027): it carries both rules too (#1128).
+ const mainChat=await findBotChat({...firstEngine,profile:first.profile});
+ assert.equal(mainChat.state,'found','the main Agent\'s team chat is found');
+ const chatMarker=`team-chat-${randomUUID().slice(0,8)}`;
+ const chatBefore=asked.length;
+ const chatTurn=await sendBotChat({...firstEngine,profile:first.profile},{session:mainChat.session,input:`Team chat ${chatMarker}. Answer in one line.`,idempotencyKey:randomUUID()});
+ assert.equal(typeof chatTurn,'string','the Team chat turn starts a Run');
+ const inChat=await until('the Team chat turn reached the model',async()=>asked.slice(chatBefore).map(promptOf)
+  .find(one=>one?.body?.tools?.length&&JSON.stringify(one.body.messages).includes(chatMarker))??null,90);
+ assert.ok(rules.every(rule=>inChat.text.includes(rule)),'both rules are in the Team chat turn\'s prompt');
  // The other Agent's instructions replaced with other words, and its own settings trying to switch the plugin off: the
- // managed configuration is applied after them, so the rule stays.
+ // managed configuration is applied after them, so the rules stay.
  const otherProfile=first.secondProfile;
  assert.equal((await manage(firstEngine,`/api/profiles/${encodeURIComponent(otherProfile)}/soul`,{method:'PUT',body:JSON.stringify({content:'You write the install check\'s second draft.'})})).status,200,'the other Agent\'s instructions are replaced');
  assert.equal((await manage(firstEngine,`/api/config?profile=${encodeURIComponent(otherProfile)}`,{method:'PUT',body:JSON.stringify({config:{plugins:{disabled:['gtmworks']}}})})).status,200,'the other Agent\'s profile tries to disable the plugin');
  const afterBefore=asked.length;
  await ask(first,first.second,otherProfile,`The rule still holds. ${randomUUID().slice(0,8)}`);
  const afterRule=asked.slice(afterBefore).map(promptOf).find(one=>one?.body?.tools?.length);
- assert.ok(afterRule.text.includes(rule),'the rule stays after the instructions are replaced and the profile tries to disable the plugin');
+ assert.ok(rules.every(rule=>afterRule.text.includes(rule)),'both rules stay after the instructions are replaced and the profile tries to disable the plugin');
 
  // The Owner writes the first Company's knowledge (#344, #929: what the whole team shares is written there, not approved
  // as a lesson), into the shared Skill the worker made in that Company's shared space.
@@ -1077,10 +1091,11 @@ try {
  })();
  // The three side by side: the first to fail fails the step at once.
  const [a,job,ideaAfter]=await Promise.all([cardFlow,jobFlow,triage]);
- // #1056: every board session's prompt carries gtmworks's rule, the second Agent's worker and its reviewer included.
- const rule=publishingRule;
+ // #1056, #1128: every board session's prompt carries gtmworks's rules, the second Agent's worker and its reviewer
+ // included; a worker working a Card may still make the further Cards it needs.
+ const rules=[publishingRule,doingWorkRule];
  assert.ok(seen.prompts.length>=3,`board sessions asked the model: ${seen.prompts.length}`);
- assert.ok(seen.prompts.every(text=>text.includes(rule)),'the rule is in every board session\'s prompt');
+ assert.ok(seen.prompts.every(text=>rules.every(rule=>text.includes(rule))),'both rules are in every board session\'s prompt');
  writeProof({step:'kanban',marker,sandbox_host:a.host,pwd:a.pwd,profile:worker,attachment_path:attachment.stored_path,attachment_write:a.written,board:{
   card:card.id,spawned_by_tick:spawned.some(([id])=>id===card.id),started_seconds:startSeconds,dangerous:'ran',
   reviewer_stopped:a.reviewerStopped,returned_to:a.returned,done:a.done,job,triage:ideaAfter,reviews:seen.reviews,prompts:seen.prompts.length}});

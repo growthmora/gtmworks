@@ -1,0 +1,9 @@
+name: gtmprobe
+version: 0.0.1
+description: "The team-tools probes of gtmworks #1129: an approval from a plugin tool, a copied App and a deleted profile, from inside the Engine. Not part of the product."
+author: gtmworks
+provides_tools:
+  - probe_guarded
+  - probe_ask
+  - probe_copy_app
+  - probe_delete_profile
