@@ -7,3 +7,4 @@ export function setSkillEnabled(connection:import('../engine.mjs').EngineConnect
 export function writeSkill(connection:import('../engine.mjs').EngineConnection,skill:{name:string,content:string}):Promise<{state:'written'|'shared'|'refused'|'unreachable'|'failed',unsent?:true,acknowledged?:true}>;
 export function writeSharedSkill(connection:import('../engine.mjs').EngineConnection,skill:{space:string,name:string,content:string}):Promise<{state:'unchanged'|'written'|'missing'|'refused'|'unreachable'|'failed'}>;
 export function releaseSharedSkill(connection:import('../engine.mjs').EngineConnection,sharing:{profile:string,skill:string}):Promise<{state:'released'|'unchanged'|'missing'|'refused'|'unreachable'|'failed'}>;
+export function shareCompanyFolder(connection:import('../engine.mjs').EngineConnection,sharing:{profile:string,folder:string,skill:string}):Promise<{state:'shared'|'missing'|'refused'|'unreachable'|'failed'}>;
