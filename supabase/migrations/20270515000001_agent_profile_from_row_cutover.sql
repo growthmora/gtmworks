@@ -49,9 +49,10 @@ drop function public.company_agent_models(uuid);
 create function public.company_agent_models(c uuid) returns table(agent uuid, name text, profile text, own boolean, choosable boolean)
  language sql stable security definer set search_path='' as $$
  select a.id,a.name,a.profile,
-  public.is_profile_keeper(c,a.id) or public.agent_own_profile(c,a.id) is not null,
-  case when public.agent_own_profile(c,a.id) is not null then true else public.keeps_profile_alone(c,a.id) end
+  public.is_profile_keeper(c,a.id) or o.profile is not null,
+  case when o.profile is not null then true else public.keeps_profile_alone(c,a.id) end
  from public.hermes_agents a
+  cross join lateral (select public.agent_own_profile(c,a.id) as profile) o
   join public.company_profiles p on p.company_id=c
  where a.company_id=c and public.can_see_agent(c,a.id)
   and (a.profile=p.profile or a.profile=public.agent_engine_profile(a.id))

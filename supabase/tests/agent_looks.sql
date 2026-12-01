@@ -41,7 +41,8 @@ select results_eq($$select pg_temp.look(w) from unnest(array['reach','hook','num
  $$values ('circle violet energetic'),('circle sky warm'),('circle teal dreamy'),('circle jade neat'),('circle rose caring')$$,
  'each takes the temperament used least, in a colour of its own');
 
--- 3. Lead gives a temperament: it wins over the role's. One off the list is refused in words Lead can act on.
+-- 3. The previous release's Lead keeps a temperament for the Agent a call makes, and refuses one off the list in words
+-- Lead can act on. Since #1097 the face given as the row is written no longer reads what it kept.
 set local role service_role;
 select is(public.lead_agent_temperament('c6960000-0000-0000-0000-000000000001','run-1','call-6','grumpy')->>'state','invalid','a temperament off the list is refused');
 select matches(public.lead_agent_temperament('c6960000-0000-0000-0000-000000000001','run-1','call-6','grumpy')->>'reason',

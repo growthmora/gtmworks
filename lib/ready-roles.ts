@@ -29,8 +29,9 @@ export function readyRoles(language:Language,alone:boolean,looks:Partial<Record<
  });
 }
 
-// The look each role's Agent would be made with now (public.ready_role_looks, #697): its role's temperament and the
-// colour its Company uses least. A failed read draws the faces plain.
+// Each role's face in the gallery (public.ready_role_looks, #697): its role's temperament and the colour its Company uses
+// least. An Agent the main Agent makes from it takes that colour and the temperament used least. A failed read draws the
+// faces plain.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function readyRoleLooks(db:any,company:string):Promise<Partial<Record<string,AgentLook>>> {
  const {data,error}=await db.rpc('ready_role_looks',{c:company,roles:Object.keys(roleTemplates)});
