@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // the seed and the earlier tests leave it.
 const company='10000000-0000-0000-0000-000000000003';
 const owner='20000000-0000-0000-0000-000000000001';
-const pages=['/c/aleem/home','/c/aleem/agents','/c/aleem/usage','/c/rs-learning/agents'];
+const pages=['/c/aleem/home','/c/aleem/agents','/c/aleem/settings?section=usage','/c/rs-learning/agents'];
 // A file path: home-relative, absolute under a home or system folder, a Windows drive, or inside a dot-folder such as
 // .config/. A URL, a version such as 0.23.0 and a fraction such as 1/2 are not paths.
 const filePath=/~\/|(?:^|[\s"'(=])(?:\/(?:home|root|Users|opt|var|etc|usr|tmp|data|srv|mnt)\/|[A-Za-z]:\\|\.[A-Za-z][\w-]*\/)/m;

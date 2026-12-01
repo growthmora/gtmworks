@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { continueCard, stopCard } from '@/lib/company-card-talk.mjs';
-import { notAllowed, refusals, reply, withBoard, writing } from '../writer';
+import { refusals, reply, withBoard, writing } from '../../guard';
 
 // Stop and Continue on a Card (spec #831, #838): `stop` ends the Card's open Run on the Company's Engine and holds the
 // Card until a person lets it go on; `continue` lets a Card stopped after two failures, or stopped by a person, go on, and
@@ -9,8 +9,7 @@ import { notAllowed, refusals, reply, withBoard, writing } from '../writer';
 // the Engine. The answer carries the board as it now reads; none names the Engine, its address, its key or a profile.
 export async function POST(request:NextRequest) {
  try {
-  const who=await writing(request); if('answer' in who) return who.answer;
-  const refused=await notAllowed(who,await routePermission(who.db,'app/api/board/card/run/route.ts','POST',who.company,who.person)); if(refused) return refused;
+  const who=await writing(request,({db,company,person})=>routePermission(db,'app/api/board/card/run/route.ts','POST',company,person)); if('answer' in who) return who.answer;
   const {action,card}=who.sent;
   if(action!=='stop'&&action!=='continue') return reply({error:'cardInvalid'},400);
   const done=action==='stop'?await stopCard(who.db,{company:who.company,person:who.person,card}):await continueCard(who.db,{company:who.company,person:who.person,card});

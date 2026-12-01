@@ -2150,6 +2150,28 @@ end $_$;
 ALTER FUNCTION public.begin_note_start(message bigint) OWNER TO postgres;
 
 --
+-- Name: begin_permission_delivery(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.begin_permission_delivery(c uuid, conversation uuid) RETURNS timestamp with time zone
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare chat public.conversations; taken timestamptz;
+begin
+ select * into chat from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid() and v.agent_id is not null;
+ if not found or not public.is_member(c) or not ('always'=any(public.permission_choices(c))) then
+  raise exception 'conversationNotAllowed' using errcode='42501';
+ end if;
+ insert into public.agent_permission_revokes as h(agent_id,company_id,held_by,held_until) values(chat.agent_id,c,auth.uid(),now()+interval '60 seconds')
+  on conflict (agent_id) do update set company_id=excluded.company_id,held_by=excluded.held_by,held_until=excluded.held_until where h.held_until<=now()
+  returning h.held_until into taken;
+ return taken;
+end $$;
+
+ALTER FUNCTION public.begin_permission_delivery(c uuid, conversation uuid) OWNER TO postgres;
+
+--
 -- Name: begin_permission_revoke(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5564,6 +5586,21 @@ $$;
 ALTER FUNCTION public.end_handovers_stopped(ids bigint[]) OWNER TO postgres;
 
 --
+-- Name: end_permission_delivery(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.end_permission_delivery(c uuid, conversation uuid, held timestamp with time zone) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ delete from public.agent_permission_revokes h using public.conversations v
+  where v.id=conversation and v.company_id=c and v.person_id=auth.uid()
+   and h.agent_id=v.agent_id and h.company_id=c and h.held_by=auth.uid() and h.held_until=held;
+$$;
+
+ALTER FUNCTION public.end_permission_delivery(c uuid, conversation uuid, held timestamp with time zone) OWNER TO postgres;
+
+--
 -- Name: end_permission_revoke(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6665,6 +6702,44 @@ CREATE FUNCTION public.invite_link_open(link_hash text) RETURNS TABLE(company te
 $$;
 
 ALTER FUNCTION public.invite_link_open(link_hash text) OWNER TO postgres;
+
+--
+-- Name: invite_link_release_account(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.invite_link_release_account(person uuid) RETURNS boolean
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ with released as (update auth.users u set encrypted_password='',email_confirmed_at=null,
+  raw_user_meta_data=case when u.raw_user_meta_data->'email_verified'='true'::jsonb then u.raw_user_meta_data-'email_verified' else u.raw_user_meta_data end
+ where u.id=person and u.last_sign_in_at is null
+  and not exists(select 1 from public.members m where m.person_id=u.id)
+  and not exists(select 1 from auth.identities i where i.user_id=u.id and i.provider<>'email')
+  returning 1)
+ select exists(select 1 from released);
+$$;
+
+ALTER FUNCTION public.invite_link_release_account(person uuid) OWNER TO postgres;
+
+--
+-- Name: invite_link_unused_account(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.invite_link_unused_account(account_email text) RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select u.id from auth.users u
+ where lower(u.email)=lower(btrim(account_email))
+  and u.email_confirmed_at is null and coalesce(u.encrypted_password,'')='' and u.last_sign_in_at is null
+  and u.phone_confirmed_at is null and u.deleted_at is null and not u.is_sso_user and not u.is_anonymous
+  and not exists(select 1 from public.members m where m.person_id=u.id)
+  and not exists(select 1 from auth.identities i where i.user_id=u.id and i.provider<>'email')
+ limit 1;
+$$;
+
+ALTER FUNCTION public.invite_link_unused_account(account_email text) OWNER TO postgres;
 
 --
 -- Name: invite_member(uuid, text, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
@@ -20633,6 +20708,13 @@ REVOKE ALL ON FUNCTION public.begin_note_start(message bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.begin_note_start(message bigint) TO service_role;
 
 --
+-- Name: FUNCTION begin_permission_delivery(c uuid, conversation uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.begin_permission_delivery(c uuid, conversation uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.begin_permission_delivery(c uuid, conversation uuid) TO authenticated;
+
+--
 -- Name: FUNCTION begin_permission_revoke(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21669,6 +21751,13 @@ GRANT ALL ON FUNCTION public.end_conversation_run(conversation uuid, run text) T
 REVOKE ALL ON FUNCTION public.end_handovers_stopped(ids bigint[]) FROM PUBLIC;
 
 --
+-- Name: FUNCTION end_permission_delivery(c uuid, conversation uuid, held timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.end_permission_delivery(c uuid, conversation uuid, held timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.end_permission_delivery(c uuid, conversation uuid, held timestamp with time zone) TO authenticated;
+
+--
 -- Name: FUNCTION end_permission_revoke(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22123,6 +22212,20 @@ GRANT ALL ON FUNCTION public.invite_link_member(link_hash text, person uuid) TO 
 
 REVOKE ALL ON FUNCTION public.invite_link_open(link_hash text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.invite_link_open(link_hash text) TO service_role;
+
+--
+-- Name: FUNCTION invite_link_release_account(person uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.invite_link_release_account(person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.invite_link_release_account(person uuid) TO service_role;
+
+--
+-- Name: FUNCTION invite_link_unused_account(account_email text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.invite_link_unused_account(account_email text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.invite_link_unused_account(account_email text) TO service_role;
 
 --
 -- Name: FUNCTION invite_member(c uuid, mail text, member_role text, check_only boolean); Type: ACL; Schema: public; Owner: postgres

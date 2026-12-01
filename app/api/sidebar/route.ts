@@ -35,7 +35,7 @@ export async function GET(request:NextRequest) {
   // never waits on the Engine. With nobody polling, nothing calls this and the Engine is asked nothing.
   void refreshCompanyRoutines(company);
   const [faces,chats,waiting,team]=await Promise.all([agentFaceStates(db,company),
-   recentChats(db,company),approvalQueue(db,company,user.id).then(({rows})=>rows,()=>undefined),teamChatMarks(db,company).catch(()=>null)]);
+   recentChats(db,company),approvalQueue(db,company,user.id).then(({waiting})=>waiting,()=>undefined),teamChatMarks(db,company).catch(()=>null)]);
   // The faces that could not be read are an error: the sidebar keeps what it shows, never idle faces. Chats or a count
   // that could not be read are left out, and the sidebar keeps the ones it shows.
   if(!faces.available) return reply({error:'sidebarUnavailable'},503);
