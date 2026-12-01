@@ -1258,7 +1258,7 @@ test('CI runs the one line twice, gtmworks status from a new shell, an update, a
   /http:\/\/gateway:8080\/api\/health 200/,
   /for run in again held version; do/,
   // #904: one run again while a stand-in updater tick holds the install lock: the installer waits for it, then repairs.
-  /flock "\$dir\/\.install\.lock" sleep 30 & tick=\$!/,
+  /flock "\$dir\/\.install\.lock" sh -c ': > "\$1"; exec sleep 30' sh "\$RUNNER_TEMP\/tick-held" & tick=\$!/,
   /grep -F 'Waiting up to 60 seconds for the updater' "one-line-\$run\.log" \|\| fail/,
   /args=\(--version v0\.0\.0\)/,
   /\[\[ \$\(sha256sum < \.env\.install\) == "\$checksum" \]\]/,

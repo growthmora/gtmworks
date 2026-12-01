@@ -2550,7 +2550,12 @@ migrations > "$RUNNER_TEMP/one-line-migrations" || fail 'read the migrations'
 for run in again held version; do
   cd "$workspace"
   if [[ $run == version ]]; then args=(--version v0.0.0); else args=(); fi
-  if [[ $run == held ]]; then flock "$dir/.install.lock" sleep 30 & tick=$!; sleep 1; fi
+  if [[ $run == held ]]; then
+    rm -f "$RUNNER_TEMP/tick-held"
+    flock "$dir/.install.lock" sh -c ': > "$1"; exec sleep 30' sh "$RUNNER_TEMP/tick-held" & tick=$!
+    for attempt in $(seq 1 20); do [[ -e $RUNNER_TEMP/tick-held ]] && break; sleep 0.5; done
+    [[ -e $RUNNER_TEMP/tick-held ]] || fail 'the stand-in tick takes the install lock'
+  fi
   { line "${args[@]}" || fail "the one line ($run)"; } 2>&1 | tee "one-line-$run.log"
   if [[ $run == held ]]; then
     wait "$tick" || fail 'the stand-in tick held the install lock'
