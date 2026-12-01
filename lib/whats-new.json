@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1098,
+  "date": "2026-12-01",
+  "en": { "title": "Archiving a conversation tells you what the Engine did not take", "body": "Archiving or restoring conversations now happens in the Engine the moment you click: when you archive several and the Engine does not take some of them, the message names those, and they stay as they were; when the Engine does not answer, nothing changes and you are told." },
+  "ar": { "title": "أرشفة المحادثة بتقولك المحرك مقبلش إيه", "body": "أرشفة المحادثات ورجوعها بقت بتحصل في المحرك أول ما تدوس: لو أرشفت كذا محادثة والمحرك مقبلش شوية منهم، الرسالة بتسمّيهم وبيفضلوا زي ما هم، ولو المحرك مردّش، مفيش حاجة بتتغير وبنقولك." }
+ },
+ {
   "issue": 1097,
   "date": "2026-12-01",
   "en": { "title": "Job commands are gone, and /agent stays", "body": "The composer’s Commands now list /agent alone: /campaign, /report, /review and /article named an agent made from a ready-made role, and agents are no longer made from one, so an agent’s empty chat now offers the general first sentence too." },

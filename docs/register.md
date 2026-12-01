@@ -1,6 +1,6 @@
 # The register of tables and worker loops
 
-Generated from `supabase/register.json` by `node scripts/register.mjs write`; never edit it by hand. `tests/register.test.mjs` fails when the register misses a table of `supabase/schema.sql` or a loop of `worker/index.mjs`, names one they lack, gives an entry no reason, calls a table off that no switch-off check lists, or misses a switched-off column one lists (#1033, #1090).
+Generated from `supabase/register.json` by `node scripts/register.mjs write`; never edit it by hand. `tests/register.test.mjs` fails when the register misses a table of `supabase/schema.sql` or a loop of `worker/index.mjs`, names one they lack, gives an entry no reason, calls a table off that no switch-off check lists, misses a switched-off column one lists (#1033, #1090), or the worker runs a loop the register lists as gone (#1098).
 
 The move onto Hermes is done when no table is `off` or `open` and no loop copies from the Engine without a written reason (ADR 0036 item 3). Today: **not done**.
 
@@ -14,9 +14,9 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | off | 58 |
 | open | 1 |
 
-| Loops | 10 |
+| Loops | 9 |
 |---|---|
-| pushes to the Engine | 3 |
+| pushes to the Engine | 2 |
 | checks and corrects | 3 |
 | serves the Activity log | 1 |
 | drives Runs | 1 |
@@ -46,7 +46,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `team_chat_opens` | When each Member last opened each Agent's team chat (#1028), so the sidebar marks a chat with a newer message: no message, text or session of the chat. |  |
 | `team_chat_writers` | Who wrote each message a person sends in an Agent's team chat (#1027): the Engine's delivery id and the Member, and no text of any message. |  |
 | `waiting_items` | "Waiting on you": what is addressed to one Member, by kind, until they act where it came from. |  |
-| `conversations` | Each Conversation, which is about people: whose it is, with which Agent, who archived it, and the Engine session it is. open_runs, unseen_run and last_message_at let an Agent's face and the unread mark be drawn without waiting on the Engine (ADR 0030), and the Held Conversation Runs loop lets go of a Run only once it ended; agent_name and kept_agent_id are how history shows a Conversation's Agent. | `good_morning`, `good_morning_day`, `model`, `model_before` |
+| `conversations` | Each Conversation, which is about people: whose it is, with which Agent, and the Engine session it is; its archived mark is that session's own, and who archived or restored it is conversation_archives's (#1098). open_runs, unseen_run and last_message_at let an Agent's face and the unread mark be drawn without waiting on the Engine (ADR 0030), and the Held Conversation Runs loop lets go of a Run only once it ended; agent_name and kept_agent_id are how history shows a Conversation's Agent. | `good_morning`, `good_morning_day`, `model`, `model_before`, `archived_at`, `archived_by`, `session_archived`, `session_mark_after`, `session_missing_since` |
 | `hermes_agents` | Each Agent of a Company, which is about people: its name and speciality as people see it, written once when it is made, who may talk to it, who asked for it and when, the mark of the main Agent, and the name of its profile, named nowhere else (#1097). Its instructions, apps and template are read by no product code. | `instructions`, `apps`, `template` |
 
 ## Tables: install (7)
@@ -143,12 +143,11 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 |---|---|---|
 | `agent_profile_leftovers` | A removed Agent's profile in the Engine, by name, until no key is left in it. | The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them. |
 
-## Worker loops (10)
+## Worker loops (9)
 
 | Loop | Kind | What it does | Why it copies |
 |---|---|---|---|
 | Agent replies | drives Runs | Starts one Run in an Agent's team chat when another profile's reply to its message is the chat's newest message, keyed by that reply, so the Agent carries on by itself (#1031). | A written exception of ADR 0036 item 3: the pinned Engine wakes no Run API sender when the reply lands, and gives gtmworks's plugin no hook at that moment; it goes when the Engine wakes the Agent by itself, which the Bot Mode probe's 6-woken check shows at a bump of the pin. |
-| Conversation archive marks | pushes to the Engine | Gives each archived or restored Conversation's session the same mark in its Engine once the Engine answers (#674). |  |
 | Hermes | pushes to the Engine | Makes each new Company's shared space, with its Company knowledge empty and locked, and its first profile, with the Run key, the start folder, the shared Skills line and its lock, once the Company's Engine answers; and attaches a Company with no Agent to it (#1057). Nothing else: it writes no tools and confirms nothing, and a profile the Engine lost is not made again (#1058). |  |
 | Card rows | checks and corrects | Forgets the row kept beside a Card whose task is gone from its Company's Engine (#836). |  |
 | Conversation rows | checks and corrects | Forgets a Conversation's row whose session is gone from its Engine (#881). |  |
@@ -157,3 +156,9 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | Provider accounts | copies from the Engine | Gives each Company's Engine its subscription accounts in the Owner's order, and copies each move the Engine made from one account to the next into the Activity log once (#621). | The Engine keeps only its last 100 moves and logs none of them for a person; a written exception of ADR 0036, it goes with the edits of item 7 once Hermes takes them. |
 | Held changes | serves the Activity log | Logs once a memory or Skill change whose log the app could not write (#370). |  |
 | Agent key waits | pushes to the Engine | Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys. It moves no Agent between profiles (#1058) and makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057). |  |
+
+## Worker loops gone (1)
+
+| Loop | What it did | What took its place |
+|---|---|---|
+| Conversation archive marks | Gave each archived or restored Conversation's session the same mark in its Engine once the Engine answered (#674), from gtmworks's own copy of the mark. | #1098: archiving and restoring write the mark in the Engine at the click, for each Conversation chosen, and the person is told each one the Engine did not take; gtmworks keeps no copy to carry (docs/engine-probes/session-archive.md). |
