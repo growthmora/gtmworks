@@ -11,7 +11,8 @@ import {provideProfile} from '../../../lib/engine/agents.mjs';
 import {provideCompanySpace,writeSharedSkill,lockSharedSkill,holdSharedSkill} from '../../../lib/engine/skills.mjs';
 import {markOwnerSession} from '../../../lib/engine/plugin.mjs';
 import {profileConfig} from '../../../lib/agent-toolsets.mjs';
-import {completeSharedSpace,lockedSkills,sharedSkillNames,knowledge,businessLines} from '../../../lib/shared-skills.mjs';
+import {completeSharedSpace,lockedSkills,sharedSkillNames} from '../../../lib/shared-skills.mjs';
+const [knowledge,businessLines]=sharedSkillNames;
 
 const hex=c=>c.repeat(32);
 // The main Agent, whose shared space the plugin derives from its name; an Agent made by the previous release; an Agent
@@ -118,18 +119,16 @@ await main(async()=>{
  const held={};
  for(const profile of [MAIN,OLD,SHADOW,madeEarly]) held[profile]=(await holdSharedSkill(hermes,{profile,skill:businessLines})).state;
  const again=await completeSharedSpace(handle,'11111111-1111-1111-1111-111111111111');
- const heldAgain={};
- for(const profile of [MAIN,OLD,madeEarly]) heldAgain[profile]=(await holdSharedSkill(hermes,{profile,skill:businessLines})).state;
  const spaceRow=(await listed(SPACE))(businessLines);
- say(`the first start after the update: completeSharedSpace ${JSON.stringify(given)} (the space's business-lines locked there ${spaceRow?.locked}); holdSharedSkill on each profile ${Object.entries(held).map(([p,s])=>`${short(p)} ${s}`).join(', ')}; a second start: ${JSON.stringify(again)}, ${Object.entries(heldAgain).map(([p,s])=>`${short(p)} ${s}`).join(', ')}`);
+ say(`the first start after the update: completeSharedSpace ${JSON.stringify(given)} (the space's business-lines locked there ${spaceRow?.locked}); holdSharedSkill on each profile ${Object.entries(held).map(([p,s])=>`${short(p)} ${s}`).join(', ')}; a second start: completeSharedSpace ${JSON.stringify(again)}, so it locks no profile (lib/profile-cleanup.mjs locks only on what the space was given)`);
 
  // --- 2. An Agent made before the Skill existed ----------------------------------------------------------------------
  say('question 2: an Agent made before the Skill existed, locked once by the first start after the update');
  const old2=await both(OLD);
  say('question 2: an Agent the make-Agent tool made before the Skill existed, its lock written by name then, nothing done since');
  const early2=await both(madeEarly);
- record('question 2',old2.ok&&early2.ok&&held[OLD]==='locked'&&held[madeEarly]==='unchanged'&&heldAgain[OLD]==='unchanged'&&given.given===1&&again.given===0,
-  'the lock can be placed on an existing profile once the Skill appears, by the Engine\'s own lock route, and a lock written by name before the Skill existed holds when it appears; a second start writes nothing');
+ record('question 2',old2.ok&&early2.ok&&held[OLD]==='locked'&&held[madeEarly]==='unchanged'&&JSON.stringify(given.given)==='["business-lines"]'&&again.given.length===0,
+  'the lock can be placed on an existing profile once the Skill appears, by the Engine\'s own lock route, and a lock written by name before the Skill existed holds when it appears; a second start gives nothing and locks no profile');
 
  // --- 3. The main Agent -----------------------------------------------------------------------------------------------
  say('question 3: the main Agent, made before the Skill existed, locked once by the first start after the update');

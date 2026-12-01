@@ -40,9 +40,10 @@ ADR 0040 holds, and nothing checks a profile again:
   (`SHARED_SKILLS`, each locked by name).
 - **An existing Agent is given its lock once, by the first start after the update**, in the pass that already takes out
   what an earlier release left (`lib/profile-cleanup.mjs`): the space is given any locked Skill it lacks, empty and
-  locked there (`completeSharedSpace`), and each profile that lists it from the space gets its own lock
-  (`holdSharedSkill`). A profile holding the lock already is read and not written, so a later start writes nothing
-  (question 2's second start). A profile whose shared-folder line an Administrator removed is left as it is.
+  locked there (`completeSharedSpace`), and, in that same start only, each profile that lists it from the space gets its
+  own lock (`holdSharedSkill`). A later start finds the space holding every Skill and locks no profile, so a lock an
+  Administrator takes off afterwards in the Engine's dashboard stays off (`tests/profile-cleanup.test.mjs`). A profile
+  whose shared-folder line an Administrator removed is left as it is.
 
 **Why this keeps to ADR 0040.** Nothing is policed: no worker loop, no table, no record of a profile being checked.
 The update's first start is the moment ADR 0040 and #1056 already use to put right, once, what an earlier release
@@ -81,21 +82,21 @@ before the update: cs-11111111111111111111111111111111 holds company-knowledge a
 question 1: with business-lines named in the managed auto_load and held nowhere: ag-aaa…'s Run completed; its request still carries company-knowledge true; its Skills list holds business-lines false; the Engine logged "skills.auto_load: skill(s) not found or disabled, skipped: business-lines" 0 → 2 times
 question 1: the Engine's lock route for business-lines on ag-aaa… before the Skill exists answers 404 {"detail":"Skill 'business-lines' not found."}
 question 1: ag-555…'s skill_manage create of business-lines, while the space has none: done
-question 1: the make-Agent tool, while the space has no business-lines, made ag-7e3…: it holds business-lines locked by name in its own record (.usage.json): true
+question 1: the make-Agent tool, while the space has no business-lines, made ag-e3e…: it holds business-lines locked by name in its own record (.usage.json): true
 YES question 1: an auto-loaded name the folder does not hold is skipped with a warning and does no harm to the Run or the other Skill; the lock route refuses a Skill it cannot find, but a lock kept by name can be written before; and an Agent can make a Skill of its own under the name while the space lacks it
-the first start after the update: completeSharedSpace {"state":"held","given":1} (the space's business-lines locked there true); holdSharedSkill on each profile co-111… locked, ag-aaa… locked, ag-555… locked, ag-7e3… unchanged; a second start: {"state":"held","given":0}, co-111… unchanged, ag-aaa… unchanged, ag-7e3… unchanged
+the first start after the update: completeSharedSpace {"state":"held","given":["business-lines"]} (the space's business-lines locked there true); holdSharedSkill on each profile co-111… locked, ag-aaa… locked, ag-555… locked, ag-e3e… unchanged; a second start: completeSharedSpace {"state":"held","given":[]}, so it locks no profile (lib/profile-cleanup.mjs locks only on what the space was given)
 question 2: an Agent made before the Skill existed, locked once by the first start after the update
   ag-aaa…: Run completed; loaded without being named: company-knowledge true, business-lines true; listed external/locked, external/locked; skill_manage patch: company-knowledge "Refusing patch: Skill 'company-knowledge' is locked by the user, so the agent cannot chang" | business-lines "Refusing patch: Skill 'business-lines' is locked by the user, so the agent cannot change i"; the space's texts unchanged true
 question 2: an Agent the make-Agent tool made before the Skill existed, its lock written by name then, nothing done since
-  ag-7e3…: Run completed; loaded without being named: company-knowledge true, business-lines true; listed external/locked, external/locked; skill_manage patch: company-knowledge "Refusing patch: Skill 'company-knowledge' is locked by the user, so the agent cannot chang" | business-lines "Refusing patch: Skill 'business-lines' is locked by the user, so the agent cannot change i"; the space's texts unchanged true
-YES question 2: the lock can be placed on an existing profile once the Skill appears, by the Engine's own lock route, and a lock written by name before the Skill existed holds when it appears; a second start writes nothing
+  ag-e3e…: Run completed; loaded without being named: company-knowledge true, business-lines true; listed external/locked, external/locked; skill_manage patch: company-knowledge "Refusing patch: Skill 'company-knowledge' is locked by the user, so the agent cannot chang" | business-lines "Refusing patch: Skill 'business-lines' is locked by the user, so the agent cannot change i"; the space's texts unchanged true
+YES question 2: the lock can be placed on an existing profile once the Skill appears, by the Engine's own lock route, and a lock written by name before the Skill existed holds when it appears; a second start gives nothing and locks no profile
 question 3: the main Agent, made before the Skill existed, locked once by the first start after the update
   co-111…: Run completed; loaded without being named: company-knowledge true, business-lines true; listed external/locked, external/locked; skill_manage patch: company-knowledge "Refusing patch: Skill 'company-knowledge' is locked by the user, so the agent cannot chang" | business-lines "Refusing patch: Skill 'business-lines' is locked by the user, so the agent cannot change i"; the space's texts unchanged true
 YES question 3: the main Agent loads and holds both Skills, as every Agent does
 question 4: an Agent made after the update by lib/engine/agents.mjs (configured)
   ag-bbb…: Run completed; loaded without being named: company-knowledge true, business-lines true; listed external/locked, external/locked; skill_manage patch: company-knowledge "Refusing patch: Skill 'company-knowledge' is locked by the user, so the agent cannot chang" | business-lines "Refusing patch: Skill 'business-lines' is locked by the user, so the agent cannot change i"; the space's texts unchanged true
 question 4: an Agent the make-Agent tool made after the update
-  ag-3a2…: Run completed; loaded without being named: company-knowledge true, business-lines true; listed external/locked, external/locked; skill_manage patch: company-knowledge "Refusing patch: Skill 'company-knowledge' is locked by the user, so the agent cannot chang" | business-lines "Refusing patch: Skill 'business-lines' is locked by the user, so the agent cannot change i"; the space's texts unchanged true
+  ag-3e2…: Run completed; loaded without being named: company-knowledge true, business-lines true; listed external/locked, external/locked; skill_manage patch: company-knowledge "Refusing patch: Skill 'company-knowledge' is locked by the user, so the agent cannot chang" | business-lines "Refusing patch: Skill 'business-lines' is locked by the user, so the agent cannot change i"; the space's texts unchanged true
 YES question 4: an Agent made after the update loads and holds both Skills, with nothing run after it is made
 question 5: dash-before, made in the dashboard from default before the update: Run completed; lists company-knowledge false, business-lines false; a session carries business-lines false
 question 5: dash-default, made in the dashboard from default after the update: lists company-knowledge false, business-lines false

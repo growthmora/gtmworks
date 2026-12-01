@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { noteRoute } from './engine-routes.mjs';
 import { managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
+import { sharedSkillNames } from '../lib/shared-skills.mjs';
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
 // failure's user_text around AuthError no_provider_configured in hermes_cli/auth.py).
 export const noProviderError='⚠️ Provider authentication failed: Hermes is not connected to any AI provider yet. Run `hermes model` to pick one, type `/login` in chat, or add a key with `hermes auth add <provider>`. (Advanced: put an API key such as OPENROUTER_API_KEY in /opt/data/.env.)';
@@ -874,7 +875,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // As the plugin's _shared_skills (#1057, #1155): the line that reads the Company's shared Skills folder, and the
    // profile's own lock on each locked shared Skill, kept by name.
    config.skills={...(config.skills||{}),external_dirs:[`/opt/data/profiles/cs-${run.profile.slice(3)}/skills`]};
-   for(const skill of ['company-knowledge','business-lines']) settings.skillLocks.add(`${profile}:${skill}`);
+   for(const skill of sharedSkillNames) settings.skillLocks.add(`${profile}:${skill}`);
    settings.profiles.set(profile,{soul:String(asked.instructions||'').trim(),provider:main.provider||'auto',model:main.model||'',key:settings.key,config,credentials:{},
     display_name:name,description:String(asked.speciality).split(/\s+/).filter(Boolean).join(' '),description_auto:true,bot_title:null,env:{API_SERVER_KEY:settings.key}});
    settings.agentsMade.push(profile);

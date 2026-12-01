@@ -125,7 +125,11 @@ test('the lock on the team\'s lessons is let go once, the Company knowledge stay
   assert.equal(fake.settings.skills.get(space).get('team-lessons'),last,'their last text is kept');
   const again=await cleanUpProfiles(database([agent],[main]));
   assert.equal(again.released,0,'a later start lets go of nothing');
-  assert.equal(fake.settings.managementRequests.filter(request=>request.method==='PUT'&&request.path.startsWith('/api/skills/lock')&&request.body?.locked===false).length,2,'each lock is let go once');
+  // The space's business-lines and each profile's lock on it are this start's other lock writes (#1155).
+  const locks=fake.settings.managementRequests.filter(request=>request.method==='PUT'&&request.path.startsWith('/api/skills/lock'));
+  assert.equal(locks.filter(request=>request.body?.locked===false).length,2,'each lock is let go once');
+  assert.deepEqual(locks.filter(request=>request.body?.locked===true).map(request=>`${request.path} ${request.body.name}`).sort(),
+   [`/api/skills/lock?profile=${agent} business-lines`,`/api/skills/lock?profile=${main} business-lines`,`/api/skills/lock?profile=${space} business-lines`].sort(),'and nothing else is locked');
  } finally { await fake.close(); }
 });
 
@@ -156,6 +160,13 @@ test('a locked shared Skill added by the update reaches the space and every prof
   const again=await cleanUpProfiles(database([agent,own],[main]));
   assert.deepEqual([again.given,again.locked,again.pending],[0,0,0]);
   assert.deepEqual(fake.settings.managementRequests.slice(before).filter(request=>request.method!=='GET'&&request.path.startsWith('/api/skills')).map(request=>`${request.method} ${request.path}`),[],'a later start writes no Skill and no lock');
+  // ADR 0040: a lock an Administrator takes off afterwards in the Engine's own dashboard stays off: a later start locks
+  // nothing again.
+  fake.settings.skillLocks.delete(`${agent}:business-lines`);
+  const read=fake.settings.managementRequests.length;
+  assert.equal((await cleanUpProfiles(database([agent,own],[main]))).locked,0);
+  assert.equal(fake.settings.skillLocks.has(`${agent}:business-lines`),false,'the Administrator\'s unlock is kept');
+  assert.deepEqual(fake.settings.managementRequests.slice(read).filter(request=>request.method==='PUT'&&request.path.startsWith('/api/skills/lock')),[],'no lock is written');
  } finally { await fake.close(); }
 });
 
