@@ -12,7 +12,10 @@
 //     makes a profile that answers a Run at once, with no restart and no worker pass: it starts its terminal in its own
 //     folder, lists the Company knowledge, shared and locked, carries its text in a Run, and cannot rewrite it or make a
 //     Skill of its name (#1057); a Run on a session nobody marked is refused with a reason the Agent can say, and makes no
-//     profile. Needs the Engine pointed at the fake model (the agents area).
+//     profile. In the same marked session the settings tool changes the made Agent's model, thinking effort and
+//     instructions (#1134): the Agent's own profile holds each new value, the tool answers it before and after, a key the
+//     managed configuration holds and an unmarked session are refused, and gtmworks writes the three acts into the
+//     Activity log with the Administrator as their actor. Needs the Engine pointed at the fake model (the agents area).
 //   tell <marker>: a session marked as an Owner's for the plugin's longest life, before a backup.
 //   told <marker>: after the restore, the plugin is in place and offered, and what it was told before the backup is there.
 import assert from 'node:assert/strict';
@@ -20,7 +23,8 @@ import { createServer } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile,forbiddenOf,fixedToolsets}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
-const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
+const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState,readAgentActs}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
+const {adoptAgentActs,agentSettingTool}=await import(`${process.cwd()}/lib/agent-acts.mjs`);
 
 const [step,marker]=process.argv.slice(2);
 const service=createClient('http://gateway:8080',process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -118,10 +122,15 @@ const fakeModel=async()=>{
    // The arguments are the one line after MAKE; anything the Engine added around the message is left out.
    const asked=last?.role==='user'?/MAKE (\{[^\n]*?\})(?:\s|$)/.exec(text):null;
    let args=null; try { args=asked?JSON.parse(asked[1]):null; } catch { args=null; }
+   // `SET <arguments>` has the model call the plugin's settings tool through the Engine's tool search, as MAKE calls the
+   // make tool: the tool is deferred, so it is reached by `tool_call`, never by its own name.
+   const setting=last?.role==='user'?/SET (\{[^\n]*?\})(?:\s|$)/.exec(text):null;
+   let settingArgs=null; try { settingArgs=setting?JSON.parse(setting[1]):null; } catch { settingArgs=null; }
    // `CALL <tool> <arguments>` has the model call one of the Run's own tools directly (#1057's checks of a made Agent).
    const direct=last?.role==='user'?/CALL ([a-z_]+) (\{[^\n]*\})(?:\s|$)/.exec(text):null;
    let directArgs=null; try { directArgs=direct?JSON.parse(direct[2]):null; } catch { directArgs=null; }
    const call=args?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:tool,arguments:args})}}
+    :settingArgs?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:agentSettingTool,arguments:settingArgs})}}
     :directArgs?{id:`call_${results.length}`,type:'function',function:{name:direct[1],arguments:JSON.stringify(directArgs)}}:null;
    const reply=call?null:`done: ${String(last?.content??'').slice(0,200)}`;
    const finish=call?'tool_calls':'stop', usage={prompt_tokens:20,completion_tokens:8,total_tokens:28};
@@ -137,9 +146,12 @@ const fakeModel=async()=>{
  await new Promise(resolve=>server.listen(8080,'0.0.0.0',resolve));
  return server;
 };
-// A profile pointed at the fake model, as the other checks point theirs; a config write, never a restart.
+// A profile pointed at the fake model, as the other checks point theirs; a config write, never a restart. The custom
+// endpoint is named under `providers`, as the Engine's own dashboard writes a custom endpoint, so a model the settings
+// tool changes is validated against it as the screen's save is (#1134).
 const pointAtFakeModel=name=>manage(`/api/config?profile=${encodeURIComponent(name)}`,{method:'PUT',
- body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:'http://web:8080/v1',api_key:'fake-model-key',context_length:128000}}})});
+ body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:'http://web:8080/v1',api_key:'fake-model-key',context_length:128000},
+  providers:{custom:{base_url:'http://web:8080/v1',api_key:'fake-model-key',models:{'fake-model':{},'fake-model-2':{}}}}}})});
 const run=async(name,input,session)=>{
  const started=await (await api(`/p/${encodeURIComponent(name)}/v1/runs`,{method:'POST',body:JSON.stringify({input,...(session?{session_id:session}:{})})})).json();
  assert.ok(started.run_id,JSON.stringify(started));
@@ -161,6 +173,18 @@ const asked=async(session,args)=>{
  assert.ok(answer,`the tool answered in ${session}: ${JSON.stringify(results.slice(before)).slice(0,400)}`);
  return answer;
 };
+// The settings tool's answer in a Run on the main Agent, through the Engine's tool search (#1134).
+const askedSetting=async(session,args)=>{
+ const before=results.length;
+ const ended=await run(profile,`Change an Agent's setting.\nSET ${JSON.stringify(args)}`,session);
+ if(ended.status!=='completed') {
+  const kept=await (await manage(`/api/sessions/${encodeURIComponent(session)}/messages?profile=${profile}&order=latest&limit=10`)).text();
+  assert.fail(`the Run in ${session} ${ended.status}: ${JSON.stringify(ended).slice(0,300)}; session ${kept.slice(0,1200)}; model saw ${requests.slice(-2).map(raw=>raw.slice(-800)).join(' | ')}`);
+ }
+ const answer=results.slice(before).map(text=>{ try { return JSON.parse(text); } catch { return null; } }).find(one=>one&&'success' in one);
+ assert.ok(answer,`the settings tool answered in ${session}: ${JSON.stringify(results.slice(before)).slice(0,400)}`);
+ return answer;
+};
 
 if(step==='offered') await offered();
 
@@ -170,9 +194,15 @@ if(step==='make') {
  const model=await fakeModel();
  try {
   const owner=`install-owner-${marker}`, other=`install-other-${marker}`;
+  // The Administrator's own row: the Activity log names them, and only an active Owner is one (record_main_agent_setting
+  // checks it again). The plugin's route is told their id, as a Conversation's send tells it.
+  const {data:owners,error:ownerError}=await service.from('members').select('person_id').eq('company_id',company.id).eq('role','owner').is('removed_at',null).limit(1);
+  assert.equal(ownerError,null,JSON.stringify(ownerError));
+  const ownerId=owners?.[0]?.person_id;
+  assert.ok(ownerId,'the Company has an active Owner');
   // The checks before this one leave the main Agent's profile on another provider; its Runs here ask the fake model.
   assert.equal((await pointAtFakeModel(profile)).status,200);
-  assert.equal((await markOwnerSession(connection,{session:owner,person:`owner-${marker}`,seconds:600})).state,'marked');
+  assert.equal((await markOwnerSession(connection,{session:owner,person:ownerId,seconds:3600})).state,'marked');
   const before=(await profiles()).map(one=>one.name);
   const name=`Install Writer ${marker.slice(-6)}`;
   const made=await asked(owner,{name,speciality:'Writes the install check.',instructions:'You write the install check, briefly.'});
@@ -230,15 +260,49 @@ if(step==='make') {
   assert.match(refused.error,/Only an Administrator of this Company can make an Agent/);
   assert.equal((await profiles()).length,count,'a refused call makes no profile');
   assert.deepEqual((await profiles()).map(one=>one.name).filter(one=>!before.includes(one)),[made.profile]);
+  // #1134: in the same marked session the Administrator asks the main Agent to change the made Agent's settings; each
+  // change writes the Agent's own profile in the Engine, answers the value before and after, and its act is written into
+  // the Activity log with the Administrator's name. A held key and an unmarked session are refused and change nothing.
+  const changedModel=await askedSetting(owner,{agent:name,setting:'model',value:'custom/fake-model-2'});
+  assert.equal(changedModel.success,true,JSON.stringify(changedModel));
+  assert.deepEqual([changedModel.agent,changedModel.old,changedModel.new,changedModel.changed],[name,'custom/fake-model','custom/fake-model-2',true]);
+  const modelNow=(await profiles()).find(one=>one.name===made.profile);
+  assert.deepEqual([modelNow.provider,modelNow.model],['custom','fake-model-2'],`${made.profile}'s settings page reads the new model`);
+  const changedEffort=await askedSetting(owner,{agent:name,setting:'agent.reasoning_effort',value:'high'});
+  assert.equal(changedEffort.success,true,JSON.stringify(changedEffort));
+  assert.deepEqual([changedEffort.old,changedEffort.new],['medium','high']);
+  assert.equal((await (await manage(`/api/config?profile=${encodeURIComponent(made.profile)}&include_defaults=false`)).json()).agent?.reasoning_effort,'high',`${made.profile}'s profile holds the new thinking effort`);
+  const instructions='You write the install check at once.';
+  const changedInstructions=await askedSetting(owner,{agent:name,setting:'instructions',value:instructions});
+  assert.equal(changedInstructions.success,true,JSON.stringify(changedInstructions));
+  assert.deepEqual([changedInstructions.old,changedInstructions.new],['You write the install check, briefly.',instructions]);
+  assert.equal((await (await manage(`/api/profiles/${encodeURIComponent(made.profile)}/soul`)).json()).content,instructions,`${made.profile}'s profile holds the new instructions`);
+  const heldSetting=await askedSetting(owner,{agent:name,setting:'platform_toolsets',value:'web'});
+  assert.equal(heldSetting.success,false,JSON.stringify(heldSetting));
+  assert.match(heldSetting.error,/holds this setting for every Agent/);
+  const unmarkedSetting=await askedSetting(other,{agent:name,setting:'model',value:'custom/fake-model-3'});
+  assert.equal(unmarkedSetting.success,false,JSON.stringify(unmarkedSetting));
+  assert.match(unmarkedSetting.error,/Only an Administrator of this Company can change an Agent's settings/);
+  assert.equal((await profiles()).find(one=>one.name===made.profile).model,'fake-model-2','a refused change writes nothing');
+  // gtmworks reads the plugin's record and writes each act into the Activity log with the Administrator as its actor.
+  const on={plugin:{agentActs:options=>readAgentActs(connection,options)}};
+  assert.equal(await adoptAgentActs(service,{company:company.id,from:{on,session:owner}}),3,'the three changes are read once');
+  assert.equal(await adoptAgentActs(service,{company:company.id,from:{on,session:owner}}),0,'and written once');
+  const {data:acts,error:actsError}=await service.from('company_log').select('actor_id,actor_name,action,details')
+   .eq('company_id',company.id).eq('agent_id',made.profile.slice(3)).eq('action','agent_setting_changed');
+  assert.equal(actsError,null,JSON.stringify(actsError));
+  assert.equal(acts.length,3,'one entry for each act');
+  assert.ok(acts.every(one=>one.actor_id===ownerId),'each names the Administrator');
+  assert.deepEqual(acts.map(one=>one.details.setting).sort(),['agent.reasoning_effort','instructions','model']);
   // The Owner stops being one (#886): their marks are taken off, and their next call in the same session is refused.
-  const forgotten=await forgetOwnerSessions(connection,{person:`owner-${marker}`});
+  const forgotten=await forgetOwnerSessions(connection,{person:ownerId});
   assert.equal(forgotten.state,'forgotten',JSON.stringify(forgotten));
   assert.ok(!(await readOwnerSessions(connection)).sessions.some(one=>one.session===owner),'the mark is taken off');
   const after=await asked(owner,{name:`After ${marker.slice(-6)}`,speciality:'Should not be made.',instructions:''});
   assert.equal(after.success,false);
   assert.match(after.error,/Only an Administrator of this Company can make an Agent/);
   assert.equal((await profiles()).length,count,'a refused call makes no profile');
-  console.log(`main Agent plugin: an Owner's session made ${made.profile}, which answered; another session was refused, and so was the Owner's once their mark was taken off`);
+  console.log(`main Agent plugin: an Owner's session made ${made.profile}, which answered, and changed its model, thinking effort and instructions; another session was refused, a held setting was refused with its reason, the three acts are in the Activity log under the Owner, and so was the Owner's next call once their mark was taken off`);
  } finally { await new Promise(resolve=>model.close(resolve)); }
 }
 

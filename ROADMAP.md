@@ -46,6 +46,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 ## 2. Team and Agents
 
 - ✅ **Lead runs the team.** The main Agent hands a job to the Agent that does it, offers to make an Agent for recurring work, and opens a new Company's first Conversation. [#434, #441, decision 0050]
+- 🟡 **The main Agent manages the team from the chat.** In a private Conversation an Administrator asks the main Agent to change another Agent's model, Fallback model, thinking effort, learning mode or instructions; it does it in the Engine, says the value before and after, and each act is in the Activity log under the Administrator's name. A Manager's Conversation and a Team chat are refused with the reason. Merged; waiting for the release (#572). [#1134, spec #1124, ADR 0043]
 - ✅ **Lead makes an Agent from a plain request.** The Administrator says what is needed and Lead creates it in the Engine. [#12, #13, #89, #91]
 - ✅ **Ready-made roles.** Lead starts from a proven role (ads, ad reviewer, article writer, numbers, coder) and the gallery sits beside its composer. [#14, #102, #104, #189]
 - ✅ **One Engine profile per Agent.** An Agent is its own profile with its own memory, Skills and settings, and the main Agent keeps the Company's first profile. [#119, #120, #121, ADR 0016, decision 0035]

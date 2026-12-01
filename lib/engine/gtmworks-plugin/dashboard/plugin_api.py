@@ -1,8 +1,8 @@
 """The plugin's own route on the Engine's management listener (#884), mounted at /api/plugins/gtmworks/ behind the
 Engine's key: gtmworks says, for the main Agent's profile (?profile=), which session is an Owner's, and takes a person's
-marks off again when they stop being an Owner (#886); and, for any Agent's profile, that its live command server of a name
-restarts from its saved entry once no Run of it is in progress (#1108, servers.py). Nothing here opens a connection out
-of the Engine."""
+marks off again when they stop being an Owner (#886); it reads what the team tools carried out (#1134); and, for any
+Agent's profile, that its live command server of a name restarts from its saved entry once no Run of it is in progress
+(#1108, servers.py). Nothing here opens a connection out of the Engine."""
 from __future__ import annotations
 
 import importlib.util
@@ -22,6 +22,7 @@ def _beside(name: str):
 
 marks = _beside("marks")
 servers = _beside("servers")
+acts = _beside("acts")
 
 router = APIRouter()
 
@@ -46,6 +47,13 @@ def mark(body: Mark):
 @router.delete("/owner-sessions")
 def forget(person: str = Query(min_length=1, max_length=200)):
     return {"ok": True, "person": person, "removed": marks.forget(person)}
+
+
+# What the team tools carried out, newest first, a session's own when it is named (#1134).
+@router.get("/agent-acts")
+def agent_acts(session: Optional[str] = Query(default=None, min_length=1, max_length=200),
+               limit: int = Query(default=acts.NEWEST, ge=1, le=500)):
+    return {"acts": acts.listed(session, limit)}
 
 
 class Restart(BaseModel):

@@ -9,6 +9,8 @@ Omar's decisions of 2026-11-27 (vault decisions 0081, 0082, 0083 and 0084, a gri
 
 > Item 4 has one exception by [ADR 0037](0037-an-agents-team-chat-is-the-engines-bot-chat.md) (Omar, 2026-11-28): an Agent's team chat is built before the move ends, as its last piece, because it is what lets the Good morning machinery and the Handover leave.
 
+> Item 4 has a second exception by [ADR 0043](0043-the-main-agent-manages-the-team-through-the-plugins-tools.md) (Omar, 2026-12-01, vault decision 0098): the main Agent runs the team from an Administrator's private Conversation, through gtmworks's plugin tools, and each act is in the Activity log with the Administrator's name (spec #1124). The Team chat's exception above stands.
+
 Corrected on 2026-11-27, the day it was written, after the code was read for the specs: there is no tools level to set (every Agent has had one fixed set of tools since #391); the Company's default model and learning mode are held in the Engine's shared space, and gtmworks stores only each Agent's choice to follow the Company or not, while the Fallback model is the one such setting with a table and a worker loop of its own; and the code and Hermes do not disagree about keys. No decision of Omar's changes.
 
 Nothing here is built yet. The code, `GLOSSARY.md` and the tests describe today's product until each spec lands; a spec changes the glossary terms it touches in its own pull request.

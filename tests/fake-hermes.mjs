@@ -542,6 +542,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // keeps the call and its answer. `agentsMade` lists each profile the tool made.
   agentAsks:/** @type {(input:string)=>{name:string,speciality:string,instructions:string}|null} */(()=>null),
   agentsMade:/** @type {string[]} */([]),
+  // #1134: the setting a Run asks the plugin's settings tool to change, chosen from the Run's input as `agentAsks` is.
+  // The tool finds an Agent of this Engine by the name people call it, writes its own profile the way the plugin does and
+  // records the act the route answers; `settingActs` is that record, `agentSettingFails` makes the write fail with the
+  // Engine's words. A refusal (an unmarked session, a held key, an unknown Agent) changes nothing and records nothing.
+  settingAsks:/** @type {(input:string)=>{agent:string,setting:string,value:string}|null} */(()=>null),
+  settingActs:/** @type {{id:string,tool:string,session:string,person:string,agent_profile:string,agent_name:string,setting:string,old:string|null,new:string|null,old_chars:number|null,new_chars:number|null,at:number}[]} */([]),
+  agentSettingFails:/** @type {string|null} */(null),
   // #1031: the Engine's own `message_agent`, offered inside a Bot Chat turn only (the probe's question 6), chosen from
   // the turn's input: the Agent names another profile and its message. The asking turn keeps the call, the Engine's
   // `queued` answer and its own reply; the target's Bot Chat is made if it has none and holds the message under the
@@ -871,6 +878,62 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'gtmworks_make_agent',arguments:JSON.stringify(asked)}}],finish_reason:'tool_calls',timestamp:at},
    {role:'tool',tool_call_id:call,tool_name:'gtmworks_make_agent',content:JSON.stringify(answer),timestamp:at});
  };
+ // The plugin's settings tool, called inside a Run's turn (#1134, `settingAsks`): one setting of one Agent, found by the
+ // name people call it, written into its own profile as the plugin writes it, and the act recorded as its route answers.
+ const NOT_ADMIN='Only an Administrator of this Company can change an Agent\'s settings. An Administrator asks for this in a private Conversation with the main Agent.';
+ const MANAGED=['platform_toolsets','approvals','bot_desktop','skills.auto_load','agent.disabled_toolsets','plugins','terminal'];
+ const KNOWN=['model','fallback_model','agent.reasoning_effort','learning_mode','instructions'];
+ const modeOf=config=>{
+  const values=['memory','skills'].map(part=>config?.[part]?.write_approval);
+  return values.every(value=>value===true)?'ask':values.every(value=>value===false||value===undefined)?'auto':'mixed';
+ };
+ const changedSetting=(run,turn)=>{
+  const asked=run.setting; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
+  push(run.id,{event:'tool.started',tool:'gtmworks_change_agent_setting',tool_call_id:call,preview:`${asked.agent} ${asked.setting}`});
+  const mark=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
+  const wanted=String(asked.agent??'').trim().toLowerCase();
+  const found2=[...settings.profiles].find(([profile,held])=>profile.startsWith('ag-')&&String(held.display_name??'').trim().toLowerCase()===wanted);
+  const main=[...settings.profiles].find(([profile,held])=>!profile.startsWith('ag-')&&String(held.display_name??'').trim().toLowerCase()===wanted);
+  const value=String(asked.value??'');
+  let answer;
+  if(!mark||mark.until<=Date.now()/1000) answer={success:false,error:NOT_ADMIN};
+  else if(MANAGED.some(key=>asked.setting===key||String(asked.setting).startsWith(`${key}.`))) answer={success:false,error:'The Company\'s Engine holds this setting for every Agent, so it cannot be changed for one Agent.'};
+  else if(!KNOWN.includes(asked.setting)) answer={success:false,error:'I can change an Agent\'s model, Fallback model, thinking effort, learning mode or instructions.'};
+  else if(!found2) answer={success:false,error:main?'The main Agent\'s own settings are not changed this way. An Administrator changes them on its own page.':`No Agent named ${asked.agent} is on the team.`};
+  else if(settings.agentSettingFails) answer={success:false,error:`The Engine could not change the setting: ${settings.agentSettingFails}.`};
+  else {
+   const [profile,held]=found2; let before=null,after=null,oldChars=null,newChars=null;
+   if(asked.setting==='model') {
+    before=held.provider&&held.model?`${held.provider}/${held.model}`:null;
+    const cut=value.indexOf('/'); if(cut>0) { held.provider=value.slice(0,cut); held.model=value.slice(cut+1); }
+    after=held.provider&&held.model?`${held.provider}/${held.model}`:null;
+   } else if(asked.setting==='fallback_model') {
+    const entries=Array.isArray(held.config?.fallback_providers)?held.config.fallback_providers:[];
+    before=entries.map(entry=>`${entry.provider}/${entry.model}`).join(', ')||null;
+    const cut=value.indexOf('/');
+    held.config={...(held.config??{}),fallback_providers:value&&cut>0?[{provider:value.slice(0,cut),model:value.slice(cut+1)}]:[],...(held.config?.fallback_model?{fallback_model:[]}:{})};
+    const now=held.config.fallback_providers.map(entry=>`${entry.provider}/${entry.model}`).join(', ')||null;
+    after=now;
+   } else if(asked.setting==='agent.reasoning_effort') {
+    before=held.config?.agent?.reasoning_effort??'medium'; held.config={...(held.config??{}),agent:{...(held.config?.agent??{}),reasoning_effort:value}}; after=value;
+   } else if(asked.setting==='learning_mode') {
+    before=modeOf(held.config); const want=value==='ask';
+    held.config={...(held.config??{}),memory:{...(held.config?.memory??{}),write_approval:want},skills:{...(held.config?.skills??{}),write_approval:want}};
+    after=modeOf(held.config);
+   } else {
+    before=String(held.soul??''); held.soul=value; after=value; oldChars=before.length; newChars=after.length; before=null; after=null;
+   }
+   const changed=asked.setting==='instructions'?oldChars!==newChars:(before??null)!==(after??null);
+   if(changed) settings.settingActs.push({id:randomUUID().replaceAll('-',''),tool:'gtmworks_change_agent_setting',session:run.sessionId,
+    person:mark.person,agent_profile:profile,agent_name:held.display_name,setting:asked.setting,
+    old:asked.setting==='instructions'?null:before,new:asked.setting==='instructions'?null:after,old_chars:oldChars,new_chars:newChars,at});
+   answer={success:true,agent:held.display_name,profile,setting:asked.setting,old:before,new:after,changed};
+  }
+  run.told=[...(run.told??[]),answer];
+  push(run.id,{event:'tool.completed',tool:'gtmworks_change_agent_setting',tool_call_id:call,error:answer.success!==true});
+  turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'gtmworks_change_agent_setting',arguments:JSON.stringify(asked)}}],finish_reason:'tool_calls',timestamp:at},
+   {role:'tool',tool_call_id:call,tool_name:'gtmworks_change_agent_setting',content:JSON.stringify(answer),timestamp:at});
+ };
  // A Run on a session gtmworks chose (#876; body `session_id`, docs/engine-probes/conversation-read.md answer 1) plays on
  // its own, as the pinned release's does: the person's message is in the session at once, then each tool call
  // `liveSteps` gives for its input starts and ends, then its reply is written a word at a time (message.delta), and
@@ -929,6 +992,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   }
   if(run.card&&!run.stopped) madeCard(run,found);
   if(run.agent&&!run.stopped) madeAgent(run,found);
+  if(run.setting&&!run.stopped) changedSetting(run,found);
   const asked=run.botChat&&!run.stopped?messagedAgent(run,found):null;
   // A Run whose model call fails (#879; `ending` failed, `failure` its words) writes no reply: the session holds the
   // person's message and the calls made, and the Run's record names the failure.
@@ -1087,7 +1151,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(status!==200) return send(response,status,{error:{message:request.headers.authorization}});
    const toolsetsPath=request.url.match(/^\/p\/([^/]+)\/v1\/toolsets$/);
    if(toolsetsPath&&!profileOf(decodeURIComponent(toolsetsPath[1]))&&settings.unknownProfiles.includes(decodeURIComponent(toolsetsPath[1]))) return send(response,404,{error:'Unknown or unconfigured profile'});
-   if(toolsetsPath) { const name=decodeURIComponent(toolsetsPath[1]); const enabled=enabledToolsets(profileOf(name)?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(toolset=>({name:toolset,enabled:enabled.includes(toolset)})),...appToolsets(profileOf(name)?.config),...(pluginToolOffered(settings,name)?[{name:'gtmworks',label:'🔌 Gtmworks',description:pluginDescription(settings,name),enabled:true,tools:['gtmworks_make_agent']}]:[])]}); }
+   if(toolsetsPath) { const name=decodeURIComponent(toolsetsPath[1]); const enabled=enabledToolsets(profileOf(name)?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(toolset=>({name:toolset,enabled:enabled.includes(toolset)})),...appToolsets(profileOf(name)?.config),...(pluginToolOffered(settings,name)?[{name:'gtmworks',label:'🔌 Gtmworks',description:pluginDescription(settings,name),enabled:true,tools:['gtmworks_make_agent','gtmworks_change_agent_setting']}]:[])]}); }
    // A session's sidebar flag (#674; api_server.py _handle_patch_session): archived on the profile's own sessions, a
    // session the profile does not keep is 404 session_not_found, and a field it does not take is refused.
    const sessionPatch=request.method==='PATCH'&&request.url.match(/^\/p\/([^/]+)\/api\/sessions\/([^/?]+)$/);
@@ -1156,6 +1220,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      if(card) run.card=card;
      const agent=pluginToolOffered(settings,runProfile)&&typeof sent.session_id==='string'?settings.agentAsks(inputText(sent.input)):null;
      if(agent) run.agent=agent;
+     const setting=pluginToolOffered(settings,runProfile)&&typeof sent.session_id==='string'?settings.settingAsks(inputText(sent.input)):null;
+     if(setting&&!agent) run.setting=setting;
      const runProvider=sent.provider??profileOf(runProfile)?.provider;
      const runModel=sent.model??profileOf(runProfile)?.model;
      const accounts=(settings.defaultPool[runProvider]||[]).filter(row=>row.auth_type==='oauth');
@@ -1397,6 +1463,16 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      return send(response,200,{ok:true,person,removed});
     }
     return send(response,405,{detail:'Method Not Allowed'});
+   }
+   // #1134: what the team tools carried out, as the plugin's own route answers (gtmworks-plugin/dashboard/plugin_api.py
+   // /agent-acts): newest first, a session's own when it is named.
+   if(url.pathname==='/api/plugins/gtmworks/agent-acts') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(request.method!=='GET') return send(response,405,{detail:'Method Not Allowed'});
+    const session=url.searchParams.get('session');
+    const limit=Math.max(1,Math.min(Number(url.searchParams.get('limit'))||200,500));
+    return send(response,200,{acts:[...settings.settingActs].filter(act=>!session||act.session===session).sort((one,other)=>other.at-one.at).slice(0,limit)});
    }
    if(url.pathname==='/api/files'&&request.method==='GET') {
     const path=(url.searchParams.get('path')||'').replace(/\/+$/,'');

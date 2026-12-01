@@ -14,6 +14,7 @@ import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { adoptMadeAgents, madeAgentTool, type LiveMade } from '@/lib/made-agents.mjs';
+import { adoptAgentActs, agentSettingTool } from '@/lib/agent-acts.mjs';
 
 // The open Run of a Conversation whose messages are the Engine's, as it happens (#876): gtmworks's web server follows the
 // Run's event stream on the Engine and relays it to the Conversation's own person, one JSON line each, as it carries the
@@ -87,11 +88,15 @@ export async function GET(request:NextRequest) {
   // Company's list lacks, are added naming this reader as the Owner whose ask it was (the database names them only while
   // the reader is an active Owner), when the tool's call ends in the Run's events and again when a Run of the main Agent
   // ends, since a Run that ended before this read began is never followed. A `{made}` line tells the page, which draws itself again so the
-  // sidebar and the Agents list show the new Agent (lib/made-agents.mjs).
+  // sidebar and the Agents list show the new Agent (lib/made-agents.mjs). The team tools' acts of this session are written
+  // into the Activity log with this reader's name at the same moments (#1134, lib/agent-acts.mjs).
   const session=found.hermes_session_id;
   const adopted=async():Promise<LiveMade|null>=>{
    if(!session) return null;
-   const made=await adoptMadeAgents(service(),{company,owner:user.id,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; });
+   const [made]=await Promise.all([
+    adoptMadeAgents(service(),{company,owner:user.id,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; }),
+    adoptAgentActs(service(),{company,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Main Agent act not logged')); return 0; }),
+   ]);
    return made.length?{made}:null;
   };
   const main=target.agent.main===true;
@@ -104,7 +109,7 @@ export async function GET(request:NextRequest) {
   const stopped=new AbortController();
   request.signal.addEventListener('abort',()=>stopped.abort(),{once:true});
   const {data:may}=await db.rpc('permission_choices',{c:company});
-  let doneCalls=0;
+  let doneCalls=0; let doneSettings=0;
   const lines=conversationLines(run,liveLines(run,engine.sessions.follow(run,{signal:stopped.signal}),{reply:true}),{read:()=>engine.runs.read(run),may:(may as PermissionChoice[]|null)??[],held})[Symbol.asyncIterator]();
   return new Response(new ReadableStream({
    async pull(controller) {
@@ -126,10 +131,15 @@ export async function GET(request:NextRequest) {
       const made=main?await adopted():null;
       if(made) controller.enqueue(line(made));
      }
-     // A call of the tool that ended done since the last view: what it made is added before the view is told.
+     // A call of the tool that ended done since the last view: what it made is added before the view is told, and an act
+     // of the settings tool is written into the Activity log with the reader's name (#1134).
      if('steps' in value) {
       const done=value.steps.filter(step=>step.tool===madeAgentTool&&step.state==='done').length;
-      if(done>doneCalls) { doneCalls=done; const made=await adopted(); if(made) controller.enqueue(line(made)); }
+      const settings=value.steps.filter(step=>step.tool===agentSettingTool&&step.state==='done').length;
+      if(done>doneCalls||settings>doneSettings) {
+       doneCalls=Math.max(doneCalls,done); doneSettings=Math.max(doneSettings,settings);
+       const made=await adopted(); if(made) controller.enqueue(line(made));
+      }
      }
      controller.enqueue(line(value));
     } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); }
