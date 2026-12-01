@@ -1,5 +1,11 @@
 [
  {
+  "issue": 992,
+  "date": "2026-12-01",
+  "en": { "title": "An agent the main agent makes gets your company’s keys and answers", "body": "An agent the main agent makes for you in a chat is now given your company’s API keys and tool keys by itself, so it answers its first message even when the company runs on an API key alone. Until the keys reach it, it shows as waiting." },
+  "ar": { "title": "الوكيل اللي الوكيل الرئيسي بيعمله بياخد مفاتيح شركتك وبيرد", "body": "الوكيل اللي الوكيل الرئيسي بيعمله لك في الشات بقى بياخد مفاتيح الـAPI ومفاتيح الأدوات بتاعة شركتك لوحده، فبيرد على أول رسالة حتى لو الشركة شغالة بمفتاح API بس. لحد ما المفاتيح توصله بيبان إنه مستني." }
+ },
+ {
   "issue": 906,
   "date": "2026-12-01",
   "en": { "title": "A card its agent scheduled is no longer shown as stopped", "body": "On the board, a card an agent put off until later shows “Scheduled for later” instead of “Stopped”, and it offers no Continue, so the agent’s plan is kept. “Waiting for” now counts only the cards that are not done yet." },
