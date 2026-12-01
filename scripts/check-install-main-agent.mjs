@@ -202,7 +202,7 @@ if(step==='make') {
   assert.ok(ownerId,'the Company has an active Owner');
   // The checks before this one leave the main Agent's profile on another provider; its Runs here ask the fake model.
   assert.equal((await pointAtFakeModel(profile)).status,200);
-  assert.equal((await markOwnerSession(connection,{session:owner,person:ownerId,seconds:3600})).state,'marked');
+  assert.equal((await markOwnerSession(connection,{session:owner,person:ownerId,seconds:3600,access:[{provider:'custom',models:['fake-model','fake-model-2']}]})).state,'marked');
   const before=(await profiles()).map(one=>one.name);
   const name=`Install Writer ${marker.slice(-6)}`;
   const made=await asked(owner,{name,speciality:'Writes the install check.',instructions:'You write the install check, briefly.'});
@@ -268,6 +268,10 @@ if(step==='make') {
   assert.deepEqual([changedModel.agent,changedModel.old,changedModel.new,changedModel.changed],[name,'custom/fake-model','custom/fake-model-2',true]);
   const modelNow=(await profiles()).find(one=>one.name===made.profile);
   assert.deepEqual([modelNow.provider,modelNow.model],['custom','fake-model-2'],`${made.profile}'s settings page reads the new model`);
+  // The Engine offers fake-model-3, but the mark's Company list does not: the tool refuses it as the screen would.
+  const notOffered=await askedSetting(owner,{agent:name,setting:'model',value:'custom/fake-model-3'});
+  assert.equal(notOffered.success,false,JSON.stringify(notOffered));
+  assert.match(notOffered.error,/not offered by a Provider/);
   const changedEffort=await askedSetting(owner,{agent:name,setting:'agent.reasoning_effort',value:'high'});
   assert.equal(changedEffort.success,true,JSON.stringify(changedEffort));
   assert.deepEqual([changedEffort.old,changedEffort.new],['medium','high']);

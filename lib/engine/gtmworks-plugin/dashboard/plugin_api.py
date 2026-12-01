@@ -27,10 +27,18 @@ acts = _beside("acts")
 router = APIRouter()
 
 
+class Offered(BaseModel):
+    provider: str = Field(min_length=1, max_length=64)
+    models: Optional[list[str]] = None
+
+
 class Mark(BaseModel):
     session_id: str = Field(min_length=1, max_length=200)
     person: str = Field(min_length=1, max_length=200)
     seconds: Optional[int] = None
+    # The Company's providers and the models each offers, as gtmworks's screens read them (#1134); a Provider the
+    # Administrators switched off is not here.
+    access: Optional[list[Offered]] = None
 
 
 @router.get("/owner-sessions")
@@ -40,7 +48,8 @@ def listed():
 
 @router.post("/owner-sessions")
 def mark(body: Mark):
-    until = marks.mark(body.session_id, body.person, body.seconds)
+    access = None if body.access is None else [{"provider": one.provider, "models": one.models} for one in body.access]
+    until = marks.mark(body.session_id, body.person, body.seconds, access)
     return {"ok": True, "session_id": body.session_id, "until": until}
 
 

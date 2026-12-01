@@ -319,10 +319,12 @@ def _model_text(config) -> str | None:
     return f"{provider}/{name}" if isinstance(provider, str) and provider and isinstance(name, str) and name else None
 
 
-def _write_model(path, value: str) -> tuple[str | None, str | None]:
+def _write_model(path, value: str, access=None) -> tuple[str | None, str | None]:
     pair = MODEL_PAIR.match(value.strip())
     if not pair:
         raise _Refusal("A model is written as provider/model, as the Agent's settings screen lists it.")
+    if not _offered(path, pair.group(1), pair.group(2), access):
+        raise _Refusal("That model is not offered by a Provider this Company has switched on.")
     before = _model_text(_config(path))
     try:
         # The Engine's own write, the one its dashboard's PUT /api/profiles/<name>/model makes (profiles.py 1056-1068):
@@ -356,7 +358,7 @@ def _chain_text(config) -> str | None:
     return ", ".join(f"{entry['provider']}/{entry['model']}" for entry in entries) or None
 
 
-def _offered(path, provider: str, model: str) -> bool:
+def _offered(path, provider: str, model: str, access=None) -> bool:
     """Whether the Agent's own Engine offers this provider and model now, as the Fallback picker's list does (#620, #939):
     the Engine's own options for that profile, whose providers are the Company's keys and sign-ins, with a Provider that
     lost its sign-in left out. It is the same list the settings screen's model picker reads."""
@@ -364,16 +366,27 @@ def _offered(path, provider: str, model: str) -> bool:
     from hermes_cli.web_server_profiles import _config_profile_scope
     with _config_profile_scope(Path(str(path)).name):
         payload = build_model_options_payload(load_picker_context())
+    engine_offers = False
     for row in payload.get("providers") or []:
         if not isinstance(row, dict) or str(row.get("slug") or "").lower() != provider.lower():
             continue
-        if row.get("authenticated") is False:
+        if row.get("authenticated") is not False and model in (row.get("models") or []):
+            engine_offers = True
+    if not engine_offers or access is None:
+        return engine_offers
+    # The list gtmworks's screens offer, which leaves out a Provider the Administrators switched off: a null list is
+    # everything the Engine offers for that Provider, so the Engine check above is the whole of it.
+    wanted = provider.lower()
+    for row in access:
+        if not isinstance(row, dict) or str(row.get("provider") or "").lower() != wanted:
             continue
-        return model in (row.get("models") or [])
+        models = row.get("models")
+        if models is None or (isinstance(models, list) and model in models):
+            return True
     return False
 
 
-def _write_fallback(path, value: str) -> tuple[str | None, str | None]:
+def _write_fallback(path, value: str, access=None) -> tuple[str | None, str | None]:
     text = value.strip()
     wanted = None
     if text and text.casefold() not in ("none", "null"):
@@ -382,7 +395,7 @@ def _write_fallback(path, value: str) -> tuple[str | None, str | None]:
             raise _Refusal("A Fallback model is written as provider/model, or left empty for none.")
         wanted = f"{pair.group(1)}/{pair.group(2)}"
         try:
-            offered = _offered(path, pair.group(1), pair.group(2))
+            offered = _offered(path, pair.group(1), pair.group(2), access)
         except Exception:  # noqa: BLE001 - the Providers could not be read; never write what is not known to be offered
             raise _Refusal("The Company's Providers could not be read just now. Try again.") from None
         if not offered:
@@ -528,10 +541,11 @@ def change_agent_setting(args: dict, **kwargs) -> str:
             return _refused(f"No Agent named {name} is on the team.")
         path = profiles.get_profile_dir(found.name)
         kind = entry["kind"]
+        access = mark.get("access")
         if kind == "model":
-            before, after = _write_model(path, value)
+            before, after = _write_model(path, value, access)
         elif kind == "fallback":
-            before, after = _write_fallback(path, value)
+            before, after = _write_fallback(path, value, access)
         elif kind == "effort":
             before, after = _write_effort(path, entry, value)
         elif kind == "learning":
