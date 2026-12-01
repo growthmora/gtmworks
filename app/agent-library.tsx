@@ -23,16 +23,16 @@ import type { LibraryRow } from '@/lib/agent-files.mjs';
 // `videos` the videos it generated. Which one is open, and the folders opened inside it, is the reader's place in the
 // Library.
 type Root='work'|'images'|'videos';
-type Generated='images'|'videos';
-const generatedRoots:Generated[]=['images','videos'];
+type GeneratedRoot='images'|'videos';
+const generatedRoots:GeneratedRoot[]=['images','videos'];
 type Place={root:Root,path:string[]};
 // The folder last read, and the place it was read for: a folder the reader has just opened is drawn as loading until its
 // own answer lands, without an effect setting the state it is already in. `generated` is each generated root's own
 // listing, read beside the Library's first folder so its row carries a count; null when that row has nothing to say.
-type GeneratedRead=Record<Generated,LibraryRow[]|null>;
+type GeneratedRead=Record<GeneratedRoot,LibraryRow[]|null>;
 type Read={key:string,state:'loading'}|{key:string,state:'found',entries:LibraryRow[],generated:GeneratedRead|null}|{key:string,state:'failed'};
 // One drawn row: a folder or file of the folder open, and which generated folder it is, when it is one itself.
-type LibraryItem={entry:LibraryRow,generated?:Generated};
+type LibraryItem={entry:LibraryRow,generated?:GeneratedRoot};
 const newest=(entries:LibraryRow[])=>{ const times=entries.filter(entry=>!entry.isFolder&&typeof entry.time==='string').map(entry=>entry.time as string).sort(); return times.at(-1)??null; };
 
 export function AgentLibrary({company,slug,agent,name}:{company:string,slug:string;agent:string;name:string}) {
@@ -44,7 +44,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  // A move the reader made takes the focus where the reference puts it: the way back to the Library (lib-open focuses
  // #lib-root), and on the way back the folder's row itself. Drawing the panel never takes the focus.
  const moving=useRef<'in'|'out'|null>(null); const backTo=useRef<string|null>(null);
- const generatedLabel:Record<Generated,string>={images:t('agentLibraryGeneratedImages'),videos:t('agentLibraryGeneratedVideos')};
+ const generatedLabel:Record<GeneratedRoot,string>={images:t('agentLibraryGeneratedImages'),videos:t('agentLibraryGeneratedVideos')};
 
  const root=place.root; const folder=place.path.join('/');
  // The place a read belongs to: each root is keyed apart, so the images folder and a workspace folder of the same name
@@ -61,8 +61,10 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
   };
   // The Library's own root reads every root at once: each generated folder is a row of the same list, with the count
   // and the newest day its own listing gives it.
-  void Promise.all([ask(root,folder),...(atRoot?generatedRoots.map(at=>ask(at,'')):[])])
-   .then(([entries,images,videos])=>{ if(live) setRead(entries?{key,state:'found',entries,generated:atRoot?{images:images??null,videos:videos??null}:null}:{key,state:'failed'}); });
+  void Promise.all([ask(root,folder),atRoot?Promise.all(generatedRoots.map(at=>ask(at,''))):Promise.resolve(null)])
+   .then(([entries,lists])=>{ if(!live) return;
+    const generated=lists?Object.fromEntries(generatedRoots.map((at,n)=>[at,lists[n]])) as GeneratedRead:null;
+    setRead(entries?{key,state:'found',entries,generated}:{key,state:'failed'}); });
   return ()=>{ live=false; };
  },[company,agent,root,folder,key,atRoot]);
  const shown:Read=read.key===key?read:{key,state:'loading'};
@@ -83,7 +85,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  // The Library's own root leads with the Agent's generated images (#353) and generated videos (#1141): each a folder
  // row of the same list, Empty until the Engine writes the first one, and never a folder of the work folder even when
  // that folder is called the same.
- const generatedFiles=(at:Generated)=>generated?.[at]?.filter(entry=>!entry.isFolder)??null;
+ const generatedFiles=(at:GeneratedRoot)=>generated?.[at]?.filter(entry=>!entry.isFolder)??null;
  const items:LibraryItem[]|null=entries?atRoot
   ?[...generatedRoots.map(at=>{ const files=generatedFiles(at); const listed=generated?.[at]??null;
      return {entry:{name:generatedLabel[at],isFolder:true,size:null,time:null,files:files?files.length:null,latest:listed?newest(listed):null},generated:at}; }),
@@ -91,8 +93,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
   :entries.map(entry=>({entry})):null;
  // The Library's root counts every file the Agent has in either root, as the reference's Library does: a folder's own
  // file count (its direct files, as the route reports it) plus the files beside it, the generated images and videos
- // included. A
- // folder's own heading counts its files only. A file inside a folder inside a folder is not counted at either.
+ // included. A folder's own heading counts its files only. A file inside a folder inside a folder is not counted at either.
  // shortcut: the reference's total is the same sum of what each folder holds at its top level, so a nested folder's
  // files are counted once, when that folder is opened, and not in the root.
  const count=inside?(entries??[]).filter(entry=>!entry.isFolder).length:(entries??[]).reduce((total,entry)=>total+(entry.isFolder?entry.files??0:1),0)+generatedRoots.reduce((total,at)=>total+(generatedFiles(at)?.length??0),0);
@@ -126,7 +127,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
   </li>;})}</ul>:null;
 
  // The Library says it holds nothing only when every one of its roots does; an empty folder says it is empty.
- const emptyHere=!!entries&&!entries.length&&(inside||generatedRoots.every(at=>generatedFiles(at)!==null&&!generated?.[at]?.length));
+ const emptyHere=!!entries&&!entries.length&&(inside||generatedRoots.every(at=>{ const listed=generated?.[at]; return !!listed&&!listed.length; }));
  const blank=shown.state==='failed'
   ?<div className="panel-card"><div className="lib-empty"><ShellIcon name="folder"/><p>{t('agentLibraryUnreadable')}</p></div></div>
   :emptyHere?<div className="panel-card"><div className="lib-empty"><ShellIcon name="folder"/><p>{inside?t('agentLibraryFolderEmpty'):t('agentLibraryEmpty',name)}</p></div></div>

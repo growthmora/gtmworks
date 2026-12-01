@@ -87,6 +87,22 @@ test('a file name with several dots is read whole, and a path with backslashes i
  assert.deepEqual(shownReply(`Here: MEDIA:/work/${profile}/report.v2.pdf.\nAnd MEDIA:C:\\private\\report.pdf`),{body:'Here:.\nAnd',missed:['report.v2.pdf','report.pdf']});
 });
 
+test('a start the release before #1141 sent with its file note is retried with that note, which Hermes replays',async()=>{
+ const { hermesEngine }=await import('../lib/engine/contract.mjs');
+ const { withEarlierFileDelivery }=await import('../lib/engine/runs.mjs');
+ const bodies=[]; const real=globalThis.fetch;
+ // Hermes holds the key for the body the release before sent: its note, with no line on generated videos.
+ globalThis.fetch=async(_url,request)=>{
+  const body=JSON.parse(request.body); bodies.push(body);
+  return body.instructions===withEarlierFileDelivery(undefined,profile)?new Response(JSON.stringify({run_id:'run_before'}),{status:202}):new Response(JSON.stringify({error:{code:'idempotency_key_conflict'}}),{status:409});
+ };
+ try {
+  const engine=hermesEngine({address:'http://hermes:8642',key:'test-only-key',profile});
+  assert.equal(await engine.start({conversation:'c',input:'Plan',idempotencyKey:'c:k',retry:true}),'run_before');
+  assert.equal(bodies.length,2,'the earlier note replays, and no body without one is sent');
+ } finally { globalThis.fetch=real; }
+});
+
 test('a start the previous release sent without the file note is retried with that body, which Hermes replays',async()=>{
  const { hermesEngine }=await import('../lib/engine/contract.mjs');
  const bodies=[]; const real=globalThis.fetch;
@@ -99,9 +115,12 @@ test('a start the previous release sent without the file note is retried with th
   const engine=hermesEngine({address:'http://hermes:8642',key:'test-only-key',profile});
   const start={conversation:'c',input:'Plan',idempotencyKey:'c:k'};
   assert.equal(await engine.start({...start,retry:true}),'run_earlier');
-  assert.equal(bodies.length,2);
-  assert.match(bodies[0].instructions,/MEDIA:\/work\//);
-  assert.deepEqual(bodies[1],{input:'Plan'});
+  // This release's note, then the note before #1141's video line, then none: the one Hermes holds replays the Run.
+  assert.equal(bodies.length,3);
+  assert.match(bodies[0].instructions,/video_generate/);
+  assert.match(bodies[1].instructions,/MEDIA:\/work\//);
+  assert.doesNotMatch(bodies[1].instructions,/video_generate/);
+  assert.deepEqual(bodies[2],{input:'Plan'});
   bodies.length=0;
   assert.equal(await engine.start(start),null,'a first start whose key is taken is refused, as before');
   assert.equal(bodies.length,1);
