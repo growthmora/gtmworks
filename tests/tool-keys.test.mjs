@@ -191,6 +191,14 @@ test('a key removed or replaced while a later Agent is given it does not stay on
   racing(()=>{ fake.settings.profiles.get(one.space).env.FAL_KEY=`${value}-rotated`; });
   await engine.giveProviders({name:later,space:one.space,keeper:one.main});
   assert.equal(envOf(fake,later).FAL_KEY,`${value}-rotated`,'the replaced key is copied again');
+  // A removal whose clean-up on the later Agent fails is finished by the worker's next pass, which copies nothing.
+  racing(()=>{ delete fake.settings.profiles.get(one.space).env.FAL_KEY; });
+  fake.settings.envDeleteFail.add('FAL_KEY');
+  assert.notEqual((await engine.giveProviders({name:later,space:one.space,keeper:one.main})).state,'provided','a pass that could not clean up keeps the Agent waiting');
+  assert.equal(envOf(fake,later).FAL_KEY,`${value}-rotated`,'the failed removal left the key');
+  fake.settings.envDeleteFail.clear();
+  await engine.giveProviders({name:later,space:one.space,keeper:one.main});
+  assert.equal(envOf(fake,later).FAL_KEY,undefined,'the next pass takes it');
  } finally { await fake.close(); }
 });
 
