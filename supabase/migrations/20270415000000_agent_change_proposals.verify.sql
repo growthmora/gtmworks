@@ -32,7 +32,7 @@ select json_build_object(
    and not has_function_privilege(r,'public.may_propose_agent_change(uuid,uuid,uuid)','execute')) from unnest(array['anon','authenticated','service_role']) r),
  'members_offered_propose',position('propose_change' in pg_get_functiondef('public.run_tools(uuid,uuid,uuid)'::regprocedure))>0
   and position('hand_to_agent' in pg_get_functiondef('public.run_tools(uuid,uuid,uuid)'::regprocedure))>0,
- 'waiting_derived',position('agent_change_proposals' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))>0
+ 'waiting_derived',position('agent_change_proposals' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0
   and position('agent_key_waits' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))>0
   and pg_get_function_result('public.waiting_list(uuid)'::regprocedure)='TABLE(kind text, id bigint, title text, body text, asked_by text, card_id bigint, conversation_id uuid, created_at timestamp with time zone)',
  'logged_for_teller_and_owners',public.log_agent_action('AGENT_CHANGE_APPROVED')='agent_change_approved' and public.log_agent_action('AGENT_CHANGE_DECLINED')='agent_change_declined'

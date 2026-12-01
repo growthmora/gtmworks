@@ -28,8 +28,8 @@ select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select results_eq($$select agent,running,waiting_mine from public.agent_states('10000000-0000-0000-0000-000000000001') order by agent$$,
- $$values ('a1840000-0000-0000-0000-000000000001'::uuid,false,false),('a1840000-0000-0000-0000-000000000002'::uuid,true,true),('a1840000-0000-0000-0000-000000000003'::uuid,true,true)$$,
- 'the Owner reads every Agent: Lead idle, Ads and SEO running with an item waiting on the Owner');
+ $$values ('a1840000-0000-0000-0000-000000000001'::uuid,false,false),('a1840000-0000-0000-0000-000000000002'::uuid,true,false),('a1840000-0000-0000-0000-000000000003'::uuid,true,false)$$,
+ 'the Owner reads every Agent, running, and the stored questions wait on nobody (#1093)');
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select results_eq($$select agent,running,waiting_mine from public.agent_states('10000000-0000-0000-0000-000000000001') order by agent$$,

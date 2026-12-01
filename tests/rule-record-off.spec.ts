@@ -7,7 +7,8 @@ import { signIn } from './sign-in';
 // database is given what a previous release left: two rules Ads was told, one Contributor's rule waiting as a learning
 // suggestion with its item in "Waiting on you" for Omar, and the log rows they wrote, all written straight into it. The
 // table stays, unread: Ads's page has no Rules list, Learning shows the learning mode and no rule or lesson, "Waiting on
-// you" neither lists nor counts the suggestion though the database still returns it, and the log rows read in words.
+// you" neither lists nor counts the suggestion, and since #1093 the database does not either, and the log rows read in
+// words.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
@@ -67,8 +68,8 @@ test('Learning shows the learning mode and nothing about rules or lessons',async
 });
 
 test('a lesson suggestion written straight into the database is neither listed nor counted in Waiting on you',async({page})=>{
- // The database still returns it to Omar: its function changes with the drop (spec #926).
- expect(waitingKinds()).toContain('rule_suggestion');
+ // The database no longer returns it to Omar: the suggestion left "Waiting on you" (#1093).
+ expect(waitingKinds()).not.toContain('rule_suggestion');
  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
  const column=page.getByRole('region',{name:'Waiting on you'});
  await expect(column.getByText('Nothing waiting on you')).toBeVisible();

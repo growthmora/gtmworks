@@ -54,6 +54,6 @@ select json_build_object(
   and position('r.ordinal' in pg_get_functiondef('public.answer_channel_start(bigint,integer,text,smallint)'::regprocedure))>0,
  'request_keeps_its_run',position('p.run_id=run' in pg_get_functiondef('public.track_channel_permission(bigint,text,jsonb,boolean,timestamptz,timestamptz,text)'::regprocedure))>0,
  'waits_link_the_run',position('r.run_id=p.run_id' in pg_get_functiondef('public.channel_permission_waits(public.channel_permissions)'::regprocedure))>0
-  and position('r.ordinal=p.ordinal' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))>0,
+  and position('r.ordinal=p.ordinal' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0,
  'run_end_closes_its_own',position('run_id=new.run_id' in pg_get_functiondef('public.close_ended_channel_permissions()'::regprocedure))>0
 );

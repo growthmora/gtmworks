@@ -37,7 +37,7 @@ select throws_ok($$select public.edit_card_note('10000000-0000-0000-0000-0000000
 select ok(public.edit_card_note('10000000-0000-0000-0000-000000000001',(select id from notes where label='draft'),'Second draft'),'the writer edits a note in its first five minutes');
 select is((select body from public.work_comments where id=(select id from notes where label='draft')),'Second draft','the note has its new text');
 select is((select string_agg(body||'|'||(details->>'edited_at' is not null)::text,',') from public.company_log where source='work_comments' and source_id=(select id from notes where label='draft')),
- 'Second draft|true','its one log row follows, marked edited');
+ 'First draft|false','its one log row stays as written: the old board''s notes are off and the log is permanent (#1093)');
 select is((select count(*)::int from public.work_activity where action='comment_added' and details->>'id'=(select id from notes where label='draft')::text),1,'an edit is not a second comment in the Card''s activity');
 select ok(not public.edit_card_note('10000000-0000-0000-0000-000000000001',(select id from notes where label='draft'),'Second draft'),'saving the same text changes nothing');
 select throws_ok($$select public.edit_card_note('10000000-0000-0000-0000-000000000001',(select id from notes where label='draft'),E'  \n ')$$,'22023','noteFailed','an empty note is refused');
@@ -90,10 +90,12 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select ok(public.edit_card_note('10000000-0000-0000-0000-000000000001',(select id from notes where label='call'),'شوف ده تاني يا @مراجع، و @عضو و @مشاهد'),'the writer edits a note that named Members');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
-select is((select array_agg(i.note_id order by i.note_id) from public.waiting_list('10000000-0000-0000-0000-000000000001') l join public.waiting_items i on i.id=l.id where l.kind='mention' and i.note_id in (select id from notes)),array[(select id from notes where label='call')],'the Viewer reads the mention in Waiting on you, with the note it opens');
-select is((select w.body from public.waiting_list('10000000-0000-0000-0000-000000000001') l join public.waiting_items i on i.id=l.id join public.work_comments w on w.id=i.note_id where l.kind='mention' and i.note_id in (select id from notes)),'شوف ده تاني يا @مراجع، و @عضو و @مشاهد','and reads the note as it now stands');
+select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') l join public.waiting_items i on i.id=l.id where l.kind='mention' and i.note_id in (select id from notes)),0,
+ 'a note mention is no row of "Waiting on you" since #1093, though the Viewer still holds their own item');
+select is((select count(*)::int from public.waiting_items where person_id='20000000-0000-0000-0000-000000000004' and note_id=(select id from notes where label='call')),1,
+ 'the item itself stays where it was written, with the note it opens');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
-select is((select array_agg(i.note_id order by i.note_id) from public.waiting_list('10000000-0000-0000-0000-000000000001') l join public.waiting_items i on i.id=l.id where l.kind='mention' and i.note_id in (select id from notes)),(select array_agg(id order by id) from notes where label in ('call','twice')),'and each Member reads only their own');
+select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind='mention'),0,'and no Member has one in the list');
 
 -- An Agent called in a note: one Run, only for an Agent the writer sees.
 reset role;

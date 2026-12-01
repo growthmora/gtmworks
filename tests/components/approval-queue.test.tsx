@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { approvalQueue } from '@/lib/approval-queue';
 
-// The old board is switched off (#846): waiting_list still names its approvals and the mentions in its Cards' notes, and
-// neither is a row of Waiting on you; every other kind is, and none of the old board's tables is read for them.
+// The old board is switched off (#846): waiting_list no longer names its approvals and the mentions in its Cards' notes
+// (#1093), and neither is a row of Waiting on you; every other kind is, and none of the old board's tables is read for them.
 function fakeDb(listed:unknown[],read:string[]) {
  const table=(name:string)=>{ read.push(name);
   const query:Record<string,unknown>={then:(resolve:(value:unknown)=>unknown)=>resolve({data:[],error:null})};
@@ -29,8 +29,8 @@ test('the old board\'s approvals and note mentions and a stored card are no rows
  expect(read).toEqual([]);
 });
 
-// #923 (spec #921): Channels are switched off, and waiting_list still returns an item a Channel left on an install that
-// used them. Each of its four kinds is left out of the list and its count, and no Channel table is read for it.
+// #923 (spec #921): Channels are switched off, and an item a Channel left on an install that used them is not a row of
+// the list or its count; waiting_list no longer returns one either (#1093), and no Channel table is read for it.
 test('an item a Channel left, of each kind, is no row of Waiting on you and reads no Channel table',async()=>{
  const listed=['channel_mention','channel_question','channel_hand','channel_permission'].map((kind,index)=>
   ({kind,id:20+index,title:'Launch week',body:'@Sara',asked_by:'Omar',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'}));
@@ -59,8 +59,8 @@ test('a stored question, handed step or permission request written into the data
  expect(read).toEqual([]);
 });
 
-// #929 (spec #926): the approval of a lesson is gone, and waiting_list still returns a learning suggestion left from
-// before. It is left out of the list and its count, and no table is read for it.
+// #929 (spec #926): the approval of a lesson is gone, and a learning suggestion left from before is no row of the list
+// or its count; waiting_list no longer returns one either (#1093), and no table is read for it.
 test('a learning suggestion left from before is no row of Waiting on you and reads no table',async()=>{
  const listed=[
   {kind:'rule_suggestion',id:40,title:'Every Saudi ad in a light dialect',body:'Ads',asked_by:'مراجع',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
@@ -74,9 +74,9 @@ test('a learning suggestion left from before is no row of Waiting on you and rea
  expect(read).toEqual([]);
 });
 
-// #930 (spec #926): the three request queues are gone, and waiting_list still returns a request for an Agent, a request
-// to open an Agent and a change proposal left from before. Each is left out of the list and its count, and none of their
-// tables is read for it.
+// #930 (spec #926): the three request queues are gone, and a request for an Agent, a request to open an Agent and a
+// change proposal left from before are no rows of the list or its count; waiting_list no longer returns them either
+// (#1093), and none of their tables is read for it.
 test('a request for an Agent, a request to open one and a change proposal left from before are no rows of Waiting on you and read no table',async()=>{
  const listed=['agent_request','agent_access','agent_change'].map((kind,index)=>
   ({kind,id:50+index,title:'Blog Writer',body:'Writes the blog',asked_by:'مراجع',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'}));

@@ -69,18 +69,18 @@ insert into waiting select 'viewer',coalesce(string_agg(kind,',' order by kind) 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 insert into waiting select 'contributor Ads is hidden from',coalesce(string_agg(kind,',' order by kind) filter (where card_id=current_setting('test.card')::bigint),''),count(*) filter (where card_id=current_setting('test.untied')::bigint) from public.waiting_list('10000000-0000-0000-0000-000000000001');
 select results_eq($$select person,on_card,untied from waiting order by person$$,
- $$values ('contributor Ads is hidden from'::text,''::text,1),('contributor who sees Ads','question',0),('manager','approval,question',0),('owner','question',0),('viewer','question',0)$$,
- 'moved to review, the Card waits on the Manager who holds its step and on each Member asked about it who sees Ads; the Contributor Ads is hidden from gets none of it, and still has their item on an untied Card');
+ $$values ('contributor Ads is hidden from'::text,''::text,0),('contributor who sees Ads','',0),('manager','',0),('owner','',0),('viewer','',0)$$,
+ 'a stored question on a Card and an approval are no rows of "Waiting on you" for anyone (#1093), whatever Agent the Card''s is');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select public.set_agent_visible('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a2280000-0000-0000-0000-000000000001',false);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where card_id=current_setting('test.card')::bigint),0,
- 'hidden from the Manager, Ads takes both their approval and their item on the Card out of their list');
+ 'the Card names nothing in the list, so hiding Ads changes nothing there (#1093)');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select public.set_agent_visible('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a2280000-0000-0000-0000-000000000001',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select is((select string_agg(kind,',' order by kind) from public.waiting_list('10000000-0000-0000-0000-000000000001') where card_id=current_setting('test.card')::bigint),'approval,question',
- 'shown again, both come back');
+select is((select string_agg(kind,',' order by kind) from public.waiting_list('10000000-0000-0000-0000-000000000001') where card_id=current_setting('test.card')::bigint),null,
+ 'and showing Ads brings nothing back: no row of the list names a Card any more');
 reset role;
 select ok(not (select prosecdef from pg_proc where oid='public.waiting_list(uuid)'::regprocedure),'the list reads as the signed-in Member, under the read rules');
 

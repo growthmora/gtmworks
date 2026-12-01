@@ -125,17 +125,19 @@ CREATE FUNCTION public.add_waiting_item(c uuid, person uuid, item_kind text, ite
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare result bigint; card_archived timestamptz; begin
+declare result bigint; card_archived timestamptz;
+begin
  if not exists(select 1 from public.members where company_id=c and person_id=person and removed_at is null) then raise exception 'not a member' using errcode='22023'; end if;
  if conversation is not null and not exists(select 1 from public.conversations where id=conversation and company_id=c and person_id=person) then raise exception 'conversation not found' using errcode='P0002'; end if;
- -- An archived Card waits on nobody (#671). The Card is locked first, so an archive committing meanwhile (archive_cards
- -- holds it for update) is waited for and seen, and no wait lands after it cleared the Card's waits.
  if card is not null then
   select w.archived_at into card_archived from public.work_cards w where w.company_id=c and w.id=card for key share;
   if card_archived is not null then return null; end if;
  end if;
- insert into public.waiting_items(company_id,person_id,kind,title,body,asked_by,card_id,conversation_id)
-  values(c,person,item_kind,btrim(item_title),coalesce(item_body,''),coalesce(asker,''),card,conversation) returning id into result;
+ insert into public.waiting_items(company_id,person_id,kind,title,body,asked_by,card_id,conversation_id,card_agent_id,card_conversation_agent_id)
+  values(c,person,item_kind,btrim(item_title),coalesce(item_body,''),coalesce(asker,''),card,conversation,
+   (select w.agent_id from public.work_cards w where w.company_id=c and w.id=card),
+   (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=c and w.id=card))
+  returning id into result;
  return result;
 end $$;
 
@@ -2605,7 +2607,7 @@ CREATE FUNCTION public.channel_hand_to_agent(message bigint, run text, call text
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare m public.channel_messages; r public.channel_runs; target public.hermes_agents; handed public.agent_handovers; asker text; card bigint;
+declare m public.channel_messages; r public.channel_runs; target public.hermes_agents; handed public.agent_handovers; card bigint; asker text;
 begin
  select * into m from public.channel_messages where id=message for no key update;
  select * into r from public.channel_runs where message_id=message and run_id=run;
@@ -2625,12 +2627,13 @@ begin
   on conflict (channel_message_id,run_id,call_id) do nothing returning * into handed;
  if handed.id is not null then
   select name into asker from public.hermes_agents where id=r.agent_id;
-  -- #150/#151: the channel's Card, when it has one, carries the row, so its Log shows "handed to <Agent>" and its
-  -- "Worked on it:" lists the Agent handed the work.
   select w.id into card from public.work_cards w where w.company_id=r.company_id and w.channel_id=m.channel_id;
-  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
-   values(r.company_id,r.agent_id,'agent',asker,case when card is null then 'agent' else 'card' end,card,target.id,'agent_handed_to',
-    jsonb_build_object('agent_name',asker,'to_name',target.name,'goal',handed.goal),'agent_handovers',handed.id,handed.created_at)
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+   values(r.company_id,r.agent_id,'agent',asker,case when card is null then 'agent' else 'card' end,card,target.id,
+    (select w.agent_id from public.work_cards w where w.company_id=r.company_id and w.id=card),
+    (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=r.company_id and w.id=card),
+    'agent_handed_to',
+    jsonb_build_object('agent_name',asker,'to_name',target.name,'goal',handed.goal,'channel_id',m.channel_id),'agent_handovers',handed.id,handed.created_at)
    on conflict (source,source_id) do nothing;
  end if;
  return jsonb_build_object('state','created','agent',target.name);
@@ -3060,9 +3063,10 @@ CREATE FUNCTION public.channel_reply_card() RETURNS trigger
     SET search_path TO ''
     AS $$
 begin
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
-  select new.company_id,new.agent_id,'agent',new.author_name,'card',w.id,new.agent_id,'channel_reply','{}'::jsonb,
-   'channel_replies',new.id,new.created_at
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+  select new.company_id,new.agent_id,'agent',new.author_name,'card',w.id,new.agent_id,w.agent_id,
+   (select v.agent_id from public.conversations v where v.id=w.conversation_id and v.company_id=w.company_id),'channel_reply',
+   jsonb_build_object('channel_id',new.channel_id),'channel_replies',new.id,new.created_at
   from public.work_cards w where w.company_id=new.company_id and w.channel_id=new.channel_id
   on conflict (source,source_id) do nothing;
  return null;
@@ -3092,9 +3096,10 @@ begin
  if made.id is null then return null; end if;
  insert into public.channel_notes(company_id,channel_id,kind,card_id,actor_name)
   values (k.company_id,k.id,'card',made.id,'') on conflict (card_id) where card_id is not null do nothing returning id into line;
- insert into public.company_log(company_id,actor_id,actor_kind,subject,card_id,action,details,source,source_id,created_at)
-  values (k.company_id,null,'system','card',made.id,'channel_card_added',
-   jsonb_build_object('channel_id',k.id,'channel',k.name),'channel_cards',made.id,now())
+ insert into public.company_log(company_id,actor_id,actor_kind,subject,card_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+  values (k.company_id,null,'system','card',made.id,made.agent_id,
+   (select v.agent_id from public.conversations v where v.id=made.conversation_id and v.company_id=made.company_id),
+   'channel_card_added',jsonb_build_object('channel_id',k.id,'channel',k.name),'channel_cards',made.id,now())
   on conflict (source,source_id) do nothing;
  return null;
 end $$;
@@ -3181,7 +3186,7 @@ begin
     jsonb_build_object('card',jsonb_build_object('kind',kept.kind,'title',kept.title)||case when kept.kind='review' then
       (select jsonb_build_object('fine',count(*) filter (where i->'fine'='true'::jsonb),'edits',count(*) filter (where i->'fine'='false'::jsonb))
        from jsonb_array_elements(kept.content->'items') i) else '{}'::jsonb end,
-     'private',true,'teller',m.person_id),
+     'private',true,'teller',m.person_id,'channel_id',r.channel_id),
     'reply_cards',kept.id,kept.created_at)
    on conflict (source,source_id) do nothing;
  end if;
@@ -4012,8 +4017,10 @@ begin
   where id=h and state='answering' and answer_run=run and target_outcome is null
   returning * into r;
  if r.id is not null and run_outcome='completed' and r.channel_message_id is not null then
-  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
-   select r.company_id,r.to_agent,'agent',t.name,'card',w.id,r.to_agent,'channel_reply','{}'::jsonb,
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+   select r.company_id,r.to_agent,'agent',t.name,'card',w.id,r.to_agent,w.agent_id,
+    (select v.agent_id from public.conversations v where v.id=w.conversation_id and v.company_id=w.company_id),'channel_reply',
+    jsonb_build_object('channel_id',(select m.channel_id from public.channel_messages m where m.id=r.channel_message_id)),
     'channel_handover_replies',r.id,now()
    from public.hermes_agents t
    join public.work_cards w on w.company_id=r.company_id
@@ -4092,8 +4099,10 @@ begin
   end if;
  end if;
  if r.id is not null and run_outcome='completed' and r.channel_message_id is not null then
-  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
-   select r.company_id,r.to_agent,'agent',t.name,'card',w.id,r.to_agent,'channel_reply','{}'::jsonb,
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+   select r.company_id,r.to_agent,'agent',t.name,'card',w.id,r.to_agent,w.agent_id,
+    (select v.agent_id from public.conversations v where v.id=w.conversation_id and v.company_id=w.company_id),'channel_reply',
+    jsonb_build_object('channel_id',(select m.channel_id from public.channel_messages m where m.id=r.channel_message_id)),
     'channel_handover_replies',r.id,now()
    from public.hermes_agents t
    join public.work_cards w on w.company_id=r.company_id
@@ -4123,8 +4132,11 @@ begin
   where note_id=message and outcome is null and run_id is not distinct from run returning * into r;
  if r.note_id is null then return false; end if;
  if run_outcome='completed' then
-  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,body,source,source_id,created_at)
-   values (r.company_id, r.agent_id, 'agent', r.agent_name, 'card', r.card_id, r.agent_id, 'note_reply',
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,body,source,source_id,created_at)
+   values (r.company_id, r.agent_id, 'agent', r.agent_name, 'card', r.card_id, r.agent_id,
+    (select w.agent_id from public.work_cards w where w.company_id=r.company_id and w.id=r.card_id),
+    (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=r.company_id and w.id=r.card_id),
+    'note_reply',
            jsonb_build_object('reply_to', r.note_id), r.reply, 'note_runs', r.note_id, r.closed_at)
    on conflict (source,source_id) do nothing;
  end if;
@@ -4792,8 +4804,8 @@ begin
   values(chat.company_id,stage,public.chat_card_title(asked.body,agent.name),agent.id,chat.id)
   on conflict (conversation_id) where conversation_id is not null do nothing returning id into card;
  if card is not null then
-  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
-   select h.company_id,h.from_agent,'agent',f.name,'card',card,h.to_agent,'agent_handed_to',
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+   select h.company_id,h.from_agent,'agent',f.name,'card',card,h.to_agent,agent.id,chat.agent_id,'agent_handed_to',
     jsonb_build_object('agent_name',f.name,'to_name',t.name,'goal',h.goal),'agent_handovers',h.id,h.created_at
    from public.agent_handovers h
     join public.hermes_agents f on f.id=h.from_agent and f.company_id=h.company_id
@@ -6225,9 +6237,12 @@ begin
    select w.id into card from public.work_cards w where w.company_id=r.company_id and w.conversation_id=r.conversation_id;
   end if;
   if card is not null or r.channel_message_id is not null then
-   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
-    values(r.company_id,r.to_agent,'agent',asker,case when card is null then 'agent' else 'card' end,card,target.id,'agent_handed_to',
-     jsonb_build_object('agent_name',asker,'to_name',target.name,'goal',handed.goal),'agent_handovers',handed.id,handed.created_at)
+   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+    values(r.company_id,r.to_agent,'agent',asker,case when card is null then 'agent' else 'card' end,card,target.id,
+     (select w.agent_id from public.work_cards w where w.company_id=r.company_id and w.id=card),
+     (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=r.company_id and w.id=card),
+     'agent_handed_to',
+     jsonb_build_object('agent_name',asker,'to_name',target.name,'goal',handed.goal,'channel_id',chan),'agent_handovers',handed.id,handed.created_at)
     on conflict (source,source_id) do nothing;
   end if;
  end if;
@@ -7343,9 +7358,11 @@ CREATE FUNCTION public.log_card_activity() RETURNS trigger
     SET search_path TO ''
     AS $$
 begin
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,action,details,source,source_id,created_at)
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
   values(new.company_id,new.actor_id,public.log_actor_kind(new.company_id,new.actor_id),(select name from public.people where id=new.actor_id),
-   'card',new.card_id,new.action,new.details,'work_activity',new.id,new.created_at)
+   'card',new.card_id,(select w.agent_id from public.work_cards w where w.company_id=new.company_id and w.id=new.card_id),
+   (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=new.company_id and w.id=new.card_id),
+   new.action,new.details,'work_activity',new.id,new.created_at)
   on conflict (source,source_id) do nothing;
  return null;
 end;
@@ -7362,9 +7379,11 @@ CREATE FUNCTION public.log_card_comment() RETURNS trigger
     SET search_path TO ''
     AS $$
 begin
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,action,body,source,source_id,created_at)
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,card_agent_id,card_conversation_agent_id,action,body,source,source_id,created_at)
   values(new.company_id,new.author_id,public.log_actor_kind(new.company_id,new.author_id),(select name from public.people where id=new.author_id),
-   'card',new.card_id,'note',new.body,'work_comments',new.id,new.created_at)
+   'card',new.card_id,(select w.agent_id from public.work_cards w where w.company_id=new.company_id and w.id=new.card_id),
+   (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=new.company_id and w.id=new.card_id),
+   'note',new.body,'work_comments',new.id,new.created_at)
   on conflict (source,source_id) do nothing;
  return null;
 end;
@@ -7380,13 +7399,12 @@ CREATE FUNCTION public.log_chat_event(conversation uuid, actor uuid, actor_kind 
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
-declare talk public.conversations; tied bigint;
+declare talk public.conversations;
 begin
  select * into talk from public.conversations where id=conversation;
- select w.id into tied from public.work_cards w where w.company_id=talk.company_id and w.conversation_id=conversation;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
-  values(talk.company_id,actor,actor_kind,actor_name,case when tied is null then 'agent' else 'card' end,tied,talk.agent_id,action,
-   case when tied is null then details||jsonb_build_object('private',true,'teller',teller) else details end,origin,origin_id,at)
+  values(talk.company_id,actor,actor_kind,actor_name,'agent',null,talk.agent_id,action,
+   details||jsonb_build_object('private',true,'teller',teller),origin,origin_id,at)
   on conflict (source,source_id) do nothing;
 end $$;
 
@@ -8030,7 +8048,7 @@ begin
   values(handed.company_id,auth.uid(),'person',writer,'agent',
    (select r.agent_id from public.channel_runs r where r.message_id=handed.channel_message_id and r.ordinal=coalesce(handed.channel_ordinal,1)),
    'agent_hand_done',
-   jsonb_build_object('hand',jsonb_build_object('title',handed.title),'private',true,'teller',auth.uid()),
+   jsonb_build_object('hand',jsonb_build_object('title',handed.title),'private',true,'teller',auth.uid(),'channel_id',m.channel_id),
    'reply_card_answers',handed.id,handed.done_at)
   on conflict (source,source_id) do nothing;
  select * into called from public.channel_runs
@@ -8413,9 +8431,11 @@ begin
  if exists(select 1 from public.work_cards w where w.company_id=new.company_id and w.id=new.card_id and w.archived_at is not null) then return null; end if;
  select coalesce(btrim(name),'') into writer from public.people where id=new.author_id;
  select btrim(title) into card_title from public.work_cards where company_id=new.company_id and id=new.card_id;
- insert into public.waiting_items(company_id, person_id, kind, title, body, asked_by, card_id, note_id)
+ insert into public.waiting_items(company_id, person_id, kind, title, body, asked_by, card_id, note_id, card_agent_id, card_conversation_agent_id)
   select new.company_id, m.person_id, 'mention', left(coalesce(nullif(card_title,''), '#'||new.card_id), 300), left(new.body, 4000),
-   left(coalesce(writer,''), 120), new.card_id, new.id
+   left(coalesce(writer,''), 120), new.card_id, new.id,
+   (select w.agent_id from public.work_cards w where w.company_id=new.company_id and w.id=new.card_id),
+   (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=new.company_id and w.id=new.card_id)
   from public.members m join public.people p on p.id=m.person_id
   where m.company_id=new.company_id and m.removed_at is null and m.person_id <> new.author_id and btrim(p.name) <> ''
    and (public.mention_at(new.body, p.name) > 0 or public.mention_at(new.body, split_part(btrim(p.name),' ',1)) > 0)
@@ -9979,14 +9999,8 @@ CREATE FUNCTION public.refuse_log_change() RETURNS trigger
     SET search_path TO ''
     AS $$
 begin
- if tg_op='UPDATE' and old.source='work_comments' and to_jsonb(new) - 'body' - 'details' = to_jsonb(old) - 'body' - 'details'
-  and exists(select 1 from public.work_comments w where w.id=old.source_id and w.edited_at is not null
-   and new.body is not distinct from w.body and new.details = old.details || jsonb_build_object('edited_at',w.edited_at)) then
-  return new;
- end if;
  raise exception 'logIsPermanent' using errcode='42501';
-end;
-$$;
+end $$;
 
 ALTER FUNCTION public.refuse_log_change() OWNER TO postgres;
 
@@ -11650,7 +11664,8 @@ begin
    values(asked.company_id,asked.decided_by,'person',(select name from public.people where id=asked.decided_by),'agent',
     (select r.agent_id from public.channel_runs r where r.run_id=asked.run_id),'agent_permission_decided',
     jsonb_build_object('permission',jsonb_build_object('text',case when btrim(asked.content->>'description',E' \t\r\n')<>'' then asked.content->'description' else asked.content->'command' end,
-     'choice',asked.content->'choice'),'private',true,'teller',asked.decided_by),
+     'choice',asked.content->'choice'),'private',true,'teller',asked.decided_by,
+     'channel_id',(select m.channel_id from public.channel_messages m where m.id=asked.message_id)),
     'channel_permissions',asked.id,asked.decided_at)
    on conflict (source,source_id) do nothing;
  end if;
@@ -11681,7 +11696,8 @@ begin
    values(asked.company_id,asked.answered_by,'person',(select name from public.people where id=asked.answered_by),'agent',called.agent_id,
     'agent_question_answered',
     jsonb_build_object('question',jsonb_build_object('text',asked.content->'question','answer',asked.content->'answer'),
-     'private',true,'teller',asked.answered_by),
+     'private',true,'teller',asked.answered_by,
+     'channel_id',(select m.channel_id from public.channel_messages m where m.id=asked.channel_message_id)),
     'reply_card_answers',asked.id,asked.answered_at)
    on conflict (source,source_id) do nothing;
  end if;
@@ -12576,64 +12592,16 @@ CREATE FUNCTION public.waiting_list(c uuid) RETURNS TABLE(kind text, id bigint, 
 #variable_conflict use_column
 begin
  return query select * from (
-  select 'approval'::text, w.id, w.title, coalesce(a.name,''), ''::text, w.id, null::uuid, coalesce(w.review_entered_at,w.created_at)
-   from public.work_cards w
-   join public.work_stages s on s.company_id=w.company_id and s.id=w.stage_id and s.kind='review'
-   left join public.approval_steps a on a.company_id=w.company_id and a.id=w.approval_step_id
-   where w.company_id=c and w.approval_step_id is not null and public.approval_holds(c,w.approval_step_id)
-  union all
   select i.kind, i.id, i.title, i.body, i.asked_by, i.card_id, i.conversation_id, i.created_at
-   from public.waiting_items i where i.company_id=c and i.person_id=auth.uid() and i.resolved_at is null
-  union all
-  select 'agent_request'::text, r.id, r.agent_name, r.job, coalesce(p.name,''), null::bigint, null::uuid, r.created_at
-   from public.lead_agent_requests r
-   join public.members m on m.company_id=r.company_id and m.person_id=r.asked_by and m.removed_at is null
-   left join public.people p on p.id=r.asked_by
-   where r.company_id=c and r.state='waiting' and public.is_company_owner(c)
-  union all
-  select r.kind, r.id, case r.kind when 'question' then r.content->>'question' else r.title end, ''::text, v.agent_name,
-    (select w.id from public.work_cards w where w.company_id=c and w.conversation_id=r.conversation_id), r.conversation_id, r.created_at
-   from public.reply_cards r
-   join public.conversations v on v.id=r.conversation_id and v.company_id=r.company_id
-   where r.company_id=c and r.kind in ('question','hand','permission') and v.person_id=auth.uid() and public.reply_card_waits(r)
-  union all
-  select 'channel_permission'::text, p.id, p.title, ''::text, r.agent_name, null::bigint, null::uuid, p.created_at
-   from public.channel_permissions p
-   join public.channel_runs r on r.message_id=p.message_id and r.ordinal=p.ordinal
-   where p.company_id=c and p.state='open' and public.channel_permission_waits(p)
-  union all
-  select 'channel_question'::text, r.id, r.content->>'question', ''::text, cr.agent_name, null::bigint, null::uuid, r.created_at
-   from public.reply_cards r
-   join public.channel_messages m on m.id=r.channel_message_id
-   join public.channel_runs cr on cr.message_id=r.channel_message_id and cr.ordinal=coalesce(r.channel_ordinal,1)
-   where r.company_id=c and r.kind='question' and r.state='open' and cr.outcome is null
-    and public.conversation_can_write(c) and public.in_channel(m.channel_id)
-    and (r.addressed_to is null or r.addressed_to=auth.uid())
-  union all
-  select 'channel_hand'::text, r.id, r.title, ''::text, cr.agent_name, null::bigint, null::uuid, r.created_at
-   from public.reply_cards r
-   join public.channel_messages m on m.id=r.channel_message_id
-   join public.channel_runs cr on cr.message_id=r.channel_message_id and cr.ordinal=coalesce(r.channel_ordinal,1)
-   where r.company_id=c and r.kind='hand' and r.state='open'
-    and public.conversation_can_write(c) and public.in_channel(m.channel_id)
+   from public.waiting_items i
+   where i.company_id=c and i.person_id=auth.uid() and i.resolved_at is null
+    and i.agent_rule_id is null and i.channel_message_id is null and i.note_id is null
+    and i.kind not in ('question','hand','permission')
   union all
   select 'agent_key'::text, k.id, g.name, ''::text, ''::text, null::bigint, null::uuid, k.created_at
    from public.agent_key_waits k
    join public.hermes_agents g on g.company_id=k.company_id and g.id=k.agent_id
    where k.company_id=c and public.agent_key_waits_shown(c)
-  union all
-  select 'agent_change'::text, p.id, g.name, p.change, b.name, null::bigint, null::uuid, p.created_at
-   from public.agent_change_proposals p
-   join public.hermes_agents g on g.company_id=p.company_id and g.id=p.agent_id
-   join public.hermes_agents b on b.company_id=p.company_id and b.id=p.proposed_by
-   where p.company_id=c and p.state in ('waiting','applying') and public.is_company_owner(c)
-  union all
-  select 'agent_access'::text, r.id, g.name, g.speciality, coalesce(p.name,''), null::bigint, null::uuid, r.pressed_at
-   from public.agent_access_requests r
-   join public.hermes_agents g on g.company_id=r.company_id and g.id=r.agent_id
-   join public.members m on m.company_id=r.company_id and m.person_id=r.asked_by and m.removed_at is null
-   left join public.people p on p.id=r.asked_by
-   where r.company_id=c and public.agent_access_waits(r)
  ) x(kind,id,title,body,asked_by,card_id,conversation_id,created_at)
  order by created_at desc, id desc;
 end $$;
@@ -13707,6 +13675,8 @@ CREATE TABLE public.company_log (
     source text NOT NULL,
     source_id bigint NOT NULL,
     created_at timestamp with time zone NOT NULL,
+    card_agent_id uuid,
+    card_conversation_agent_id uuid,
     CONSTRAINT company_log_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['person'::text, 'agent'::text, 'system'::text]))),
     CONSTRAINT company_log_check CHECK (((subject = 'card'::text) = (card_id IS NOT NULL))),
     CONSTRAINT company_log_check1 CHECK (((actor_kind = 'system'::text) = (actor_id IS NULL))),
@@ -13715,6 +13685,18 @@ CREATE TABLE public.company_log (
 );
 
 ALTER TABLE public.company_log OWNER TO postgres;
+
+--
+-- Name: COLUMN company_log.card_agent_id; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.company_log.card_agent_id IS 'The Agent the old-board Card this row names was made with, so the log hides it from a Member that Agent is hidden from (#1093).';
+
+--
+-- Name: COLUMN company_log.card_conversation_agent_id; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.company_log.card_conversation_agent_id IS 'The Agent of the Conversation the old-board Card this row names is tied to, so the log hides it from a Member that Agent is hidden from (#1093).';
 
 --
 -- Name: company_log_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
@@ -14587,6 +14569,8 @@ CREATE TABLE public.waiting_items (
     agent_rule_id uuid,
     note_id bigint,
     channel_message_id bigint,
+    card_agent_id uuid,
+    card_conversation_agent_id uuid,
     CONSTRAINT waiting_items_asked_by_check CHECK ((length(asked_by) <= 120)),
     CONSTRAINT waiting_items_body_check CHECK ((length(body) <= 4000)),
     CONSTRAINT waiting_items_kind_check CHECK (((kind ~ '^[a-z][a-z_]{0,39}$'::text) AND (kind <> 'approval'::text))),
@@ -16853,12 +16837,6 @@ CREATE TRIGGER work_comment_author_guard BEFORE INSERT ON public.work_comments F
 CREATE TRIGGER work_comments_company_log AFTER INSERT ON public.work_comments FOR EACH ROW EXECUTE FUNCTION public.log_card_comment();
 
 --
--- Name: work_comments work_comments_log_edit; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_comments_log_edit AFTER UPDATE ON public.work_comments FOR EACH ROW EXECUTE FUNCTION public.log_note_edit();
-
---
 -- Name: work_comments work_comments_mentions; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -18653,22 +18631,10 @@ CREATE POLICY attachments_read ON public.work_attachments FOR SELECT TO authenti
 CREATE POLICY audit_read ON public.member_audit FOR SELECT TO authenticated USING (public.is_member(company_id));
 
 --
--- Name: company_log card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.company_log AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
-
---
 -- Name: note_runs card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY card_agent_visible ON public.note_runs AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
-
---
--- Name: waiting_items card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.waiting_items AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
 
 --
 -- Name: work_activity card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
@@ -18731,22 +18697,10 @@ CREATE POLICY card_agent_visible ON public.work_creatives AS RESTRICTIVE FOR SEL
 CREATE POLICY card_agent_visible ON public.work_versions AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
 
 --
--- Name: company_log card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible_write ON public.company_log AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
-
---
 -- Name: note_runs card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY card_agent_visible_write ON public.note_runs AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
-
---
--- Name: waiting_items card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible_write ON public.waiting_items AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
 
 --
 -- Name: work_activity card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
@@ -18837,16 +18791,6 @@ ALTER TABLE public.channel_agents ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY channel_agents_read ON public.channel_agents FOR SELECT TO authenticated USING (public.in_channel(channel_id));
-
---
--- Name: company_log channel_archive_rows; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY channel_archive_rows ON public.company_log AS RESTRICTIVE FOR SELECT TO authenticated USING (
-CASE
-    WHEN (source = 'channel_archives'::text) THEN public.in_channel(((details ->> 'channel_id'::text))::uuid)
-    ELSE true
-END);
 
 --
 -- Name: channel_archives; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -19038,11 +18982,11 @@ ALTER TABLE public.company_log ENABLE ROW LEVEL SECURITY;
 -- Name: company_log company_log_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY company_log_read ON public.company_log FOR SELECT TO authenticated USING (((public.is_member(company_id) AND public.can_see_agent(company_id, agent_id) AND public.can_see_agent(company_id, actor_id) AND (NOT ((source = 'reply_cards'::text) AND public.reply_card_in_other_channel(source_id))) AND (NOT ((source = 'reply_card_answers'::text) AND public.reply_card_in_other_channel(source_id))) AND (NOT ((source = 'agent_handovers'::text) AND public.handover_in_channel(source_id))) AND (((details ->> 'private'::text) IS NULL) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text) OR
+CREATE POLICY company_log_read ON public.company_log FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_see_agent(company_id, agent_id) AND public.can_see_agent(company_id, actor_id) AND ((card_agent_id IS NULL) OR public.can_see_agent(company_id, card_agent_id) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text)) AND ((card_conversation_agent_id IS NULL) OR public.can_see_agent(company_id, card_conversation_agent_id) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text)) AND (((details ->> 'channel_id'::text) IS NULL) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text) OR public.is_company_owner(company_id)) AND (((details ->> 'private'::text) IS NULL) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text) OR
 CASE
     WHEN ((details ->> 'private'::text) = 'owners'::text) THEN public.is_company_owner(company_id)
     ELSE public.can_manage_company(company_id)
-END)) OR ((source = ANY (ARRAY['reply_cards'::text, 'reply_card_answers'::text])) AND public.reply_card_in_channel(source_id)) OR ((source = ANY (ARRAY['agent_handovers'::text, 'channel_handover_replies'::text])) AND public.handover_in_my_channel(source_id))));
+END)));
 
 --
 -- Name: company_owner_links; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -19572,9 +19516,7 @@ ALTER TABLE public.waiting_items ENABLE ROW LEVEL SECURITY;
 -- Name: waiting_items waiting_items_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY waiting_items_read ON public.waiting_items FOR SELECT TO authenticated USING (((person_id = auth.uid()) AND public.is_member(company_id) AND public.can_see_conversation_agent(company_id, conversation_id) AND public.can_decide_waiting_rule(company_id, agent_rule_id) AND ((channel_message_id IS NULL) OR (EXISTS ( SELECT 1
-   FROM public.channel_messages m
-  WHERE ((m.id = waiting_items.channel_message_id) AND public.in_channel(m.channel_id)))))));
+CREATE POLICY waiting_items_read ON public.waiting_items FOR SELECT TO authenticated USING (((person_id = auth.uid()) AND public.is_member(company_id) AND public.can_see_conversation_agent(company_id, conversation_id) AND ((card_agent_id IS NULL) OR public.can_see_agent(company_id, card_agent_id)) AND ((card_conversation_agent_id IS NULL) OR public.can_see_agent(company_id, card_conversation_agent_id))));
 
 --
 -- Name: work_activity; Type: ROW SECURITY; Schema: public; Owner: postgres

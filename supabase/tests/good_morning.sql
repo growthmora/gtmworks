@@ -17,13 +17,14 @@ insert into public.conversations(id,company_id,person_id,agent_id,agent_name) va
 insert into public.waiting_items(company_id,person_id,kind,title,conversation_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000005','question','Which offer goes first?','c1000000-0000-0000-0000-000000000181');
 
--- The worker records a run (as the service role): the Owner sees Ads's result, the Contributor 3 works with Ads, and
--- something waits on the Contributor 5; the Manager and the Viewer have nothing in any part.
+-- The worker records a run (as the service role): the Owner sees Ads's result and the Contributor 3 works with Ads; the
+-- stored question on the Contributor 5 waits on nobody since #1093, so they get no morning for it, and the Manager and
+-- the Viewer have nothing in any part.
 select is(public.record_good_morning('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000181','local-0001','2026-11-11','2026-11-11T07:00:00Z','Good morning, team.',
  jsonb_build_array(jsonb_build_object('agent','e1000000-0000-0000-0000-000000000182','routine','Ad-pause routine','line','Paused the Video 2 ad when cost per lead hit EGP 52','at','2026-11-11T00:40:00Z'))),
- 3,'three Members get the morning');
+ 2,'two Members get the morning');
 select is((select array_agg(person_id::text order by person_id) from public.conversations where good_morning is not null and person_id::text like '20000000%'),
- array['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000005'],'the Owner, the Contributor who sees Ads and the one something waits on');
+ array['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003'],'the Owner and the Contributor who sees Ads');
 select is((select jsonb_build_array(c.agent_id,c.good_morning_day,m.author,m.body,m.run_id like 'good-morning:%') from public.conversations c join public.conversation_messages m on m.conversation_id=c.id
   where c.person_id='20000000-0000-0000-0000-000000000003' and c.good_morning is not null),
  jsonb_build_array('e1000000-0000-0000-0000-000000000181','2026-11-11','agent','Good morning, team.',true),'a new Conversation with the main Agent holding the run''s reply');
@@ -63,7 +64,7 @@ select is(public.pin_run_history((select id from public.conversations where good
  '[{"role":"assistant","content":"Good morning, team."}]'::jsonb,'and a retry the same');
 select is(public.pin_run_history('c1000000-0000-0000-0000-000000000181','b1830000-0000-0000-0000-000000000002'),null,'a Conversation the morning did not open carries none');
 
--- An item on a Card of an Agent the Manager does not see is no reason to send them a morning: their card would not show it.
+-- A stored question on a Card waits on nobody since #1093, so no Member gets a morning for one.
 set local session_replication_role=replica;
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('c1000000-0000-0000-0000-000000000182','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','e1000000-0000-0000-0000-000000000182','Ads');
@@ -73,11 +74,11 @@ insert into public.waiting_items(company_id,person_id,kind,title,card_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','question','On the Ads card',918301);
 set local session_replication_role=origin;
 select is(public.record_good_morning('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000181','local-0004','2026-11-14','2026-11-14T07:00:00Z','Morning.','[]'::jsonb),
- 2,'the Members something they may see waits on get the morning: the Owner, with the seed''s approvals, and the Contributor 5');
+ 0,'no Member gets a morning for a stored item: it waits on nobody since #1093');
 select ok(not exists(select 1 from public.conversations c join public.good_mornings g on g.id=c.good_morning where g.session_id='local-0004' and c.person_id='20000000-0000-0000-0000-000000000002'),
  'the Manager, whose only item is on a Card of an Agent hidden from them, gets none');
--- A mention still open in a team channel the Viewer has left is no reason either: their own read of "Waiting on you"
--- drops it (waiting_items_read), and each Member's part is decided under the very policies of their own read.
+-- A mention left in a team channel waits on nobody either: the Channel kinds left the list (#1093), so no morning comes
+-- for one.
 set local session_replication_role=replica;
 insert into public.channels(id,company_id,kind,name,created_by,create_key) values
  ('e1830000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','team','launch','20000000-0000-0000-0000-000000000001','e1837000-0000-0000-0000-000000000001');
@@ -87,7 +88,7 @@ insert into public.waiting_items(company_id,person_id,kind,title,channel_message
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004','mention','Omar mentioned you',-1831);
 set local session_replication_role=origin;
 select is(public.record_good_morning('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000181','local-0005','2026-11-15','2026-11-15T07:00:00Z','Morning.','[]'::jsonb),
- 2,'the same two Members get the morning');
+ 0,'and no morning for a Channel mention either (#1093)');
 select ok(not exists(select 1 from public.conversations c join public.good_mornings g on g.id=c.good_morning where g.session_id='local-0005' and c.person_id='20000000-0000-0000-0000-000000000004'),
  'the Viewer, whose only item is a mention in a channel they are not in, gets none');
 select * from finish();

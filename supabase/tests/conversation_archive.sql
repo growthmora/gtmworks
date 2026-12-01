@@ -75,7 +75,7 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002'
 -- What stops: only a Conversation with something going on names anything, one line per thing.
 select is(pg_temp.stops(array[pg_temp.chat(2),pg_temp.chat(3)]),'2 run Ari','the busy Conversation names the Run its row holds, and nothing the old record holds of it; the quiet one nothing');
 select is(pg_temp.stops(array[pg_temp.chat(5)]),'','another person''s Conversation names nothing');
-select is(pg_temp.waits(),'hand,permission,question','its question, its permission request and its handed step wait on its person');
+select is(pg_temp.waits(),'','its question, its permission request and its handed step are no part of its person''s list (#1093)');
 
 -- Archiving: only the caller's own, each once.
 select is(pg_temp.answer($$select public.archive_conversations('10000000-0000-0000-0000-000000000001',array[pg_temp.chat(1),pg_temp.chat(2),pg_temp.chat(5),pg_temp.chat(6)])$$),
@@ -87,10 +87,10 @@ select is(public.conversation_counts('10000000-0000-0000-0000-000000000001'),'{"
 select is((select count(*)::int from public.conversations where company_id='10000000-0000-0000-0000-000000000001' and archived_at is null),2,
  'the sidebar''s read of current Conversations leaves them out in the database');
 select is((select archived_by::text from public.conversations where id=pg_temp.chat(1)),'20000000-0000-0000-0000-000000000002','who archived it is kept');
-select is((select string_agg(subject||':'||coalesce(card_id::text,'-')||':'||(details->>'title'),',' order by subject) from public.company_log where action='conversation_archived'),
- 'agent:-:Busy,card:'||pg_temp.card('Plans card')||':Plans','each archive is logged where the Conversation''s other events go: on its Card, or for its person alone');
+select is((select string_agg(subject||':'||coalesce(card_id::text,'-')||':'||(details->>'title'),',' order by details->>'title') from public.company_log where action='conversation_archived'),
+ 'agent:-:Busy,agent:-:Plans','each archive is logged on its Conversation''s Agent, private to its person: no old-board Card is read (#1093)');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
-select is((select string_agg(subject,',') from public.company_log where action='conversation_archived'),'card','another Member reads the Card''s row and not the person''s own');
+select is((select coalesce(string_agg(subject,','),'') from public.company_log where action='conversation_archived'),'','another Member reads none of them: each is its person''s private row now');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select is(pg_temp.stops(array[pg_temp.chat(2)]),'','an archived Conversation names nothing more to stop');
 select is(pg_temp.waits(),'','and nothing waits on its person any more');

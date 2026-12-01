@@ -64,8 +64,8 @@ insert into seen select 4,(select count(*) from public.lead_agent_requests),(sel
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 insert into seen select 5,(select count(*) from public.lead_agent_requests),(select count(*) from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_request'),(select count(*) from public.company_log where action='agent_request_sent');
 reset role;
-select results_eq($$select * from seen order by n$$,$$values (1,2,2,2),(2,1,0,1),(3,1,0,1),(4,0,0,0),(5,0,0,0)$$,
- 'the Owner reads both and has both waiting; each asker reads only their own and has nothing waiting; the Viewer and another Contributor read none');
+select results_eq($$select * from seen order by n$$,$$values (1,2,0,2),(2,1,0,1),(3,1,0,1),(4,0,0,0),(5,0,0,0)$$,
+ 'the Owner reads both; each asker reads only their own; the Viewer and another Contributor read none; since #1093 no request is a row of "Waiting on you"');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 update public.members set role='owner' where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000005';
 set local role authenticated;
@@ -76,9 +76,8 @@ reset role;
 update public.members set role='contributor' where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000005';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select results_eq($$select kind,id,title,body,asked_by,card_id is null and conversation_id is null from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_request' order by id$$,
- $$values ('agent_request',current_setting('test.m')::bigint,'WhatsApp Leads','Follows up the WhatsApp leads.','مدير',true),('agent_request',current_setting('test.k')::bigint,'Blog Writer','Writes the blog.','مراجع',true)$$,
- 'each waits on the Owner by its name and job, asked by the Member');
+select is_empty($$select kind,id,title,body,asked_by,card_id is null and conversation_id is null from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_request'$$,
+ 'no request waits on the Owner any more: the queue left with its feature (#1093)');
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select throws_ok($$select public.answer_agent_request(current_setting('test.c')::uuid,current_setting('test.m')::bigint,true)$$,'42501',null,'the Manager cannot make it');
@@ -162,7 +161,7 @@ select is((select count(*)::int from public.hermes_agents where company_id='1000
 update public.members set role='owner' where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000005';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
-select is((select count(*)::int from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_request'),1,'an Owner made after the request has it waiting');
+select is((select count(*)::int from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_request'),0,'an Owner made after the request has nothing waiting, as before #1093''s list');
 reset role;
 update public.members set role='manager' where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000005';
 set local role authenticated;

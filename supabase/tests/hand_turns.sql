@@ -34,9 +34,8 @@ set local role authenticated;
 select pg_temp.look('handed');
 reset role;
 select results_eq($$select n,hands from seen where step='handed' order by n$$,
- $$select n,case when n=4 then null else (select id from public.reply_cards where conversation_id=('fc000000-0000-0000-0000-00000000000'||n)::uuid)||':Publish @مدير''s article:Writer:fc000000-0000-0000-0000-00000000000'||n end
-  from generate_series(1,5) n$$,
- 'each handed step is one item, titled with the step and named for its Agent, in its own person''s list only: the Owner, the Manager and another Contributor get none of another''s, and the Viewer none');
+ $$select n,null::text from generate_series(1,5) n$$,
+ 'no handed step is a row of "Waiting on you": the kind left with its feature (#1093), for every person');
 
 -- A message written in the Conversation leaves the item where it is.
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id)

@@ -199,9 +199,11 @@ test('two messages sent while the Agent works run in order, and each shows waiti
  await expect(person(page).filter({hasText:'Second'})).toContainText(waiting,{timeout:10000});
  await expect(person(page).filter({hasText:'Third'})).toContainText(waiting);
  fake.settings.release(first);
- await expect(page.locator('.msg[data-author=agent]').first()).toHaveText(/Reply to: First/,{timeout:30000});
+ // The transcript's own reply, once the read holds it: the live turn is drawn at the end while the words are written,
+ // and reading the order before it lands would compare the queued message with a turn not yet in its place (#1101).
+ await expect(page.locator('.turns .msg[data-author=agent]:not([data-live])').first()).toHaveText(/Reply to: First/,{timeout:30000});
  // The queued message stays after the reply it waits behind, never before it (#1101).
- const order=await page.locator('.turns .msg').evaluateAll(nodes=>nodes.map(node=>node.textContent??''));
+ const order=await page.locator('.turns .msg:not([data-live])').evaluateAll(nodes=>nodes.map(node=>node.textContent??''));
  expect(order.findIndex(text=>text.includes('Reply to: First'))).toBeLessThan(order.findIndex(text=>text.includes('Second')));
  await expect(person(page).filter({hasText:'Second'})).not.toContainText(waiting,{timeout:20000});
  await expect(person(page).filter({hasText:'Third'})).toContainText(waiting);
