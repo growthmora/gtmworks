@@ -103,6 +103,10 @@
    "group": "install",
    "why": "That the first start after #1030 turned on \"send the result to the team chat\" for the Good morning job of each Company there was at the update, or found none, so it is done once and a switch a person turns off afterwards stays off."
   },
+  "unshared_profiles": {
+   "group": "install",
+   "why": "The profiles the previous release made but had not pointed at the Company's shared Skills folder when the update stopped it, listed once by the update's cutover, each marked once the first start after the update shared it (#1074), so it is shared once and a line an Administrator removes afterwards stays removed."
+  },
   "install_owner": {
    "group": "install",
    "why": "Which account is the install owner, the one person who reaches the Engine's own dashboard (#915)."
