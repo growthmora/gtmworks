@@ -17,8 +17,9 @@ was never told is let go after TURN_LIFE. Only the servers asked for are stopped
 profile's own scope, then the Engine's own reconcile connects them again from the entry on disk, as its housekeeping
 does (gateway/run_profile_reconcile.py `_mcp_config_reconciler`). A process that started after the request, such as a
 board worker, already started its servers from the new entry and does nothing; one that holds no live server of that
-name only connects it from its entry, as the Engine's own housekeeping would a little later. A server given to the
-profile by the main Agent (#1135) is asked for the same way, so the Agent's next Run has it.
+name does nothing either, so the dashboard's process never starts a server. A server the main Agent gave the profile
+(#1135) is asked for the same way and marked as given: a process that holds it not live yet connects it from its entry,
+as the Engine's own housekeeping would a little later, so the Agent's next Run has it.
 """
 from __future__ import annotations
 
@@ -51,6 +52,9 @@ def _db():
     from plugins.plugin_storage import plugin_db
     db = plugin_db(NAME)
     db.execute("CREATE TABLE IF NOT EXISTS server_restarts (server TEXT PRIMARY KEY, asked REAL NOT NULL)")
+    # Servers given to this profile by the main Agent (#1135): connected, never restarted, and only these are connected
+    # by a process that holds no live server of their name.
+    db.execute("CREATE TABLE IF NOT EXISTS server_gifts (server TEXT PRIMARY KEY, asked REAL NOT NULL)")
     return db
 
 
@@ -73,10 +77,18 @@ def ask_in(home, servers) -> None:
     plugin data, so its gateway connects them from their entries at its next turn's start, before the turn calls any tool,
     rather than at its housekeeping minutes later. A server not live there yet is connected, not restarted."""
     from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    names = [server for server in servers if SERVER.match(server or "")]
+    asked = time.time()
     token = set_hermes_home_override(str(home))
     try:
-        for server in servers:
-            ask(server)
+        db = _db()
+        try:
+            with db:
+                for server in names:
+                    db.execute("INSERT OR REPLACE INTO server_restarts VALUES (?, ?)", (server, asked))
+                    db.execute("INSERT OR REPLACE INTO server_gifts VALUES (?, ?)", (server, asked))
+        finally:
+            db.close()
     finally:
         reset_hermes_home_override(token)
 
@@ -86,6 +98,15 @@ def pending() -> dict[str, float]:
     db = _db()
     try:
         return {row[0]: row[1] for row in db.execute("SELECT server, asked FROM server_restarts")}
+    finally:
+        db.close()
+
+
+def gifts() -> set[str]:
+    """The servers of the profile the main Agent gave it (#1135), which a process connects though it holds none live."""
+    db = _db()
+    try:
+        return {row[0] for row in db.execute("SELECT server FROM server_gifts")}
     finally:
         db.close()
 
@@ -105,7 +126,7 @@ def _live(names: set[str]) -> set[str]:
                 if owner == scope and key in _core._servers and _key_name(key) in names}
 
 
-def _restart(home: str, wanted: dict[str, float]):
+def _restart(home: str, wanted: dict[str, float], given_names: frozenset = frozenset()):
     """The live servers asked for stopped and connected again from their entries, inside the profile's own scope. It runs
     on a thread of its own, as the Engine's housekeeping does, so no session's tool scope of the turn that asked is bound
     while the profile's connections are keyed. A request counts as done only once its restart finished without a fault,
@@ -129,8 +150,9 @@ def _restart(home: str, wanted: dict[str, float]):
                     shutdown_mcp_servers(scope=_core._mcp_registry_scope(), names=live)
                     with _guard:
                         _stopped.setdefault(home, set()).update(live)
-                # A server asked for that is not live here was given to this profile (#1135): the reconcile connects it.
-                given = set(wanted) - live
+                # A server given to this profile (#1135) that is not live here yet is connected by the reconcile; any
+                # other asked server that is not live here is left alone, as before.
+                given = (set(wanted) & set(given_names)) - live
                 if live or stopped or given:
                     with suppress_interactive_oauth():
                         discovery.reconcile_mcp_servers_with_config()
@@ -177,7 +199,7 @@ def _restart_asked(home: str, wait: bool) -> None:
         wanted = {server: at for server, at in pending().items()
                   if at >= STARTED and done.get((home, server), 0) < at}
         if wanted:
-            worker = _restart(home, wanted)
+            worker = _restart(home, wanted, frozenset(gifts()))
             if wait and worker is not None:
                 worker.join()
     except Exception:  # noqa: BLE001 - a failed restart never stops a turn; the next start or end tries again

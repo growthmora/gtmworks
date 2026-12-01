@@ -29,6 +29,8 @@ from pathlib import Path
 REFERENCE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 APP_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 WORK = "/work"
+# How a command server's remote command starts in its Agent's folder (lib/sandbox-command.mjs sandboxServer).
+START = re.compile(r"^builtin cd -- /work/[a-z0-9][a-z0-9_-]{0,63} ")
 WORKING = "working"
 SIGN_IN = "sign_in"
 HAD = "had"
@@ -56,14 +58,14 @@ def browser_sign_in(entry: dict) -> bool:
     return str(entry.get("auth") or "").lower() == "oauth" or isinstance(entry.get("oauth"), dict)
 
 
-def _moved(entry: dict, source: str, target: str) -> dict:
+def _moved(entry: dict, target: str) -> dict:
     """The entry as the other profile runs it: a command server's remote command starts in that Agent's own work folder."""
     copied = json.loads(json.dumps(entry))
     args = copied.get("args")
     if copied.get("command") == "ssh" and isinstance(args, list) and args and isinstance(args[-1], str):
-        start = f"builtin cd -- {WORK}/{source} "
-        if args[-1].startswith(start):
-            args[-1] = f"builtin cd -- {WORK}/{target} " + args[-1][len(start):]
+        # The folder is read from the command itself, not from the source profile's home: a main Agent still on the
+        # Engine's default profile starts its servers in /work/default.
+        args[-1] = START.sub(f"builtin cd -- {WORK}/{target} ", args[-1], count=1)
     return copied
 
 
@@ -108,7 +110,7 @@ def give(source_home, target_home, names) -> list[dict]:
         if isinstance(present, dict) and present.get("enabled") is not False:
             given.append({"app": name, "state": HAD})
             continue
-        copied = _moved(entry, source.name, target.name)
+        copied = _moved(entry, target.name)
         copied.pop("enabled", None)
         if browser_sign_in(entry):
             given.append({"app": name, "state": SIGN_IN})

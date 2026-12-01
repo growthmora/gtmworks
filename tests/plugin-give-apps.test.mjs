@@ -104,7 +104,8 @@ made_acts = recorded[recorded_before_make:]
 def held(home):
     return {'config': yaml.safe_load((home / 'config.yaml').read_text()), 'env': (home / '.env').read_text(),
             'env_mode': oct((home / '.env').stat().st_mode & 0o777), 'tokens': sorted(p.name for p in (home / 'mcp-tokens').glob('*')) if (home / 'mcp-tokens').exists() else []}
-print(json.dumps({'unmarked': unmarked, 'untouched': untouched, 'unknown': unknown, 'to_main': to_main, 'one': one,
+moved_default = module.apps._moved({'command': 'ssh', 'args': ['-p', '2222', "builtin cd -- /work/default || exit 126; exec 'odoo-mcp'"]}, analyst.name)['args'][-1]
+print(json.dumps({'moved_default': moved_default, 'unmarked': unmarked, 'untouched': untouched, 'unknown': unknown, 'to_main': to_main, 'one': one,
                   'every': every, 'made': made, 'made_home': held(made_home), 'made_acts': made_acts, 'analyst': held(analyst), 'writer': held(writer), 'recorded': recorded, 'connects': connects,
                   'main_profile': main.name, 'analyst_profile': analyst.name, 'writer_profile': writer.name}))
 `;
@@ -180,4 +181,9 @@ test('an Agent the main Agent makes starts with its Apps, and the make tool\'s a
   ['gtmworks_give_apps',made.profile,'Researcher','meta-ads','sign_in'],['gtmworks_give_apps',made.profile,'Researcher','klaviyo','working'],
   ['gtmworks_give_apps',made.profile,'Researcher','odoo','working']]);
  assert.ok(!JSON.stringify(made).includes('klaviyo-secret-value'));
+});
+
+test('a command server of a main Agent still on the Engine\'s default profile starts in the other Agent\'s folder', () => {
+ const {moved_default,analyst_profile}=run();
+ assert.equal(moved_default,`builtin cd -- /work/${analyst_profile} || exit 126; exec 'odoo-mcp'`);
 });
