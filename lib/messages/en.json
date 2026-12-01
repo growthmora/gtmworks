@@ -1749,9 +1749,9 @@
   "toolKeysInvalid": "That doesn't look like a key. Paste it again.",
   "toolKeysOwnerOnly": "Only an Administrator changes the tools' keys.",
   "toolKeysNoEngine": "The company's Engine isn't ready yet.",
-  "toolKeysError": "The key wasn't saved. Try again.",
   "logActToolKeyEntered": "entered the tool key",
   "logActToolKeyReplaced": "replaced the tool key",
   "logActToolKeyRemoved": "removed the tool key",
-  "toolKeysXSearch": "X search uses the xAI key, which you give in Providers."
+  "toolKeysXSearch": "X search uses the xAI key, which you give in Providers.",
+  "toolKeysUnconfirmed": "The Engine didn't confirm the change. The list shows what it holds now; try again if it's not what you wanted."
 }

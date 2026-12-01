@@ -70,6 +70,21 @@ test('a removal that missed an Agent names it, and a refusal says why', async ()
  await expect.element(screen.getByText('Only an Administrator changes the tools\' keys.')).toBeVisible();
 });
 
+test('a save the Engine did not confirm says so and reads the list again, never that it was refused', async () => {
+ let reads = 0;
+ vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+  if (!init?.method || init.method === 'GET') { reads++; return json({ data: { keys: [fal], unknown: [] }, readAt: Date.now() }); }
+  return json({ error: 'toolKeyFailed' }, 503);
+ });
+ const screen = await page();
+ await screen.getByRole('button', { name: 'Give a key' }).click();
+ await screen.getByLabelText('Paste the key').fill('fal-test-key-0123456789');
+ const before = reads;
+ await screen.getByRole('button', { name: 'Save key' }).click();
+ await expect.element(screen.getByText('The Engine didn\'t confirm the change. The list shows what it holds now; try again if it\'s not what you wanted.')).toBeVisible();
+ await expect.poll(() => reads).toBeGreaterThan(before);
+});
+
 test('the screen\'s own words are Arabic in Arabic, and the Engine\'s words stay as the Engine writes them', async () => {
  engine({ keys: [fal], unknown: [] });
  const screen = await page('ar');

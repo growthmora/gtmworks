@@ -15,7 +15,8 @@ type Named={agent:string|null,name:string|null};
 type ToolKey={name:string,description:string,url:string|null,tools:string[],set:boolean,waiting:Named[],leftover:Named[]};
 export type ToolKeysData={keys:ToolKey[]|null,unknown:Named[]|null};
 const good=(data:ToolKeysData)=>Array.isArray(data?.keys);
-const reasons:Record<string,string>={toolKeyInvalid:'toolKeysInvalid',toolKeyNotAllowed:'toolKeysOwnerOnly',toolKeyNoSpace:'toolKeysNoEngine'};
+// A failure the Engine may have applied part of (or a lost answer) is not said to be refused: the list is read again.
+const reasons:Record<string,string>={toolKeyInvalid:'toolKeysInvalid',toolKeyNotAllowed:'toolKeysOwnerOnly',toolKeyNoSpace:'toolKeysNoEngine',toolKeyUnknown:'toolKeysInvalid',toolKeyFailed:'toolKeysUnconfirmed'};
 
 export function ToolKeys({company,asked}:{company:string,asked:number}) {
  const {t}=useI18n();
@@ -52,7 +53,8 @@ function ToolKeyRow({company,row,names,changed}:{company:string,row:ToolKey,name
   setBusy(true); setError(''); setMissed([]);
   const answer=await send('/api/tool-keys',{company,name:row.name,intent,...(intent==='set'?{value:sent}:{})});
   setBusy(false);
-  if(!answer.ok) { setError(answer.error||'toolKeyFailed'); return; }
+  // A change the Engine may have taken is read again, so the row shows what the Engine holds whatever the answer.
+  if(!answer.ok) { setError(answer.error||'toolKeyFailed'); changed(); return; }
   setOpen(false);
   const agents=Array.isArray(answer.data?.agents)?answer.data.agents as (Named&{done:boolean})[]:[];
   const left=agents.filter(one=>!one.done);
@@ -81,7 +83,7 @@ function ToolKeyRow({company,row,names,changed}:{company:string,row:ToolKey,name
    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--primary btn--sm" id={`${id}-save`} disabled={busy} onClick={()=>act('set')}>{t('settingsModelsKeySave')}</button></div>
   </div>}
   {busy&&<p className="set-hint is-saving" role="status">{t('settingsSaving')}</p>}
-  {error&&<p className="set-err" role="alert">{t(reasons[error]??'toolKeysError')}</p>}
+  {error&&<p className="set-err" role="alert">{t(reasons[error]??'toolKeysUnconfirmed')}</p>}
   {missed.length>0&&<p className="set-err" role="alert">{t('settingsSpeechNotReached',names(missed))}</p>}
  </li>;
 }

@@ -1749,9 +1749,9 @@
   "toolKeysInvalid": "ده مش شكل مفتاح. الصقه تاني.",
   "toolKeysOwnerOnly": "الأدمن بس هو اللي بيغيّر مفاتيح الأدوات.",
   "toolKeysNoEngine": "محرّك الشركة لسه مش جاهز.",
-  "toolKeysError": "المفتاح متحفظش. جرّب تاني.",
   "logActToolKeyEntered": "حط مفتاح الأداة",
   "logActToolKeyReplaced": "غيّر مفتاح الأداة",
   "logActToolKeyRemoved": "شال مفتاح الأداة",
-  "toolKeysXSearch": "البحث في X بيستخدم مفتاح xAI، وده بتحطه في المزوّدين."
+  "toolKeysXSearch": "البحث في X بيستخدم مفتاح xAI، وده بتحطه في المزوّدين.",
+  "toolKeysUnconfirmed": "المحرك مأكدش التغيير. القايمة بتوري اللي عنده دلوقتي؛ جرّب تاني لو مش اللي كنت عايزه."
 }

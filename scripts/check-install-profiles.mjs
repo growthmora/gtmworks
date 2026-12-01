@@ -481,8 +481,10 @@ try {
  assert.ok(toolKey,'the Engine lists a tool\'s key');
  const later=`ag-${randomUUID().replaceAll('-','')}`;
  const toolValue=`install-tool-${randomUUID().replaceAll('-','')}`;
- const toolHolds=async(engine,profile)=>(await (await manage(engine,`/api/env?profile=${encodeURIComponent(profile)}`)).json())?.[toolKey]?.is_set===true;
- const toolKeys=()=>Promise.all([[firstEngine,spaceOf(first)],[firstEngine,first.profile],[firstEngine,first.secondProfile],[firstEngine,later],[otherEngine,other.space],[otherEngine,other.profile],[firstEngine,'default']].map(([engine,profile])=>toolHolds(engine,profile).catch(()=>false)));
+ // Every read must answer with the key's row: a refused or failed read fails the proof, never reads as "not held".
+ const toolHolds=async(engine,profile)=>{ const read=await manage(engine,`/api/env?profile=${encodeURIComponent(profile)}`); assert.ok(read.ok,`the keys of ${profile} are read: ${read.status}`);
+  const held=(await read.json())?.[toolKey]?.is_set; assert.equal(typeof held,'boolean',`${profile} lists ${toolKey}`); return held; };
+ const toolKeys=()=>Promise.all([[firstEngine,spaceOf(first)],[firstEngine,first.profile],[firstEngine,first.secondProfile],[firstEngine,later],[otherEngine,other.space],[otherEngine,other.profile],[firstEngine,'default']].map(([engine,profile])=>toolHolds(engine,profile)));
  const entered=await tools.setToolKey({...firstEngine,profile:first.profile},{...keyed,name:toolKey,value:toolValue});
  assert.equal(entered.state,'written',JSON.stringify(entered));
  assert.ok((await manage(firstEngine,'/api/profiles',{method:'POST',body:JSON.stringify({name:later})})).ok,'an Agent\'s profile is made after the key');

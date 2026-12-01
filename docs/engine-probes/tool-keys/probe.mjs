@@ -11,7 +11,12 @@ const say=(...parts)=>console.log('tool-keys:',...parts);
 const q=profile=>`?profile=${encodeURIComponent(profile)}`;
 const keys=profile=>must(`read the keys of ${profile}`,manage(`/api/env${q(profile)}`));
 const put=(profile,key,value)=>must(`write ${key} into ${profile}`,manage(`/api/env${q(profile)}`,{method:'PUT',body:{key,value}}));
-const remove=(profile,key)=>manage(`/api/env${q(profile)}`,{method:'DELETE',body:{key}});
+// A key leaves a profile, or was not there (the Engine's 404); any other answer stops the probe, so no case runs with a
+// key a removal left behind.
+const remove=async(profile,key)=>{ const answer=await manage(`/api/env${q(profile)}`,{method:'DELETE',body:{key}});
+ if(answer.status!==404&&(answer.status<200||answer.status>=300)) fail(`remove ${key} from ${profile}`,`${answer.status} ${answer.text.slice(0,300)}`);
+ return answer; };
+const imageOrVideo=list=>list.includes('image_generate')||list.includes('video_generate');
 // A tool's key as gtmworks reads one (lib/engine/tool-keys.mjs): a secret of category `tool` that the Engine's own
 // checklist shows (not `advanced`), owned by no Provider and by no messaging platform's card.
 const isToolKey=row=>row?.category==='tool'&&row.is_password===true&&row.advanced!==true&&row.channel_managed!==true&&!row.provider;
@@ -77,9 +82,9 @@ await main(async()=>{
  const after=await offered(first);
  if(!after.includes('image_generate')||!after.includes('video_generate')) fail('the next Run reads the key written',after.join(' '));
  const other=await offered(second);
- if(other.includes('image_generate')) fail('another profile does not read the key',other.join(' '));
+ if(imageOrVideo(other)) fail('another profile does not read the key',other.join(' '));
  say('with FAL_KEY written into',first,'its next Run, with no restart, is offered',after.join(', '),'; the other profile\'s is offered',other.join(', ')||'nothing of the four');
- await must('remove FAL_KEY',remove(first,'FAL_KEY'));
+ await remove(first,'FAL_KEY');
  // A failure within 60 s of the last success is served as the last good verdict (tools/registry.py
  // _CHECK_FN_FAILURE_GRACE_SECONDS), so the first Run past the 30 s cache still has the tool, and the next one does not.
  await pastCache();
@@ -87,7 +92,7 @@ await main(async()=>{
  if(!grace.includes('image_generate')) fail('the Run inside the 60 s grace still has the image tool','it had none: the record is out of date');
  await pastCache();
  const removed=await offered(first);
- if(removed.includes('image_generate')) fail('a Run a minute after the removal has no image tool',removed.join(' '));
+ if(imageOrVideo(removed)) fail('a Run a minute after the removal has no image or video tool',removed.join(' '));
  say('with FAL_KEY removed, a Run 35 s later is still offered',grace.join(', '),'(the Engine\'s 60 s grace after a success), and a Run 70 s later',removed.join(', ')||'nothing of the four');
 
  // K3. Does a route answer whether each tool can run? The Engine's backend matrix (GET /api/tools/toolsets/<name>/config)

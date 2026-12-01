@@ -171,6 +171,29 @@ test('an Agent made after a tool\'s key was entered is given it with the Company
  } finally { await fake.close(); }
 });
 
+test('a key removed or replaced while a later Agent is given it does not stay on that Agent with its old value', async () => {
+ const fake=await bothServing();
+ try {
+  madeCompany(fake,one);
+  const owner=sessions(fake,{owner:true});
+  await change(owner,{intent:'set',value});
+  const later=`ag-c${hex(1).slice(1)}`;
+  const engine=hermesEngine({address:fake.address,managementAddress:fake.managementAddress,profile:one.main,key:'test-only-key'});
+  await engine.provideAgent({name:later,instructions:'Makes images.'});
+  // The removal lands between the worker's reveal of the space's key and its write into the new profile.
+  const reveals=fake.settings.reveals;
+  const racing=change=>{ fake.settings.reveals=Object.assign([],{push:(...entries)=>{ fake.settings.reveals=reveals; change(); return reveals.push(...entries); }}); };
+  racing(()=>{ delete fake.settings.profiles.get(one.space).env.FAL_KEY; });
+  await engine.giveProviders({name:later,space:one.space,keeper:one.main});
+  assert.equal(envOf(fake,later).FAL_KEY,undefined,'the removed key is taken back from the later Agent');
+  // A replacement in the same place leaves the later Agent on the new value.
+  fake.settings.profiles.get(one.space).env.FAL_KEY=value;
+  racing(()=>{ fake.settings.profiles.get(one.space).env.FAL_KEY=`${value}-rotated`; });
+  await engine.giveProviders({name:later,space:one.space,keeper:one.main});
+  assert.equal(envOf(fake,later).FAL_KEY,`${value}-rotated`,'the replaced key is copied again');
+ } finally { await fake.close(); }
+});
+
 test('only an Administrator reads or changes the tools\' keys, checked on the server, and nothing is written for anyone else', async () => {
  const fake=await bothServing();
  try {

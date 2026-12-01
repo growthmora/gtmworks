@@ -24,11 +24,12 @@ export STACK_MOUNTS="$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro
 $PROBE_DIR/plugin:/opt/hermes/plugins/gtmworks:ro"
 export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2
 TMPDIR=/opt/data/cache/scratch"
+if [ "${PROBE_KEEP:-0}" = 1 ]; then trap 'echo "the plugin it mounted is in $PROBE_DIR"' EXIT INT TERM
+else trap 'sh "$REPO/docs/engine-probes/engine-stack/stack.sh" down "$NAME"; rm -rf "$PROBE_DIR"' EXIT INT TERM; fi
+# The stack is left up by stack.sh itself; the trap above takes it down unless PROBE_KEEP=1, also when its start fails.
 KEEP=1 sh "$REPO/docs/engine-probes/engine-stack/stack.sh" up "$NAME"
 STATE=${STACK_STATE:-${TMPDIR:-/tmp}/gtmworks-engine-stack}
 grep -q '^  enabled: \[gtmworks\]$' "$REPO/scripts/engine-managed.yml" || { echo 'scripts/engine-managed.yml no longer enables only gtmworks: the probe cannot say so' >&2; exit 1; }
-if [ "${PROBE_KEEP:-0}" = 1 ]; then trap 'echo "the plugin it mounted is in $PROBE_DIR"' EXIT INT TERM
-else trap 'sh "$REPO/docs/engine-probes/engine-stack/stack.sh" down "$NAME"; rm -rf "$PROBE_DIR"' EXIT INT TERM; fi
 set -a; . "$STATE/$NAME.env"; set +a
 cd "$REPO"
 node "$HERE/probe.mjs"
