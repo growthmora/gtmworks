@@ -81,6 +81,9 @@ test('a list or a group is shown as it is, marked as one gtmworks cannot edit ye
  assert.deepEqual([setting('fallback_providers').shape,setting('fallback_providers').value],['list',['a','b']]);
  assert.deepEqual([setting('display.extra').shape,setting('display.extra').value],['group',{nested:1}]);
  assert.equal(setting('model').shape,null);
+ // A group's own keys in a refused family never leave the server with it.
+ const grouped=advancedSettings({schema:{fields:{'display.extra':schema.fields['display.extra']}},config:{display:{extra:{shown:1,api_key:'sk-test-never-leaves',auth:{token:'t'}}}}});
+ assert.deepEqual(grouped.categories[0].settings[0].value,{shown:1,auth:{}});
 });
 
 test('a search by a word of a name or a description keeps only the settings that hold it', () => {
@@ -131,7 +134,7 @@ test('an Engine that cannot be read answers its state and no settings', async ()
 });
 
 test('the tab\'s own words are in both catalogues, and the Settings tab\'s group no longer says Advanced', () => {
- for(const key of ['settingsTabAdvanced','advancedIntro','advancedSearch','advancedSearchPh','advancedLeftOut','advancedHeld','advancedNotEditable','advancedNone','advancedUnread','advancedChoices','advancedReadOnly','settingsGroupMore']) {
+ for(const key of ['settingsTabAdvanced','advancedSearch','advancedSearchPh','advancedLeftOut','advancedHeld','advancedNotEditable','advancedNone','advancedUnread','advancedChoices','advancedReadOnly','settingsGroupMore']) {
   assert.ok(typeof en[key]==='string'&&en[key],`${key} in en`);
   assert.ok(typeof ar[key]==='string'&&ar[key],`${key} in ar`);
  }

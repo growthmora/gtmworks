@@ -216,7 +216,7 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
    {tab==='advanced'
     // Advanced settings (#1211): every setting the Engine publishes for the Agent, read by the browser after the page is
     // drawn (ADR 0030), an Administrator's alone: agentTab opens it for no other Role, and its route refuses them.
-    ?<AdvancedSettingsPart company={company} agent={{id:agent.id,name:agent.name}} asked={readAt}/>
+    ?<AdvancedSettingsPart company={company} agent={agent.id} asked={readAt}/>
     :tab==='memory'
     ?<div className="dp-sections"><AgentMemoryPart key={agent.id} company={company} agent={{id:agent.id,name:agent.name}} canReset={owner} canEdit={canManage} canForget={owner} knowledgeHref={canWrite?overlayHref(slug,'knowledge'):undefined} introAsHelp/></div>
     :(<>

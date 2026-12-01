@@ -18,22 +18,21 @@ const url=(company:string,agent:string)=>`/api/agent-advanced-settings?${new URL
 // A value as Hermes's config holds it: text as it is, a number, true or false, a list or a group as JSON; none is a dash.
 const shown=(value:unknown)=>value===null||value===undefined||value===''?'—':typeof value==='string'?value:JSON.stringify(value);
 
-export function AdvancedSettingsPart({company,agent,asked}:{company:string,agent:{id:string,name:string},asked:number}) {
+export function AdvancedSettingsPart({company,agent,asked}:{company:string,agent:string,asked:number}) {
  const {t}=useI18n();
  const [query,setQuery]=useState('');
  const wanted=useDeferredValue(query);
- const read=useSettingsPart<Read>(url(company,agent.id),asked,data=>data?.state==='found'&&Array.isArray(data.categories));
+ const read=useSettingsPart<Read>(url(company,agent),asked,data=>data?.state==='found'&&Array.isArray(data.categories));
  const categories=read.data?.state==='found'?read.data.categories:null;
- const found=categories?.map(category=>({...category,settings:category.settings.filter(setting=>matchesSetting(setting,wanted))})).filter(category=>category.settings.length)??[];
+ const matching=categories?.map(category=>({...category,settings:category.settings.filter(setting=>matchesSetting(setting,wanted))})).filter(category=>category.settings.length)??[];
  return <div className="dp-sections adv">
-  <p className="set-hint" id="adv-intro">{t('advancedIntro',agent.name)}</p>
   <p className="ro-note" id="adv-left-out"><SettingsIcon name="shield"/><span>{t('advancedLeftOut')}</span></p>
   <div className="adv-search"><label className="sr-only" htmlFor="adv-q">{t('advancedSearch')}</label>
    <input type="search" id="adv-q" className="set-input" autoComplete="off" placeholder={t('advancedSearchPh')} value={query} onChange={event=>setQuery(event.target.value)}/></div>
   {firstReading(read)?<PartReading/>
    :!categories?<div className="panel-card"><p className="panel-empty" id="adv-unread">{t('advancedUnread')}</p></div>
-   :!found.length?<div className="panel-card"><p className="panel-empty" id="adv-none">{t('advancedNone')}</p></div>
-   :found.map(category=><section key={category.name} className="dp-sec adv-cat" aria-labelledby={`adv-h-${category.name}`}>
+   :!matching.length?<div className="panel-card"><p className="panel-empty" id="adv-none">{t('advancedNone')}</p></div>
+   :matching.map(category=><section key={category.name} className="dp-sec adv-cat" aria-labelledby={`adv-h-${category.name}`}>
     <h5 className="dp-label" id={`adv-h-${category.name}`}><bdi dir="ltr">{category.name}</bdi></h5>
     <ul className="panel-card">{category.settings.map(setting=><li key={setting.key} className="panel-row adv-row" data-key={setting.key}>
      <span className="panel-row__text">

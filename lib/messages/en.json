@@ -672,7 +672,6 @@
   "settingsTabMemory": "Memory",
   "settingsTabAdvanced": "Advanced settings",
   "settingsGroupMore": "More",
-  "advancedIntro": "Every setting the Engine publishes for {0}, in its own words and groups. You can read them here; changing them comes later.",
   "advancedSearch": "Search settings",
   "advancedSearchPh": "A setting’s name or description",
   "advancedLeftOut": "Settings for keys, sign-ins, Providers, apps’ servers, approvals, security, the gateway and where commands run aren’t shown here.",
