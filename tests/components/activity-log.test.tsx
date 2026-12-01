@@ -1,13 +1,20 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { act, type ComponentProps } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
-import type { ComponentProps } from 'react';
-import { LogFilters } from '@/app/c/[slug]/log/log-client';
+import { cdp, page } from 'vitest/browser';
+// Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
+import type {} from '@vitest/browser-playwright';
+import { FeedWhen, LogDays, LogFilters } from '@/app/c/[slug]/log/log-client';
+import { LogEntry } from '@/app/c/[slug]/log/entries';
 import { LogEmpty } from '@/app/c/[slug]/log/parts';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
 import { logEmptyNote } from '@/lib/activity-log.mjs';
 import { twoFrames } from './two-frames';
+import '@/app/globals.css';
+import '@/app/log.css';
 
 // The Activity log's filters and its empty note, as the page draws them (moved from activity-log.spec.ts, #218). A
 // choice reloads the page with the filter in its address, so the router's push is what a choice does.
@@ -53,4 +60,35 @@ test('a filter whose person or Agent is no longer listed shows as such, and Ever
  await expect.element(screen.getByLabelText('Who')).toHaveValue('all');
  // The old board's Card filter left with it (#846).
  expect(screen.getByLabelText('Card').elements()).toHaveLength(0);
+});
+
+// #818: the log draws its times and day headings through the one reader-zone rule (app/agent-made.tsx). The server, in
+// UTC, draws them in UTC and hidden; once the page hydrates in Cairo (two hours ahead in November, so 22:30 UTC is the
+// next day there) the day heading, the row's numeric hour and a feed's day · time read Cairo's, with no hydration error.
+test('the log\'s day headings and times the server drew in UTC read in the reader\'s own zone once it hydrates', async () => {
+ const zone = (timezoneId: string) => cdp().send('Emulation.setTimezoneOverride', { timezoneId });
+ onTestFinished(async () => { await zone(''); });
+ const row = { id: 1, created_at: '2025-11-12T22:30:00Z', actor_kind: 'system', actor_id: null, subject: 'company', action: 'company.created' } as const;
+ const view = (language: 'en' | 'ar') => <LanguageProvider language={language}><div className="gw"><div className="log-page">
+  <LogDays items={[{ id: 1, at: row.created_at, node: <LogEntry row={row} people={{} as never} me="" t={i18n(language).t} language={language}/> }]}/>
+  <FeedWhen value="2025-11-12T06:05:00Z"/>
+ </div></div></LanguageProvider>;
+ for (const [language, utc, cairo] of [
+  ['en', ['Wed, Nov 12', '10:30 PM', 'Wed, Nov 12 · 6:05 AM'], ['Thu, Nov 13', '12:30 AM', 'Wed, Nov 12 · 8:05 AM']],
+  ['ar', ['الأربعاء، 12 نوفمبر', '10:30 م', 'الأربعاء، 12 نوفمبر · 6:05 ص'], ['الخميس، 13 نوفمبر', '12:30 ص', 'الأربعاء، 12 نوفمبر · 8:05 ص']],
+ ] as const) {
+  await zone('UTC');
+  const host = document.body.appendChild(document.createElement('div'));
+  host.innerHTML = renderToString(view(language));
+  const drawn = () => [...host.querySelectorAll('.lg-day__h, time')];
+  expect(drawn().map(node => [node.textContent, getComputedStyle(node).visibility])).toEqual(utc.map(text => [text, 'hidden']));
+  await zone('Africa/Cairo');
+  const recoverable = vi.fn();
+  const root = await act(async () => hydrateRoot(host, view(language), { onRecoverableError: recoverable }));
+  try {
+   await expect.poll(() => drawn().map(node => node.textContent)).toEqual(cairo);
+   expect(drawn().map(node => getComputedStyle(node).visibility)).toEqual(cairo.map(() => 'visible'));
+   expect(recoverable).not.toHaveBeenCalled();
+  } finally { act(() => root.unmount()); host.remove(); }
+ }
 });
