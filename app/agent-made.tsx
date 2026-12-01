@@ -51,7 +51,7 @@ export function ReaderTime({at,className,orDay=false,hour='2-digit'}:{at:string,
 }
 // The time of day in the reader's language and zone, from a formatter built once (lib/activity-log dateFormatter), for a
 // time drawn inside a longer line: the log's "Today · 2:40 PM", the made line's sentence, the usage reset's.
-export function clockOf(at:string,language:Language,zone:string|undefined,hour:'2-digit'|'numeric'='numeric') {
+export function clockOf(at:string|Date,language:Language,zone:string|undefined,hour:'2-digit'|'numeric') {
  return dateFormatter(localeFor(language),{hour,minute:'2-digit',timeZone:zone}).format(new Date(at));
 }
 export function madeDay(at:string,language:Language,zone:string|undefined) {
@@ -67,13 +67,13 @@ export function useSaidWhen(at:string) {
  const {t,language}=useI18n(); const zone=useZone();
  const day=dayOf(at,zone); const today=dayOf(new Date().toISOString(),zone);
  const yesterday=new Date(new Date(`${today}T00:00:00Z`).getTime()-86400000).toISOString().slice(0,10);
- const time=clockOf(at,language,zone);
+ const time=clockOf(at,language,zone,'numeric');
  return {zone,when:day===today?`${t('logToday')} · ${time}`:day===yesterday?`${t('logYesterday')} · ${time}`:madeDay(at,language,zone)};
 }
 export function MadeLine({made,where}:{made:Made,where:'panel'|'sov'|'empty'}) {
  const {t,language}=useI18n(); const zone=useZone();
  const today=dayOf(new Date().toISOString(),zone)===dayOf(made.at,zone);
- const when=today?clockOf(made.at,language,zone):madeDay(made.at,language,zone);
+ const when=today?clockOf(made.at,language,zone,'numeric'):madeDay(made.at,language,zone);
  const text=made.mine?t(today?'agentMadeTodayMine':'agentMadeOnMine',when):t(today?'agentMadeToday':'agentMadeOn',when,made.by||t('member'));
  return <p className={`born born--${where}`} data-utc={zone}><ShellIcon name="spark"/><span>{text}</span></p>;
 }

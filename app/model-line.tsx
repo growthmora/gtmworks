@@ -24,7 +24,7 @@ export function ModelLine({cause,agent,slug,owner,resets,ranOut}:{cause:ModelCau
  const at=cause==='noAccess'&&resets?new Date(resets):null;
  const reset=at&&!Number.isNaN(at.getTime())&&<><time dateTime={at.toISOString()} data-utc={zone}>{t('modelUsageResets',
   at.toLocaleDateString(localeFor(language),{weekday:'short',day:'numeric',month:'short',timeZone:zone}),
-  clockOf(at.toISOString(),language,zone,'2-digit'))}</time>{' '}</>;
+  clockOf(at,language,zone,'2-digit'))}</time>{' '}</>;
  // Each name is the Owner's own words, so it keeps its own direction (design-reference: bx).
  const names=ranOut?.length?new Intl.ListFormat(localeFor(language),{type:'conjunction'}).formatToParts(ranOut)
   .map((part,index)=>part.type==='element'?<bdi key={index}>{part.value}</bdi>:part.value):null;

@@ -36,7 +36,7 @@ export function LogDays({items,oldestFirst=false}:{items:{id:number,at:string,no
 
 export function FeedWhen({value,className='feed__m'}:{value:string,className?:string}) {
  const {zone,name}=useDayName(); const {language}=useI18n();
- const time=clockOf(value,language,zone);
+ const time=clockOf(value,language,zone,'numeric');
  return <time className={className} dateTime={value} data-utc={zone}>{name(dayOf(value,zone))} · {time}</time>;
 }
 
