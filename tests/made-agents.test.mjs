@@ -129,14 +129,14 @@ test('the slow check adds what was missed, naming no one, every five minutes, an
   const db=adopting(); const rows=[{company_id:company,profile:main}];
   const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
   let at=1_800_000_000_000; const memory={drift:0}; const now=()=>at;
-  assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:1});
+  assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:1,acts:0});
   assert.deepEqual(db.calls.map(call=>call.args),[{c:company,profiles:[{profile:'ag-b8850000000000000000000000000002',name:'Ads',speciality:'Runs the ads.'}],owner:null}]);
   at+=60000;
-  assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0},'not again within five minutes');
+  assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:0},'not again within five minutes');
   // A second Company on the same Engine: neither is read.
   engineRecord(other,fake); rows.push({company_id:other,profile:companyProfile(other)});
   at+=300000; db.calls.length=0;
-  assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0});
+  assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:0});
   assert.deepEqual(db.calls,[]);
  } finally { engineRecord(other,null); await fake.close(); }
 });

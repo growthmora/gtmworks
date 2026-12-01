@@ -107,6 +107,13 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([toggled.from, toggled.to], [{ key: 'logOn' }, { key: 'logOff' }]);
  const unknown = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'gone.away', old: 'a', new: 'b' } });
  assert.equal(unknown.act[1].key, 'settingUnknown', 'a setting this version does not list is never its raw key');
+ // The main Agent changed an Agent's learning mode for an Administrator (#1134): two approvals, one act, in the words
+ // the Learning screen uses, a mixed mode included.
+ const learning = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'learning_mode', old: 'auto', new: 'ask' } });
+ assert.deepEqual([learning.act, learning.from, learning.to], [['logActSettingChanged', { key: 'settingsLearning' }, { text: 'Ads' }], { key: 'settingsLearnOnItsOwn' }, { key: 'settingsLearnAsks' }]);
+ assert.deepEqual(describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'learning_mode', old: 'mixed', new: 'auto' } }).from, { key: 'settingsLearnMixedName' });
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActSettingChanged', i18n(language).t('settingsLearning'), 'Ads')),
+  ['changed Learning in the settings of Ads', 'غيّر التعلّم في إعدادات Ads']);
  // An Agent's memory cleared by the Owner (#350): the Agent is named, and no note text is ever in the row.
  const cleared = describeEntry({ subject: 'agent', action: 'memory_reset', agent_id: lead, details: { agent_name: 'Ads' } });
  assert.deepEqual([cleared.act, cleared.obj], [['logActMemoryReset', { text: 'Ads' }], undefined]);

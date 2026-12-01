@@ -7465,6 +7465,7 @@ begin
     when new.action in ('app_connected','app_disconnected','app_keys_replaced') then jsonb_build_object('app',new.app)
      ||case when new.agent_id is null then '{}'::jsonb else jsonb_strip_nulls(jsonb_build_object('agent_name',(select a.name from public.hermes_agents a where a.id=new.agent_id))) end
      ||case when new.env_names is null then '{}'::jsonb else jsonb_build_object('keys',to_jsonb(new.env_names)) end
+    when new.action in ('tool_key_entered','tool_key_replaced','tool_key_removed') then jsonb_build_object('keys',to_jsonb(new.env_names))
     when new.action in ('subscription_connected','subscription_disconnected','provider_key_set','provider_key_removed') then jsonb_build_object('provider',new.provider)
     when new.action='provider_switched' then jsonb_build_object('provider',new.provider,'from_name',new.from_name,'to_name',new.to_name)
     when new.action='fallback_model_used' then jsonb_build_object('from_provider',new.from_provider,'from_model',new.from_model,'to_provider',new.to_provider,'to_model',new.to_model)
@@ -9759,6 +9760,60 @@ $$;
 ALTER FUNCTION public.record_lead_soul(c uuid, engine_profile text) OWNER TO postgres;
 
 --
+-- Name: record_main_agent_setting(uuid, text, uuid, uuid, text, jsonb, jsonb, text, double precision); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_main_agent_setting(c uuid, act text, actor uuid, agent uuid, setting text, old_value jsonb, new_value jsonb, field text DEFAULT NULL::text, acted_at double precision DEFAULT NULL::double precision) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if c is null or act is null or act !~ '^[0-9a-f]{32}$' then raise exception 'settingInvalid' using errcode='22023'; end if;
+ if setting is null or setting !~ '^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}$' then raise exception 'settingInvalid' using errcode='22023'; end if;
+ if field is not null and field <> 'instructions' then raise exception 'settingInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c)
+  then raise exception 'settingAgentUnknown' using errcode='P0002'; end if;
+ if jsonb_typeof(coalesce(old_value,'null'::jsonb)) not in ('null','string','number','boolean')
+  or jsonb_typeof(coalesce(new_value,'null'::jsonb)) not in ('null','string','number','boolean')
+  then raise exception 'settingInvalid' using errcode='22023'; end if;
+ if public.secret_like(coalesce(old_value#>>'{}','')) or public.secret_like(coalesce(new_value#>>'{}',''))
+  then raise exception 'settingSecret' using errcode='22023'; end if;
+ -- A Conversation's live read and the slow pass can read the same act at once: the lock makes the check and the insert one
+ -- decision, so the second caller answers false instead of writing the row twice.
+ perform pg_advisory_xact_lock(hashtextextended('main_agent_setting:'||act,0));
+ if exists(select 1 from public.company_log g
+   where g.company_id=c and g.source='hermes_agent_audit' and g.details ? 'act' and g.details->>'act'=act) then return false; end if;
+ -- The Administrator whose marked session asked. With the act's time, the role they held then counts, so a change that
+ -- really happened is logged even after they stopped being an Owner; without it (an older caller), an active Owner now.
+ if actor is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=actor)
+  then raise exception 'settingNotAllowed' using errcode='42501'; end if;
+ if acted_at is null then
+  if not exists(select 1 from public.members m
+    where m.company_id=c and m.person_id=actor and m.role='owner' and m.removed_at is null)
+   then raise exception 'settingNotAllowed' using errcode='42501'; end if;
+ else
+  if coalesce(
+    (select coalesce(a.after_data->>'role',a.before_data->>'role') from public.member_audit a
+      where a.company_id=c and a.person_id=actor and a.created_at <= to_timestamp(acted_at)
+      order by a.created_at desc, a.id desc limit 1),
+    (select m.role::text from public.members m where m.company_id=c and m.person_id=actor)
+  ) <> 'owner'
+   or exists(select 1 from public.members m where m.company_id=c and m.person_id=actor
+     and m.removed_at is not null and m.removed_at <= to_timestamp(acted_at))
+   then raise exception 'settingNotAllowed' using errcode='42501'; end if;
+ end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,actor,public.log_actor_kind(c,actor),(select name from public.people where id=actor),
+   'agent',agent,'agent_setting_changed',
+   jsonb_strip_nulls(jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),
+    'setting',setting,'field',field,'old',old_value,'new',new_value,'act',act)),
+   'hermes_agent_audit',nextval('public.agent_log_ids'),now());
+ return true;
+end $_$;
+
+ALTER FUNCTION public.record_main_agent_setting(c uuid, act text, actor uuid, agent uuid, setting text, old_value jsonb, new_value jsonb, field text, acted_at double precision) OWNER TO postgres;
+
+--
 -- Name: record_permission_allowed(uuid, uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9922,6 +9977,22 @@ begin
 end $_$;
 
 ALTER FUNCTION public.record_subscription_change(c uuid, provider text, connected boolean, session text) OWNER TO postgres;
+
+--
+-- Name: record_tool_key_change(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_tool_key_change(c uuid, key_name text, change text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if not public.is_company_owner(c) then raise exception 'toolKeyNotAllowed' using errcode='42501'; end if;
+ if coalesce(key_name,'') !~ '^[A-Z][A-Z0-9_]{2,63}$' or change is null or change not in ('entered','replaced','removed') then raise exception 'toolKeyInvalid' using errcode='22023'; end if;
+ insert into public.company_audit(company_id,actor_id,action,env_names) values (c,auth.uid(),'tool_key_'||change,array[key_name]);
+end $_$;
+
+ALTER FUNCTION public.record_tool_key_change(c uuid, key_name text, change text) OWNER TO postgres;
 
 --
 -- Name: record_unfinished_provider_key(uuid, text, text[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13598,9 +13669,9 @@ CREATE TABLE public.company_audit (
     to_provider text,
     to_model text,
     env_names text[],
-    CONSTRAINT company_audit_action_check CHECK ((action = ANY (ARRAY['company_renamed'::text, 'agent_level_changed'::text, 'company_knowledge_changed'::text, 'app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text, 'subscription_connected'::text, 'subscription_disconnected'::text, 'provider_key_set'::text, 'provider_key_removed'::text, 'provider_switched'::text, 'fallback_model_used'::text]))),
-    CONSTRAINT company_audit_env_names CHECK ((((env_names IS NULL) AND (action <> 'app_keys_replaced'::text)) OR ((env_names IS NOT NULL) AND (action = ANY (ARRAY['app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text])) AND ((cardinality(env_names) >= 1) AND (cardinality(env_names) <= 20)) AND (array_position(env_names, NULL::text) IS NULL) AND (array_to_string(env_names, ' '::text) ~ '^[A-Z_][A-Z0-9_]{0,63}( [A-Z_][A-Z0-9_]{0,63})*$'::text)))),
-    CONSTRAINT company_audit_values CHECK ((((action = 'company_renamed'::text) AND (old_name IS NOT NULL) AND (new_name IS NOT NULL)) OR ((action = 'agent_level_changed'::text) AND ((old_level >= 1) AND (old_level <= 3)) AND ((new_level >= 1) AND (new_level <= 3))) OR ((action = 'company_knowledge_changed'::text) AND (knowledge_part IS NOT NULL) AND (knowledge_cleared IS NOT NULL)) OR ((action = ANY (ARRAY['app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text])) AND (app IS NOT NULL)) OR ((action = ANY (ARRAY['subscription_connected'::text, 'subscription_disconnected'::text])) AND (provider = ANY (ARRAY['openai-codex'::text, 'anthropic'::text]))) OR ((action = ANY (ARRAY['provider_key_set'::text, 'provider_key_removed'::text])) AND (provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text)) OR ((action = 'provider_switched'::text) AND (actor_id IS NULL) AND (switch_id IS NOT NULL) AND (from_account IS NOT NULL) AND (to_account IS NOT NULL) AND (from_name IS NOT NULL) AND (to_name IS NOT NULL) AND (provider = ANY (ARRAY['openai-codex'::text, 'anthropic'::text])) AND (switch_id ~ '^[0-9a-f]{32}$'::text) AND (from_account ~ '^[A-Za-z0-9_-]{1,64}$'::text) AND (to_account ~ '^[A-Za-z0-9_-]{1,64}$'::text) AND (from_account <> to_account) AND (from_name = btrim(from_name)) AND ((char_length(from_name) >= 1) AND (char_length(from_name) <= 80)) AND (from_name !~ '[[:cntrl:]]'::text) AND (to_name = btrim(to_name)) AND ((char_length(to_name) >= 1) AND (char_length(to_name) <= 80)) AND (to_name !~ '[[:cntrl:]]'::text)) OR ((action = 'fallback_model_used'::text) AND (actor_id IS NULL) AND (run_id IS NOT NULL) AND (from_provider IS NOT NULL) AND (from_model IS NOT NULL) AND (to_provider IS NOT NULL) AND (to_model IS NOT NULL) AND (run_id ~ '^[\w.:-]{1,200}$'::text) AND (from_provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text) AND (to_provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text) AND (from_model ~ '^[^\s[:cntrl:]]{1,200}$'::text) AND (to_model ~ '^[^\s[:cntrl:]]{1,200}$'::text) AND ((from_provider IS DISTINCT FROM to_provider) OR (from_model IS DISTINCT FROM to_model)))))
+    CONSTRAINT company_audit_action_check CHECK ((action = ANY (ARRAY['company_renamed'::text, 'agent_level_changed'::text, 'company_knowledge_changed'::text, 'app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text, 'subscription_connected'::text, 'subscription_disconnected'::text, 'provider_key_set'::text, 'provider_key_removed'::text, 'provider_switched'::text, 'fallback_model_used'::text, 'tool_key_entered'::text, 'tool_key_replaced'::text, 'tool_key_removed'::text]))),
+    CONSTRAINT company_audit_env_names CHECK ((((env_names IS NULL) AND (action <> ALL (ARRAY['app_keys_replaced'::text, 'tool_key_entered'::text, 'tool_key_replaced'::text, 'tool_key_removed'::text]))) OR ((env_names IS NOT NULL) AND (action = ANY (ARRAY['app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text, 'tool_key_entered'::text, 'tool_key_replaced'::text, 'tool_key_removed'::text])) AND ((cardinality(env_names) >= 1) AND (cardinality(env_names) <= 20)) AND (array_position(env_names, NULL::text) IS NULL) AND (array_to_string(env_names, ' '::text) ~ '^[A-Z_][A-Z0-9_]{0,63}( [A-Z_][A-Z0-9_]{0,63})*$'::text)))),
+    CONSTRAINT company_audit_values CHECK ((((action = 'company_renamed'::text) AND (old_name IS NOT NULL) AND (new_name IS NOT NULL)) OR ((action = 'agent_level_changed'::text) AND ((old_level >= 1) AND (old_level <= 3)) AND ((new_level >= 1) AND (new_level <= 3))) OR ((action = 'company_knowledge_changed'::text) AND (knowledge_part IS NOT NULL) AND (knowledge_cleared IS NOT NULL)) OR ((action = ANY (ARRAY['app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text])) AND (app IS NOT NULL)) OR ((action = ANY (ARRAY['subscription_connected'::text, 'subscription_disconnected'::text])) AND (provider = ANY (ARRAY['openai-codex'::text, 'anthropic'::text]))) OR ((action = ANY (ARRAY['provider_key_set'::text, 'provider_key_removed'::text])) AND (provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text)) OR ((action = ANY (ARRAY['tool_key_entered'::text, 'tool_key_replaced'::text, 'tool_key_removed'::text])) AND (cardinality(env_names) = 1)) OR ((action = 'provider_switched'::text) AND (actor_id IS NULL) AND (switch_id IS NOT NULL) AND (from_account IS NOT NULL) AND (to_account IS NOT NULL) AND (from_name IS NOT NULL) AND (to_name IS NOT NULL) AND (provider = ANY (ARRAY['openai-codex'::text, 'anthropic'::text])) AND (switch_id ~ '^[0-9a-f]{32}$'::text) AND (from_account ~ '^[A-Za-z0-9_-]{1,64}$'::text) AND (to_account ~ '^[A-Za-z0-9_-]{1,64}$'::text) AND (from_account <> to_account) AND (from_name = btrim(from_name)) AND ((char_length(from_name) >= 1) AND (char_length(from_name) <= 80)) AND (from_name !~ '[[:cntrl:]]'::text) AND (to_name = btrim(to_name)) AND ((char_length(to_name) >= 1) AND (char_length(to_name) <= 80)) AND (to_name !~ '[[:cntrl:]]'::text)) OR ((action = 'fallback_model_used'::text) AND (actor_id IS NULL) AND (run_id IS NOT NULL) AND (from_provider IS NOT NULL) AND (from_model IS NOT NULL) AND (to_provider IS NOT NULL) AND (to_model IS NOT NULL) AND (run_id ~ '^[\w.:-]{1,200}$'::text) AND (from_provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text) AND (to_provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text) AND (from_model ~ '^[^\s[:cntrl:]]{1,200}$'::text) AND (to_model ~ '^[^\s[:cntrl:]]{1,200}$'::text) AND ((from_provider IS DISTINCT FROM to_provider) OR (from_model IS DISTINCT FROM to_model)))))
 );
 
 ALTER TABLE public.company_audit OWNER TO postgres;
@@ -16246,6 +16317,12 @@ CREATE UNIQUE INDEX company_audit_switch ON public.company_audit USING btree (co
 --
 
 CREATE INDEX company_links_company ON public.company_links USING btree (company_id, created_at DESC);
+
+--
+-- Name: company_log_agent_act; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX company_log_agent_act ON public.company_log USING btree (company_id, ((details ->> 'act'::text))) WHERE ((source = 'hermes_agent_audit'::text) AND (details ? 'act'::text));
 
 --
 -- Name: company_log_by_card; Type: INDEX; Schema: public; Owner: postgres
@@ -22830,6 +22907,13 @@ REVOKE ALL ON FUNCTION public.record_lead_soul(c uuid, engine_profile text) FROM
 GRANT ALL ON FUNCTION public.record_lead_soul(c uuid, engine_profile text) TO service_role;
 
 --
+-- Name: FUNCTION record_main_agent_setting(c uuid, act text, actor uuid, agent uuid, setting text, old_value jsonb, new_value jsonb, field text, acted_at double precision); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_main_agent_setting(c uuid, act text, actor uuid, agent uuid, setting text, old_value jsonb, new_value jsonb, field text, acted_at double precision) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_main_agent_setting(c uuid, act text, actor uuid, agent uuid, setting text, old_value jsonb, new_value jsonb, field text, acted_at double precision) TO service_role;
+
+--
 -- Name: FUNCTION record_permission_allowed(c uuid, conversation uuid, entries text[]); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22883,6 +22967,13 @@ GRANT ALL ON FUNCTION public.record_shared_space(c uuid, folder text) TO service
 
 REVOKE ALL ON FUNCTION public.record_subscription_change(c uuid, provider text, connected boolean, session text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.record_subscription_change(c uuid, provider text, connected boolean, session text) TO authenticated;
+
+--
+-- Name: FUNCTION record_tool_key_change(c uuid, key_name text, change text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_tool_key_change(c uuid, key_name text, change text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_tool_key_change(c uuid, key_name text, change text) TO authenticated;
 
 --
 -- Name: FUNCTION record_unfinished_provider_key(c uuid, key_provider text, missed text[]); Type: ACL; Schema: public; Owner: postgres

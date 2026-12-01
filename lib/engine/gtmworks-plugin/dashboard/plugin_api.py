@@ -1,9 +1,9 @@
 """The plugin's own route on the Engine's management listener (#884), mounted at /api/plugins/gtmworks/ behind the
 Engine's key: gtmworks says, for the main Agent's profile (?profile=), which session is an Owner's, and takes a person's
-marks off again when they stop being an Owner (#886); for any Agent's profile, that its live command server of a name
-restarts from its saved entry once no Run of it is in progress (#1108, servers.py); and a person's answer to a sign-in
-Hermes's own connections tool started (#1133, connections.py), which the Engine's own callback route does not know.
-Nothing here opens a connection out of the Engine."""
+marks off again when they stop being an Owner (#886); it reads what the team tools carried out (#1134); for any Agent's
+profile, that its live command server of a name restarts from its saved entry once no Run of it is in progress (#1108,
+servers.py); and a person's answer to a sign-in Hermes's own connections tool started (#1133, connections.py), which the
+Engine's own callback route does not know. Nothing here opens a connection out of the Engine."""
 from __future__ import annotations
 
 import importlib.util
@@ -24,8 +24,14 @@ def _beside(name: str):
 connections = _beside("connections")
 marks = _beside("marks")
 servers = _beside("servers")
+acts = _beside("acts")
 
 router = APIRouter()
+
+
+class Offered(BaseModel):
+    provider: str = Field(min_length=1, max_length=64)
+    models: Optional[list[str]] = None
 
 
 class Mark(BaseModel):
@@ -34,6 +40,11 @@ class Mark(BaseModel):
     seconds: Optional[int] = None
     # The tools this mark lets the session use (#1133): `make`, `connections`, or none for both (an earlier release's).
     tools: Optional[list[str]] = None
+    # The Company's providers and the models each offers, as gtmworks's screens read them (#1134); a Provider the
+    # Administrators switched off is not here. `unread` says the list could not be read, which is not the same as a
+    # Company with no Providers.
+    access: Optional[list[Offered]] = None
+    unread: bool = False
 
 
 @router.get("/owner-sessions")
@@ -43,13 +54,23 @@ def listed():
 
 @router.post("/owner-sessions")
 def mark(body: Mark):
-    until = marks.mark(body.session_id, body.person, body.seconds, body.tools)
+    access = None if body.access is None else [{"provider": one.provider, "models": one.models} for one in body.access]
+    until = marks.mark(body.session_id, body.person, body.seconds, body.tools, access, body.unread)
     return {"ok": True, "session_id": body.session_id, "until": until}
 
 
 @router.delete("/owner-sessions")
 def forget(person: str = Query(min_length=1, max_length=200)):
     return {"ok": True, "person": person, "removed": marks.forget(person)}
+
+
+# What the team tools carried out, newest first, a session's own when it is named; by `after`, the acts after that one in
+# the order they were kept, so a reader that missed a page reads on (#1134).
+@router.get("/agent-acts")
+def agent_acts(session: Optional[str] = Query(default=None, min_length=1, max_length=200),
+               limit: int = Query(default=acts.NEWEST, ge=1, le=500),
+               after: Optional[int] = Query(default=None, ge=0)):
+    return {"acts": acts.listed(session, limit, after)}
 
 
 class Restart(BaseModel):

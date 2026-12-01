@@ -1,22 +1,26 @@
-"""gtmworks's plugin of every Engine profile (#884, spec #865; #1056, spec #1054): one tool, ``gtmworks_make_agent``, on the
-main Agent's profile only, and the rules every Agent keeps in its system prompt: publish or spend only when a person asks,
-do the work in the conversation with a Card only when a person asks or a Card needs more Cards (#1128), and connect an App
-only for an Administrator, only one already on the Apps screen (#1133).
+"""gtmworks's plugin of every Engine profile (#884, spec #865; #1056, spec #1054; #1134, spec #1124): the main Agent's
+team tools, ``gtmworks_make_agent`` and ``gtmworks_change_agent_setting``, on the main Agent's profile only, and the
+rules every Agent keeps in its system prompt: publish or spend only when a person asks, do the work in the conversation
+with a Card only when a person asks or a Card needs more Cards (#1128), manage the team for an Administrator, and connect
+an App only for an Administrator, only one already on the Apps screen (#1133).
 
 The plugin arrives with the install, mounted read-only where the Engine scans its bundled plugins (scripts/
 engine-template.yml), and the managed configuration enables it for every profile (scripts/engine-managed.yml). The Engine
 loads it for every profile at its start, so no profile holds a copy and no worker restarts a gateway for it
 (docs/engine-probes/profile-setup.md, questions 3 and 4).
 
-The tool writes what is the new Agent's own once, as it makes the profile (#1057): its Run key, its start folder in the
-Work sandbox, the line that reads the Company's shared Skills folder and its lock on the shared Skill. Nothing in gtmworks
-writes or checks them again.
+The tools write what is the Agent's own directly in the Engine. The make tool writes the new Agent's Run key, its start
+folder in the Work sandbox, the line that reads the Company's shared Skills folder and its lock on the shared Skill
+(#1057). The settings tool writes one Agent's own profile: its model, its Fallback model, its thinking effort, its
+learning mode or its instructions, through the same shape gtmworks's settings screens write, and answers the value before
+and after. Neither is written or checked again by gtmworks.
 
 The rule is a section of every session's system prompt (#1056), so it reaches a Run, a team chat turn, a Routine and a
 board worker on every profile, and no profile's own settings or instructions remove it. gtmworks tells the plugin, through
-its route (dashboard/plugin_api.py), that a session is an Owner's; the tool reads that mark from the plugin's data in the
-Engine's own volume (marks.py), so it decides with no call out of the Engine. In a marked session it makes the new Agent's
-profile from inside the Engine and answers with the profile's name; in any other it refuses with a reason the Agent can say.
+its route (dashboard/plugin_api.py), that a session is an Owner's; the tools read that mark from the plugin's data in the
+Engine's own volume (marks.py), so they decide with no call out of the Engine. In a marked session they act; in any other
+they refuse with a reason the Agent can say. Each act a team tool carried out is kept there too (acts.py), and gtmworks
+reads it through the same route and writes the Activity log entry with the Administrator's name.
 
 Hermes's own ``connections`` tool (#1133) is on for every Agent, and is gtmworks's in two ways: a ``pre_tool_call`` hook
 refuses it in a session no Administrator asked in, with the Apps screen's own words, and a ``post_tool_call`` hook keeps
@@ -27,9 +31,11 @@ profile is in progress, so the Agent's next Run uses it: gtmworks asks for it th
 is installed, and the plugin's turn hooks make it (servers.py).
 
 What it leans on: the session comes from the documented ``session_id`` the dispatcher passes a handler; making a profile
-comes from Engine internals (``hermes_cli.profiles``), listed in docs/engine-probes/plugin-tool.md, restarting a
-server from others listed in docs/engine-probes/server-restart.md, and the connections tool's waiting flow from others
-listed in docs/engine-probes/connections-tool.md; their probes are the check at each Engine pin bump.
+comes from Engine internals (``hermes_cli.profiles``), listed in docs/engine-probes/plugin-tool.md; the profile's model is
+written by the Engine's own ``_write_profile_model``, the call its dashboard's profile route makes, and its config and soul
+by ``read_user_config_raw`` and ``atomic_write_text``. Restarting a server comes from others listed in
+docs/engine-probes/server-restart.md, and the connections tool's waiting flow from others listed in
+docs/engine-probes/connections-tool.md. Each probe is the check at each Engine pin bump.
 """
 from __future__ import annotations
 
@@ -37,8 +43,9 @@ import json
 import os
 import re
 import uuid
+from pathlib import Path
 
-from . import connections, marks, servers
+from . import acts, connections, marks, servers
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -64,6 +71,30 @@ RULE = ("## Publishing and spending\n"
         "connects apps. For any other App, ask an Administrator to add it on the Apps screen.")
 HANDLED_TOOL = connections.TOOL
 
+# The main Agent's team tools, named in a section of its own prompt so it finds them whatever its instructions say
+# (#1134, spec #1124). It is the one profile they are registered on.
+TEAM_SECTION = "gtmworks-team"
+TEAM_RULE = ("## Managing the team\n"
+             "When an Administrator of this Company asks you in a private conversation, you manage the team: make an "
+             "Agent with the gtmworks_make_agent tool, and change another Agent's model, Fallback model, thinking effort, "
+             "learning mode or instructions with the gtmworks_change_agent_setting tool. In any other conversation these "
+             "tools refuse; tell the person that an Administrator asks for this in a private conversation with you.")
+
+# The settings the settings tool may write (#1134): the ones gtmworks's settings screens write, shipped beside this file
+# as JSON by scripts/plugin-settings.mjs from lib/agent-settings.mjs. tests/plugin-settings.test.mjs holds the two equal.
+SETTING_TOOL = "gtmworks_change_agent_setting"
+SETTINGS = json.loads((Path(__file__).with_name("settings.json")).read_text(encoding="utf-8"))["settings"]
+SETTING_KEYS = [entry["key"] for entry in SETTINGS]
+# What the install's managed configuration holds for every Agent (scripts/engine-managed.yml, ADR 0040): no profile write
+# moves it, so the tool refuses one with that reason rather than telling the person a change happened.
+MANAGED = ("platform_toolsets", "approvals", "bot_desktop", "skills.auto_load", "agent.disabled_toolsets", "plugins",
+           "terminal")
+MODEL_PAIR = re.compile(r"^([a-z0-9][a-z0-9._-]{0,63})/([^\s/][^\s]{0,199})$")
+# The section of an Agent's soul gtmworks owned before #1056. A profile that still holds one keeps it as it is; the
+# settings screen reads and writes the text outside it the same way (lib/engine/souls.mjs).
+RULES_MARKER = "<!-- gtmworks:rules -->"
+INSTRUCTION_FLOOR = 20000
+
 SCHEMA = {
     "name": TOOL,
     "description": ("Make a new Agent on the Company's team, for recurring or specialist work no Agent does. Only an Administrator "
@@ -80,6 +111,44 @@ SCHEMA = {
 }
 
 NOT_OWNER = "Only an Administrator of this Company can make an Agent. Ask an Administrator to make it."
+NOT_OWNER_SETTING = ("Only an Administrator of this Company can change an Agent's settings. An Administrator asks for "
+                     "this in a private Conversation with the main Agent.")
+HELD_SETTING = ("The Company's Engine holds this setting for every Agent, so it cannot be changed for one Agent.")
+UNKNOWN_SETTING = "I can change an Agent's model, Fallback model, thinking effort, learning mode or instructions."
+PROVIDERS_UNREAD = "The Company's Providers could not be read just now. Try again."
+MAIN_SETTING = "The main Agent's own settings are not changed this way. An Administrator changes them on its own page."
+
+SETTING_SCHEMA = {
+    "name": SETTING_TOOL,
+    "description": ("Change one setting of one Agent on the Company's team: its model, Fallback model, thinking effort, "
+                    "learning mode or instructions. Only an Administrator of the Company may ask for one in a private "
+                    "Conversation with the main Agent; for anyone else the tool refuses and says why. It answers the "
+                    "value before and after."),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "agent": {"type": "string", "description": "The Agent's name, as people call it."},
+            # No enum: the Engine validates tool_call's arguments against the schema, and a held key must reach the
+            # handler to be refused with its reason, not fail as an argument the schema does not know.
+            "setting": {"type": "string",
+                        "description": ("The setting to change, one of " + ", ".join(SETTING_KEYS) + ": model "
+                                        "(provider/model, as the settings screen lists it), fallback_model "
+                                        "(provider/model, or an empty value for none), agent.reasoning_effort "
+                                        "(thinking effort), learning_mode (ask or auto), or instructions (the Agent's "
+                                        "standing instructions). A setting the Engine holds for every Agent is refused.")},
+            "value": {"type": "string", "description": "The new value, as text."},
+        },
+        "required": ["agent", "setting", "value"],
+    },
+}
+
+
+class _Refusal(Exception):
+    """The Engine or this tool would not make the change; its words reach the Agent's reply, so never a path or a key."""
+
+
+def _held(setting: str) -> bool:
+    return any(setting == key or setting.startswith(f"{key}.") for key in MANAGED)
 
 
 def _answer(success: bool, **fields) -> str:
@@ -240,6 +309,294 @@ def _profile() -> str:
     return Path(str(get_hermes_home())).name
 
 
+def _config(path):
+    from hermes_cli.config import read_user_config_raw
+    return read_user_config_raw(Path(str(path)) / "config.yaml")
+
+
+def _save_config(path, config) -> None:
+    from utils import atomic_yaml_write
+    # shortcut: a read then an atomic write, as the settings screens' own save is; the Engine has no compare-and-swap, so
+    # a page save of the same profile at the same moment can overwrite one of the two. Upgrade when it writes with a version.
+    atomic_yaml_write(Path(str(path)) / "config.yaml", config, sort_keys=False)
+
+
+def _model_text(config) -> str | None:
+    model = config.get("model")
+    if isinstance(model, dict):
+        provider, name = model.get("provider"), model.get("default") or model.get("model")
+    elif isinstance(model, str):
+        provider, name = config.get("provider"), model
+    else:
+        provider = name = None
+    return f"{provider}/{name}" if isinstance(provider, str) and provider and isinstance(name, str) and name else None
+
+
+def _write_model(path, value: str, access=None) -> tuple[str | None, str | None]:
+    pair = MODEL_PAIR.match(value.strip())
+    if not pair:
+        raise _Refusal("A model is written as provider/model, as the Agent's settings screen lists it.")
+    if not _offered(path, pair.group(1), pair.group(2), access):
+        raise _Refusal("That model is not offered by a Provider this Company has switched on.")
+    before = _model_text(_config(path))
+    try:
+        # The Engine's own write, the one its dashboard's PUT /api/profiles/<name>/model makes (profiles.py 1056-1068):
+        # the same shape and the same check of the provider's models as the screen, never a config dict of our own.
+        from hermes_cli.web_routers.profiles import _write_profile_model
+        _write_profile_model(Path(str(path)), pair.group(1), pair.group(2))
+    except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
+        raise _Refusal(f"The Engine did not take the model ({type(exc).__name__}).") from None
+    after = _model_text(_config(path))
+    if after is None:
+        raise _Refusal("The Engine did not keep the model.")
+    return before, after
+
+
+def _chain_entries(raw) -> list[dict]:
+    values = raw if isinstance(raw, list) else [raw] if isinstance(raw, dict) else []
+    entries = []
+    for entry in values:
+        if not isinstance(entry, dict):
+            continue
+        provider = str(entry.get("provider") or "").strip()
+        model = str(entry.get("model") or "").strip()
+        if provider and model:
+            entries.append({"provider": provider, "model": model})
+    return entries
+
+
+def _chain_text(config) -> str | None:
+    # The Engine reads the new and the older key together (hermes_cli/fallback_config.py get_fallback_chain).
+    entries = [*_chain_entries(config.get("fallback_providers")), *_chain_entries(config.get("fallback_model"))]
+    return ", ".join(f"{entry['provider']}/{entry['model']}" for entry in entries) or None
+
+
+def _offered(path, provider: str, model: str, access=None) -> bool:
+    """Whether the Agent's own Engine offers this provider and model now, as the Fallback picker's list does (#620, #939):
+    the Engine's own options for that profile, whose providers are the Company's keys and sign-ins, with a Provider that
+    lost its sign-in left out. It is the same list the settings screen's model picker reads."""
+    from hermes_cli.inventory import build_model_options_payload, load_picker_context
+    from hermes_cli.web_server_profiles import _config_profile_scope
+    with _config_profile_scope(Path(str(path)).name):
+        payload = build_model_options_payload(load_picker_context())
+    engine_offers = False
+    for row in payload.get("providers") or []:
+        if not isinstance(row, dict) or str(row.get("slug") or "").lower() != provider.lower():
+            continue
+        if row.get("authenticated") is not False and model in (row.get("models") or []):
+            engine_offers = True
+    if not engine_offers or access is None:
+        return engine_offers
+    # The list gtmworks's screens offer, which leaves out a Provider the Administrators switched off: a null list is
+    # everything the Engine offers for that Provider, so the Engine check above is the whole of it.
+    wanted = provider.lower()
+    for row in access:
+        if not isinstance(row, dict) or str(row.get("provider") or "").lower() != wanted:
+            continue
+        models = row.get("models")
+        if models is None or (isinstance(models, list) and model in models):
+            return True
+    return False
+
+
+def _write_fallback(path, value: str, access=None) -> tuple[str | None, str | None]:
+    text = value.strip()
+    wanted = None
+    if text and text.casefold() not in ("none", "null"):
+        pair = MODEL_PAIR.match(text)
+        if not pair:
+            raise _Refusal("A Fallback model is written as provider/model, or left empty for none.")
+        wanted = f"{pair.group(1)}/{pair.group(2)}"
+        try:
+            offered = _offered(path, pair.group(1), pair.group(2), access)
+        except Exception:  # noqa: BLE001 - the Providers could not be read; never write what is not known to be offered
+            raise _Refusal("The Company's Providers could not be read just now. Try again.") from None
+        if not offered:
+            raise _Refusal("That Fallback model is not offered by a Provider this Company has switched on.")
+    config = _config(path)
+    before = _chain_text(config)
+    config["fallback_providers"] = ([{"provider": pair.group(1), "model": pair.group(2)}] if wanted
+                                    else [])
+    if _chain_entries(config.get("fallback_model")):
+        config["fallback_model"] = []
+    _save_config(path, config)
+    after = _chain_text(_config(path))
+    if after != wanted:
+        raise _Refusal("The Engine did not keep the Fallback model.")
+    return before, after
+
+
+def _effort(config) -> str:
+    agent = config.get("agent") if isinstance(config.get("agent"), dict) else {}
+    value = agent.get("reasoning_effort")
+    if value is None:
+        return "medium"  # the Engine's reading of an absent level (lib/engine-effort.mjs)
+    if value is False or (isinstance(value, str) and value.casefold() in ("false", "disabled")):
+        return "none"
+    return value
+
+
+def _write_effort(path, entry, value: str) -> tuple[str, str]:
+    choices = entry.get("choices") or []
+    if value not in choices:
+        raise _Refusal(f"The thinking effort is one of: {', '.join(choices)}.")
+    config = _config(path)
+    before = _effort(config)
+    config["agent"] = {**(config.get("agent") if isinstance(config.get("agent"), dict) else {}),
+                       "reasoning_effort": value}
+    _save_config(path, config)
+    after = _effort(_config(path))
+    if after != value:
+        raise _Refusal("The Engine did not keep the thinking effort.")
+    return before, after
+
+
+def _learning(config) -> str:
+    values = []
+    for part in ("memory", "skills"):
+        section = config.get(part)
+        values.append(section.get("write_approval") if isinstance(section, dict) else None)
+    if all(value is True for value in values):
+        return "ask"
+    # An absent approval is the Engine's default, off; one of each is mixed.
+    if all(value is False or value is None for value in values):
+        return "auto"
+    return "mixed"
+
+
+def _write_learning(path, entry, value: str) -> tuple[str, str]:
+    choices = entry.get("choices") or []
+    if value not in choices:
+        raise _Refusal(f"The learning mode is one of: {', '.join(choices)}.")
+    want = value == "ask"
+    config = _config(path)
+    before = _learning(config)
+    for part in entry.get("keys") or ():
+        section_name = part.split(".", 1)[0]
+        section = config.get(section_name) if isinstance(config.get(section_name), dict) else {}
+        config[section_name] = {**section, part.split(".", 1)[1]: want}
+    _save_config(path, config)
+    after = _learning(_config(path))
+    if after != value:
+        raise _Refusal("The Engine did not keep the learning mode.")
+    return before, after
+
+
+def _soul(path):
+    try:
+        return (Path(str(path)) / "SOUL.md").read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+
+
+def _outside_rules(soul: str) -> str:
+    at = soul.find(RULES_MARKER)
+    return (soul if at < 0 else soul[:at]).rstrip("\n")
+
+
+def _write_instructions(path, value: str) -> tuple[str, str]:
+    config = _config(path)
+    limit = config.get("context_file_max_chars")
+    limit = int(limit) if isinstance(limit, (int, float)) and not isinstance(limit, bool) and limit > 0 else INSTRUCTION_FLOOR
+    soul = _soul(path)
+    at = soul.find(RULES_MARKER)
+    section = soul[at:] if at >= 0 else ""
+    before = _outside_rules(soul)
+    text = value.strip()
+    if len(text) + len(section) > limit:
+        raise _Refusal(f"The instructions are longer than the Engine loads for this Agent ({limit} characters). Make them shorter.")
+    content = f"{text}\n{section}" if text and section else text or section
+    from utils import atomic_write_text
+    atomic_write_text(Path(str(path)) / "SOUL.md", content, preserve_mode=True, create_mode=0o644)
+    after = _outside_rules(_soul(path))
+    if after != text:
+        raise _Refusal("The Engine did not keep the instructions.")
+    return before, after
+
+
+def _agreed(profiles, name: str):
+    """The Agent's own profile with this name, "main" for the main Agent's, "several" when more than one Agent has it, or
+    None: only a profile named ag-<agent id> is an Agent's own, and names are not unique in the Engine."""
+    main = False
+    found = []
+    wanted = name.casefold()
+    for profile in profiles.list_profiles():
+        shown = (getattr(profile, "display_name", "") or "").strip()
+        if not shown or shown.casefold() != wanted:
+            continue
+        if str(getattr(profile, "name", "")).startswith("ag-"):
+            found.append(profile)
+        else:
+            main = True
+    if len(found) > 1:
+        return "several"
+    if found:
+        return found[0]
+    return "main" if main else None
+
+
+def change_agent_setting(args: dict, **kwargs) -> str:
+    session = str(kwargs.get("session_id") or "")
+    mark = marks.read(session)
+    # A team tool, as the make tool: a mark for App sign-ins alone (an Owner's Conversation with another Agent) lets none.
+    if not marks.allows(mark, "make"):
+        return _refused(NOT_OWNER_SETTING)
+    name = str(args.get("agent") or "").strip()
+    setting = str(args.get("setting") or "").strip()
+    value = args.get("value")
+    if not name:
+        return _refused("Say which Agent's setting to change, by its name.")
+    if _held(setting):
+        return _refused(HELD_SETTING)
+    entry = next((one for one in SETTINGS if one["key"] == setting), None)
+    if not entry:
+        return _refused(UNKNOWN_SETTING)
+    if not isinstance(value, str):
+        return _refused("Give the new value as text.")
+    if entry["kind"] in ("model", "fallback") and mark.get("unread"):
+        return _refused(PROVIDERS_UNREAD)
+    try:
+        from hermes_cli import profiles
+        found = _agreed(profiles, name)
+        if found == "main":
+            return _refused(MAIN_SETTING)
+        if found == "several":
+            return _refused(f"Several Agents are called {name}. Ask an Administrator to rename one, or tell me which one you mean by what it does.")
+        if not found:
+            return _refused(f"No Agent named {name} is on the team.")
+        path = profiles.get_profile_dir(found.name)
+        kind = entry["kind"]
+        access = mark.get("access")
+        if kind == "model":
+            before, after = _write_model(path, value, access)
+        elif kind == "fallback":
+            before, after = _write_fallback(path, value, access)
+        elif kind == "effort":
+            before, after = _write_effort(path, entry, value)
+        elif kind == "learning":
+            before, after = _write_learning(path, entry, value)
+        else:
+            before, after = _write_instructions(path, value)
+    except _Refusal as refusal:
+        return _refused(str(refusal))
+    except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
+        return _refused(f"The Engine could not change the setting ({type(exc).__name__}).")
+    changed = before != after
+    if changed:
+        # The record gtmworks writes the Activity log from; a value is one the Engine kept, never an instruction's text.
+        try:
+            if setting == "instructions":
+                acts.add(SETTING_TOOL, session, mark["person"], found.name, found.display_name, setting,
+                         old_chars=len(before or ""), new_chars=len(after or ""))
+            else:
+                acts.add(SETTING_TOOL, session, mark["person"], found.name, found.display_name, setting,
+                         old=before, new=after)
+        except Exception:  # noqa: BLE001 - the profile is already changed; the Agent's reply still says so
+            pass
+    return _answer(True, agent=found.display_name, profile=found.name, setting=setting, old=before, new=after,
+                   changed=changed)
+
+
 def _rule(_info) -> str:
     return RULE
 
@@ -284,7 +641,7 @@ def _post_tool_call(tool_name="", **kwargs) -> None:
 
 
 def register(ctx) -> None:
-    # Every profile gets the rule; only the main Agent's profile is offered the tool (#1056, #884).
+    # Every profile gets the rule; only the main Agent's profile is offered the tools (#1056, #884, #1134).
     ctx.register_system_prompt_section(RULE_SECTION, _rule)
     # Every profile's turns are counted, so an asked server restart waits for none of them to be in progress (#1108).
     ctx.register_hook("pre_llm_call", _turn_started)
@@ -293,4 +650,8 @@ def register(ctx) -> None:
     ctx.register_hook("pre_tool_call", _pre_tool_call)
     ctx.register_hook("post_tool_call", _post_tool_call)
     if MAIN_PROFILE.match(_profile()):
+        # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say.
+        ctx.register_system_prompt_section(TEAM_SECTION, lambda _info: TEAM_RULE)
         ctx.register_tool(name=TOOL, toolset="gtmworks", schema=SCHEMA, handler=make_agent, description=SCHEMA["description"])
+        ctx.register_tool(name=SETTING_TOOL, toolset="gtmworks", schema=SETTING_SCHEMA, handler=change_agent_setting,
+                          description=SETTING_SCHEMA["description"])

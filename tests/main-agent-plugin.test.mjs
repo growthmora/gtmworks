@@ -57,6 +57,15 @@ test('the plugin\'s rule is the one the install checks hold, so a wording change
  assert.match(connectingRule,/Only an Administrator connects apps/);
 });
 
+test('the main Agent\'s prompt section names its team tools, so it finds them whatever its instructions say', () => {
+ const source=readFileSync('lib/engine/gtmworks-plugin/__init__.py','utf8');
+ const block=/TEAM_RULE = \(([\s\S]*?)\)\n/.exec(source)?.[1]??'';
+ const text=[...block.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(found=>JSON.parse(`"${found[1]}"`)).join('');
+ assert.match(text,/gtmworks_make_agent/,'the make tool is named');
+ assert.match(text,/gtmworks_change_agent_setting/,'the settings tool is named');
+ assert.match(text,/Administrator/,'and it says who asks');
+});
+
 test('the install checks read a profile\'s plugin state in one place: no copy, no line, no section, and its soul', async () => {
  const fake=await engineServing(company);
  try {

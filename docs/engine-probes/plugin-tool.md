@@ -7,13 +7,7 @@ gtmworks's plugin (`lib/engine/gtmworks-plugin/`) arrives with the install, moun
 bundled plugins, and the managed configuration enables it for every profile (scripts/engine-template.yml,
 scripts/engine-managed.yml; probe #1039, `docs/engine-probes/profile-setup.md`, questions 3 and 4). The Engine loads it for
 every profile at its start: no file and no write lands in a profile, nothing restarts a gateway, and what a release changes
-in the plugin arrives with the update's own start of the Engine. The plugin registers two things: the
-publishing-and-spending rule as a section of every session's system prompt, and `gtmworks_make_agent` on the main Agent's
-profile only (`co-<company id>`). gtmworks tells the plugin, through its own route on the management listener behind the
-Engine's key, that one session is an Owner's; the tool reads that mark from the plugin's data in the Engine's own volume,
-so it decides with no call out of the Engine. In that session the tool makes a profile from inside the Engine, and the new
-profile answers a Run at once; in any other session it refuses with a reason the Agent can say. A Run's `tool.started` and
-`tool.completed` events name the tool, in a Run started through the Run API and in a Kanban board worker's Run.
+in the plugin arrives with the update's own start of the Engine. The plugin registers three things: the publishing-and-spending and doing-the-work rules as a section of every session's system prompt, the main Agent's team tools (`gtmworks_make_agent`, and `gtmworks_change_agent_setting` since #1134) on the main Agent's profile only (`co-<company id>`), and its own route on the management listener. gtmworks tells the plugin, through that route, that one session is an Owner's; the tools read that mark from the plugin's data in the Engine's own volume, so they decide with no call out of the Engine. In that session a tool acts; in any other it refuses with a reason the Agent can say. Each act a team tool carried out is kept there too, and gtmworks reads it through the same route and writes the Activity log entry with the Administrator's name.
 
 Run it again with `sh docs/engine-probes/plugin-tool/run.sh` (about five minutes): it stands up the throwaway Engine of
 `docs/engine-probes/engine-stack/` (#823), mounts `lib/engine/gtmworks-plugin/` read-only at
@@ -192,10 +186,13 @@ move. The run above is what says it did not:
 | `ctx.register_system_prompt_section(id, content)` | the publishing-and-spending rule in every session's prompt |
 | `hermes_constants.get_hermes_home()` in `register(ctx)` | offering the tool on the main Agent's profile alone |
 | A bundled plugin under `/opt/hermes/plugins/<name>/` named in the managed `plugins.enabled`, with `plugins.disabled: []` | the plugin arriving with the install, loading for every profile, and no profile switching it off |
-| A `dashboard/plugin_api.py` beside a `dashboard/manifest.json`, whose FastAPI `router` the management listener mounts at `/api/plugins/gtmworks/` behind the Engine's key | the marks route (`owner-sessions`: `POST`, `GET`, `DELETE ?person=`) |
-| `plugins.plugin_storage.plugin_db(name)` | the marks, in `<profile>/plugin-data/gtmworks/data.db` |
+| A `dashboard/plugin_api.py` beside a `dashboard/manifest.json`, whose FastAPI `router` the management listener mounts at `/api/plugins/gtmworks/` behind the Engine's key | the marks route (`owner-sessions`: `POST`, `GET`, `DELETE ?person=`), and the acts route (`GET /agent-acts`, with `after` for the next page, #1134) |
+| `plugins.plugin_storage.plugin_db(name)` | the marks and the team tools' acts, in `<profile>/plugin-data/gtmworks/data.db` |
 | `hermes_cli.profiles`: `list_profiles()`, `create_profile(name, soul, description)`, `seed_profile_skills(path, quiet)`, `set_profile_display_name(name, display)` and `delete_profile(name, yes)` | a taken name, making the profile, its Skills, the name people call it, and removing a half-made one |
 | `hermes_cli.config.read_user_config_raw(path)`, `utils.atomic_yaml_write(path, data, sort_keys)` and `hermes_constants.get_hermes_home()` | reading the main Agent's `config.yaml` and writing the new profile's `platform_toolsets.api_server`, `approvals`, `bot_desktop`, `agent.disabled_toolsets` and `terminal.cwd` |
+| `hermes_cli.web_routers.profiles._write_profile_model(profile_dir, provider, model)` | one Agent's model, written as the settings screen's `PUT /api/profiles/<name>/model` writes it (#1134) |
+| `hermes_cli.profiles.get_profile_dir(name)` and `utils.atomic_write_text(path, content)` | one Agent's `config.yaml` keys and `SOUL.md` instructions, through the same read-and-write the screens use (#1134) |
+| `hermes_cli.inventory.build_model_options_payload`, `load_picker_context` and `hermes_cli.web_server_profiles._config_profile_scope` | the Provider and model list the Fallback picker offers for the Agent's profile, which a Fallback model is checked against (#1134) |
 | `API_SERVER_KEY` in the Engine's environment, read by the Run API from a profile's `.env` | the new profile taking Runs on the Engine's key |
 | A Run's `tool.started` and `tool.completed` events naming the tool | gtmworks seeing the tool's call end and adding the Agent it made |
 | The tool deferred behind `tool_search` and called through `tool_call` | the main Agent finding the tool its standing instructions name |
