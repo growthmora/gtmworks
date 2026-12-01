@@ -2236,7 +2236,6 @@ for attempt in $(seq 1 240); do
 done
 # What each Company's main Agent was told before the update, in its own Engine's profile: the code word
 # scripts/check-install-engines.mjs looks for (lib/engine-targets.mjs).
-codes=()
 while read -r company profile address; do
   container=${address#*://}; container=${container%%:*}
   docker exec "$container" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$profile" "backup-${company//-/}" \
@@ -2245,7 +2244,6 @@ done < engines.txt
 # A file each Company's main Agent made before the update, in its profile's old Library root on its Engine's own disk
 # (`workspace`, the Library of the release before the work sandbox): the update copies it once into the Agent's own
 # folder of its Company's work folder (#397).
-codes=()
 while read -r company profile address; do
   container=${address#*://}; container=${container%%:*}
   docker exec "$container" sh -ec 'mkdir -p "/opt/data/profiles/$1/workspace"; printf "%s\n" "$2" > "/opt/data/profiles/$1/workspace/$2.md"; chown -R hermes:hermes "/opt/data/profiles/$1/workspace"' sh "$profile" "before-sandbox-${company//-/}" \
@@ -2378,7 +2376,6 @@ done < companies.txt
 # Library, while the original stays on the Engine and no other Company's work folder has it.
 # `compose exec` reads its stdin, so each one inside this loop reads /dev/null: it would take the rest of engines.txt
 # and end the loop after the first Company.
-codes=()
 while read -r company profile address; do
   container=${address#*://}; container=${container%%:*}; slug=${container#gtmworks-engine-}; file="before-sandbox-${company//-/}"
   [[ $(docker exec "gtmworks-sandbox-$slug" cat "/work/$profile/$file.md") == "$file" ]] || fail "the update copies the old Library file of $company into its Agent's folder"
@@ -2442,11 +2439,9 @@ for attempt in $(seq 1 240); do
   [[ $attempt == 240 ]] && fail 'two Companies get a main Agent each on their own Engine'
   sleep 1
 done
-codes=()
 while read -r company profile address; do
   container=${address#*://}; container=${container%%:*}
   code="backup-${company//-/}"
-  codes+=("$code")
   docker exec "$container" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$profile" "$code" \
     || fail "write a memory in the Engine of $company"
 done < engines.txt
@@ -2983,7 +2978,6 @@ for attempt in $(seq 1 240); do
 done
 # What each Company's main Agent was told before the updates, in its own Engine's profile: the code word
 # scripts/check-install-engines.mjs looks for after them.
-codes=()
 while read -r company profile address; do
   container=${address#*://}; container=${container%%:*}
   tell_engine "$container" "$profile" "backup-${company//-/}" < /dev/null || fail "write a memory in the Engine of $company"
