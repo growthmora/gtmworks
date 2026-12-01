@@ -88,6 +88,7 @@ test('a flaky browser test is recorded outside a pull request and outside the re
  assert.doesNotMatch(job.if, /pull_request/);
  assert.deepEqual(ci.on.push.branches, ['main']);
  assert.ok(!ci.jobs.check.needs.includes('flaky-record'));
+ assert.equal(job['continue-on-error'], true);
  const record = job.steps.find(step => step.name === 'open or comment on each flaky test\'s issue');
  assert.equal(record['continue-on-error'], true);
  assert.match(record.run, /node scripts\/flaky-record\.mjs/);

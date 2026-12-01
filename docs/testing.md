@@ -295,13 +295,13 @@ cause or closed with the repeat that did not reproduce it. No test was moved, re
 ## Recording an unstable test (#1220)
 
 CI retries a failed browser test once (`playwright.config.ts`), and Playwright marks a test that then passes as flaky in
-its report. After the browser suite, in a run on `main` and in a run for a group of the merge queue, the `flaky-record`
-job reads every shard's own JSON report (`scripts/flaky-record.mjs`). For each test that passed only on its retry it
+its report. After the browser suite, in a run on `main`, the `flaky-record` job reads every shard's own JSON report (`scripts/flaky-record.mjs`). For each test that passed only on its retry it
 opens an issue labelled `flaky` and `needs-triage`, titled `Flaky browser test: <file> › <name>`, or uses the open one
 with that title, and adds a comment with the run, each shard and the first line of the failure. The same test met again
 adds another comment to the same issue. A pull request's own run records nothing, so a fault the pull request
-introduced is not filed as the test's. `check` does not wait for the job, and its recording step may fail without
-changing the run's verdict.
+introduced is not filed as the test's. A run for a group of the merge queue records the same way once the queue starts
+the workflow (`merge_group`); the job already accepts it. `check` does not wait for the job, and no step of it can
+change the run's verdict.
 
 The retry stays, and nothing is set aside by itself. Triage reads the issue and chooses: fix the test at its cause, or
 set it aside for 7 days by the rule below.

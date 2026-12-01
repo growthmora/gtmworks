@@ -9,8 +9,9 @@
 # (`install-measure`) is no check a pull request needs: it runs on a push to main and on a manual run only, like the
 # navigation budgets (#408). The measured navigation budgets (`budgets`) run on a push to main and on a manual run only,
 # never on a pull request, and `check` does not wait for them (Omar, 2026-11-17, #257, #805): a failure on main opens or
-# updates one issue labelled budget-regression. On main and in the merge queue, a browser test that passed only on its retry
-# is recorded in an issue labelled flaky (`flaky-record`, #1220), which `check` does not wait for either. No job compares screenshots: a screen is held to the design system (#805).
+# updates one issue labelled budget-regression. On main (and in the merge queue once it starts this workflow), a browser
+# test that passed only on its retry is recorded in an issue labelled flaky (`flaky-record`, #1220); `check` does not
+# wait for it either. No job compares screenshots: a screen is held to the design system (#805).
 # The chat's open
 # time runs in its own job (`chat-open`) with a machine to itself, on a pull request too (#421). A push to main runs
 # every suite unless every file is a document; a manual run starts the browser and install suites only through inputs that
@@ -586,12 +587,14 @@ jobs:
           retention-days: 14
 
   # A browser test that failed and then passed on its one retry is recorded in an issue labelled flaky and needs-triage
-  # (#1220): each run on main, and each run for a group of the merge queue, reads every shard's own Playwright JSON
-  # report and opens the test's issue, or comments on the open one that already names it. A pull request's own run records
-  # nothing, so a fault it introduced is not filed as the test's. `check` does not wait for this job, and its step may
-  # fail without failing the run. The retry stays, and nothing is set aside by itself: triage decides (docs/testing.md).
+  # (#1220): each run on main reads every shard's own Playwright JSON report and opens the test's issue, or comments on
+  # the open one that already names it. A run for a group of the merge queue joins as soon as the workflow is started by
+  # `merge_group` (the queue's own ticket); nothing here changes then. A pull request's own run records nothing, so a fault
+  # it introduced is not filed as the test's. `check` does not wait for this job, and no step of it fails the run. The retry stays, and nothing is set aside by itself: triage decides (docs/testing.md).
   flaky-record:
     needs: [integration]
+    # No step of this job, the download included, turns a run red.
+    continue-on-error: true
     if: ${{ !cancelled() && (needs.integration.result == 'success' || needs.integration.result == 'failure') && (github.event_name == 'push' || github.event_name == 'merge_group') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -620,10 +623,11 @@ jobs:
           while IFS= read -r line; do
             title=$(jq -r .title <<< "$line")
             issue=$(jq -r --arg title "$title" 'select(.title == $title) | .number' <<< "$open" | head -n 1)
+            # One test that cannot be recorded leaves the others recorded.
             if [[ -z $issue ]]; then
-              issue=$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -f body="$(jq -r .body <<< "$line")" -f 'labels[]=flaky' -f 'labels[]=needs-triage' --jq .number)
+              issue=$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -f body="$(jq -r .body <<< "$line")" -f 'labels[]=flaky' -f 'labels[]=needs-triage' --jq .number) || { echo "::warning::could not open an issue for $title"; continue; }
             fi
-            gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$(jq -r .comment <<< "$line")" --jq .html_url
+            gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$(jq -r .comment <<< "$line")" --jq .html_url || echo "::warning::could not comment on #$issue for $title"
           done < "$RUNNER_TEMP/flaky.jsonl"
 
   # The chat's open time (project `alone`, #346) with a machine to itself (#421), on a pull request too: one browser

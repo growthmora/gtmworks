@@ -46,7 +46,9 @@ export function issueOf(record, { sha, runUrl }) {
     '',
     'Nothing is set aside by itself. Triage fixes the test at its cause, or sets it aside for 7 days by the rule in docs/testing.md ("Setting a test aside").',
   ].join('\n');
-  return { title: `Flaky browser test: ${record.name}`, body, comment };
+  // GitHub refuses a title over 256 characters; a longer name is cut the same way on every run, so it still finds its issue.
+  const title = `Flaky browser test: ${record.name}`;
+  return { title: title.length > 256 ? `${title.slice(0, 255)}…` : title, body, comment };
 }
 
 /** Every shard's report under the folder; a shard that wrote none, or an unreadable one, is left out. */

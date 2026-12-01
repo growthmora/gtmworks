@@ -49,6 +49,14 @@ test('the issue is titled with the test\'s file and name; its comment holds the 
   assert.match(issue.body, /Triage fixes the test/);
 });
 
+test('a name too long for a GitHub title is cut the same way every time', () => {
+  const long = spec('x'.repeat(300), 'flaky', [result('failed', 'Error: boom'), result('passed')]);
+  const [record] = flakyTests([{ shard: '1', report: report(long) }]);
+  const title = issueOf(record, { sha: 'a', runUrl: 'u' }).title;
+  assert.equal(title.length, 256);
+  assert.ok(title.startsWith('Flaky browser test: board.spec.ts › archive › xxx') && title.endsWith('…'));
+});
+
 test('the command line reads every shard\'s report folder and prints one line of JSON per issue', t => {
   const folder = mkdtempSync(join(tmpdir(), 'gtmworks-flaky-record-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
