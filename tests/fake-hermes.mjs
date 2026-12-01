@@ -263,6 +263,15 @@ function kanbanBoard() {
    event(id,'reclaimed',{manual:true,reason},open?.id??null);
    return true;
   },
+  // An Agent parks its own Card for later (#906; kanban_tools.py kanban_schedule, kanban_db.py schedule_task): its open
+  // Run ends `scheduled` with the reason as its summary, and the `scheduled` event names that Run.
+  /** @param {string} id @param {string|null} [reason] */
+  schedule(id,reason=null) {
+   const task=tasks.find(found=>found.id===id); const open=runs.find(run=>run.task_id===id&&run.ended_at==null); if(!task||!open) return;
+   Object.assign(open,{status:'scheduled',outcome:'scheduled',ended_at:++clock,summary:reason});
+   Object.assign(task,{status:'scheduled',claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null});
+   event(id,'scheduled',{reason},open.id);
+  },
   // A review on the Engine, as its Agents do it (#839; kanban_db.py request_review, request_changes, complete_task): the
   // worker hands its work in (`requestReview`: its open Run, or one of no length, ends review_requested with its summary,
   // the Card in review); the Engine's tick starts a reviewing Agent on it (`claimReview`: a Run claimed from review, on
