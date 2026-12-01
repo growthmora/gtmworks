@@ -1,5 +1,11 @@
 [
  {
+  "issue": 907,
+  "date": "2026-12-01",
+  "en": { "title": "An agent’s screen stays open when the engine answers late", "body": "When you watch or control an agent’s screen and the engine is slow to answer one of the card’s checks, the screen no longer closes and comes back in Watching: it stays open with your control, and if your connection then drops you’re still told control went back to the agent." },
+  "ar": { "title": "شاشة الوكيل بتفضل مفتوحة لو المحرك اتأخر في الرد", "body": "لما تكون بتتفرج على شاشة وكيل أو ماسك التحكم فيها، والمحرك يتأخر في الرد على مرة من المرات اللي بنشيّك فيها على حالة الشاشة، الشاشة مش هتتقفل وترجع تاني في وضع المشاهدة: هتفضل مفتوحة والتحكم معاك، ولو النت فصل بعدها هيتقالك برضه إن التحكم رجع للوكيل." }
+ },
+ {
   "issue": 799,
   "date": "2026-12-01",
   "en": { "title": "Every model a partly connected subscription reaches is offered", "body": "A subscription an older version left signed in on some agents only, beside an API key of the same provider, now offers every model any of those agents’ profiles lists, in the model pickers and in its Providers list, each once." },
