@@ -8425,9 +8425,11 @@ begin
  if exists(select 1 from public.work_cards w where w.company_id=new.company_id and w.id=new.card_id and w.archived_at is not null) then return null; end if;
  select coalesce(btrim(name),'') into writer from public.people where id=new.author_id;
  select btrim(title) into card_title from public.work_cards where company_id=new.company_id and id=new.card_id;
- insert into public.waiting_items(company_id, person_id, kind, title, body, asked_by, card_id, note_id)
+ insert into public.waiting_items(company_id, person_id, kind, title, body, asked_by, card_id, note_id, card_agent_id, card_conversation_agent_id)
   select new.company_id, m.person_id, 'mention', left(coalesce(nullif(card_title,''), '#'||new.card_id), 300), left(new.body, 4000),
-   left(coalesce(writer,''), 120), new.card_id, new.id
+   left(coalesce(writer,''), 120), new.card_id, new.id,
+   (select w.agent_id from public.work_cards w where w.company_id=new.company_id and w.id=new.card_id),
+   (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=new.company_id and w.id=new.card_id)
   from public.members m join public.people p on p.id=m.person_id
   where m.company_id=new.company_id and m.removed_at is null and m.person_id <> new.author_id and btrim(p.name) <> ''
    and (public.mention_at(new.body, p.name) > 0 or public.mention_at(new.body, split_part(btrim(p.name),' ',1)) > 0)
