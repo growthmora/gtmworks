@@ -433,7 +433,11 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
   };
   void read(0);
  },[company,conversation,settle]);
- useEffect(()=>{ if(open) follow(false,!mineRef.current); return ()=>{ reading.current?.abort(); reading.current=null; }; },[open,follow]);
+ // A read in progress is the page's own until the page goes or follows another Conversation: a page drawn again with no
+ // open Run (router.refresh after an Agent was made, #1077, once the live route saw the end and let the row go) never
+ // stops the read after the end, which lets the live turn go once the session holds the reply.
+ useEffect(()=>()=>{ reading.current?.abort(); reading.current=null; },[follow]);
+ useEffect(()=>{ if(open) follow(false,!mineRef.current); },[open,follow]);
  return {view,reply,working,unfinished,follow,begun,following,asking,settle};
 }
 

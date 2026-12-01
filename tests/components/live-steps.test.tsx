@@ -101,11 +101,13 @@ test('a Run whose events ended keeps the step it showed until the reply is drawn
 // read of it, and each read of the session's messages answers the next of `reads` (the last one again). Each page is a
 // Conversation of its own, since the page keeps the last read of a Conversation in this browser.
 let opens = 0;
+// `again(open)` is the same page drawn again by the server, with the row's open Runs as they are then.
 function onPage(live: () => Promise<Response>, reads: (() => Promise<Response>)[]) {
  const lives = vi.fn(live); const sessions = vi.fn(async () => (reads.length > 1 ? reads.shift()! : reads[0])());
  vi.stubGlobal('fetch', (url: string) => url.startsWith('/api/conversation-live?') ? lives() : url.includes('&intent=read') ? sessions() : url.includes('&intent=usage') ? Promise.resolve(Response.json({})) : new Promise<Response>(() => {}));
  const frame: ConversationRecord = { ...working, conversation: { ...working.conversation, id: `cv-live-${++opens}` }, messages: [], pending: false };
- return { lives, sessions, page: <LanguageProvider language="en"><div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open/></ConversationView></div></LanguageProvider> };
+ const again = (open: boolean) => <LanguageProvider language="en"><div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open={open}/></ConversationView></div></LanguageProvider>;
+ return { lives, sessions, page: again(true), again };
 }
 const messages = (list: ConversationRecord['messages']) => async () => Response.json({ state: 'found', messages: list, nextOffset: list.length, hasMore: false });
 const lines = (...sent: unknown[]) => new Response(sent.map(line => `${JSON.stringify(line)}\n`).join(''), { headers: { 'Content-Type': 'application/x-ndjson' } });
@@ -137,6 +139,24 @@ test('when the Run\'s events end, the session is read at once, and the line hold
  land();
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
  await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+});
+
+// #1077: the main Agent's tool made an Agent, so the live read says `made` and the page is drawn again (router.refresh);
+// the Run had already ended, so the page drawn again holds no open Run. The read that follows the end is the page's own
+// and still lets the live turn go once the session holds the reply, rather than leave an empty one working for ever.
+test('a Run that made an Agent and ended while the page is drawn again with no open Run still draws its reply', async () => {
+ let land: () => void = () => {};
+ const landing = new Promise<void>(resolve => { land = resolve; });
+ const runs = [lines({ made: ['ag-1'] }, { end: 'ended', run: 'run_1' })];
+ const fake = onPage(async () => runs.shift() ?? lines({ end: 'none' }),
+  [messages([asked]), async () => { await landing; return messages(landed.messages)(); }]);
+ const screen = await render(fake.page);
+ await expect.poll(() => fake.sessions.mock.calls.length, { message: 'read at once, at the Run\'s end' }).toBe(2);
+ await screen.rerender(fake.again(false));
+ land();
+ await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
+ await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+ expect(live(), 'no empty live turn is left working').toBeNull();
 });
 
 test('a turn waiting behind another person\'s Run says whom the Agent works for', async () => {
