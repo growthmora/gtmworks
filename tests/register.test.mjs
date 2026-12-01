@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PAGE, REGISTER, readRegister, registerCounts, registerFaults, registerPage, repeatedKeys, snapshotColumns, snapshotTables, workerLoops } from '../scripts/register.mjs';
+import { ADR, PAGE, REGISTER, adrExceptionLoops, readRegister, registerCounts, registerFaults, registerPage, repeatedKeys, snapshotColumns, snapshotTables, workerLoops } from '../scripts/register.mjs';
 import { storedChoiceNames, storedChoiceTables, switchedOffColumns, switchedOffTables } from './switched-off.mjs';
 
 // #1033 (spec #1032, ADR 0036 item 3): every table of the schema snapshot and every loop the worker starts is on one
@@ -17,6 +17,7 @@ const tree = () => ({
  off: switchedOffTables(),
  offColumns: switchedOffColumns(),
  repeated: [...repeatedKeys(text, 'tables'), ...repeatedKeys(text, 'loops')],
+ adr: adrExceptionLoops(readFileSync(ADR, 'utf8')),
 });
 
 test('the register holds every table of the snapshot and every loop of the worker, each with a reason (#1033)', t => {
@@ -53,13 +54,25 @@ test('the check is red on a register table the snapshot lacks', () => {
 test('the check is red on an entry with no reason', () => {
  assert.deepEqual(changed(copy => { copy.register.tables.companies.why = ' '; }), ['companies has no reason']);
  assert.deepEqual(changed(copy => { delete copy.register.tables.provider_order.goes; }), ['provider_order is an exception with nothing that lets it go']);
- // No table is open since #1099 switched off the last one; one made open with no question is still refused.
- assert.deepEqual(changed(copy => { copy.register.tables.companies.group = 'open'; }), ['companies is open with no question']);
+ // No fifth group: "open" left the register with #1100, and a table put there is refused like any unknown one.
+ assert.deepEqual(changed(copy => { copy.register.tables.companies.group = 'open'; }), ['companies has no group of people, install, exception, off']);
  assert.deepEqual(changed(copy => { delete copy.register.tables.work_cards.check; }), ['work_cards is off with no check named']);
- assert.deepEqual(changed(copy => { copy.register.tables.companies.group = 'kept'; }), ['companies has no group of people, install, exception, off, open']);
+ assert.deepEqual(changed(copy => { copy.register.tables.companies.group = 'kept'; }), ['companies has no group of people, install, exception, off']);
  assert.deepEqual(changed(copy => { copy.register.loops['Held changes'].does = ''; }), ['the loop Held changes does not say what it does']);
- assert.deepEqual(changed(copy => { copy.register.loops['Held changes'].kind = 'copies from the Engine'; }), ['the loop Held changes copies from the Engine with no written reason']);
+ assert.deepEqual(changed(copy => { copy.register.loops['Held changes'].kind = 'copies from the Engine'; }), ['the loop Held changes copies from the Engine with no written reason', "the loop Held changes copies from the Engine and ADR 0036's exceptions do not name it"]);
  assert.deepEqual(changed(copy => { copy.register.loops['Held changes'].kind = 'keeps'; }), ['the loop Held changes has no kind of pushes to the Engine, checks and corrects, serves the Activity log, drives Runs, copies from the Engine']);
+});
+
+test('the check is red on a loop that copies from the Engine that ADR 0036 does not record, or one it records that does not run (#1100)', () => {
+ assert.deepEqual(changed(copy => { copy.adr = copy.adr.filter(name => name !== 'Made Agents'); }), ['the loop Made Agents copies from the Engine and ADR 0036\'s exceptions do not name it']);
+ assert.deepEqual(changed(copy => { copy.adr.push('Copy everything'); }), ['ADR 0036\'s exceptions name the loop Copy everything, which the worker does not run']);
+ assert.deepEqual(changed(copy => { copy.adr.push('Provider accounts'); }), ['ADR 0036\'s exceptions name the loop Provider accounts twice']);
+ // The exceptions record more than the loops that copy: "Agent replies" drives Runs and is written there too.
+ assert.ok(tree().adr.includes('Agent replies'), 'the record names the loop that drives Runs');
+ // The section ends at the next level-two heading: a loop recorded in a later note is not an exception.
+ const adr = readFileSync(ADR, 'utf8');
+ const later = `${adr.split('## Exceptions to item 3')[0]}## Exceptions to item 3\n\nNo loop is recorded here.\n\n## Note, later\n\n- **The worker's "Made Agents" loop** goes here now.\n`;
+ assert.deepEqual(adrExceptionLoops(later), []);
 });
 
 test('the check is red on a worker loop the register lacks, and on a register loop the worker does not run', () => {
@@ -115,11 +128,14 @@ test('the four dead tables are off on the register, guarded by the removed featu
  }
 });
 
-test('the docs page is the register\'s, with the count of each group and kind (#1033), and the loops that are gone (#1098)', () => {
+test('the docs page is the register\'s, with the count of each group and kind (#1033, #1100), and the loops that are gone (#1098)', () => {
  const page = registerPage(readRegister());
  assert.match(page, /^\| Conversation archive marks \| Gave each archived or restored Conversation's session /m);
  assert.equal(readFileSync(PAGE, 'utf8'), page, `${PAGE} is stale: run node scripts/register.mjs write`);
  const { tables, loops } = registerCounts(readRegister());
  for (const [group, count] of Object.entries(tables)) assert.match(page, new RegExp(`^\\| ${group} \\| ${count} \\|$`, 'm'));
  for (const [kind, count] of Object.entries(loops)) assert.match(page, new RegExp(`^\\| ${kind} \\| ${count} \\|$`, 'm'));
+ const columns = Object.values(readRegister().tables).reduce((count, entry) => count + Object.keys(entry.columns || {}).length, 0);
+ assert.match(page, new RegExp(`^\\| Switched-off columns \\| ${columns} \\|$`, 'm'), 'the page counts the switched-off columns');
+ assert.doesNotMatch(page, /^\| open \|/m, 'the page shows no open group since #1100');
 });

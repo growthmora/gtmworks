@@ -520,7 +520,7 @@
   "Made Agents": {
    "kind": "copies from the Engine",
    "does": "Adds to the Company's list an Agent the main Agent made with the Engine's tool that no Conversation saw made (#885).",
-   "why": "An Agent needs its row in gtmworks for what is about people (its Look, who talks to it), and the Engine tells nobody when its tool made one; the next spec decides the list of Agents kept in step with the Engine's profiles."
+   "why": "A written exception of ADR 0036 item 3 (#1100): an Agent needs its row in gtmworks for what is about people (its Look, who talks to it, who asked for it), and the pinned Engine tells nobody when its tool made one; it goes when the Engine reports a made profile."
   },
   "Provider accounts": {
    "kind": "copies from the Engine",

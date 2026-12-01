@@ -10,19 +10,19 @@ import { fileURLToPath } from 'node:url';
 
 export const REGISTER = 'supabase/register.json';
 export const PAGE = 'docs/register.md';
-export const groups = ['people', 'install', 'exception', 'off', 'open'];
+export const ADR = 'docs/adr/0036-the-move-onto-hermes-ends-at-a-count.md';
+export const groups = ['people', 'install', 'exception', 'off'];
 // The field a group's entry must also carry, and the column the page shows it under.
-/** @type {Record<string,{field:'goes'|'check'|'question',label:string,fault:string}>} */
+/** @type {Record<string,{field:'goes'|'check',label:string,fault:string}>} */
 const groupField = {
  exception: { field: 'goes', label: 'What lets it go', fault: 'is an exception with nothing that lets it go' },
  off: { field: 'check', label: 'Guarded by', fault: 'is off with no check named' },
- open: { field: 'question', label: 'The question', fault: 'is open with no question' },
 };
 const copies = 'copies from the Engine';
 export const kinds = ['pushes to the Engine', 'checks and corrects', 'serves the Activity log', 'drives Runs', copies];
 
 /**
- * @typedef {{group:string,why:string,goes?:string,check?:string,question?:string,columns?:Record<string,string>}} TableEntry
+ * @typedef {{group:string,why:string,goes?:string,check?:string,columns?:Record<string,string>}} TableEntry
  * @typedef {{kind:string,does:string,why?:string}} LoopEntry
  * @typedef {{does:string,gone:string}} GoneLoopEntry
  * @typedef {{about?:string,tables:Record<string,TableEntry>,loops:Record<string,LoopEntry>,gone?:Record<string,GoneLoopEntry>}} Register
@@ -30,6 +30,8 @@ export const kinds = ['pushes to the Engine', 'checks and corrects', 'serves the
 
 /** @returns {Register} */
 export const readRegister = (path = REGISTER) => JSON.parse(readFileSync(path, 'utf8'));
+/** The worker loops ADR 0036's exceptions record, by the name each bullet gives in that section alone (#1100). @param {string} text */
+export const adrExceptionLoops = text => [...((text.split('## Exceptions to item 3')[1] || '').split(/\n## /)[0]).matchAll(/\*\*The worker's "([^"]+)" loop\*\*/gi)].map(match => match[1]);
 /** Every table the schema snapshot makes, in its order. @param {string} schema */
 export const snapshotTables = schema => [...schema.matchAll(/^CREATE TABLE public\.(\w+) \(/gm)].map(match => match[1]);
 /** Every column the schema snapshot makes for each table. @param {string} schema @returns {Map<string,string[]>} */
@@ -60,11 +62,12 @@ const unexplained = (/** @type {LoopEntry} */ entry) => entry.kind === copies &&
 
 /**
  * Every way the register and the tree disagree, as sentences; none when it holds.
- * @param {{register:Register,tables:string[],loops:string[],off:Map<string,string[]>,offColumns?:Map<string,{column:string,checks:string[]}[]>,columns?:Map<string,string[]>,repeated?:string[]}} tree
+ * @param {{register:Register,tables:string[],loops:string[],off:Map<string,string[]>,offColumns?:Map<string,{column:string,checks:string[]}[]>,columns?:Map<string,string[]>,repeated?:string[],adr?:string[]}} tree
  * `tables` are the snapshot's, `loops` the worker's, `off` each table a switch-off check lists with that check's file,
- * `offColumns` each column a switch-off check lists with that check's file, `columns` every table's columns in the snapshot.
+ * `offColumns` each column a switch-off check lists with that check's file, `columns` every table's columns in the snapshot,
+ * `adr` the loops ADR 0036's exceptions record.
  */
-export function registerFaults({ register, tables, loops, off, offColumns = new Map(), columns = new Map(), repeated = [] }) {
+export function registerFaults({ register, tables, loops, off, offColumns = new Map(), columns = new Map(), repeated = [], adr = [] }) {
  const faults = repeated.map(name => `${name} is on the register twice`);
  const entries = register.tables || {}; const running = register.loops || {}; const gone = register.gone || {};
  for (const name of tables) if (!(name in entries)) faults.push(`${name} is in the schema snapshot and not on the register`);
@@ -99,6 +102,13 @@ export function registerFaults({ register, tables, loops, off, offColumns = new 
   if (!said(entry.does)) faults.push(`the loop ${name} does not say what it does`);
   if (unexplained(entry)) faults.push(`the loop ${name} copies from the Engine with no written reason`);
  }
+ // Every loop that still copies from the Engine is an exception ADR 0036 records, and nothing else is (#1100).
+ const recorded = new Set(adr);
+ for (const [name, entry] of Object.entries(running)) if (entry.kind === copies && !recorded.has(name)) faults.push(`the loop ${name} copies from the Engine and ADR 0036's exceptions do not name it`);
+ for (const name of recorded) {
+  if (adr.filter(one => one === name).length > 1) faults.push(`ADR 0036's exceptions name the loop ${name} twice`);
+  if (!loops.includes(name)) faults.push(`ADR 0036's exceptions name the loop ${name}, which the worker does not run`);
+ }
  // A loop that is gone stays named with what it did and what took its place (#1098), so it never comes back unread.
  for (const [name, entry] of Object.entries(gone)) {
   if (loops.includes(name)) faults.push(`the worker runs the loop ${name}, which the register lists as gone`);
@@ -122,19 +132,21 @@ const cell = (/** @type {string|undefined} */ text) => (text || '').replace(/\|/
 export function registerPage(register) {
  const { tables, loops } = registerCounts(register);
  const total = Object.values(register.tables).length;
- const done = tables.off === 0 && tables.open === 0 && !Object.values(register.loops).some(unexplained);
+ const offColumns = Object.values(register.tables).reduce((count, entry) => count + Object.keys(entry.columns || {}).length, 0);
+ const done = tables.off === 0 && !Object.values(register.loops).some(unexplained);
  const lines = [
   '# The register of tables and worker loops',
   '',
-  `Generated from \`${REGISTER}\` by \`node scripts/register.mjs write\`; never edit it by hand. \`tests/register.test.mjs\` fails when the register misses a table of \`supabase/schema.sql\` or a loop of \`worker/index.mjs\`, names one they lack, gives an entry no reason, calls a table off that no switch-off check lists, misses a switched-off column one lists (#1033, #1090), or the worker runs a loop the register lists as gone (#1098).`,
+  `Generated from \`${REGISTER}\` by \`node scripts/register.mjs write\`; never edit it by hand. \`tests/register.test.mjs\` fails when the register misses a table of \`supabase/schema.sql\` or a loop of \`worker/index.mjs\`, names one they lack, gives an entry no reason, puts a table in no group or in \`open\` (#1100), calls a table off that no switch-off check lists, misses a switched-off column one lists (#1033, #1090), leaves a loop that copies from the Engine out of ADR 0036's exceptions (#1100), or the worker runs a loop the register lists as gone (#1098).`,
   '',
-  `The move onto Hermes is done when no table is \`off\` or \`open\` and no loop copies from the Engine without a written reason (ADR 0036 item 3). Today: **${done ? 'done' : 'not done'}**.`,
+  `The move onto Hermes is done when no table is \`off\` and no loop copies from the Engine without a written reason (ADR 0036 item 3). A table carries one of four groups: ${groups.join(', ')}. Today: **${done ? 'done' : 'not done'}**.`,
   '',
   `## Counts`,
   '',
   `| Tables | ${total} |`,
   '|---|---|',
   ...groups.map(group => `| ${group} | ${tables[group]} |`),
+  `| Switched-off columns | ${offColumns} |`,
   '',
   `| Loops | ${Object.values(register.loops).length} |`,
   '|---|---|',

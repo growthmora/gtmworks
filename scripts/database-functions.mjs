@@ -3,8 +3,8 @@
 // A function stays when product code calls it with `.rpc()` (a literal, a conditional name, a wrapper's default, or a name
 // a wrapper hands to `.rpc()`), or a trigger or policy of a table that stays runs it, or every function those call in turn. Every other function leaves with the group, or groups, of the switched-off tables it names, or
 // whose trigger or policy on a switched-off table runs it. A function, trigger or policy that stays and names a
-// switched-off table or column is a known offender in tests/database-offenders.json, each with the ticket of spec #1089
-// that clears it; the list can only shrink. docs/database-functions.md is this check's page.
+// switched-off table or column is a fault in the tree; the list of known offenders, tests/database-offenders.json, is
+// empty and refuses an entry (#1094, #1100). docs/database-functions.md is this check's page.
 //
 // Usage: node scripts/database-functions.mjs write|--print
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -318,8 +318,9 @@ export function databaseFaults(/** @type {ReturnType<typeof databaseState>} */ s
   if (listed.has(key)) faults.push(`the ${key} is on the list of known offenders twice`);
   listed.set(key, entry);
   if (!SPEC_TICKETS.includes(entry.ticket)) faults.push(`the ${key} names #${entry.ticket}, which is no ticket of spec #1089`);
-  if (!computed.has(key)) faults.push(`the ${key} is on the list of known offenders and no longer names a switched-off table or column`);
  }
+ // #1094 cleared the list and #1100 keeps it empty: no function, trigger or policy that stays names a switched-off table or column.
+ if (known.length) faults.push(`the list of known offenders must stay empty since #1100, and holds ${[...listed.keys()].join(', ')}`);
  for (const [key, offender] of computed) if (!listed.has(key)) {
   const names = [...offender.tables, ...offender.columns].join(', ');
   faults.push(`the ${key} stays and names ${names}, and is not on the list of known offenders`);
@@ -336,9 +337,9 @@ export function databasePage(/** @type {ReturnType<typeof databaseState>} */ sta
  const lines = [
   '# What each switched-off group takes with it',
   '',
-  `Generated from \`${SCHEMA}\`, \`${REGISTER}\` and \`${OFFENDERS}\` by \`node scripts/database-functions.mjs write\`; never edit it by hand. \`tests/database-functions.test.mjs\` fails when a function is neither staying nor leaving, when something that stays names a switched-off table or column, when product code calls a function that leaves, or when a known offender no longer offends (#1090, spec #1089).`,
+  `Generated from \`${SCHEMA}\`, \`${REGISTER}\` and \`${OFFENDERS}\` by \`node scripts/database-functions.mjs write\`; never edit it by hand. \`tests/database-functions.test.mjs\` fails when a function is neither staying nor leaving, when something that stays names a switched-off table or column, when product code calls a function that leaves, or when the list of known offenders holds an entry (#1090, #1094, #1100, spec #1089).`,
   '',
-  'A database function **stays** when product code calls it, or a trigger or policy of a table that stays runs it, and so does every function those call in turn. Every other function **leaves** with the group, or groups, of the switched-off tables it names, or whose trigger or policy on a switched-off table runs it. A trigger or policy of a table that stays stays; one of a switched-off table leaves. The list of known offenders is a function, trigger or policy that stays and still names a switched-off table or column: each is cleared by the ticket of spec #1089 named with it, and the list can only shrink. A function and its overloads are one name, a table is switched off when the register puts it in the group \`off\`, and a function that names tables of more than one group appears under each.',
+  'A database function **stays** when product code calls it, or a trigger or policy of a table that stays runs it, and so does every function those call in turn. Every other function **leaves** with the group, or groups, of the switched-off tables it names, or whose trigger or policy on a switched-off table runs it. A trigger or policy of a table that stays stays; one of a switched-off table leaves. The list of known offenders is empty: no function, trigger or policy that stays names a switched-off table or column, and the check refuses an entry added to it (#1094, #1100). A function and its overloads are one name, a table is switched off when the register puts it in the group `off`, and a function that names tables of more than one group appears under each.',
   '',
   '## Counts',
   '',
