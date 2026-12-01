@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(20);
 -- #992: an Agent the main Agent's plugin made, once gtmworks adds it (adopt_engine_agents), waits for its Company's keys
 -- when the Company holds one, as an Agent made before #887 did, so the worker's key-giving pass (agent_key_wait_work,
 -- release_agent_key_wait) gives its profile the space's keys and the main Agent's model. A Company holding no key adds it
@@ -83,6 +83,15 @@ select is(public.adopt_engine_agents('10000000-0000-0000-0000-000000000003','[{"
  array['b9920000-0000-0000-0000-000000000004']::uuid[],'an Agent made in a Company holding only a tool''s key is added');
 reset role;
 select is((select count(*)::int from public.agent_key_waits where agent_id='b9920000-0000-0000-0000-000000000004'),1,'a Company holding only a tool''s key makes it wait for that key');
+set local role service_role;
+select is((select array_agg(profile) from public.agent_key_wait_work() where company_id='10000000-0000-0000-0000-000000000003'),array['ag-b9920000000000000000000000000004'],
+ 'and the worker''s key-giving pass lists it, to give it that key');
+-- The last key gone, it no longer waits: there is nothing to give it.
+select lives_ok($$select public.settle_provider_key_holds('10000000-0000-0000-0000-000000000003','{}'::text[])$$,'the space''s read says it holds no key');
+reset role;
+select is((select count(*)::int from public.agent_key_waits where agent_id='b9920000-0000-0000-0000-000000000004'),0,'once the Company holds no key, its wait ends');
+select is(public.agent_profile_refusal('ag-b9920000000000000000000000000004','10000000-0000-0000-0000-000000000003','b9920000-0000-0000-0000-000000000004'),
+ null,'and a message to it is sent');
 
 select * from finish();
 rollback;

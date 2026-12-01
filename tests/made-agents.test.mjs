@@ -21,6 +21,8 @@ const owner='20000000-0000-0000-0000-000000000001';
 const lead='a8850000-0000-0000-0000-000000000001';
 const faye='a8850000-0000-0000-0000-000000000002';
 const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
+/** An Agent's id, from its own profile's name. @param {string} profile */
+const agentOf=profile=>`${profile.slice(3,11)}-${profile.slice(11,15)}-${profile.slice(15,19)}-${profile.slice(19,23)}-${profile.slice(23)}`;
 const asked={name:'SEO',speciality:'Writes the blog for search.',instructions:'You write the blog for search.'};
 /** A main Agent's profile, with gtmworks's plugin loaded as the install loads it (#1056). */
 async function withPlugin(fake) {
@@ -33,7 +35,7 @@ async function withPlugin(fake) {
 function adopting() {
  const calls=/** @type {any[]} */([]);
  return {calls,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{ calls.push({name,args});
-  return {data:name==='adopt_engine_agents'?args.profiles.map(one=>`${one.profile.slice(3,11)}-${one.profile.slice(11,15)}-${one.profile.slice(15,19)}-${one.profile.slice(19,23)}-${one.profile.slice(23)}`):null,error:null}; }};
+  return {data:name==='adopt_engine_agents'?args.profiles.map(one=>agentOf(one.profile)):null,error:null}; }};
 }
 /** Plays one Run to its end, as the live read follows it. */
 async function played(fake,run) {
@@ -164,7 +166,7 @@ test('in a Company whose only model access is an API key, the Agent the plugin m
   assert.equal(fake.settings.profiles.get(profile)?.env?.OPENROUTER_API_KEY,undefined,'the plugin gives the new profile none of the Company\'s keys');
   // The database as adopt_engine_agents, agent_key_wait_work and release_agent_key_wait answer it: the Company holds a
   // key, so the Agent it adds waits for the keys, and the worker's key-giving pass lists it.
-  const agent=`${profile.slice(3,11)}-${profile.slice(11,15)}-${profile.slice(15,19)}-${profile.slice(19,23)}-${profile.slice(23)}`;
+  const agent=agentOf(profile);
   const waits=new Set(); const calls=/** @type {any[]} */([]);
   const db={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{ calls.push({name,args});
    if(name==='adopt_engine_agents') { for(const one of args.profiles) waits.add(one.profile); return {data:[agent],error:null}; }
