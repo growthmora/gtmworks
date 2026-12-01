@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { adoptAgentActs, agentSettingTool, giveAppsTool } from '../lib/agent-acts.mjs';
+import { adoptAgentActs, agentRemovalTool, agentSettingTool, giveAppsTool } from '../lib/agent-acts.mjs';
 import { keepMadeAgents } from '../lib/made-agents.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
@@ -43,6 +43,10 @@ function adopting({unknown=new Set()}={}) {
    for(const profile of args.profiles) adopted.add(profile.profile);
    return {data:unknown.has(agent)?[agent]:[],error:null};
   }
+  if(name==='record_main_agent_removal') {
+   if(written.has(args.act)) return {data:false,error:null};
+   written.add(args.act); return {data:true,error:null};
+  }
   if(name==='record_main_agent_setting'||name==='record_main_agent_app') {
    if(unknown.has(args.agent)&&!adopted.has(agentProfile)) return {data:null,error:{code:'P0002'}};
    if(written.has(args.act)) return {data:false,error:null};
@@ -79,7 +83,7 @@ test('a marked session changes another Agent\'s setting, the profile holds it, a
   // Only this session's acts are read for a Conversation's live write, and the database is asked for the one row.
   assert.deepEqual(await on?.plugin.agentActs({session:`gtmworks-${crypto.randomUUID()}`}),{state:'found',acts:[]});
   const db=adopting();
-  assert.deepEqual(await adoptAgentActs(db,{company,from:{on, session}}),{written:1,cursor:1});
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on, session}}),{written:1,cursor:1,removed:[]});
   const [call]=db.calls;
   assert.equal(call.name,'record_main_agent_setting');
   assert.ok(call.args.acted_at>0,'the act\'s own time is passed, so the role they held then is known');
@@ -88,7 +92,7 @@ test('a marked session changes another Agent\'s setting, the profile holds it, a
    agent,setting:'agent.reasoning_effort',old_value:'low',new_value:'high',field:null});
   assert.match(String(call.args.act),/^[0-9a-f]{32}$/);
   // The plugin's id writes the row once, however often the record is read.
-  assert.deepEqual(await adoptAgentActs(db,{company,from:{on, session}}),{written:0,cursor:1});
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on, session}}),{written:0,cursor:1,removed:[]});
  } finally { await fake.close(); }
 });
 
@@ -114,7 +118,7 @@ test('a Manager\'s Conversation, a Team chat and an Owner\'s Conversation with a
   assert.deepEqual(fake.settings.profiles.get(agentProfile),before,'no setting changed');
   assert.deepEqual(fake.settings.settingActs,[],'no act is recorded');
   const db=adopting();
-  assert.deepEqual(await adoptAgentActs(db,{company,from:{on:(await companyEngine(company))?.on(main),session:teamChat}}),{written:0,cursor:0});
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on:(await companyEngine(company))?.on(main),session:teamChat}}),{written:0,cursor:0,removed:[]});
   assert.deepEqual(db.calls,[]);
  } finally { await fake.close(); }
 });
@@ -155,9 +159,9 @@ test('the slow check reads every page of the plugin\'s record, not only its newe
    old:'low',new:'high',old_chars:null,new_chars:null,at:n});
   const on=(await companyEngine(company))?.on(main);
   const db=adopting();
-  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:201,cursor:201},'both pages are read');
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:201,cursor:201,removed:[]},'both pages are read');
   assert.equal(db.calls.filter(call=>call.name==='record_main_agent_setting').length,201);
-  assert.deepEqual(await adoptAgentActs(db,{company,from:{on},since:201}),{written:0,cursor:201},'and the cursor leaves nothing behind');
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on},since:201}),{written:0,cursor:201,removed:[]},'and the cursor leaves nothing behind');
  } finally { await fake.close(); }
 });
 
@@ -171,7 +175,7 @@ test('an act whose Agent was made before its row was adopted is written after th
    old_chars:null,new_chars:null,at:1});
   const on=(await companyEngine(company))?.on(main);
   const db=adopting({unknown:new Set([agent])});
-  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:1,cursor:1},'the act is written after the Agent is added');
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:1,cursor:1,removed:[]},'the act is written after the Agent is added');
   assert.deepEqual(db.calls.map(call=>call.name),['record_main_agent_setting','adopt_engine_agents','record_main_agent_setting']);
   assert.equal(db.calls[1].args.owner,null,'the Agent is adopted as the slow check does, naming no one');
  } finally { await fake.close(); }
@@ -190,9 +194,27 @@ test('a made-Agents read that fails leaves the act for the next pass, and a late
   const on={plugin:{agentActs:options=>real.plugin.agentActs(options),
    madeAgents:async()=>readable?real.plugin.madeAgents():{state:'unreachable'}}};
   const db=adopting({unknown:new Set([agent])});
-  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:0,cursor:0},'a failed read is not an Agent that will never exist');
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:0,cursor:0,removed:[]},'a failed read is not an Agent that will never exist');
   readable=true;
-  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:1,cursor:1},'the next read adopts the Agent and writes the act');
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:1,cursor:1,removed:[]},'the next read adopts the Agent and writes the act');
+ } finally { await fake.close(); }
+});
+
+// #1136: the main Agent removed an Agent for an Administrator. The plugin deleted its profile and kept the act; gtmworks
+// reads it and asks the database to remove the Agent's row and its Conversations and write the Activity log row naming
+// the Administrator, once by the plugin's id, and the live read is told which Agent left so the page draws itself again.
+test('a removal act asks the database to remove the Agent once, naming the Administrator, and says which Agent left', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  fake.settings.settingActs.push({seq:1,id:'8123456789abcdef0123456789abcdef',tool:agentRemovalTool,session:'owner-session',
+   person:owner,agent_profile:agentProfile,agent_name:'SEO',setting:'removed',old:null,new:null,old_chars:null,new_chars:null,at:1_800_000_000});
+  const on=(await companyEngine(company))?.on(main);
+  const db=adopting();
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on,session:'owner-session'}}),{written:1,cursor:1,removed:[agent]});
+  assert.deepEqual(db.calls,[{name:'record_main_agent_removal',args:{c:company,act:'8123456789abcdef0123456789abcdef',
+   actor:owner,agent,agent_name:'SEO',acted_at:1_800_000_000}}]);
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on,session:'owner-session'}}),{written:0,cursor:1,removed:[]},'read again, it is not removed twice');
  } finally { await fake.close(); }
 });
 

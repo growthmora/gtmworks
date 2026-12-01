@@ -1,6 +1,6 @@
 """gtmworks's plugin of every Engine profile (#884, spec #865; #1056, spec #1054; #1134, #1135, spec #1124): the main
-Agent's team tools, ``gtmworks_make_agent``, ``gtmworks_change_agent_setting`` and ``gtmworks_give_apps``, on the main
-Agent's profile only, and the
+Agent's team tools, ``gtmworks_make_agent``, ``gtmworks_change_agent_setting``, ``gtmworks_give_apps`` (#1135) and
+``gtmworks_remove_agent`` (#1136), on the main Agent's profile only, and the
 rules every Agent keeps in its system prompt: publish or spend only when a person asks, do the work in the conversation
 with a Card only when a person asks or a Card needs more Cards (#1128), manage the team for an Administrator, and connect
 an App only for an Administrator, only one already on the Apps screen (#1133).
@@ -15,7 +15,9 @@ folder in the Work sandbox, the line that reads the Company's shared Skills fold
 (#1057). The settings tool writes one Agent's own profile: its model, its Fallback model, its thinking effort, its
 learning mode or its instructions, through the same shape gtmworks's settings screens write, and answers the value before
 and after. The give tool copies an App the main Agent has into another Agent's profile (apps.py), and the make tool gives
-a new Agent every one the same way. None of it is written or checked again by gtmworks.
+a new Agent every one the same way. None of it is written or checked again by gtmworks. The removal tool deletes another
+Agent's profile with the Engine's own delete_profile, only in a later turn than the one it was first asked in, which its
+``pre_llm_call`` hook tells it (removals.py); gtmworks then removes the Agent's own rows.
 
 The rule is a section of every session's system prompt (#1056), so it reaches a Run, a team chat turn, a Routine and a
 board worker on every profile, and no profile's own settings or instructions remove it. gtmworks tells the plugin, through
@@ -47,7 +49,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, apps, connections, marks, servers
+from . import acts, apps, connections, marks, removals, servers
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -78,11 +80,13 @@ HANDLED_TOOL = connections.TOOL
 TEAM_SECTION = "gtmworks-team"
 TEAM_RULE = ("## Managing the team\n"
              "When an Administrator of this Company asks you in a private conversation, you manage the team: make an "
-             "Agent with the gtmworks_make_agent tool, and change another Agent's model, Fallback model, thinking effort, "
-             "learning mode or instructions with the gtmworks_change_agent_setting tool, and give the Apps you have to "
-             "another Agent with the gtmworks_give_apps tool. A new Agent starts with every App you have. Tell the person "
-             "which Apps work and which wait for their sign-in. In any other conversation these tools refuse; tell the "
-             "person that an Administrator asks for this in a private conversation with you.")
+             "Agent with the gtmworks_make_agent tool, change another Agent's model, Fallback model, thinking effort, "
+             "learning mode or instructions with the gtmworks_change_agent_setting tool, and remove another Agent with "
+             "the gtmworks_remove_agent tool. Give the Apps you have to another Agent with the gtmworks_give_apps tool; a new "
+             "Agent starts with every App you have. Tell the person which Apps work and which wait for their sign-in. Removing cannot be undone: its first call removes nothing and tells you what "
+             "goes for good; ask the Administrator, and call it again only after they answer yes in a new message. You "
+             "never remove yourself. In any other conversation these tools refuse; tell the person that an Administrator "
+             "asks for this in a private conversation with you.")
 
 # The settings the settings tool may write (#1134): the ones gtmworks's settings screens write, shipped beside this file
 # as JSON by scripts/plugin-settings.mjs from lib/agent-settings.mjs. tests/plugin-settings.test.mjs holds the two equal.
@@ -729,6 +733,93 @@ def give_apps(args: dict, **kwargs) -> str:
     return _answer(True, given=answered, note=GIVEN_NOTE)
 
 
+# The removal tool (#1136, spec #1124): another Agent's profile deleted with the Engine's own delete_profile, the call
+# Settings' removal makes (DELETE /api/profiles/<name>, #1099), after asking once (removals.py). gtmworks then removes the
+# Agent's row and its Conversations when it reads the act (lib/agent-acts.mjs).
+REMOVE_TOOL = "gtmworks_remove_agent"
+NOT_OWNER_REMOVE = ("Only an Administrator of this Company can remove an Agent. An Administrator asks for this in a "
+                    "private Conversation with the main Agent.")
+MAIN_REMOVE = ("I am the Company's main Agent and cannot remove myself: a Company always keeps its main Agent.")
+REMOVE_SCHEMA = {
+    "name": REMOVE_TOOL,
+    "description": ("Remove an Agent from the Company's team, for good: its memory, Skills, Routines, keys and every "
+                    "Conversation with it. The first call removes nothing and answers what goes; ask the Administrator, "
+                    "and call again for the same Agent only after they answer yes in a new message. Only an "
+                    "Administrator of the Company may ask, in a private Conversation with the main Agent; the main Agent "
+                    "is never removed."),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "agent": {"type": "string", "description": "The Agent's name, as people call it."},
+        },
+        "required": ["agent"],
+    },
+}
+
+
+def _asking(name: str, waiting: bool) -> str:
+    """What the main Agent tells the Administrator before a removal: what goes for good, and that it waits for their
+    answer in a new message."""
+    goes = (f"Removing {name} removes for good its memory, Skills, Routines, keys and every Conversation with it, and "
+            "cannot be undone. Nothing is removed yet.")
+    if waiting:
+        return (f"{goes} The Administrator has not answered yet: ask them whether to remove {name}, and call again "
+                "only after they answer yes in a new message.")
+    return f"{goes} Ask the Administrator whether to remove {name}, and call again for {name} only after they answer yes in a new message."
+
+
+def remove_agent(args: dict, **kwargs) -> str:
+    session = str(kwargs.get("session_id") or "")
+    mark = marks.read(session)
+    # A team tool, as the make tool: a mark for App sign-ins alone (an Administrator's Conversation with another Agent)
+    # lets none.
+    if not marks.allows(mark, "make"):
+        return _refused(NOT_OWNER_REMOVE)
+    name = str(args.get("agent") or "").strip()
+    if not name:
+        return _refused("Say which Agent to remove, by its name.")
+    try:
+        from hermes_cli import profiles
+        found = _agreed(profiles, name)
+        if found == "main":
+            return _refused(MAIN_REMOVE)
+        if found == "several":
+            return _refused(f"Several Agents are called {name}. Ask an Administrator to rename one, or tell me which one you mean by what it does.")
+        if not found:
+            return _refused(f"No Agent named {name} is on the team.")
+        person = mark["person"]
+        asked = removals.asked(session)
+        current = removals.turn(session)
+        if not removals.answered(asked, person, found.name, current):
+            waiting = removals.same(asked, person, found.name) and bool(current) and current["turn_id"] == asked["turn_id"]
+            # Asked again in the turn it was asked in: what was asked stays under its own turn. Anything else is a
+            # first call, for the Agent it names.
+            if not waiting:
+                removals.ask(session, person, found.name, current)
+            return _answer(True, agent=found.display_name, removed=False, ask=_asking(found.display_name, waiting))
+        profiles.delete_profile(found.name, yes=True)
+    except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
+        return _refused(f"The Engine could not remove the Agent ({type(exc).__name__}).")
+    removals.done(session)
+    # The record gtmworks removes the Agent's row and its Conversations from, and writes the Activity log with.
+    try:
+        acts.add(REMOVE_TOOL, session, person, found.name, found.display_name, "removed")
+    except Exception:  # noqa: BLE001 - the profile is already gone; the slow pass finds nothing, the reply still says so
+        pass
+    return _answer(True, agent=found.display_name, profile=found.name, removed=True)
+
+
+def _removal_turn(session_id="", turn_id="", **kwargs) -> None:
+    """At the start of each turn of the main Agent, in a session marked for the team tools: the turn's own id and the
+    mark it began under, which the removal tool reads to tell a later turn from the one it asked in (removals.py)."""
+    try:
+        mark = marks.read(str(session_id or ""))
+        if marks.allows(mark, "make") and turn_id:
+            removals.began(str(session_id), str(turn_id), mark.get("marked") or 0)
+    except Exception:  # noqa: BLE001 - a turn not kept only means no removal is carried out in it
+        pass
+
+
 def _rule(_info) -> str:
     return RULE
 
@@ -789,3 +880,7 @@ def register(ctx) -> None:
                           description=SETTING_SCHEMA["description"])
         ctx.register_tool(name=GIVE_TOOL, toolset="gtmworks", schema=GIVE_SCHEMA, handler=give_apps,
                           description=GIVE_SCHEMA["description"])
+        ctx.register_tool(name=REMOVE_TOOL, toolset="gtmworks", schema=REMOVE_SCHEMA, handler=remove_agent,
+                          description=REMOVE_SCHEMA["description"])
+        # Each turn's own id, so a removal is carried out only in a turn after the one it was asked in (#1136).
+        ctx.register_hook("pre_llm_call", _removal_turn)
