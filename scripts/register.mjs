@@ -20,8 +20,13 @@ const groupField = {
 };
 const copies = 'copies from the Engine';
 export const kinds = ['pushes to the Engine', 'checks and corrects', 'serves the Activity log', 'drives Runs', copies];
-// What a foreign key onto the Agents table does to its row when an Agent is removed (#1107).
-export const keyActions = ['cascade', 'set null', 'set default', 'restrict', 'no action'];
+// What a foreign key onto the Agents table does to its row when an Agent is removed, and how a fault says it (#1107).
+// `restrict` and `no action` are read too: such a key would refuse the removal, and the check must show it.
+const keyWording = /** @type {Record<string,string>} */ ({
+ cascade: 'cascades into', 'set null': 'sets its Agent to null in', 'set default': 'sets its Agent to its default in', restrict: 'refuses the removal from', 'no action': 'refuses the removal from',
+});
+export const keyActions = Object.keys(keyWording);
+const keyAction = new RegExp(`\\bON DELETE (${keyActions.join('|')})\\b`, 'i');
 
 /**
  * @typedef {{group:string,why:string,goes?:string,check?:string,columns?:Record<string,string>,agentKeys?:Record<string,string>}} TableEntry
@@ -46,11 +51,14 @@ export const snapshotColumns = schema => new Map([...schema.matchAll(/^CREATE TA
 export function snapshotAgentKeys(schema) {
  /** @type {Map<string,Map<string,string>>} */ const keys = new Map();
  for (const match of schema.matchAll(/^ALTER TABLE ONLY public\.(\w+)\n {4}ADD CONSTRAINT (\w+) FOREIGN KEY \([^)]*\) REFERENCES public\.hermes_agents\([^)]*\)([^;]*);/gm)) {
-  const action = (/\bON DELETE (CASCADE|SET NULL|SET DEFAULT|RESTRICT|NO ACTION)\b/.exec(match[3])?.[1] || 'NO ACTION').toLowerCase();
+  const action = (keyAction.exec(match[3])?.[1] || 'no action').toLowerCase();
   keys.set(match[1], (keys.get(match[1]) || new Map()).set(match[2], action));
  }
  return keys;
 }
+/** The foreign keys onto the Agents table the register lists, in table order. @param {Register} register */
+export const registerAgentKeys = register => Object.entries(register.tables).sort(([a], [b]) => a.localeCompare(b))
+ .flatMap(([table, entry]) => Object.entries(entry.agentKeys || {}).map(([key, action]) => ({ table, key, action })));
 /** Every loop the worker starts, by the name it gives `loop(...)`, in any quote. @param {string} worker */
 export const workerLoops = worker => [...worker.matchAll(/(?<![\w.$])loop\s*\(\s*(['"`])((?:(?!\1)[^\\]|\\.)+)\1/g)].map(match => match[2]);
 /**
@@ -113,9 +121,8 @@ export function registerFaults({ register, tables, loops, off, offColumns = new 
  // names each one with its action, so the table's removal spec knows the key leaves with it (#1107).
  for (const [table, keys] of agentKeys) if (entries[table]?.group === 'off') for (const [key, action] of keys) {
   const listed = (entries[table].agentKeys || {})[key];
-  const does = action === 'cascade' ? 'cascades' : action === 'set null' ? 'sets its Agent to null' : `is ${action}`;
-  if (listed === undefined) faults.push(`${table}.${key} ${does} ${action === 'cascade' ? 'into' : 'in'} a switched-off table when an Agent is removed, and the register lacks it`);
-  else if (listed !== action) faults.push(`${table}.${key} ${does} when an Agent is removed, and the register says ${listed}`);
+  if (listed === undefined) faults.push(`${table}.${key} ${keyWording[action]} a switched-off table when an Agent is removed, and the register lacks it`);
+  else if (listed !== action && keyActions.includes(listed)) faults.push(`${table}.${key} is ${action} in the schema, and the register says ${listed}`);
  }
  for (const [table, entry] of Object.entries(entries)) for (const [key, action] of Object.entries(entry.agentKeys || {})) {
   if (!keyActions.includes(action)) faults.push(`${table}.${key} has no action of ${keyActions.join(', ')}`);
@@ -180,7 +187,7 @@ export function registerPage(register) {
   ...kinds.map(kind => `| ${kind} | ${loops[kind]} |`),
   '',
  ];
- const agentKeys = Object.entries(register.tables).flatMap(([table, entry]) => Object.entries(entry.agentKeys || {}).map(([key, action]) => ({ table, key, action })));
+ const agentKeys = registerAgentKeys(register);
  if (agentKeys.length) lines.push(
   `## Removing an Agent reaches switched-off tables only through foreign keys (${agentKeys.length})`,
   '',

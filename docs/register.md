@@ -31,17 +31,17 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `agent_access_requests` | `agent_access_requests_agent_id_fkey` | cascade |
 | `agent_change_proposals` | `agent_change_proposals_agent_id_fkey` | cascade |
 | `agent_change_proposals` | `agent_change_proposals_proposed_by_fkey` | cascade |
+| `agent_profiles` | `agent_profiles_agent` | cascade |
 | `agent_rules` | `agent_rules_agent_id_fkey` | set null |
 | `channel_agents` | `channel_agents_company_id_agent_id_fkey` | cascade |
 | `channel_runs` | `channel_runs_agent_id_fkey` | set null |
-| `invitation_agent_access` | `invitation_agent_access_agent_id_fkey` | cascade |
-| `lead_made_agents` | `lead_made_agents_agent_id_fkey` | set null |
-| `work_cards` | `work_cards_agent_fkey` | set null |
-| `agent_profiles` | `agent_profiles_agent` | cascade |
 | `good_morning_results` | `good_morning_results_agent_id_fkey` | cascade |
 | `good_mornings` | `good_mornings_agent_id_fkey` | set null |
+| `invitation_agent_access` | `invitation_agent_access_agent_id_fkey` | cascade |
+| `lead_made_agents` | `lead_made_agents_agent_id_fkey` | set null |
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
+| `work_cards` | `work_cards_agent_fkey` | set null |
 
 ## Tables: people (22)
 

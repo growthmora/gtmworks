@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ADR, PAGE, REGISTER, adrExceptionLoops, readRegister, registerCounts, registerFaults, registerPage, repeatedKeys, snapshotAgentKeys, snapshotColumns, snapshotTables, workerLoops } from '../scripts/register.mjs';
+import { ADR, PAGE, REGISTER, adrExceptionLoops, readRegister, registerCounts, registerAgentKeys, registerFaults, registerPage, repeatedKeys, snapshotAgentKeys, snapshotColumns, snapshotTables, workerLoops } from '../scripts/register.mjs';
 import { storedChoiceNames, storedChoiceTables, switchedOffColumns, switchedOffTables } from './switched-off.mjs';
 
 // #1033 (spec #1032, ADR 0036 item 3): every table of the schema snapshot and every loop the worker starts is on one
@@ -145,8 +145,7 @@ test('the docs page is the register\'s, with the count of each group and kind (#
 // `hermes_agents`. The register names each such key with its action beside its table, so a removal spec that drops the
 // table knows the key leaves with it, and the list cannot go stale.
 test('the register names every foreign key from the Agents table to a switched-off table, with its action (#1107)', () => {
- const listed = Object.entries(readRegister().tables).flatMap(([table, entry]) => Object.entries(entry.agentKeys || {}).map(([key, action]) => `${table} ${key} ${action}`));
- assert.deepEqual(listed.sort(), [
+ assert.deepEqual(registerAgentKeys(readRegister()).map(({ table, key, action }) => `${table} ${key} ${action}`), [
   'agent_access_requests agent_access_requests_agent_id_fkey cascade',
   'agent_change_proposals agent_change_proposals_agent_id_fkey cascade',
   'agent_change_proposals agent_change_proposals_proposed_by_fkey cascade',
@@ -176,16 +175,17 @@ test('the snapshot\'s foreign keys onto the Agents table are read with their act
 
 test('the check is red when a foreign key from the Agents table to a switched-off table is added, removed or changes its action (#1107)', () => {
  assert.deepEqual(changed(copy => { copy.agentKeys.get('agent_rules')?.set('agent_rules_agent_id_fkey', 'cascade'); }),
-  ['agent_rules.agent_rules_agent_id_fkey cascades when an Agent is removed, and the register says set null']);
+  ['agent_rules.agent_rules_agent_id_fkey is cascade in the schema, and the register says set null']);
  assert.deepEqual(changed(copy => { copy.agentKeys.get('routine_results')?.set('routine_results_agent_id_fkey', 'set null'); }),
-  ['routine_results.routine_results_agent_id_fkey sets its Agent to null when an Agent is removed, and the register says cascade']);
+  ['routine_results.routine_results_agent_id_fkey is set null in the schema, and the register says cascade']);
+ assert.deepEqual(changed(copy => { copy.agentKeys.get('routine_results')?.set('routine_results_agent_id_fkey', 'no action'); copy.register.tables.routine_results.agentKeys = {}; }),
+  ['routine_results.routine_results_agent_id_fkey refuses the removal from a switched-off table when an Agent is removed, and the register lacks it']);
  assert.deepEqual(changed(copy => { copy.agentKeys.set('work_stages', new Map([['work_stages_agent_fkey', 'cascade']])); }),
   ['work_stages.work_stages_agent_fkey cascades into a switched-off table when an Agent is removed, and the register lacks it']);
  assert.deepEqual(changed(copy => { copy.agentKeys.get('routine_results')?.delete('routine_results_agent_id_fkey'); }),
   ['routine_results.routine_results_agent_id_fkey is on the register and the schema makes no such key onto the Agents table']);
  assert.deepEqual(changed(copy => { copy.register.tables.routine_results.agentKeys = { routine_results_agent_id_fkey: 'removes' }; }),
-  ['routine_results.routine_results_agent_id_fkey cascades when an Agent is removed, and the register says removes',
-   'routine_results.routine_results_agent_id_fkey has no action of cascade, set null, set default, restrict, no action']);
+  ['routine_results.routine_results_agent_id_fkey has no action of cascade, set null, set default, restrict, no action']);
  // Only switched-off tables are listed: a key onto a table about people is not the register's to name.
  assert.deepEqual(changed(copy => { copy.register.tables.conversations.agentKeys = { conversations_agent_id_fkey: 'set null' }; }),
   ['conversations.conversations_agent_id_fkey is on the register, and conversations is not off']);
