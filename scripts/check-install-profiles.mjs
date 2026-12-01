@@ -470,8 +470,35 @@ try {
  assert.deepEqual((await readProviderKeys({...firstEngine,profile:first.profile},keyed)).lacking,[]);
  assert.equal((await removeProviderKey({...firstEngine,profile:first.profile},{...keyed,provider})).state,'removed');
  assert.deepEqual(await providerKeys(),[false,false,false,false,false,false,false],'the key is removed again');
+ // A tool's key (#1132), as the Engine lists it: entered once, it is in the space and both Agents' profiles and in an
+ // Agent made afterwards (given it with the Company's Providers), never the root nor the other Engine, and no answer
+ // carries it; removed, it is gone from each.
+ const tools=await import(`${process.cwd()}/lib/engine/tool-keys.mjs`);
+ const {giveProviders}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
+ const listed=await tools.readToolKeys({...firstEngine,profile:first.profile},{...keyed,profiles:[]});
+ assert.equal(listed.state,'found',JSON.stringify(listed));
+ const toolKey=(listed.keys.find(found=>found.name==='FAL_KEY')||listed.keys[0])?.name;
+ assert.ok(toolKey,'the Engine lists a tool\'s key');
+ const later=`ag-${randomUUID().replaceAll('-','')}`;
+ const toolValue=`install-tool-${randomUUID().replaceAll('-','')}`;
+ // Every read must answer with the key's row: a refused or failed read fails the proof, never reads as "not held".
+ const toolHolds=async(engine,profile)=>{ const read=await manage(engine,`/api/env?profile=${encodeURIComponent(profile)}`); assert.ok(read.ok,`the keys of ${profile} are read: ${read.status}`);
+  const held=(await read.json())?.[toolKey]?.is_set; assert.equal(typeof held,'boolean',`${profile} lists ${toolKey}`); return held; };
+ const toolKeys=()=>Promise.all([[firstEngine,spaceOf(first)],[firstEngine,first.profile],[firstEngine,first.secondProfile],[firstEngine,later],[otherEngine,other.space],[otherEngine,other.profile],[firstEngine,'default']].map(([engine,profile])=>toolHolds(engine,profile)));
+ const entered=await tools.setToolKey({...firstEngine,profile:first.profile},{...keyed,name:toolKey,value:toolValue});
+ assert.equal(entered.state,'written',JSON.stringify(entered));
+ assert.ok((await manage(firstEngine,'/api/profiles',{method:'POST',body:JSON.stringify({name:later})})).ok,'an Agent\'s profile is made after the key');
+ await giveProviders({...firstEngine,profile:first.profile},{name:later,space:spaceOf(first),keeper:first.profile});
+ const toolStates=await toolKeys();
+ assert.deepEqual(toolStates,[true,true,true,true,false,false,false],'the tool\'s key is in the space, both Agents and the Agent made afterwards only');
+ const toolRead=await tools.readToolKeys({...firstEngine,profile:first.profile},{...keyed,profiles:[...keyed.profiles,later]});
+ assert.deepEqual(toolRead.lacking,{},JSON.stringify(toolRead.lacking));
+ assert.ok(![entered,listed,toolRead].some(answer=>JSON.stringify(answer).includes(toolValue)),'no answer carries the key');
+ assert.equal((await tools.removeToolKey({...firstEngine,profile:first.profile},{...keyed,profiles:[...keyed.profiles,later],name:toolKey})).state,'removed');
+ assert.deepEqual(await toolKeys(),[false,false,false,false,false,false,false],'the tool\'s key is removed from each');
+ await manage(firstEngine,`/api/profiles/${later}`,{method:'DELETE'});
  writeFileSync(state,JSON.stringify(pair),{mode:0o600});
- writeProof({step:'verify',companies:pair.map(shown),memory,skills:lessons,keys:keyedStates,provider});
+ writeProof({step:'verify',companies:pair.map(shown),memory,skills:lessons,keys:keyedStates,provider,toolKeys:toolStates,toolKey});
 } finally { model.close(); model.closeAllConnections(); }
 } else if(step==='toolsets-prepare') {
 // Hermes hides a tool whose provider or key is missing; the install holds none, so the profile is given the fake model as

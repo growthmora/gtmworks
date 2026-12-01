@@ -714,7 +714,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    {env:'ANTHROPIC_TOKEN',provider:'anthropic',label:'Anthropic',primary:false,password:true,category:'provider'},
    {env:'DEEPSEEK_API_KEY',provider:'deepseek',label:'DeepSeek',primary:true,password:true,category:'provider'},
    {env:'OPENROUTER_BASE_URL',provider:'openrouter',label:'OpenRouter',primary:false,password:false,category:'provider'},
-   {env:'FIRECRAWL_API_KEY',provider:'',label:'',primary:false,password:true,category:'tool'}],
+   {env:'FIRECRAWL_API_KEY',provider:'',label:'',primary:false,password:true,category:'tool'},
+   // Tools' keys as the pinned release lists them (#1132, docs/engine-probes/tool-keys.md): its words, its link and its
+   // tools; one only its advanced view shows, a speech key that Settings → Voice holds, and a messaging platform's own.
+   {env:'FAL_KEY',provider:'',label:'',primary:false,password:true,category:'tool',description:'FAL API key for image and video generation',url:'https://fal.ai/',tools:['image_generate','video_generate']},
+   {env:'TOOL_GATEWAY_USER_TOKEN',provider:'',label:'',primary:false,password:true,category:'tool',advanced:true},
+   {env:'ELEVENLABS_API_KEY',provider:'',label:'',primary:false,password:true,category:'tool',tools:['elevenlabs_tts','voice_transcription']},
+   {env:'TELEGRAM_BOT_TOKEN',provider:'',label:'',primary:false,password:true,category:'messaging',channel:true}],
   providerModels:/** @type {Record<string,string[]>} */({openrouter:['anthropic/claude-opus-4.6','openai/gpt-5.5'],anthropic:['claude-opus-4-6']}),
   // The models a signed-in subscription lists beside the profile's own (#620); none by default.
   subscriptionModels:/** @type {Record<string,string[]>} */({}),
@@ -1605,7 +1611,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const env=envOf();
      // The Engine's own preview of a set value, which gtmworks must never pass on.
      const preview=value=>value?`${value.slice(0,4)}...${value.slice(-4)}`:null;
-     const rows=Object.fromEntries(settings.envRows.map(row=>[row.env,{is_set:Boolean(env[row.env]),redacted_value:preview(env[row.env]),description:'',url:null,category:row.category,is_password:row.password,tools:[],advanced:false,channel_managed:false,provider:row.provider,provider_label:row.label,provider_profiles:[],provider_primary:row.primary,custom:false}]));
+     const rows=Object.fromEntries(settings.envRows.map(row=>[row.env,{is_set:Boolean(env[row.env]),redacted_value:preview(env[row.env]),description:row.description??'',url:row.url??null,category:row.category,is_password:row.password,tools:row.tools??[],advanced:row.advanced??false,channel_managed:row.channel??false,provider:row.provider,provider_label:row.label,provider_profiles:[],provider_primary:row.primary,custom:false}]));
      for(const [name,value] of Object.entries(env)) if(!rows[name]) rows[name]={is_set:true,redacted_value:preview(value),description:'',url:null,category:'custom',is_password:true,tools:[],advanced:false,channel_managed:false,provider:'',provider_label:'',provider_profiles:[],provider_primary:false,custom:true};
      return send(response,200,rows);
     }

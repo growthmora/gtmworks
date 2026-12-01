@@ -8,11 +8,11 @@ import { messages } from '../lib/i18n.mjs';
 // knowledge; Agents holds Agents, Learning, Recurring tasks and Apps; Engine holds Providers and Usage; Backups, Your
 // account and About stand on their own at the end.
 test('the overlay lists its sections in groups, Backups, Your account and About on their own at the end', () => {
-  assert.deepEqual(overlaySections.map(([key]) => key), ['company', 'members', 'knowledge', 'agents', 'learning', 'routines', 'apps', 'models', 'voice', 'usage', 'hermes', 'backup', 'account', 'about']);
+  assert.deepEqual(overlaySections.map(([key]) => key), ['company', 'members', 'knowledge', 'agents', 'learning', 'routines', 'apps', 'models', 'voice', 'tools', 'usage', 'hermes', 'backup', 'account', 'about']);
   assert.deepEqual(overlayGroups('owner', true).map(({ group, sections }) => [group, sections.map(([key]) => key)]), [
     ['company', ['company', 'members', 'knowledge']],
     ['agents', ['agents', 'learning', 'routines', 'apps']],
-    ['engine', ['models', 'voice', 'usage', 'hermes']],
+    ['engine', ['models', 'voice', 'tools', 'usage', 'hermes']],
     [null, ['backup', 'account', 'about']],
   ]);
   for (const [key, label] of overlaySections) for (const language of ['en', 'ar']) assert.ok(messages[language][label], `${key}: ${language} label`);
@@ -23,7 +23,7 @@ test('the overlay lists its sections in groups, Backups, Your account and About 
 test('a Viewer sees only the Agents, their account and About; Usage is the Owner’s and the Managers’, in the same order', () => {
   assert.deepEqual(visibleSections('viewer').map(([key]) => key), ['agents', 'account', 'about']);
   assert.deepEqual(visibleSections('contributor').map(([key]) => key), ['company', 'members', 'knowledge', 'agents', 'learning', 'routines', 'apps', 'models', 'account', 'about']);
-  assert.deepEqual(visibleSections('manager').map(([key]) => key), overlaySections.map(([key]) => key).filter(key => key !== 'backup' && key !== 'hermes'));
+  assert.deepEqual(visibleSections('manager').map(([key]) => key), overlaySections.map(([key]) => key).filter(key => key !== 'backup' && key !== 'hermes' && key !== 'tools'));
   assert.deepEqual(visibleSections('owner', true).map(([key]) => key), overlaySections.map(([key]) => key));
   // A group none of whose pages the person may open is not drawn at all.
   assert.deepEqual(overlayGroups('viewer').map(({ group, sections }) => [group, sections.map(([key]) => key)]), [['agents', ['agents']], [null, ['account', 'about']]]);
@@ -38,13 +38,24 @@ test('the breadcrumb names the group of the open page, and nothing for a page on
 });
 
 test('the Owner alone sees Backup (#33)', () => {
-  assert.equal(visibleSections('owner', true).length, 14);
-  assert.equal(visibleSections('owner').length, 13);
+  assert.equal(visibleSections('owner', true).length, 15);
+  assert.equal(visibleSections('owner').length, 14);
   for (const role of ['manager', 'contributor', 'viewer']) {
     assert.ok(!visibleSections(role).some(([key]) => key === 'backup'), `Backup is the Owner's: ${role}`);
     assert.notEqual(pickSection('backup', role), 'backup', `a request for Backup falls back: ${role}`);
   }
   assert.equal(pickSection('backup', 'owner'), 'backup');
+});
+
+// #1132: the tools' keys are an Administrator's alone, in the Engine group; a request for them from any other Role falls
+// back to another section.
+test('an Administrator alone sees the tools\' keys', () => {
+  for (const role of ['manager', 'contributor', 'viewer']) {
+    assert.ok(!visibleSections(role).some(([key]) => key === 'tools'), role);
+    assert.notEqual(pickSection('tools', role), 'tools', role);
+  }
+  assert.equal(pickSection('tools', 'owner'), 'tools');
+  assert.equal(sectionGroup('tools')?.label, 'settingsGroupEngine');
 });
 
 // #869: the Company's Hermes dashboard is one row in the Engine group, the install owner's alone (#915), and leaves
@@ -210,11 +221,13 @@ test('a search keeps the sidebar\'s groups (#612): a group named by the search k
   const en = key => messages.en[key];
   const shape = groups => groups.map(({ group, sections }) => [group, sections.map(([key]) => key)]);
   assert.deepEqual(shape(findGroups('', 'owner', en)), shape(overlayGroups('owner')));
-  assert.deepEqual(shape(findGroups('engine', 'owner', en, true)), [['engine', ['models', 'voice', 'usage', 'hermes']]]);
-  assert.deepEqual(shape(findGroups('engine', 'owner', en)), [['engine', ['models', 'voice', 'usage']]]);
+  assert.deepEqual(shape(findGroups('engine', 'owner', en, true)), [['engine', ['models', 'voice', 'tools', 'usage', 'hermes']]]);
+  assert.deepEqual(shape(findGroups('engine', 'owner', en)), [['engine', ['models', 'voice', 'tools', 'usage']]]);
   assert.deepEqual(shape(findGroups('engine', 'contributor', en)), [['engine', ['models']]]);
   assert.deepEqual(shape(findGroups('engine', 'viewer', en)), []);
   assert.deepEqual(shape(findGroups('knowledge', 'owner', en)), [['company', ['knowledge']]]);
+  assert.deepEqual(shape(findGroups('keys', 'owner', en)), [['engine', ['tools']]]);
+  assert.deepEqual(shape(findGroups('keys', 'manager', en)), []);
   assert.deepEqual(shape(findGroups('a', 'viewer', en)), shape(overlayGroups('viewer')).filter(([, keys]) => keys.length));
 });
 
