@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(50);
+select plan(62);
 -- #166. Who allowed each entry an "Always allow" keeps in the Engine, and when, is the person's own
 -- record (record_permission_allowed, #883); the old reply cards are read by none of these functions
 -- (#1094); everyone who sees the Agent reads that, only an active Owner or Manager who sees it may revoke,
@@ -221,6 +221,44 @@ select is((select count(*)::int from public.agent_permission_grants('10000000-00
 select results_eq($$select * from public.agent_permission_inflight('10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000002') order by 1$$,$$values ('recursive delete')$$,
  'and a revoke does not write it back (#1094)');
 reset role;
+-- #1125: an Always allow from a Conversation takes the Agent's hold while it is delivered, the very one a revoke takes:
+-- a revoke waits for it, and it waits for a revoke.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select set_config('test.held',public.begin_permission_delivery('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000001')::text,true);
+select isnt(nullif(current_setting('test.held'),''),null,'an Always allow takes the Agent''s hold');
+select is(public.begin_permission_delivery('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000001'),null,'a second one waits while it is delivered');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select is(public.begin_permission_revoke('10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000002'),false,'a revoke waits for an Always allow being delivered');
+select is(public.begin_permission_delivery('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000002'),null,'another person''s Always allow of the Agent waits too');
+select throws_ok($$select public.begin_permission_delivery('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000001')$$,'42501','conversationNotAllowed','no one delivers through another person''s Conversation');
+select public.end_permission_delivery('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000002',current_setting('test.held')::timestamptz);
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select public.end_permission_delivery('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000001',current_setting('test.held')::timestamptz+interval '1 second');
+reset role;
+select is((select count(*)::int from public.agent_permission_revokes where agent_id='e5000000-0000-0000-0000-000000000002'),1,
+ 'a delivery''s hold is ended only by the person who took it, named by its own time');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select public.end_permission_delivery('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000001',current_setting('test.held')::timestamptz);
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select is(public.begin_permission_revoke('10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000002'),true,'once it is delivered, a revoke takes the hold');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select is(public.begin_permission_delivery('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000001'),null,'and an Always allow waits for the revoke');
+select public.end_permission_delivery('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000001',current_setting('test.held')::timestamptz);
+reset role;
+select is((select held_by from public.agent_permission_revokes where agent_id='e5000000-0000-0000-0000-000000000002'),'20000000-0000-0000-0000-000000000002'::uuid,
+ 'an Always allow''s end never ends a revoke''s hold');
+-- A hold left to run out (a delivery whose answer never came) is taken again once it has.
+update public.agent_permission_revokes set held_until=now()-interval '1 second' where agent_id='e5000000-0000-0000-0000-000000000002';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select isnt(public.begin_permission_delivery('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000001'),null,'a hold that ran out is taken again');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
+select throws_ok($$select public.begin_permission_delivery('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000001')$$,'42501','conversationNotAllowed','a Role that may not send Always allow takes no hold');
+reset role;
+select ok(not has_function_privilege('anon','public.begin_permission_delivery(uuid,uuid)','execute')
+ and not has_function_privilege('anon','public.end_permission_delivery(uuid,uuid,timestamptz)','execute'),'no signed-out caller takes or ends a delivery''s hold');
 select ok(not has_function_privilege('anon','public.agent_permission_grants(uuid,uuid)','execute')
  and not has_function_privilege('anon','public.check_permission_revoke(uuid,uuid)','execute')
  and not has_function_privilege('anon','public.log_permission_revoked(uuid,uuid,text,text)','execute'),'no signed-out caller reaches them');
