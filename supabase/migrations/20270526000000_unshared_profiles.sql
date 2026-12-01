@@ -3,7 +3,7 @@
 -- a profile in one loop and shared it in another, every two seconds (keepSharedSkills), recording each one shared in its
 -- skills_shared flag; this release writes the line and the lock when a profile is made and never again (#1057). A
 -- profile caught between the two would otherwise run without Company knowledge and without its lock.
--- The list is taken once, by the cutover (20270525000001_unshared_profiles_cutover.sql), when the previous release has
+-- The list is taken once, by the cutover (20270526000001_unshared_profiles_cutover.sql), when the previous release has
 -- stopped serving, so its flags are final and it can make no more profiles: product code never reads the flag. The
 -- worker's first start shares each listed profile (lib/profile-shares.mjs) and records it, so a later start, and a line
 -- an Administrator removes afterwards in the Engine's own dashboard, are left alone. A profile made after the update is

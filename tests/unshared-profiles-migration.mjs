@@ -5,10 +5,10 @@ import { testDb } from './pgtap.mjs';
 // once, by the update's cutover, from that release's own record, and never by product code. This replays the update on
 // the migrated database: the first step's work function is put back (the list not taken yet), the previous release's
 // records are written as it left them, and the cutover runs.
-const first=readFileSync('supabase/migrations/20270525000000_unshared_profiles.sql','utf8');
+const first=readFileSync('supabase/migrations/20270526000000_unshared_profiles.sql','utf8');
 const pending=first.match(/create function public\.unshared_profile_work\(\)[\s\S]*?end \$\$;/)[0].replace('create function','create or replace function');
-const cutover=readFileSync('supabase/migrations/20270525000001_unshared_profiles_cutover.sql','utf8');
-const verify=readFileSync('supabase/migrations/20270525000001_unshared_profiles_cutover.verify.sql','utf8').replace(/--.*$/gm,'').trim().replace(/;$/,'');
+const cutover=readFileSync('supabase/migrations/20270526000001_unshared_profiles_cutover.sql','utf8');
+const verify=readFileSync('supabase/migrations/20270526000001_unshared_profiles_cutover.verify.sql','utf8').replace(/--.*$/gm,'').trim().replace(/;$/,'');
 const one='10000000-0000-0000-0000-000000000001', two='10000000-0000-0000-0000-000000000002';
 const profileOf=id=>`${id.startsWith('1000')?'co':'ag'}-${id.replaceAll('-','')}`;
 // RS Learning's Agents: one made and not shared, one made and shared, one the previous release had not made yet, and one
