@@ -43,5 +43,5 @@ language sql stable security definer set search_path='' as $$
  where u.shared_at is null
   and (u.profile=public.company_engine_profile(u.company_id)
    or exists(select 1 from public.hermes_agents a where a.company_id=u.company_id and a.profile=u.profile))
- order by s.folder is null,u.company_id,u.profile;
+ order by u.company_id,u.profile;
 $$;
