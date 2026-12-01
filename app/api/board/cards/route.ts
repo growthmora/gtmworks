@@ -69,11 +69,11 @@ export async function PATCH(request:NextRequest) {
   const dating=Object.hasOwn(sent,'publishOn');
   if(dating===Object.hasOwn(sent,'assignee')) return reply({error:'cardInvalid'},400);
   if(dating) {
-   const dated=await dateCompanyCard(db,{company,card:sent.card,publishOn:sent.publishOn});
+   const dated=await dateCompanyCard(db,{company,me:who.person,card:sent.card,publishOn:sent.publishOn});
    if(dated.state==='dated') return await board(db,company,who.person,{dated:sent.card});
    const [error,status]=failures[dated.state]; return reply({error},status);
   }
-  const assigned=await assignCompanyCard(db,{company,card:sent.card,assignee:sent.assignee});
+  const assigned=await assignCompanyCard(db,{company,me:who.person,card:sent.card,assignee:sent.assignee});
   if(assigned.state==='assigned') return await board(db,company,who.person,{assigned:sent.card});
   const [error,status]=failures[assigned.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }

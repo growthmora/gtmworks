@@ -15,14 +15,17 @@ const companyProfile=`co-${company.replaceAll('-','')}`;
 const [lead,ads,seo]=['3b000000-0000-0000-0000-000000000001','3b000000-0000-0000-0000-000000000011','3b000000-0000-0000-0000-000000000021'];
 const profileOf=id=>`ag-${id.replaceAll('-','')}`;
 const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:ads,name:'Ads',profile:profileOf(ads),main:false}];
-const omar='20000000-0000-0000-0000-000000000001';
+const omar='20000000-0000-0000-0000-000000000001', mona='20000000-0000-0000-0000-000000000002';
 // The signed-in person's own session: the Engine's target, the Agents they see, their own name and the Card's row.
-const reader=({name='Omar Abdo',seen=agents}={})=>({rpc:async name=>{
+// `role` is the writer's Role and `rows` the Cards gtmworks keeps a row beside, which show a Card with no Agent (#912).
+const reader=({name='Omar Abdo',seen=agents,role='owner',rows=[]}={})=>({rpc:async name=>{
  if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};
  if(name==='company_app_agents') return {data:seen,error:null};
  return {data:null,error:{message:`unexpected ${name}`}};
 },from:table=>{
- const read={select:()=>read,eq:()=>read,maybeSingle:async()=>table==='people'?{data:name===null?null:{name},error:null}:table==='kanban_cards'?{data:null,error:null}:{data:null,error:{message:`unexpected ${table}`}}};
+ const listed=table==='kanban_cards'?{data:rows.map(task_id=>({task_id})),error:null}:{data:null,error:{message:`unexpected ${table}`}};
+ const read={select:()=>read,eq:()=>read,is:()=>read,then:(done,failed)=>Promise.resolve(listed).then(done,failed),
+  maybeSingle:async()=>table==='people'?{data:name===null?null:{name},error:null}:table==='kanban_cards'?{data:null,error:null}:table==='members'?{data:{role},error:null}:{data:null,error:{message:`unexpected ${table}`}}};
  return read;
 }});
 const writes=fake=>fake.settings.managed.filter(request=>request.method!=='GET'&&String(request.path).startsWith('/api/plugins/kanban'));
@@ -87,6 +90,25 @@ test('an answer to a Card that asks nothing, an empty comment, and a Card of an 
   assert.deepEqual(writes(fake),[]);
  } finally { await fake.close(); }
  await withNoEngine(company,async()=>assert.deepEqual(await commentOnCard(reader(),{company,person:omar,card:'t_00000001',body:'Hello.'}),{state:'noEngine'}));
+});
+
+test('a Card with no Agent the board would not show the writer takes no comment, answer, Stop or Continue from them; an Administrator\'s it takes (#912)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const bare=kanban.task({title:'Held by a restore',status:'blocked'}).id;
+  kanban.run(bare,{profile:profileOf(ads),status:'blocked',outcome:'blocked',summary:'Which angle?',ended_at:1});
+  const kept=kanban.task({title:'Given to Mona',status:'todo'}).id;
+  const member=reader({role:'contributor',rows:[kept]});
+  const before=writes(fake).length;
+  assert.deepEqual(await commentOnCard(member,{company,person:mona,card:bare,body:'Go on.'}),{state:'missing'});
+  assert.deepEqual(await commentOnCard(member,{company,person:mona,card:bare,body:'This angle.',answer:true}),{state:'missing'});
+  assert.deepEqual(await stopCard(member,{company,person:mona,card:bare}),{state:'missing'});
+  assert.deepEqual(await continueCard(member,{company,person:mona,card:bare}),{state:'missing'});
+  assert.equal(writes(fake).length,before,'nothing was written');
+  assert.deepEqual(await commentOnCard(member,{company,person:mona,card:kept,body:'Mine now.'}),{state:'commented'});
+  assert.deepEqual(await commentOnCard(reader(),{company,person:omar,card:bare,body:'This angle.',answer:true}),{state:'answered'});
+ } finally { await fake.close(); }
 });
 
 test('Stop ends the Card\'s open Run and holds the Card stopped, where no tick starts it, until Continue lets it go on', async () => {
