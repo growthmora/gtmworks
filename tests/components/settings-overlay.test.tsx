@@ -10,6 +10,7 @@ import { whatsNew } from '@/lib/updates.mjs';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n, type Language } from '@/lib/i18n.mjs';
 import { untilDrawn, fakeClock } from './fake-clock';
+import { twoFrames } from './two-frames';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -240,9 +241,6 @@ test('the arrow keys move between the three Appearance choices in the reading di
  await userEvent.keyboard('{ArrowRight}');
  await expect.element(light).toHaveFocus();
 });
-
-// Two rendering updates: long enough for the browser to drop the focus from a button that can no longer take it.
-const twoFrames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
 // #720: a choice made from the keyboard keeps the focus while it is saved; the choices say they wait (aria-disabled) and a
 // second choice is not sent, but the arrow keys still move between them.
