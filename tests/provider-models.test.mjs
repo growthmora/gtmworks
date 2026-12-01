@@ -24,15 +24,18 @@ const seed=fake=>{
 // The person's own session: which profiles are the Company's and whether they are its Owner. `rows` are switches an
 // earlier version kept for single models (company_provider_models): still in the database, and never read (#939).
 // `order` is the Owner's switches of whole Providers (#619), none unless the test gives them.
-function database({owner=true,rows=[],order=[]}={}) {
+// `agents` are further Agents, each with its own profile, beside the main one.
+function database({owner=true,rows=[],order=[],agents=[]}={}) {
  const calls=[]; const tables=[];
  const db={
   rpc:async(name,args)=>{
    calls.push({name,args});
    if(name==='is_company_owner') return {data:owner,error:null};
-   if(name==='company_engine_target') return {data:[{profile:main,profiles:[main]}],error:null};
-   if(name==='company_key_profiles') return {data:[{profile:space,kind:'space',agent:null,name:null},{profile:main,kind:'company',agent:'a1',name:'Lead'}],error:null};
-   if(name==='company_agent_models') return {data:[{agent:'a1',name:'Lead',profile:main,own:true,choosable:true}],error:null};
+   if(name==='company_engine_target') return {data:[{profile:main,profiles:[main,...agents.map(row=>row.profile)]}],error:null};
+   if(name==='company_key_profiles') return {data:[{profile:space,kind:'space',agent:null,name:null},{profile:main,kind:'company',agent:'a1',name:'Lead'},
+    ...agents.map(row=>({profile:row.profile,kind:'agent',agent:row.agent,name:row.agent}))],error:null};
+   if(name==='company_agent_models') return {data:[{agent:'a1',name:'Lead',profile:main,own:true,choosable:true},
+    ...agents.map(row=>({agent:row.agent,name:row.agent,profile:row.profile,own:true,choosable:true}))],error:null};
    if(name==='log_engine_setting') return {data:null,error:null};
    return {data:null,error:{message:`unexpected ${name}`}};
   },
@@ -137,6 +140,65 @@ test('a partly connected subscription lists its own profile\'s models beside a s
   const lists=await readProviderModels(db,{company});
   assert.deepEqual(lists['sub-anthropic'],[{model:'claude-opus-4-6'},{model:'claude-sonnet-4-6'}]);
   assert.deepEqual(lists['key-anthropic'],[{model:'claude-opus-4-6'}]);
+ } finally { await fake.close(); }
+});
+
+// #799: a sign-in an older version left on Agents' own profiles ("Partly connected") lists, beside a key of its provider,
+// every model any of those profiles lists, each once; reading them adds no Engine read where no key shares its provider.
+const writers=[{agent:'a2',profile:'cp-writer-0001'},{agent:'a3',profile:'cp-writer-0002'}];
+const partlyConnected=fake=>{
+ seed(fake);
+ delete fake.settings.defaultCredentials.anthropic;
+ fake.settings.subscriptionModels.anthropic=['claude-opus-4-6'];
+ // Each writer holds the sign-in; only the second runs Haiku, so only its profile lists it. The shared space's key lists Opus.
+ for(const [at,{profile}] of writers.entries()) fake.settings.profiles.set(profile,{soul:'',provider:'anthropic',model:at?'claude-haiku-4-5':'claude-opus-4-6',
+  key:fake.settings.key,config:{},credentials:{anthropic:'test-only-claude-oauth'},env:{}});
+};
+const listReads=fake=>fake.settings.managementRequests.filter(request=>request.path.startsWith('/api/model/options')).map(request=>request.path);
+
+test('a partly connected subscription beside a key offers a model only a later Agent profile lists, once (#799)', async () => {
+ const fake=await engineServing(company);
+ try {
+  partlyConnected(fake);
+  const {db}=database({agents:writers});
+  const lists=await readProviderModels(db,{company});
+  assert.deepEqual(lists['sub-anthropic'],[{model:'claude-opus-4-6'},{model:'claude-haiku-4-5'}],'Opus, which every list holds, once; Haiku from the second profile');
+  assert.deepEqual(lists['key-anthropic'],[{model:'claude-opus-4-6'}]);
+  const haiku={provider:'anthropic',model:'claude-haiku-4-5'};
+  fake.settings.managementRequests.length=0;
+  assert.equal(modelOffered(await access(db,fake),haiku),true);
+  assert.deepEqual(listReads(fake).sort(),[space,...writers.map(row=>row.profile)].map(name=>`/api/model/options?profile=${name}`).sort(),'each profile read once');
+  const read=await readCompanyModels(db,{company,owner:true});
+  const writer=read.models.agents.find(row=>row.id==='a3');
+  assert.ok(pairs(writer.options).includes('anthropic/claude-haiku-4-5'),'offered on the Agent whose subscription serves it');
+  // A profile that cannot be read adds nothing and takes nothing away.
+  fake.settings.profiles.delete(writers[0].profile);
+  assert.deepEqual((await readProviderModels(db,{company}))['sub-anthropic'],[{model:'claude-opus-4-6'},{model:'claude-haiku-4-5'}]);
+ } finally { await fake.close(); }
+});
+
+test('a partly connected subscription with no key beside it reads no more lists than one profile (#799)', async () => {
+ const fake=await engineServing(company);
+ try {
+  partlyConnected(fake);
+  delete fake.settings.profiles.get(space).env.ANTHROPIC_API_KEY;
+  const {db}=database({agents:writers});
+  const firstOnly=[space,writers[0].profile].map(name=>`/api/model/options?profile=${name}`);
+  fake.settings.managementRequests.length=0;
+  assert.ok(await access(db,fake));
+  assert.deepEqual((await readProviderModels(db,{company}))['sub-anthropic'],[{model:'claude-opus-4-6'}],'the first profile that lists any, as before');
+  assert.ok(listReads(fake).every(path=>firstOnly.includes(path)),'only the shared space and the first profile, as before: no later profile');
+ } finally { await fake.close(); }
+});
+
+test('a fully connected subscription beside a key reads only the shared space\'s list (#799)', async () => {
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const {db}=database({agents:writers});
+  fake.settings.managementRequests.length=0;
+  assert.ok(await access(db,fake));
+  assert.deepEqual(listReads(fake),[`/api/model/options?profile=${space}`]);
  } finally { await fake.close(); }
 });
 
