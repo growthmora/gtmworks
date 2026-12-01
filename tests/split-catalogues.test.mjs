@@ -45,3 +45,16 @@ test('the message check finds every split catalogue by its files, and needs both
   assert.ok(problems.some(problem => /^broken: .*broken\.ar\.json holds no message catalogue$/.test(problem)), problems.join('\n'));
  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+// The composer (app/conversation-composer.tsx) draws a send's refusal with the catalogue every company route loads, on
+// every chat that sends (a Conversation, a new chat, a team chat), so every refusal the send route can answer is there,
+// in both languages (#1120): one only a split catalogue holds crashed the page. Every key a refusal names there is a
+// `conversation…` one, whether it is given to refuse(), in an answer, in a ternary or in the route's table of refusals.
+test('every refusal a send can answer is in the catalogue every route loads', () => {
+ const sources = ['app/api/conversations/route.ts', 'lib/conversation-send.ts', 'lib/conversation-start.mjs'];
+ const keys = [...new Set(sources.flatMap(file => [...readFileSync(file, 'utf8').matchAll(/'(conversation[A-Z][A-Za-z]+)'/g)].map(match => match[1])))];
+ assert.ok(keys.includes('conversationAgentMissing'), keys.join(', '));
+ for (const language of ['en', 'ar']) {
+  const catalogue = JSON.parse(readFileSync(`lib/messages/${language}.json`, 'utf8'));
+  for (const key of keys) assert.ok(Object.hasOwn(catalogue, key), `${key} in ${language}.json`);
+ }
+});

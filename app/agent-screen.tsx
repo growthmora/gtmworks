@@ -59,7 +59,9 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
   void fetch(`/api/agent-screen?${query}`,{cache:'no-store'}).then(response=>response.json().catch(()=>null)).catch(()=>null).then(body=>{
    if(!live) return;
    const screen=body?.screen as Screen|undefined;
-   setRead(screen&&typeof screen.state==='string'?screen:body?.error==='agentScreenNotFound'?null:'unreadable');
+   // A read that fails after the Screen was read keeps what it said (#907): an Engine that answers one read late must
+   // not take the open view, its socket and the control in it away, as an unreadable Screen has no view.
+   setRead(now=>screen&&typeof screen.state==='string'?screen:body?.error==='agentScreenNotFound'?null:typeof now==='object'&&now?now:'unreadable');
   });
   return ()=>{ live=false; };
  },[query,reads]);
