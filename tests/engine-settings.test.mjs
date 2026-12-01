@@ -84,10 +84,12 @@ test('every listed setting is in the pinned Engine schema, or names the source l
  assert.equal(speed.type,'number');
  assert.equal(speed.default,fixture.source.ttsSpeed.absent,'an absent speed is the Engine\'s 1');
  assert.equal(speed.source,fixture.source.ttsSpeed.file);
- for(const key of ['agent.disabled_toolsets','platform_toolsets','platform_toolsets.api_server','skills.external_dirs','skills.create_dir','mcp_servers','mcp_servers.klaviyo','auth.token','approvals.mode','terminal.timeout','gateway.host','model.api_key','delegation.base_url']) {
+ for(const key of ['agent.disabled_toolsets','platform_toolsets','platform_toolsets.api_server','skills.external_dirs','skills.create_dir','mcp_servers','mcp_servers.klaviyo','auth.token','approvals.mode','terminal.timeout','gateway.host','model.api_key','delegation.base_url',
+  // #1211: the Engine dashboard's own sign-in, which an Agent's Advanced settings never draw.
+  'dashboard.basic_auth.password_hash','dashboard.basic_auth.username','dashboard.oauth.client_id','dashboard.session_token_auth.enabled','dashboard.drain_auth.scope']) {
   assert.equal(engineOwnsSetting(key),true,`${key} is gtmworks's`);
  }
- for(const key of ['memory.write_approval','skills.write_approval','delegation.max_concurrent_children']) assert.equal(engineOwnsSetting(key),false,`${key} is a setting, not an approval key`);
+ for(const key of ['memory.write_approval','skills.write_approval','delegation.max_concurrent_children','dashboard.theme']) assert.equal(engineOwnsSetting(key),false,`${key} is a setting, not an approval key`);
 });
 
 test('every listed setting has its label in both catalogues, without the Engine\'s name or a config key', () => {

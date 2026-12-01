@@ -34,6 +34,7 @@ import { roleAtLeast, roleDescription, orderMembers } from '@/lib/member-roles.m
 import AppsSection from './settings-apps';
 import { CompanyKnowledge, readKnowledgeStored } from './company-knowledge';
 import { AgentTabs } from './settings-agent-tabs';
+import { AdvancedSettingsPart } from './settings-agent-advanced';
 import { BackupSection } from './settings-backup';
 import { AboutSection } from './settings-about';
 import { addablePeople } from '@/lib/addable-people.mjs';
@@ -83,7 +84,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  // The person's own note for the Agents in this Company (RLS: nobody else reads it).
  const memberNote=section==='account'?(await db.from('member_notes').select('note').eq('company_id',company.id).eq('person_id',userId).maybeSingle()).data?.note||'':'';
  const agent=section==='agents'&&query.agent?agents.find(item=>item.id===query.agent):undefined;
- const tab:AgentTab=agentTab(query.tab);
+ const tab:AgentTab=agentTab(query.tab,owner);
  // Each Agent's state for this reader, read in one call as the sidebar reads it (#699).
  const stateOf=section==='agents'?(await agentFaceStates(db,company.id)).of:()=>({state:'idle' as const});
  // A read that fails leaves its part of Settings empty, and says so in the server's log.
@@ -210,14 +211,19 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
    <div className="dp-id__name"><bdi>{agent.name}</bdi>{isMain&&<span className="badge dp-id__badge">{t('mainAgent')}</span>}</div>
    <div className="dp-id__role"><span>{agent.speciality&&<><bdi>{agent.speciality}</bdi> · </>}</span>{t(faceStateWords[status])}</div>{made&&<MadeLine made={made} where="sov"/>}</div></div>
   <AgentMissingNote company={company} agent={agent.id} asked={readAt}/>
-  <AgentTabs slug={slug} agent={agent.id} tab={tab} label={agent.name}/>
+  <AgentTabs slug={slug} agent={agent.id} tab={tab} label={agent.name} owner={owner}/>
   <div id="sov-agent-panel" role="tabpanel" aria-labelledby={`sov-tab-${tab}`}>
-   {tab==='memory'
+   {tab==='advanced'
+    // Advanced settings (#1211): every setting the Engine publishes for the Agent, read by the browser after the page is
+    // drawn (ADR 0030), an Administrator's alone: agentTab opens it for no other Role, and its route refuses them.
+    ?<AdvancedSettingsPart company={company} agent={{id:agent.id,name:agent.name}} asked={readAt}/>
+    :tab==='memory'
     ?<div className="dp-sections"><AgentMemoryPart key={agent.id} company={company} agent={{id:agent.id,name:agent.name}} canReset={owner} canEdit={canManage} canForget={owner} knowledgeHref={canWrite?overlayHref(slug,'knowledge'):undefined} introAsHelp/></div>
     :(<>
    <TalkTip t={t} talk={canWrite&&!isMain?{href:`/c/${slug}/chat/${agent.id}`,name:agent.name}:undefined}/>
    {/* The page in five groups by what is being changed (#615): Identity, How it works, Thinking, Voice, and Tools and
-       skills, then Advanced, closed until opened, with the voice's speed, Pause and Delete. Every control, permission and
+       skills, then More, closed until opened, with the voice's speed, Pause and Delete (named Advanced until the
+       Advanced settings tab, #1211, so only one thing on the page carries that word). Every control, permission and
        confirmation is the one it was before; only its place changed. */}
    <div className="dp-sections set-groups">
     {!canManage&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('settingsAgentsRO')}</span></p>}
@@ -258,10 +264,10 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
      {/* The Agent's own Skills and their switches (#180); the Company's shared skills stay on the team's Skills page. */}
      <SkillsPart company={company} agent={agent.id} name={agent.name} slug={slug} learning={learning} canManage={canManage} asked={readAt}/>
     </Group>
-    {/* Advanced (#615): closed when the page opens, for every Role. The voice's speed joins the page's save bar; Pause and
+    {/* More (#615, #1211): closed when the page opens, for every Role. The voice's speed joins the page's save bar; Pause and
         Delete are the Owner's, with Delete's typed-name confirmation as before. */}
     <details className="set-advanced" id="set-advanced" key={agent.id}>
-     <summary className="set-advanced__s" id="set-g-advanced"><h4 className="set-advanced__h">{t('settingsAdvanced')}</h4><SettingsIcon name="forward" rtl={rtl}/></summary>
+     <summary className="set-advanced__s" id="set-g-advanced"><h4 className="set-advanced__h">{t('settingsGroupMore')}</h4><SettingsIcon name="forward" rtl={rtl}/></summary>
      <div className="set-advanced__body">
       <VoiceSpeedPart company={company} agent={agent.id} canManage={canManage} asked={readAt}/>
       {owner&&<section className="dp-sec" aria-labelledby="set-h-danger"><SubLabel id="set-h-danger">{t('settingsDanger')}</SubLabel><ul className="panel-card">

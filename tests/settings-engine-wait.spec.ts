@@ -72,7 +72,7 @@ function holdReads() {
 // The most Engine-backed reads of Settings open at once in one page load: a load drops what the page before it left open.
 function countOpen(page:Page) {
  const open=new Set<unknown>(); const seen={most:0};
- const part=(url:string)=>url.includes('/api/settings-parts?')||/\/api\/company-apps\?.*test=/.test(url)||/\/api\/(voice-settings|agent-memory)\?/.test(url);
+ const part=(url:string)=>url.includes('/api/settings-parts?')||/\/api\/company-apps\?.*test=/.test(url)||/\/api\/(voice-settings|agent-memory|agent-advanced-settings)\?/.test(url);
  page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) open.clear(); });
  page.on('request',request=>{ if(part(request.url())) { open.add(request); seen.most=Math.max(seen.most,open.size); } });
  const done=(request:unknown)=>{ open.delete(request); };
@@ -83,6 +83,8 @@ function countOpen(page:Page) {
 // Each page, what gtmworks stores that it draws at once, and what fills in once the Engine answers.
 const pages:{name:string,address:string,stored:(page:Page)=>ReturnType<Page['locator']>,filled:(page:Page)=>ReturnType<Page['locator']>}[]=[
  {name:'an Agent\'s page',address:`/c/rs-learning/settings?agent=${lead}`,stored:page=>page.locator('#set-name-val'),filled:page=>page.locator('#set-desc')},
+ // An Agent's Advanced settings (#1211): the search box and the left-out line are the frame, the settings fill in.
+ {name:'an Agent\'s Advanced settings',address:`/c/rs-learning/settings?agent=${lead}&tab=advanced`,stored:page=>page.locator('#adv-q'),filled:page=>page.locator('.adv-cat').or(page.locator('#adv-none'))},
  {name:'Company',address:'/c/rs-learning/settings?section=company',stored:page=>page.locator('#co-name'),filled:page=>page.locator('#co-tools')},
  {name:'Models',address:'/c/rs-learning/settings?section=models',stored:page=>page.locator('#sov-h'),filled:page=>page.locator('section[aria-labelledby="md-h-stt"]')},
  {name:'Usage',address:'/c/rs-learning/settings?section=usage',stored:page=>page.locator('#use-p-7'),filled:page=>page.locator('.sov .panel-empty',{hasText:en('usageNone')}).or(page.locator('.use-kpis'))},

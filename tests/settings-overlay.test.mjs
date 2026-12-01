@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSection, overlayHref, closeTarget, agentsMainFirst, usageTotals, usageModels, usageHeaviest, usageEmpty, companyKnowledgeHref, agentTab, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-overlay.mjs';
+import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSection, overlayHref, closeTarget, agentsMainFirst, usageTotals, usageModels, usageHeaviest, usageEmpty, companyKnowledgeHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-overlay.mjs';
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members and Company
@@ -126,6 +126,12 @@ test('an Agent’s Memory tab has its own address and opens with the focus on it
   for (const other of [undefined, '', 'settings', 'anything']) assert.equal(agentTab(other), 'settings', String(other));
   assert.equal(agentTabFocus('memory'), 'sov-tab-memory');
   assert.equal(agentTabFocus('settings'), 'sov-tab-settings');
+  // #1211: Advanced settings is an Administrator's alone; anyone else's address opens Settings and offers no such tab.
+  assert.equal(agentTab('advanced', true), 'advanced');
+  for (const owner of [false, undefined]) assert.equal(agentTab('advanced', owner), 'settings');
+  assert.deepEqual(agentTabs(true), ['settings', 'memory', 'advanced']);
+  assert.deepEqual(agentTabs(false), ['settings', 'memory']);
+  assert.equal(agentTabFocus('advanced'), 'sov-tab-advanced');
 });
 
 // #193: Company knowledge links to the memory of the first Agent the reader sees that is not the main one, or to the main

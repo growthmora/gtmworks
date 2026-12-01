@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
-import { everyAgentGets, noAgentGets, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
+import { everyAgentGets, noAgentGets, managedSettings, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
 
 // The 36 toolsets the pinned release names for a session (toolsets.py, TOOLSETS keys of v0.23.0, without the `hermes-*`
 // entries, which are whole Hermes surfaces rather than a session's toolset), so a misspelt name fails here instead of
@@ -45,6 +45,10 @@ test('the install\'s managed configuration is this module\'s list, for the Run A
   // and the plugin's make-Agent tool locks the same list on the profile it makes.
   assert.deepEqual(managed.skills.auto_load,[...sharedSkillNames],'the locked shared Skills load in every session');
   assert.deepEqual(managed.skills.auto_load,['company-knowledge','business-lines']);
+  // #1211: every key the file holds is described once, with its reason, for an Agent's Advanced settings to draw as held.
+  const leaves=(value,at='')=>value&&typeof value==='object'&&!Array.isArray(value)?Object.entries(value).flatMap(([key,each])=>leaves(each,at?`${at}.${key}`:key)):[at];
+  assert.deepEqual(leaves(managed).sort(),Object.keys(managedSettings).sort(),'the managed file\'s keys are the ones the module describes');
+  assert.equal(managedSettings['bot_desktop.auto_start'],'heldScreen');
   const plugin=readFileSync('lib/engine/gtmworks-plugin/__init__.py','utf8');
   assert.deepEqual(JSON.parse(`[${/^SHARED_SKILLS = \(([^)]*)\)$/m.exec(plugin)?.[1]}]`),[...sharedSkillNames],'the make-Agent tool locks every shared Skill');
 });
