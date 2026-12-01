@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1136,
+  "date": "2026-12-01",
+  "en": { "title": "The main agent removes an agent for an Administrator, after asking once", "body": "In a private chat with the main agent, an Administrator can ask it to remove another agent. It first says what goes for good, the agent’s memory, Skills, Routines, keys and every chat with it, and asks; it removes the agent only after your answer. The agent then leaves the agents list, the sidebar and your chats, as it does from Settings, and the Activity log has the removal under your name. The main agent never removes itself." },
+  "ar": { "title": "الوكيل الرئيسي بيشيل وكيل للأدمن، بعد ما يسأل مرة", "body": "في محادثة خاصة مع الوكيل الرئيسي، الأدمن يقدر يطلب منه يشيل وكيل تاني. الأول بيقول إيه اللي هيروح خالص، ذاكرة الوكيل ومهاراته وروتيناته ومفاتيحه وكل محادثة معاه، وبيسأل؛ ومش بيشيل الوكيل غير بعد ردك. بعدها الوكيل بيختفي من قايمة الوكلاء والشريط الجانبي ومحادثاتك، زي ما بيحصل من الإعدادات، وسجل النشاط فيه الشيل باسمك. الوكيل الرئيسي عمره ما بيشيل نفسه." }
+ },
+ {
   "issue": 1132,
   "date": "2026-12-01",
   "en": { "title": "An Administrator gives a tool its key", "body": "Settings → Tools’ keys lists the keys the Engine’s tools can use, such as web search, images and video, with what each is for, which tools use it and where to get it. A key you enter reaches every agent, and one made later, and is never shown again." },

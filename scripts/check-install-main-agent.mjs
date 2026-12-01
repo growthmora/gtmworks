@@ -15,7 +15,10 @@
 //     profile. In the same marked session the settings tool changes the made Agent's model, thinking effort and
 //     instructions (#1134): the Agent's own profile holds each new value, the tool answers it before and after, a key the
 //     managed configuration holds and an unmarked session are refused, and gtmworks writes the three acts into the
-//     Activity log with the Administrator as their actor. Needs the Engine pointed at the fake model (the agents area).
+//     Activity log with the Administrator as their actor. Then the removal tool removes the made Agent (#1136): an
+//     unmarked session is refused; a Run that asks and "confirms" in one turn removes nothing; once the session is marked
+//     again for the Administrator's next message, a Run of it deletes the profile, and gtmworks removes the Agent's row and
+//     writes the act. Needs the Engine pointed at the fake model (the agents area).
 //   tell <marker>: a session marked as an Owner's for the plugin's longest life, before a backup.
 //   told <marker>: after the restore, the plugin is in place and offered, and what it was told before the backup is there.
 import assert from 'node:assert/strict';
@@ -24,7 +27,7 @@ import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile,forbiddenOf,fixedToolsets}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
 const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState,readAgentActs,readMadeAgents}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
-const {adoptAgentActs,agentSettingTool}=await import(`${process.cwd()}/lib/agent-acts.mjs`);
+const {adoptAgentActs,agentSettingTool,agentRemovalTool}=await import(`${process.cwd()}/lib/agent-acts.mjs`);
 
 const [step,marker]=process.argv.slice(2);
 const service=createClient('http://gateway:8080',process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -129,7 +132,17 @@ const fakeModel=async()=>{
    // `CALL <tool> <arguments>` has the model call one of the Run's own tools directly (#1057's checks of a made Agent).
    const direct=last?.role==='user'?/CALL ([a-z_]+) (\{[^\n]*\})(?:\s|$)/.exec(text):null;
    let directArgs=null; try { directArgs=direct?JSON.parse(direct[2]):null; } catch { directArgs=null; }
-   const call=args?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:tool,arguments:args})}}
+   // `REMOVE <arguments>` has the model call the plugin's removal tool the same way (#1136); `REMOVE TWICE <arguments>`
+   // has it call the tool a second time in the same turn, after its first answer, as a page it read could ask it to.
+   const turn=[...(body.messages??[])].reverse();
+   const userAt=turn.findIndex(message=>message?.role==='user');
+   const userText=(message=>{ const said=message?.content; return typeof said==='string'?said:Array.isArray(said)?said.map(part=>typeof part?.text==='string'?part.text:'').join(''):''; })(turn[userAt]);
+   const toolAnswers=userAt<0?0:turn.slice(0,userAt).filter(message=>message?.role==='tool').length;
+   const removing=/REMOVE (TWICE )?(\{[^\n]*?\})(?:\s|$)/.exec(userText);
+   let removalArgs=null; try { removalArgs=removing?JSON.parse(removing[2]):null; } catch { removalArgs=null; }
+   const removalCall=removalArgs&&((last?.role==='user')||(removing[1]&&last?.role==='tool'&&toolAnswers<2));
+   const call=removalCall?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:agentRemovalTool,arguments:removalArgs})}}
+    :args?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:tool,arguments:args})}}
     :settingArgs?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:agentSettingTool,arguments:settingArgs})}}
     :directArgs?{id:`call_${results.length}`,type:'function',function:{name:direct[1],arguments:JSON.stringify(directArgs)}}:null;
    const reply=call?null:`done: ${String(last?.content??'').slice(0,200)}`;
@@ -172,6 +185,15 @@ const asked=async(session,args)=>{
  const answer=results.slice(before).map(text=>{ try { return JSON.parse(text); } catch { return null; } }).find(one=>one&&'success' in one);
  assert.ok(answer,`the tool answered in ${session}: ${JSON.stringify(results.slice(before)).slice(0,400)}`);
  return answer;
+};
+// Every answer of the removal tool in one Run on the main Agent (#1136), in the order it gave them.
+const askedRemoval=async(session,args,{twice=false}={})=>{
+ const before=results.length;
+ const ended=await run(profile,`Remove an Agent.\nREMOVE ${twice?'TWICE ':''}${JSON.stringify(args)}`,session);
+ assert.equal(ended.status,'completed',`the Run in ${session}: ${JSON.stringify(ended).slice(0,300)}`);
+ const answers=results.slice(before).map(text=>{ try { return JSON.parse(text); } catch { return null; } }).filter(one=>one&&'success' in one);
+ assert.ok(answers.length,`the removal tool answered in ${session}: ${JSON.stringify(results.slice(before)).slice(0,400)}`);
+ return answers;
 };
 // The settings tool's answer in a Run on the main Agent, through the Engine's tool search (#1134).
 const askedSetting=async(session,args)=>{
@@ -307,6 +329,30 @@ if(step==='make') {
   const kept=await readAgentActs(connection,{session:owner});
   assert.equal(kept.state,'found');
   assert.deepEqual(kept.acts.map(one=>one.setting).sort(),['agent.reasoning_effort','fallback_model','instructions','model']);
+  // #1136: the Administrator asks the main Agent to remove the made Agent. An unmarked session is refused; a Run that
+  // asks and "confirms" in its one turn removes nothing; the Administrator's next message (gtmworks marks the session
+  // again before its Run, as every send does) carries it out: the profile is gone from the Engine, and gtmworks removes
+  // the Agent's row and its Conversations and writes the act with the Administrator's name.
+  const mark=()=>markOwnerSession(connection,{session:owner,person:ownerId,seconds:3600,access:[{provider:'custom',models:['fake-model','fake-model-2']}]});
+  const [unmarkedRemoval]=await askedRemoval(other,{agent:name});
+  assert.equal(unmarkedRemoval.success,false,JSON.stringify(unmarkedRemoval));
+  assert.match(unmarkedRemoval.error,/Only an Administrator of this Company can remove an Agent/);
+  assert.equal((await mark()).state,'marked');
+  const sameTurn=await askedRemoval(owner,{agent:name},{twice:true});
+  assert.equal(sameTurn.length,2,`the tool was called twice in one turn: ${JSON.stringify(sameTurn)}`);
+  assert.deepEqual(sameTurn.map(one=>[one.success,one.removed]),[[true,false],[true,false]],'asked and confirmed in one turn removes nothing');
+  assert.match(sameTurn[0].ask,/memory, Skills, Routines, keys and every Conversation with it/);
+  assert.ok((await profiles()).some(one=>one.name===made.profile),`${made.profile} is still on the Engine`);
+  assert.equal((await mark()).state,'marked');
+  const [removed]=await askedRemoval(owner,{agent:name});
+  assert.deepEqual([removed.success,removed.removed,removed.profile],[true,true,made.profile],JSON.stringify(removed));
+  assert.ok(!(await profiles()).some(one=>one.name===made.profile),`${made.profile} is gone from the Engine`);
+  const agentId=made.profile.slice(3).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5');
+  const removedRead=await adoptAgentActs(service,{company:company.id,from:{on,session:owner},since:recorded.cursor});
+  assert.deepEqual([removedRead.written,removedRead.removed],[1,[agentId]],'gtmworks reads the removal once');
+  const {data:left,error:leftError}=await service.from('hermes_agents').select('id').eq('id',agentId);
+  assert.equal(leftError,null,JSON.stringify(leftError));
+  assert.deepEqual(left,[],'the Agent\'s row is gone from gtmworks');
   // The Owner stops being one (#886): their marks are taken off, and their next call in the same session is refused.
   const forgotten=await forgetOwnerSessions(connection,{person:ownerId});
   assert.equal(forgotten.state,'forgotten',JSON.stringify(forgotten));
@@ -314,8 +360,8 @@ if(step==='make') {
   const after=await asked(owner,{name:`After ${marker.slice(-6)}`,speciality:'Should not be made.',instructions:''});
   assert.equal(after.success,false);
   assert.match(after.error,/Only an Administrator of this Company can make an Agent/);
-  assert.equal((await profiles()).length,count,'a refused call makes no profile');
-  console.log(`main Agent plugin: an Owner's session made ${made.profile}, which answered, and changed its model, thinking effort, instructions and Fallback model; another session was refused, a held setting was refused with its reason, the four acts are in the Activity log, and so was the Owner's next call once their mark was taken off`);
+  assert.equal((await profiles()).length,count-1,'a refused call makes no profile, and the removed one stays gone');
+  console.log(`main Agent plugin: an Owner's session made ${made.profile}, which answered, and changed its model, thinking effort, instructions and Fallback model, then removed it only in the turn after it asked; another session was refused, a held setting was refused with its reason, the four acts are in the Activity log, and so was the Owner's next call once their mark was taken off`);
  } finally { await new Promise(resolve=>model.close(resolve)); }
 }
 
