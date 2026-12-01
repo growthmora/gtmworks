@@ -16,10 +16,12 @@ const runsOn=fake=>fake.settings.requests.filter(request=>/^\/p\/[^/]+\/v1\/runs
 const row=(profile,seen=4)=>({company_id:company,agent_id:agentOf(profile),profile,space,keeper:main,seen});
 // The worker's database: the waits it lists, and release_agent_key_wait's answer (`released`, false while a key change
 // moved the count past `seen`).
-function database(rows,{released=()=>true}={}) {
- const calls=[]; const waits=new Set(rows.map(found=>found.agent_id));
+// `clean` are the waits of a Company that holds no key, which agent_key_clean_work lists (#1152).
+function database(rows,{released=()=>true,clean=[]}={}) {
+ const calls=[]; const waits=new Set([...rows,...clean].map(found=>found.agent_id));
  return {calls,waits,rpc:async(name,args)=>{ calls.push([name,args]);
   if(name==='agent_key_wait_work') return {data:rows.filter(found=>waits.has(found.agent_id)),error:null};
+  if(name==='agent_key_clean_work') return {data:clean.filter(found=>waits.has(found.agent_id)),error:null};
   if(name==='release_agent_key_wait') { const ok=released(args); if(ok) waits.delete(args.agent); return {data:ok,error:null}; }
   return {data:null,error:{message:'unexpected'}}; }};
 }
@@ -113,5 +115,45 @@ test('a release a key change overtook leaves the wait, and the next pass gives t
 test('a Company with no Engine releases nothing, and the database is asked only for the work', async () => {
  const db=database([row(waiter)]);
  assert.deepEqual(await withNoEngine(company,()=>releaseKeyWaits(db)),{released:0});
- assert.deepEqual(db.calls.map(([name])=>name),['agent_key_wait_work']);
+ assert.deepEqual(db.calls.map(([name])=>name),['agent_key_wait_work','agent_key_clean_work']);
+});
+
+// #1152: a removal that leaves the Company no key keeps each wait on an Agent's own profile, as a clean-up. A worker pass
+// that revealed the key before the removal may have written it after, and its own clean-up failed: the next pass takes
+// every Provider's and tool's key the space no longer holds from the profile, and only then ends the wait.
+test('a key written after the removal that left the Company none is taken from the new Agent by the next pass, and only then its wait ends', async () => {
+ const fake=await engineServing(company);
+ try {
+  made(fake,space,main,waiter);
+  fake.settings.profiles.get(waiter).env={OPENROUTER_API_KEY:known,FIRECRAWL_API_KEY:'fc-test-only-key-0123456789'};
+  // The pass's own removal fails first, as the Engine failed the earlier pass's clean-up.
+  fake.settings.envDeleteFail.add('OPENROUTER_API_KEY');
+  const db=database([],{clean:[row(waiter,6)]}); const waiting=new Map(); let clock=1000;
+  const now=()=>clock;
+  assert.deepEqual(await pass(db,fake,{waiting,now}),{released:0});
+  assert.equal(db.waits.size,1,'a clean-up the Engine failed keeps the wait');
+  assert.ok(!db.calls.some(([name])=>name==='release_agent_key_wait'),'nothing is released');
+  fake.settings.envDeleteFail.clear();
+  clock+=30000; await pass(db,fake,{waiting,now});
+  assert.equal(db.waits.size,1,'not asked again within the minute');
+  clock+=31000;
+  assert.deepEqual(await pass(db,fake,{waiting,now}),{released:1});
+  assert.deepEqual(fake.settings.profiles.get(waiter).env,{},'its profile holds no key the space does not');
+  assert.deepEqual(db.calls.findLast(([name])=>name==='release_agent_key_wait')[1],{agent:agentOf(waiter),engine_profile:waiter,seen:6},'released with the count the work was read at');
+  assert.equal(fake.settings.reveals.length,0,'no key is revealed to take one away');
+ } finally { await fake.close(); }
+});
+
+test('a clean-up wait whose profile the Engine does not hold ends at once, and one a change overtook stays', async () => {
+ const fake=await engineServing(company);
+ try {
+  made(fake,space,main);
+  const db=database([],{clean:[row(waiter)]});
+  assert.deepEqual(await pass(db,fake),{released:1},'a profile the Engine never made holds no key');
+  made(fake,other); fake.settings.profiles.get(other).env={OPENROUTER_API_KEY:known};
+  const overtaken=database([],{clean:[row(other)],released:()=>false});
+  assert.deepEqual(await pass(overtaken,fake),{released:0});
+  assert.deepEqual(fake.settings.profiles.get(other).env,{},'its key is taken all the same');
+  assert.equal(overtaken.waits.size,1,'a key change since the count read leaves it for the next pass');
+ } finally { await fake.close(); }
 });
