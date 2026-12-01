@@ -69,7 +69,7 @@ import { createClient } from '@supabase/supabase-js';
 const {startConversationRun}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
 const {agentEngine}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
 const {findBotChat,sendBotChat}=await import(`${process.cwd()}/lib/engine/bot-chat.mjs`);
-const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
+const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,connectingRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
 const {writeProof,writeName,stepClock}=await import(`${process.cwd()}/lib/install-proof.mjs`);
@@ -139,7 +139,7 @@ const checkProfile=async(engine,profile)=>{
 };
 // The tools a Run on the managed list is offered, the board's own (kanban_*) and the tool bridge (tool_*) aside, as
 // docs/engine-probes/profile-setup.md records on the pinned Engine. A bump of the pin re-runs the probe and updates this.
-const fixedRunTools=['clarify','delegate_task','execute_code','memory','patch','read_file','search_files','skill_manage','skill_view','skills_list','terminal','vision_analyze','web_extract','web_search','write_file'];
+const fixedRunTools=['clarify','delegate_task','execute_code','manage_connections','memory','patch','read_file','search_files','skill_manage','skill_view','skills_list','terminal','vision_analyze','web_extract','web_search','write_file'];
 const spaceOf=entry=>`cs-${entry.company.replaceAll('-','')}`;
 const shown=entry=>({company:entry.company,profile:entry.profile,space:entry.space,agent:entry.agent,second:entry.secondProfile});
 // The fake model: one Arabic reply, streamed or not, the tool calls a step scripts, and every request it was sent. A
@@ -347,7 +347,7 @@ try {
  // four Agents, and the fake model sees the marker in the first one's requests alone, on the other Engine never.
  const promptOf=raw=>{ try { const body=JSON.parse(raw); const system=body.messages?.find(message=>message.role==='system')?.content;
   return {body,text:typeof system==='string'?system:Array.isArray(system)?system.map(part=>part?.text||'').join('\n'):''}; } catch { return null; } };
- const rules=[publishingRule,doingWorkRule];
+ const rules=[publishingRule,doingWorkRule,connectingRule];
  const ruleIn=sent=>sent.some(raw=>{ const one=promptOf(raw); return one?.body?.tools?.length&&rules.every(rule=>one.text.includes(rule)); });
  const memory=[], runAsks=[];
  for(const entry of pair) for(const [agent,profile] of [[entry.agent,entry.profile],[entry.second,entry.secondProfile]])
@@ -1152,7 +1152,7 @@ try {
  const [a,job,ideaAfter]=await Promise.all([cardFlow,jobFlow,triage]);
  // #1056, #1128: every board session's prompt carries gtmworks's rules, the second Agent's worker and its reviewer
  // included; a worker working a Card may still make the further Cards it needs.
- const rules=[publishingRule,doingWorkRule];
+ const rules=[publishingRule,doingWorkRule,connectingRule];
  assert.ok(seen.prompts.length>=3,`board sessions asked the model: ${seen.prompts.length}`);
  assert.ok(seen.prompts.every(text=>rules.every(rule=>text.includes(rule))),'both rules are in every board session\'s prompt');
  writeProof({step:'kanban',marker,sandbox_host:a.host,pwd:a.pwd,profile:worker,attachment_path:attachment.stored_path,attachment_write:a.written,board:{

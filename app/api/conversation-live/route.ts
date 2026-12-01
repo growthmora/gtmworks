@@ -14,6 +14,7 @@ import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { adoptMadeAgents, madeAgentTool, type LiveMade } from '@/lib/made-agents.mjs';
+import { connectionsTool, noteToolSignIns } from '@/lib/company-apps.mjs';
 
 // The open Run of a Conversation whose messages are the Engine's, as it happens (#876): gtmworks's web server follows the
 // Run's event stream on the Engine and relays it to the Conversation's own person, one JSON line each, as it carries the
@@ -94,6 +95,14 @@ export async function GET(request:NextRequest) {
    const made=await adoptMadeAgents(service(),{company,owner:user.id,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; });
    return made.length?{made}:null;
   };
+  // A sign-in Hermes's own connections tool started (#1133): the tool answers with the vendor's link, which comes back to
+  // gtmworks, and the person finishes it there. The open sign-in row that way back matches is kept when the call ends in
+  // this Conversation's Run, naming its person, the Company and the Agent whose profile the tool ran in; the Agent's Apps
+  // screen shows the App once it connects, and nothing of it is told to the page.
+  const signIns=async():Promise<void>=>{
+   if(!session) return;
+   await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,on:engine}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
+  };
   const main=target.agent.main===true;
   const settled=await told();
   if(settled) {
@@ -104,7 +113,7 @@ export async function GET(request:NextRequest) {
   const stopped=new AbortController();
   request.signal.addEventListener('abort',()=>stopped.abort(),{once:true});
   const {data:may}=await db.rpc('permission_choices',{c:company});
-  let doneCalls=0;
+  let doneCalls=0, doneSignIns=0;
   const lines=conversationLines(run,liveLines(run,engine.sessions.follow(run,{signal:stopped.signal}),{reply:true}),{read:()=>engine.runs.read(run),may:(may as PermissionChoice[]|null)??[],held})[Symbol.asyncIterator]();
   return new Response(new ReadableStream({
    async pull(controller) {
@@ -130,6 +139,10 @@ export async function GET(request:NextRequest) {
      if('steps' in value) {
       const done=value.steps.filter(step=>step.tool===madeAgentTool&&step.state==='done').length;
       if(done>doneCalls) { doneCalls=done; const made=await adopted(); if(made) controller.enqueue(line(made)); }
+      // Hermes's own connections tool (#1133) answered with a sign-in link: the row the way back finds is kept now, while
+      // the person reads the link in this Conversation.
+      const signs=value.steps.filter(step=>step.tool===connectionsTool&&step.state==='done').length;
+      if(signs>doneSignIns) { doneSignIns=signs; await signIns(); }
      }
      controller.enqueue(line(value));
     } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); }

@@ -634,6 +634,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   serverTokens:/** @type {Map<string,string>} */(new Map()),
   appTools:/** @type {Record<string,string[]>} */({}),appErrors:/** @type {Record<string,string>} */({}),appVerdicts:/** @type {Record<string,unknown>} */({}),appsUnreachable:/** @type {Set<string>} */(new Set()),appTokens:/** @type {Set<string>} */(new Set()),approveApps:true,
   appFlows:/** @type {Map<string,{server:string,profile:string,status:string,state:string,redirect:string}>} */(new Map()),appCallbacks:/** @type {string[]} */([]),appAuthScheme:/** @type {'https'|'http'} */('https'),
+  // #1133: a sign-in Hermes's own connections tool left waiting, as the plugin's route finds it after the tool ran: by
+  // `profile:server`, the state the flow expects. The tool's answer carries the vendor's link, and the plugin's relay
+  // route hands the person's answer to it; a wrong state is the receiver's 400.
+  oauthReceivers:/** @type {Map<string,string>} */(new Map()),
   // A vendor that refuses OAuth dynamic client registration (#914; Meta's Ads MCP): Hermes's sign-in start fails with the
   // vendor's answer unless the server's config names a fixed client (tools/mcp_oauth.py, oauth.client_id), and a
   // vendor's own sign-in page by server name, which the fixed client's id is sent to.
@@ -1359,6 +1363,20 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const entry=settings.profiles.get(named)?.config?.mcp_servers?.[body.server];
     settings.serverRestarts.set(named,[...(settings.serverRestarts.get(named)??[]),{server:body.server,entry:entry?JSON.parse(JSON.stringify(entry)):null}]);
     return send(response,200,{ok:true,server:body.server,asked:Date.now()/1000});
+   }
+   // #1133: the plugin's relay route, as the plugin serves it (lib/engine/gtmworks-plugin/dashboard/plugin_api.py): the
+   // person's answer goes to the flow waiting in the gateway's loopback receiver, which checks the state itself and saves
+   // the App's token. Only `found` and the receiver's status leave it.
+   const relayed=url.pathname.match(/^\/api\/plugins\/gtmworks\/oauth-relay\/([^/]+)$/);
+   if(relayed) {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    const server=decodeURIComponent(relayed[1]);
+    const state=settings.oauthReceivers.get(`${named}:${server}`);
+    if(state===undefined) return send(response,200,{found:false,why:'no receiver kept'});
+    if(url.searchParams.get('state')!==state) return send(response,200,{found:true,receiver:400});
+    settings.appTokens.add(`${named}:${server}`);
+    return send(response,200,{found:true,receiver:200});
    }
    const pluginRoute=url.pathname.match(/^\/api\/plugins\/gtmworks\/(owner-sessions)$/);
    if(pluginRoute) {

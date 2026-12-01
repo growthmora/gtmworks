@@ -57,7 +57,7 @@ Read in the pinned Engine (Hermes v0.23.0) for this:
 
 - Agent levels are removed: the Company's level, the level table and its policy version.
 - An Owner turns each Agent's toolsets on and off in that Agent's settings, from the Engine's own list (ADR 0016). A new Agent gets the full work tools: terminal, file, code execution and the screen, with what a level 3 Agent had.
-- Still off for every Agent, with no switch: `browser`, `project`, `desktop_ui`, `catalog`, `onboarding`, `kanban` and Hermes's `connections`, for the reasons ADR 0014 gave. `delegation` stays the Owner's choice per Agent.
+- Still off for every Agent, with no switch: `browser`, `project`, `desktop_ui`, `catalog` and `onboarding`, for the reasons ADR 0014 gave. `delegation` stays the Owner's choice per Agent, and Hermes's `connections` is on for every Agent, so an Agent can start an App's sign-in when an Administrator asks for it in a Conversation and the person finishes it there (#1133, ADR 0020).
 - The rule for any tool the Engine adds later: a tool that runs code the Agent supplies, or reads a path the Agent chooses, in the Engine's own container is off for every Agent.
 
 ### Model sign-in

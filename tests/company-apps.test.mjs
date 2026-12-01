@@ -9,7 +9,7 @@ import { provideProfile } from '../lib/engine/agents.mjs';
 import { readApps, testApp, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp } from '../lib/engine/apps.mjs';
 import { readUsage } from '../lib/engine/sessions.mjs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
-import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, readAgentSession, readAgentTools, readCompanyUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
+import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, noteToolSignIns, callbackOf, readAgentSession, readAgentTools, readCompanyUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
 import { changeCompanyServer } from '../lib/company-servers.mjs';
 import { mergedState } from '../lib/app-catalogue.mjs';
 import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
@@ -625,6 +625,46 @@ test('a token goes only to the Engine: never a database argument, a log row or a
   assert.equal(JSON.stringify(server).includes(token),false,'the profile config holds a reference, not the token');
   assert.equal(JSON.stringify([result,omar.calls,omar.logged]).includes(token),false,'never a database call, a log row or the answer');
   assert.deepEqual(omar.logged,[['app_connected','my-crm',lead]]);
+ } finally { await fake.close(); }
+});
+
+// #1133: Hermes's own connections tool answers a Run with no card with the vendor's link, and the vendor sends the person
+// back to gtmworks's own way back. The Engine's own callback route knows only the flows its dashboard started, so the
+// plugin's relay hands the answer to the flow waiting in the gateway's process; the row the way back matches is the one
+// kept for that App for the Agent whose profile the tool ran in, and closes as any connected App does.
+test('a sign-in Hermes’s connections tool started is kept for its Agent and finishes through the plugin’s relay', async () => {
+ const fake=await engineServing(company);
+ try {
+  const profile=companyProfile(company);
+  makeProfile(fake,profile);
+  fake.settings.bundledPlugin=true;
+  const signIns=[];
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns,agents:[leadRow]});
+  const member_=sessions(fake,{person:member,isOwner:false,signIns,agents:[leadRow]});
+  const conversation='40000000-0000-0000-0000-000000000001';
+  const back=key=>callbackOf(key);
+  const answer=targets=>({state:'found',messages:[{role:'tool',tool_name:'manage_connections',content:JSON.stringify({targets})}]});
+  const on=targets=>({profile,sessions:{messages:async()=>answer(targets)}});
+  const targets=[
+   {name:'my-oauth',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=s1&redirect_uri=${encodeURIComponent(back('my-oauth'))}`},
+   {name:'bare-app',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=s2&redirect_uri=${encodeURIComponent('http://127.0.0.1:33357/callback')}`},
+   {name:'gmail',kind:'hosted',action:'connect',state:'refused'},
+   {name:'connected-app',kind:'mcp',action:'authorize',state:'connected'}];
+  // Only the App the tool left waiting, and only with gtmworks's way back: an App it installed itself comes back to the
+  // Engine's loopback, and nothing is kept for it. A Member who is not an Administrator keeps none: the database refuses.
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets)}),['my-oauth']);
+  assert.equal(signIns.length,1);
+  assert.deepEqual([signIns[0].app,signIns[0].agent_id],['my-oauth',lead],'kept for that App and that Agent');
+  assert.deepEqual(await noteToolSignIns(member_.db,{company,conversation,profile,session:'s-1',on:on(targets)}),[],'only an Administrator keeps one');
+  // The Engine's own callback route knows no such flow: it answers expired, and the plugin's relay finishes it. A wrong
+  // state is refused by the receiver the flow waits on.
+  fake.settings.oauthReceivers.set(`${profile}:my-oauth`,'the-state');
+  assert.deepEqual(await finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state:'wrong'}}),{slug:'rs-consultations',outcome:'failed'},'the receiver refuses a wrong state');
+  assert.deepEqual(await finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state:'the-state'}}),
+   {slug:'rs-consultations',outcome:'connected',conversation},'the person comes back to the Conversation the link was given in');
+  assert.deepEqual(omar.logged,[['app_connected','my-oauth',lead]],'the Activity log names the person and the Agent');
+  assert.ok(fake.settings.appTokens.has(`${profile}:my-oauth`),'the Engine saved the App’s sign-in');
+  assert.equal(JSON.stringify([fake.settings.appTokens,...signIns]).includes('the-state'),false,'no code or state is kept in the row');
  } finally { await fake.close(); }
 });
 

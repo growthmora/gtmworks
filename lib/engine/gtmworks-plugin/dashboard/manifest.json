@@ -1,7 +1,7 @@
 {
   "name": "gtmworks",
   "label": "gtmworks",
-  "description": "gtmworks tells the main Agent's tool which Conversations are an Owner's.",
+  "description": "gtmworks tells the main Agent's tool which Conversations are an Owner's, and hands a person's answer to a sign-in Hermes's own connections tool started.",
   "version": "1.0.0",
   "api": "plugin_api.py"
 }

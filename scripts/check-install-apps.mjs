@@ -128,5 +128,101 @@ for(const given of kinds) {
 }
 assert.equal(JSON.stringify(await servers()).includes(token),false,'no token in any profile config');
 
+// #1133 (spec #1124): an Agent starts an App's sign-in itself in an Administrator's Conversation, with Hermes's own
+// connections tool, and the person finishes it on gtmworks's way back without leaving it. The tool is offered to every
+// Agent's Run (ADR 0042) and answers at once with the vendor's link; the plugin refuses it in a session no Administrator
+// asked in, and keeps the port of the sign-in it left waiting, so gtmworks's own callback — which the Engine's route
+// does not know — finishes it through the plugin's relay. The App is the OAuth server this check serves, already on the
+// Agent's Apps screen with gtmworks's way back.
+const toolPort=9124; const toolModel=createServer((request,response)=>{
+ let raw=''; request.on('data',chunk=>{raw+=chunk;}); request.on('end',()=>{
+  if(request.method!=='POST'||!request.url.endsWith('/chat/completions')) { response.writeHead(404); return response.end(); }
+  const body=JSON.parse(raw||'{}'); const last=body.messages?.at(-1);
+  const text=typeof last?.content==='string'?last.content:Array.isArray(last?.content)?last.content.map(part=>typeof part?.text==='string'?part.text:'').join(''):'';
+  const asked=last?.role==='user'?/CALL ([a-z_]+) (\{[^\n]*\})(?:\s|$)/.exec(text):null;
+  let args=null; try { args=asked?JSON.parse(asked[2]):null; } catch { args=null; }
+  const call=args?{id:`call_${Date.now()}`,type:'function',function:{name:asked[1],arguments:JSON.stringify(args)}}:null;
+  const usage={prompt_tokens:20,completion_tokens:8,total_tokens:28};
+  if(!body.stream) { response.writeHead(200,{'Content-Type':'application/json'}); return response.end(JSON.stringify({id:'fake',object:'chat.completion',created:0,model:body.model,choices:[{index:0,message:call?{role:'assistant',content:null,tool_calls:[call]}:{role:'assistant',content:'ok'},finish_reason:call?'tool_calls':'stop'}],usage})); }
+  response.writeHead(200,{'Content-Type':'text/event-stream'});
+  const chunk=(choices,extra={})=>response.write(`data: ${JSON.stringify({id:'fake',object:'chat.completion.chunk',created:0,model:body.model,choices,...extra})}\n\n`);
+  chunk([{index:0,delta:call?{role:'assistant',tool_calls:[{index:0,...call}]}:{role:'assistant',content:'ok'},finish_reason:null}]);
+  chunk([{index:0,delta:{},finish_reason:call?'tool_calls':'stop'}]);
+  chunk([],{usage});
+  response.end('data: [DONE]\n\n');
+ });
+});
+await new Promise((resolve,reject)=>{ toolModel.once('error',reject); toolModel.listen(toolPort,'0.0.0.0',resolve); });
+try {
+ const {createClient}=await import('@supabase/supabase-js');
+ const {noteToolSignIns,finishCompanyAppSignIn}=await import(`${process.cwd()}/lib/company-apps.mjs`);
+ const {agentEngine}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
+ const {markOwnerSession}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
+ const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
+ const options={auth:{persistSession:false,autoRefreshToken:false}};
+ const service=createClient('http://gateway:8080',process.env.SUPABASE_SERVICE_ROLE_KEY,options);
+ const person=createClient('http://gateway:8080',process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,options);
+ const {data:{user}}=await person.auth.signInWithPassword({email:'proxy-owner@example.com',password:'proxy-owner-password'});
+ assert.ok(user,'the first Company\'s Owner signs in');
+ const companies=(await service.from('companies').select('id')).data??[];
+ let company=null;
+ for(const row of companies) { const at=await engineOf(row.id,service); if(at?.address===target.address) { company=row.id; break; } }
+ assert.ok(company,'the first Company runs on the Engine under check');
+ const agents=(await person.from('hermes_agents').select('id,name,is_default,profile').eq('company_id',company)).data??[];
+ const lead=agents.find(one=>one.profile===profile);
+ assert.ok(lead?.is_default,`the main Agent runs on ${profile}`);
+ const {data:talk}=await service.from('conversations').select('id').eq('company_id',company).eq('person_id',user.id).limit(1).maybeSingle();
+ const conversation=talk?.id??randomUUID();
+ // The Agent's App, as the Apps screen adds it: in the profile, with gtmworks's way back.
+ assert.equal(await prepareServer(target,{key:'check-oauth',url:`${publicUrl}/oauth/mcp`,auth:'oauth',redirectUri:back('check-oauth')}),null,'the tool\'s App is on the Agent\'s Apps screen');
+ assert.equal((await manageAt('/api/config',{method:'PUT',body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:`http://web:${toolPort}/v1`,api_key:'fake-model-key',context_length:128000}}})})).status,200,`${profile} asks this check's model`);
+ const call=args=>`Use the App I asked for.\nCALL manage_connections ${JSON.stringify(args)}`;
+ const run=async session=>{
+  const started=await fetch(`${target.address}/p/${encodeURIComponent(profile)}/v1/runs`,{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:JSON.stringify({input:call({action:'authorize',connectors:[{name:'check-oauth',mcp:true}]}),session_id:session})});
+  assert.equal(started.status,202,'the Run starts');
+  const {run_id}=await started.json();
+  for(let left=120;left>0;left--) {
+   const read=await (await fetch(`${target.address}/p/${encodeURIComponent(profile)}/v1/runs/${encodeURIComponent(run_id)}`,{headers:{Authorization:`Bearer ${key}`}})).json();
+   if(!['queued','started','running','claimed'].includes(read.status)) return read;
+   await new Promise(resolve=>setTimeout(resolve,1000));
+  }
+  throw new Error('the Run ends within 120 s');
+ };
+ const toolAnswers=async session=>{
+  const page=await manageAt(`/api/sessions/${encodeURIComponent(session)}/messages?order=oldest&limit=50`);
+  return (page.body?.messages??[]).filter(message=>message.role==='tool'&&message.tool_name==='manage_connections').map(message=>{ try { return JSON.parse(String(message.content)); } catch { return {raw:String(message.content)}; } });
+ };
+ // A Member who is not an Administrator is told plainly: the session has no Owner's mark, and the plugin refuses the tool
+ // with the words the Apps screen uses.
+ const stranger=`install-check-connections-refused-${randomUUID()}`;
+ assert.equal((await run(stranger)).status,'completed');
+ const refused=(await toolAnswers(stranger)).at(-1);
+ assert.match(JSON.stringify(refused),/Only an Administrator of this Company can connect an App/,'an unmarked session is refused, and says why');
+ // An Administrator's Conversation: the tool answers with the vendor's link, which comes back to gtmworks's way back.
+ const session=`install-check-connections-${randomUUID()}`;
+ await markOwnerSession(target,{session,person:user.id,seconds:600}).then(marked=>assert.equal(marked.state,'marked','the Owner\'s session is marked'));
+ assert.equal((await run(session)).status,'completed');
+ const target_=(await toolAnswers(session)).at(-1)?.targets?.[0]??{};
+ assert.equal(target_.state,'initiated',JSON.stringify(target_).slice(0,300));
+ const link=new URL(String(target_.connect_url));
+ assert.equal(link.searchParams.get('redirect_uri'),back('check-oauth'),'the sign-in comes back to gtmworks');
+ const answer=await fetch(link,{redirect:'manual'}).then(page=>{ const back_=new URL(String(page.headers.get('location'))); return {code:back_.searchParams.get('code'),state:back_.searchParams.get('state')}; });
+ // The live read of that Run keeps the open sign-in row; the person comes back to the Conversation with the vendor's answer.
+ const engine=await agentEngine(person,{company,agent:lead.id});
+ assert.equal(engine.state,'found');
+ const kept=await noteToolSignIns(person,{company,conversation,profile,session,on:engine.engine});
+ assert.deepEqual(kept,['check-oauth'],'the sign-in is kept for that App');
+ const finished=await finishCompanyAppSignIn(person,{person:user.id,app:'check-oauth',answer});
+ const slug=(await service.from('companies').select('slug').eq('id',company).single()).data?.slug??null;
+ assert.deepEqual(finished,{slug,outcome:'connected',conversation},'the person finishes it and comes back to the Conversation');
+ let state='attention';
+ for(let tries=0;tries<20&&state!=='connected';tries++) { await new Promise(resolve=>setTimeout(resolve,500)); state=await stateOf('check-oauth'); }
+ assert.equal(state,'connected','the Apps screen reads the App connected for that Agent');
+ const logged=(await service.from('company_audit').select('actor_id,agent_id,action,app').eq('company_id',company).eq('app','check-oauth')).data??[];
+ assert.ok(logged.some(row=>row.action==='app_connected'&&row.actor_id===user.id&&row.agent_id===lead.id),'the Activity log names the person and the Agent');
+ assert.deepEqual(await disconnectApp(target,'check-oauth'),{state:'disconnected'},'check-oauth removed');
+ console.log(JSON.stringify({connections:'refused without an Owner\'s mark; a link back to gtmworks; finished through the plugin\'s relay; connected for the Agent; logged'}));
+} finally { toolModel.close(); }
+
 mcp.close();
 console.log(JSON.stringify({profile,catalogue:'no tool filter; way back; unknown way back expired; disconnected',own:kinds.map(given=>`${given.key}: added, tested, on, read back, removed`)}));

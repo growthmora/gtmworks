@@ -11,14 +11,15 @@ const pinnedToolsets=['web','search','x_search','vision','video','image_gen','vi
  'session_search','connections','project','bot_room','desktop_ui','onboarding','catalog','clarify','code_execution','delegation','kanban','debugging','safe','coding',
  'discord','discord_admin','yuanbao','feishu_doc','feishu_drive'];
 
-test('every Agent gets the terminal, files, code and sub-agents in the work sandbox, its own Screen and the board', () => {
+test('every Agent gets the terminal, files, code and sub-agents in the work sandbox, its own Screen, the board and its App sign-ins', () => {
   // ADR 0018: web, vision, image generation, skills, the task list, memory, session search, the question tool,
   // scheduled work, the work sandbox's terminal, files and code execution (#393), its Screen (#711), the Engine's
-  // Kanban board (spec #831) and sub-agents (#29, #1055), read as one literal list so a change is seen here; and
-  // since #1120 X search, video analysis and video generation, which ADR 0042 records as running in the Engine's
-  // container and writing only under its own cache.
+  // Kanban board (spec #831) and sub-agents (#29, #1055), read as one literal list so a change is seen here; since
+  // #1120 X search, video analysis and video generation, which ADR 0042 records as running in the Engine's container
+  // and writing only under its own cache; and since #1133 Hermes's own connections tool, which starts an App's sign-in
+  // for an Administrator's Conversation (ADR 0020).
   assert.deepEqual([...everyAgentGets],['web','x_search','vision','video','image_gen','video_gen','skills','todo','memory','session_search','clarify','cronjob',
-   'terminal','file','code_execution','computer_use','kanban','delegation']);
+   'terminal','file','code_execution','computer_use','kanban','delegation','connections']);
   for(const name of [...everyAgentGets,...noAgentGets]) assert.ok(pinnedToolsets.includes(name),name);
   assert.deepEqual(fixedToolsets(),[...everyAgentGets]);
   assert.ok(fixedToolsets().includes('delegation'),'every Agent has sub-agents');
@@ -71,8 +72,10 @@ test('a profile starts in its own folder in the work folder and needs no approva
   assert.equal(profileSettingsDiffer({approvals:{unattended_mode:'deny'},terminal:{cwd:`/work/${own}`},bot_desktop:{auto_start:true}},own),true);
 });
 
-test('no Agent gets a switch for browser, speech, project, desktop, catalog, onboarding or connections', () => {
-  assert.deepEqual([...noAgentGets],['browser','tts','project','desktop_ui','catalog','onboarding','connections']);
+test('no Agent gets a switch for browser, speech, project, desktop, catalog or onboarding', () => {
+  // #1133: Hermes's connections tool left this list — every Agent is offered it, and an Administrator's Conversation is
+  // what may start a sign-in (the plugin refuses any other session).
+  assert.deepEqual([...noAgentGets],['browser','tts','project','desktop_ui','catalog','onboarding']);
   for(const name of noAgentGets) {
    assert.ok(!fixedToolsets().includes(name),`${name} is never offered`);
    assert.ok(!everyAgentGets.includes(name),`${name} is no Agent's`);
