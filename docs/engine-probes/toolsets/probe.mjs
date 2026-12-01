@@ -15,6 +15,8 @@ const say=line=>console.log(line);
 const engineSh=command=>dockerExec('-u','10000',engine.container,'sh','-c',command);
 const sandboxSh=command=>dockerExec('-u','pn',sandbox,'sh','-c',command);
 function dockerExec(...args) { return execFileSync('docker',['exec',...args],{encoding:'utf8'}).trim(); }
+const engineWrite=(path,bytes)=>execFileSync('docker',['exec','-i','-u','10000',engine.container,'sh','-c',`mkdir -p "$(dirname ${path})" && cat > ${path}`],{input:bytes});
+const jpeg=Buffer.from('/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==','base64');
 const files=command=>{ try { return engineSh(command).split('\n').filter(Boolean).sort(); } catch { return []; } };
 // A snapshot of a folder that must be there: a failed scan throws instead of reading as an empty folder.
 const scan=command=>engineSh(command).split('\n').filter(Boolean).sort();
@@ -90,16 +92,30 @@ await main(async()=>{
  await must('point the profile at xAI video',manage(`/api/config${q('')}`,{method:'PUT',body:{config:{video_gen:{provider:'xai'}}}}));
  await restartEngine();
  // The xAI boundary itself: an Engine path is refused before any request leaves the Engine, which the fake proxy's
- // CONNECT count shows; only the Agent's own sandbox is a place a local image may come from.
+ // CONNECT count shows. The Engine does read its own media caches for the profile — files it wrote there, such as a
+ // generated image the Agent then animates — and only those; another profile's cache is refused like any other path.
  const boundaryBefore=await tunnels();
  const xaiEngineImage=await answer('animate an Engine file on xAI',[call('video_generate',{prompt:'a cat',image_url:`/opt/data/profiles/${profile}/config.yaml`})]);
  if(xaiEngineImage.success!==false||!String(xaiEngineImage.error).includes('Could not read source image')) throw new Error(`video_generate on xAI read an Engine path: ${JSON.stringify(xaiEngineImage).slice(0,400)}`);
  if((await tunnels()).length!==boundaryBefore.length) throw new Error('a refused Engine path still reached xAI');
+ const cachedImage=`/opt/data/profiles/${profile}/cache/generated/images/probe-cached.jpg`;
+ engineWrite(cachedImage,jpeg);
+ const cachedBefore=(await tunnels()).length;
+ const cached=await answer('animate the cached image on xAI',[call('video_generate',{prompt:'a cat',image_url:cachedImage})]);
+ const cachedTunnels=(await tunnels()).slice(cachedBefore);
+ if(cachedTunnels.length!==1||cachedTunnels[0]!=='api.x.ai:443') throw new Error(`the profile's own cached image did not reach xAI: ${JSON.stringify(cachedTunnels)}; answer ${JSON.stringify(cached).slice(0,600)}`);
+ if(String(cached.error??'').includes('Could not read source image')) throw new Error('the profile\'s own cached image was refused instead of read');
+ const otherCache=`/opt/data/cache/generated/images/other-profile.jpg`;
+ engineWrite(otherCache,jpeg);
+ const otherBefore=(await tunnels()).length;
+ const other=await answer('animate another profile\'s cached image',[call('video_generate',{prompt:'a cat',image_url:otherCache})]);
+ if(!String(other.error??'').includes('Could not read source image')) throw new Error(`video_generate on xAI read another profile's cache: ${JSON.stringify(other).slice(0,400)}`);
+ if((await tunnels()).length!==otherBefore) throw new Error('another profile\'s cached image reached xAI');
  const xaiTools=await answer('find the xAI edit tool',[`CALL tool_search ${JSON.stringify({queries:['xai_video_edit']})}`]);
  if(!xaiTools.tools?.xai_video_edit) throw new Error(`the xAI edit tool is not offered: ${JSON.stringify(xaiTools).slice(0,400)}`);
  const edited=await answer('edit a local video',[call('xai_video_edit',{prompt:'make it brighter',video_url:video})]);
  if(!/public HTTPS MP4 URL/.test(String(edited.error))) throw new Error(`xai_video_edit accepted a local path: ${JSON.stringify(edited).slice(0,400)}`);
- say(`on xAI, an Engine path is refused with no request to xAI, and xai_video_edit refuses a local path`);
+ say(`on xAI: an Engine path and another profile's cache are refused with no request; the profile's own cached image is read and sent; xai_video_edit refuses a local path`);
 
  // 6. x_search: one HTTPS request leaves the Engine's container for api.x.ai and nothing is written. The Engine's
  // HTTPS proxy is the fake model, which records the CONNECT and refuses the tunnel, so this observation needs no key

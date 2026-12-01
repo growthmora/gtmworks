@@ -472,6 +472,9 @@ for(const [key,value] of Object.entries({OPENROUTER_API_KEY:'install-check',OPEN
 }
 const pointed=await manage(firstEngine,`/api/config?profile=${encodeURIComponent(profile)}`,{method:'PUT',body:JSON.stringify({config:{video_gen:{provider:'openrouter',model:'fake-video'}}})});
 assert.equal(pointed.status,200,`${profile} has a video provider`);
+// The preceding verify step sets and removes a provider key, which can leave another model selected; the Run's chat must be
+// the fake model that issues tool_search, as every other step points it.
+await pointAtFakeModel(firstEngine,profile);
 writeProof({step:'toolsets-prepare',profile});
 } else if(step==='toolsets') {
 const pair=JSON.parse(readFileSync(state,'utf8'));

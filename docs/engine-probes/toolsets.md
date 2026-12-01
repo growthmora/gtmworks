@@ -24,7 +24,7 @@ the record. `KEEP=1` leaves the stack up. A bump of the Engine pin re-runs it be
 | Toolset | Its tools | Where they run | What they read | What they write |
 | --- | --- | --- | --- | --- |
 | `video` | `video_analyze` | the Engine's container | a video the Agent names; with the install's `ssh` backend it is read through the terminal backend, and a held file is copied first | the Engine's own `<profile>/cache/video/temp_video_files/terminal_video_<uuid>.mp4`, deleted when the call ends; nothing at the path the Agent named |
-| `video_gen` | `video_generate`, and xAI's `xai_video_edit` / `xai_video_extend` when that provider is on | the Engine's container; the provider's HTTP call leaves from it | the prompt and any public image or video URL; a local image is read through the terminal backend and inlined as a data URL, and a path on the Engine's own disk is refused (a `local` image is only read in place by a `local` terminal backend, which an install never runs) | the provider's result under the Engine's own `<profile>/cache/generated/videos/`, named by the Engine, never by the Agent |
+| `video_gen` | `video_generate`, and xAI's `xai_video_edit` / `xai_video_extend` when that provider is on | the Engine's container; the provider's HTTP call leaves from it | the prompt and any public image or video URL; a local image under the profile's own media caches is read from the Engine's own disk (the Engine wrote those files), a sandbox path is read through the terminal backend, and every other Engine path is refused | OpenRouter downloads its result under the Engine's own `<profile>/cache/generated/videos/`; xAI keeps the video at its own URL and returns that, saving nothing locally |
 | `x_search` | `x_search` | the Engine's container | the query, handles and dates the Agent gives | nothing; one authenticated HTTPS request to xAI's `/v1/responses` leaves the Engine's container |
 
 None of the three starts a process in the work sandbox, runs a script an Agent wrote, or opens a file for writing at a
@@ -43,7 +43,8 @@ video_analyze read /work/ag-dddd…/probe-video.mp4 through the ssh backend, wro
 video_generate saved /opt/data/profiles/ag-dddd…/cache/generated/videos/openrouter_20261201_015352_6f76a9be.mp4 on the
   Engine, at the Engine's own path
 video_generate's image is confined: an Engine path is refused, not read from the Engine
-on xAI, an Engine path is refused with no request to xAI, and xai_video_edit refuses a local path
+on xAI: an Engine path and another profile's cache are refused with no request; the profile's own cached image is read
+  and sent; xai_video_edit refuses a local path
 x_search made one HTTPS request to api.x.ai from the Engine and changed no file in the video caches:
   HTTPSConnectionPool(host='api.x.ai', port=443): Max retries exceeded with url: /v1/responses
   (Caused by ProxyError('Unable to connect to proxy', …))
@@ -56,16 +57,16 @@ x_search made one HTTPS request to api.x.ai from the Engine and changed no file 
   tool writes.
 - The video generation provider was a fake one at the probe's model address, in the shape the Engine's OpenRouter video
   plugin speaks. The Engine saved the bytes at a path it built itself under the profile's cache; the Agent's prompt
-  appears in the provider's request, and the Agent names no path.
-- A local path given as `video_generate`'s image is confined before any provider call: the Engine's `_confine_source_images`
-  reads the Agent's file through the `ssh` terminal backend, and a path on the Engine's own disk (`<profile>/config.yaml`
-  here) is refused with `Could not read source image`, with no provider request. The probe then put the profile on the
-  xAI provider and restarted the Engine once (as a Settings change reaches it), and repeated that with xAI configured:
-  the Engine path is still refused, the fake proxy saw **no** CONNECT to `api.x.ai` for it, and `xai_video_edit` was
-  offered and refused the sandbox video path with `video_url must be a public HTTPS MP4 URL` before any plugin or
-  provider call. That is why the xAI plugin's local-media read (`plugins/video_gen/xai/__init__.py:86`) cannot be
-  reached from an Agent's Run in an install: the unified tool confines the path to the sandbox, and the xAI-only tools
-  take a public URL only.
+  appears in the provider's request, and the Agent names no path. The xAI provider is different: it keeps its result at
+  its own URL and returns that URL, so no file is written on the Engine. The record's table says which is which.
+- A path given as `video_generate`'s image is confined before any provider call. The Engine reads it through the `ssh`
+  terminal backend under the Agent's sandbox, except a file under the profile's own media caches (`cache/`, `images/`,
+  `image_cache/`, `audio_cache/`, `video_cache/`, `temp_vision_images/`, `temp_video_files/`), which the Engine wrote
+  itself and reads from its own disk (`_permitted_host_read_target`, `image_source.py:198`); a path outside those roots,
+  including another profile's cache, is refused with `Could not read source image`. The probe checks all three: the
+  profile's own cached image reaches xAI through the fake proxy, another profile's cached image and `<profile>/config.yaml`
+  are refused with no CONNECT, and after one Engine restart on the xAI provider `xai_video_edit` is offered and refuses
+  the sandbox video path with `video_url must be a public HTTPS MP4 URL` before any plugin or provider call.
 - X search was given a test key and `x_search.retries: 0`. The Engine's `HTTPS_PROXY` was the fake model, which records
   each CONNECT and refuses the tunnel: the probe saw exactly one CONNECT to `api.x.ai:443` for the tool's one call, so
   the request left the Engine's container for the real endpoint and the endpoint was never reached. No file in either
@@ -86,16 +87,18 @@ All paths are in the pinned image, under `/opt/hermes`.
   aux vision model as a base64 `data:` URL from the Engine's process (`vision_tools.py:1122-1145`).
 - **`video_generate`** is `tools/video_generation_tool.py:150`; before it resolves a provider
   (`agent/video_gen_registry.py`), it confines source images: `_confine_source_images` (`image_generation_tool.py:791`)
-  sends a local path through `tools.image_source.resolve_local_source_to_data_url` (`image_source.py:340`), which reads
-  it through the terminal backend, and returns `Could not read source image` when the sandbox cannot read it. So a
-  provider, xAI's included, receives public URLs, data URLs or the provider's prompt, never a path the Engine opens. Every
-  shipped provider saves through `agent/video_gen_provider.py:90` `save_url_video`, whose kind is `cache/generated/videos`
-  (`video_gen_provider.py:72`); the OpenRouter plugin downloads the finished job there
-  (`plugins/video_gen/openrouter/__init__.py:272`). The tool returns that absolute path to the Agent. The xAI-only
-  `xai_video_edit` / `xai_video_extend` (`tools/xai_video_tools.py:101`) accept a public HTTPS `video_url` only before
-  they call the plugin; the plugin's local-media branch (`plugins/video_gen/xai/__init__.py:86`) is reached only when the
-  terminal backend is `local`, which the install's managed `ssh` backend is not, and those tools return xAI's public result
-  URL without saving locally.
+  sends a local path through `tools.image_source.resolve_local_source_to_data_url` (`image_source.py:340`). With the
+  install's `ssh` backend that reads the Agent's file inside the sandbox; a file under the **profile's own** media caches
+  is read from the Engine's disk instead (`_permitted_host_read_target`, `image_source.py:198`, roots from
+  `_media_cache_roots`: the profile's `cache`, `images`, `image_cache`, `audio_cache`, `video_cache`,
+  `temp_vision_images` and `temp_video_files` — the Engine wrote them), and every other Engine path is refused. The
+  OpenRouter plugin downloads the finished job through `agent/video_gen_provider.py:90` `save_url_video`, whose kind is
+  `cache/generated/videos` (`video_gen_provider.py:72`; `plugins/video_gen/openrouter/__init__.py:272`), and returns that
+  absolute path. The xAI plugin instead returns the provider's stored or temporary URL (`plugins/video_gen/xai/`), saving
+  nothing locally. The xAI-only `xai_video_edit` / `xai_video_extend` (`tools/xai_video_tools.py:101`) accept a public
+  HTTPS `video_url` only before they call the plugin; the plugin's local-media branch
+  (`plugins/video_gen/xai/__init__.py:86`) is reached only when the terminal backend is `local`, which the install's
+  managed `ssh` backend is not, and those tools return xAI's public result URL without saving locally.
 - **`x_search`** is `tools/x_search_tool.py:214`; it validates its arguments and posts to `<xAI base>/responses`
   (`x_search_tool.py:165-215`). It has no file open, no subprocess and no callback into gtmworks.
 - **The toolsets**: `toolsets.py` names `video` (`video_analyze`), `video_gen` (`video_generate`, `xai_video_edit`,
