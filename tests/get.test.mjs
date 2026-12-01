@@ -40,8 +40,8 @@ for(const folder of ['/usr/local/bin','/usr/bin','/bin']) {
 
 // The stand-in takes install.sh's own lock, as install.sh does, so a run cut off leaves the lock file a real one leaves.
 const installText=readFileSync('scripts/install.sh','utf8');
-const lockStart=installText.indexOf('exec 9>.install.lock');
-const lockEnd="flock -n 9 || { echo 'Another install is running: wait for it to finish, then run this again.' >&2; exit 1; }\n";
+const lockStart=installText.indexOf('install_lock_wait=');
+const lockEnd="flock -w \"$install_lock_wait\" 9; } || { echo 'Another install is running: wait for it to finish, then run this again.' >&2; exit 1; }\n";
 assert.ok(lockStart>0&&installText.indexOf(lockEnd)>lockStart,'install.sh takes its lock with flock on .install.lock');
 const lockBlock=installText.slice(lockStart,installText.indexOf(lockEnd)+lockEnd.length);
 // get.sh tells a release that restores the Agents' data (#349) by this pattern in its install.sh.
@@ -1256,7 +1256,10 @@ test('CI runs the one line twice, gtmworks status from a new shell, an update, a
   /grep -E 'Digest: sha256:\[a-f0-9\]\{64\}' one-line\.log/,
   /if grep -Ei 'compose build\|\\\[\\\+\\\] Building' one-line\.log; then fail/,
   /http:\/\/gateway:8080\/api\/health 200/,
-  /for run in again version; do/,
+  /for run in again held version; do/,
+  // #904: one run again while a stand-in updater tick holds the install lock: the installer waits for it, then repairs.
+  /flock "\$dir\/\.install\.lock" sleep 30 & tick=\$!/,
+  /grep -F 'Waiting up to 60 seconds for the updater' "one-line-\$run\.log" \|\| fail/,
   /args=\(--version v0\.0\.0\)/,
   /\[\[ \$\(sha256sum < \.env\.install\) == "\$checksum" \]\]/,
   /one-line-probe/,

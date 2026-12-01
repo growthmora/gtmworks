@@ -2544,11 +2544,18 @@ checksum=$(sha256sum < .env.install)
 echo ".env.install sha256 after the first run: $checksum"
 db -c "with e as (insert into public.company_engines (id,address,key_encrypted) values ('00000000-0000-4000-8000-000000000234','http://gtmworks-engine-first:8642','one-line-probe') returning id) insert into public.companies (id,slug,name,engine_id) select '00000000-0000-4000-8000-000000000238','one-line-probe','Kept by the line',id from e;" || fail 'insert the probe'
 migrations > "$RUNNER_TEMP/one-line-migrations" || fail 'read the migrations'
-# The line again, and once naming the version: each repairs and restarts the same release, keeping keys and data.
-for run in again version; do
+# The line again, again while an updater tick holds the install lock, and once naming the version: each repairs and
+# restarts the same release, keeping keys and data. The held run stands in for a tick that finds nothing to do (#904):
+# the installer waits for its lock instead of refusing.
+for run in again held version; do
   cd "$workspace"
-  if [[ $run == again ]]; then args=(); else args=(--version v0.0.0); fi
+  if [[ $run == version ]]; then args=(--version v0.0.0); else args=(); fi
+  if [[ $run == held ]]; then flock "$dir/.install.lock" sleep 30 & tick=$!; sleep 1; fi
   { line "${args[@]}" || fail "the one line ($run)"; } 2>&1 | tee "one-line-$run.log"
+  if [[ $run == held ]]; then
+    wait "$tick" || fail 'the stand-in tick held the install lock'
+    grep -F 'Waiting up to 60 seconds for the updater' "one-line-$run.log" || fail 'the line waits for the install lock a tick holds'
+  fi
   grep -Fx "Repairing gtmworks v0.0.0 in $dir; its keys and data are kept." "one-line-$run.log" || fail "the line repairs ($run)"
   grep -Fx "gtmworks v0.0.0: $first" "one-line-$run.log" || fail "the log names the release ($run)"
   cd "$dir"
