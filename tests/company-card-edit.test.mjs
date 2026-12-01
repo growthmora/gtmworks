@@ -13,9 +13,10 @@ const companyProfile=`co-${company.replaceAll('-','')}`;
 const [lead,ads,seo]=['3b000000-0000-0000-0000-000000000001','3b000000-0000-0000-0000-000000000011','3b000000-0000-0000-0000-000000000021'];
 const profileOf=id=>`ag-${id.replaceAll('-','')}`;
 const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:ads,name:'Ads',profile:profileOf(ads),main:false}];
-const omar='20000000-0000-0000-0000-000000000001';
-// The reader's session: the Agents they see, and gtmworks's row beside a Card (kanban_cards), whose writes are kept.
-function reader() {
+const omar='20000000-0000-0000-0000-000000000001', mona='20000000-0000-0000-0000-000000000002';
+// The reader's session: the Agents they see, their Role (members), and gtmworks's row beside a Card (kanban_cards),
+// whose writes are kept; a row shows a Card with no Agent to a reader below Owner (#912).
+function reader({role='owner'}={}) {
  const rows=/** @type {any[]} */([]);
  const db={rows,rpc:async name=>{
   if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};
@@ -23,10 +24,14 @@ function reader() {
   return {data:null,error:{message:`unexpected ${name}`}};
  },from:table=>{
   if(table==='people') { const who={select:()=>who,eq:()=>who,maybeSingle:async()=>({data:{name:'Omar Abdo'},error:null})}; return who; }
+  if(table==='members') { const member={select:()=>member,eq:()=>member,is:()=>member,maybeSingle:async()=>({data:role?{role}:null,error:null})}; return member; }
   assert.equal(table,'kanban_cards');
-  const where={}; let change=null;
+  const where={}; let change=null; let listing=false;
   const chain={update:value=>{ change=value; return chain; },eq:(field,value)=>{ where[field]=value; return chain; },
-   select:async()=>{ const found=rows.filter(row=>row.company_id===where.company_id&&row.task_id===where.task_id); for(const row of found) Object.assign(row,change); return {data:found.map(row=>({task_id:row.task_id})),error:null}; },
+   // The board's read of every row (lib/company-board.mjs cardRows), or a written row's id after an update.
+   select:()=>{ if(change) return chain.written(); listing=true; return chain; },
+   then:(done,failed)=>Promise.resolve(listing?{data:rows.filter(row=>row.company_id===where.company_id).map(row=>({task_id:row.task_id})),error:null}:{data:null,error:{message:'unexpected'}}).then(done,failed),
+   written:async()=>{ const found=rows.filter(row=>row.company_id===where.company_id&&row.task_id===where.task_id); for(const row of found) Object.assign(row,change); return {data:found.map(row=>({task_id:row.task_id})),error:null}; },
    insert:async value=>{ if(rows.some(row=>row.company_id===value.company_id&&row.task_id===value.task_id)) return {error:{code:'23505'}}; rows.push({...value}); return {error:null}; }};
   return chain;
  }};
@@ -150,6 +155,28 @@ test('a Card set to wait for another stays out of the dispatcher\'s reach until 
  } finally { await fake.close(); }
 });
 
+test('a Card with no Agent the board would not show the reader is not theirs to change or to wait for; an Administrator changes it (#912)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const bare=kanban.task({title:'Held by a restore',status:'scheduled'}).id;
+  const kept=kanban.task({title:'Given to Mona',status:'todo'}).id;
+  const member=reader({role:'contributor'});
+  member.rows.push({company_id:company,task_id:kept});
+  const as=(db,who,card,what)=>changeCompanyCard(db,{company,person:who,card,change:what});
+  assert.deepEqual(await as(member,mona,bare,{title:'Renamed',was:'Held by a restore'}),{state:'missing'});
+  assert.deepEqual(await as(member,mona,bare,{column:'done'}),{state:'missing'});
+  assert.deepEqual(await as(member,mona,bare,{publishOn:'2026-12-24'}),{state:'missing'});
+  assert.deepEqual(await as(member,mona,kept,{waitFor:bare}),{state:'missing'});
+  assert.equal(kanban.tasks.find(task=>task.id===bare).title,'Held by a restore');
+  assert.deepEqual(kanban.links,[]);
+  assert.ok(!member.rows.some(row=>row.task_id===bare));
+  assert.deepEqual(await as(member,mona,kept,{title:'Mine now',was:'Given to Mona'}),{state:'changed'});
+  assert.deepEqual(await as(reader(),omar,bare,{title:'Renamed',was:'Held by a restore'}),{state:'changed'});
+  assert.equal(kanban.tasks.find(task=>task.id===bare).title,'Renamed');
+ } finally { await fake.close(); }
+});
+
 test('a publishing date is kept in gtmworks\'s row beside the Card, made with it when the Card has none', async () => {
  const fake=await engineServing(company);
  try {
@@ -177,7 +204,7 @@ test('the list, the calendar and the Card window keep a publishing date the same
   const fromList=kanban.task({title:'December ads',status:'todo'}).id;
   const fromWindow=kanban.task({title:'January ads',status:'todo'}).id;
   const db=reader();
-  const date=(card,publishOn)=>dateCompanyCard(db,{company,card,publishOn});
+  const date=(card,publishOn)=>dateCompanyCard(db,{company,me:omar,card,publishOn});
   assert.deepEqual(await date(fromList,'2026-12-03'),{state:'dated'});
   assert.deepEqual(await change(db,fromWindow,{publishOn:'2026-12-03'}),{state:'changed'});
   assert.deepEqual(db.rows,[{company_id:company,task_id:fromList,publish_on:'2026-12-03'},{company_id:company,task_id:fromWindow,publish_on:'2026-12-03'}]);
