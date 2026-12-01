@@ -7068,8 +7068,8 @@ begin
    select a.name into asker from public.hermes_agents a where a.company_id=talk.company_id and a.id=talk.agent_id;
    -- The one who handed the work is the row's actor and the Agent it went to is the Agent the row is about, so a Member
    -- who does not see either one reads no row (company_log_read) and no name in the Card's crew (crew).
-   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
-    values(talk.company_id,talk.agent_id,'agent',asker,'card',card,target.id,target.id,talk.agent_id,'agent_handed_to',
+   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
+    values(talk.company_id,talk.agent_id,'agent',asker,'card',card,target.id,'agent_handed_to',
      jsonb_build_object('agent_name',asker,'to_name',target.name,'goal',handed.goal),'agent_handovers',handed.id,handed.created_at)
     on conflict (source,source_id) do nothing;
   end if;

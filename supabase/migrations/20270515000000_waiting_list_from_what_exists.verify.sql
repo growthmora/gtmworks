@@ -44,7 +44,7 @@ select json_build_object(
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='company_log'
    and column_name='card_conversation_agent_id')
   and (select bool_and(position('card_agent_id' in pg_get_functiondef(f))>0 and position('card_conversation_agent_id' in pg_get_functiondef(f))>0)
-   from unnest(array['public.log_card_activity()','public.log_card_comment()','public.lead_hand_to_agent(uuid,text,text,text,text,text)',
+   from unnest(array['public.log_card_activity()','public.log_card_comment()',
     'public.handover_hand_to_agent(bigint,text,text,text,text,text)','public.conversation_reply_card()','public.close_note_run(bigint,text,text,text,bigint,bigint)',
     'public.channel_run_card()','public.channel_reply_card()','public.channel_hand_to_agent(bigint,text,text,text,text,text)',
     'public.close_handover_answer(bigint,text,text,text)','public.close_handover_target(bigint,text,text,text)']::regprocedure[]) f),
