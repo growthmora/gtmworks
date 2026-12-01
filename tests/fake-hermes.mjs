@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { noteRoute } from './engine-routes.mjs';
 import { managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
+import { sharedSkillNames } from '../lib/shared-skills.mjs';
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
 // failure's user_text around AuthError no_provider_configured in hermes_cli/auth.py).
 export const noProviderError='⚠️ Provider authentication failed: Hermes is not connected to any AI provider yet. Run `hermes model` to pick one, type `/login` in chat, or add a key with `hermes auth add <provider>`. (Advanced: put an API key such as OPENROUTER_API_KEY in /opt/data/.env.)';
@@ -262,6 +263,15 @@ function kanbanBoard() {
    Object.assign(task,{status:fromReview?'review':'ready',claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null,consecutive_failures:0,last_failure_error:null});
    event(id,'reclaimed',{manual:true,reason},open?.id??null);
    return true;
+  },
+  // An Agent parks its own Card for later (#906; kanban_tools.py kanban_schedule, kanban_db.py schedule_task): its open
+  // Run ends `scheduled` with the reason as its summary, and the `scheduled` event names that Run.
+  /** @param {string} id @param {string|null} [reason] */
+  schedule(id,reason=null) {
+   const task=tasks.find(found=>found.id===id); const open=runs.find(run=>run.task_id===id&&run.ended_at==null); if(!task||!open) return;
+   Object.assign(open,{status:'scheduled',outcome:'scheduled',ended_at:++clock,summary:reason});
+   Object.assign(task,{status:'scheduled',claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null});
+   event(id,'scheduled',{reason},open.id);
   },
   // A review on the Engine, as its Agents do it (#839; kanban_db.py request_review, request_changes, complete_task): the
   // worker hands its work in (`requestReview`: its open Run, or one of no length, ends review_requested with its summary,
@@ -635,7 +645,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // it names replaces the profile's own. The install always has it (scripts/engine-managed.yml); a test overrides it to
   // prove a profile cannot change it.
   managedConfig:/** @type {any} */({platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets]},agent:{disabled_toolsets:[...noAgentGets]},
-   approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:['company-knowledge']}}),
+   approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:['company-knowledge','business-lines']}}),
   // The root profile's model block, which a new profile copies (hermes_cli/profiles.py, _seed_model_config); none
   // leaves a new profile with no model. A removal whose identity settlement stays pending still answers ok.
   seedModel:/** @type {{provider:string,model:string}|null} */(null),settlementPending:false,
@@ -871,10 +881,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(main.config?.agent?{agent:{...main.config.agent}}:{}),terminal:{cwd:`/work/${profile}`},
     ...Object.fromEntries(['fallback_providers','fallback_model'].filter(key=>main.config?.[key]&&typeof main.config[key]==='object').map(key=>[key,structuredClone(main.config[key])])),
     ...Object.fromEntries(['memory','skills'].filter(key=>typeof main.config?.[key]?.write_approval==='boolean').map(key=>[key,{write_approval:main.config[key].write_approval}]))};
-   // As the plugin's _shared_skills (#1057): the line that reads the Company's shared Skills folder, and the profile's own
-   // lock on the Company knowledge.
+   // As the plugin's _shared_skills (#1057, #1155): the line that reads the Company's shared Skills folder, and the
+   // profile's own lock on each locked shared Skill, kept by name.
    config.skills={...(config.skills||{}),external_dirs:[`/opt/data/profiles/cs-${run.profile.slice(3)}/skills`]};
-   settings.skillLocks.add(`${profile}:company-knowledge`);
+   for(const skill of sharedSkillNames) settings.skillLocks.add(`${profile}:${skill}`);
    settings.profiles.set(profile,{soul:String(asked.instructions||'').trim(),provider:main.provider||'auto',model:main.model||'',key:settings.key,config,credentials:{},
     display_name:name,description:String(asked.speciality).split(/\s+/).filter(Boolean).join(' '),description_auto:true,bot_title:null,env:{API_SERVER_KEY:settings.key}});
    settings.agentsMade.push(profile);
@@ -1487,6 +1497,27 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      return send(response,200,{ok:true,person,removed});
     }
     return send(response,405,{detail:'Method Not Allowed'});
+   }
+   // #1156: a Card's line, as the plugin's route sets it (gtmworks-plugin/lines.py): the tenant to a slug or to none and,
+   // in the same step, one comment in the fixed form under `gtmworks`; the line the Card has already changes nothing.
+   if(url.pathname==='/api/plugins/gtmworks/card-lines') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
+    const person=typeof body?.person==='string'?body.person.split(/\s+/).filter(Boolean).join(' ').slice(0,200):'';
+    if(typeof body?.card!=='string'||!body.card||!person||!body||!('line' in body)) return send(response,422,{detail:'card, line, person'});
+    const line=body.line;
+    if(line!==null&&(typeof line!=='string'||line.length>64||line==='none'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(line))) return send(response,422,{detail:'line must be a line\'s slug, or null for Whole Company'});
+    const task=settings.kanban.tasks.find(found=>found.id===body.card);
+    if(!task) return send(response,404,{detail:`Card ${body.card} not found`});
+    if(task.status==='archived') return send(response,409,{detail:`Card ${body.card} is archived and keeps its line`});
+    const old=typeof task.tenant==='string'&&task.tenant.trim()?task.tenant:null;
+    if(old===line) return send(response,200,{ok:true,card:task.id,old,new:line,changed:false,comment:null});
+    task.tenant=line;
+    settings.kanban.event(task.id,'edited',{fields:['tenant']});
+    const text=`Line changed: ${old===null?'none':old.split(/\s+/).filter(Boolean).join(' ')} -> ${line??'none'}, by ${person}`;
+    settings.kanban.comment(task.id,'gtmworks',text);
+    return send(response,200,{ok:true,card:task.id,old,new:line,changed:true,comment:{id:settings.kanban.comments.length,author:'gtmworks',body:text}});
    }
    // #1134: what the team tools carried out, as the plugin's own route answers (gtmworks-plugin/dashboard/plugin_api.py
    // /agent-acts): newest first, a session's own when it is named.

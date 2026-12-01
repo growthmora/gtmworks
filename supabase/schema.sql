@@ -310,7 +310,7 @@ CREATE FUNCTION public.agent_change_listed(change text, setting text) RETURNS bo
   when 'toolset' then setting='delegation'
   when 'setting' then setting in ('delegation.model','delegation.provider','delegation.max_concurrent_children','delegation.reasoning_effort',
    'delegation.max_spawn_depth','memory.memory_enabled','memory.memory_char_limit','memory.write_approval','skills.write_approval',
-   'display.personality','timezone','agent.reasoning_effort','tts.speed','stt.language')
+   'display.personality','timezone','agent.reasoning_effort','tts.speed')
   else false end;
 $$;
 
@@ -13194,7 +13194,6 @@ CREATE TABLE public.agent_change_proposals (
     CONSTRAINT agent_change_proposals_approved_value CHECK (((approved_value IS NULL) OR ((approved_value <> value) AND public.agent_change_value_valid(change, approved_value) AND ((state = ANY (ARRAY['applying'::text, 'approved'::text])) OR ((state = 'declined'::text) AND maybe_applied))))),
     CONSTRAINT agent_change_proposals_change CHECK ((change = ANY (ARRAY['model'::text, 'instructions'::text, 'toolset'::text, 'setting'::text]))),
     CONSTRAINT agent_change_proposals_claimed CHECK ((((claimed_by IS NULL) = (claimed_at IS NULL)) AND ((state <> 'applying'::text) OR (claimed_at IS NOT NULL)))),
-    CONSTRAINT agent_change_proposals_listed CHECK (((state = 'refused'::text) OR (public.agent_change_listed(change, setting) AND public.agent_change_value_valid(change, value)))),
     CONSTRAINT agent_change_proposals_reason CHECK (((length(btrim(reason)) >= 1) AND (length(btrim(reason)) <= 500))),
     CONSTRAINT agent_change_proposals_setting CHECK (((setting IS NULL) OR (setting ~ '^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}$'::text))),
     CONSTRAINT agent_change_proposals_state CHECK ((state = ANY (ARRAY['waiting'::text, 'applying'::text, 'approved'::text, 'declined'::text, 'refused'::text]))),
@@ -15251,6 +15250,13 @@ ALTER TABLE ONLY public.agent_access_requests
 
 ALTER TABLE ONLY public.agent_change_proposals
     ADD CONSTRAINT agent_change_proposals_conversation_id_run_id_call_id_key UNIQUE (conversation_id, run_id, call_id);
+
+--
+-- Name: agent_change_proposals agent_change_proposals_listed; Type: CHECK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.agent_change_proposals
+    ADD CONSTRAINT agent_change_proposals_listed CHECK (((state = 'refused'::text) OR (public.agent_change_listed(change, setting) AND public.agent_change_value_valid(change, value)))) NOT VALID;
 
 --
 -- Name: agent_change_proposals agent_change_proposals_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres

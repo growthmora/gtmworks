@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { supabase } from './supabase';
-import { readAgentTools, readCompanyApps, readCompanyUsage, testAgentTool, testCompanyApp, type AgentTool, type AgentsUsage } from './company-apps.mjs';
+import { readAgentTools, readCompanyApps, readCompaniesUsage, testAgentTool, testCompanyApp, type AgentTool, type AgentsUsage } from './company-apps.mjs';
 import { appsUnreadLine } from './diagnostics.mjs';
 import { presetOf } from './app-catalogue.mjs';
 import type { Language } from './i18n.mjs';
@@ -82,9 +82,7 @@ export const managedUsage=cache(async(person:string,days:number):Promise<UsageRo
  const db=await supabase();
  const {data}=await db.from('members').select('company_id,companies(name)').eq('person_id',person).in('role',['owner','manager']).is('removed_at',null);
  const managed=((data||[]) as unknown as {company_id:string,companies:{name:string}|null}[]).sort((a,b)=>(a.companies?.name||'').localeCompare(b.companies?.name||''));
- const rows=await Promise.all(managed.map(async({company_id,companies})=>{
-  const read=await readCompanyUsage(db,{company:company_id,days}).catch(()=>null);
-  return (read||[]).map(entry=>({...entry,company_id,company_name:companies?.name||''}));
- }));
- return rows.flat();
+ // One read for every Company, its profiles a few calls at a time across them all (#899).
+ const reads=await readCompaniesUsage(db,{companies:managed.map(({company_id})=>company_id),days});
+ return managed.flatMap(({company_id,companies},at)=>(reads[at]||[]).map(entry=>({...entry,company_id,company_name:companies?.name||''})));
 });

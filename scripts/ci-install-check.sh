@@ -1271,8 +1271,11 @@ first_archive=$(find backups -name '*.tgz' -printf '%T@ %p\n' | sort -n | tail -
 [[ $(stat -c %a "$first_archive") == 600 ]] || fail 'private backup permissions'
 if sh scripts/install.sh restore "$first_archive"; then fail 'restore must refuse an occupied install'; fi
 remove_install || fail 'remove first install'
+removed_install_left_nothing || fail 'the removed install left no Engine container or volume'
 rm .env.install
 sh scripts/install.sh || fail 'fresh empty install'
+# The fresh install's Engine starts on an empty volume (#850), so the checks after the restore prove what it brought back.
+fresh_engines_hold_none "$plugin_marker" || fail "the fresh install's Engine holds nothing of the removed one"
 sh scripts/install.sh restore "$first_archive" || fail 'restore'
 cmp .env.install.before .env.install || fail 'restore encryption and signing keys'
 lifecycle verify > data.after || fail 'read restored people, companies, cards and files through APIs'
@@ -1318,9 +1321,11 @@ for attempt in $(seq 1 240); do
   [[ $attempt == 240 ]] && fail 'every Company gets a main Agent on its own Engine'
   sleep 1
 done
+codes=()
 while read -r company profile address; do
   container=${address#*://}; container=${container%%:*}
   code="backup-${company//-/}"
+  codes+=("$code")
   docker exec "$container" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$profile" "$code" \
     || fail "write a memory in the Engine of $company"
 done < engines.txt
@@ -1357,12 +1362,15 @@ if grep -E -- "$work_marker-[0-9a-f]+-(cache\.bin|module\.js)\$|^work/.*/(\.cach
 fi
 # The install is made empty and the one archive brings both Companies and both Engines back.
 remove_install || fail 'remove the install before the every-Engine restore'
+removed_install_left_nothing || fail 'the removed install left no Engine container or volume'
 # The removed install took its work disks with it (#507); the fresh install makes the first Company's again, and the
 # restore makes the second's, each at its own size from the archive whatever the shell holds, and writes its work
 # folder there.
 [[ ! -e .work-disks ]] || fail 'the removed install left no work disk'
 rm -f .env.install
 sh scripts/install.sh || fail 'fresh install before the every-Engine restore'
+# The fresh install's Engine starts on an empty volume (#850): no code word written before the backup is there yet.
+fresh_engines_hold_none "${codes[@]}" || fail "the fresh install's Engine holds nothing of the removed ones"
 SANDBOX_MEMORY=3g SANDBOX_CPUS=3 SANDBOX_DISK=50g sh scripts/install.sh restore "$every_engine" || fail 'restore every Engine'
 [[ $(ls -d .engines/*/ | wc -l) == "$engines_before" ]] || fail 'the every-Engine restore brings every Engine back'
 for folder in .engines/*/; do
@@ -2544,11 +2552,23 @@ checksum=$(sha256sum < .env.install)
 echo ".env.install sha256 after the first run: $checksum"
 db -c "with e as (insert into public.company_engines (id,address,key_encrypted) values ('00000000-0000-4000-8000-000000000234','http://gtmworks-engine-first:8642','one-line-probe') returning id) insert into public.companies (id,slug,name,engine_id) select '00000000-0000-4000-8000-000000000238','one-line-probe','Kept by the line',id from e;" || fail 'insert the probe'
 migrations > "$RUNNER_TEMP/one-line-migrations" || fail 'read the migrations'
-# The line again, and once naming the version: each repairs and restarts the same release, keeping keys and data.
-for run in again version; do
+# The line again, again while an updater tick holds the install lock, and once naming the version: each repairs and
+# restarts the same release, keeping keys and data. The held run stands in for a tick that finds nothing to do (#904):
+# the installer waits for its lock instead of refusing.
+for run in again held version; do
   cd "$workspace"
-  if [[ $run == again ]]; then args=(); else args=(--version v0.0.0); fi
+  if [[ $run == version ]]; then args=(--version v0.0.0); else args=(); fi
+  if [[ $run == held ]]; then
+    rm -f "$RUNNER_TEMP/tick-held"
+    flock "$dir/.install.lock" sh -c ': > "$1"; exec sleep 30' sh "$RUNNER_TEMP/tick-held" & tick=$!
+    for attempt in $(seq 1 20); do [[ -e $RUNNER_TEMP/tick-held ]] && break; sleep 0.5; done
+    [[ -e $RUNNER_TEMP/tick-held ]] || fail 'the stand-in tick takes the install lock'
+  fi
   { line "${args[@]}" || fail "the one line ($run)"; } 2>&1 | tee "one-line-$run.log"
+  if [[ $run == held ]]; then
+    wait "$tick" || fail 'the stand-in tick held the install lock'
+    grep -F 'Waiting up to 60 seconds for the updater' "one-line-$run.log" || fail 'the line waits for the install lock a tick holds'
+  fi
   grep -Fx "Repairing gtmworks v0.0.0 in $dir; its keys and data are kept." "one-line-$run.log" || fail "the line repairs ($run)"
   grep -Fx "gtmworks v0.0.0: $first" "one-line-$run.log" || fail "the log names the release ($run)"
   cd "$dir"
