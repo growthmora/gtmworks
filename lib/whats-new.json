@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1077,
+  "date": "2026-12-01",
+  "en": { "title": "The main agent’s reply shows after it makes an agent", "body": "When you ask the main agent for a new agent, its reply now always shows in the chat. Before, it could stay on an empty “thinking” reply until you reloaded the page." },
+  "ar": { "title": "رد الوكيل الرئيسي بيظهر بعد ما يعمل وكيل", "body": "لما تطلب من الوكيل الرئيسي وكيل جديد، رده بقى بيظهر في المحادثة على طول. قبل كده كان ممكن يفضل على رد فاضي «بيفكر» لحد ما تعمل ريلود للصفحة." }
+ },
+ {
   "issue": 906,
   "date": "2026-12-01",
   "en": { "title": "A card its agent scheduled is no longer shown as stopped", "body": "On the board, a card an agent put off until later shows “Scheduled for later” instead of “Stopped”, and it offers no Continue, so the agent’s plan is kept. “Waiting for” now counts only the cards that are not done yet." },
