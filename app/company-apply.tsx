@@ -16,26 +16,27 @@ import { ArchiveConfirm } from './archive-confirm';
 
 // `entries` are each Agent's held value under its own key (null: its profile could not be read), `valueOf` the value a
 // held entry stands for and `heldFor` the entry a written Agent then holds. `request` is the one request that applies a
-// value to every Agent; its answer names each Agent's outcome.
+// value to every Agent; its answer names each Agent's outcome. `initial` is the value the picker starts on when no Agent
+// holds one yet, for a section whose value has no None row (#1131).
 type Outcome={agent?:unknown,name?:unknown,outcome?:unknown};
 export type ApplyAgent={id:string,name:string};
-export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readAt,applied}:{agents:ApplyAgent[],entries:{key:string,server:T|null}[],
- valueOf:(held:T)=>string|null,heldFor:(value:string|null)=>T,request:(value:string|null)=>Promise<Awaited<ReturnType<typeof send>>>,readAt:number,applied:string}) {
+export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readAt,applied,initial=null}:{agents:ApplyAgent[],entries:{key:string,server:T|null}[],
+ valueOf:(held:T)=>string|null,heldFor:(value:string|null)=>T,request:(value:string|null)=>Promise<Awaited<ReturnType<typeof send>>>,readAt:number,applied:string,initial?:string|null}) {
  const held=useSavedEach<T|null>(entries,readAt);
  // undefined: the Agent's profile could not be read now.
  const values=held.map(one=>one===null?undefined:valueOf(one));
  const common=mostHeld(values);
  const [picked,setPicked]=useState<string|null|undefined>(undefined);
- const value=picked===undefined?common??null:picked;
+ const value=picked===undefined?(common??initial):picked;
  const [confirming,setConfirming]=useState(false); const [applying,setApplying]=useState(false);
- const [error,setError]=useState(''); const [missed,setMissed]=useState<string[]>([]);
+ const [error,setError]=useState(''); const [missed,setMissed]=useState<string[]>([]); const [missing,setMissing]=useState<string[]>([]);
  // The Agents read that hold another value than `of`; an Agent not read holds none known.
  const holdingOther=(of:string|null|undefined)=>agents.filter((_,index)=>values[index]!==undefined&&values[index]!==of);
  const unread=agents.filter((_,index)=>values[index]===undefined).map(agent=>agent.name);
  const another=holdingOther(value);
  const differ=holdingOther(common).length;
  const apply=async()=>{
-  setConfirming(false); setApplying(true); setError(''); setMissed([]);
+  setConfirming(false); setApplying(true); setError(''); setMissed([]); setMissing([]);
   const sent=value;
   const answer=await request(sent);
   setApplying(false);
@@ -46,14 +47,17 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
    const index=agents.findIndex(agent=>agent.id===row.agent);
    if((row.outcome==='written'||row.outcome==='unchanged')&&index>=0) holdSaved(entries[index].key,heldFor(sent),at);
   }
-  const left=outcomes.filter(row=>row.outcome!=='written'&&row.outcome!=='unchanged').map(row=>String(row.name||'')).filter(Boolean);
+  // An Agent the Engine says cannot use the value now is its own line: it was not written, and applying again before its
+  // key or sign-in is there would fail the same way.
+  const missing=outcomes.filter(row=>row.outcome==='missing').map(row=>String(row.name||'')).filter(Boolean);
+  const left=outcomes.filter(row=>!['written','unchanged','missing'].includes(String(row.outcome))).map(row=>String(row.name||'')).filter(Boolean);
   // While an Agent is left unwritten the picker keeps the value applied, so applying again retries that same value;
   // once every Agent holds it, the picker follows what the Agents hold again.
-  setMissed(left); setPicked(left.length?sent:undefined);
-  if(!left.length) toast(applied);
+  setMissing(missing); setMissed(left); setPicked(left.length||missing.length?sent:undefined);
+  if(!left.length&&!missing.length) toast(applied);
  };
  const press=()=>{ if(another.length||unread.length) setConfirming(true); else apply(); };
- return {value,pick:setPicked,common,differ,read:agents.length-unread.length,another,unread,applying,confirming,cancel:()=>setConfirming(false),apply,press,error,missed};
+ return {value,pick:setPicked,common,differ,read:agents.length-unread.length,another,unread,applying,confirming,cancel:()=>setConfirming(false),apply,press,error,missed,missing};
 }
 export type CompanyApply=ReturnType<typeof useCompanyApply>;
 
@@ -68,7 +72,7 @@ function mostHeld(values:(string|null|undefined)[]):string|null|undefined {
 
 // The words of one section: `all` and `differ` say what the Agents hold ({0} the value); `unread` names the Agents not
 // read; `confirm` and `confirmOver` ask before writing over; `error` turns a route's code into the section's line.
-export type ApplyWords={all:string,differ:string,unread:string,confirm:string,confirmOver:string,error:(code:string)=>string};
+export type ApplyWords={all:string,differ:string,unread:string,confirm:string,confirmOver:string,error:(code:string)=>string,missing?:string};
 // What the Agents hold now, the section's apply button, its lines and its confirmation. `id` names the section's parts
 // (`<id>-held`, `<id>-apply`); `nameOf` draws a value in a line, `textOf` writes it in the dialog's heading. The picker
 // goes between the status lines and the button (`children`), for an Administrator only; `blocked` holds the button while
@@ -87,6 +91,7 @@ export function ApplyBar({apply,id,owner,blocked=false,words,nameOf,textOf,owner
     onClick={apply.press}>{apply.applying?t('settingsApplying'):t('settingsApply')}</button></div>
   </>}
   {apply.error&&<p className="set-err" role="alert">{words.error(apply.error)}</p>}
+  {apply.missing.length>0&&words.missing&&<p className="set-err" role="alert">{words.missing.replace('{0}',apply.missing.join(', '))}</p>}
   {apply.missed.length>0&&<p className="set-err" role="alert">{t('settingsApplyNotWritten',apply.missed.join(', '))}</p>}
   {!owner&&<p className="set-hint">{ownerOnly}</p>}
   {/* The archive's one confirmation (app/archive-confirm.tsx), naming each Agent the apply writes over with its face. */}

@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1131,
+  "date": "2026-12-01",
+  "en": { "title": "An agent makes images with the company’s ChatGPT sign-in", "body": "With a ChatGPT sign-in connected in Providers, every agent can make images with no new key: Settings → Models gains “Images are made with”, and an Administrator applies it to every agent at once. A company with no way to make images is told so, and what would add one." },
+  "ar": { "title": "الوكيل بيعمل صور بتسجيل دخول ChatGPT بتاع الشركة", "body": "لو فيه تسجيل دخول ChatGPT متوصّل في المزوّدين، كل وكيل يقدر يعمل صور من غير مفتاح جديد: إعدادات → المزوّدين بقى فيها «الصور بتتعمل بـ»، والأدمن بيطبّقها على كل الوكلاء مرة واحدة. والشركة اللي مفيش عندها طريقة تعمل صور بتتقالها، وإيه اللي هيضيف واحدة." }
+ },
+ {
   "issue": 1099,
   "date": "2026-12-01",
   "en": { "title": "Deleting an agent deletes it for good", "body": "Deleting an agent now deletes it in the Engine too, with its memory, Skills, Routines, keys and every chat with it, after a confirmation that says so. If the Engine doesn’t answer, nothing is deleted and you’re told why; the activity log and cards keep its name and face." },
