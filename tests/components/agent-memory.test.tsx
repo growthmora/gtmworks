@@ -6,8 +6,8 @@ import { AgentMemory, type AgentMemoryProps } from '@/app/agent-memory';
 import { ToastHost } from '@/app/toast';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { companyKnowledgeHref } from '@/lib/settings-overlay.mjs';
+import { twoFrames } from './two-frames';
 import '@/app/shell.css';
-import { twoFrames } from './frames';
 
 // The Memory tab (#350; design-reference: memoryHTML): one Agent's notes from its own Engine profile, or the empty
 // state, the main Agent's line (#121), and the Owner's Reset, which asks before it sends anything. An Owner and a

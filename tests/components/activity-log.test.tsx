@@ -7,7 +7,7 @@ import { LogEmpty } from '@/app/c/[slug]/log/parts';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
 import { logEmptyNote } from '@/lib/activity-log.mjs';
-import { twoFrames } from './frames';
+import { twoFrames } from './two-frames';
 
 // The Activity log's filters and its empty note, as the page draws them (moved from activity-log.spec.ts, #218). A
 // choice reloads the page with the filter in its address, so the router's push is what a choice does.

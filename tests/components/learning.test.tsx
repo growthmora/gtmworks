@@ -7,11 +7,11 @@ import { i18n } from '@/lib/i18n.mjs';
 import { LearningSection } from '@/app/settings-learning';
 import { AgentLearningMode } from '@/app/settings-learning-client';
 import type { CompanyLearning } from '@/lib/company-learning.mjs';
+import { twoFrames } from './two-frames';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
-import { twoFrames } from './frames';
 
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh, replace: vi.fn(), prefetch: vi.fn() }) }));

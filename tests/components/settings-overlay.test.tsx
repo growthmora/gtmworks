@@ -10,11 +10,11 @@ import { whatsNew } from '@/lib/updates.mjs';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n, type Language } from '@/lib/i18n.mjs';
 import { untilDrawn, fakeClock } from './fake-clock';
+import { twoFrames } from './two-frames';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
-import { twoFrames } from './frames';
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
