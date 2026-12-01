@@ -5,7 +5,7 @@
 -- the only ends of a wait, under the same lock), forgets a leftover and asks which Company Lead's create settles, a change
 -- or an unanswered set counts until the space settles it (changing, uncertain, the Company's change count in version),
 -- and the profiles a key reaches are read by members only. Since #1099 removing an Agent deletes its profile in the
--- Engine: no trigger keeps it and no key reaches it (20270519000001_agent_removed_for_good_cutover.verify.sql).
+-- Engine: no trigger keeps it and no key reaches it (20270520000001_agent_removed_for_good_cutover.verify.sql).
 select json_build_object(
  'waits_owner_read_only',(select relrowsecurity from pg_class where oid='public.agent_key_waits'::regclass)
   and has_table_privilege('authenticated','public.agent_key_waits','select')

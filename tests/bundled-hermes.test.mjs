@@ -131,7 +131,7 @@ test('an Engine publishes no host port, joins its install network and its work n
   approvals:{unattended_mode:'approve',single_query_mode:'approve'},
   bot_desktop:{auto_start:true},
   skills:{auto_load:['company-knowledge']},
-  agent:{disabled_toolsets:['browser','tts','video','video_gen','project','desktop_ui','catalog','onboarding','connections']},
+  agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding','connections']},
   plugins:{enabled:['gtmworks'],disabled:[]}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');
  // Nothing is copied between the Engine and the sandbox (#393): ssh_sync_files is false in the managed scope, and the

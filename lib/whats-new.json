@@ -6,6 +6,12 @@
   "ar": { "title": "مسح الوكيل بيمسحه نهائياً", "body": "مسح الوكيل بقى بيمسحه من المحرك كمان، بذاكرته ومهاراته ومهامه المتكررة ومفاتيحه وكل المحادثات معاه، بعد تأكيد بيقول كده. لو المحرك مردّش، مفيش حاجة بتتمسح وبيتقالك ليه؛ وسجل النشاط والبطاقات بيفضل فيهم اسمه وشكله." }
  },
  {
+  "issue": 1098,
+  "date": "2026-12-01",
+  "en": { "title": "Archiving a conversation tells you what the Engine did not take", "body": "Archiving or restoring conversations now happens in the Engine the moment you click: when you archive several and the Engine does not take some of them, the message names those, and they stay as they were; when the Engine does not answer, nothing changes and you are told." },
+  "ar": { "title": "أرشفة المحادثة بتقولك المحرك مقبلش إيه", "body": "أرشفة المحادثات ورجوعها بقت بتحصل في المحرك أول ما تدوس: لو أرشفت كذا محادثة والمحرك مقبلش شوية منهم، الرسالة بتسمّيهم وبيفضلوا زي ما هم، ولو المحرك مردّش، مفيش حاجة بتتغير وبنقولك." }
+ },
+ {
   "issue": 1128,
   "date": "2026-12-01",
   "en": { "title": "An agent does the job in the chat, and makes a Card only when you ask", "body": "In your private chat with the main agent, it now does the work there instead of turning every job into a Card for another agent. It makes a Card on the board only when you ask for one, or when a Card it is working needs more Cards, and in its team chat it messages the agent whose job it is." },

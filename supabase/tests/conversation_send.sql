@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(34);
 -- #876: a send is checked before any Run starts. The person is an active Member and not a Viewer, the Conversation is
 -- theirs, and they may talk to its Agent; a new Conversation's row is written first, on the session id gtmworks chose.
 -- RS Learning's Owner (…01), Manager (…02), Contributor (…03) and Viewer (…04).
@@ -65,11 +65,17 @@ select throws_ok($$select public.start_engine_conversation('10000000-0000-0000-0
 select is(public.start_engine_conversation('10000000-0000-0000-0000-000000000001','c8760000-0000-0000-0000-000000000005','a8760000-0000-0000-0000-000000000001','Hi')->>'state','engine','a new Conversation goes on the Engine in every Company');
 select is(public.open_engine_conversation('10000000-0000-0000-0000-000000000001','c8760000-0000-0000-0000-000000000001','a8760000-0000-0000-0000-000000000001','Hi')-'session',
  public.start_engine_conversation('10000000-0000-0000-0000-000000000001','c8760000-0000-0000-0000-000000000001','a8760000-0000-0000-0000-000000000001','Hi')-'session','the previous release''s name answers as this one''s');
+-- #1098: the archive mark is the Engine session's own. A row the previous release marked archived takes a message, and
+-- the send neither writes that old mark nor logs a restore: the app clears the session's mark in the Engine, and the
+-- person wrote, they did not restore.
 reset role;
 update public.conversations set archived_at=now(),archived_by='20000000-0000-0000-0000-000000000002' where id='c8760000-0000-0000-0000-000000000001';
 set local role authenticated;
 select is(public.start_engine_conversation('10000000-0000-0000-0000-000000000001','c8760000-0000-0000-0000-000000000001','a8760000-0000-0000-0000-000000000001','Back again')->>'state','engine','an archived Conversation on the Engine takes a message');
-select is((select archived_at from public.conversations where id='c8760000-0000-0000-0000-000000000001'),null,'and writing in it brings it back');
+reset role;
+select ok((select archived_at is not null and archived_by is not null from public.conversations where id='c8760000-0000-0000-0000-000000000001'),'and the send writes nothing of the row''s old mark (#1098)');
+select is((select count(*)::int from public.conversation_archives where conversation_id='c8760000-0000-0000-0000-000000000001'),0,'nor logs a restore: writing is not restoring (#1098)');
+set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
 select throws_ok($$select public.start_engine_conversation('10000000-0000-0000-0000-000000000001','c8760000-0000-0000-0000-000000000004','a8760000-0000-0000-0000-000000000001','Hi')$$,'42501',null,'a Viewer is refused');
 

@@ -3,7 +3,7 @@
 -- docs/engine-probes/profile-delete.md); once the Engine answers that it is gone, or that it has no such profile, one
 -- call removes the Agent's row and the rows of its Conversations. This step only adds: the previous release's
 -- manage_hermes_agent, the kept-profile trigger and the readers of agent_profile_leftovers keep their meaning until the
--- cutover (20270519000001_agent_removed_for_good_cutover.sql).
+-- cutover (20270520000001_agent_removed_for_good_cutover.sql).
 
 -- The profile the Engine deletes for an Agent an Owner removes, asked before the Engine is, with the refusals the removal
 -- itself gives: an Owner only, an Agent of this Company, never the main Agent. Null for an Agent that keeps no profile of

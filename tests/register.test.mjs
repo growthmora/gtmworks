@@ -67,6 +67,16 @@ test('the check is red on a worker loop the register lacks, and on a register lo
  assert.deepEqual(changed(copy => { copy.loops = copy.loops.filter(name => name !== 'Card rows'); }), ['the loop Card rows is on the register and the worker does not run it']);
 });
 
+test('the check is red on a loop the register lists as gone that the worker runs again, or one gone with no reason (#1098)', () => {
+ assert.ok(!tree().loops.includes('Conversation archive marks'), 'the worker starts no archive loop');
+ assert.ok('Conversation archive marks' in (readRegister().gone || {}), 'the register lists the archive loop as gone');
+ assert.deepEqual(changed(copy => copy.loops.push('Conversation archive marks')), ['the worker runs the loop Conversation archive marks, which the register lacks', 'the worker runs the loop Conversation archive marks, which the register lists as gone']);
+ assert.deepEqual(changed(copy => { copy.register.loops['Conversation archive marks'] = { kind: 'pushes to the Engine', does: 'Back.' }; copy.loops.push('Conversation archive marks'); }),
+  ['the worker runs the loop Conversation archive marks, which the register lists as gone', 'the loop Conversation archive marks is on the register both running and gone']);
+ assert.deepEqual(changed(copy => { copy.register.gone['Conversation archive marks'].gone = ' '; }), ['the gone loop Conversation archive marks does not say what took its place']);
+ assert.deepEqual(changed(copy => { copy.register.gone['Conversation archive marks'].does = ''; }), ['the gone loop Conversation archive marks does not say what it did']);
+});
+
 test('the check is red when "off" on the register and the switch-off checks disagree', () => {
  assert.deepEqual(changed(copy => { copy.register.tables.work_cards.group = 'people'; }), ['work_cards is listed by tests/old-board-off.test.mjs and is not off on the register']);
  assert.deepEqual(changed(copy => { copy.register.tables.companies = { group: 'off', why: 'Gone.', check: 'tests/removed-off.test.mjs' }; }), ['companies is off on the register and no switch-off check lists it']);
@@ -105,8 +115,9 @@ test('the four dead tables are off on the register, guarded by the removed featu
  }
 });
 
-test('the docs page is the register\'s, with the count of each group and kind (#1033)', () => {
+test('the docs page is the register\'s, with the count of each group and kind (#1033), and the loops that are gone (#1098)', () => {
  const page = registerPage(readRegister());
+ assert.match(page, /^\| Conversation archive marks \| Gave each archived or restored Conversation's session /m);
  assert.equal(readFileSync(PAGE, 'utf8'), page, `${PAGE} is stale: run node scripts/register.mjs write`);
  const { tables, loops } = registerCounts(readRegister());
  for (const [group, count] of Object.entries(tables)) assert.match(page, new RegExp(`^\\| ${group} \\| ${count} \\|$`, 'm'));

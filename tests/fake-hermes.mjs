@@ -680,10 +680,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
-  // answered with instead (an Engine busy or going away).
+  // answered with instead (an Engine busy or going away); `sessionMarkRefused` names the sessions ("profile:session")
+  // that alone are answered 503, as an Engine that fails part of the way through an archive of several (#1098).
   archivedSessions:/** @type {Set<string>} */(new Set()),
   sessionMarks:/** @type {{profile:string,session:string,body:any,authorization?:string}[]} */([]),
   sessionMarkStatus:/** @type {number|null} */(null),
+  sessionMarkRefused:/** @type {Set<string>} */(new Set()),
   // Each session's title on a profile ("profile:session", #881), as the Engine titles it after its first turn or a
   // person renames it; a session with none is listed untitled (title null) and drawn by its preview. A title another
   // session of the profile already holds is refused, as hermes_state set_session_title refuses a duplicate.
@@ -1081,6 +1083,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const body=JSON.parse(raw||'{}');
     settings.sessionMarks.push({profile:owner,session:id,body,authorization:request.headers.authorization});
     if(settings.sessionMarkStatus) return send(response,settings.sessionMarkStatus,{error:{message:'Service unavailable'}});
+    if(settings.sessionMarkRefused.has(`${owner}:${id}`)) return send(response,503,{error:{message:'Service unavailable'}});
     if(Object.keys(body).some(field=>!['title','end_reason','pinned','archived','hidden','unread'].includes(field))) return send(response,400,{error:{message:'Unsupported session fields',code:'unsupported_session_field'}});
     const kept=settings.sessions.get(id)?.profile===owner||settings.runs.some(run=>run.session===id&&run.profile===owner);
     if(!kept) return send(response,404,{error:{message:`Session not found: ${id}`,code:'session_not_found'}});

@@ -87,6 +87,14 @@ export const agentProfileFunctions = ['ready_made_looks', 'agent_look_auto', 'ag
 export const leftoverTables = ['agent_profile_leftovers'];
 export const leftoverFunctions = ['keep_agent_profile_leftover', 'forget_agent_profile_leftovers'];
 
+// tests/conversation-archive-off.test.mjs (#1098): gtmworks's own copy of a Conversation's archive mark and the columns
+// the worker's "Conversation archive marks" loop carried it to the Engine with, and the functions that wrote and carried
+// it. The mark is the Engine session's own, written at the click; who archived and when is the Activity log's
+// (conversation_archives). They stay for the previous release (ADR 0023) and leave with their removal spec.
+export const conversationArchiveColumns = { conversations: ['archived_at', 'archived_by', 'session_archived', 'session_mark_after', 'session_missing_since'] };
+export const conversationArchiveFunctions = ['archive_conversations', 'restore_conversations', 'conversation_sessions_to_mark',
+ 'conversation_session_marked', 'conversation_session_missing', 'conversation_sessions_later'];
+
 const channelNames = JSON.parse(readFileSync('tests/channel-names.json', 'utf8'));
 /** @type {Record<string,{issue:number,tables:string[],functions:string[],columns?:Record<string,string[]>}>} */
 const removedNames = JSON.parse(readFileSync('tests/removed-names.json', 'utf8'));
@@ -113,6 +121,7 @@ export const switchOffGroups = [
  { key: 'agent-profiles', label: 'The second record of an Agent\'s profile', check: 'tests/agent-profiles-off.test.mjs', tables: agentProfileTables, columns: agentProfileColumns, functions: agentProfileFunctions },
  { key: 'conversation-model', label: 'A Conversation\'s own model', check: 'tests/conversation-model-off.test.mjs', columns: conversationModelColumns, functions: conversationModelFunctions },
  { key: 'profile-leftovers', label: 'The record of a removed Agent\'s kept profile', check: 'tests/agent-profile-leftovers-off.test.mjs', tables: leftoverTables, functions: leftoverFunctions },
+ { key: 'conversation-archive', label: 'A Conversation\'s own archive mark', check: 'tests/conversation-archive-off.test.mjs', columns: conversationArchiveColumns, functions: conversationArchiveFunctions },
 ];
 
 /** Each table a switch-off check lists, with the check's file. @returns {Map<string,string[]>} */

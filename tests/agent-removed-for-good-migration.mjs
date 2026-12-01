@@ -5,7 +5,7 @@ import { testDb } from './pgtap.mjs';
 // them, names them once in its own output (the migration is applied once per install, and its notice lists each kept
 // profile with its Company and its Agent's name), and names no profile whose Agent exists. The record of kept profiles
 // stays with its rows, and its trigger goes, so a removal after the update keeps nothing.
-const cutover = readFileSync('supabase/migrations/20270519000001_agent_removed_for_good_cutover.sql', 'utf8');
+const cutover = readFileSync('supabase/migrations/20270520000001_agent_removed_for_good_cutover.sql', 'utf8');
 const named = cutover.match(/ select string_agg\([\s\S]*?where not exists\(select 1 from public\.hermes_agents a where a\.profile=l\.profile\);/)[0]
  .replace(/\n\s*into kept\n/, '\n').replace(/;$/, '');
 const sql = `begin;

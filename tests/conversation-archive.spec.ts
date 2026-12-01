@@ -37,7 +37,7 @@ function conversations(fake:Awaited<ReturnType<typeof laneHermes>>,nour:{id:stri
 }
 test.use({actionTimeout:15000});
 
-test('A person archives their Conversation from its head while its Agent replies: one confirmation names what stops, Undo brings it back, and writing in it brings it back too; the archive is the own mark of its Engine session, and nothing is archived while the Engine cannot take it',async({page})=>{
+test('A person archives their Conversation from its head while its Agent replies: one confirmation names what stops, Undo brings it back, and writing in it brings it back too; the archive is the own mark of its Engine session, and nothing is archived while the Engine does not answer, which the person is told',async({page})=>{
  test.setTimeout(150000);
  const fake=await laneHermes();
  const nour=attachNour();
@@ -62,7 +62,8 @@ test('A person archives their Conversation from its head while its Agent replies
   // (lib/conversation-list.ts, app/sidebar-live.tsx). On a loaded runner that read can land in that gap.
   await expect(recent).toHaveCount(1,{timeout:25000});
 
-  // The archive is the session's own archived mark (#881): while the Engine cannot take it, nothing is archived.
+  // The archive is the session's own archived mark (#881, #1098): while the Engine does not answer, nothing is archived,
+  // nothing is kept to be carried later, and the person is told.
   fake.settings.sessionMarkStatus=503;
   const archiveFromHead=async()=>{
    await page.getByRole('button',{name:'More: this conversation'}).click();
@@ -76,10 +77,13 @@ test('A person archives their Conversation from its head while its Agent replies
   await expect(dialog).toHaveCount(0);
   await archiveFromHead();
   await page.getByRole('dialog',{name:'Archive the conversation?'}).getByRole('button',{name:'Archive and stop'}).click();
-  await expect(page.locator('.toast').filter({hasText:'Nothing was archived'})).toBeVisible();
+  await expect(page.locator('.toast').filter({hasText:'The Engine didn’t answer, so nothing was archived. Try again.'})).toBeVisible();
   await expect(recent).toHaveCount(1);
   await expect(page.locator('.arc-line')).toHaveCount(0);
   expect(fake.settings.archivedSessions.has(`${nour.profile}:${session}`)).toBe(false);
+  expect(rows(`select archived_at from public.conversations where id='${conversation}'`)[0].archived_at,'gtmworks keeps no mark to carry once it answers').toBeNull();
+  // The Run its confirmation named goes on: archiving that did not happen stops nothing.
+  expect(fake.settings.runs[1].stopped).toBeFalsy();
 
   // Once it answers, archiving marks the session at once, and gtmworks keeps no mark of its own.
   fake.settings.sessionMarkStatus=null;
@@ -120,7 +124,7 @@ test('A person archives their Conversation from its head while its Agent replies
  } finally { fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); await fake.close(); }
 });
 
-test('A person archives several Conversations from All conversations and one from the sidebar, with Undo, and restores them from Archived',async({page})=>{
+test('A person archives several Conversations from All conversations and one from the sidebar, with Undo, is told which the Engine did not take, and restores them from Archived',async({page})=>{
  test.setTimeout(120000);
  const fake=await laneHermes();
  const nour=attachNour();
@@ -158,6 +162,32 @@ test('A person archives several Conversations from All conversations and one fro
  await toast.getByRole('button',{name:'Undo'}).click();
  await expect(page.locator('.toast').filter({hasText:'2 restored'})).toBeVisible();
  await expect(titled(mark)).toHaveCount(3);
+
+ // Several at once with the Engine failing part of the way (#1098): the two it took are archived at once, in every list,
+ // and the one it did not is named and left as it was. Nothing waits to be carried to it later.
+ fake.settings.sessionMarkRefused.add(third.mark);
+ await page.getByRole('button',{name:'Select several conversations'}).click();
+ for(const title of [june,july,august]) await page.getByRole('checkbox',{name:`Select ${title}`}).click();
+ await expect(bar).toContainText('3 selected');
+ await bar.getByRole('button',{name:'Archive'}).click();
+ const partly=page.locator('.toast').filter({hasText:`2 archived. Not archived: ${august}. The Engine didn’t take the change.`});
+ await expect(partly).toBeVisible();
+ await expect(titled(mark)).toHaveCount(1);
+ await expect(titled(august)).toHaveCount(1);
+ await expect(page.locator('#sb-recent .thread-row').filter({hasText:august})).toHaveCount(1);
+ expect(archived(first,second)).toBe(2);
+ expect(archived(third)).toBe(0);
+ fake.settings.sessionMarkRefused.clear();
+ // Undo lasts as long as its toast, so the database is read after it is pressed (docs/testing.md, #746).
+ await partly.getByRole('button',{name:'Undo'}).click();
+ await expect(page.locator('.toast').filter({hasText:'2 restored'})).toBeVisible();
+ await expect(titled(mark)).toHaveCount(3);
+ expect(archived(first,second,third)).toBe(0);
+ expect(rows(`select count(*)::int as kept from public.conversations where id in ('${first.id}','${second.id}','${third.id}') and archived_at is not null`)[0].kept,'gtmworks keeps no mark of its own').toBe(0);
+ expect(rows(`select count(*)::int as logged from public.conversation_archives where conversation_id in ('${first.id}','${second.id}','${third.id}') and action='archived' and actor_id='${owner}'`)[0].logged,
+  'the Activity log names who archived the two the Engine took, and not the third').toBe(4);
+ expect(rows(`select count(*)::int as logged from public.conversation_archives where conversation_id in ('${first.id}','${second.id}') and action='restored' and actor_id='${owner}'`)[0].logged,
+  'and who restored them').toBe(4);
 
  // One from its row, and one from the sidebar's menu.
  await titled(june).hover();

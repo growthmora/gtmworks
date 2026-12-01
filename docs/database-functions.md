@@ -8,10 +8,10 @@ A database function **stays** when product code calls it, or a trigger or policy
 
 | | All | Stay | Leave |
 |---|---|---|---|
-| Functions | 542 | 195 | 347 |
+| Functions | 542 | 189 | 353 |
 | Triggers | 74 | 18 | 56 |
 | Policies | 111 | 26 | 85 |
-| Switched-off columns | 25 | | |
+| Switched-off columns | 30 | | |
 | Known offenders | 0 | | |
 
 ## The old board (161)
@@ -545,6 +545,21 @@ Guarded by `tests/agent-profile-leftovers-off.test.mjs`.
 
 - `forget_agent_profile_leftovers`
 - `keep_agent_profile_leftover`
+
+## A Conversation's own archive mark (11)
+
+Guarded by `tests/conversation-archive-off.test.mjs`.
+
+**Columns (5):** `conversations.archived_at`, `conversations.archived_by`, `conversations.session_archived`, `conversations.session_mark_after`, `conversations.session_missing_since`
+
+**Functions (6):**
+
+- `archive_conversations`
+- `conversation_session_marked`
+- `conversation_session_missing`
+- `conversation_sessions_later`
+- `conversation_sessions_to_mark`
+- `restore_conversations`
 
 ## No switched-off table (unreached by current code) (38)
 

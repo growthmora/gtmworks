@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(14);
 -- #881 (spec #864): the sidebar and All conversations list a person's Conversations from their rows joined with the
 -- Engine's sessions, beside the channels they are in (channel_list); an archive is the session's own mark, and the
--- database logs who archived or restored (log_conversations_archived); a row whose session is gone is forgotten by the
+-- database only logs who archived or restored (log_conversations_archived, #1098); a row whose session is gone is forgotten by the
 -- worker alone (conversation_drift, forget_conversations), never one the old record still holds.
 -- RS Learning's Manager (…02) is in the team channel "spring"; the Viewer (…04) is not. Ari runs on profile "list-chat".
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
@@ -41,8 +41,8 @@ select throws_ok($$select public.forget_conversations('10000000-0000-0000-0000-0
 reset role;
 
 select is((select count(*)::int from public.conversation_archives where conversation_id='c8810000-0000-0000-0000-000000000001' and action='restored'),1,'who restored it is kept');
-select ok((select archived_at is null and session_archived is null from public.conversations where id='c8810000-0000-0000-0000-000000000001'),
- 'the old mark and the old worker''s are cleared, so the worker never writes the session''s mark back');
+select ok((select archived_at is not null and archived_by is not null and session_archived from public.conversations where id='c8810000-0000-0000-0000-000000000001'),
+ 'the log writes nothing on the row: the mark is the Engine session''s own, and the row''s old copy is no one''s since #1098');
 select is((select count(*)::int from public.conversations x where x.hermes_session_id is not null and (x.archived_at is not null) is distinct from coalesce(x.session_archived,false) and x.id::text like 'c881%'),0,'and the worker has no mark to carry');
 select is(array(select coalesce(profile,'')||':'||array_to_string(sessions,',') from public.conversation_drift() where company_id='10000000-0000-0000-0000-000000000001' and ('session-old'=any(sessions) or 'session-orphan'=any(sessions))),
  array[':session-orphan','list-chat:session-gone,session-kept,session-old'],'the worker lists the sessions an hour old or more, by profile, an Agent that is gone with none');

@@ -24,7 +24,8 @@ export const kinds = ['pushes to the Engine', 'checks and corrects', 'serves the
 /**
  * @typedef {{group:string,why:string,goes?:string,check?:string,question?:string,columns?:Record<string,string>}} TableEntry
  * @typedef {{kind:string,does:string,why?:string}} LoopEntry
- * @typedef {{about?:string,tables:Record<string,TableEntry>,loops:Record<string,LoopEntry>}} Register
+ * @typedef {{does:string,gone:string}} GoneLoopEntry
+ * @typedef {{about?:string,tables:Record<string,TableEntry>,loops:Record<string,LoopEntry>,gone?:Record<string,GoneLoopEntry>}} Register
  */
 
 /** @returns {Register} */
@@ -65,7 +66,7 @@ const unexplained = (/** @type {LoopEntry} */ entry) => entry.kind === copies &&
  */
 export function registerFaults({ register, tables, loops, off, offColumns = new Map(), columns = new Map(), repeated = [] }) {
  const faults = repeated.map(name => `${name} is on the register twice`);
- const entries = register.tables || {}; const running = register.loops || {};
+ const entries = register.tables || {}; const running = register.loops || {}; const gone = register.gone || {};
  for (const name of tables) if (!(name in entries)) faults.push(`${name} is in the schema snapshot and not on the register`);
  for (const [name, entry] of Object.entries(entries)) {
   if (!tables.includes(name)) faults.push(`${name} is on the register and not in the schema snapshot`);
@@ -98,6 +99,13 @@ export function registerFaults({ register, tables, loops, off, offColumns = new 
   if (!said(entry.does)) faults.push(`the loop ${name} does not say what it does`);
   if (unexplained(entry)) faults.push(`the loop ${name} copies from the Engine with no written reason`);
  }
+ // A loop that is gone stays named with what it did and what took its place (#1098), so it never comes back unread.
+ for (const [name, entry] of Object.entries(gone)) {
+  if (loops.includes(name)) faults.push(`the worker runs the loop ${name}, which the register lists as gone`);
+  if (name in running) faults.push(`the loop ${name} is on the register both running and gone`);
+  if (!said(entry.does)) faults.push(`the gone loop ${name} does not say what it did`);
+  if (!said(entry.gone)) faults.push(`the gone loop ${name} does not say what took its place`);
+ }
  return faults;
 }
 
@@ -118,7 +126,7 @@ export function registerPage(register) {
  const lines = [
   '# The register of tables and worker loops',
   '',
-  `Generated from \`${REGISTER}\` by \`node scripts/register.mjs write\`; never edit it by hand. \`tests/register.test.mjs\` fails when the register misses a table of \`supabase/schema.sql\` or a loop of \`worker/index.mjs\`, names one they lack, gives an entry no reason, calls a table off that no switch-off check lists, or misses a switched-off column one lists (#1033, #1090).`,
+  `Generated from \`${REGISTER}\` by \`node scripts/register.mjs write\`; never edit it by hand. \`tests/register.test.mjs\` fails when the register misses a table of \`supabase/schema.sql\` or a loop of \`worker/index.mjs\`, names one they lack, gives an entry no reason, calls a table off that no switch-off check lists, misses a switched-off column one lists (#1033, #1090), or the worker runs a loop the register lists as gone (#1098).`,
   '',
   `The move onto Hermes is done when no table is \`off\` or \`open\` and no loop copies from the Engine without a written reason (ADR 0036 item 3). Today: **${done ? 'done' : 'not done'}**.`,
   '',
@@ -149,6 +157,11 @@ export function registerPage(register) {
  }
  lines.push(`## Worker loops (${Object.values(register.loops).length})`, '', '| Loop | Kind | What it does | Why it copies |', '|---|---|---|---|');
  for (const [name, entry] of Object.entries(register.loops)) lines.push(`| ${cell(name)} | ${entry.kind} | ${cell(entry.does)} | ${cell(entry.why)} |`);
+ const gone = Object.entries(register.gone || {});
+ if (gone.length) {
+  lines.push('', `## Worker loops gone (${gone.length})`, '', '| Loop | What it did | What took its place |', '|---|---|---|');
+  for (const [name, entry] of gone) lines.push(`| ${cell(name)} | ${cell(entry.does)} | ${cell(entry.gone)} |`);
+ }
  return `${lines.join('\n')}\n`;
 }
 
