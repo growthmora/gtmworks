@@ -63,6 +63,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 const {startConversationRun}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
 const {agentEngine}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
+const {findBotChat,sendBotChat}=await import(`${process.cwd()}/lib/engine/bot-chat.mjs`);
 const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
@@ -370,12 +371,11 @@ try {
  }
  // A Team chat turn is the Engine's Bot Chat session, where the Agent's message between Agents and a person's turns both
  // land (#1027): it carries both rules too (#1128).
- const mainHandle=await agentEngine(service,{company:first.company,agent:first.agent});
- const teamChat=await mainHandle.engine.botChat.find();
- assert.equal(teamChat.state,'found','the main Agent\'s team chat is found');
+ const mainChat=await findBotChat({...firstEngine,profile:first.profile});
+ assert.equal(mainChat.state,'found','the main Agent\'s team chat is found');
  const chatMarker=`team-chat-${randomUUID().slice(0,8)}`;
  const chatBefore=asked.length;
- const chatTurn=await mainHandle.engine.botChat.send({session:teamChat.session,input:`Team chat ${chatMarker}. Answer in one line.`,idempotencyKey:randomUUID()});
+ const chatTurn=await sendBotChat({...firstEngine,profile:first.profile},{session:mainChat.session,input:`Team chat ${chatMarker}. Answer in one line.`,idempotencyKey:randomUUID()});
  assert.equal(typeof chatTurn,'string','the Team chat turn starts a Run');
  const inChat=await until('the Team chat turn reached the model',async()=>asked.slice(chatBefore).map(promptOf)
   .find(one=>one?.body?.tools?.length&&JSON.stringify(one.body.messages).includes(chatMarker))??null,90);
