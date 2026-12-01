@@ -28,15 +28,15 @@ test('a person changes a Card\'s line to a slug and to Whole Company, and each c
   const card=made.card.id;
   const comments=async()=>(await engine.board.task(card)).card.comments.map(one=>[one.author,one.body]);
 
-  assert.deepEqual(await engine.board.line({card,line:'rs-learning',person:'Omar Abdo'}),{state:'changed',old:null,line:'rs-learning'});
+  assert.deepEqual(await engine.board.changeLine({card,line:'rs-learning',person:'Omar Abdo'}),{state:'changed',old:null,line:'rs-learning'});
   assert.equal((await engine.board.task(card)).card.tenant,'rs-learning');
   assert.deepEqual(await comments(),[['gtmworks','Line changed: none -> rs-learning, by Omar Abdo']]);
 
   // The same line again is no change, and leaves no comment, so every comment counted is one real change.
-  assert.deepEqual(await engine.board.line({card,line:'rs-learning',person:'Omar Abdo'}),{state:'unchanged',old:'rs-learning',line:'rs-learning'});
+  assert.deepEqual(await engine.board.changeLine({card,line:'rs-learning',person:'Omar Abdo'}),{state:'unchanged',old:'rs-learning',line:'rs-learning'});
   assert.equal((await comments()).length,1);
 
-  assert.deepEqual(await engine.board.line({card,line:null,person:'Mona  Said'}),{state:'changed',old:'rs-learning',line:null});
+  assert.deepEqual(await engine.board.changeLine({card,line:null,person:'Mona  Said'}),{state:'changed',old:'rs-learning',line:null});
   assert.equal((await engine.board.task(card)).card.tenant,null);
   assert.deepEqual(await comments(),[['gtmworks','Line changed: none -> rs-learning, by Omar Abdo'],['gtmworks','Line changed: rs-learning -> none, by Mona Said']]);
 
@@ -61,13 +61,13 @@ test('the route refuses a call with no key or a wrong key, an unknown Card with 
   const unknown=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer test-only-key'},body:JSON.stringify({card:'t_00000000',line:'rs-learning',person:'Omar Abdo'})});
   assert.equal(unknown.status,404);
   assert.deepEqual(await unknown.json(),{detail:'Card t_00000000 not found'});
-  assert.deepEqual(await engine.board.line({card:'t_00000000',line:'rs-learning',person:'Omar Abdo'}),{state:'missing'});
+  assert.deepEqual(await engine.board.changeLine({card:'t_00000000',line:'rs-learning',person:'Omar Abdo'}),{state:'missing'});
 
-  for(const line of ['none','RS Learning','rs--learning','']) assert.deepEqual(await engine.board.line({card,line,person:'Omar Abdo'}),{state:'failed'},line);
-  assert.deepEqual(await engine.board.line({card,line:'rs-learning',person:'  '}),{state:'failed'});
+  for(const line of ['none','RS Learning','rs--learning','']) assert.deepEqual(await engine.board.changeLine({card,line,person:'Omar Abdo'}),{state:'failed'},line);
+  assert.deepEqual(await engine.board.changeLine({card,line:'rs-learning',person:'  '}),{state:'failed'});
 
   fake.settings.kanban.tasks.find(one=>one.id===card).status='archived';
-  assert.deepEqual(await engine.board.line({card,line:'rs-learning',person:'Omar Abdo'}),{state:'archived'});
+  assert.deepEqual(await engine.board.changeLine({card,line:'rs-learning',person:'Omar Abdo'}),{state:'archived'});
   assert.equal(fake.settings.kanban.tasks.find(one=>one.id===card).tenant,null);
   assert.equal(fake.settings.kanban.comments.filter(one=>one.task_id===card).length,0,'no refused call left a comment');
  } finally { await fake.close(); }

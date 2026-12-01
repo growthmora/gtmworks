@@ -25,7 +25,7 @@ answer. The install's own backup and restore with the plugin in place run apart,
 | The publishing-and-spending rule in a Run's prompt on `co-…` and `ag-…` | Both sessions' system prompts hold `## Publishing and spending`, on every profile. |
 | The rule after `ag-…`'s own `plugins.disabled [gtmworks]` is written through the dashboard's route and its instructions are replaced | The managed `plugins.disabled: []` wins and the rule stays; the write saves nothing. |
 | The plugin's route with no key / a wrong key | 401 `unauthenticated` / 401 `invalid_or_expired` |
-| The line route (`POST /api/plugins/gtmworks/card-lines?profile=default`) with no key / a wrong key | 401 `unauthenticated` / 401 `invalid_or_expired`; the Card is unchanged |
+| The line route (`POST /api/plugins/gtmworks/card-lines?profile=default`) with no key / a wrong key | 401 `unauthenticated` / 401 `invalid_or_expired`; the next row's first change finds the Card at none with no comment |
 | The line route for a Card the board does not hold (`t_00000000`) | 404 `{"detail": "Card t_00000000 not found"}` |
 | The line route with a line that is no slug (`RS Learning`) | 422 |
 | A Card's line set to `rs-learning`, then `rs-learning` again, then to none (`null`) | `changed: true`, tenant `rs-learning`, one comment `Line changed: none -> rs-learning, by Omar Abdo`; then `changed: false` and no new comment; then `changed: true`, tenant `null`, a second comment `Line changed: rs-learning -> none, by Mona Said`. Both comments under the author `gtmworks`. The Card's events: `created, edited, commented, edited, commented` |
@@ -223,7 +223,7 @@ Card is made. gtmworks's plugin answers `POST /api/plugins/gtmworks/card-lines` 
 Engine's key, with `{card, line, person}`: `line` is a line's slug (lowercase letters and digits joined by single
 hyphens, at most 64 characters, never `none`) or `null` for Whole Company. In one write transaction on the Engine's
 default board it sets the tenant, records an `edited` event and adds one comment (`lines.py`); a comment that cannot be
-written leaves the line as it was. gtmworks reaches it through the board's handle (`board.line`, `lib/engine/plugin.mjs`
+written leaves the line as it was. gtmworks reaches it through the board's handle (`board.changeLine`, `lib/engine/plugin.mjs`
 `changeCardLine`) on the Engine's root profile, as the board is the Engine's and not one profile's.
 
 **The comment form**, under the author `gtmworks`, one line:
@@ -235,6 +235,8 @@ Line changed: <old> -> <new>, by <person>
 `<old>` and `<new>` are a line's slug, or `none` for Whole Company; an old value that is not a line (a name from before
 lines) is written as the Card held it, on one line. `<person>` is the name gtmworks sends, on one line. A call naming the
 line the Card already has changes nothing and adds no comment, so each comment is one change.
+The form is made to be counted by its start; it is not a format to read the lines back from, since an old name or a
+person's name may itself hold ` -> ` or `, by `.
 
 **Counting them** is a plain search of the board's comments: every comment whose author is `gtmworks` and whose body
 starts with `Line changed: `. On the Engine's database, `SELECT count(*) FROM task_comments WHERE author = 'gtmworks' AND

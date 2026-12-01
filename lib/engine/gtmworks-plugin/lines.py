@@ -39,16 +39,16 @@ class Archived(Exception):
 
 def comment(old, new, person: str) -> str:
     """The fixed form of the comment a change leaves."""
-    return f"{PREFIX}{_one_line(old) or NONE} -> {new or NONE}, by {person}"
+    return f"{PREFIX}{_collapsed(old) or NONE} -> {new or NONE}, by {person}"
 
 
-def _one_line(value) -> str:
+def _collapsed(value) -> str:
     return " ".join(str(value or "").split())
 
 
 def person_of(value: str) -> str:
     """The person's name on one line, as the comment holds it."""
-    return _one_line(value)[:PERSON_MAX]
+    return _collapsed(value)[:PERSON_MAX]
 
 
 def _engine():
