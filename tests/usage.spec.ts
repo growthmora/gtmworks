@@ -164,3 +164,26 @@ test('the usage address answers at once with every usage read held, and the rows
   await expect(page.getByRole('row').filter({hasText:'RS Learning'}).filter({has:page.getByRole('cell',{name:'Writer',exact:true})})).toBeVisible({timeout:15000});
  } finally { fake.settings.managedDelay=null; }
 });
+
+// #900 (ADR 0030): the Engine not answering a usage read keeps the last good read on the page and says it is read
+// again; with no good read kept, the rows say their usage is unknown, never zero.
+test('with the Engine down, Usage keeps the last good read and says so, and with none kept shows unknown',async({page})=>{
+ fake.settings.sessions.set(`u-${randomUUID()}`,{profile:writerProfile,messages:[],input_tokens:3300,output_tokens:33,model:gpt,started_at:Date.now()/1000-3600});
+ const writerRow=page.getByRole('row').filter({hasText:'RS Learning'}).filter({has:page.getByRole('cell',{name:'Writer',exact:true})});
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await page.goto('/c/rs-learning/settings?section=usage');
+ await expect(writerRow.getByRole('cell').nth(2)).not.toHaveText('Usage unknown');
+ const good=await writerRow.getByRole('cell').allInnerTexts();
+ await page.getByRole('link',{name:'Last 30 days'}).click();
+ await expect(page).toHaveURL(/period=30$/);
+ await expect(writerRow.getByRole('cell').nth(2)).not.toHaveText('Usage unknown');
+ fake.settings.managedFail=(method,path)=>method==='GET'&&path.startsWith('/api/analytics/usage')?500:null;
+ try {
+  await page.getByRole('link',{name:'Last 7 days'}).click();
+  await expect(page.getByRole('status').filter({hasText:'Couldn’t read this just now. Reading it again…'})).toBeVisible();
+  await expect(writerRow.getByRole('cell'),'the last good read stays').toHaveText(good);
+  // A new page keeps nothing: the Engine's silence reads as unknown usage, never as zero.
+  await page.reload();
+  await expect(writerRow.getByRole('cell').nth(2)).toHaveText('Usage unknown');
+ } finally { fake.settings.managedFail=null; }
+});

@@ -39,8 +39,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // Usage is the Owner's and the Managers' (#32), checked here for the page as the database checks each read. Its page is
  // Settings › Usage (#900, ADR 0030): this address opens it on the last 30 days it always showed, waiting on no Engine
  // read, and the rows come from the browser.
- if(section==='usage'&&!manage) notFound();
- if(section==='usage') redirect(overlayHref(slug,'usage',{period:'30'}));
+ if(section==='usage') { if(!manage) notFound(); redirect(overlayHref(slug,'usage',{period:'30'})); }
  // The board (spec #831): the Company's Engine's own Kanban board. Its frame is drawn here from nothing the Engine keeps,
  // and the browser reads its Cards after (ADR 0030); a person who is no Member found no Company above. A Card opens over
  // it at ?card=<its id> in the Engine's Card window (#835), which the board draws and reads itself. New card (/work/new) is
