@@ -22,7 +22,7 @@ export async function GET(_request:Request,{params}:{params:Promise<{slug:string
  const allowed=await routePermission(db,'app/c/[slug]/files/board/[card]/[file]/route.ts','GET',company.data.id,user.id);
  if(allowed==='failed') return notNow();
  if(allowed!=='allowed') return notFound();
- const read=await readCardFile(db,{company:company.data.id,card,file});
+ const read=await readCardFile(db,{company:company.data.id,card,me:user.id,file});
  if(read.state==='found') return new Response(read.body.buffer as ArrayBuffer,{headers:attachmentHeaders({name:read.name,content_type:read.type})});
  if(read.state==='tooLarge') return new Response('Too large',{status:413});
  return read.state==='missing'?notFound():notNow();
