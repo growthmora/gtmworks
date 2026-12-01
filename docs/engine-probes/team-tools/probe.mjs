@@ -354,7 +354,9 @@ async function approval() {
  answer('A3 gtmworks\'s permitRun answers it',once.gtmAnswer==='answered'?'yes':'no',`permitRun: ${once.gtmAnswer}; the Engine to {choice, request_id}: ${once.oldShape}`);
  answer('A4 once: the person\'s answer reaches the tool',once.answer?.ran===true?'yes, it ran':'no',`{request_id, execution_generation, choice}: ${once.raw}; the tool's answer ${JSON.stringify(once.answer)}`);
  const deny=await asking({choice:'deny'});
- answer('A5 deny',deny.answer?.ran?'it ran':'it did not run',String(deny.answer?.error??JSON.stringify(deny.answer)).slice(0,160));
+ // Passes only on the Engine's own refusal in a Run that ended, never on this probe's polling deadline.
+ const refused=(one,words)=>one.status==='completed'&&String(one.answer?.error??'').includes(words);
+ answer('A5 deny',deny.answer?.ran?'it ran':refused(deny,'denied by user')?'it did not run':`no refusal seen (Run ${deny.status})`,String(deny.answer?.error??JSON.stringify(deny.answer)).slice(0,160));
  const always=await asking({choice:'always'});
  const next=await asking({choice:'once'});
  answer('A6 always, then the next call',next.asked?'asked again':'let through',`after "always" (${JSON.stringify(always.answer)}), the next call ${next.asked?'parked again':'ran with no question'}: each call's rule key is new`);
@@ -366,7 +368,7 @@ async function approval() {
  const timeLimit=(await rawConfig(LEAD)).approvals?.timeout;
  await must('a short approval time limit',manage(`/api/config${q(LEAD)}`,{method:'PUT',body:{config:{approvals:{timeout:5}}}}));
  const silent=await asking({});
- answer('A9 no answer',silent.answer?.ran?'it ran':'it did not run',`after the time limit the Run ${silent.status}; ${String(silent.answer?.error??JSON.stringify(silent.answer)).slice(0,160)}`);
+ answer('A9 no answer',silent.answer?.ran?'it ran':refused(silent,'timed out')?'it did not run':`no refusal seen (Run ${silent.status})`,`after the time limit the Run ${silent.status}; ${String(silent.answer?.error??JSON.stringify(silent.answer)).slice(0,160)}`);
  const chat=await teamChat(LEAD);
  const team=await asking({chat});
  answer('A10 in a Team chat turn',team.asked?'asked':'not asked',`the Run reads ${team.status}; ${String(team.answer?.error??JSON.stringify(team.answer)).slice(0,200)}`);

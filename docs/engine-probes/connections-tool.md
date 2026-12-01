@@ -83,8 +83,13 @@ A row whose rule is "Recorded" is a question the issue asks as "what happens", w
 
 1. **The relay.** gtmworks's plugin keeps the loopback port of each sign-in the tool leaves waiting, by profile and App
    (a `post_tool_call` hook on `manage_connections` reading `tui_gateway.mcp_oauth_sessions`), and offers a route that
-   hands a person's answer to it. gtmworks's own callback (`finishAppSignIn`), when the Engine's callback answers 404,
-   asks that route. Measured in C7. Without it, a person cannot finish a sign-in the tool started (C6).
+   hands a person's answer to it. Measured in C7, Engine-side: the probe called the relay itself. Without it, a person
+   cannot finish a sign-in the tool started (C6). **gtmworks's end of it was read, not run:** its callback
+   (`/api/apps/callback/<App>`, `finishCompanyAppSignIn` in `lib/company-apps.mjs`) hands an answer on only for an open
+   sign-in row (`company_app_sign_ins`) of that App and that person, which names the Company and the Agent's profile.
+   A sign-in the tool started has no such row. So #1133 also opens that row when it sees the tool's answer in a
+   Conversation (the person, the Company and the Agent are the Conversation's), with the tool's flow marked as the
+   plugin's, and the callback sends that row's answer to the plugin's relay instead of the Engine's callback.
 2. **Authorize only an App gtmworks added.** The tool's link comes back to gtmworks only when the entry carries
    gtmworks's way back (C4, C8). An Agent that lacks an App not yet in its profile cannot install it from the chat with
    this tool; the plugin's section of its prompt tells it to `authorize` (with `mcp: true`) an App in its profile, and
