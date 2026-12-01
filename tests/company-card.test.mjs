@@ -149,6 +149,12 @@ test('a Card with no Agent opens as the board shows it: to an Administrator, or 
   const plain=kanban.task({title:'Weekly report',status:'ready',assignee:profileOf(ads)}).id;
   assert.equal((await readCompanyCard(counting,{company,me:omar,card:plain})).state,'found');
   assert.ok(!asked.includes('members'));
+  // When the database does not answer, a Card with an Agent still opens, its link with no Agent named as no Card.
+  const down={...admin,from:table=>table==='members'?{select:()=>down.from(table),eq:()=>down.from(table),is:()=>down.from(table),maybeSingle:async()=>({data:null,error:{message:'down'}})}:admin.from(table)};
+  const opened=await readCompanyCard(down,{company,me:omar,card:after});
+  assert.equal(opened.state,'found');
+  assert.deepEqual(opened.card.waitsFor.map(link=>link.id),[null,null]);
+  assert.deepEqual(await readCompanyCard(down,{company,me:omar,card:bare}),{state:'failed'});
  } finally { await fake.close(); }
 });
 
