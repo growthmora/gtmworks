@@ -1,8 +1,8 @@
 # The register of tables and worker loops
 
-Generated from `supabase/register.json` by `node scripts/register.mjs write`; never edit it by hand. `tests/register.test.mjs` fails when the register misses a table of `supabase/schema.sql` or a loop of `worker/index.mjs`, names one they lack, gives an entry no reason, calls a table off that no switch-off check lists, misses a switched-off column one lists (#1033, #1090), or the worker runs a loop the register lists as gone (#1098).
+Generated from `supabase/register.json` by `node scripts/register.mjs write`; never edit it by hand. `tests/register.test.mjs` fails when the register misses a table of `supabase/schema.sql` or a loop of `worker/index.mjs`, names one they lack, gives an entry no reason, puts a table in no group or in `open` (#1100), calls a table off that no switch-off check lists, misses a switched-off column one lists (#1033, #1090), leaves a loop that copies from the Engine out of ADR 0036's exceptions (#1100), or the worker runs a loop the register lists as gone (#1098).
 
-The move onto Hermes is done when no table is `off` or `open` and no loop copies from the Engine without a written reason (ADR 0036 item 3). Today: **not done**.
+The move onto Hermes is done when no table is `off` and no loop copies from the Engine without a written reason (ADR 0036 item 3). A table carries one of four groups: people, install, exception, off. Today: **not done**.
 
 ## Counts
 
@@ -12,7 +12,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | install | 7 |
 | exception | 8 |
 | off | 59 |
-| open | 0 |
+| Switched-off columns | 30 |
 
 | Loops | 9 |
 |---|---|
@@ -138,11 +138,6 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054). |  | `tests/removed-off.test.mjs` |
 | `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. |  | `tests/removed-off.test.mjs` |
 
-## Tables: open (0)
-
-| Table | Why it exists | The question |
-|---|---|---|
-
 ## Worker loops (9)
 
 | Loop | Kind | What it does | Why it copies |
@@ -152,7 +147,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | Card rows | checks and corrects | Forgets the row kept beside a Card whose task is gone from its Company's Engine (#836). |  |
 | Conversation rows | checks and corrects | Forgets a Conversation's row whose session is gone from its Engine (#881). |  |
 | Held Conversation Runs | checks and corrects | Lets go of a Run a Conversation's row holds once the Engine says it ended (#882). |  |
-| Made Agents | copies from the Engine | Adds to the Company's list an Agent the main Agent made with the Engine's tool that no Conversation saw made (#885). | An Agent needs its row in gtmworks for what is about people (its Look, who talks to it), and the Engine tells nobody when its tool made one; the next spec decides the list of Agents kept in step with the Engine's profiles. |
+| Made Agents | copies from the Engine | Adds to the Company's list an Agent the main Agent made with the Engine's tool that no Conversation saw made (#885). | A written exception of ADR 0036 item 3 (#1100): an Agent needs its row in gtmworks for what is about people (its Look, who talks to it, who asked for it), and the pinned Engine tells nobody when its tool made one; it goes when the Engine reports a made profile. |
 | Provider accounts | copies from the Engine | Gives each Company's Engine its subscription accounts in the Owner's order, and copies each move the Engine made from one account to the next into the Activity log once (#621). | The Engine keeps only its last 100 moves and logs none of them for a person; a written exception of ADR 0036, it goes with the edits of item 7 once Hermes takes them. |
 | Held changes | serves the Activity log | Logs once a memory or Skill change whose log the app could not write (#370). |  |
 | Agent key waits | pushes to the Engine | Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys. It moves no Agent between profiles (#1058) and makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057). |  |
