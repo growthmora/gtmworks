@@ -14,6 +14,7 @@ import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
+import { twoFrames } from './frames';
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
@@ -240,9 +241,6 @@ test('the arrow keys move between the three Appearance choices in the reading di
  await userEvent.keyboard('{ArrowRight}');
  await expect.element(light).toHaveFocus();
 });
-
-// Two rendering updates: long enough for the browser to drop the focus from a button that can no longer take it.
-const twoFrames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
 // #720: a choice made from the keyboard keeps the focus while it is saved; the choices say they wait (aria-disabled) and a
 // second choice is not sent, but the arrow keys still move between them.
