@@ -16,7 +16,7 @@ const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','qu
 const dashboardRow='Engine logs and system (advanced)';
 // The tools' keys are an Administrator's alone (#1132).
 const toolKeysRow='Tools\' keys';
-const sections=['Company','Members','Company knowledge','Agents','Learning','Recurring tasks','Apps','Providers','Voice',toolKeysRow,'Usage',dashboardRow,'Backups','Your account','About'];
+const sections=['Company','Members','Company knowledge','Business lines','Agents','Learning','Recurring tasks','Apps','Providers','Voice',toolKeysRow,'Usage',dashboardRow,'Backups','Your account','About'];
 const staffSections=sections.filter(section=>section!=='Backups'&&section!==dashboardRow&&section!==toolKeysRow);
 
 test('the account menu opens Settings over the page, Escape and the close button return to it',async({page})=>{
@@ -331,12 +331,12 @@ test('a Manager and a Viewer cannot rename their Company, on the page or on the 
  expect(name()).toBe(original);
 });
 
-test('a Viewer sees only the Agents and their account, read only, and no Owner controls',async({page})=>{
+test('a Viewer sees only the Business lines, the Agents and their account, read only, and no Owner controls',async({page})=>{
  await signIn(page,'viewer@example.com','/c/rs-learning/home');
  await page.goto('/c/rs-learning/settings?section=company');
  const overlay=page.getByRole('dialog',{name:'Settings'});
- await expect(overlay.locator('.sov-nav .sb-item')).toHaveText(['Agents','Your account','About']);
- // Asking for the Company section falls back to the Viewer's first one.
+ await expect(overlay.locator('.sov-nav .sb-item')).toHaveText(['Business lines','Agents','Your account','About']);
+ // Asking for the Company section falls back to the Viewer's first one, the Agents (#1157).
  await expect(overlay.getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
  await expect(overlay.getByText('Read only',{exact:true})).toBeVisible();
  await expect(overlay.locator('#set-make-main, #danger-delete')).toHaveCount(0);
@@ -347,7 +347,8 @@ test('a Viewer sees only the Agents and their account, read only, and no Owner c
 });
 
 // What each Role is shown in Settings (#26), over a main Agent and one other in RS Learning. Every selector of a surface
-// is checked for every Role: on screen when the Role's row names it, absent otherwise. A Viewer has no Company section.
+// is checked for every Role: on screen when the Role's row names it, absent otherwise. A Viewer's one Company section is
+// the Business lines (#1157).
 const rsLearning='10000000-0000-0000-0000-000000000001';
 const surfaces={
  company:['#co-name','.ro-text','.ro-note:not(.sov-warn)'],
@@ -359,7 +360,7 @@ const roleViews=[
  {role:'Owner',email:'omar@example.com',sections,readOnly:false,company:['#co-name'],members:['.sov-ta table','.inv-sec .inv-open'],agents:['a[href$="/chat?new=agent"]','.talk-tip a'],agent:['#danger-pause','#danger-delete','.talk-tip a']},
  {role:'Manager',email:'manager@example.com',sections:staffSections,readOnly:false,company:['.ro-text'],members:['.sov-ta table'],agents:['a[href$="/chat?new=agent"]','.talk-tip a'],agent:['.talk-tip a']},
  {role:'Contributor',email:'reviewer@example.com',sections:staffSections.filter(section=>section!=='Usage'&&section!=='Voice'),readOnly:true,company:['.ro-text','.ro-note:not(.sov-warn)'],members:['.ro-note:not(.sov-warn)','[aria-labelledby=co-h-mem] .panel-row'],agents:['a[href$="/chat?new=agent"]','.ro-note','.talk-tip a'],agent:['.ro-note','.talk-tip a']},
- {role:'Viewer',email:'viewer@example.com',sections:['Agents','Your account','About'],readOnly:true,company:null,members:null,agents:['.ro-note'],agent:['.ro-note']},
+ {role:'Viewer',email:'viewer@example.com',sections:['Business lines','Agents','Your account','About'],readOnly:true,company:null,members:null,agents:['.ro-note'],agent:['.ro-note']},
 ];
 
 for(const view of roleViews) test(`${view.role}: Settings shows only what the Role allows, and only an Owner removes another Agent`,async({page})=>{
@@ -614,18 +615,21 @@ test('in Arabic a Viewer finds their sections by their Arabic names and never on
   const overlay=page.getByRole('dialog',{name:'الإعدادات'});
   const find=overlay.getByRole('searchbox',{name:'دوّر على إعداد'});
   const shown=overlay.locator('.sov-nav .sb-item');
-  await expect(shown).toHaveText(['الوكلاء','حسابك','عن gtmworks']);
+  await expect(shown).toHaveText(['خطوط العمل','الوكلاء','حسابك','عن gtmworks']);
   await expect(async()=>{ await overlay.locator('.sov__title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused({timeout:2000}); }).toPass({timeout:30000});
   await page.keyboard.type('الوكلا');
   await expect(shown).toHaveText(['الوكلاء']);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=agents$/);
-  for(const hidden of ['الاستهلاك','النسخ الاحتياطي','الشركة','التطبيقات']) {
+  // The Company group holds one page a Viewer opens, the Business lines (#1157), and a search for the group finds it.
+  await find.fill('الشركة');
+  await expect(shown).toHaveText(['خطوط العمل']);
+  for(const hidden of ['الاستهلاك','النسخ الاحتياطي','التطبيقات','معرفة الشركة']) {
    await find.fill(hidden);
    await expect(overlay.locator('.sov-find__none')).toHaveText(new RegExp(`مفيش إعداد فيه «${hidden}»`));
    await expect(shown).toHaveCount(0);
   }
   await overlay.getByRole('button',{name:'امسح البحث'}).click();
-  await expect(shown).toHaveText(['الوكلاء','حسابك','عن gtmworks']);
+  await expect(shown).toHaveText(['خطوط العمل','الوكلاء','حسابك','عن gtmworks']);
  } finally { query(`update public.people set language='en' where id=${viewer}`); }
 });

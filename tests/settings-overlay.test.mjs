@@ -4,13 +4,13 @@ import { readFileSync } from 'node:fs';
 import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSection, overlayHref, closeTarget, agentsMainFirst, usageTotals, usageModels, usageHeaviest, usageEmpty, companyKnowledgeHref, agentTab, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-overlay.mjs';
 import { messages } from '../lib/i18n.mjs';
 
-// #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members and Company
-// knowledge; Agents holds Agents, Learning, Recurring tasks and Apps; Engine holds Providers and Usage; Backups, Your
+// #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
+// knowledge and Business lines (#1157); Agents holds Agents, Learning, Recurring tasks and Apps; Engine holds Providers and Usage; Backups, Your
 // account and About stand on their own at the end.
 test('the overlay lists its sections in groups, Backups, Your account and About on their own at the end', () => {
-  assert.deepEqual(overlaySections.map(([key]) => key), ['company', 'members', 'knowledge', 'agents', 'learning', 'routines', 'apps', 'models', 'voice', 'tools', 'usage', 'hermes', 'backup', 'account', 'about']);
+  assert.deepEqual(overlaySections.map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'agents', 'learning', 'routines', 'apps', 'models', 'voice', 'tools', 'usage', 'hermes', 'backup', 'account', 'about']);
   assert.deepEqual(overlayGroups('owner', true).map(({ group, sections }) => [group, sections.map(([key]) => key)]), [
-    ['company', ['company', 'members', 'knowledge']],
+    ['company', ['company', 'members', 'knowledge', 'lines']],
     ['agents', ['agents', 'learning', 'routines', 'apps']],
     ['engine', ['models', 'voice', 'tools', 'usage', 'hermes']],
     [null, ['backup', 'account', 'about']],
@@ -20,13 +20,16 @@ test('the overlay lists its sections in groups, Backups, Your account and About 
   assert.equal(messages.en.settingsModels, 'Providers');
 });
 
-test('a Viewer sees only the Agents, their account and About; Usage is the Owner’s and the Managers’, in the same order', () => {
-  assert.deepEqual(visibleSections('viewer').map(([key]) => key), ['agents', 'account', 'about']);
-  assert.deepEqual(visibleSections('contributor').map(([key]) => key), ['company', 'members', 'knowledge', 'agents', 'learning', 'routines', 'apps', 'models', 'account', 'about']);
+test('a Viewer sees only the Business lines, the Agents, their account and About; Usage is the Owner’s and the Managers’, in the same order', () => {
+  assert.deepEqual(visibleSections('viewer').map(([key]) => key), ['lines', 'agents', 'account', 'about']);
+  // A Viewer still starts on the Agents (#1157).
+  assert.equal(pickSection(undefined, 'viewer'), 'agents');
+  assert.equal(pickSection('lines', 'viewer'), 'lines');
+  assert.deepEqual(visibleSections('contributor').map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'agents', 'learning', 'routines', 'apps', 'models', 'account', 'about']);
   assert.deepEqual(visibleSections('manager').map(([key]) => key), overlaySections.map(([key]) => key).filter(key => key !== 'backup' && key !== 'hermes' && key !== 'tools'));
   assert.deepEqual(visibleSections('owner', true).map(([key]) => key), overlaySections.map(([key]) => key));
   // A group none of whose pages the person may open is not drawn at all.
-  assert.deepEqual(overlayGroups('viewer').map(({ group, sections }) => [group, sections.map(([key]) => key)]), [['agents', ['agents']], [null, ['account', 'about']]]);
+  assert.deepEqual(overlayGroups('viewer').map(({ group, sections }) => [group, sections.map(([key]) => key)]), [['company', ['lines']], ['agents', ['agents']], [null, ['account', 'about']]]);
   assert.deepEqual(overlayGroups('contributor').find(({ group }) => group === 'engine').sections.map(([key]) => key), ['models']);
 });
 
@@ -38,8 +41,8 @@ test('the breadcrumb names the group of the open page, and nothing for a page on
 });
 
 test('the Owner alone sees Backup (#33)', () => {
-  assert.equal(visibleSections('owner', true).length, 15);
-  assert.equal(visibleSections('owner').length, 14);
+  assert.equal(visibleSections('owner', true).length, 16);
+  assert.equal(visibleSections('owner').length, 15);
   for (const role of ['manager', 'contributor', 'viewer']) {
     assert.ok(!visibleSections(role).some(([key]) => key === 'backup'), `Backup is the Owner's: ${role}`);
     assert.notEqual(pickSection('backup', role), 'backup', `a request for Backup falls back: ${role}`);
@@ -197,7 +200,7 @@ test('the overlay shows no invented figures: no prices, no sample usage or backu
 test('a search finds the sections the Role sees by their name in the interface language, and nothing else', () => {
   const en = key => messages.en[key], ar = key => messages.ar[key];
   assert.deepEqual(findSections('', 'owner', en).map(([key]) => key), visibleSections('owner').map(([key]) => key));
-  assert.deepEqual(findSections('  ', 'viewer', en).map(([key]) => key), ['agents', 'account', 'about']);
+  assert.deepEqual(findSections('  ', 'viewer', en).map(([key]) => key), ['lines', 'agents', 'account', 'about']);
   assert.deepEqual(findSections('back', 'owner', en).map(([key]) => key), ['backup']);
   assert.deepEqual(findSections('  ACCOUNT ', 'owner', en).map(([key]) => key), ['account']);
   // Every word of the name counts, not only its first: "Recurring tasks" for "tasks".
@@ -205,7 +208,8 @@ test('a search finds the sections the Role sees by their name in the interface l
   // Backup is the Owner's, Usage the Owner's and Managers': a Role that may not open them is never told they exist.
   assert.deepEqual(findSections('back', 'manager', en), []);
   assert.deepEqual(findSections('usage', 'contributor', en), []);
-  assert.deepEqual(findSections('company', 'viewer', en), []);
+  assert.deepEqual(findSections('company', 'viewer', en).map(([key]) => key), ['lines'], 'a Viewer\'s one Company page is the Business lines');
+  assert.deepEqual(findSections('lines', 'viewer', en).map(([key]) => key), ['lines']);
   assert.deepEqual(findSections('members', 'viewer', en), []);
   assert.deepEqual(findSections('zzz', 'owner', en), []);
   // Arabic: a name typed without its marks, or with another form of alef, still finds it.

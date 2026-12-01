@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1157,
+  "date": "2026-12-01",
+  "en": { "title": "An Administrator adds the company’s business lines", "body": "Settings has a Business lines page: an Administrator adds a line with a name and a short description, and every agent reads the company’s lines and the rule for picking a card’s line from its next job. Everyone else sees the lines, read only." },
+  "ar": { "title": "الأدمن بيضيف خطوط عمل الشركة", "body": "في الإعدادات بقى فيه صفحة خطوط العمل: الأدمن بيضيف خط عمل باسم ووصف قصير، وكل الوكلاء بيقروا خطوط عمل الشركة وطريقة اختيار خط البطاقة من الشغلانة الجاية. الباقيين بيشوفوا الخطوط قراءة بس." }
+ },
+ {
   "issue": 906,
   "date": "2026-12-01",
   "en": { "title": "A card its agent scheduled is no longer shown as stopped", "body": "On the board, a card an agent put off until later shows “Scheduled for later” instead of “Stopped”, and it offers no Continue, so the agent’s plan is kept. “Waiting for” now counts only the cards that are not done yet." },
