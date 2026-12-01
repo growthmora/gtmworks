@@ -22,9 +22,9 @@ test('the old board\'s approvals and note mentions and a stored card are no rows
   {kind:'permission',id:11,title:'Run rm',body:'',asked_by:'',card_id:null,conversation_id:'c',created_at:'2026-06-01T00:00:00Z'},
  ];
  const read:string[]=[];
- const {items,rows,available}=await approvalQueue(fakeDb(listed,read),'company','person','manager');
+ const {items,waiting,available}=await approvalQueue(fakeDb(listed,read),'company','person','manager');
  expect(items.map(item=>({kind:item.kind,id:item.id}))).toEqual([{kind:'test_kind',id:8}]);
- expect(rows).toBe(1);
+ expect(waiting).toBe(1);
  expect(available).toBe(true);
  expect(read).toEqual([]);
 });
@@ -36,9 +36,9 @@ test('an item a Channel left, of each kind, is no row of Waiting on you and read
   ({kind,id:20+index,title:'Launch week',body:'@Sara',asked_by:'Omar',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'}));
  listed.push({kind:'test_kind',id:30,title:'Another kind',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'});
  const read:string[]=[];
- const {items,rows,available}=await approvalQueue(fakeDb(listed,read),'company','person','owner');
+ const {items,waiting,available}=await approvalQueue(fakeDb(listed,read),'company','person','owner');
  expect(items.map(item=>item.kind)).toEqual(['test_kind']);
- expect(rows).toBe(1);
+ expect(waiting).toBe(1);
  expect(available).toBe(true);
  expect(read).toEqual([]);
 });
@@ -52,9 +52,9 @@ test('a stored question, handed step or permission request written into the data
  ]);
  listed.push({kind:'test_kind',id:90,title:'Another kind',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'});
  const read:string[]=[];
- const {items,rows,available}=await approvalQueue(fakeDb(listed,read),'company','person','owner');
+ const {items,waiting,available}=await approvalQueue(fakeDb(listed,read),'company','person','owner');
  expect(items.map(item=>item.kind)).toEqual(['test_kind']);
- expect(rows).toBe(1);
+ expect(waiting).toBe(1);
  expect(available).toBe(true);
  expect(read).toEqual([]);
 });
@@ -67,9 +67,9 @@ test('a learning suggestion left from before is no row of Waiting on you and rea
   {kind:'test_kind',id:41,title:'Another kind',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
  ];
  const read:string[]=[];
- const {items,rows,available}=await approvalQueue(fakeDb(listed,read),'company','person','owner');
+ const {items,waiting,available}=await approvalQueue(fakeDb(listed,read),'company','person','owner');
  expect(items.map(item=>item.kind)).toEqual(['test_kind']);
- expect(rows).toBe(1);
+ expect(waiting).toBe(1);
  expect(available).toBe(true);
  expect(read).toEqual([]);
 });
@@ -82,9 +82,9 @@ test('a request for an Agent, a request to open one and a change proposal left f
   ({kind,id:50+index,title:'Blog Writer',body:'Writes the blog',asked_by:'مراجع',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'}));
  listed.push({kind:'test_kind',id:60,title:'Another kind',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'});
  const read:string[]=[];
- const {items,rows,available}=await approvalQueue(fakeDb(listed,read),'company','person','owner');
+ const {items,waiting,available}=await approvalQueue(fakeDb(listed,read),'company','person','owner');
  expect(items.map(item=>item.kind)).toEqual(['test_kind']);
- expect(rows).toBe(1);
+ expect(waiting).toBe(1);
  expect(available).toBe(true);
  expect(read).toEqual([]);
 });

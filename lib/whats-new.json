@@ -6,10 +6,22 @@
   "ar": { "title": "الفيديو اللي عمله وكيلك بيتفتح من مكتبته", "body": "الفيديو اللي الوكيل بيعمله بقى بيظهر في مكتبته تحت «الفيديوهات اللي عملها»، جنب الصور اللي عملها، والمالك والمديرين يقدروا ينزّلوه، والرد اللي بيذكر الفيديو بيجي والفيديو متشبّك فيه." }
  },
  {
+  "issue": 966,
+  "date": "2026-12-01",
+  "en": { "title": "A person whose email invitation was ended joins with the same email", "body": "When an email invitation from before was ended and the Administrator sends that person an Invite link, they can now type the same email and a new password on the link’s page and join, instead of being told the email already has an account." },
+  "ar": { "title": "اللي دعوته بالإيميل اتنهت بينضم بنفس الإيميل", "body": "لما دعوة بالإيميل من قبل تكون اتنهت والأدمن يبعت للشخص ده لينك دعوة، يقدر دلوقتي يكتب نفس الإيميل وباسورد جديد في صفحة اللينك وينضم، بدل ما يتقاله إن الإيميل ده عليه حساب بالفعل." }
+ },
+ {
   "issue": 907,
   "date": "2026-12-01",
   "en": { "title": "An agent’s screen stays open when the engine answers late", "body": "When you watch or control an agent’s screen and the engine is slow to answer one of the card’s checks, the screen no longer closes and comes back in Watching: it stays open with your control, and if your connection then drops you’re still told control went back to the agent." },
   "ar": { "title": "شاشة الوكيل بتفضل مفتوحة لو المحرك اتأخر في الرد", "body": "لما تكون بتتفرج على شاشة وكيل أو ماسك التحكم فيها، والمحرك يتأخر في الرد على مرة من المرات اللي بنشيّك فيها على حالة الشاشة، الشاشة مش هتتقفل وترجع تاني في وضع المشاهدة: هتفضل مفتوحة والتحكم معاك، ولو النت فصل بعدها هيتقالك برضه إن التحكم رجع للوكيل." }
+ },
+ {
+  "issue": 900,
+  "date": "2026-12-01",
+  "en": { "title": "Usage opens at once, even when agents are slow", "body": "The Usage link in the account menu now opens Settings › Usage on the last 30 days straight away, and the figures fill in when the agent engine answers; if it stops answering, the last figures stay on screen with a note that they are being read again." },
+  "ar": { "title": "صفحة الاستهلاك بتفتح على طول، حتى لو الوكلاء بطيئين", "body": "لينك الاستهلاك في قايمة الحساب بقى بيفتح الإعدادات › الاستهلاك على آخر 30 يوم على طول، والأرقام بتظهر لما محرك الوكلاء يرد؛ ولو بطّل يرد، آخر أرقام بتفضل قدامك مع ملاحظة إننا بنقراها تاني." }
  },
  {
   "issue": 799,
