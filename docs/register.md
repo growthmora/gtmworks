@@ -11,8 +11,8 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | people | 22 |
 | install | 7 |
 | exception | 8 |
-| off | 58 |
-| open | 1 |
+| off | 59 |
+| open | 0 |
 
 | Loops | 9 |
 |---|---|
@@ -74,7 +74,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `provider_order` | The Owner's order of a Company's Provider accounts, their switches and names. | When the pinned Engine keeps a "held but not used" state, reorders its pool by a route and takes a name at a sign-in. |
 | `company_shared_spaces` | That a Company's shared Skills space is made, and the profile it names, which the Provider keys' copy reads (company_key_profiles, agent_key_wait_work). Its seen_at is read by no product code since #1057: the space is made once with its Company knowledge, and every profile reads it through what was written into it as it was made. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 
-## Tables: off (58)
+## Tables: off (59)
 
 | Table | Why it exists | Switched-off columns | Guarded by |
 |---|---|---|---|
@@ -126,6 +126,7 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `work_versions` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
 | `agent_handovers` | The Handover, removed by #1031 (spec #1017): Agents message each other from their team chats. |  | `tests/removed-off.test.mjs` |
 | `agent_morning_leases` | The lease an Owner or a Manager took while the Good morning job was settled on the main Agent, switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent. |  | `tests/removed-off.test.mjs` |
+| `agent_profile_leftovers` | A removed Agent's profile kept in the Engine, by name, so removing a Provider key still reached it, switched off by #1099: removing an Agent deletes its profile in the Engine, and its trigger is gone. |  | `tests/agent-profile-leftovers-off.test.mjs` |
 | `agent_profiles` | Named each Agent's own profile a second time, switched off by #1097: the Agent's own row names it (agent_own_profile), and adopting an Agent the main Agent made writes only that row. | `tools_confirmed`, `tools_pending`, `skills_shared`, `model_choice`, `learning_mode_choice`, `subagents` | `tests/agent-profiles-off.test.mjs` |
 | `company_profile_keepers` | Which Agent keeps its Company's profile after the first move to profiles of their own (#121), switched off by #1058: no Agent is moved between profiles, and the Agent on a Company's own profile is named from the Engine's own rule (company_profile_agent). |  | `tests/agent-row-off.test.mjs` |
 | `good_morning_results` | The Routine results a morning's message was drawn from, switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat. |  | `tests/removed-off.test.mjs` |
@@ -137,11 +138,10 @@ The move onto Hermes is done when no table is `off` or `open` and no loop copies
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054). |  | `tests/removed-off.test.mjs` |
 | `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. |  | `tests/removed-off.test.mjs` |
 
-## Tables: open (1)
+## Tables: open (0)
 
 | Table | Why it exists | The question |
 |---|---|---|
-| `agent_profile_leftovers` | A removed Agent's profile in the Engine, by name, until no key is left in it. | The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them. |
 
 ## Worker loops (9)
 

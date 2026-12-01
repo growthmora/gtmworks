@@ -82,6 +82,10 @@ export const conversationModelFunctions = ['set_conversation_model', 'refuse_con
 export const agentProfileTables = ['agent_profiles'];
 export const agentProfileColumns = { agent_profiles: ['subagents'], company_profiles: ['subagents'], hermes_agents: ['template'] };
 export const agentProfileFunctions = ['ready_made_looks', 'agent_look_auto', 'agent_role_temperament', 'give_agent_look'];
+// tests/agent-profile-leftovers-off.test.mjs (#1099): the record of a removed Agent's profile kept in the Engine, with the
+// trigger function that wrote it and the function that forgot it. Removing an Agent deletes its profile in the Engine.
+export const leftoverTables = ['agent_profile_leftovers'];
+export const leftoverFunctions = ['keep_agent_profile_leftover', 'forget_agent_profile_leftovers'];
 
 // tests/conversation-archive-off.test.mjs (#1098): gtmworks's own copy of a Conversation's archive mark and the columns
 // the worker's "Conversation archive marks" loop carried it to the Engine with, and the functions that wrote and carried
@@ -116,6 +120,7 @@ export const switchOffGroups = [
  { key: 'profile-records', label: 'The records of a profile\'s set-up', check: 'tests/profile-records-off.test.mjs', columns: profileFlagColumns, functions: profileRecordFunctions },
  { key: 'agent-profiles', label: 'The second record of an Agent\'s profile', check: 'tests/agent-profiles-off.test.mjs', tables: agentProfileTables, columns: agentProfileColumns, functions: agentProfileFunctions },
  { key: 'conversation-model', label: 'A Conversation\'s own model', check: 'tests/conversation-model-off.test.mjs', columns: conversationModelColumns, functions: conversationModelFunctions },
+ { key: 'profile-leftovers', label: 'The record of a removed Agent\'s kept profile', check: 'tests/agent-profile-leftovers-off.test.mjs', tables: leftoverTables, functions: leftoverFunctions },
  { key: 'conversation-archive', label: 'A Conversation\'s own archive mark', check: 'tests/conversation-archive-off.test.mjs', columns: conversationArchiveColumns, functions: conversationArchiveFunctions },
 ];
 

@@ -2,10 +2,14 @@
 // pinned release, that the engine contract creates an Agent as a profile in the bundled Engine through its management
 // listener (ADR 0011) with the install key, reads it back, that a Run then starts for it and is read back, and that the
 // contract removes the profile again (ADR 0016) so it reads back as missing, while the default profile is never removed.
+// Removing an Agent in Settings deletes its profile with this same call (#1099, the Engine handle's agents.remove): the
+// Engine then lists no such profile, and a second removal of a profile already gone answers missing, which removes the
+// Agent's row all the same.
 // It prints states and names only, never the key.
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 const {hermesEngine:engineFor}=await import(`${process.cwd()}/lib/engine/contract.mjs`);
+const {listProfiles}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
 
 assert.ok(process.env.ENGINE_KEY,'the install key is in the web container');
 const connection={address:process.env.HERMES_ADDRESS||'http://gtmworks-engine-first:8642',profile:'default',key:process.env.ENGINE_KEY};
@@ -48,6 +52,9 @@ for(let left=30;left>0;left--) {
 }
 assert.equal(removed.state,'removed');
 assert.equal((await engine.readAgent(name)).state,'missing');
+const listed=await listProfiles(connection);
+assert.equal(listed.state,'found');
+assert.equal(listed.names.includes(name),false,'the Engine lists the removed profile no more');
 assert.equal((await engine.removeAgent(name)).state,'missing');
 assert.equal((await engine.removeAgent('default')).state,'refused');
 console.log(JSON.stringify({agent:name,created:created.state,read:found.state,ready:found.agent.ready,run,runState:read.state,removed:removed.state}));

@@ -50,20 +50,18 @@ select is((select to_agent::text||' '||to_name from public.channel_handovers('69
 
 -- 2. The Owner removes Ads.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001','a7020000-0000-0000-0000-000000000002')$$,'the Owner removes Ads');
+select lives_ok($$select public.remove_agent_for_good('10000000-0000-0000-0000-000000000001','a7020000-0000-0000-0000-000000000002')$$,'the Owner removes Ads');
 
 -- 3. Its look stays, unchanged, with its name kept beside it.
 select results_eq($$select shape,colour,temperament from public.agent_looks where agent_id='a7020000-0000-0000-0000-000000000002'$$,
  $$select * from before_removal$$,'Ads keeps its look');
 select is((select kept_name from public.agent_looks where agent_id='a7020000-0000-0000-0000-000000000002'),'Ads','and its name beside it');
 
--- 4. Each record still names Ads by its id.
-select is((select agent_id::text||' '||kept_agent_id::text||' '||agent_name from public.conversations where id='b7020000-0000-0000-0000-000000000001'),null,
- 'the Conversation is detached from Ads');
-select is((select kept_agent_id::text||' '||agent_name from public.conversations where id='b7020000-0000-0000-0000-000000000001'),'a7020000-0000-0000-0000-000000000002 Ads',
- 'and keeps whose it was');
-select is((select agent_id::text||' '||agent_name||' '||(connection_id is null)::text from public.conversation_list('10000000-0000-0000-0000-000000000001') where id='b7020000-0000-0000-0000-000000000001'),
- 'a7020000-0000-0000-0000-000000000002 Ads true','All conversations lists it by Ads, its connection gone');
+-- 4. Each record that stays still names Ads by its id.
+-- Since #1099 removing an Agent removes every Conversation with it; a Conversation with another Agent stays.
+select is((select count(*)::int from public.conversations where id='b7020000-0000-0000-0000-000000000001'),0,'the Conversation with Ads goes with it (#1099)');
+select is((select count(*)::int from public.conversation_list('10000000-0000-0000-0000-000000000001') where id='b7020000-0000-0000-0000-000000000001'),0,'and All conversations no longer lists it');
+select is((select count(*)::int from public.conversations where id='b7020000-0000-0000-0000-000000000002'),1,'the Owner''s Conversation with Lead stays');
 select is((select kept_agent_id::text||' '||agent_name from public.channel_runs where message_id=current_setting('test.called')::bigint),'a7020000-0000-0000-0000-000000000002 Ads',
  'the channel call keeps whom it called');
 select is((select agent_id::text||' '||author_name from public.channel_messages where reply_to=current_setting('test.called')::bigint),'a7020000-0000-0000-0000-000000000002 Ads',

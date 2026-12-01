@@ -230,8 +230,8 @@ select is((select a.profile from public.lead_made_agents m join public.hermes_ag
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select id from public.hermes_agents a join public.lead_made_agents m on m.agent_id=a.id where m.conversation_id='a7100000-0000-0000-0000-000000000009'))$$,'the Agent sharing the Company''s profile is removable too');
-select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select agent from own))$$,'the Owner removes the Agent');
+select lives_ok($$select public.remove_agent_for_good('10000000-0000-0000-0000-000000000001',(select id from public.hermes_agents a join public.lead_made_agents m on m.agent_id=a.id where m.conversation_id='a7100000-0000-0000-0000-000000000009'))$$,'the Agent sharing the Company''s profile is removable too');
+select lives_ok($$select public.remove_agent_for_good('10000000-0000-0000-0000-000000000001',(select agent from own))$$,'the Owner removes the Agent');
 reset role;
 select is((select count(*)::int from public.agent_profiles),0,'and its owner record goes with it');
 select * from finish();

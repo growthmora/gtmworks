@@ -18,6 +18,7 @@ const {readRun,permitRun}=await import('../../../lib/engine/runs.mjs');
 const {listProfiles,readAgent,removeAgent}=await import('../../../lib/engine/agents.mjs');
 const {readRoutines}=await import('../../../lib/engine/routines.mjs');
 const {readSessionList}=await import('../../../lib/engine/sessions.mjs');
+const {makeCard,readBoard,readTask,dispatchNow}=await import('../../../lib/engine/board.mjs');
 
 const VENDOR=process.env.VENDOR_ADDRESS;
 if(!VENDOR) { console.error('run this through run.sh: no VENDOR_ADDRESS'); process.exit(2); }
@@ -78,6 +79,7 @@ const RECORDED={
  'D7 after an Engine restart':'not back',
  'D8 what gtmworks reads next':JSON.stringify({list:'not listed',agent:'missing',routines:'unreachable',sessions:'missing',apps:'unreachable',removeAgain:'missing'}),
  'D9 the same Agent removed as Settings removes one':JSON.stringify({removed:'removed',list:'not listed',agent:'missing'}),
+ 'D10 a Card given to the removed Agent':'on the board, ready, assignee the removed profile',
 };
 // One answer: what the Engine said now, the answer recorded in the .md, and the words behind it.
 const answer=(id,got,detail)=>{
@@ -407,8 +409,15 @@ async function remove() {
   `every route of the profile answers "Profile '${DOOMED}' does not exist."`);
  const folder=docker('exec',engine.container,'sh','-c',`test -e /opt/data/profiles/${DOOMED} && echo there || echo gone`);
  answer('D6 its sessions and Routines',`profile folder ${folder}`,`its Routines were kept in its own folder (${where}), its sessions in its own state.db: both went with it`);
+ // A Card given to the Agent Settings removes (#1099), made before it goes and read after, with a dispatch between.
+ const made=await makeCard(conn(LEAD),{title:'Probe card for a removed Agent',body:'REPLY done',assignee:SETTINGS,key:`probe-${randomUUID()}`});
  // The same removal as Settings makes it (#1099), beside it, before the restart below.
  const removed=await removeAgent(conn(LEAD),SETTINGS);
+ await dispatchNow(conn(LEAD)); await sleep(5000);
+ const onBoard=(await readBoard(conn(LEAD))).cards?.find(card=>card.id===made.card?.id);
+ const task=made.card?await readTask(conn(LEAD),made.card.id):{state:'not made'};
+ answer('D10 a Card given to the removed Agent',onBoard?`on the board, ${onBoard.status}, assignee ${onBoard.assignee===SETTINGS?'the removed profile':onBoard.assignee??'none'}`:`not on the board (${made.state})`,
+  `the Card's read: ${task.state}; its events: ${(task.card?.events??[]).map(event=>event.kind).join(',')}; its Runs: ${(task.card?.runs??[]).map(run=>`${run.profile} ${run.outcome??run.status??''}`).join(',')||'none'}`);
  await restartEngine();
  answer('D7 after an Engine restart',(await must('list profiles',manage('/api/profiles'))).profiles.map(one=>one.name).includes(DOOMED)?'back':'not back','');
  const gtm={list:(await listProfiles(conn(LEAD))).names?.includes(DOOMED)?'listed':'not listed',agent:(await readAgent(conn(LEAD),DOOMED)).state,

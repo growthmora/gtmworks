@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
+import { removeAgentForGood } from '@/lib/agent-removal.mjs';
 
 const columns='id,company_id,connection_id,name,speciality,is_default';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,11 +24,9 @@ async function respond(request:NextRequest) {
    // intent from an older page is refused unless it is a removal, so a cached "Make it main" can never remove its Agent.
    if(body.intent!==undefined&&body.intent!=='remove') return reply({error:body.intent==='default'?'hermesMainAgent':'hermesAgentFailed'},body.intent==='default'?409:400);
    if(typeof body.agent!=='string'||!uuid.test(body.agent)) return reply({error:'hermesAgentFailed'},400);
-   const {error}=await db.rpc('manage_hermes_agent',{c:body.company,a:body.agent});
-   if(error) {
-    const key=['hermesMainAgent','hermesAgentNotFound','hermesNotAllowed'].includes(error.message)?error.message:'hermesAgentFailed';
-    return reply({error:key},error.code==='42501'?403:error.code==='P0002'?404:key==='hermesMainAgent'?409:400);
-   }
+   // The Engine first (#1099): the Agent's profile is deleted there, then its row and its Conversations here.
+   const removed=await removeAgentForGood(db,{company:body.company,agent:body.agent});
+   if(removed.state!=='removed') return reply({error:removed.error},removed.status);
   }
   const {data:agents,error}=await db.from('hermes_agents').select(columns).eq('company_id',body.company).order('name');
   return error?reply({error:'hermesAgentFailed'},500):reply({agents});
