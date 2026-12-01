@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
-import type { ConversationMessage, MessageFile, RunStep } from './conversations';
+import type { ConversationMessage, MessageFile } from './conversations';
 import type { SessionMessage, SessionUsage } from './engine.mjs';
 import { agentEngine, companyEngine, seenAgents, stepsBetween } from './engine/handle.mjs';
 import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
@@ -9,14 +9,11 @@ import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownWorkFile, readAgentWorkFile } from './reply-files.mjs';
 import { pictureType } from './file-preview.mjs';
 import { openingFor } from './lead-opening.mjs';
+import { namedMessages, type PageMessage } from './conversation-steps';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
 type ConversationMessagesPage={state:'found',messages:ConversationMessage[],nextOffset:number,hasMore:boolean}|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'};
-// A message whose Steps still hold the profile a Card was given to, kept on the server until the reader's Agents are
-// known (namedMessages); the profile never leaves here.
-type PageStep=import('./engine.mjs').RunStep;
-type PageMessage=Omit<ConversationMessage,'steps'>&{steps?:{list:PageStep[],seconds:number|null}};
 const summary=/^\s*\[CONTEXT COMPACTION/i;
 // The Engine's Kanban notifier wakes the session a Card was made from with a user turn of its own (#844: "[kanban] Task
 // <id> completed. Title: … Assignee: @<profile> Result: …"). It is the Engine's, never the person's words, and it names a
@@ -134,28 +131,6 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
  }
  return shown;
 }
-type SeenRow={agent?:unknown,name?:unknown,connection?:unknown,profile?:unknown};
-// A Card a Step made (#844) is named by the Agent its profile runs, as the board names it, and one given to an Agent
-// hidden from the reader is no row of theirs, as it is on no board of theirs (lib/conversation-steps.ts namedCards). A
-// profile that is no Agent of the Company's names no Agent; the profile itself never leaves the server.
-/** @param {PageMessage[]} messages @param {SeenRow[]} seen @param {string[]} profiles */
-function namedMessages(messages:PageMessage[],seen:SeenRow[],profiles:string[]):ConversationMessage[] {
- const byProfile=new Map<string,{id:string,name:string,face:string}>();
- for(const row of seen) if(typeof row.profile==='string'&&typeof row.agent==='string'&&!byProfile.has(row.profile)) byProfile.set(row.profile,{id:row.agent,name:String(row.name??''),face:String(row.connection??row.agent)});
- return messages.map(message=>{
-  if(!message.steps) return message as ConversationMessage;
-  const list=message.steps.list.flatMap(step=>{
-   const card=step.card;
-   if(!card) return [step as RunStep];
-   const agent=byProfile.get(card.profile)??null;
-   if(!agent&&profiles.includes(card.profile)) { const {card:givenCard,...rest}=step; void givenCard; return [rest as RunStep]; }
-   const {card:givenCard,...rest}=step; void givenCard;
-   return [{...rest,card:{id:card.id,title:card.title,agent}}];
-  });
-  return {...message,steps:{...message.steps,list}};
- });
-}
-
 // The main Agent's opening of a new Company's first Conversation (#882, lib/lead-opening.mjs): gtmworks's own words, in
 // its person's language as they read it, with their first name and the Company's, drawn as the Agent's first message.
 // No copy of it is kept: an Engine session holds no message without a Run, and a Run would put a person's before it.
@@ -211,7 +186,7 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // read now. The sandbox is asked once, and only for a page that names one.
   if(messages.some(message=>message.author==='agent'&&message.files?.length)&&(await target.engine.files.sandbox().catch(()=>null))?.state!=='running')
    messages=messages.map(message=>message.author==='agent'&&message.files?{...message,files:message.files.map(file=>({...file,state:'notNow' as const}))}:message);
-  const made=messages.some(message=>message.steps?.list.some(step=>step.card));
+  const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns));
   let named=messages as ConversationMessage[];
   if(made) {
    const [seen,engine]=await Promise.all([seenAgents(db,company),companyEngine(company,{reader:db})]);

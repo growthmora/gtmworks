@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { adoptAgentActs, agentRemovalTool, agentSettingTool } from '../lib/agent-acts.mjs';
+import { adoptAgentActs, agentRemovalTool, agentSettingTool, giveAppsTool } from '../lib/agent-acts.mjs';
 import { keepMadeAgents } from '../lib/made-agents.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
@@ -47,7 +47,7 @@ function adopting({unknown=new Set()}={}) {
    if(written.has(args.act)) return {data:false,error:null};
    written.add(args.act); return {data:true,error:null};
   }
-  if(name==='record_main_agent_setting') {
+  if(name==='record_main_agent_setting'||name==='record_main_agent_app') {
    if(unknown.has(args.agent)&&!adopted.has(agentProfile)) return {data:null,error:{code:'P0002'}};
    if(written.has(args.act)) return {data:false,error:null};
    written.add(args.act); return {data:true,error:null};
@@ -216,4 +216,18 @@ test('a removal act asks the database to remove the Agent once, naming the Admin
    actor:owner,agent,agent_name:'SEO',acted_at:1_800_000_000}}]);
   assert.deepEqual(await adoptAgentActs(db,{company,from:{on,session:'owner-session'}}),{written:0,cursor:1,removed:[]},'read again, it is not removed twice');
  } finally { await fake.close(); }
+});
+
+test('an App the main Agent gave is written as the Apps screen\'s row, waiting or working, with the Administrator (#1135)', async () => {
+ const act=(seq,setting,state,extra={})=>({seq,id:`${String(seq).padStart(2,'0')}${'c'.repeat(30)}`,tool:giveAppsTool,session:'given-1',person:owner,
+  agent_profile:agentProfile,agent_name:'SEO',setting,old:null,new:state,old_chars:null,new_chars:null,at:1764590000,...extra});
+ const acts=[act(1,'klaviyo','working'),act(2,'meta-ads','sign_in'),act(3,'meta-ads','had'),act(4,'../etc','working'),act(5,'odoo','working',{session:'other'})];
+ const on={plugin:{agentActs:async({after})=>({state:'found',acts:acts.filter(one=>one.seq>after)})}};
+ const db=adopting();
+ const read=await adoptAgentActs(db,{company,from:{on,session:'given-1'}});
+ assert.deepEqual(db.calls.filter(call=>call.name==='record_main_agent_app').map(call=>call.args),[
+  {c:company,act:acts[0].id,actor:owner,agent,app_key:'klaviyo',waiting:false,acted_at:1764590000},
+  {c:company,act:acts[1].id,actor:owner,agent,app_key:'meta-ads',waiting:true,acted_at:1764590000},
+ ],'one row per App given in this session; a state the plugin never records and a name no App has are passed over');
+ assert.equal(read.cursor,5,'the reader reads past what it passes over');
 });

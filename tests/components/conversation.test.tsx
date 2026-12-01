@@ -389,3 +389,25 @@ for (const [language, made, alone, open] of [['en', 'Card made for Ads · Plan t
  expect(rows.map(row => row.querySelector('a')?.getAttribute('href'))).toEqual(['/c/rs-learning/work/board?card=t_1a2b3c4d', '/c/rs-learning/work/board?card=t_5e6f7a8b']);
  expect(document.querySelectorAll('[data-handover]')).toHaveLength(0);
 });
+
+// #1135 (spec #1124): a reply in which the main Agent gave an Agent an App with a browser sign-in shows a row for it, and
+// its Sign in starts that Agent's sign-in through /api/company-apps, as an Agent's Connected tools does: the vendor's
+// window opens at the press and the row says the App works once the sign-in connects.
+for (const [language, waits, works, signIn] of [['en', 'Notion waits for your sign-in for Analyst', 'Notion works for Analyst', 'Sign in'], ['ar', 'Notion مستني دخولك عشان Analyst', 'Notion شغّال مع Analyst', 'ادخل']] as const) test(`in ${language} an App waiting for a sign-in is signed in from the reply`, async () => {
+ const asked: Record<string, unknown>[] = [];
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  if (url === '/api/company-apps') { const body = JSON.parse(String(init?.body)); asked.push(body); return Response.json(body.action === 'connect' ? { url: 'https://vendor.example/sign-in' } : { status: 'connected' }); }
+  return url.includes('&intent=read') ? found([]) : url.includes('&intent=usage') ? Response.json({}) : never();
+ });
+ const opened = { location: { href: '' }, closed: false, close: vi.fn() };
+ vi.stubGlobal('open', vi.fn(() => opened));
+ const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Lead', body: 'The Analyst has Klaviyo; Notion waits for your sign-in.', created_at: at,
+  steps: { list: [{ tool: 'tool_call', preview: null, state: 'done' as const, signIns: [{ app: 'notion', agent: { id: 'a-analyst', name: 'Analyst' } }] }], seconds: 2 } }]);
+ const screen = await render(transcript(initial, language));
+ const row = document.querySelector('.turns [data-kind="sign-in"]');
+ expect(row?.textContent).toBe(`${waits}${signIn}`);
+ await screen.getByRole('button', { name: signIn }).click();
+ await expect.poll(() => document.querySelector('.turns [data-kind="sign-in"]')?.textContent, { timeout: 10000 }).toBe(works);
+ expect(asked.map(body => [body.agent, body.app, body.action])).toEqual([['a-analyst', 'notion', 'connect'], ['a-analyst', 'notion', 'poll']]);
+ expect(opened.location.href).toBe('https://vendor.example/sign-in');
+});

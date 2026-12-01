@@ -34,5 +34,8 @@
   "activityWriting": "بيكتب الرد",
   "chatCardMade": "اتعملت بطاقة لـ {0}",
   "chatCardMadeAlone": "اتعملت بطاقة",
-  "chatCardOpen": "افتح البطاقة"
+  "chatCardOpen": "افتح البطاقة",
+  "chatAppSignIn": "{0} مستني دخولك عشان {1}",
+  "chatAppSignInDo": "ادخل",
+  "chatAppSignedIn": "{0} شغّال مع {1}"
 }

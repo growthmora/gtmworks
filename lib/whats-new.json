@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1135,
+  "date": "2026-12-01",
+  "en": { "title": "The main agent gives an agent its apps", "body": "In a private chat, an Administrator can ask the main agent to give another agent one of its apps or all of them, and an agent it makes starts with every app it has. An app connected with a key works at once; one you sign in to in a browser waits for your sign-in, which you start from the button under the reply. The Activity log has each app given under the Administrator’s name." },
+  "ar": { "title": "الوكيل الرئيسي بيدّي وكيل تاني تطبيقاته", "body": "في محادثة خاصة، الأدمن يقدر يطلب من الوكيل الرئيسي يدّي وكيل تاني تطبيق من تطبيقاته أو كلها، وأي وكيل يعمله بيبدأ بكل تطبيقاته. التطبيق المتوصل بمفتاح بيشتغل على طول، واللي بتدخل عليه من المتصفح بيستنى دخولك، وبتبدأه من الزرار اللي تحت الرد. وسجل النشاط فيه كل تطبيق اتدّى باسم الأدمن." }
+ },
+ {
   "issue": 1136,
   "date": "2026-12-01",
   "en": { "title": "The main agent removes an agent for an Administrator, after asking once", "body": "In a private chat with the main agent, an Administrator can ask it to remove another agent. It first says what goes for good, the agent’s memory, Skills, Routines, keys and every chat with it, and asks; it removes the agent only after your answer. The agent then leaves the agents list, the sidebar and your chats, as it does from Settings, and the Activity log has the removal under your name. The main agent never removes itself." },

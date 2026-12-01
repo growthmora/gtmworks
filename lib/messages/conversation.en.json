@@ -34,5 +34,8 @@
   "activityWriting": "Writing the reply",
   "chatCardMade": "Card made for {0}",
   "chatCardMadeAlone": "Card made",
-  "chatCardOpen": "Open the card"
+  "chatCardOpen": "Open the card",
+  "chatAppSignIn": "{0} waits for your sign-in for {1}",
+  "chatAppSignInDo": "Sign in",
+  "chatAppSignedIn": "{0} works for {1}"
 }

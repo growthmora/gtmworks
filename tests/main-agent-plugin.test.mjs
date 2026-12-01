@@ -63,6 +63,8 @@ test('the main Agent\'s prompt section names its team tools, so it finds them wh
  const text=[...block.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(found=>JSON.parse(`"${found[1]}"`)).join('');
  assert.match(text,/gtmworks_make_agent/,'the make tool is named');
  assert.match(text,/gtmworks_change_agent_setting/,'the settings tool is named');
+ assert.match(text,/gtmworks_give_apps/,'the give tool is named');
+ assert.match(text,/a new Agent starts with every App you have/,'and that a new Agent starts with its Apps');
  // #1136: the removal tool, and that it asks the Administrator before it removes and never removes the main Agent.
  assert.match(text,/gtmworks_remove_agent/,'the removal tool is named');
  assert.match(text,/call it again only after they answer yes in a new message/,'it removes only after the Administrator answers');

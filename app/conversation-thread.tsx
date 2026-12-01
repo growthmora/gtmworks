@@ -11,7 +11,11 @@ import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReplyFiles } from '@/app/reply-files';
 import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
-import type { ConversationMessage, LeadCard, RunStepCard } from '@/lib/conversations';
+import type { ConversationMessage, LeadCard, RunStepCard, RunStepSignIn } from '@/lib/conversations';
+import { signInToApp } from '@/app/app-sign-in';
+import { appByKey } from '@/lib/app-catalogue.mjs';
+import { appsChanged } from '@/app/company-apps-read';
+import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { StepsList } from '@/app/run-steps';
 import { LiveTurn, WorkingLine, useLanding, type LiveRun } from '@/app/run-activity';
 import { showRoutines } from '@/app/details-routines';
@@ -238,7 +242,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
    {message.cards?.map(card=>card.kind==='made'?<Fragment key={card.agent.id}><MadeCard slug={slug} agent={card.agent} fresh={rises(madeArrival(message,card.agent.id))}/>{card.agent.fresh&&<AgentMadeToast company={company} slug={slug} agent={card.agent}/>}</Fragment>
     :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!drawnCards.has(card.card.id)} chips={record.lead===true} may={record.permit}/>)}
-  </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:[])}</Fragment>))}
+  </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}</Fragment>))}
   </ol>
   {working&&!waitsOnPerson&&<WorkingLine view={live} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}
   {failed&&(modelCause
@@ -306,6 +310,29 @@ function CardLine({slug,card,rise}:{slug:string,card:RunStepCard,rise:string}) {
  return <li className={`note note--icon${rise}`} data-kind="card"><ShellIcon name="board" className="note__icon"/>
   <span><bdi>{card.agent?cb('chatCardMade',card.agent.name):c('chatCardMadeAlone')}</bdi> · <bdi dir="auto">{card.title}</bdi></span>
   <Link className="link-btn note__link" href={`/c/${slug}/work/board?card=${encodeURIComponent(card.id)}`}>{c('chatCardOpen')}</Link></li>;
+}
+
+// Under a reply in which the main Agent gave an Agent an App with a browser sign-in (#1135, spec #1124): the App waits
+// for the Administrator's own sign-in for that Agent, started here with the same sign-in as Settings, Apps and an Agent's
+// Connected tools (app/app-sign-in.ts), so the App is connected without leaving the Conversation. /api/company-apps
+// checks the Owner again and logs the connect. Drawn from the step the Engine reported for the call; gtmworks keeps
+// nothing for it, so a reply read again offers it again, and a second sign-in of a connected App only renews it.
+function SignInLine({company,signIn,rise}:{company:string,signIn:RunStepSignIn,rise:string}) {
+ const {t}=useI18n(); const {cb,c}=useConversationText(); const openSheet=useAppsSheet(); const reader=useAppsReader(company);
+ const [state,setState]=useState<'waiting'|'connecting'|'connected'>('waiting'); const [error,setError]=useState('');
+ const name=appByKey(signIn.app)?.name??signIn.app;
+ const signInNow=async()=>{
+  if(state!=='waiting') return;
+  setError(''); setState('connecting');
+  const result=await signInToApp({company,agent:signIn.agent.id,app:signIn.app,openApp:key=>openSheet?.(null,key,signIn.agent.id)});
+  if('state' in result&&result.state==='connected') { setState('connected'); void appsChanged(reader); return; }
+  setState('waiting');
+  if('error' in result) setError(result.error);
+ };
+ return <li className={`note note--icon${rise}`} data-kind="sign-in"><ShellIcon name={state==='connected'?'check':'plug'} className="note__icon"/>
+  <span>{cb(state==='connected'?'chatAppSignedIn':'chatAppSignIn',name,signIn.agent.name)}</span>
+  {state!=='connected'&&<button type="button" className="link-btn note__link" aria-disabled={state==='connecting'} onClick={()=>void signInNow()}>{state==='connecting'?t('connectConnecting'):c('chatAppSignInDo')}</button>}
+  {error&&<span className="note__error" role="alert">{t(error)}</span>}</li>;
 }
 
 // The tool calls the Engine reported for the reply's Run (#141; design-reference: stepsHTML, toggle-steps) are drawn by

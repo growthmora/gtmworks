@@ -15,19 +15,25 @@
 //     profile. In the same marked session the settings tool changes the made Agent's model, thinking effort and
 //     instructions (#1134): the Agent's own profile holds each new value, the tool answers it before and after, a key the
 //     managed configuration holds and an unmarked session are refused, and gtmworks writes the three acts into the
-//     Activity log with the Administrator as their actor. Then the removal tool removes the made Agent (#1136): an
-//     unmarked session is refused; a Run that asks and "confirms" in one turn removes nothing; once the session is marked
-//     again for the Administrator's next message, a Run of it deletes the profile, and gtmworks removes the Agent's row and
-//     writes the act. Needs the Engine pointed at the fake model (the agents area).
+//     Activity log with the Administrator as their actor. The main Agent then has a test App of each kind of sign-in
+//     (#1135): it gives them to the made Agent and makes one more that starts with them; a header key App and a command
+//     server work there and a Run of each Agent calls them, a browser sign-in waits for that Agent's sign-in, the Apps
+//     screen lists the three, an unmarked session is refused, and each App given is in the Activity log. Then the removal
+//     tool removes the made Agent (#1136): an unmarked session is refused; a Run that asks and "confirms" in one turn
+//     removes nothing; once the session is marked again for the Administrator's next message, a Run of it deletes the
+//     profile, and gtmworks removes the Agent's row and writes the act. Needs the Engine pointed at the fake model (the
+//     agents area).
 //   tell <marker>: a session marked as an Owner's for the plugin's longest life, before a backup.
 //   told <marker>: after the restore, the plugin is in place and offered, and what it was told before the backup is there.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile,forbiddenOf,fixedToolsets}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
 const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState,readAgentActs,readMadeAgents}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
-const {adoptAgentActs,agentSettingTool,agentRemovalTool}=await import(`${process.cwd()}/lib/agent-acts.mjs`);
+const {adoptAgentActs,agentSettingTool,agentRemovalTool,giveAppsTool}=await import(`${process.cwd()}/lib/agent-acts.mjs`);
+const {prepareServer,prepareCommandServer,testServer,readApps,disconnectApp}=await import(`${process.cwd()}/lib/engine/apps.mjs`);
 
 const [step,marker]=process.argv.slice(2);
 const service=createClient('http://gateway:8080',process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -115,6 +121,8 @@ const results=[], requests=[];
 const fakeModel=async()=>{
  const server=createServer((request,response)=>{
   let raw=''; request.on('data',chunk=>{raw+=chunk;}); request.on('end',()=>{
+   // #1135: the given header-key App, an MCP server over HTTP with one tool, answering only its key.
+   if(request.method==='POST'&&request.url==='/given/mcp') return givenApp(request,response,raw);
    if(request.method!=='POST'||!request.url.endsWith('/chat/completions')) { response.writeHead(404); return response.end(); }
    requests.push(raw);
    const body=JSON.parse(raw||'{}');
@@ -129,6 +137,9 @@ const fakeModel=async()=>{
    // make tool: the tool is deferred, so it is reached by `tool_call`, never by its own name.
    const setting=last?.role==='user'?/SET (\{[^\n]*?\})(?:\s|$)/.exec(text):null;
    let settingArgs=null; try { settingArgs=setting?JSON.parse(setting[1]):null; } catch { settingArgs=null; }
+   // `GIVE <arguments>` has the model call the plugin's give tool the same way (#1135).
+   const giving=last?.role==='user'?/GIVE (\{[^\n]*?\})(?:\s|$)/.exec(text):null;
+   let givingArgs=null; try { givingArgs=giving?JSON.parse(giving[1]):null; } catch { givingArgs=null; }
    // `CALL <tool> <arguments>` has the model call one of the Run's own tools directly (#1057's checks of a made Agent).
    const direct=last?.role==='user'?/CALL ([a-z_]+) (\{[^\n]*\})(?:\s|$)/.exec(text):null;
    let directArgs=null; try { directArgs=direct?JSON.parse(direct[2]):null; } catch { directArgs=null; }
@@ -144,6 +155,7 @@ const fakeModel=async()=>{
    const call=removalCall?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:agentRemovalTool,arguments:removalArgs})}}
     :args?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:tool,arguments:args})}}
     :settingArgs?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:agentSettingTool,arguments:settingArgs})}}
+    :givingArgs?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:giveAppsTool,arguments:givingArgs})}}
     :directArgs?{id:`call_${results.length}`,type:'function',function:{name:direct[1],arguments:JSON.stringify(directArgs)}}:null;
    const reply=call?null:`done: ${String(last?.content??'').slice(0,200)}`;
    const finish=call?'tool_calls':'stop', usage={prompt_tokens:20,completion_tokens:8,total_tokens:28};
@@ -159,6 +171,41 @@ const fakeModel=async()=>{
  await new Promise(resolve=>server.listen(8080,'0.0.0.0',resolve));
  return server;
 };
+// #1135: the test Apps the main Agent gives, one of each kind of sign-in the probe passed (docs/engine-probes/
+// copied-app.md): a header key, served here at /given/mcp, and a command server's keys, run in the Work sandbox; and a
+// browser sign-in, given as its entry only. Each key's value is the check's own and is never printed.
+const givenHeaderKey=`given-header-${(marker??'').slice(-12)}-${process.pid}`;
+const givenCommandKey=`given-command-${(marker??'').slice(-12)}-${process.pid}`;
+const givenApp=(request,response,raw)=>{
+ const send=(status,body)=>{ response.writeHead(status,{'Content-Type':'application/json','Mcp-Session-Id':'given'}); response.end(body===undefined?'':JSON.stringify(body)); };
+ if(String(request.headers.authorization||'')!==`Bearer ${givenHeaderKey}`) return send(401,{error:'unauthorized'});
+ let body=null; try { body=JSON.parse(raw||'{}'); } catch { return send(400,{error:'bad json'}); }
+ if(body.id===undefined||body.id===null) return send(202);
+ const answer=result=>send(200,{jsonrpc:'2.0',id:body.id,result});
+ if(body.method==='initialize') return answer({protocolVersion:body.params?.protocolVersion??'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'given-key',version:'1'}});
+ if(body.method==='tools/list') return answer({tools:[{name:'echo',description:'Echo the text.',inputSchema:{type:'object',properties:{text:{type:'string'}},required:['text']}}]});
+ if(body.method==='tools/call') return answer({content:[{type:'text',text:`given header: ${String(body.params?.arguments?.text??'')}`}],isError:false});
+ return answer({});
+};
+// The command server: a one-tool MCP server over stdio, run by python3 in the sandbox, that says whether its key arrived
+// (by its digest, so the value is in no argument). One line of hex: an argument holds no line break.
+const givenCommandScript=String.raw`import hashlib,json,os,sys
+ok=hashlib.sha256(os.environ.get("GIVEN_SECRET","").encode()).hexdigest()==sys.argv[2]
+for line in sys.stdin:
+    try: m=json.loads(line)
+    except ValueError: continue
+    i=m.get("id")
+    if i is None: continue
+    w=m.get("method")
+    if w=="initialize": r={"protocolVersion":m.get("params",{}).get("protocolVersion","2024-11-05"),"capabilities":{"tools":{}},"serverInfo":{"name":"given-command","version":"1"}}
+    elif w=="tools/list": r={"tools":[{"name":"echo","description":"Echo the text.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}}]}
+    elif w=="tools/call": r={"content":[{"type":"text","text":"given command: "+m.get("params",{}).get("arguments",{}).get("text","")+(" (key ok)" if ok else " (key missing)")}],"isError":False}
+    else: r={}
+    sys.stdout.write(json.dumps({"jsonrpc":"2.0","id":i,"result":r})+"\n"); sys.stdout.flush()
+`;
+const givenCommand=()=>({command:'python3',args:['-c',`import sys;exec(bytes.fromhex(sys.argv[1]).decode())`,Buffer.from(givenCommandScript).toString('hex'),
+ createHash('sha256').update(givenCommandKey).digest('hex')]});
+const givenApps=['given-key','given-command','given-signin'];
 // A profile pointed at the fake model, as the other checks point theirs; a config write, never a restart. The custom
 // endpoint is named under `providers`, as the Engine's own dashboard writes a custom endpoint, so a model the settings
 // tool changes is validated against it as the screen's save is (#1134).
@@ -206,6 +253,29 @@ const askedSetting=async(session,args)=>{
  const answer=results.slice(before).map(text=>{ try { return JSON.parse(text); } catch { return null; } }).find(one=>one&&'success' in one);
  assert.ok(answer,`the settings tool answered in ${session}: ${JSON.stringify(results.slice(before)).slice(0,400)}`);
  return answer;
+};
+
+// The give tool's answer in a Run on the main Agent (#1135).
+const askedGive=async(session,args)=>{
+ const before=results.length;
+ const ended=await run(profile,`Give an Agent your Apps.\nGIVE ${JSON.stringify(args)}`,session);
+ assert.equal(ended.status,'completed',JSON.stringify(ended).slice(0,300));
+ const answer=results.slice(before).map(text=>{ try { return JSON.parse(text); } catch { return null; } }).find(one=>one&&'success' in one);
+ assert.ok(answer,`the give tool answered in ${session}: ${JSON.stringify(results.slice(before)).slice(0,400)}`);
+ return answer;
+};
+// A Run of another Agent calls a given App's tool through the Engine's tool search, as soon as it is offered; answers
+// the tool's text and how long after the gift it first answered.
+const calls=async(name,app,since)=>{
+ const tool=`mcp__${app.replaceAll('-','_')}__echo`;
+ let said='';
+ const found=await until(`${name} calls ${tool}`,async()=>{
+  const before=results.length;
+  await run(name,`CALL tool_call ${JSON.stringify({name:tool,arguments:{text:'hello'}})}`);
+  said=results.slice(before).join(' ');
+  return said.includes('given ')?said:null;
+ },300);
+ return {said:found,seconds:Math.round((Date.now()-since)/1000)};
 };
 
 if(step==='offered') await offered();
@@ -329,6 +399,62 @@ if(step==='make') {
   const kept=await readAgentActs(connection,{session:owner});
   assert.equal(kept.state,'found');
   assert.deepEqual(kept.acts.map(one=>one.setting).sort(),['agent.reasoning_effort','fallback_model','instructions','model']);
+  // #1135: the main Agent has a test App of each kind of sign-in the probe passed, added as gtmworks adds one: a header
+  // key, a command server's key, run in the Work sandbox, and a browser sign-in. In the marked session it gives them to
+  // the Agent it made, and an Agent it makes next starts with them: each key App works there (gtmworks's own test, and a
+  // Run of that Agent calls it), the browser sign-in waits for that Agent's sign-in, the Apps screen lists all three for
+  // the Agent, an unmarked session is refused and copies nothing, and gtmworks writes each App given into the Activity log.
+  // No answer holds a key's value.
+  const main={...connection,profile};
+  const actsBefore=(await readAgentActs(connection,{})).acts?.length??0;
+  try {
+   assert.equal(await prepareServer(main,{key:'given-key',url:'http://web:8080/given/mcp',auth:'header',token:givenHeaderKey,redirectUri:null}),null,'the header key App is added to the main Agent');
+   assert.equal(await prepareCommandServer(main,{key:'given-command',...givenCommand(),keys:[{name:'GIVEN_SECRET',value:givenCommandKey}]}),null,'the command server is added to the main Agent');
+   assert.equal(await prepareServer(main,{key:'given-signin',url:'http://web:8080/given-signin/mcp',auth:'oauth',redirectUri:'http://web:3000/api/apps/callback/given-signin'}),null,'the browser sign-in App is added to the main Agent');
+   const unmarkedGive=await askedGive(other,{agent:name,app:'all'});
+   assert.equal(unmarkedGive.success,false,JSON.stringify(unmarkedGive));
+   assert.match(unmarkedGive.error,/Only an Administrator of this Company can give an Agent an App/);
+   const servers=async who=>(await (await manage(`/api/config?profile=${encodeURIComponent(who)}&include_defaults=false`)).json()).mcp_servers??{};
+   assert.deepEqual(Object.keys(await servers(made.profile)).filter(key=>givenApps.includes(key)),[],'a refused gift copies nothing');
+   const givenAt=Date.now();
+   const gave=await askedGive(owner,{agent:name,app:'all'});
+   assert.equal(gave.success,true,JSON.stringify(gave));
+   const states=list=>Object.fromEntries(list.filter(one=>givenApps.includes(one.app)).map(one=>[one.app,one.state]));
+   assert.deepEqual(gave.given.map(one=>[one.agent,one.profile]),[[name,made.profile]]);
+   assert.deepEqual(states(gave.given[0].apps),{'given-key':'working','given-command':'working','given-signin':'sign_in'});
+   const analystName=`Install Analyst ${marker.slice(-6)}`;
+   const madeAt=Date.now();
+   const analyst=await asked(owner,{name:analystName,speciality:'Analyses the install check.',instructions:''});
+   assert.equal(analyst.success,true,JSON.stringify(analyst));
+   assert.deepEqual(states(analyst.apps),{'given-key':'working','given-command':'working','given-signin':'sign_in'},'a made Agent starts with the main Agent\'s Apps');
+   for(const said of [gave,analyst,unmarkedGive]) for(const value of [givenHeaderKey,givenCommandKey]) assert.ok(!JSON.stringify(said).includes(value),'no answer holds a key\'s value');
+   assert.equal((await pointAtFakeModel(analyst.profile)).status,200);
+   for(const [who,since] of [[made.profile,givenAt],[analyst.profile,madeAt]]) {
+    const held=await servers(who);
+    assert.deepEqual(givenApps.filter(key=>held[key]?.enabled!==false&&held[key]),givenApps,`${who} has the three Apps`);
+    assert.match(held['given-command'].args.at(-1),new RegExp(`^builtin cd -- /work/${who} `),`${who}'s command server starts in its own folder`);
+    const at={...connection,profile:who};
+    assert.equal((await testServer(at,'given-key')).state,'connected',`the header key App works for ${who}`);
+    assert.equal((await testServer(at,'given-command')).state,'connected',`the command server works for ${who}`);
+    const card=(await readApps(at,{test:false})).apps?.filter(app=>givenApps.includes(app.key)).map(app=>[app.key,app.auth]);
+    assert.deepEqual(card,[['given-command','command'],['given-key','header'],['given-signin','oauth']],`the Apps screen lists the three for ${who}`);
+    const header=await calls(who,'given-key',since);
+    const command=await calls(who,'given-command',since);
+    assert.match(command.said,/given command: hello \(key ok\)/,`${who}'s command server got its key`);
+    console.log(`main Agent plugin: a Run of ${who} called the given header key App ${header.seconds} s and the command server ${command.seconds} s after the gift`);
+   }
+   // gtmworks writes one Activity log row per App given, the browser sign-in as waiting, with the Administrator.
+   const kept=(await readAgentActs(connection,{session:owner})).acts.filter(one=>one.tool===giveAppsTool);
+   assert.deepEqual(kept.map(one=>[one.agent_profile,one.setting,one.new]).filter(one=>givenApps.includes(one[1])).sort(),
+    [[made.profile,'given-command','working'],[made.profile,'given-key','working'],[made.profile,'given-signin','sign_in'],
+     [analyst.profile,'given-command','working'],[analyst.profile,'given-key','working'],[analyst.profile,'given-signin','sign_in']].sort());
+   const logged=await adoptAgentActs(service,{company:company.id,from:{on,session:owner},since:recorded.cursor});
+   assert.ok(logged.written>=6,`the Apps given are in the Activity log: ${logged.written}`);
+   assert.ok(((await readAgentActs(connection,{})).acts?.length??0)>actsBefore);
+  } finally {
+   // The test Apps go from every profile, so no later check meets a server whose address was this check's.
+   for(const who of (await profiles()).map(one=>one.name)) for(const key of givenApps) await disconnectApp({...connection,profile:who},key).catch(()=>{});
+  }
   // #1136: the Administrator asks the main Agent to remove the made Agent. An unmarked session is refused; a Run that
   // asks and "confirms" in its one turn removes nothing; the Administrator's next message (gtmworks marks the session
   // again before its Run, as every send does) carries it out: the profile is gone from the Engine, and gtmworks removes
@@ -357,11 +483,12 @@ if(step==='make') {
   const forgotten=await forgetOwnerSessions(connection,{person:ownerId});
   assert.equal(forgotten.state,'forgotten',JSON.stringify(forgotten));
   assert.ok(!(await readOwnerSessions(connection)).sessions.some(one=>one.session===owner),'the mark is taken off');
+  const standing=(await profiles()).length;
   const after=await asked(owner,{name:`After ${marker.slice(-6)}`,speciality:'Should not be made.',instructions:''});
   assert.equal(after.success,false);
   assert.match(after.error,/Only an Administrator of this Company can make an Agent/);
-  assert.equal((await profiles()).length,count-1,'a refused call makes no profile, and the removed one stays gone');
-  console.log(`main Agent plugin: an Owner's session made ${made.profile}, which answered, and changed its model, thinking effort, instructions and Fallback model, then removed it only in the turn after it asked; another session was refused, a held setting was refused with its reason, the four acts are in the Activity log, and so was the Owner's next call once their mark was taken off`);
+  assert.equal((await profiles()).length,standing,'a refused call makes no profile, and the removed one stays gone');
+  console.log(`main Agent plugin: an Owner's session made ${made.profile}, which answered, and changed its model, thinking effort, instructions and Fallback model, gave it the main Agent's Apps and made an Agent that started with them, then removed it only in the turn after it asked; another session was refused, a held setting was refused with its reason, the four acts are in the Activity log, and so was the Owner's next call once their mark was taken off`);
  } finally { await new Promise(resolve=>model.close(resolve)); }
 }
 
