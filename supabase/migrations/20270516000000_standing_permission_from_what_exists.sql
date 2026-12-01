@@ -5,6 +5,10 @@
 -- none of these functions any more. The guard records of a revoke (ADR 0036, note of 2026-11-29) keep their work: the
 -- hold still lets one revoke of an Agent run at a time, and each entry a revoke took out still names no one older than it.
 --
+-- What archiving would stop and the Member guard change in the cutover
+-- (20270516000001_standing_permission_from_what_exists_cutover.sql): older cutovers write both, and an install applies
+-- every cutover after the ordinary migrations.
+--
 -- Nothing is dropped: every table, column, function and grant stays. The functions keep their signatures and their
 -- callers, so the previous release runs against this schema unchanged (ADR 0023).
 
@@ -62,15 +66,6 @@ begin
  perform public.check_permission_revoke(c,agent);
 end $$;
 
--- What archiving a Conversation would stop: the Runs its row holds open. The server stops each on its Agent's profile
--- (lib/conversation-session-marks.ts); the Handovers of the old Conversation record are no one's work any more.
-create or replace function public.conversation_work_stops(conversation uuid)
-returns table(kind text, agent_id uuid, agent_name text)
-language sql stable set search_path='' as $$
- select 'run'::text, v.agent_id, v.agent_name from public.conversations v
- where v.id=conversation and cardinality(v.open_runs)>0;
-$$;
-
 -- An archive or restore is logged with the Conversation's Agent's name for its title: its own title is its Engine
 -- session's (#881), and the old record's messages it was once read from are written by nothing (#883).
 create or replace function public.log_conversation_archive(v uuid, archived boolean, actor uuid)
@@ -116,32 +111,4 @@ begin
   perform public.log_conversation_archive(v,archived,auth.uid());
   return next v;
  end loop;
-end $$;
-
--- A Member's row: an Owner's is changed by an Owner only, and a person changes nothing of their own but their leaving.
--- The whole row is compared, so the guard names none of the switched-off Grants and still covers them while they stay.
-create or replace function public.guard_member()
-returns trigger
-language plpgsql security definer set search_path='' as $$
-begin
- if tg_op = 'DELETE' then raise exception 'members must be removed by updating removed_at'; end if;
- if tg_op = 'UPDATE' and (new.company_id <> old.company_id or new.person_id <> old.person_id) then raise exception 'membership identity cannot change'; end if;
- if auth.uid() is not null then
-  -- A signed-in person's write (the request's role), however it reaches the row: the database's own maintenance is not
-  -- a person changing a Member.
-  if tg_op = 'UPDATE' and current_setting('role', true) = 'authenticated' and old.removed_at is null and not public.is_company_owner(old.company_id) then
-   if old.role = 'owner' and to_jsonb(new) is distinct from to_jsonb(old) then
-    raise exception 'ownerChangedByOwnerOnly' using errcode = '42501';
-   end if;
-   if old.person_id = auth.uid() and to_jsonb(new) - 'removed_at' is distinct from to_jsonb(old) - 'removed_at' then
-    raise exception 'ownGrantsUnchangeable' using errcode = '42501';
-   end if;
-  end if;
-  if new.role = 'owner' and (tg_op = 'INSERT' or old.role <> 'owner' or old.removed_at is not null) and not public.can_assign_owner(new.company_id) and not exists(select 1 from public.member_invitations where company_id=new.company_id and role='owner' and claimed_at is null and ended_at is null and lower(email)=lower((select email from auth.users where id=auth.uid()))) then raise exception 'only an owner can assign owner'; end if;
-  if tg_op <> 'INSERT' and old.role = 'owner' and old.removed_at is null and (new.role <> 'owner' or new.removed_at is not null) then
-   perform pg_advisory_xact_lock(hashtextextended(old.company_id::text,0));
-   if (select count(*) from public.members where company_id=old.company_id and role='owner' and removed_at is null) <= 1 then raise exception 'last owner cannot be removed or demoted'; end if;
-  end if;
- end if;
- return new;
 end $$;
