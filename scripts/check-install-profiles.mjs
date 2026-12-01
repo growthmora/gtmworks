@@ -956,7 +956,8 @@ try {
  const send={person:user.id,company:first.company,conversation,sendKey:randomUUID(),agent:first.agent,message:`SANDBOX-SYNC ${marker}: write the paths a sync would copy.`};
  const sent=await until('the Agent ready for a run',async()=>{ const result=await startConversationRun(person,service,send); return result.state==='started'?result:null; },180);
  assert.equal(sent.conversation,conversation);
- const target=await agentEngine(service,{company:first.company,agent:first.agent});
+ // The handle the person's own Conversation reads through: the Agents a Company shows are read as its member (#1139).
+ const target=await agentEngine(person,{company:first.company,agent:first.agent});
  assert.equal(target.state,'found',`the Agent's Engine handle (${target.state})`);
  const request=await until('the permission request on the Run',async()=>{ const read=await target.engine.runs.read(sent.run); return read.state==='running'&&read.permission?read.permission:null; },240);
  assert.ok(request.command.includes(`rm -r approval-${marker}`),`the request names the command (${request.command})`);
