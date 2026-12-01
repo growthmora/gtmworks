@@ -89,5 +89,11 @@ test('gtmworks names a mark\'s life of its own, zero included, and leaves the pl
    const body=fake.settings.managementRequests.filter(request=>request.method==='POST'&&request.path.startsWith('/api/plugins/gtmworks/owner-sessions')).at(-1).body;
    assert.equal(body.seconds,sent,`seconds ${seconds}`);
   }
+  // #1133: a mark names the tools it lets, and names none for both when it names none.
+  for(const [tools,sent] of [[['connections'],['connections']],[[],[]],[undefined,undefined]]) {
+   await on.plugin.markOwner({session:`tools-${tools}`,person:'owner-1',seconds:60,...(tools?{tools}:{})});
+   const body=fake.settings.managementRequests.filter(request=>request.method==='POST'&&request.path.startsWith('/api/plugins/gtmworks/owner-sessions')).at(-1).body;
+   assert.deepEqual(body.tools,sent,`tools ${tools}`);
+  }
  } finally { await fake.close(); }
 });
