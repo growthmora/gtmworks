@@ -8,7 +8,8 @@ select json_build_object(
   and to_regprocedure('public.record_agent_profile(uuid,text,boolean)') is not null
   and to_regprocedure('public.begin_profile_tools(text)') is not null
   and to_regprocedure('public.record_profile_tools(text,boolean)') is not null,
- 'health_reads_the_sub_agents_choice',position('subagents' in pg_get_function_result('public.engine_tools_due()'::regprocedure))>0,
+ -- Every Agent has sub-agents since #1055, and the health list reads no switch since #1097.
+ 'health_reads_no_sub_agents_choice',position('subagents' in pg_get_function_result('public.engine_tools_due()'::regprocedure))=0,
  'lead_makes_an_agent',exists(select 1 from pg_proc where pronamespace='public'::regnamespace and proname='lead_create_agent'),
  'worker_only',(select bool_and(has_function_privilege('service_role',f,'execute') and not has_function_privilege('authenticated',f,'execute') and not has_function_privilege('anon',f,'execute'))
   from unnest(array['public.record_company_profile(uuid,text,boolean)','public.record_agent_profile(uuid,text,boolean)',

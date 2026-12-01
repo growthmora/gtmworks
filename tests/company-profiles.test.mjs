@@ -167,10 +167,10 @@ test('with the shared Skills line removed from a made profile by hand, nothing p
  } finally { await fake.close(); }
 });
 
-// #434: Lead's identity is the manager's. A main Agent whose profile still holds the old default text gets the new one,
-// its team's rules section kept; one whose Owner edited the text, or that already has the new one, is left as it is. Each
-// profile read is recorded, so it is read once; one the Engine cannot read is counted pending, for the first start to ask
-// again (#1057).
+// #434: Lead's identity is the manager's. A main Agent whose profile still holds any default gtmworks wrote gets this
+// release's, its team's rules section kept; one whose Owner edited the text, or that already has the new one, is left as
+// it is (#1128). Each profile read is recorded, so it is read once; one the Engine cannot read is counted pending, for the
+// first start to ask again (#1057).
 test('the old default soul of a main Agent becomes the manager identity, an edited one is untouched, each profile is checked once', async () => {
  const fake=await bothServing();
  try {
@@ -193,23 +193,29 @@ test('the old default soul of a main Agent becomes the manager identity, an edit
   assert.deepEqual(calls.filter(([name])=>name==='record_lead_soul').map(([,args])=>args),companies.slice(0,3).map(company=>({c:company,engine_profile:companyProfile(company)})));
   assert.notEqual(leadSoul,baselineSoul);
   assert.match(leadSoul,/manage/);
-  // #1031: the standing instructions say when to message another Agent and when to make a Card, and name no Handover tool.
+  // #1128: the standing instructions message the Agent whose job it is, do the job in a person's private chat, and make no
+  // Card; the rule on Cards is the plugin's section, and the approval rule has lived there since #1056. No Handover tool
+  // is named (#1031).
   assert.doesNotMatch(leadSoul,/hand_to_agent|hand over|handover/i);
-  assert.match(leadSoul,/in your team chat, message that agent for something quick/);
-  assert.match(leadSoul,/make a Card on the board for that agent for work that needs a record/);
+  assert.match(leadSoul,/message that agent in your team chat/);
+  assert.match(leadSoul,/In a person's private chat, do the job yourself, with sub-agents if it needs them/);
+  assert.doesNotMatch(leadSoul,/make a Card/i);
+  assert.doesNotMatch(leadSoul,/published or spent/i);
   // #885: the main Agent's standing instructions name its plugin's tool, and one still holding the soul before it is
   // given this one, its rules kept.
   assert.match(leadSoul,/gtmworks_make_agent/);
-  const before='You are the main agent of one company in gtmworks, and you manage its team of agents. When a job belongs to an agent on the team, hand it to that agent with hand_to_agent. When recurring or specialist work comes up that no agent on the team does, offer to make an agent for it. Do small one-off jobs yourself: you read, research and draft. Nothing is published or spent without a person\'s approval.';
-  fake.settings.profiles.set(current,profile(`${before}\n${rules}`));
   const again={rpc:async(name,args)=>name==='lead_soul_work'?{data:[{company_id:companies[2],profile:current}],error:null}:db.rpc(name,args)};
-  assert.deepEqual(await keepLeadSouls(again,{}),{upgraded:1,checked:1,pending:0});
-  assert.equal(fake.settings.profiles.get(current).soul,`${leadSoul}\n${rules}`);
-  // #1031: one holding the soul that named the Handover's tool is given this one by the same upkeep, its rules kept.
+  // Each default gtmworks ever wrote is replaced by this release's, its rules kept: the manager's before #885, the one
+  // before #1031 (which named the Handover's tool), and the one before #1128 (a Card from a private chat, and the
+  // approval rule in its own words).
+  const before='You are the main agent of one company in gtmworks, and you manage its team of agents. When a job belongs to an agent on the team, hand it to that agent with hand_to_agent. When recurring or specialist work comes up that no agent on the team does, offer to make an agent for it. Do small one-off jobs yourself: you read, research and draft. Nothing is published or spent without a person\'s approval.';
   const handover='You are the main agent of one company in gtmworks, and you manage its team of agents. When a job belongs to an agent on the team, hand it to that agent with hand_to_agent. When recurring or specialist work comes up that no agent on the team does, offer to make an agent for it. When the person says yes, make it with the gtmworks_make_agent tool (find it with your tool search): give the new agent\'s name, what it does in one sentence, and its first instructions, written for that agent. The tool says when only an Administrator can make one; then tell the person so. Do small one-off jobs yourself: you read, research and draft. Nothing is published or spent without a person\'s approval.';
-  fake.settings.profiles.set(current,profile(`${handover}\n${rules}`));
-  assert.deepEqual(await keepLeadSouls(again,{}),{upgraded:1,checked:1,pending:0});
-  assert.equal(fake.settings.profiles.get(current).soul,`${leadSoul}\n${rules}`);
+  const cards='You are the main agent of one company in gtmworks, and you manage its team of agents. When a job belongs to an agent on the team, give it to that agent: in your team chat, message that agent for something quick, and make a Card on the board for that agent for work that needs a record; in a person\'s private chat, make a Card. When recurring or specialist work comes up that no agent on the team does, offer to make an agent for it. When the person says yes, make it with the gtmworks_make_agent tool (find it with your tool search): give the new agent\'s name, what it does in one sentence, and its first instructions, written for that agent. The tool says when only an Administrator can make one; then tell the person so. Do small one-off jobs yourself: you read, research and draft. Nothing is published or spent without a person\'s approval.';
+  for(const old of [before,handover,cards]) {
+   fake.settings.profiles.set(current,profile(`${old}\n${rules}`));
+   assert.deepEqual(await keepLeadSouls(again,{}),{upgraded:1,checked:1,pending:0});
+   assert.equal(fake.settings.profiles.get(current).soul,`${leadSoul}\n${rules}`);
+  }
   for(const company of companies) engineRecord(company,null);
   assert.deepEqual(await keepLeadSouls(db),{upgraded:0,checked:0,pending:4},'with no Engine, nothing is checked and every profile is asked again');
  } finally { await fake.close(); }

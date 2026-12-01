@@ -1,8 +1,10 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(35);
+select plan(36);
 -- #29: an Agent's model choice and its sub-agents switch are the Owner's, checked in the database; a member reads them;
--- and the worker's list carries the switch so its profile is written with the policy's delegation variant.
+-- and the worker's list carries the switch so its profile is written with the policy's delegation variant. Since #1097 the
+-- stored choices are read by the previous release only: each Agent's models (company_agent_models) name its profile and
+-- whether it is choosable, and the choices are read here from the records the previous release's functions keep.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('e9000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
  ('e9000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000002','Writer','Writing',false,'co-10000000000000000000000000000001'),
@@ -25,9 +27,13 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001'
 
 -- The Owner of RS Learning chooses the Writer's model, and can take the choice away again.
 select lives_ok($$select public.set_agent_model('e9000000-0000-0000-0000-000000000002','openrouter/anthropic/claude-opus-4.6')$$,'the Owner chooses an Agent''s model');
-select is((select model_choice from public.company_agent_models('10000000-0000-0000-0000-000000000001') where name='Writer'),'openrouter/anthropic/claude-opus-4.6','the choice is kept with the Agent''s own profile');
+reset role;
+select is((select model_choice from public.agent_profiles where agent_id='e9000000-0000-0000-0000-000000000002'),'openrouter/anthropic/claude-opus-4.6','the choice is kept with the Agent''s own profile');
+set local role authenticated;
 select lives_ok($$select public.set_agent_model('e9000000-0000-0000-0000-000000000002',null)$$,'the Owner makes it follow the Company default again');
-select is((select model_choice from public.company_agent_models('10000000-0000-0000-0000-000000000001') where name='Writer'),null,'no choice is kept');
+reset role;
+select is((select model_choice from public.agent_profiles where agent_id='e9000000-0000-0000-0000-000000000002'),null,'no choice is kept');
+set local role authenticated;
 select throws_ok($$select public.set_agent_model('e9000000-0000-0000-0000-000000000002','not-a-model')$$,'22023','settingInvalid','a value that is not provider/model is refused');
 -- #425, ADR 0016: the main Agent's profile is the Company's `co-` one, and it is still its own: its choice is kept with that
 -- profile's record, as an `ag-` Agent's is with its own.
@@ -39,8 +45,10 @@ reset role;
 update public.hermes_agents set profile=public.agent_engine_profile(id) where id='e9000000-0000-0000-0000-000000000003';
 set local role authenticated;
 select lives_ok($$select public.set_agent_model('e9000000-0000-0000-0000-000000000001','openrouter/openai/gpt-5.5')$$,'the Owner chooses the main Agent''s model');
-select is((select concat_ws('|',choosable,model_choice) from public.company_agent_models('10000000-0000-0000-0000-000000000001') where name='Lead'),
- 't|openrouter/openai/gpt-5.5','the main Agent on the Company profile is choosable and keeps its choice');
+select is((select choosable from public.company_agent_models('10000000-0000-0000-0000-000000000001') where name='Lead'),true,'the main Agent on the Company profile is choosable');
+reset role;
+select is((select model_choice from public.company_profiles where company_id='10000000-0000-0000-0000-000000000001'),'openrouter/openai/gpt-5.5','and keeps its choice');
+set local role authenticated;
 select lives_ok($$select public.set_agent_learning_mode('e9000000-0000-0000-0000-000000000001','ask')$$,'the Owner gives the main Agent its own learning mode');
 select is((select learning_mode_choice from public.company_learning_modes('10000000-0000-0000-0000-000000000001') where agent='e9000000-0000-0000-0000-000000000001'),'ask','a member reads the main Agent''s own mode');
 select lives_ok($$select public.set_agent_subagents('e9000000-0000-0000-0000-000000000001',true)$$,'the Owner turns sub-agents on for the main Agent');
@@ -52,12 +60,12 @@ select throws_ok($$select public.record_company_profile('10000000-0000-0000-0000
  '40001','companyProfileChanged','a read-back of a switch the Owner changed since is never recorded as applied');
 select public.record_company_profile('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001');
 select is((select tools_pending from public.company_profiles where company_id='10000000-0000-0000-0000-000000000001'),true,'a worker from before names no switch, and its read-back never clears one that is on');
--- The health check reads the main Agent's switch where it is kept, on the Company profile (#425, #391), once for that
--- profile however many Agents still name it; and its read-back refuses a switch the Owner changed since.
-select is((select string_agg(subagents::text,',') from public.engine_tools_due() where profile='co-10000000000000000000000000000001'),'true',
- 'the health check reads the main Agent''s sub-agents switch from the Company profile, in one row');
-select is((select string_agg(subagents::text,',') from public.engine_tools_due() where profile=public.agent_engine_profile('e9000000-0000-0000-0000-000000000002')),'false',
- 'an Agent on its own profile keeps its own switch, which the main Agent''s does not change');
+-- The health check lists the Company profile once however many Agents still name it, and reads no sub-agents switch
+-- since #1097 (every Agent has sub-agents, #1055); the previous release's read-back refuses a switch the Owner changed since.
+select is((select count(*)::int from public.engine_tools_due() where profile='co-10000000000000000000000000000001'),1,
+ 'the health check lists the main Agent''s Company profile in one row');
+select is((select count(*)::int from public.engine_tools_due() where profile=public.agent_engine_profile('e9000000-0000-0000-0000-000000000002')),1,
+ 'and an Agent on its own profile in its own row');
 select throws_ok($$select public.record_profile_tools('co-10000000000000000000000000000001',false)$$,
  '40001','agentProfileChanged','a health read-back without the main Agent''s sub-agents is never recorded as applied');
 select lives_ok($$select public.record_profile_tools('co-10000000000000000000000000000001',true)$$,'a read-back with them is recorded');
@@ -70,8 +78,8 @@ reset role;
 select is((select concat_ws('|',subagents,tools_pending) from public.agent_profiles where agent_id='e9000000-0000-0000-0000-000000000002'),'t|t','the choice is kept and the profile waits for the new toolset');
 set local role authenticated;
 -- A member reads each Agent's model choice and whether sub-agents are on, and no other Company's rows.
-select is((select concat_ws('|',name,choosable,coalesce(model_choice,'-'),subagents) from public.company_agent_models('10000000-0000-0000-0000-000000000001') where name='Writer'),
- 'Writer|t|-|t','a member reads the Writer''s empty choice and its sub-agents state');
+select is((select concat_ws('|',name,choosable,own) from public.company_agent_models('10000000-0000-0000-0000-000000000001') where name='Writer'),
+ 'Writer|t|t','a member reads the Writer on its own profile, choosable');
 select is((select count(*)::int from public.company_agent_models('10000000-0000-0000-0000-000000000002')),1,'another Company''s rows name only its own Agents');
 
 -- A Manager, a Contributor and a Viewer choose neither.
