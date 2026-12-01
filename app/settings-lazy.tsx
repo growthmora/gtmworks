@@ -13,6 +13,7 @@ import type { SpeechToText as Speech, DefaultModel as Default, FallbackModel as 
 const LazyProviders=lazy(()=>import('./settings-providers').then(module=>({default:module.CompanyProviders})));
 const LazyNote=lazy(()=>import('./member-note'));
 const LazyVoiceSettings=lazy(()=>import('./settings-voice').then(module=>({default:module.VoiceSettings})));
+const LazyToolKeys=lazy(()=>import('./settings-tool-keys').then(module=>({default:module.ToolKeys})));
 const LazyKnowledge=lazy(()=>import('./company-knowledge-client'));
 const LazyEditedAt=lazy(()=>import('./company-knowledge-client').then(module=>({default:module.KnowledgeEditedAt})));
 const LazyAbout=lazy(()=>import('./settings-agent-form').then(module=>({default:module.AgentAbout})));
@@ -65,3 +66,4 @@ export function DefaultEffort() { return <Suspense fallback={null}><LazyDefaultE
 // The Learning section's controls (#28): the Company's mode with each Agent's, and a rule's Forget this and Bring it back.
 export function LearningModes(props:ComponentProps<typeof Modes>) { return <Suspense fallback={null}><LazyModes {...props}/></Suspense>; }
 export function VoiceSettings(props:{company:string,slug:string,owner:boolean}) { return <Suspense fallback={null}><LazyVoiceSettings {...props}/></Suspense>; }
+export function ToolKeys(props:{company:string,asked:number}) { return <Suspense fallback={null}><LazyToolKeys {...props}/></Suspense>; }

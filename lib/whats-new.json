@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1132,
+  "date": "2026-12-01",
+  "en": { "title": "An Administrator gives a tool its key", "body": "Settings → Tools’ keys lists the keys the Engine’s tools can use, such as web search, images and video, with what each is for, which tools use it and where to get it. A key you enter reaches every agent, and one made later, and is never shown again." },
+  "ar": { "title": "الأدمن بيدي الأداة مفتاحها", "body": "إعدادات → مفاتيح الأدوات فيها المفاتيح اللي أدوات المحرك تقدر تستخدمها، زي البحث في النت والصور والفيديو، وكل مفتاح بيعمل إيه، وأنهي أدوات بتستخدمه، وتجيبه منين. المفتاح اللي بتحطه بيوصل لكل وكيل، وللي هيتعمل بعدين، ومش بيظهر تاني." }
+ },
+ {
   "issue": 1131,
   "date": "2026-12-01",
   "en": { "title": "An agent makes images with the company’s ChatGPT sign-in", "body": "With a ChatGPT sign-in connected in Providers, every agent can make images with no new key: Settings → Models gains “Images are made with”, and an Administrator applies it to every agent at once. A company with no way to make images is told so, and what would add one." },

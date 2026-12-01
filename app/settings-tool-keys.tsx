@@ -1,0 +1,85 @@
+'use client';
+import { useState } from 'react';
+import { useI18n } from '@/lib/i18n-client';
+import { send } from './settings-saved';
+import { useSettingsPart } from './settings-part-read';
+import { toast } from './toast';
+
+// Settings → Tools' keys (#1132, spec #1126): the keys the Engine's tools can use, as the Engine lists them for the
+// Company (lib/tool-keys.mjs): each key's name, what it is for, the tools that use it and where to get it, in the
+// Engine's own words, which stay in English as the Engine writes them, so a key is found by the name its documentation
+// uses. gtmworks holds no list of their names. An Administrator enters, replaces or removes one; its value is never
+// drawn back, and each change reaches every Agent of the Company. Whether a tool can run now is not drawn: the Engine
+// has no answer for it (docs/engine-probes/tool-keys.md).
+type Named={agent:string|null,name:string|null};
+type ToolKey={name:string,description:string,url:string|null,tools:string[],set:boolean,waiting:Named[],leftover:Named[]};
+export type ToolKeysData={keys:ToolKey[]|null,unknown:Named[]|null};
+const good=(data:ToolKeysData)=>Array.isArray(data?.keys);
+const reasons:Record<string,string>={toolKeyInvalid:'toolKeysInvalid',toolKeyNotAllowed:'toolKeysOwnerOnly',toolKeyNoSpace:'toolKeysNoEngine'};
+
+export function ToolKeys({company,asked}:{company:string,asked:number}) {
+ const {t}=useI18n();
+ const [again,setAgain]=useState(0);
+ const read=useSettingsPart<ToolKeysData>(`/api/tool-keys?${new URLSearchParams({company})}`,asked+again,good);
+ const names=(list:Named[])=>list.map(one=>one.name||t('settingsModelsAnAgent')).join(', ');
+ const keys=read.data?.keys;
+ let body;
+ if(!keys&&read.state==='reading') body=<div className="panel-card"><p className="panel-empty">{t('settingsPartReading')}</p></div>;
+ else if(!keys) body=<div className="panel-card"><p className="panel-empty" id="tk-unread">{t('toolKeysUnread')}</p></div>;
+ else if(!keys.length) body=<div className="panel-card"><p className="panel-empty" id="tk-none">{t('toolKeysNone')}</p></div>;
+ else body=<ul className="panel-card" id="tk-list">{keys.map(key=><ToolKeyRow key={key.name} company={company} row={key} names={names} changed={()=>setAgain(value=>value+1)}/>)}</ul>;
+ const unknown=read.data?.unknown;
+ return <section className="dp-sec" aria-labelledby="sov-h">
+  {body}
+  {read.state==='failed'&&keys&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
+  {unknown&&unknown.length>0&&<p className="set-hint" id="tk-unknown">{t('toolKeysUnknown',names(unknown))}</p>}
+ </section>;
+}
+
+// One key: its name, the Engine's words for it, its tools and where to get it; whether the Company holds it; and the one
+// field that gives it, which starts empty every time and is cleared as it is sent.
+function ToolKeyRow({company,row,names,changed}:{company:string,row:ToolKey,names:(list:Named[])=>string,changed:()=>void}) {
+ const {t}=useI18n();
+ const [open,setOpen]=useState(false); const [value,setValue]=useState(''); const [busy,setBusy]=useState(false);
+ const [error,setError]=useState(''); const [missed,setMissed]=useState<Named[]>([]);
+ const id=`tk-${row.name.toLowerCase().replace(/_/g,'-')}`;
+ const act=async(intent:'set'|'remove')=>{
+  if(busy) return;
+  if(intent==='set'&&value.trim().length<8) { setError('toolKeyInvalid'); return; }
+  const sent=value.trim(); setValue('');
+  setBusy(true); setError(''); setMissed([]);
+  const answer=await send('/api/tool-keys',{company,name:row.name,intent,...(intent==='set'?{value:sent}:{})});
+  setBusy(false);
+  if(!answer.ok) { setError(answer.error||'toolKeyFailed'); return; }
+  setOpen(false);
+  const agents=Array.isArray(answer.data?.agents)?answer.data.agents as (Named&{done:boolean})[]:[];
+  const left=agents.filter(one=>!one.done);
+  setMissed(left);
+  if(!left.length) toast(t(intent==='set'?'settingsModelsKeySaved':'settingsModelsKeyRemoved'));
+  changed();
+ };
+ return <li className="panel-row" id={id}>
+  <span className="panel-row__text">
+   <span className="panel-row__t"><bdi dir="ltr"><code>{row.name}</code></bdi></span>
+   {row.description&&<span className="panel-row__d" dir="ltr" lang="en">{row.description}</span>}
+   {row.tools.length>0&&<span className="panel-row__d">{t('toolKeysTools')} <bdi dir="ltr">{row.tools.join(', ')}</bdi></span>}
+   {row.url&&<span className="panel-row__d"><a className="link-btn" href={row.url} target="_blank" rel="noopener noreferrer" id={`${id}-get`}>{t('toolKeysGet')}</a></span>}
+   <span className="panel-row__d" id={`${id}-state`}>{t(row.set?'settingsModelsKeySet':'settingsModelsKeyUnset')}</span>
+   {row.waiting.length>0&&<span className="panel-row__d" id={`${id}-waiting`}>{t('toolKeysWaiting',names(row.waiting))}</span>}
+   {row.leftover.length>0&&<span className="panel-row__d" id={`${id}-leftover`}>{t('toolKeysLeftover',names(row.leftover))}</span>}
+  </span>
+  <span>
+   {(row.set||row.leftover.length>0)&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove`} disabled={busy} aria-label={t('settingsModelsKeyRemoveLabel',row.name)} onClick={()=>act('remove')}>{t('settingsModelsKeyRemove')}</button>}
+   <button type="button" className="link-btn" id={`${id}-open`} aria-expanded={open} aria-controls={`${id}-form`} onClick={()=>{ setOpen(!open); setValue(''); setError(''); }}>{t(row.set?'settingsModelsKeyReplace':'settingsModelsKeyGive')}</button>
+  </span>
+  {open&&<div className="sub-step" id={`${id}-form`}>
+   <label className="set-label" htmlFor={`${id}-value`}>{t('settingsModelsKeyValue')}</label>
+   <input className="set-input" id={`${id}-value`} type="password" dir="ltr" autoComplete="new-password" spellCheck={false} value={value} disabled={busy}
+    onChange={event=>setValue(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter') act('set'); }}/>
+   <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--primary btn--sm" id={`${id}-save`} disabled={busy} onClick={()=>act('set')}>{t('settingsModelsKeySave')}</button></div>
+  </div>}
+  {busy&&<p className="set-hint is-saving" role="status">{t('settingsSaving')}</p>}
+  {error&&<p className="set-err" role="alert">{t(reasons[error]??'toolKeysError')}</p>}
+  {missed.length>0&&<p className="set-err" role="alert">{t('settingsSpeechNotReached',names(missed))}</p>}
+ </li>;
+}
