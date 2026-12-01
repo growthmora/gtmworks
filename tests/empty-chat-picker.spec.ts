@@ -17,7 +17,8 @@ const viewer='20000000-0000-0000-0000-000000000004';
 const id=(n:number)=>`67000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const connection=(n:number)=>`68000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const chat=(n:number)=>`63000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
-// Lead is the main Agent; Meta Ads has a ready-made role, so its second suggestion starts from its own sentence. SEO is
+// Lead is the main Agent; Meta Ads keeps the writer role an older release gave it,
+// but nothing reads an Agent's template since #1097, so its second suggestion is the general one. SEO is
 // hidden from the Member and the Viewer; Analyst has no Conversation with either yet.
 const [lead,ads,seo,copy,analyst]=[11,12,13,14,15].map(n=>id(n));
 const analystProfile=`ag-${analyst.replaceAll('-','')}`;
@@ -66,7 +67,7 @@ test('an Agent the Member writes to offers one chip for every Agent they see, th
  await expect(chips(page).filter({hasText:'Lead'})).toHaveAttribute('aria-pressed','false');
  await expect(page.locator('.agent-picker')).not.toContainText('SEO');
  await expect(page.getByRole('button',{name:'Tell me what you can do',exact:false})).toBeVisible();
- await expect(page.getByRole('button',{name:'Start with a first job',exact:false})).toContainText('Write a 1,500-word article on a question our customers often ask');
+ await expect(page.getByRole('button',{name:'Start with a first job',exact:false})).toContainText('Write it what you need');
 });
 
 test('picking a chip turns the page into that Agent\'s empty chat with no navigation, the chip pressed and focused, and the title, the details and the placeholder follow it',async({page})=>{

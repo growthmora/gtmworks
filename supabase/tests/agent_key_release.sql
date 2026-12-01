@@ -1,12 +1,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(14);
--- #660. RS Learning (1) holds a key; Lead on the Company's own profile; two Agents waiting for a model from before the
--- update: one on a profile the Engine made, one on a profile it has not made yet. R&S Consultations (2) holds no key.
-insert into public.agent_profiles(agent_id,company_id,tools_confirmed,tools_pending) values
- ('e6600000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',true,false),
- ('e6600000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',false,true),
- ('e6600000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000002',true,false);
+-- #660. RS Learning (1) holds a key; Lead on the Company's own profile; two Agents on profiles of their own waiting for a
+-- model. R&S Consultations (2) holds no key. Since #1097 an Agent's profile is named in its row alone, written once the
+-- Engine made it, so no set-up flag holds a wait back: every waiting Agent on a profile of its own is listed.
 insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values
  ('e6600000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
  ('e6600000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','المحتوى','Content',false,'ag-e6600000000000000000000000000001'),
@@ -30,8 +27,10 @@ reset role;
 set local role service_role;
 select results_eq($$select company_id,agent_id,profile,space,keeper,seen from public.agent_key_wait_work()$$,
  $$values ('10000000-0000-0000-0000-000000000001'::uuid,'e6600000-0000-0000-0000-000000000001'::uuid,'ag-e6600000000000000000000000000001',
+  'cs-10000000000000000000000000000001','co-10000000000000000000000000000001',3::bigint),
+  ('10000000-0000-0000-0000-000000000001'::uuid,'e6600000-0000-0000-0000-000000000002'::uuid,'ag-e6600000000000000000000000000002',
   'cs-10000000000000000000000000000001','co-10000000000000000000000000000001',3::bigint)$$,
- 'the worker lists only a wait on a made profile, in a Company holding a key, with its space, Lead''s profile and the change count');
+ 'the worker lists each wait on an Agent''s own profile, only in a Company holding a key, with its space, Lead''s profile and the change count');
 select is(public.release_agent_key_wait('e6600000-0000-0000-0000-000000000001','ag-e6600000000000000000000000000002',3),false,'a profile that is not the Agent''s ends nothing');
 select is(public.release_agent_key_wait('e6600000-0000-0000-0000-000000000001','ag-e6600000000000000000000000000001',null),false,'nor does a release with no count');
 reset role;
@@ -52,11 +51,11 @@ select is((select count(*)::int from public.agent_key_waits where agent_id='e660
 select is((select count(*)::int from public.agent_key_waits where agent_id='e6600000-0000-0000-0000-000000000002'),1,'and the other Agent still waits');
 set local role service_role;
 select is(public.release_agent_key_wait('e6600000-0000-0000-0000-000000000001','ag-e6600000000000000000000000000001',4),false,'a second release ends nothing');
-select is((select count(*)::int from public.agent_key_wait_work()),0,'the profile the Engine has not made is not listed');
+select is((select array_agg(profile) from public.agent_key_wait_work()),array['ag-e6600000000000000000000000000002'],'the other Agent''s wait is still listed');
 reset role;
-update public.agent_profiles set tools_confirmed=true,tools_pending=false where agent_id='e6600000-0000-0000-0000-000000000002';
+update public.hermes_agents set profile='co-10000000000000000000000000000001' where id='e6600000-0000-0000-0000-000000000002';
 set local role service_role;
-select is((select array_agg(profile) from public.agent_key_wait_work()),array['ag-e6600000000000000000000000000002'],'once made, it is listed');
+select is((select count(*)::int from public.agent_key_wait_work()),0,'an Agent on its Company''s profile has no profile of its own to give keys to');
 reset role;
 
 select * from finish();

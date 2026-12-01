@@ -77,6 +77,11 @@ export const agentRowColumns = { hermes_agents: ['instructions', 'apps'] };
 // functions that set and refused it. They stay for the previous release (ADR 0023) and leave with their removal spec.
 export const conversationModelColumns = { conversations: ['model', 'model_before'] };
 export const conversationModelFunctions = ['set_conversation_model', 'refuse_conversation_model'];
+// tests/agent-profiles-off.test.mjs (#1097): the second record that named an Agent's profile, the sub-agent switch kept on
+// both profile records, an Agent's template, and the previous release's Look functions that read it.
+export const agentProfileTables = ['agent_profiles'];
+export const agentProfileColumns = { agent_profiles: ['subagents'], company_profiles: ['subagents'], hermes_agents: ['template'] };
+export const agentProfileFunctions = ['ready_made_looks', 'agent_look_auto', 'agent_role_temperament', 'give_agent_look'];
 
 const channelNames = JSON.parse(readFileSync('tests/channel-names.json', 'utf8'));
 /** @type {Record<string,{issue:number,tables:string[],functions:string[],columns?:Record<string,string[]>}>} */
@@ -101,6 +106,7 @@ export const switchOffGroups = [
   functions: Object.values(removedNames).flatMap(({ functions }) => functions) },
  { key: 'agent-row', label: 'The record of old installs', check: 'tests/agent-row-off.test.mjs', tables: agentRowTables, columns: agentRowColumns },
  { key: 'profile-records', label: 'The records of a profile\'s set-up', check: 'tests/profile-records-off.test.mjs', columns: profileFlagColumns, functions: profileRecordFunctions },
+ { key: 'agent-profiles', label: 'The second record of an Agent\'s profile', check: 'tests/agent-profiles-off.test.mjs', tables: agentProfileTables, columns: agentProfileColumns, functions: agentProfileFunctions },
  { key: 'conversation-model', label: 'A Conversation\'s own model', check: 'tests/conversation-model-off.test.mjs', columns: conversationModelColumns, functions: conversationModelFunctions },
 ];
 

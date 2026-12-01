@@ -53,7 +53,7 @@ test('the check is red on a register table the snapshot lacks', () => {
 test('the check is red on an entry with no reason', () => {
  assert.deepEqual(changed(copy => { copy.register.tables.companies.why = ' '; }), ['companies has no reason']);
  assert.deepEqual(changed(copy => { delete copy.register.tables.provider_order.goes; }), ['provider_order is an exception with nothing that lets it go']);
- assert.deepEqual(changed(copy => { delete copy.register.tables.hermes_agents.question; }), ['hermes_agents is open with no question']);
+ assert.deepEqual(changed(copy => { delete copy.register.tables.agent_profile_leftovers.question; }), ['agent_profile_leftovers is open with no question']);
  assert.deepEqual(changed(copy => { delete copy.register.tables.work_cards.check; }), ['work_cards is off with no check named']);
  assert.deepEqual(changed(copy => { copy.register.tables.companies.group = 'kept'; }), ['companies has no group of people, install, exception, off, open']);
  assert.deepEqual(changed(copy => { copy.register.loops['Held changes'].does = ''; }), ['the loop Held changes does not say what it does']);
