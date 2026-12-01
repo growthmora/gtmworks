@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(11);
+select plan(13);
 -- #1134: an act the main Agent's team tools carried out becomes one row of the Activity log with an Administrator as the
 -- actor, written once by the plugin's own id for it. RS Learning's Owner (…01) and Manager (…02).
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
@@ -37,8 +37,17 @@ reset role;
 select is((select count(*)::int from public.company_log where details->>'act'='0123456789abcdef0123456789abcdef'),1,'and is in the log once');
 select is((select row(details->>'field',details ? 'old',details ? 'new')::text from public.company_log
  where details->>'act'='4123456789abcdef0123456789abcdef'),row('instructions',false,false)::text,'with the field and no text of it');
-select ok(not has_function_privilege('authenticated','public.record_main_agent_setting(uuid,text,uuid,uuid,text,jsonb,jsonb,text)','execute')
- and not has_function_privilege('anon','public.record_main_agent_setting(uuid,text,uuid,uuid,text,jsonb,jsonb,text)','execute'),
+-- The Administrator stopped being one before gtmworks read the act: the act's own time still names the role they held.
+update public.members set removed_at=now() where company_id='10000000-0000-0000-0000-000000000001'
+ and person_id='20000000-0000-0000-0000-000000000001';
+set local role service_role;
+select is(public.record_main_agent_setting('10000000-0000-0000-0000-000000000001','5123456789abcdef0123456789abcdef',
+ '20000000-0000-0000-0000-000000000001','b1340000-0000-0000-0000-000000000001','model',null,'"anthropic/claude"'::jsonb,null,
+ extract(epoch from now()-interval '1 hour')),true,'an act asked before the Administrator stopped being one is still logged');
+reset role;
+select ok(to_regclass('public.company_log_agent_act') is not null,'the act lookup is indexed');
+select ok(not has_function_privilege('authenticated','public.record_main_agent_setting(uuid,text,uuid,uuid,text,jsonb,jsonb,text,double precision)','execute')
+ and not has_function_privilege('anon','public.record_main_agent_setting(uuid,text,uuid,uuid,text,jsonb,jsonb,text,double precision)','execute'),
  'no signed-in or signed-out caller writes one');
 select * from finish();
 rollback;

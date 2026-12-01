@@ -330,7 +330,7 @@ def _write_model(path, value: str) -> tuple[str | None, str | None]:
         from hermes_cli.web_routers.profiles import _write_profile_model
         _write_profile_model(Path(str(path)), pair.group(1), pair.group(2))
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
-        raise _Refusal(f"The Engine did not take the model: {type(exc).__name__}: {str(exc)[:160]}") from None
+        raise _Refusal(f"The Engine did not take the model ({type(exc).__name__}).") from None
     after = _model_text(_config(path))
     if after is None:
         raise _Refusal("The Engine did not keep the model.")
@@ -356,6 +356,23 @@ def _chain_text(config) -> str | None:
     return ", ".join(f"{entry['provider']}/{entry['model']}" for entry in entries) or None
 
 
+def _offered(path, provider: str, model: str) -> bool:
+    """Whether the Agent's own Engine offers this provider and model now, as the Fallback picker's list does (#620, #939):
+    the Engine's own options for that profile, whose providers are the Company's keys and sign-ins, with a Provider that
+    lost its sign-in left out. It is the same list the settings screen's model picker reads."""
+    from hermes_cli.inventory import build_model_options_payload, load_picker_context
+    from hermes_cli.web_server_profiles import _config_profile_scope
+    with _config_profile_scope(Path(str(path)).name):
+        payload = build_model_options_payload(load_picker_context())
+    for row in payload.get("providers") or []:
+        if not isinstance(row, dict) or str(row.get("slug") or "").lower() != provider.lower():
+            continue
+        if row.get("authenticated") is False:
+            continue
+        return model in (row.get("models") or [])
+    return False
+
+
 def _write_fallback(path, value: str) -> tuple[str | None, str | None]:
     text = value.strip()
     wanted = None
@@ -364,6 +381,12 @@ def _write_fallback(path, value: str) -> tuple[str | None, str | None]:
         if not pair:
             raise _Refusal("A Fallback model is written as provider/model, or left empty for none.")
         wanted = f"{pair.group(1)}/{pair.group(2)}"
+        try:
+            offered = _offered(path, pair.group(1), pair.group(2))
+        except Exception:  # noqa: BLE001 - the Providers could not be read; never write what is not known to be offered
+            raise _Refusal("The Company's Providers could not be read just now. Try again.") from None
+        if not offered:
+            raise _Refusal("That Fallback model is not offered by a Provider this Company has switched on.")
     config = _config(path)
     before = _chain_text(config)
     config["fallback_providers"] = ([{"provider": pair.group(1), "model": pair.group(2)}] if wanted
@@ -518,7 +541,7 @@ def change_agent_setting(args: dict, **kwargs) -> str:
     except _Refusal as refusal:
         return _refused(str(refusal))
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
-        return _refused(f"The Engine could not change the setting: {type(exc).__name__}: {str(exc)[:200]}.")
+        return _refused(f"The Engine could not change the setting ({type(exc).__name__}).")
     changed = before != after
     if changed:
         # The record gtmworks writes the Activity log from; a value is one the Engine kept, never an instruction's text.

@@ -23,7 +23,7 @@ import { createServer } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile,forbiddenOf,fixedToolsets}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
-const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState,readAgentActs}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
+const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState,readAgentActs,readMadeAgents}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
 const {adoptAgentActs,agentSettingTool}=await import(`${process.cwd()}/lib/agent-acts.mjs`);
 
 const [step,marker]=process.argv.slice(2);
@@ -277,6 +277,14 @@ if(step==='make') {
   assert.equal(changedInstructions.success,true,JSON.stringify(changedInstructions));
   assert.deepEqual([changedInstructions.old,changedInstructions.new],['You write the install check, briefly.',instructions]);
   assert.equal((await (await manage(`/api/profiles/${encodeURIComponent(made.profile)}/soul`)).json()).content,instructions,`${made.profile}'s profile holds the new instructions`);
+  const changedFallback=await askedSetting(owner,{agent:name,setting:'fallback_model',value:'custom/fake-model'});
+  assert.equal(changedFallback.success,true,JSON.stringify(changedFallback));
+  assert.deepEqual([changedFallback.old,changedFallback.new],[null,'custom/fake-model']);
+  assert.deepEqual((await (await manage(`/api/config?profile=${encodeURIComponent(made.profile)}&include_defaults=false`)).json()).fallback_providers,
+   [{provider:'custom',model:'fake-model'}],`${made.profile}'s profile holds the new Fallback model`);
+  const unoffered=await askedSetting(owner,{agent:name,setting:'fallback_model',value:'other/unoffered'});
+  assert.equal(unoffered.success,false,JSON.stringify(unoffered));
+  assert.match(unoffered.error,/not offered by a Provider/);
   const heldSetting=await askedSetting(owner,{agent:name,setting:'platform_toolsets',value:'web'});
   assert.equal(heldSetting.success,false,JSON.stringify(heldSetting));
   assert.match(heldSetting.error,/holds this setting for every Agent/);
@@ -285,17 +293,17 @@ if(step==='make') {
   assert.match(unmarkedSetting.error,/Only an Administrator of this Company can change an Agent's settings/);
   assert.equal((await profiles()).find(one=>one.name===made.profile).model,'fake-model-2','a refused change writes nothing');
   // gtmworks reads the plugin's record and writes each act into the Activity log with the Administrator as its actor.
-  const on={plugin:{agentActs:options=>readAgentActs(connection,options)}};
+  const on={plugin:{agentActs:options=>readAgentActs(connection,options),madeAgents:()=>readMadeAgents(connection)}};
   const recorded=await adoptAgentActs(service,{company:company.id,from:{on,session:owner}});
-  assert.equal(recorded.written,3,'the three changes are read once');
-  assert.ok(recorded.cursor>=3,`the reader keeps the act's place: ${recorded.cursor}`);
+  assert.equal(recorded.written,4,'the four changes are read once');
+  assert.ok(recorded.cursor>=4,`the reader keeps the act's place: ${recorded.cursor}`);
   assert.equal((await adoptAgentActs(service,{company:company.id,from:{on,session:owner},since:recorded.cursor})).written,0,'and written once');
   const {data:acts,error:actsError}=await service.from('company_log').select('actor_id,actor_name,action,details')
    .eq('company_id',company.id).eq('agent_id',made.profile.slice(3)).eq('action','agent_setting_changed');
   assert.equal(actsError,null,JSON.stringify(actsError));
-  assert.equal(acts.length,3,'one entry for each act');
+  assert.equal(acts.length,4,'one entry for each act');
   assert.ok(acts.every(one=>one.actor_id===ownerId),'each names the Administrator');
-  assert.deepEqual(acts.map(one=>one.details.setting).sort(),['agent.reasoning_effort','instructions','model']);
+  assert.deepEqual(acts.map(one=>one.details.setting).sort(),['agent.reasoning_effort','fallback_model','instructions','model']);
   // The Owner stops being one (#886): their marks are taken off, and their next call in the same session is refused.
   const forgotten=await forgetOwnerSessions(connection,{person:ownerId});
   assert.equal(forgotten.state,'forgotten',JSON.stringify(forgotten));
@@ -304,7 +312,7 @@ if(step==='make') {
   assert.equal(after.success,false);
   assert.match(after.error,/Only an Administrator of this Company can make an Agent/);
   assert.equal((await profiles()).length,count,'a refused call makes no profile');
-  console.log(`main Agent plugin: an Owner's session made ${made.profile}, which answered, and changed its model, thinking effort and instructions; another session was refused, a held setting was refused with its reason, the three acts are in the Activity log under the Owner, and so was the Owner's next call once their mark was taken off`);
+  console.log(`main Agent plugin: an Owner's session made ${made.profile}, which answered, and changed its model, thinking effort, instructions and Fallback model; another session was refused, a held setting was refused with its reason, the three acts are in the Activity log under the Owner, and so was the Owner's next call once their mark was taken off`);
  } finally { await new Promise(resolve=>model.close(resolve)); }
 }
 

@@ -34,12 +34,16 @@ async function withPlugin(fake) {
  fake.settings.settingAsks=input=>input.startsWith('Change')?asked:null;
 }
 /** The database the acts ask: it records each call and writes an act once, as record_main_agent_setting does. */
-function adopting() {
- const calls=/** @type {any[]} */([]); const written=new Set();
+function adopting({unknown=new Set()}={}) {
+ const calls=/** @type {any[]} */([]); const written=new Set(); const adopted=new Set();
  return {calls,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
   calls.push({name,args});
-  if(name==='adopt_engine_agents') return {data:[],error:null};
+  if(name==='adopt_engine_agents') {
+   for(const profile of args.profiles) adopted.add(profile.profile);
+   return {data:unknown.has(agent)?[agent]:[],error:null};
+  }
   if(name==='record_main_agent_setting') {
+   if(unknown.has(args.agent)&&!adopted.has(agentProfile)) return {data:null,error:{code:'P0002'}};
    if(written.has(args.act)) return {data:false,error:null};
    written.add(args.act); return {data:true,error:null};
   }
@@ -77,7 +81,9 @@ test('a marked session changes another Agent\'s setting, the profile holds it, a
   assert.deepEqual(await adoptAgentActs(db,{company,from:{on, session}}),{written:1,cursor:1});
   const [call]=db.calls;
   assert.equal(call.name,'record_main_agent_setting');
-  assert.deepEqual({...call.args,act:'<the plugin\'s id>'},{c:company,act:'<the plugin\'s id>',actor:owner,
+  assert.ok(call.args.acted_at>0,'the act\'s own time is passed, so the role they held then is known');
+  const {acted_at,...sent}=call.args;
+  assert.deepEqual({...sent,act:'<the plugin\'s id>'},{c:company,act:'<the plugin\'s id>',actor:owner,
    agent,setting:'agent.reasoning_effort',old_value:'low',new_value:'high',field:null});
   assert.match(String(call.args.act),/^[0-9a-f]{32}$/);
   // The plugin's id writes the row once, however often the record is read.
@@ -148,5 +154,21 @@ test('the slow check reads every page of the plugin\'s record, not only its newe
   assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:201,cursor:201},'both pages are read');
   assert.equal(db.calls.filter(call=>call.name==='record_main_agent_setting').length,201);
   assert.deepEqual(await adoptAgentActs(db,{company,from:{on},since:201}),{written:0,cursor:201},'and the cursor leaves nothing behind');
+ } finally { await fake.close(); }
+});
+
+test('an act whose Agent was made before its row was adopted is written after the Agent is added', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  // The Engine holds the made Agent, but gtmworks has no row for it yet: record_main_agent_setting answers P0002.
+  fake.settings.settingActs.push({seq:1,id:'6123456789abcdef0123456789abcdef',tool:agentSettingTool,session:'unwatched',
+   person:owner,agent_profile:agentProfile,agent_name:'SEO',setting:'agent.reasoning_effort',old:'low',new:'high',
+   old_chars:null,new_chars:null,at:1});
+  const on=(await companyEngine(company))?.on(main);
+  const db=adopting({unknown:new Set([agent])});
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:1,cursor:1},'the act is written after the Agent is added');
+  assert.deepEqual(db.calls.map(call=>call.name),['record_main_agent_setting','adopt_engine_agents','record_main_agent_setting']);
+  assert.equal(db.calls[1].args.owner,owner,'the Administrator whose ask it was is named');
  } finally { await fake.close(); }
 });

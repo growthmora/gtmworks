@@ -192,6 +192,7 @@ move. The run above is what says it did not:
 | `hermes_cli.config.read_user_config_raw(path)`, `utils.atomic_yaml_write(path, data, sort_keys)` and `hermes_constants.get_hermes_home()` | reading the main Agent's `config.yaml` and writing the new profile's `platform_toolsets.api_server`, `approvals`, `bot_desktop`, `agent.disabled_toolsets` and `terminal.cwd` |
 | `hermes_cli.web_routers.profiles._write_profile_model(profile_dir, provider, model)` | one Agent's model, written as the settings screen's `PUT /api/profiles/<name>/model` writes it (#1134) |
 | `hermes_cli.profiles.get_profile_dir(name)` and `utils.atomic_write_text(path, content)` | one Agent's `config.yaml` keys and `SOUL.md` instructions, through the same read-and-write the screens use (#1134) |
+| `hermes_cli.inventory.build_model_options_payload`, `load_picker_context` and `hermes_cli.web_server_profiles._config_profile_scope` | the Provider and model list the Fallback picker offers for the Agent's profile, which a Fallback model is checked against (#1134) |
 | `API_SERVER_KEY` in the Engine's environment, read by the Run API from a profile's `.env` | the new profile taking Runs on the Engine's key |
 | A Run's `tool.started` and `tool.completed` events naming the tool | gtmworks seeing the tool's call end and adding the Agent it made |
 | The tool deferred behind `tool_search` and called through `tool_call` | the main Agent finding the tool its standing instructions name |
