@@ -376,7 +376,7 @@ try {
  const chatMarker=`team-chat-${randomUUID().slice(0,8)}`;
  const chatBefore=asked.length;
  const chatTurn=await mainHandle.engine.botChat.send({session:teamChat.session,input:`Team chat ${chatMarker}. Answer in one line.`,idempotencyKey:randomUUID()});
- assert.equal(chatTurn?.state,'started','a Team chat turn starts');
+ assert.equal(typeof chatTurn,'string','the Team chat turn starts a Run');
  const inChat=await until('the Team chat turn reached the model',async()=>asked.slice(chatBefore).map(promptOf)
   .find(one=>one?.body?.tools?.length&&JSON.stringify(one.body.messages).includes(chatMarker))??null,90);
  assert.ok(rules.every(rule=>inChat.text.includes(rule)),'both rules are in the Team chat turn\'s prompt');
