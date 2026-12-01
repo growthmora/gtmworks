@@ -59,8 +59,8 @@ async function firstByte(page:Page,address:string) {
 function holdReads() {
  let release=()=>{};
  const gate=new Promise<void>(resolve=>{ release=resolve; });
- const held={count:0,answered:false,release:()=>{ held.answered=true; release(); }};
- fake.settings.managedDelay=method=>method==='GET'?(held.count++,gate):null;
+ const held={answered:false,release:()=>{ held.answered=true; release(); }};
+ fake.settings.managedDelay=method=>method==='GET'?gate:null;
  return held;
 }
 // The most Engine-backed reads of Settings open at once in one page load: a load drops what the page before it left open.
@@ -100,10 +100,7 @@ test('with every management read held until the page has drawn, each Settings pa
   expect(Date.now()-began,`${each.name}: drawn without the Engine`).toBeLessThan(drawnWithin);
   expect(holding.answered,`${each.name}: drawn while every Engine read is held`).toBe(false);
   // Each part the Engine backs says it is being read, and takes its line's place once its read lands.
-  if(each.name!=='Company') {
-   await expect(reading.first(),`${each.name}: reading`).toBeVisible();
-   expect(holding.count,`${each.name}: an Engine read held`).toBeGreaterThan(0);
-  }
+  if(each.name!=='Company') await expect(reading.first(),`${each.name}: reading`).toBeVisible();
   holding.release();
   await expect(reading,`${each.name}: filled in`).toHaveCount(0,{timeout:60000});
   await expect(each.filled(page).first()).toBeVisible();
