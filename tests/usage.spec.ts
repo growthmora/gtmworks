@@ -113,9 +113,10 @@ test('the Manager opens Usage, the Contributor and the Viewer cannot, and the se
   await expect(row(manager,'RS Learning','Lead').getByRole('cell')).toHaveText(['RS Learning','Lead','2,000','40','2']);
   await expect(row(manager,'RS Learning','Writer')).toHaveCount(0);
   await expect(manager.getByRole('row').filter({hasText:'Aleem'})).toHaveCount(0);
-  // The standalone address the account menu links to opens for them too.
+  // The standalone address the account menu links to opens Settings › Usage for them too, on its last 30 days (#900).
   expect((await manager.goto('/c/rs-learning/usage'))!.status()).toBe(200);
-  await expect(manager.getByRole('main').getByRole('heading',{name:'Usage',exact:true})).toBeVisible();
+  await expect(manager).toHaveURL(/\/c\/rs-learning\/settings\?section=usage&period=30$/);
+  await expect(manager.getByRole('dialog',{name:'Settings'}).getByRole('heading',{name:'Usage',exact:true})).toBeVisible();
  } finally { await managerContext.close(); }
  // A Contributor and a Viewer see no Usage section, and asking for it falls back to their first section; the page refuses.
  for(const [email,heading] of [['reviewer@example.com','Company'],['viewer@example.com','Agents']] as const) {
@@ -139,4 +140,27 @@ test('an empty period shows the empty state, with no model table',async({page})=
   await expect(page.locator('.use-kpis')).toHaveCount(0);
   await expect(page.locator('.usage-table')).toHaveCount(0);
  } finally { fake.settings.sessions.clear(); for(const [id,session] of saved) fake.settings.sessions.set(id,session); }
+});
+
+// #900 (ADR 0030): the standalone usage address waits on no Engine read. With every usage read held five seconds, its
+// first byte is not held, Settings › Usage draws its frame at once, and the rows arrive from the browser once the Engine
+// answers.
+test('the usage address answers at once with every usage read held, and the rows fill in once the Engine answers',async({page})=>{
+ fake.settings.sessions.set(`u-${randomUUID()}`,{profile:writerProfile,messages:[],input_tokens:4100,output_tokens:41,model:gpt,started_at:Date.now()/1000-3600});
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ fake.settings.managedDelay=(method,path)=>method==='GET'&&path.startsWith('/api/analytics/usage')?5000:null;
+ try {
+  const opened=Date.now();
+  await page.goto('/c/rs-learning/usage',{waitUntil:'commit'});
+  const dialog=page.getByRole('dialog',{name:'Settings'});
+  await expect(dialog.getByRole('heading',{name:'Usage',exact:true})).toBeVisible();
+  const took=Date.now()-opened;
+  const firstByte=await page.evaluate(()=>Math.round((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).responseStart));
+  console.log(`usage open with slow usage reads, heading visible: ${took} ms, first byte ${firstByte} ms`);
+  expect(firstByte,'the first byte is not held by the Engine').toBeLessThan(2000);
+  expect(took,'the frame is not held by the Engine').toBeLessThan(4000);
+  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=usage&period=30$/);
+  await expect(page.locator('.usage-table'),'the rows are their own request').toHaveCount(0);
+  await expect(page.getByRole('row').filter({hasText:'RS Learning'}).filter({has:page.getByRole('cell',{name:'Writer',exact:true})})).toBeVisible({timeout:15000});
+ } finally { fake.settings.managedDelay=null; }
 });
