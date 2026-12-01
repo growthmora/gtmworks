@@ -219,5 +219,11 @@ test('a Card waits for its open parents only', async () => {
   const windowReader={...reader(),from:table=>{ const read={select:()=>read,eq:()=>read,is:()=>read,order:()=>read,maybeSingle:async()=>({data:null,error:null}),then:(done,failed)=>Promise.resolve({data:table==='members'?members:[],error:null}).then(done,failed)}; return read; }};
   assert.deepEqual((await readCompanyCard(windowReader,{company,card:waits})).card.symbol,{kind:'waits',count:1});
   assert.equal((await readCompanyCard(windowReader,{company,card:free})).card.symbol,null);
+  // A Card the Engine does not answer for whole waits for one, never the board's count of every link.
+  fake.settings.managedFail=(method,path)=>path===`/api/plugins/kanban/tasks/${waits}`?500:null;
+  const unread=Object.fromEntries((await readCompanyBoard(reader(),{company,me:omar})).cards.map(found=>[found.id,found.symbol]));
+  assert.deepEqual(unread[waits],{kind:'waits',count:1});
+  kanban.link(card({title:'Logo',status:'ready'}),waits);
+  assert.deepEqual(Object.fromEntries((await readCompanyBoard(reader(),{company,me:omar})).cards.map(found=>[found.id,found.symbol]))[waits],{kind:'waits',count:1});
  } finally { await fake.close(); }
 });
