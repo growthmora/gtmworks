@@ -3,7 +3,7 @@
 -- This file runs against the final schema, after the cutover removed the previous signatures.
 select json_build_object(
  'remove_only',to_regprocedure('public.manage_hermes_agent(uuid,uuid)') is not null
-  and has_function_privilege('authenticated','public.manage_hermes_agent(uuid,uuid)','execute'),
+  and has_function_privilege('authenticated','public.remove_agent_for_good(uuid,uuid)','execute'),
  'previous_signature_gone',to_regprocedure('public.manage_hermes_agent(uuid,text,uuid,uuid)') is null,
  'leased_remove_only',to_regprocedure('public.manage_hermes_agent_leased(uuid,uuid,uuid)') is not null
   and has_function_privilege('authenticated','public.manage_hermes_agent_leased(uuid,uuid,uuid)','execute'),

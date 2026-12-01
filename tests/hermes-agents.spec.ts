@@ -2,6 +2,7 @@ import { test, expect, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
+import { laneHermes } from './lane-hermes';
 
 // The Company's Agents on the bundled Hermes, the only Hermes (#342): the main Agent is the Company's own and cannot be
 // moved or removed (#1096); an Owner removes another Agent. Nobody attaches an Agent or connects a Hermes by hand.
@@ -28,6 +29,11 @@ function agents(...rows:{company:string,name:string,main?:boolean}[]) {
  return made;
 }
 const cleanup=(rows:{id:string}[])=>query(`delete from public.hermes_agents where id in (${rows.map(row=>`'${row.id}'`).join(',')})`);
+// The Company's Engine: removing an Agent asks it to delete the Agent's profile first (#1099). It holds none of these
+// Agents' profiles unless a test gives it one, and answers that it has none, so the removal goes on.
+let fake:Awaited<ReturnType<typeof laneHermes>>;
+test.beforeEach(async()=>{ fake=await laneHermes(); });
+test.afterEach(async()=>{ await fake?.close(); });
 
 test('the main Agent is the Company’s own and is refused; an Owner removes another one',async({page})=>{
  const made=agents({company,name:'Mona',main:true},{company,name:'Nour'});
@@ -51,10 +57,19 @@ test('the main Agent is the Company’s own and is refused; an Owner removes ano
   expect(mainRefused.status()).toBe(409); expect((await mainRefused.json()).error).toBe('hermesMainAgent');
   // An old page's "Make it main" is refused too, and never removes the Agent it names.
   expect((await post({intent:'default',agent:mona.id})).status()).toBe(409);
-  // Another Agent is removed as before.
+  // Another Agent is removed, for good, once the confirmation that names what goes is accepted (#1099): its profile goes
+  // in the Engine first.
+  const nourProfile=`ag-${nour.id.replaceAll('-','')}`;
+  fake.settings.profiles.set(nourProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   const nourRow=panel.locator('.detail-row').filter({has:page.getByText('Nour',{exact:true})});
+  page.once('dialog',dialog=>dialog.dismiss());
   await nourRow.getByRole('button',{name:'Remove agent Nour',exact:true}).click();
+  await expect(panel.getByText('Nour',{exact:true})).toBeVisible();
+  const asked=new Promise<string>(resolve=>page.once('dialog',dialog=>{ resolve(dialog.message()); void dialog.accept(); }));
+  await nourRow.getByRole('button',{name:'Remove agent Nour',exact:true}).click();
+  expect(await asked).toBe('Delete Nour for good? Its memory, Skills, Routines, keys and every chat with it go. The activity log and cards keep its name and face.');
   await expect(panel.getByText('Nour',{exact:true})).toHaveCount(0);
+  expect(fake.settings.profiles.has(nourProfile)).toBe(false);
   await expect(panel.getByText('Mona',{exact:true})).toBeVisible();
   await expect(panel.getByText('Main agent',{exact:true})).toHaveCount(1);
   // The removal is in the company log, with no successor named.

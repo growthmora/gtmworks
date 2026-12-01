@@ -8,8 +8,8 @@ A database function **stays** when product code calls it, or a trigger or policy
 
 | | All | Stay | Leave |
 |---|---|---|---|
-| Functions | 540 | 190 | 350 |
-| Triggers | 75 | 19 | 56 |
+| Functions | 542 | 189 | 353 |
+| Triggers | 74 | 18 | 56 |
 | Policies | 111 | 26 | 85 |
 | Switched-off columns | 30 | | |
 | Known offenders | 0 | | |
@@ -535,6 +535,17 @@ Guarded by `tests/conversation-model-off.test.mjs`.
 - `refuse_conversation_model`
 - `set_conversation_model`
 
+## The record of a removed Agent's kept profile (3)
+
+Guarded by `tests/agent-profile-leftovers-off.test.mjs`.
+
+**Tables (1):** `agent_profile_leftovers`
+
+**Functions (2):**
+
+- `forget_agent_profile_leftovers`
+- `keep_agent_profile_leftover`
+
 ## A Conversation's own archive mark (11)
 
 Guarded by `tests/conversation-archive-off.test.mjs`.
@@ -550,11 +561,11 @@ Guarded by `tests/conversation-archive-off.test.mjs`.
 - `conversation_sessions_to_mark`
 - `restore_conversations`
 
-## No switched-off table (unreached by current code) (37)
+## No switched-off table (unreached by current code) (38)
 
 No switched-off table, check, trigger or policy names these functions: they leave on their own when a clean-up drops them.
 
-**Functions (37):**
+**Functions (38):**
 
 - `agent_fields_valid`
 - `agent_may_move`
@@ -577,6 +588,7 @@ No switched-off table, check, trigger or policy names these functions: they leav
 - `log_note_edit`
 - `log_skill_change`
 - `make_administrator_password_link`
+- `manage_hermes_agent`
 - `manage_hermes_agent_leased`
 - `may_open_agent_for`
 - `mention_at`

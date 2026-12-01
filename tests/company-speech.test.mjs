@@ -239,7 +239,7 @@ test('removing a provider takes only its key; leaving the one in use turns the p
  } finally { await fake.close(); }
 });
 
-test('a removal takes the key from every profile, the removed Agents\' too, and leaves no provider; an Agent the set missed is named', async () => {
+test('a removal takes the key from every Agent\'s profile and no removed one (#1099), and leaves no provider; an Agent the set missed is named', async () => {
  const fake=await engineServing(company);
  try {
   const gone=`ag-c${hex(1).slice(1)}`;
@@ -250,7 +250,8 @@ test('a removal takes the key from every profile, the removed Agents\' too, and 
   fake.settings.envFail.clear();
   profileOf(fake,gone).env={DEEPGRAM_API_KEY:key};
   assert.deepEqual(await change(owner,fake,{provider:'deepgram',intent:'remove'}),{status:200,body:{provider:null,keys:[],missing:[],failed:[]}});
-  for(const name of [...all,gone]) {
+  assert.equal(profileOf(fake,gone).env.DEEPGRAM_API_KEY,key,'a profile a database before the cutover still lists as removed is sent nothing');
+  for(const name of all) {
    assert.equal(profileOf(fake,name).env?.DEEPGRAM_API_KEY,undefined,name);
    assert.ok([undefined,'none'].includes(profileOf(fake,name).config.stt?.provider),'no provider; one that never held any is left alone');
   }

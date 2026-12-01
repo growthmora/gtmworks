@@ -4,7 +4,8 @@
 -- waiting Agent, the Owner's list shows it, only the server begins, finishes and settles a key change (finish and settle
 -- the only ends of a wait, under the same lock), forgets a leftover and asks which Company Lead's create settles, a change
 -- or an unanswered set counts until the space settles it (changing, uncertain, the Company's change count in version),
--- and a removed Agent's profile is listed for the next key removal.
+-- and the profiles a key reaches are read by members only. Since #1099 removing an Agent deletes its profile in the
+-- Engine: no trigger keeps it and no key reaches it (20270520000001_agent_removed_for_good_cutover.verify.sql).
 select json_build_object(
  'waits_owner_read_only',(select relrowsecurity from pg_class where oid='public.agent_key_waits'::regclass)
   and has_table_privilege('authenticated','public.agent_key_waits','select')
@@ -53,8 +54,5 @@ select json_build_object(
   and to_regprocedure('public.end_agent_key_waits(uuid,text[])') is null,
  'helpers_private',(select bool_and(not has_function_privilege(r,f,'execute')) from unnest(array['anon','authenticated','service_role']) r,
   unnest(array['public.company_holds_provider_key(uuid)','public.keep_agent_profile_leftover()']) f),
- 'removal_keeps_profile',exists(select 1 from pg_trigger where tgrelid='public.hermes_agents'::regclass and tgname='agent_profile_leftover' and tgenabled='O'
-  and tgtype & 2=2 and tgtype & 8=8),
- 'removed_listed',position('agent_profile_leftovers' in pg_get_functiondef('public.company_key_profiles(uuid)'::regprocedure))>0
-  and position('is_member(c)' in pg_get_functiondef('public.company_key_profiles(uuid)'::regprocedure))>0
+ 'key_profiles_members',position('is_member(c)' in pg_get_functiondef('public.company_key_profiles(uuid)'::regprocedure))>0
 );

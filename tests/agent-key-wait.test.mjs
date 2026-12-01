@@ -8,7 +8,7 @@ import { changeCompanyKey, readCompanyKeys } from '../lib/provider-keys.mjs';
 const DRIVER={'read':'providers.keys','held':'providers.heldKeys','set':'providers.setKey','remove':'providers.removeKey','keys':'providers.keys','signIns':'providers.signIns','options':'models.read'};
 
 // #299: once a Company holds a provider key, a later Agent waits on its own profile for the key instead of running on
-// Lead's, and a removed Agent's profile stays reachable by the next removal.
+// Lead's. A removed Agent's profile goes with it (#1099), so no key change reaches or names one.
 const tail='0000000000000000000000000000001';
 const company='10000000-0000-0000-0000-000000000001';
 const space=`cs-1${tail}`; const main=`co-1${tail}`; const writer=`ag-a${tail}`; const later=`ag-c${tail}`; const gone=`ag-d${tail}`;
@@ -45,7 +45,7 @@ function sessions(fake,{owner=true,extra=[],waits=[],failing=[],failingOnce=[],f
   rpc:async(name,args)=>{ asked.push({name,args,engineAsked:fake.settings.managementRequests.length});
    const second=failingSecond.includes(name)&&asked.filter(call=>call.name===name).length===2;
    if(second||failing.includes(name)||failingOnce.includes(name)&&!failedOnce.has(name)&&failedOnce.add(name)) return {data:null,error:{code:'XX000',message:'the database is down'}};
-   if(['begin_provider_key_change','forget_agent_profile_leftovers','settle_provider_key_holds'].includes(name)) return {data:null,error:null};
+   if(['begin_provider_key_change','settle_provider_key_holds'].includes(name)) return {data:null,error:null};
    if(name==='finish_provider_key_change') { if(args.now_held!==true) return {data:[],error:null}; for(const profile of args.reached) waiting.delete(profile); return {data:[...waiting],error:null}; }
    return {data:null,error:{message:'unexpected'}}; }};
  const calls=name=>asked.filter(call=>call.name===name).map(call=>call.args);
@@ -260,107 +260,63 @@ test('when the finish after a late round fails, the set finishes once more namin
  } finally { await fake.close(); }
 });
 
-test('the Owner\'s read during a key change answers at once and settles nothing, and once none is under way it forgets a removed Agent\'s profile left holding no key and keeps one holding a key or unread', async () => {
+// #1099: a removed Agent's profile goes with it, so no key change or read keeps one. A row of the previous release's
+// database that still lists one (kind 'removed', before the cutover) is neither written, emptied, named nor forgotten.
+const removedRow=(profile,name)=>({profile,kind:'removed',agent:agentId(profile),name});
+
+test('the Owner\'s read during a key change answers at once and settles nothing, and once none is under way it settles, forgetting nothing', async () => {
  const fake=await engineServing(company);
  try {
-  const other=`ag-f${tail}`; const missing=`ag-b${tail}`; const unread=`ag-9${tail}`;
-  made(fake,space,main,writer,gone,other,unread);
-  fake.settings.profiles.get(other).env={DEEPSEEK_API_KEY:'sk-deepseek-test-only-0123456789'};
-  fake.settings.envReadFail.add(unread);
-  const removedRow=(profile,name)=>({profile,kind:'removed',agent:agentId(profile),name});
-  const owner=sessions(fake,{extra:[removedRow(gone,'Old writer'),removedRow(other,'Old ads'),removedRow(missing,'Old SEO'),removedRow(unread,'Old design')]});
+  made(fake,space,main,writer,gone);
+  fake.settings.profiles.get(gone).env={DEEPSEEK_API_KEY:'sk-deepseek-test-only-0123456789'};
+  const owner=sessions(fake,{extra:[removedRow(gone,'Old ads')]});
   let open; const gate=new Promise(resolve=>{ open=resolve; });
   const gated={set:async(target,key)=>{ await gate; return setProviderKey(target,key); }};
   const changing=withDriver(DRIVER,gated,()=>changeCompanyKey(owner.db,owner.service,{company,provider:'openrouter',intent:'set',value:known}));
   let timer; const late=new Promise(resolve=>{ timer=setTimeout(()=>resolve('waited'),1000); });
   const during=await Promise.race([read(owner,fake),late]); clearTimeout(timer);
   assert.notEqual(during,'waited','the read never waits on the change under way');
-  assert.deepEqual([owner.calls('settle_provider_key_holds'),owner.calls('forget_agent_profile_leftovers')],[[],[]],'and settles and forgets nothing while it is under way');
+  assert.deepEqual(owner.calls('settle_provider_key_holds'),[],'and settles nothing while it is under way');
   open();
   await changing;
   const after=await read(owner,fake);
   assert.equal(owner.calls('settle_provider_key_holds').length,1,'a read once it ended settles');
-  assert.deepEqual(owner.calls('forget_agent_profile_leftovers'),[{c:company,profiles:[gone,missing]}],'the one holding no key and the one the Engine does not serve');
-  assert.deepEqual([after.leftover,after.unknown],[[{agent:null,name:'Old ads'}],[{agent:null,name:'Old design'}]]);
-  const member=sessions(fake,{owner:false,extra:[removedRow(gone,'Old writer')]});
-  await read(member,fake);
-  assert.deepEqual(member.calls('forget_agent_profile_leftovers'),[],'a member\'s read forgets nothing');
-  assert.ok(fake.settings.profiles.has(gone),'the Engine keeps the profile');
+  assert.deepEqual([after.waiting,after.leftover,after.unknown],[[],[],[]],'a removed Agent is never named');
+  assert.deepEqual(owner.calls('forget_agent_profile_leftovers'),[],'and nothing is forgotten');
  } finally { await fake.close(); }
 });
 
-test('a removed Agent\'s profile that holds the Company\'s live key is neither leftover nor forgotten, is left out of a set, and the next removal reaches it', async () => {
+test('removing a Provider key reaches every Agent that exists and names no removed one', async () => {
  const fake=await engineServing(company);
  try {
   made(fake,space,main,writer,gone);
-  await change(sessions(fake,{extra:[{profile:gone,kind:'agent',agent:agentId(gone),name:'Old writer'}]}),fake,{intent:'set',value:known});
-  assert.equal(envOf(fake,gone).OPENROUTER_API_KEY,known);
-  const owner=sessions(fake,{extra:[{profile:gone,kind:'removed',agent:agentId(gone),name:'Old writer'}]});
-  const after=await read(owner,fake);
-  assert.deepEqual([after.waiting,after.leftover,after.unknown],[[],[],[]],'the key it holds is the one the Company holds, so no removal missed it, and it never waits');
-  assert.deepEqual(owner.calls('forget_agent_profile_leftovers'),[],'it still holds a key, so it is not forgotten');
-  fake.settings.managementRequests.length=0;
-  await change(owner,fake,{intent:'set',value:`${known}-rotated`});
-  assert.ok(fake.settings.managementRequests.every(request=>profileOf(request.path)!==gone||request.method==='GET'),'a set writes nothing to it');
-  assert.equal(envOf(fake,gone).OPENROUTER_API_KEY,known);
-  const member=sessions(fake,{owner:false,extra:[{profile:gone,kind:'removed',agent:agentId(gone),name:'Old writer'}]});
-  assert.deepEqual(await read(member,fake),{keys:[{provider:'openrouter',label:'OpenRouter',set:true},{provider:'anthropic',label:'Anthropic',set:false},{provider:'deepseek',label:'DeepSeek',set:false}],waiting:null,leftover:null,unknown:null},
-   'a member who is not the Owner reads what they read before');
+  for(const name of [space,main,writer,gone]) fake.settings.profiles.get(name).env={OPENROUTER_API_KEY:known};
+  const owner=sessions(fake,{extra:[removedRow(gone,'Old writer')]});
   fake.settings.managementRequests.length=0;
   const removed=await change(owner,fake,{intent:'remove'});
-  assert.ok(fake.settings.managementRequests.some(request=>request.method==='DELETE'&&profileOf(request.path)===gone),'the removal reaches it');
+  assert.equal(removed.status,200);
+  assert.deepEqual(removed.body.agents,[{agent:agentId(main),name:'Lead',removed:true},{agent:agentId(writer),name:'Writer',removed:true}]);
+  for(const name of [space,main,writer]) assert.equal(envOf(fake,name).OPENROUTER_API_KEY,undefined,name);
+  assert.deepEqual(fake.settings.managementRequests.filter(request=>profileOf(request.path)===gone),[],'nothing is sent to a removed Agent\'s profile');
+  assert.deepEqual(owner.calls('forget_agent_profile_leftovers'),[]);
+  assert.deepEqual(owner.calls('record_unfinished_provider_key').flatMap(call=>call.missed),[],'and nothing of it is kept as missed');
+ } finally { await fake.close(); }
+});
+
+test('a set writes every Agent that exists and no removed one', async () => {
+ const fake=await engineServing(company);
+ try {
+  made(fake,space,main,writer,gone);
+  const owner=sessions(fake,{extra:[removedRow(gone,'Old writer')]});
+  const set=await change(owner,fake,{intent:'set',value:known});
+  assert.equal(set.status,200);
+  assert.deepEqual(set.body.agents.map(one=>one.name),['Lead','Writer']);
   assert.equal(envOf(fake,gone).OPENROUTER_API_KEY,undefined);
-  assert.deepEqual(removed.body.agents,[{agent:agentId(main),name:'Lead',removed:true},{agent:agentId(writer),name:'Writer',removed:true},{agent:null,name:'Old writer',removed:true}]);
-  assert.deepEqual((await read(owner,fake)).leftover,[]);
-  assert.ok(fake.settings.profiles.has(gone),'the profile itself is kept');
+  assert.deepEqual(owner.calls('record_unfinished_provider_key').flatMap(call=>call.missed),[]);
  } finally { await fake.close(); }
 });
 
-test('a set sends a removed Agent\'s profile nothing, so one left holding the old value of the key the Company holds reads as leftover by its name until a removal', async () => {
- const fake=await engineServing(company);
- try {
-  made(fake,space,main,writer,gone);
-  await change(sessions(fake,{extra:[{profile:gone,kind:'agent',agent:agentId(gone),name:'Old writer'}]}),fake,{intent:'set',value:known});
-  const owner=sessions(fake,{extra:[{profile:gone,kind:'removed',agent:agentId(gone),name:'Old writer'}]});
-  fake.settings.managementRequests.length=0;
-  assert.equal((await change(owner,fake,{intent:'set',value:`${known}-rotated`})).status,200);
-  assert.deepEqual(fake.settings.managementRequests.filter(request=>profileOf(request.path)===gone),[],'the set sends it no request');
-  assert.equal(envOf(fake,gone).OPENROUTER_API_KEY,known,'so it keeps the old value');
-  const after=await read(owner,fake);
-  assert.deepEqual([after.waiting,after.leftover],[[],[{agent:null,name:'Old writer'}]],'the Owner reads it as leftover, never waiting');
-  assert.deepEqual(owner.calls('forget_agent_profile_leftovers'),[],'it holds a key, so it is not forgotten');
-  await change(owner,fake,{intent:'remove'});
-  assert.equal(envOf(fake,gone).OPENROUTER_API_KEY,undefined,'the removal reaches it');
-  assert.deepEqual((await read(owner,fake)).leftover,[]);
- } finally { await fake.close(); }
-});
-
-test('after a removal, a removed Agent\'s profile left holding no key is forgotten, and one still holding a key, unread or not reached is kept', async () => {
- const fake=await engineServing(company);
- try {
-  const other=`ag-f${tail}`; const missing=`ag-b${tail}`; const unread=`ag-9${tail}`; const stuck=`ag-8${tail}`;
-  made(fake,space,main,writer,gone,other,unread,stuck);
-  for(const name of [space,gone,other,unread,stuck]) fake.settings.profiles.get(name).env={OPENROUTER_API_KEY:known};
-  fake.settings.profiles.get(other).env.DEEPSEEK_API_KEY='sk-deepseek-test-only-0123456789';
-  fake.settings.envReadFail.add(unread); fake.settings.envFail.add(stuck);
-  const removedRow=(profile,name)=>({profile,kind:'removed',agent:agentId(profile),name});
-  const extra=[removedRow(gone,'Old writer'),removedRow(other,'Old ads'),removedRow(missing,'Old SEO'),removedRow(unread,'Old design'),removedRow(stuck,'Old video')];
-  const owner=sessions(fake,{extra});
-  const removed=await change(owner,fake,{intent:'remove'});
-  assert.deepEqual(removed.body.agents.slice(2),[{agent:null,name:'Old writer',removed:true},{agent:null,name:'Old ads',removed:true},{agent:null,name:'Old SEO',removed:true},
-   {agent:null,name:'Old design',removed:true},{agent:null,name:'Old video',removed:false}],'a removed Agent is named, never by its id');
-  assert.deepEqual(owner.calls('forget_agent_profile_leftovers'),[{c:company,profiles:[gone,missing]}],'the one emptied and the one the Engine does not serve');
-  assert.ok(fake.settings.profiles.has(gone),'the Engine keeps the profile');
-  const failing=sessions(fake,{extra,failing:['forget_agent_profile_leftovers']});
-  const printed=[]; const kept=console.error; console.error=(...args)=>{ printed.push(args.map(String).join(' ')); };
-  let again;
-  try { again=await change(failing,fake,{intent:'remove'}); } finally { console.error=kept; }
-  assert.equal(again.status,200);
-  assert.deepEqual(printed,['Agent profile leftovers not forgotten XX000']);
- } finally { await fake.close(); }
-});
-
-test('a removed Agent\'s profile a set missed is never waiting, and one the Engine cannot read is unknown', async () => {
+test('a profile a set missed whose Agent is removed since is never named, waiting, leftover or unknown', async () => {
  const fake=await engineServing(company);
  try {
   made(fake,space,main,writer,gone);
@@ -370,30 +326,28 @@ test('a removed Agent\'s profile a set missed is never waiting, and one the Engi
   await change(owner,fake,{intent:'set',value:known});
   fake.settings.envFail.clear();
   assert.deepEqual((await read(owner,fake)).waiting,[{agent:agentId(gone),name:'Old writer'}]);
-  extra.splice(0,1,{...extra[0],kind:'removed'});
-  const after=await read(owner,fake);
-  assert.deepEqual([after.waiting,after.leftover,after.unknown],[[],[],[]],'once its Agent is removed it waits for no key, and holds none');
+  extra.splice(0,1);
   fake.settings.envReadFail.add(gone);
-  assert.deepEqual((await read(owner,fake)).unknown,[{agent:null,name:'Old writer'}]);
+  const after=await read(owner,fake);
+  assert.deepEqual([after.waiting,after.leftover,after.unknown],[[],[],[]]);
  } finally { await fake.close(); }
 });
 
-test('no key reaches an answer, a log line or a database call while a later Agent waits, runs, or a removed one is cleaned', async () => {
+test('no key reaches an answer, a log line or a database call while a later Agent waits and runs', async () => {
  const fake=await engineServing(company);
  const printed=[]; const kept={};
  for(const level of ['log','info','warn','error','debug']) { kept[level]=console[level]; console[level]=(...args)=>{ printed.push(args.map(String).join(' ')); }; }
  try {
   const late=`ag-e${tail}`;
-  made(fake,space,main,writer,gone,late);
-  const answers=[await change(sessions(fake,{extra:[{profile:gone,kind:'agent',agent:agentId(gone),name:'Old writer'}]}),fake,{intent:'set',value:known})];
+  made(fake,space,main,writer,late);
+  const answers=[await change(sessions(fake),fake,{intent:'set',value:known})];
   const made_=await agentMade(fake);
-  const owner=sessions(fake,{waits:[later,late],failing:['forget_agent_profile_leftovers'],extra:[{profile:later,kind:'agent',agent:agentId(later),name:'Writer later'},{profile:gone,kind:'removed',agent:agentId(gone),name:'Old writer'}]});
+  const owner=sessions(fake,{waits:[later,late],extra:[{profile:later,kind:'agent',agent:agentId(later),name:'Writer later'}]});
   answers.push(made_,await read(owner,fake),await change(owner,fake,{intent:'set',value:known}));
   assert.equal(envOf(fake,late).OPENROUTER_API_KEY,known,'the late profile got the key');
   answers.push(await read(owner,fake),await change(owner,fake,{intent:'remove'}),await read(owner,fake));
-  for(const name of ['begin_provider_key_change','finish_provider_key_change','forget_agent_profile_leftovers']) assert.ok(owner.calls(name).length>0,`${name} was called`);
+  for(const name of ['begin_provider_key_change','finish_provider_key_change']) assert.ok(owner.calls(name).length>0,`${name} was called`);
   assert.ok(owner.calls('finish_provider_key_change').some(call=>call.reached.includes(late)),'the late round was taken');
-  assert.ok(printed.some(line=>line.includes('Agent profile leftovers not forgotten')),'the failed forget is reported');
   const seen=JSON.stringify([answers,printed,owner.asked]);
   for(const secret of [known,known.slice(-4),`${known.slice(0,4)}...`,'OPENROUTER_API_KEY']) assert.ok(!seen.includes(secret),secret);
  } finally {

@@ -51,7 +51,7 @@ function database({owner=true,rowsFor=rows(),refuse={}}={}) {
   if(name==='company_agent_models') return {data:rowsFor,error:null};
   if(name==='company_key_profiles') return {data:[{profile:space,kind:'space',agent:null,name:null},
    ...rowsFor.filter(row=>row.choosable).map(row=>({profile:row.profile,kind:'agent',agent:row.agent,name:row.name}))],error:null};
-  if(name==='settle_provider_key_holds'||name==='forget_agent_profile_leftovers') return {data:null,error:null};
+  if(name==='settle_provider_key_holds') return {data:null,error:null};
   if(name==='company_key_unfinished_profiles') return {data:[],error:null};
   if(name==='log_engine_setting') return {data:null,error:null};
   return {data:null,error:{message:`unexpected ${name}`}};

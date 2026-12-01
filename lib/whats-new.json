@@ -6,6 +6,12 @@
   "ar": { "title": "الوكيل بيعمل صور بتسجيل دخول ChatGPT بتاع الشركة", "body": "لو فيه تسجيل دخول ChatGPT متوصّل في المزوّدين، كل وكيل يقدر يعمل صور من غير مفتاح جديد: إعدادات → المزوّدين بقى فيها «الصور بتتعمل بـ»، والأدمن بيطبّقها على كل الوكلاء مرة واحدة. والشركة اللي مفيش عندها طريقة تعمل صور بتتقالها، وإيه اللي هيضيف واحدة." }
  },
  {
+  "issue": 1099,
+  "date": "2026-12-01",
+  "en": { "title": "Deleting an agent deletes it for good", "body": "Deleting an agent now deletes it in the Engine too, with its memory, Skills, Routines, keys and every chat with it, after a confirmation that says so. If the Engine doesn’t answer, nothing is deleted and you’re told why; the activity log and cards keep its name and face." },
+  "ar": { "title": "مسح الوكيل بيمسحه نهائياً", "body": "مسح الوكيل بقى بيمسحه من المحرك كمان، بذاكرته ومهاراته ومهامه المتكررة ومفاتيحه وكل المحادثات معاه، بعد تأكيد بيقول كده. لو المحرك مردّش، مفيش حاجة بتتمسح وبيتقالك ليه؛ وسجل النشاط والبطاقات بيفضل فيهم اسمه وشكله." }
+ },
+ {
   "issue": 1098,
   "date": "2026-12-01",
   "en": { "title": "Archiving a conversation tells you what the Engine did not take", "body": "Archiving or restoring conversations now happens in the Engine the moment you click: when you archive several and the Engine does not take some of them, the message names those, and they stay as they were; when the Engine does not answer, nothing changes and you are told." },
