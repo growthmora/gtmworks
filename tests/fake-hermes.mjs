@@ -1489,6 +1489,27 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     }
     return send(response,405,{detail:'Method Not Allowed'});
    }
+   // #1156: a Card's line, as the plugin's route sets it (gtmworks-plugin/lines.py): the tenant to a slug or to none and,
+   // in the same step, one comment in the fixed form under `gtmworks`; the line the Card has already changes nothing.
+   if(url.pathname==='/api/plugins/gtmworks/card-lines') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
+    const person=typeof body?.person==='string'?body.person.split(/\s+/).filter(Boolean).join(' ').slice(0,200):'';
+    if(typeof body?.card!=='string'||!body.card||!person||!body||!('line' in body)) return send(response,422,{detail:'card, line, person'});
+    const line=body.line;
+    if(line!==null&&(typeof line!=='string'||line.length>64||line==='none'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(line))) return send(response,422,{detail:'line must be a line\'s slug, or null for Whole Company'});
+    const task=settings.kanban.tasks.find(found=>found.id===body.card);
+    if(!task) return send(response,404,{detail:`Card ${body.card} not found`});
+    if(task.status==='archived') return send(response,409,{detail:`Card ${body.card} is archived and keeps its line`});
+    const old=typeof task.tenant==='string'&&task.tenant.trim()?task.tenant:null;
+    if(old===line) return send(response,200,{ok:true,card:task.id,old,new:line,changed:false,comment:null});
+    task.tenant=line;
+    settings.kanban.event(task.id,'edited',{fields:['tenant']});
+    const text=`Line changed: ${old===null?'none':old.split(/\s+/).filter(Boolean).join(' ')} -> ${line??'none'}, by ${person}`;
+    settings.kanban.comment(task.id,'gtmworks',text);
+    return send(response,200,{ok:true,card:task.id,old,new:line,changed:true,comment:{id:settings.kanban.comments.length,author:'gtmworks',body:text}});
+   }
    // #1134: what the team tools carried out, as the plugin's own route answers (gtmworks-plugin/dashboard/plugin_api.py
    // /agent-acts): newest first, a session's own when it is named.
    if(url.pathname==='/api/plugins/gtmworks/agent-acts') {

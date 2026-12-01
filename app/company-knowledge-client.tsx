@@ -2,9 +2,7 @@
 import { useEffect, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
-import { localeFor } from '@/lib/i18n.mjs';
-import { dateFormatter, dayOf } from '@/lib/activity-log.mjs';
-import { madeDay, useZone } from './agent-made';
+import { useSaidWhen } from './agent-made';
 import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
 import { saveCompanyKnowledge } from './company-knowledge-actions';
@@ -68,12 +66,9 @@ export default function KnowledgeEditor({company,part,title,body,children}:{comp
  </article>;
 }
 
-// When the part was last edited, in the reader's own time zone once the page has hydrated (as the made line in
-// app/agent-made.tsx): today and yesterday with the time, an older day without it.
+// When the part was last edited, as a rule's row says when it was said (app/agent-made.tsx useSaidWhen): in the
+// reader's own zone once the page has hydrated, today and yesterday with the time, an older day without it.
 export function KnowledgeEditedAt({at}:{at:string}) {
- const {t,language}=useI18n(); const zone=useZone();
- const day=dayOf(at,zone); const today=dayOf(new Date().toISOString(),zone);
- const yesterday=new Date(new Date(`${today}T00:00:00Z`).getTime()-86400000).toISOString().slice(0,10);
- const time=dateFormatter(localeFor(language),{hour:'numeric',minute:'2-digit',timeZone:zone}).format(new Date(at));
- return <time dateTime={at} data-utc={zone}>{day===today?`${t('logToday')} · ${time}`:day===yesterday?`${t('logYesterday')} · ${time}`:madeDay(at,language,zone)}</time>;
+ const {zone,when}=useSaidWhen(at);
+ return <time dateTime={at} data-utc={zone}>{when}</time>;
 }

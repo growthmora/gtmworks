@@ -5,6 +5,8 @@
 // (`co-<32 hex>`) alone and reached through the Engine's own tool search; a session gtmworks marked as an Owner's may make
 // an Agent, any other is refused; the publishing-and-spending rule is in the prompt of a Run on every profile and of a
 // board worker; and the plugin and its marks stay across a restart and an update's new container on the same volume.
+// Its route changes a Card's line (#1156): the tenant set to a slug or to none with one comment in the fixed form, refused
+// with no key, a wrong key or an unknown Card, and counted with one search of the board's comments.
 // Run it through run.sh beside it. It reads the Engine over HTTP; the host side only replaces its container as an update
 // does.
 import {randomUUID} from 'node:crypto';
@@ -82,6 +84,9 @@ await main(async()=>{
  // --- the plugin arrives with the install ---------------------------------------------------------------------------
  await makeProfile(LEAD);
  await makeProfile(OTHER);
+ // The Company's shared space holds its shared Skill before any Agent is made (#1057): the make tool refuses without it.
+ // gtmworks makes it with the Company's own profile; the probe writes the one folder the tool reads.
+ docker('exec','-u','10000',engine.container,'mkdir','-p',`/opt/data/profiles/cs-${LEAD.slice(3)}/skills/company-knowledge`);
  // The plugin's folder in a profile is absent, as the install leaves it: the mounted copy is all there is.
  let copy='absent'; try { docker('exec',engine.container,'test','-e',`/opt/data/profiles/${LEAD}/plugins/${PLUGIN}`); copy='present'; } catch { copy='absent'; }
  if(copy!=='absent') fail('no profile holds a copy of the plugin',copy);
@@ -118,6 +123,39 @@ await main(async()=>{
   say(`the plugin's route with ${label}: ${answer.status} ${answer.text.slice(0,80)}`);
   if(answer.status!==401) fail(`the plugin's route refuses ${label}`,`${answer.status} ${answer.text}`);
  }
+
+ // --- a Card's line (#1156): the tenant set and one counted comment, in one step -------------------------------------
+ // gtmworks calls it on the Engine's root profile: the board is the Engine's, not one profile's.
+ const lineRoute='/api/plugins/gtmworks/card-lines?profile=default';
+ const lineCard=(await must('make a Card for its line',manage('/api/plugins/kanban/tasks',{method:'POST',body:{title:`Probe line card ${randomUUID().slice(0,8)}`}}))).task;
+ for(const [label,key] of [['no key',''],['a wrong key',`probe-${randomUUID()}`]]) {
+  const answer=await manage(lineRoute,{key,method:'POST',body:{card:lineCard.id,line:'rs-learning',person:'Intruder'}});
+  say(`the line route with ${label}: ${answer.status} ${answer.text.slice(0,80)}`);
+  if(answer.status!==401) fail(`the line route refuses ${label}`,`${answer.status} ${answer.text}`);
+ }
+ const unknownCard=await manage(lineRoute,{method:'POST',body:{card:'t_00000000',line:'rs-learning',person:'Omar Abdo'}});
+ say(`the line route for an unknown Card: ${unknownCard.status} ${unknownCard.text}`);
+ if(unknownCard.status!==404||unknownCard.json?.detail!=='Card t_00000000 not found') fail('an unknown Card is refused with a clear answer',`${unknownCard.status} ${unknownCard.text}`);
+ const notSlug=await manage(lineRoute,{method:'POST',body:{card:lineCard.id,line:'RS Learning',person:'Omar Abdo'}});
+ say(`the line route with a line that is no slug: ${notSlug.status}`);
+ if(notSlug.status!==422) fail('a line that is no slug is refused',`${notSlug.status} ${notSlug.text}`);
+ const lineState=async()=>{ const detail=await must('read the Card',manage(`/api/plugins/kanban/tasks/${lineCard.id}`));
+  return {tenant:detail.task.tenant,comments:detail.comments.map(one=>[one.author,one.body]),events:detail.events.map(one=>one.kind)}; };
+ const lineSteps=[['to a slug','rs-learning','Omar Abdo',1],['the same line again','rs-learning','Omar Abdo',1],['to none','',null,2]];
+ for(const [label,line,person,count] of lineSteps.map(([label,line,person,count])=>[label,line||null,person??'Mona Said',count])) {
+  const changed=await must(`change the Card's line ${label}`,manage(lineRoute,{method:'POST',body:{card:lineCard.id,line,person}}));
+  const state=await lineState();
+  say(`the Card's line ${label}: changed=${changed.changed}, tenant ${JSON.stringify(state.tenant)}, comments ${JSON.stringify(state.comments)}`);
+  if(state.tenant!==line||state.comments.length!==count) fail(`the Card's line ${label}`,JSON.stringify({changed,state}));
+ }
+ const lineEnd=await lineState();
+ if(JSON.stringify(lineEnd.comments)!==JSON.stringify([['gtmworks','Line changed: none -> rs-learning, by Omar Abdo'],['gtmworks','Line changed: rs-learning -> none, by Mona Said']])) fail('each change leaves one comment in the fixed form',JSON.stringify(lineEnd.comments));
+ say(`the Card's events: ${JSON.stringify(lineEnd.events)}`);
+ // Counting them is a plain search of the board's comments.
+ const counted=docker('exec',engine.container,'/opt/hermes/.venv/bin/python','-c',
+  "import sqlite3; c=sqlite3.connect('/opt/data/kanban.db'); print(c.execute(\"SELECT count(*) FROM task_comments WHERE author = 'gtmworks' AND body LIKE 'Line changed: %'\").fetchone()[0])");
+ say(`counted with one search of the board's comments: ${counted}`);
+ if(counted!=='2') fail('the comments are counted with a plain search',counted);
 
  // --- the pass line: the Owner's session succeeds, another refuses --------------------------------------------------
  const owner='conversation-owner', other='conversation-manager';
