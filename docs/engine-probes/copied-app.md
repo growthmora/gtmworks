@@ -30,6 +30,8 @@ The two browser sign-ins are made as gtmworks makes one (`startAppSignIn`, the p
 
 # 1. The questions, and the pass rule written before the run
 
+A row whose rule is "recorded" is held to its recorded answer on the next run.
+
 | # | Question | Passes when |
 | --- | --- | --- |
 | P1 | Can a plugin tool copy an App inside the Engine? | The copy is made from inside the Engine, and its answer names no value. |
@@ -46,7 +48,7 @@ The two browser sign-ins are made as gtmworks makes one (`startAppSignIn`, the p
 | --- | --- |
 | P1 | **Yes.** `app-rot`, `app-keep`: the three sign-in files, no key. `app-header`: key `MCP_APP_HEADER_API_KEY`. `app-command`: key `PROBE_CMD_KEY`. |
 | P2 | **Yes.** All four `connected` in the second profile, tested one at a time. (Four tests at once of servers new to a profile can each hit gtmworks's 10 s limit and read `failed`; the Apps screen tests each card on its own.) |
-| P2b | **On the gateway's housekeeping, with no restart.** Right after the copy, a Run of the second Agent gets "`mcp__app_keep__echo` is not a known tool name". Tried every 15 s for up to 300 s, `app-keep`, `app-header` and `app-command` (with its key) answered 217 s after the copy in the recorded run (124 s in another), once the gateway's housekeeping tick, every 60 s, reconciled the profile's Apps with its config (`gateway/run_profile_reconcile.py`, `_mcp_config_reconciler`). |
+| P2b | **On the gateway's housekeeping, with no restart.** Right after the copy, a Run of the second Agent gets "`mcp__app_keep__echo` is not a known tool name". Tried every 15 s for up to 300 s, `app-keep`, `app-header` and `app-command` (with its key) answered 217 s after the copy in the recorded run (124 s in another), once the gateway's housekeeping, which runs every 60 s, reconciled the profile's Apps with its config (`gateway/run_profile_reconcile.py`, `_mcp_config_reconciler`). |
 | P3 | **Only the first to renew keeps working.** After both access tokens expired, one profile's renewal got a new refresh token and the other's renewal of the same old one was refused (`invalid_grant`), at every later try. In the recorded run the main Agent renewed first and the copy went to `attention`; in an earlier run the second profile's gateway renewed first, at the Engine's start, and the main Agent's own App went to `attention`. Either can lose: the copy can take the App from the original. |
 | P4 | **The copy keeps working.** `app-keep`: both profiles renew with the same refresh token. |
 | P5 | **The copies keep working.** `app-header` and `app-command` have nothing to renew. |

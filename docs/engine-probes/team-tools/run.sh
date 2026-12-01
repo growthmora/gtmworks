@@ -7,9 +7,9 @@
 #   sh docs/engine-probes/team-tools/run.sh approval     one part: connections, copy, approval or delete
 #   PROBE_KEEP=1 sh docs/engine-probes/team-tools/run.sh  leave the stack up afterwards (stack.sh down team-tools)
 #
-# The Engine runs with the install's managed configuration (scripts/engine-managed.yml) changed in the one way spec
-# #1124 would change it: Hermes's own `connections` toolset leaves the tools no Agent gets and joins the tools every Agent
-# gets. gtmworks's plugin is mounted as an install mounts it, and the probes' own plugin (team-tools/plugin) beside it.
+# The Engine runs with the install's managed configuration (scripts/engine-managed.yml) changed as spec #1124 would change
+# it (Hermes's own `connections` toolset leaves the tools no Agent gets and joins the tools every Agent gets), and with the
+# probes' own plugin (team-tools/plugin) enabled and offered beside gtmworks's, which is mounted as an install mounts it.
 # A stand-in vendor (vendor.mjs) runs on the Engine's network, which has no route out. No Work sandbox is started: no
 # turn of the probe runs a terminal command. The probe itself runs on this machine and reaches the Engine's network
 # address, as the other probes do; on a rootless Docker run it as STACK_PUBLISH=1 STACK_INTERNAL=0 (the vendor is then
@@ -46,7 +46,9 @@ set -a; . "$STATE/$NAME.env"; set +a
 # machine reach the same URLs.
 SUBNET=$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "$ENGINE_NETWORK" | sed 's/\.0\/24$//')
 VENDOR_ADDRESS=http://$SUBNET.30:9123
-docker run -d --name "probe-$NAME-vendor" --network "$ENGINE_NETWORK" --ip "$SUBNET.30" -e VENDOR_PUBLIC="$VENDOR_ADDRESS" \
+# The vendor's access tokens live ACCESS_TTL seconds; probe.mjs waits on the same value.
+export ACCESS_TTL=${ACCESS_TTL:-20}
+docker run -d --name "probe-$NAME-vendor" --network "$ENGINE_NETWORK" --ip "$SUBNET.30" -e VENDOR_PUBLIC="$VENDOR_ADDRESS" -e ACCESS_TTL \
   -v "$HERE/vendor.mjs:/vendor.mjs:ro" node:22.14.0-alpine3.21 node /vendor.mjs >/dev/null
 export VENDOR_ADDRESS
 echo "VENDOR_ADDRESS=$VENDOR_ADDRESS" >> "$STATE/$NAME.env"

@@ -363,13 +363,14 @@ async function approval() {
  const sessionless=await asking({choice:'once',session:false});
  answer('A8 a Run with no session',sessionless.asked?'the same request':'none',`pending_controls on a Run started with no session_id too; the record's \`approval\`: ${JSON.stringify(sessionless.gtmworks)}`);
  // No answer: the Engine's own time limit (approvals.timeout, the profile's own key) refuses it.
+ const timeLimit=(await rawConfig(LEAD)).approvals?.timeout;
  await must('a short approval time limit',manage(`/api/config${q(LEAD)}`,{method:'PUT',body:{config:{approvals:{timeout:5}}}}));
  const silent=await asking({});
  answer('A9 no answer',silent.answer?.ran?'it ran':'it did not run',`after the time limit the Run ${silent.status}; ${String(silent.answer?.error??JSON.stringify(silent.answer)).slice(0,160)}`);
  const chat=await teamChat(LEAD);
  const team=await asking({chat});
  answer('A10 in a Team chat turn',team.asked?'asked':'not asked',`the Run reads ${team.status}; ${String(team.answer?.error??JSON.stringify(team.answer)).slice(0,200)}`);
- await must('the approval time limit back',manage(`/api/config${q(LEAD)}`,{method:'PUT',body:{config:{approvals:{timeout:300}}}}));
+ await must('the approval time limit back',manage(`/api/config${q(LEAD)}`,{method:'PUT',body:{config:{approvals:{timeout:timeLimit??300}}}}));
 }
 
 // --- 4. Deleting a profile while the main Agent's own Run is open -------------------------------------------------------

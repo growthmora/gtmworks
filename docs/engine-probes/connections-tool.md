@@ -6,7 +6,7 @@ gtmworks added, it answers at once with the vendor's sign-in link, and the link 
 gtmworks's own way back. But the Engine's callback route, where gtmworks hands the person's answer on, does not know the
 tool's sign-in: the tool's flow waits in the gateway's own process, on a loopback receiver of its own. A route of
 gtmworks's plugin that hands the answer to that receiver finishes it, and the Apps screen then reads the App connected.
-Its tools reach that Agent's Runs on the gateway's housekeeping (one to two minutes later in the runs here, with no
+Its tools reach that Agent's Runs on the gateway's housekeeping (62 to 123 s later in the runs here, with no
 restart), not in the same session's next turn. With no hosted account, the tool installs
 nothing new from a Conversation: a hosted connector needs the Nous portal, and a catalogue App it installs itself sends
 the person's browser back to the Engine's own loopback.
@@ -25,6 +25,8 @@ differs from the one recorded, and removes everything it made. The person's side
 opens the vendor's page and follows its redirect, as a browser on another machine would.
 
 # 1. The questions, and the pass rule written before the run
+
+A row whose rule is "Recorded" is a question the issue asks as "what happens", with no yes or no: its answer is recorded and held on the next run.
 
 | # | Question | Passes when |
 | --- | --- | --- |
@@ -88,8 +90,8 @@ opens the vendor's page and follows its redirect, as a browser on another machin
    this tool; the plugin's section of its prompt tells it to `authorize` (with `mcp: true`) an App in its profile, and
    for anything else to ask an Administrator to add it on the Apps screen. With no hosted account, hosted connectors are
    refused (C3, C10); buying one is out of the spec's scope.
-3. **The App's tools reach the Agent's Runs within one or two minutes** (C7b), on the gateway's housekeeping, with no
-   restart. The plugin's answer to the person's sign-in says so ("ready in a minute or two"), or the plugin asks the gateway to
+3. **The App's tools reach the Agent's Runs within a few minutes** (C7b: 62 to 123 s here), on the gateway's housekeeping, with no
+   restart. The plugin's answer to the person's sign-in says so ("ready in a few minutes"), or the plugin asks the gateway to
    reconcile that profile at once, as `servers.py` already does for #1108 (`reconcile_mcp_servers_with_config` inside
    the profile's runtime scope), measured in #1133.
 4. Its writes respect the managed configuration (C11) and the Apps screen sees the App like any other (C12): nothing to

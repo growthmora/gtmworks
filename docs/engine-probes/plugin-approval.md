@@ -23,13 +23,15 @@ Engine's route and with gtmworks's own `readRun`, and answers with gtmworks's `p
 
 # 1. The questions, and the pass rule written before the run
 
+A row whose rule is "Recorded" is a question asked as "what happens": its answer is recorded and held on the next run.
+
 | # | Question | Passes when |
 | --- | --- | --- |
 | A1 | Does a plugin tool raise the Engine's approval request in a Run? | The Run reads `waiting_for_approval` with the plugin's words before the tool runs. |
 | A2 | Does gtmworks see it, as it draws one in a Conversation? | gtmworks's `readRun` gives the Run a `permission`. |
 | A3 | Does gtmworks's answer reach it? | gtmworks's `permitRun` answers `answered`. |
 | A4, A5 | Does the person's answer reach the tool? | `once`: the tool runs. `deny`: it does not. |
-| A6 | Can one `always` let later calls through? | A call after an `always` asks again. |
+| A6 | Can one `always` let later calls through, with a rule key new for each call (the way #1136 would ask)? | A call after an `always` asks again. A stable key is not what the removal would use, and was not run. |
 | A7 | And from inside the tool's own handler? | The same request, and the handler gets the answer. |
 | A8 | And a Run with no session? | Recorded. |
 | A9 | And with no answer? | The tool does not run. |
@@ -48,13 +50,14 @@ Engine's route and with gtmworks's own `readRun`, and answers with gtmworks's `p
 | A7 | **Yes.** `request_tool_approval` inside the handler raised the same request; on `once` it returned `{"approved": true}`. |
 | A8 | **The same request**, in `pending_controls`, on a Run started with no `session_id`. |
 | A9 | **It did not run.** With the profile's `approvals.timeout` at 5 s and no answer: "BLOCKED: Action timed out without user response. …", and the Run completed. |
-| A10 | **Not asked.** In the main Agent's Bot Chat the Run's record never showed the request (a Bot Chat turn is run by the chat's own queue; its prompts reach only a viewer on the gateway's socket, `team-chat-viewer.md` and `bot-mode.md` question 7), and the action was refused at the time limit. |
+| A10 | **Not asked on the Run.** In the main Agent's Bot Chat the Run's record never showed the request, and the action was refused at the time limit. Where the prompt went instead was not watched here (section 3). |
 
 # 3. Read, not run
 
 - **A dangerous command.** A command Hermes flags goes through the same gate (`tools/approval.py`,
   `_run_approval_gate`, `_human_decision`), so it parks the same way in a Conversation and gtmworks misses it the same
   way (#1139). The probe ran only the plugin's rule.
+- **Where a Team chat's prompt goes (A10).** A Bot Chat turn is run by the chat's own queue, and its prompts reach a viewer on the gateway's socket (`team-chat-viewer.md`, `bot-mode.md` question 7); this probe did not attach one.
 - **`session`.** The Engine offers `session`; gtmworks offers `once`, `always` and `deny`. With a rule key new for each
   call, `session` lets nothing later through either.
 - **The hook through `tool_call`.** The hook fired for the plugin tool reached through `tool_call` (A1); the bridge

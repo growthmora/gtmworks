@@ -21,6 +21,8 @@ the same way, is removed as Settings removes one (gtmworks's `removeAgent`), for
 
 # 1. The questions, and the pass rule written before the run
 
+A row whose rule is "Recorded" is a question the issue asks as "what happens": its answer is recorded and held on the next run.
+
 | # | Question | Passes when |
 | --- | --- | --- |
 | D1 | What does the Engine answer the tool? | It deletes the profile from inside the main Agent's open Run and answers within the tool's call. |
