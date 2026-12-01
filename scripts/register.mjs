@@ -20,9 +20,11 @@ const groupField = {
 };
 const copies = 'copies from the Engine';
 export const kinds = ['pushes to the Engine', 'checks and corrects', 'serves the Activity log', 'drives Runs', copies];
+// What a foreign key onto the Agents table does to its row when an Agent is removed (#1107).
+export const keyActions = ['cascade', 'set null', 'set default', 'restrict', 'no action'];
 
 /**
- * @typedef {{group:string,why:string,goes?:string,check?:string,columns?:Record<string,string>}} TableEntry
+ * @typedef {{group:string,why:string,goes?:string,check?:string,columns?:Record<string,string>,agentKeys?:Record<string,string>}} TableEntry
  * @typedef {{kind:string,does:string,why?:string}} LoopEntry
  * @typedef {{does:string,gone:string}} GoneLoopEntry
  * @typedef {{about?:string,tables:Record<string,TableEntry>,loops:Record<string,LoopEntry>,gone?:Record<string,GoneLoopEntry>}} Register
@@ -37,6 +39,18 @@ export const snapshotTables = schema => [...schema.matchAll(/^CREATE TABLE publi
 /** Every column the schema snapshot makes for each table. @param {string} schema @returns {Map<string,string[]>} */
 export const snapshotColumns = schema => new Map([...schema.matchAll(/^CREATE TABLE public\.(\w+) \(([\s\S]*?)^\);/gm)]
  .map(match => [match[1], [...match[2].matchAll(/^    (?!CONSTRAINT\b)(\w+) /gm)].map(column => column[1])]));
+/**
+ * Every foreign key the schema snapshot makes onto the Agents table, `hermes_agents`, by its table and its name, with
+ * what it does to its row when an Agent is removed (#1107). @param {string} schema @returns {Map<string,Map<string,string>>}
+ */
+export function snapshotAgentKeys(schema) {
+ /** @type {Map<string,Map<string,string>>} */ const keys = new Map();
+ for (const match of schema.matchAll(/^ALTER TABLE ONLY public\.(\w+)\n {4}ADD CONSTRAINT (\w+) FOREIGN KEY \([^)]*\) REFERENCES public\.hermes_agents\([^)]*\)([^;]*);/gm)) {
+  const action = (/\bON DELETE (CASCADE|SET NULL|SET DEFAULT|RESTRICT|NO ACTION)\b/.exec(match[3])?.[1] || 'NO ACTION').toLowerCase();
+  keys.set(match[1], (keys.get(match[1]) || new Map()).set(match[2], action));
+ }
+ return keys;
+}
 /** Every loop the worker starts, by the name it gives `loop(...)`, in any quote. @param {string} worker */
 export const workerLoops = worker => [...worker.matchAll(/(?<![\w.$])loop\s*\(\s*(['"`])((?:(?!\1)[^\\]|\\.)+)\1/g)].map(match => match[2]);
 /**
@@ -62,12 +76,12 @@ const unexplained = (/** @type {LoopEntry} */ entry) => entry.kind === copies &&
 
 /**
  * Every way the register and the tree disagree, as sentences; none when it holds.
- * @param {{register:Register,tables:string[],loops:string[],off:Map<string,string[]>,offColumns?:Map<string,{column:string,checks:string[]}[]>,columns?:Map<string,string[]>,repeated?:string[],adr?:string[]}} tree
+ * @param {{register:Register,tables:string[],loops:string[],off:Map<string,string[]>,offColumns?:Map<string,{column:string,checks:string[]}[]>,columns?:Map<string,string[]>,agentKeys?:Map<string,Map<string,string>>,repeated?:string[],adr?:string[]}} tree
  * `tables` are the snapshot's, `loops` the worker's, `off` each table a switch-off check lists with that check's file,
  * `offColumns` each column a switch-off check lists with that check's file, `columns` every table's columns in the snapshot,
- * `adr` the loops ADR 0036's exceptions record.
+ * `agentKeys` every foreign key of the snapshot onto the Agents table with its action, `adr` the loops ADR 0036's exceptions record.
  */
-export function registerFaults({ register, tables, loops, off, offColumns = new Map(), columns = new Map(), repeated = [], adr = [] }) {
+export function registerFaults({ register, tables, loops, off, offColumns = new Map(), columns = new Map(), agentKeys = new Map(), repeated = [], adr = [] }) {
  const faults = repeated.map(name => `${name} is on the register twice`);
  const entries = register.tables || {}; const running = register.loops || {}; const gone = register.gone || {};
  for (const name of tables) if (!(name in entries)) faults.push(`${name} is in the schema snapshot and not on the register`);
@@ -94,6 +108,19 @@ export function registerFaults({ register, tables, loops, off, offColumns = new 
   if (!(columns.get(table) || []).includes(column)) faults.push(`${table}.${column} is a switched-off column the schema does not make`);
   if (!said(why)) faults.push(`${table}.${column} has no reason`);
   if (!(offColumns.get(table) || []).some(item => item.column === column)) faults.push(`${table}.${column} is on the register as switched off and no switch-off check lists it`);
+ }
+ // Removing an Agent reaches a switched-off table only through a foreign key onto the Agents table, and the register
+ // names each one with its action, so the table's removal spec knows the key leaves with it (#1107).
+ for (const [table, keys] of agentKeys) if (entries[table]?.group === 'off') for (const [key, action] of keys) {
+  const listed = (entries[table].agentKeys || {})[key];
+  const does = action === 'cascade' ? 'cascades' : action === 'set null' ? 'sets its Agent to null' : `is ${action}`;
+  if (listed === undefined) faults.push(`${table}.${key} ${does} ${action === 'cascade' ? 'into' : 'in'} a switched-off table when an Agent is removed, and the register lacks it`);
+  else if (listed !== action) faults.push(`${table}.${key} ${does} when an Agent is removed, and the register says ${listed}`);
+ }
+ for (const [table, entry] of Object.entries(entries)) for (const [key, action] of Object.entries(entry.agentKeys || {})) {
+  if (!keyActions.includes(action)) faults.push(`${table}.${key} has no action of ${keyActions.join(', ')}`);
+  if (entry.group !== 'off') faults.push(`${table}.${key} is on the register, and ${table} is not off`);
+  else if (!agentKeys.get(table)?.has(key)) faults.push(`${table}.${key} is on the register and the schema makes no such key onto the Agents table`);
  }
  for (const name of new Set(loops)) if (!(name in running)) faults.push(`the worker runs the loop ${name}, which the register lacks`);
  for (const [name, entry] of Object.entries(running)) {
@@ -137,7 +164,7 @@ export function registerPage(register) {
  const lines = [
   '# The register of tables and worker loops',
   '',
-  `Generated from \`${REGISTER}\` by \`node scripts/register.mjs write\`; never edit it by hand. \`tests/register.test.mjs\` fails when the register misses a table of \`supabase/schema.sql\` or a loop of \`worker/index.mjs\`, names one they lack, gives an entry no reason, puts a table in no group or in \`open\` (#1100), calls a table off that no switch-off check lists, misses a switched-off column one lists (#1033, #1090), leaves a loop that copies from the Engine out of ADR 0036's exceptions (#1100), or the worker runs a loop the register lists as gone (#1098).`,
+  `Generated from \`${REGISTER}\` by \`node scripts/register.mjs write\`; never edit it by hand. \`tests/register.test.mjs\` fails when the register misses a table of \`supabase/schema.sql\` or a loop of \`worker/index.mjs\`, names one they lack, gives an entry no reason, puts a table in no group or in \`open\` (#1100), calls a table off that no switch-off check lists, misses a switched-off column one lists (#1033, #1090), leaves a loop that copies from the Engine out of ADR 0036's exceptions (#1100), the worker runs a loop the register lists as gone (#1098), or a foreign key from \`hermes_agents\` to a switched-off table is added, removed or changes its action without the register (#1107).`,
   '',
   `The move onto Hermes is done when no table is \`off\` and no loop copies from the Engine without a written reason (ADR 0036 item 3). A table carries one of four groups: ${groups.join(', ')}. Today: **${done ? 'done' : 'not done'}**.`,
   '',
@@ -153,6 +180,17 @@ export function registerPage(register) {
   ...kinds.map(kind => `| ${kind} | ${loops[kind]} |`),
   '',
  ];
+ const agentKeys = Object.entries(register.tables).flatMap(([table, entry]) => Object.entries(entry.agentKeys || {}).map(([key, action]) => ({ table, key, action })));
+ if (agentKeys.length) lines.push(
+  `## Removing an Agent reaches switched-off tables only through foreign keys (${agentKeys.length})`,
+  '',
+  'gtmworks\'s own code touches no switched-off table when an Agent is removed (#1091). The database\'s foreign keys onto `hermes_agents` still do: a `cascade` deletes the removed Agent\'s rows in that table, a `set null` writes its Agent id to null and keeps the row for the history that reads it. Each key leaves with its table in that table\'s removal spec (ADR 0036 item 6); none is dropped before (#1107).',
+  '',
+  '| Table | Foreign key | When an Agent is removed |',
+  '|---|---|---|',
+  ...agentKeys.map(({ table, key, action }) => `| \`${table}\` | \`${key}\` | ${action} |`),
+  '',
+ );
  for (const group of groups) {
   const rows = Object.entries(register.tables).filter(([, entry]) => entry.group === group);
   const extra = groupField[group];
