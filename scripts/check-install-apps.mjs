@@ -133,7 +133,8 @@ assert.equal(JSON.stringify(await servers()).includes(token),false,'no token in 
 // Agent's Run (ADR 0042) and answers at once with the vendor's link; the plugin refuses it in a session no Administrator
 // asked in, and keeps the port of the sign-in it left waiting, so gtmworks's own callback — which the Engine's route
 // does not know — finishes it through the plugin's relay. The App is the OAuth server this check serves, already on the
-// Agent's Apps screen with gtmworks's way back.
+// Agent's Apps screen with gtmworks's way back, under a name nothing signed in to before: Hermes keeps a sign-in's token
+// after the server is removed, so an App this check connected earlier would answer with no link at all.
 const toolPort=9124; const toolModel=createServer((request,response)=>{
  let raw=''; request.on('data',chunk=>{raw+=chunk;}); request.on('end',()=>{
   if(request.method!=='POST'||!request.url.endsWith('/chat/completions')) { response.writeHead(404); return response.end(); }
@@ -174,11 +175,11 @@ try {
  const {data:talk}=await service.from('conversations').select('id').eq('company_id',company).eq('person_id',user.id).limit(1).maybeSingle();
  const conversation=talk?.id??randomUUID();
  // The Agent's App, as the Apps screen adds it: in the profile, with gtmworks's way back.
- assert.equal(await prepareServer(target,{key:'check-oauth',url:`${publicUrl}/oauth/mcp`,auth:'oauth',redirectUri:back('check-oauth')}),null,'the tool\'s App is on the Agent\'s Apps screen');
+ assert.equal(await prepareServer(target,{key:'check-tool-oauth',url:`${publicUrl}/oauth/mcp`,auth:'oauth',redirectUri:back('check-tool-oauth')}),null,'the tool\'s App is on the Agent\'s Apps screen');
  assert.equal((await manageAt('/api/config',{method:'PUT',body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:`http://web:${toolPort}/v1`,api_key:'fake-model-key',context_length:128000}}})})).status,200,`${profile} asks this check's model`);
  const call=args=>`Use the App I asked for.\nCALL manage_connections ${JSON.stringify(args)}`;
  const run=async session=>{
-  const started=await fetch(`${target.address}/p/${encodeURIComponent(profile)}/v1/runs`,{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:JSON.stringify({input:call({action:'authorize',connectors:[{name:'check-oauth',mcp:true}]}),session_id:session})});
+  const started=await fetch(`${target.address}/p/${encodeURIComponent(profile)}/v1/runs`,{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:JSON.stringify({input:call({action:'authorize',connectors:[{name:'check-tool-oauth',mcp:true}]}),session_id:session})});
   assert.equal(started.status,202,'the Run starts');
   const {run_id}=await started.json();
   for(let left=120;left>0;left--) {
@@ -204,23 +205,25 @@ try {
  assert.equal((await run(session)).status,'completed');
  const target_=(await toolAnswers(session)).at(-1)?.targets?.[0]??{};
  assert.equal(target_.state,'initiated',JSON.stringify(target_).slice(0,300));
+ assert.equal(typeof target_.connect_url,'string',`the tool answers with the vendor's link: ${JSON.stringify(target_).slice(0,300)}`);
  const link=new URL(String(target_.connect_url));
- assert.equal(link.searchParams.get('redirect_uri'),back('check-oauth'),'the sign-in comes back to gtmworks');
+ assert.equal(link.searchParams.get('redirect_uri'),back('check-tool-oauth'),'the sign-in comes back to gtmworks');
+ assert.ok(link.searchParams.get('state'),'the link names the sign-in');
  const answer=await fetch(link,{redirect:'manual'}).then(page=>{ const back_=new URL(String(page.headers.get('location'))); return {code:back_.searchParams.get('code'),state:back_.searchParams.get('state')}; });
  // The live read of that Run keeps the open sign-in row; the person comes back to the Conversation with the vendor's answer.
  const engine=await agentEngine(person,{company,agent:lead.id});
  assert.equal(engine.state,'found');
  const kept=await noteToolSignIns(person,{company,conversation,profile,session,on:engine.engine});
- assert.deepEqual(kept,['check-oauth'],'the sign-in is kept for that App');
- const finished=await finishCompanyAppSignIn(person,{person:user.id,app:'check-oauth',answer});
+ assert.deepEqual(kept,['check-tool-oauth'],'the sign-in is kept for that App');
+ const finished=await finishCompanyAppSignIn(person,{person:user.id,app:'check-tool-oauth',answer});
  const slug=(await service.from('companies').select('slug').eq('id',company).single()).data?.slug??null;
  assert.deepEqual(finished,{slug,outcome:'connected',conversation},'the person finishes it and comes back to the Conversation');
  let state='attention';
- for(let tries=0;tries<20&&state!=='connected';tries++) { await new Promise(resolve=>setTimeout(resolve,500)); state=await stateOf('check-oauth'); }
+ for(let tries=0;tries<20&&state!=='connected';tries++) { await new Promise(resolve=>setTimeout(resolve,500)); state=await stateOf('check-tool-oauth'); }
  assert.equal(state,'connected','the Apps screen reads the App connected for that Agent');
- const logged=(await service.from('company_audit').select('actor_id,agent_id,action,app').eq('company_id',company).eq('app','check-oauth')).data??[];
+ const logged=(await service.from('company_audit').select('actor_id,agent_id,action,app').eq('company_id',company).eq('app','check-tool-oauth')).data??[];
  assert.ok(logged.some(row=>row.action==='app_connected'&&row.actor_id===user.id&&row.agent_id===lead.id),'the Activity log names the person and the Agent');
- assert.deepEqual(await disconnectApp(target,'check-oauth'),{state:'disconnected'},'check-oauth removed');
+ assert.deepEqual(await disconnectApp(target,'check-tool-oauth'),{state:'disconnected'},'check-tool-oauth removed');
  console.log(JSON.stringify({connections:'refused without an Owner\'s mark; a link back to gtmworks; finished through the plugin\'s relay; connected for the Agent; logged'}));
 } finally { toolModel.close(); }
 
