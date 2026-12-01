@@ -670,7 +670,7 @@ test('a sign-in Hermes’s connections tool started is kept for its Agent and fi
   assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',person:owner,on:on(targets),run:'run_new'}),['old-app','my-oauth'],'this turn\'s sign-ins, and none of an earlier turn');
   assert.deepEqual(signIns.map(row=>[row.app,row.agent_id]),[['old-app',lead],['my-oauth',lead]],'each kept for its App and that Agent');
   assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',person:owner,on:on(targets),run:'run_new'}),[],'an answer already kept opens no second row');
-  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets),on:on(targets)}),[],'the page\'s read opens none either');
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',person:owner,on:on(targets)}),[],'the page\'s read opens none either');
   assert.equal(signIns.length,2);
   // The Engine's own callback route knows no such flow: it answers expired, and the plugin's relay finishes it. An answer
   // whose state is not this sign-in's is refused before any relay, and an ordinary Apps-screen row is never relayed.
@@ -693,6 +693,16 @@ test('a sign-in Hermes’s connections tool started is kept for its Agent and fi
   assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets)}),[],'a finished sign-in is never opened again');
   assert.equal(signIns.length,2,'and no second row is made');
   assert.equal(JSON.stringify([fake.settings.appTokens,...signIns]).includes('state-oauth-1'),false,'no code or state is kept in the row');
+  // The same App authorized twice in one turn: the latest link is the one kept, even after the first answer's row was
+  // already kept in an earlier read of that turn (a live reader that saw the first call end).
+  const twice=states=>({state:'found',messages:[
+   {role:'user',timestamp:said+10,display_metadata:{submission_id:'run_twice'},content:'authorize it again'},
+   ...states.map((state,at)=>({role:'tool',timestamp:said+11+at,tool_name:'manage_connections',content:JSON.stringify({targets:[{name:'my-oauth',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=${state}&redirect_uri=${encodeURIComponent(back('my-oauth'))}`}]})}))]});
+  const twiceOn=states=>({profile,sessions:{messages:async()=>twice(states)}});
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-2',person:owner,on:twiceOn(['state-first-1']),run:'run_twice'}),['my-oauth']);
+  const firstFlow=signIns.at(-1).flow_id;
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-2',person:owner,on:twiceOn(['state-first-1','state-second-2']),run:'run_twice'}),['my-oauth'],'the latest authorization of that turn replaces the first');
+  assert.notEqual(signIns.at(-1).flow_id,firstFlow,'the kept flow is the newest one');
  } finally { await fake.close(); }
 });
 

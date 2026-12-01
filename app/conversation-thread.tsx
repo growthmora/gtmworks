@@ -50,9 +50,30 @@ const arrivals=(messages:ConversationRecord['messages']):Arrival[]=>{
  });
 };
 // A link an Agent says in its reply is one the person can open (an App's sign-in link, #1133): the words stay as the
-// Agent wrote them, each http(s) address is an anchor, and it opens away from the Conversation the person comes back to.
-const linkIn=/(https?:\/\/[^\s<>"']+)/g;
-const linked=(text:string)=>text.split(linkIn).map((part,at)=>at%2?<a key={at} className="link" href={part} target="_blank" rel="noreferrer">{part}</a>:part);
+// Agent wrote them, each address is an anchor that opens away from the Conversation the person comes back to, and a
+// markdown link keeps its own words. An address ends where the sentence does: its trailing punctuation, and a closing
+// bracket it did not open, are the reply's.
+const linkIn=/\[([^\]]{1,200})\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"']+)/g;
+function tidyAddress(url:string) {
+ let end=url.length;
+ while(end>0&&/[.,;:!?'"]/.test(url[end-1])) end--;
+ let one=url.slice(0,end);
+ while(one.endsWith(')')&&(one.split(')').length>one.split('(').length)) { one=one.slice(0,-1); while(one&&/[.,;:!?'"]/.test(one.at(-1)??'')) one=one.slice(0,-1); }
+ return one;
+}
+function linked(text:string) {
+ const parts:ReactNode[]=[]; let at=0;
+ for(const found of text.matchAll(linkIn)) {
+  const index=found.index??0;
+  const markdown=found[2]!==undefined;
+  const href=markdown?/** @type {string} */(found[2]):tidyAddress(found[3]);
+  if(index>at) parts.push(text.slice(at,index));
+  parts.push(<a key={index} className="link" href={href} target="_blank" rel="noreferrer">{markdown?found[1]:href}</a>);
+  at=index+(markdown?found[0].length:href.length);
+ }
+ if(at<text.length) parts.push(text.slice(at));
+ return parts;
+}
 // A card can be drawn first in a turn of its own and moved into the Agent's reply once it is in, which draws it again
 // as a new element: the element names its turn, so the moved card stays still.
 const madeArrival=(message:ConversationRecord['messages'][number],agent:string):Arrival=>({key:`made:${agent}`,element:`${message.kind||'m'}${message.id}/made:${agent}`});

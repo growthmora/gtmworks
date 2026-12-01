@@ -54,7 +54,7 @@ const transcript = (record: ConversationRecord, language: 'en' | 'ar' = 'en', wo
 const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Draft the long launch plan', created_at: at };
 
 // #1133: an App's sign-in link an Agent says in its reply is a link the person can open, in a new tab, the words as the
-// Agent wrote them.
+// Agent wrote them; a markdown link keeps its own words, and a sentence's punctuation is not the address's.
 test('a link an Agent says in its reply opens, and its words stay the reply\'s', async () => {
  const link='https://mcp.example/authorize?state=abc&redirect_uri=https%3A%2F%2Fapp.example%2Fapi%2Fapps%2Fcallback%2Fmy-app';
  const screen=await render(transcript(talk([sent, { id: 2, author: 'agent', author_name: 'Mona', body: `Sign in here: ${link} and tell me.`, created_at: at }])));
@@ -63,6 +63,16 @@ test('a link an Agent says in its reply opens, and its words stay the reply\'s',
  await expect.element(anchor).toHaveAttribute('target','_blank');
  await expect.element(anchor).toHaveTextContent(link);
  await expect.element(screen.getByText(/Sign in here:/)).toBeVisible();
+});
+
+test('a markdown link and a sentence\'s punctuation leave the address whole', async () => {
+ const address='https://mcp.example/authorize?state=abc123456&app=my-app';
+ const screen=await render(transcript(talk([sent, { id: 2, author: 'agent', author_name: 'Mona', body: `Open [Authorize](${address}), then say when you are done.`, created_at: at }])));
+ const anchor=screen.getByRole('link',{name:'Authorize'});
+ await expect.element(anchor).toHaveAttribute('href',address);
+ await expect.element(screen.getByText(/then say when you are done/)).toBeVisible();
+ const bare=await render(transcript(talk([sent, { id: 3, author: 'agent', author_name: 'Mona', body: `Sign in at ${address}.`, created_at: at }])));
+ await expect.element(bare.getByRole('link',{name:address})).toHaveAttribute('href',address);
 });
 
 test('while the Agent works the transcript says so, and the line goes once the reply is in the record', async () => {
