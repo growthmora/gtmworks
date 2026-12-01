@@ -88,7 +88,7 @@ select is((select count(*)::int from public.conversations where company_id='1000
  'the sidebar''s read of current Conversations leaves them out in the database');
 select is((select archived_by::text from public.conversations where id=pg_temp.chat(1)),'20000000-0000-0000-0000-000000000002','who archived it is kept');
 select is((select string_agg(subject||':'||coalesce(card_id::text,'-')||':'||(details->>'title'),',' order by details->>'title') from public.company_log where action='conversation_archived'),
- 'agent:-:Busy,agent:-:Plans','each archive is logged on its Conversation''s Agent, private to its person: no old-board Card is read (#1093)');
+ 'agent:-:Ari,agent:-:Ari','each archive is logged on its Conversation''s Agent, private to its person, titled by its Agent: no old-board Card and no old message is read (#1093, #1094)');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select is((select coalesce(string_agg(subject,','),'') from public.company_log where action='conversation_archived'),'','another Member reads none of them: each is its person''s private row now');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
@@ -97,10 +97,10 @@ select is(pg_temp.waits(),'','and nothing waits on its person any more');
 select is((select count(*)::int from public.work_cards where title='Plans card'),1,'its Card is left on the board');
 
 reset role;
-select is((select string_agg(kind||':'||state,',' order by kind) from public.reply_cards where conversation_id=pg_temp.chat(2)),'hand:closed,permission:closed,question:closed',
- 'the question, the permission and the handed step close unanswered');
-select ok((select failed_at is not null from public.conversation_queued_turns where conversation_id=pg_temp.chat(2)),'the turn waiting behind the Run never starts');
-select ok(exists(select 1 from public.stopped_runs where conversation_id=pg_temp.chat(2) and run_id='busy-run'),'the open Run is kept as stopped, for the worker to stop in the Engine');
+select is((select string_agg(kind||':'||state,',' order by kind) from public.reply_cards where conversation_id=pg_temp.chat(2)),'hand:open,permission:open,question:open',
+ 'archiving reaches no reply card of the old record: they are no one''s work since #883 (#1094)');
+select ok((select failed_at is null from public.conversation_queued_turns where conversation_id=pg_temp.chat(2)),'nor the turn the old record queued behind the Run (#1094)');
+select ok(not exists(select 1 from public.stopped_runs where conversation_id=pg_temp.chat(2)),'nor the old record''s stopped Runs: the server stops the open Run on the Engine (#1094)');
 select is((select count(*)::int from public.conversation_messages where conversation_id in (pg_temp.chat(1),pg_temp.chat(2))),3,'nothing written in them is gone');
 select is((select archived_at from public.conversations where id=pg_temp.chat(5)),null,'another person''s Conversation is left as it was');
 
@@ -126,7 +126,7 @@ select is(pg_temp.answer($$select public.restore_conversations('10000000-0000-00
  'the Manager restores their archived one; a current one is left as it is');
 select is(pg_temp.listed(false),'4,3,1','it is back in the current list');
 select is((select archived_by from public.conversations where id=pg_temp.chat(1)),null,'and no longer names who archived it');
-select is((select count(*)::int from public.reply_cards where conversation_id=pg_temp.chat(2) and state='open'),0,'restoring starts nothing again');
+select is((select count(*)::int from public.reply_cards where conversation_id=pg_temp.chat(2) and state='open'),3,'restoring writes nothing of the old record either (#1094)');
 reset role;
 set local role service_role;
 select is((select string_agg(right(conversation::text,1)||':'||archived::text,',' order by conversation) from public.conversation_sessions_to_mark()),'1:false,2:true',
@@ -164,9 +164,11 @@ select set_config('request.jwt.claim.sub','',true);
 select is(pg_temp.answer($$select public.archive_conversations('10000000-0000-0000-0000-000000000001',array[pg_temp.chat(5)])$$),'42501','nobody signed in is refused');
 reset role;
 
--- A message sent or queued before the archive, whose start was on its way when it was archived, lands after it: that
--- is no new writing, so the Conversation stays archived, and its Run is stopped as it lands. The Contributor's "Theirs"
--- has a turn queued behind its Run whose start is on its way; the Manager's "Plans" a direct send on its way.
+-- A message the old Conversation record sent or queued before the archive, whose start was on its way when it was
+-- archived, lands after it. Nothing writes that record since #883, and archiving no longer reaches it (#1094): it puts
+-- no stop on the record's reservations, so a landing is a write like any other, and the old record keeps no stopped
+-- Run. The Contributor's "Theirs" has a turn queued behind its Run whose start is on its way; the Manager's "Plans" a
+-- direct send on its way.
 insert into public.conversation_queued_turns(conversation_id,send_key,company_id,person_id,agent_id,message,queued_at) values
  (pg_temp.chat(5),'e6742000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a6740000-0000-0000-0000-000000000001','Queued before','2026-11-05 09:05Z');
 insert into public.conversation_run_reservations(conversation_id,send_key,company_id,connection_id,person_id,agent_id,message,profile,start_attempts,created_at) values
@@ -182,14 +184,21 @@ select ok((select failed_at is null from public.conversation_queued_turns where 
 set local role service_role;
 select ok(public.record_conversation_turn(pg_temp.chat(5),'e6742000-0000-0000-0000-000000000005','theirs-late-run','c6740000-0000-0000-0000-000000000001'),'the queued turn''s start lands after the archive');
 reset role;
-select ok((select archived_at is not null from public.conversations where id=pg_temp.chat(5)),'and leaves its Conversation archived');
-select ok(exists(select 1 from public.stopped_runs where conversation_id=pg_temp.chat(5) and run_id='theirs-late-run'),'its Run is stopped as it lands');
+select ok((select archived_at is null from public.conversations where id=pg_temp.chat(5)),'it brings its Conversation back, as any write in it: the archive put no stop on it (#1094)');
+select ok(not exists(select 1 from public.stopped_runs where conversation_id=pg_temp.chat(5)),'and the old record keeps no stopped Run of it (#1094)');
 set local role authenticated;
 select ok(public.send_conversation_message(pg_temp.chat(1),'10000000-0000-0000-0000-000000000001','a6740000-0000-0000-0000-000000000001','Sent before',
  'e6742000-0000-0000-0000-000000000006','plans-late-run','c6740000-0000-0000-0000-000000000001'),'the direct send''s record lands after the archive');
 reset role;
-select ok((select archived_at is not null from public.conversations where id=pg_temp.chat(1)),'and leaves its Conversation archived too');
-select ok(exists(select 1 from public.stopped_runs where conversation_id=pg_temp.chat(1) and run_id='plans-late-run'),'its Run is stopped as it lands');
+select ok((select archived_at is null from public.conversations where id=pg_temp.chat(1)),'it brings its Conversation back too (#1094)');
+select ok(not exists(select 1 from public.stopped_runs where conversation_id=pg_temp.chat(1) and run_id='plans-late-run'),'and the old record keeps no stopped Run of it either (#1094)');
+-- Both are archived again by their people, as before the landing.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
+select public.archive_conversations('10000000-0000-0000-0000-000000000001',array[pg_temp.chat(5)]);
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select public.archive_conversations('10000000-0000-0000-0000-000000000001',array[pg_temp.chat(1)]);
+reset role;
 
 -- A Run stopped before it replied still names its Engine session, so the archived Conversation has a session to mark.
 set local role service_role;

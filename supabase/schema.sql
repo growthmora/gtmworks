@@ -590,20 +590,12 @@ CREATE FUNCTION public.agent_permission_grants(c uuid, agent uuid) RETURNS TABLE
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select distinct on (g.entry) g.entry,p.name,g.at from (
-  select a entry,r.decided_by who,r.decided_at at from public.reply_cards r join public.conversations v on v.id=r.conversation_id and v.company_id=r.company_id
-   cross join unnest(r.allows) a
-   where r.company_id=c and v.agent_id=agent and r.kind='permission' and r.state='decided' and r.content->>'choice'='always'
-  union all
-  select a,q.decided_by,q.decided_at from public.channel_permissions q join public.channel_runs u on u.message_id=q.message_id and u.run_id=q.run_id
-   cross join unnest(q.allows) a
-   where q.company_id=c and u.agent_id=agent and q.state='decided' and q.content->>'choice'='always'
-  union all
-  select w.entry,w.allowed_by,w.allowed_at from public.agent_permission_allowed w where w.company_id=c and w.agent_id=agent
- ) g join public.people p on p.id=g.who
- where not exists(select 1 from public.agent_permission_revoked x where x.agent_id=agent and x.company_id=c and x.entry=g.entry and x.revoked_at>=g.at)
+ select distinct on (w.entry) w.entry,p.name,w.allowed_at
+ from public.agent_permission_allowed w join public.people p on p.id=w.allowed_by
+ where w.company_id=c and w.agent_id=agent
+  and not exists(select 1 from public.agent_permission_revoked x where x.agent_id=agent and x.company_id=c and x.entry=w.entry and x.revoked_at>=w.allowed_at)
   and public.is_member(c) and public.can_see_agent(c,agent) and exists(select 1 from public.hermes_agents h where h.id=agent and h.company_id=c)
- order by g.entry,g.at desc;
+ order by w.entry,w.allowed_at desc;
 $$;
 
 ALTER FUNCTION public.agent_permission_grants(c uuid, agent uuid) OWNER TO postgres;
@@ -618,18 +610,9 @@ CREATE FUNCTION public.agent_permission_inflight(c uuid, agent uuid) RETURNS SET
     AS $$
 begin
  perform public.check_permission_revoke(c,agent);
- return query select distinct g.entry from (
-  select a entry,r.decided_at at from public.reply_cards r join public.conversations v on v.id=r.conversation_id and v.company_id=r.company_id
-   cross join unnest(r.allows) a
-   where r.company_id=c and v.agent_id=agent and r.kind='permission' and r.content->>'choice'='always'
-    and r.state='decided' and r.decided_at>now()-interval '5 minutes'
-  union all
-  select a,q.decided_at from public.channel_permissions q join public.channel_runs u on u.message_id=q.message_id and u.run_id=q.run_id
-   cross join unnest(q.allows) a
-   where q.company_id=c and u.agent_id=agent and q.content->>'choice'='always'
-    and q.state='decided' and q.decided_at>now()-interval '5 minutes'
- ) g
- where not exists(select 1 from public.agent_permission_revoked x where x.agent_id=agent and x.company_id=c and x.entry=g.entry and x.revoked_at>=g.at);
+ return query select distinct w.entry from public.agent_permission_allowed w
+  where w.company_id=c and w.agent_id=agent and w.allowed_at>now()-interval '5 minutes'
+   and not exists(select 1 from public.agent_permission_revoked x where x.agent_id=agent and x.company_id=c and x.entry=w.entry and x.revoked_at>=w.allowed_at);
 end $$;
 
 ALTER FUNCTION public.agent_permission_inflight(c uuid, agent uuid) OWNER TO postgres;
@@ -642,22 +625,8 @@ CREATE FUNCTION public.agent_permission_sending(c uuid, agent uuid) RETURNS TABL
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-#variable_conflict use_column
 begin
  perform public.check_permission_revoke(c,agent);
- -- A request kept before this migration has no `allows`: its entry is unknown (null), and a revoke waits for it as for
- -- one of its own entry (Codex on #499).
- return query select g.entry,bool_or(g.handed) from (
-  select a entry,coalesce(r.delivering_at>now()-interval '15 seconds',false) handed from public.reply_cards r
-   join public.conversations v on v.id=r.conversation_id and v.company_id=r.company_id
-   cross join unnest(coalesce(r.allows,array[null::text])) a
-   where r.company_id=c and v.agent_id=agent and r.kind='permission' and r.state='sending' and r.content->>'choice'='always'
-  union all
-  select a,coalesce(q.delivering_at>now()-interval '15 seconds',false) from public.channel_permissions q
-   join public.channel_runs u on u.message_id=q.message_id and u.run_id=q.run_id
-   cross join unnest(coalesce(q.allows,array[null::text])) a
-   where q.company_id=c and u.agent_id=agent and q.state='sending' and q.content->>'choice'='always'
- ) g group by g.entry;
 end $$;
 
 ALTER FUNCTION public.agent_permission_sending(c uuid, agent uuid) OWNER TO postgres;
@@ -1610,7 +1579,6 @@ begin
  for v in select o.id from public.own_conversations(c) o where o.id=any(chats) and o.archived_at is null order by o.id loop
   perform 1 from public.conversations x where x.id=v and x.archived_at is null for update;
   if not found then continue; end if;
-  perform public.stop_conversation_work(v);
   update public.conversations x set archived_at=now(), archived_by=auth.uid() where x.id=v;
   perform public.log_conversation_archive(v,true,auth.uid());
   return next v;
@@ -4977,8 +4945,7 @@ CREATE FUNCTION public.conversation_work_stops(conversation uuid) RETURNS TABLE(
     SET search_path TO ''
     AS $$
  select 'run'::text, v.agent_id, v.agent_name from public.conversations v
- where v.id=conversation and (cardinality(v.open_runs)>0
-  or exists(select 1 from public.agent_handovers h where h.conversation_id=v.id and h.state not in ('done','failed')));
+ where v.id=conversation and cardinality(v.open_runs)>0;
 $$;
 
 ALTER FUNCTION public.conversation_work_stops(conversation uuid) OWNER TO postgres;
@@ -6101,12 +6068,10 @@ begin
   -- A signed-in person's write (the request's role), however it reaches the row: the database's own maintenance is not
   -- a person changing a Member.
   if tg_op = 'UPDATE' and current_setting('role', true) = 'authenticated' and old.removed_at is null and not public.is_company_owner(old.company_id) then
-   if old.role = 'owner' and (new.role, new.grant_publishing, new.grant_money_figures, new.grant_customer_data, new.removed_at)
-      is distinct from (old.role, old.grant_publishing, old.grant_money_figures, old.grant_customer_data, old.removed_at) then
+   if old.role = 'owner' and to_jsonb(new) is distinct from to_jsonb(old) then
     raise exception 'ownerChangedByOwnerOnly' using errcode = '42501';
    end if;
-   if old.person_id = auth.uid() and (new.role, new.grant_publishing, new.grant_money_figures, new.grant_customer_data)
-      is distinct from (old.role, old.grant_publishing, old.grant_money_figures, old.grant_customer_data) then
+   if old.person_id = auth.uid() and to_jsonb(new) - 'removed_at' is distinct from to_jsonb(old) - 'removed_at' then
     raise exception 'ownGrantsUnchangeable' using errcode = '42501';
    end if;
   end if;
@@ -7468,7 +7433,7 @@ begin
   values(talk.company_id,v,actor,case when archived then 'archived' else 'restored' end) returning id into logged;
  select p.name into writer from public.people p where p.id=actor;
  perform public.log_chat_event(v,actor,'person',coalesce(writer,''),case when archived then 'conversation_archived' else 'conversation_restored' end,
-  jsonb_build_object('title',public.conversation_title(v,talk.agent_name)),actor,'conversation_archives',logged,now());
+  jsonb_build_object('title',talk.agent_name),actor,'conversation_archives',logged,now());
 end $$;
 
 ALTER FUNCTION public.log_conversation_archive(v uuid, archived boolean, actor uuid) OWNER TO postgres;
@@ -7486,7 +7451,6 @@ begin
  if auth.uid() is null or not public.is_member(c) then raise exception 'conversationArchiveNotAllowed' using errcode='42501'; end if;
  for v in select o.id from public.own_conversations(c) o where o.id=any(chats) order by o.id loop
   perform 1 from public.conversations x where x.id=v for update;
-  if archived then perform public.stop_conversation_work(v); end if;
   update public.conversations x set archived_at=null, archived_by=null, session_archived=null where x.id=v;
   perform public.log_conversation_archive(v,archived,auth.uid());
   return next v;

@@ -1,8 +1,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(48);
--- #166. What an "Always allow" keeps in the Engine is kept on the request (`allows`), so each standing entry names who
--- allowed it and when; everyone who sees the Agent reads that, only an active Owner or Manager who sees it may revoke,
+select plan(50);
+-- #166. Who allowed each entry an "Always allow" keeps in the Engine, and when, is the person's own record
+-- (record_permission_allowed, #883); the old reply cards are read by none of these functions (#1094); everyone who sees the Agent reads that, only an active Owner or Manager who sees it may revoke,
 -- and a revoke is one Company log row. RS Learning: 1 Owner, 2 Manager, 3 and 5 Contributors, 4 Viewer. Ads (own
 -- profile) is shown to 2-5; SEO (own profile) to nobody but the Owner. Karim is a Manager of Aleem only, whose Sara is
 -- another Company's Agent.
@@ -43,17 +43,14 @@ select results_eq($$select call_id,allows from public.reply_cards where kind='pe
  'a request keeps what always would keep, and none where always is not offered or the list is not one');
 select throws_ok($$update public.reply_cards set allows='{" padded"}' where call_id='b1'$$,'23514',null,'an entry is kept only as the Engine keys it');
 
--- Each person answers their own request; the Engine takes it.
+-- Each person answers their own request and the Engine takes it: the present path records who allowed each entry
+-- (lib/conversation-steer.ts, record_permission_allowed).
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select public.decide_permission('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000001',(select id from public.reply_cards where call_id='b1'),'always');
-select public.decide_permission('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000003',(select id from public.reply_cards where call_id='b3'),'always');
+select public.record_permission_allowed('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000001','{mcp:meta-ads/create_campaign}');
+select public.record_permission_allowed('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000003','{mcp:wordpress/publish_post}');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select public.decide_permission('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000002',(select id from public.reply_cards where call_id='b2'),'always');
-reset role;
-select set_config('test.claimed',(select string_agg(id::text,',') from public.reply_cards where call_id in ('b1','b2','b3')),true);
-set local role service_role;
-select public.settle_permission(n::bigint,'decided') from unnest(string_to_array(current_setting('test.claimed'),',')) n;
+select public.record_permission_allowed('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000002','{"recursive delete"}');
 reset role;
 
 -- Who allowed each entry, for everyone who sees the Agent.
@@ -169,8 +166,8 @@ select throws_ok($$select public.begin_permission_revoke('10000000-0000-0000-000
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select results_eq($$select * from public.agent_permission_inflight('10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000002') order by 1$$,$$values ('recursive delete')$$,
  'a claimed Always allow the Engine has not taken is never written back: its request may be gone (Codex on #499)');
-select results_eq($$select * from public.agent_permission_sending('10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000002')$$,$$values ('mcp:canva/create_design',false)$$,
- 'it is still being delivered, not yet handed out, so only a revoke of that entry waits for it (Codex on #499)');
+select is((select count(*)::int from public.agent_permission_sending('10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000002')),0,
+ 'an old reply card being delivered is no delivery a revoke waits for: the present path keeps none (#1094)');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select throws_ok($$select * from public.agent_permission_sending('10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000002')$$,'42501','permissionNotAllowed','a Contributor reads no deliveries');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
@@ -203,15 +200,25 @@ select is(jsonb_array_length(public.track_run_permission('e6000000-0000-0000-000
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select results_eq($$select * from public.agent_permission_sending('10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000002')$$,$$values ('mcp:canva/create_design',true)$$,
- 'once handed to a closer it may reach the Engine, so every revoke waits for it to settle (Codex on #499)');
+select is((select count(*)::int from public.agent_permission_sending('10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000002')),0,
+ 'nor one handed to a closer of the old reply cards (#1094)');
 reset role;
 -- A request kept before this migration has no `allows`: its delivery is still drained, with its entry unknown.
 update public.reply_cards set allows=null where call_id='b6';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select results_eq($$select * from public.agent_permission_sending('10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000002')$$,$$values (null::text,true)$$,
- 'a delivery whose entry is unknown is never invisible to the drain (Codex on #499)');
+select is((select count(*)::int from public.agent_permission_sending('10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000002')),0,
+ 'nor one whose entry is unknown (#1094)');
+reset role;
+-- An Always allow an old reply card says was decided names no one and is never written back: only the present path's
+-- record does (#1094).
+update public.reply_cards set state='decided',decided_at=now(),decided_by='20000000-0000-0000-0000-000000000001',allows='{mcp:canva/create_design}' where call_id='b6';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select is((select count(*)::int from public.agent_permission_grants('10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000002') where entry='mcp:canva/create_design'),0,
+ 'a decided old reply card names no one behind its entry (#1094)');
+select results_eq($$select * from public.agent_permission_inflight('10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000002') order by 1$$,$$values ('recursive delete')$$,
+ 'and a revoke does not write it back (#1094)');
 reset role;
 select ok(not has_function_privilege('anon','public.agent_permission_grants(uuid,uuid)','execute')
  and not has_function_privilege('anon','public.check_permission_revoke(uuid,uuid)','execute')
