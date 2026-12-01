@@ -2150,6 +2150,28 @@ end $_$;
 ALTER FUNCTION public.begin_note_start(message bigint) OWNER TO postgres;
 
 --
+-- Name: begin_permission_delivery(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.begin_permission_delivery(c uuid, conversation uuid) RETURNS timestamp with time zone
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare chat public.conversations; taken timestamptz;
+begin
+ select * into chat from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid() and v.agent_id is not null;
+ if not found or not public.is_member(c) or not ('always'=any(public.permission_choices(c))) then
+  raise exception 'conversationNotAllowed' using errcode='42501';
+ end if;
+ insert into public.agent_permission_revokes as h(agent_id,company_id,held_by,held_until) values(chat.agent_id,c,auth.uid(),now()+interval '60 seconds')
+  on conflict (agent_id) do update set company_id=excluded.company_id,held_by=excluded.held_by,held_until=excluded.held_until where h.held_until<=now()
+  returning h.held_until into taken;
+ return taken;
+end $$;
+
+ALTER FUNCTION public.begin_permission_delivery(c uuid, conversation uuid) OWNER TO postgres;
+
+--
 -- Name: begin_permission_revoke(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5584,6 +5606,21 @@ CREATE FUNCTION public.end_handovers_stopped(ids bigint[]) RETURNS TABLE(handove
 $$;
 
 ALTER FUNCTION public.end_handovers_stopped(ids bigint[]) OWNER TO postgres;
+
+--
+-- Name: end_permission_delivery(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.end_permission_delivery(c uuid, conversation uuid, held timestamp with time zone) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ delete from public.agent_permission_revokes h using public.conversations v
+  where v.id=conversation and v.company_id=c and v.person_id=auth.uid()
+   and h.agent_id=v.agent_id and h.company_id=c and h.held_by=auth.uid() and h.held_until=held;
+$$;
+
+ALTER FUNCTION public.end_permission_delivery(c uuid, conversation uuid, held timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: end_permission_revoke(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -20676,6 +20713,13 @@ REVOKE ALL ON FUNCTION public.begin_note_start(message bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.begin_note_start(message bigint) TO service_role;
 
 --
+-- Name: FUNCTION begin_permission_delivery(c uuid, conversation uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.begin_permission_delivery(c uuid, conversation uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.begin_permission_delivery(c uuid, conversation uuid) TO authenticated;
+
+--
 -- Name: FUNCTION begin_permission_revoke(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21717,6 +21761,13 @@ GRANT ALL ON FUNCTION public.end_conversation_run(conversation uuid, run text) T
 --
 
 REVOKE ALL ON FUNCTION public.end_handovers_stopped(ids bigint[]) FROM PUBLIC;
+
+--
+-- Name: FUNCTION end_permission_delivery(c uuid, conversation uuid, held timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.end_permission_delivery(c uuid, conversation uuid, held timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.end_permission_delivery(c uuid, conversation uuid, held timestamp with time zone) TO authenticated;
 
 --
 -- Name: FUNCTION end_permission_revoke(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
