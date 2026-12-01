@@ -6,7 +6,7 @@
 -- `template` is switched off with its readers: its only writer is a function nothing calls.
 --
 -- This first step only adds (ADR 0023): the previous release keeps every function it calls with its shape and meaning
--- until the cutover (20270516000001_agent_profile_from_row_cutover.sql), which moves the readers onto the Agent's row,
+-- until the cutover (20270517000001_agent_profile_from_row_cutover.sql), which moves the readers onto the Agent's row,
 -- stops writing agent_profiles and the flags, and gives a made Agent its Look without its template. Nothing is dropped
 -- and no row is changed: agent_profiles, its columns, company_profiles' switched-off columns and hermes_agents.template
 -- stay until their removal spec (ADR 0036 item 6).

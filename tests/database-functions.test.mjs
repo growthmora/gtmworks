@@ -74,10 +74,14 @@ test('the check is red on product code calling a function that leaves (#1090)', 
 });
 
 test('the check is red on a listed offender that no longer offends, and on an offender it leaves out (#1090)', () => {
- assert.deepEqual(changed(origin => { origin.known = origin.known.filter(entry => entry.name !== 'restore_conversations'); }),
-  ['the function restore_conversations stays and names conversation_attachments, conversation_messages, and is not on the list of known offenders']);
- assert.deepEqual(changed(origin => { origin.database.functions.set('restore_conversations', ['CREATE FUNCTION public.restore_conversations() RETURNS void AS $$ begin end $$;']); }),
-  ['the function restore_conversations is on the list of known offenders and no longer names a switched-off table or column']);
+ // The list is empty once spec #1089's tickets cleared it (#1097), so each case is made here: a function that stays made
+ // to name a switched-off table and left off the list, and a list entry for a function that names none.
+ assert.deepEqual(changed(origin => {
+  origin.database.functions.set('ready_role_looks', [`${origin.database.functions.get('ready_role_looks').join('\n')}\nperform 1 from public.agent_profiles;`]);
+  origin.known = origin.known.filter(entry => entry.name !== 'ready_role_looks');
+ }), ['the function ready_role_looks stays and names agent_profiles, and is not on the list of known offenders']);
+ assert.deepEqual(changed(origin => { origin.known.push({ kind: 'function', name: 'ready_role_looks', ticket: 1097 }); }),
+  ['the function ready_role_looks is on the list of known offenders and no longer names a switched-off table or column']);
 });
 
 test('every entry on the list of known offenders names a ticket of spec #1089 (#1090)', () => {
@@ -93,8 +97,12 @@ test('the database test that a new Company and a new Member touch no switched-of
 });
 
 test('the check is red on a known offender named twice (#1090)', () => {
- const entry = tree().known[0];
- assert.deepEqual(changed(origin => origin.known.push({ ...entry })), [`the ${entry.kind} ${entry.name} is on the list of known offenders twice`]);
+ // A function made to offend, listed twice: the list is empty once spec #1089's tickets cleared it (#1097).
+ const entry = { kind: 'function', name: 'ready_role_looks', ticket: 1097 };
+ assert.deepEqual(changed(origin => {
+  origin.database.functions.set('ready_role_looks', [`${origin.database.functions.get('ready_role_looks').join('\n')}\nperform 1 from public.agent_profiles;`]);
+  origin.known.push({ ...entry }, { ...entry });
+ }), ['the function ready_role_looks is on the list of known offenders twice']);
 });
 
 test('the page of what each group takes with it is fresh (#1090)', () => {
