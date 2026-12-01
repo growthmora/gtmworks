@@ -20,11 +20,12 @@ export const changeMember=withActionLog('changeMember',async function changeMemb
   ({error}=await db.from('members').update(values).eq('company_id',company).eq('person_id',person));
  }
  if(error) logActionFailure('changeMember',error,{form});
- // An Owner who is one no more: the main Agent's plugin forgets their sessions, so their next ask to make an Agent is
- // refused, in a Conversation already open too (lib/owner-marks.mjs). A mark not taken off now ends after its short life.
+ // An Owner who is one no more: every Agent's plugin forgets their sessions, so their next ask to make an Agent, or to
+ // start an App's sign-in, is refused, in a Conversation already open too (lib/owner-marks.mjs). A mark not taken off now
+ // ends after its short life.
  else if(before?.role==='owner'&&(op==='remove'||values.role!=='owner')) {
   const forgotten=await forgetOwnerMarks(db,{company,person});
-  if(forgotten.state!=='forgotten') logActionFailure('changeMember',new Error(`Owner marks not taken off the main Agent's plugin: ${forgotten.state}`));
+  if(forgotten.state!=='forgotten') logActionFailure('changeMember',new Error(`Owner marks not taken off the Agents' plugins: ${forgotten.state}`));
  }
  revalidatePath(`/c/${slug}/settings/members`);
  revalidatePath(`/c/${slug}/home`);

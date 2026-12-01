@@ -14,6 +14,7 @@ import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { adoptMadeAgents, madeAgentTool, type LiveMade } from '@/lib/made-agents.mjs';
+import { connectionsTool, noteToolSignIns } from '@/lib/company-apps.mjs';
 import { adoptAgentActs, agentSettingTool } from '@/lib/agent-acts.mjs';
 
 // The open Run of a Conversation whose messages are the Engine's, as it happens (#876): gtmworks's web server follows the
@@ -99,17 +100,28 @@ export async function GET(request:NextRequest) {
    ]);
    return made.length?{made}:null;
   };
+  // A sign-in Hermes's own connections tool started (#1133): the tool answers with the vendor's link, which comes back to
+  // gtmworks, and the person finishes it there. The open sign-in row that way back matches is kept when the call ends in
+  // this Conversation's Run, naming its person, the Company and the Agent whose profile the tool ran in; the Agent's Apps
+  // screen shows the App once it connects, and nothing of it is told to the page.
+  const signIns=async():Promise<void>=>{
+   if(!session) return;
+   await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,person:user.id,on:engine,run}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
+  };
   const main=target.agent.main===true;
   const settled=await told();
   if(settled) {
    await db.rpc('end_conversation_run',{conversation,run});
+   // A Run that ended before this read began is never followed: its own connections call is kept here, so the link in its
+   // reply still finishes (a sign-in already kept is never replaced).
+   await signIns();
    const made=main?await adopted():null;
    return made?new Response(new Blob([line(made),line(settled)]),{headers}):only(settled);
   }
   const stopped=new AbortController();
   request.signal.addEventListener('abort',()=>stopped.abort(),{once:true});
   const {data:may}=await db.rpc('permission_choices',{c:company});
-  let doneCalls=0; let doneSettings=0;
+  let doneCalls=0; let doneSettings=0; let doneSignIns=0;
   const lines=conversationLines(run,liveLines(run,engine.sessions.follow(run,{signal:stopped.signal}),{reply:true}),{read:()=>engine.runs.read(run),may:(may as PermissionChoice[]|null)??[],held})[Symbol.asyncIterator]();
   return new Response(new ReadableStream({
    async pull(controller) {
@@ -128,6 +140,8 @@ export async function GET(request:NextRequest) {
      }
      if('end' in value&&(value.end==='ended'||value.end==='gone')) {
       await db.rpc('end_conversation_run',{conversation,run});
+      // The Run's own connections call, kept once more at its end: the answer is surely in the session by now.
+      await signIns();
       const made=main?await adopted():null;
       if(made) controller.enqueue(line(made));
      }
@@ -140,6 +154,10 @@ export async function GET(request:NextRequest) {
        doneCalls=Math.max(doneCalls,done); doneSettings=Math.max(doneSettings,settings);
        const made=await adopted(); if(made) controller.enqueue(line(made));
       }
+      // Hermes's own connections tool (#1133) answered with a sign-in link: the row the way back finds is kept now, while
+      // the person reads the link in this Conversation.
+      const signs=value.steps.filter(step=>step.tool===connectionsTool&&step.state==='done').length;
+      if(signs>doneSignIns) { doneSignIns=signs; await signIns(); }
      }
      controller.enqueue(line(value));
     } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); }

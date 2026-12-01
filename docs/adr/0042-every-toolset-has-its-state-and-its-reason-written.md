@@ -14,11 +14,16 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
 
 - The pinned Engine is Hermes v0.23.0 (`scripts/engine-template.yml`): `toolsets.py` names 59 static toolsets. The
   `hermes-*` entries are whole Hermes surfaces — its CLI, its API server, one messaging bot per platform — and not a
-  toolset of a session; the 36 that remain are the toolsets this record decides. Fifteen were on for every Agent, nine
-  were kept off, and twelve were not offered (spec #1126).
+  toolset of a session; the 36 that remain are the toolsets this record decides. Nineteen are on for every Agent, six
+  are kept off, and eleven are not offered.
 - Two of the nine kept off were the video tools, `video` (analysing a video) and `video_gen` (making one), with no
   reason written anywhere, and one of the twelve not offered was `x_search` (spec #1120). A toolset could stay off only
   because nobody had read its tools.
+- `connections` was kept off because it acts in connected accounts without a gtmworks approval (ADR 0014, ADR 0018).
+  Spec #1124's probe (`docs/engine-probes/connections-tool.md`) measured that it only starts an App's sign-in, for an App
+  gtmworks wrote into the profile with its own way back, and that the person finishes it through gtmworks once the
+  plugin hands the answer to the flow waiting in the gateway; #1133 turned it on, for an Administrator's Conversation
+  only.
 - A tool that runs code an Agent supplies inside the Engine's own container, or writes at a path an Agent names on the
   Engine's disk, stays off; anything else is not withheld for no reason. `video`, `video_gen` and `x_search` were read
   in the pinned image and run on it (`docs/engine-probes/toolsets.md`): each runs inside the Engine's container, none
@@ -26,8 +31,8 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
 
 ## Decision
 
-1. **`video`, `video_gen` and `x_search` are on for every Agent**, on both platforms the install's managed
-   configuration names (`api_server` and `cli`). The run on the pinned Engine found:
+1. **`video`, `video_gen`, `x_search` and `connections` are on for every Agent**, on both platforms the install's
+   managed configuration names (`api_server` and `cli`). The run on the pinned Engine found:
    - `video`'s `video_analyze` reads a video the Agent names through the `ssh` terminal backend and copies it only into
      the Engine's own `cache/video/temp_video_files`, then sends it to the vision model from the Engine's container. An
      install's backend is `ssh`, so a path on the Engine's disk is not a path an Agent can name.
@@ -42,10 +47,10 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
      nothing. It needs xAI credentials; giving a tool its key is another ticket of #1126, and a tool that is on may
      still lack its key.
    None of them runs code an Agent supplies in the Engine's container, so none is withheld.
-2. **The seven that stay off stay off for the reason in the table**, and the list `agent.disabled_toolsets` keeps them
+2. **The six that stay off stay off for the reason in the table**, and the list `agent.disabled_toolsets` keeps them
    off even if a later edit of a platform list names one. `browser` and `tts` are the two that could act on or write to
    the Engine's own disk; the Desktop program's `project`, `desktop_ui`, `catalog` and `onboarding` are not a gtmworks
-   surface; `connections` is spec #1124's.
+   surface.
 3. **A toolset that is not offered stays not offered for the reason in the table**: a subset or composite of tools
    already named (`search`, `debugging`, `safe`, `coding`), a surface gtmworks does not have (`context_engine`,
    `bot_room`), and Hermes's messaging platforms (`discord`, `discord_admin`, `yuanbao`, `feishu_doc`, `feishu_drive`).
@@ -80,13 +85,13 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
 | `computer_use` | on | — | — |
 | `kanban` | on | — | — |
 | `delegation` | on | — | — |
+| `connections` | on | Starts an App's sign-in, which only an Administrator's Conversation may ask for; the link comes back to gtmworks and the person finishes it there, and Hermes writes only the App's entry and its sign-in in that profile (probe #1129, C11). Its own callback answers `expired` for such a flow, so gtmworks's plugin hands the answer to the flow waiting in the gateway (C6, C7). | — |
 | `browser` | off | `browser_exec` runs Python an Agent supplies inside the Engine's own container; an Agent's browser is the one on its Screen. | A browser that drives the Screen's own browser inside the work sandbox and runs none of the Agent's code in the Engine. |
 | `tts` | off | `text_to_speech` writes an audio file at the path an Agent names, on the Engine's disk. | A voice tool whose audio lands in the Agent's work folder and leaves by a media line, as an image does. |
 | `project` | off | Hermes's Desktop program's named workspaces, which make folders on the Engine's disk; gtmworks has no Desktop session. | Hermes's Desktop program as a surface, or projects kept in the work sandbox. |
 | `desktop_ui` | off | The Desktop program's panes, reactions and appearance; gtmworks has no Desktop session. | The same affordances for the Agent's Screen, inside the sandbox. |
 | `catalog` | off | The Desktop's plugin and Skill install requests, which install code on the Engine; gtmworks installs only what the Owner ships. | An approval card gtmworks owns for installing a plugin, with a place it may write. |
 | `onboarding` | off | First-run cards for the Desktop program's onboarding chat; gtmworks has its own setup. | Nothing planned: gtmworks does its own first run. |
-| `connections` | off | Acts in connected accounts (posting, sending) without a gtmworks approval; spec #1124 covers it. | #1124's approval path for a connected account. |
 | `search` | not offered | Web search alone, already inside `web`; naming it too adds no tool. | A case where web extraction must be withheld and search kept; the lists can name `search` instead of `web`. |
 | `context_engine` | not offered | The runtime tools of a context engine; gtmworks configures none. | A context engine gtmworks turns on, with its own record. |
 | `bot_room` | not offered | Verified text-only group chat turns of Hermes's Bot Room; the Company's team chat is the Engine's Bot Chat (#37). | A gtmworks surface that is a Bot Room, with its own record. |

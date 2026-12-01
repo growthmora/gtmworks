@@ -373,7 +373,7 @@ sys.exit(0 if env_write_refusal("HERMES_WRITE_SAFE_ROOT", "set") else 1)' || ret
 from hermes_cli.config import load_config
 config = load_config()
 sys.exit(0 if config["terminal"]["backend"] == "ssh" and set(sys.argv[1:]) <= set(config["agent"]["disabled_toolsets"]) else 1)' \
-    browser tts project desktop_ui catalog onboarding connections
+    browser tts project desktop_ui catalog onboarding
 }
 # Every address a container has, on every network it joins, comma-separated.
 addresses_of() { docker inspect -f '{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{end}}' "$1" | grep . | paste -sd, -; }

@@ -4,6 +4,7 @@ import type { supabase } from './supabase';
 import type { ConversationMessage, MessageFile, RunStep } from './conversations';
 import type { SessionMessage, SessionUsage } from './engine.mjs';
 import { agentEngine, companyEngine, seenAgents, stepsBetween } from './engine/handle.mjs';
+import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownWorkFile, readAgentWorkFile } from './reply-files.mjs';
 import { pictureType } from './file-preview.mjs';
@@ -199,6 +200,12 @@ export async function conversationMessagesPage(db:Database,company:string,found:
    if(opening) return {state:'found',messages:[opening],nextOffset:0,hasMore:false};
   }
   if(read.state!=='found') return {state:read.state};
+  // A Run this person never watched finish (the worker let it go) still holds the sign-in its Agent started: it is kept on
+  // the page's own read, as the person comes back to the link, so the vendor's way back finds it (#1133). A sign-in already
+  // kept is never opened again, and nothing here fails the page.
+  // A turn longer than a page starts inside one (`startsTurn` false on its first message), which may hold the answer too.
+  if(offset===0&&(read.messages.some(message=>message.tool_name===connectionsTool)||(read.messages.length>0&&!startsTurn(read.messages[0]))))
+   await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session:found.hermes_session_id,person:found.person_id,on:target.engine}).catch(()=>[]);
   let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,target.engine.profile);
   // A file an Agent named is listed whether or not its work sandbox runs; while it is stopped the file says it cannot be
   // read now. The sandbox is asked once, and only for a page that names one.

@@ -84,7 +84,8 @@ A row whose rule is "Recorded" is a question the issue asks as "what happens", w
 1. **The relay.** gtmworks's plugin keeps the loopback port of each sign-in the tool leaves waiting, by profile and App
    (a `post_tool_call` hook on `manage_connections` reading `tui_gateway.mcp_oauth_sessions`), and offers a route that
    hands a person's answer to it. Measured in C7, Engine-side: the probe called the relay itself. Without it, a person
-   cannot finish a sign-in the tool started (C6). **gtmworks's end of it was read, not run:** its callback
+   cannot finish a sign-in the tool started (C6). **gtmworks's end of it was built by #1133 and is run in the install
+   proof (scripts/check-install-apps.mjs), never here:** its callback
    (`/api/apps/callback/<App>`, `finishCompanyAppSignIn` in `lib/company-apps.mjs`) hands an answer on only for an open
    sign-in row (`company_app_sign_ins`) of that App and that person, which names the Company and the Agent's profile.
    A sign-in the tool started has no such row. So #1133 also opens that row when it sees the tool's answer in a
