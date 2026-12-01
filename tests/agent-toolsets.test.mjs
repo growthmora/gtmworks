@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
+import { sharedSkillNames } from '../lib/shared-skills.mjs';
 import { everyAgentGets, noAgentGets, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
 
 // The 36 toolsets the pinned release names for a session (toolsets.py, TOOLSETS keys of v0.23.0, without the `hermes-*`
@@ -40,7 +41,12 @@ test('the install\'s managed configuration is this module\'s list, for the Run A
   assert.equal(managed.approvals.unattended_mode,'approve','code runs unattended');
   assert.equal(managed.approvals.single_query_mode,'approve','a board worker\'s dangerous command runs');
   assert.equal(managed.bot_desktop.auto_start,true,'the Screen starts by itself');
-  assert.deepEqual(managed.skills.auto_load,['company-knowledge'],'the Company knowledge loads in every session');
+  // #1155: every locked shared Skill of the Company's shared space loads in every session, the Company knowledge first,
+  // and the plugin's make-Agent tool locks the same list on the profile it makes.
+  assert.deepEqual(managed.skills.auto_load,[...sharedSkillNames],'the locked shared Skills load in every session');
+  assert.deepEqual(managed.skills.auto_load,['company-knowledge','business-lines']);
+  const plugin=readFileSync('lib/engine/gtmworks-plugin/__init__.py','utf8');
+  assert.deepEqual(JSON.parse(`[${/^SHARED_SKILLS = \(([^)]*)\)$/m.exec(plugin)?.[1]}]`),[...sharedSkillNames],'the make-Agent tool locks every shared Skill');
 });
 
 test('every Agent\'s Screen wakes when the Agent needs it and sleeps after the Engine\'s idle time', () => {

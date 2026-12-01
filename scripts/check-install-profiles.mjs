@@ -72,6 +72,7 @@ const {findBotChat,sendBotChat}=await import(`${process.cwd()}/lib/engine/bot-ch
 const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,connectingRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
+const {sharedSkillNames}=await import(`${process.cwd()}/lib/shared-skills.mjs`);
 const {writeProof,writeName,stepClock}=await import(`${process.cwd()}/lib/install-proof.mjs`);
 const {kanbanPlan,reviewRequested,passedAfterReview}=await import(`${process.cwd()}/lib/install-kanban.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
@@ -124,7 +125,7 @@ const checkProfile=async(engine,profile)=>{
  for(const off of noAgentGets) assert.ok(config.agent?.disabled_toolsets?.includes(off),`${profile} disables ${off}`);
  assert.equal(config.approvals?.unattended_mode,'approve',`${profile} runs code unattended`);
  assert.equal(config.bot_desktop?.auto_start,true,`${profile}'s Screen starts by itself`);
- assert.ok(config.skills?.auto_load?.includes('company-knowledge'),`${profile} loads the Company knowledge`);
+ for(const skill of sharedSkillNames) assert.ok(config.skills?.auto_load?.includes(skill),`${profile} loads ${skill}`);
  const toolsets=await (await fetch(`${engine.address}/p/${encodeURIComponent(profile)}/v1/toolsets`,{headers:{Authorization:`Bearer ${engine.key}`}})).json();
  const apps=Object.entries(config.mcp_servers??{}).filter(([,server])=>server?.enabled!==false).map(([key])=>key);
  const enabled=toolsets.data.filter(toolset=>toolset.enabled).map(toolset=>toolset.name).filter(name=>!appToolset(name,apps));
@@ -214,7 +215,7 @@ const makeFirstSecondAgent=async(ask,person,first,firstEngine)=>{
  const call='install-check';
  const plan=await checked(service.rpc('lead_agent_profile',{conversation:first.conversation,run,call,instructions:null}));
  assert.ok(plan?.profile,JSON.stringify(plan));
- const provided=await provideProfile({...firstEngine},{name:plan.profile,soul:plan.soul||baselineSoul,config:profileConfig(plan.profile),shared:{folder:first.folder,skill:'company-knowledge'}});
+ const provided=await provideProfile({...firstEngine},{name:plan.profile,soul:plan.soul||baselineSoul,config:profileConfig(plan.profile),shared:{folder:first.folder,skills:sharedSkillNames}});
  assert.equal(provided.state,'configured',plan.profile);
  await pointAtFakeModel(firstEngine,plan.profile);
  const made=await checked(service.rpc('lead_create_agent',{conversation:first.conversation,run,call,agent_name:'Install writer',job:'Writes the install check.',apps:[],template:null,instructions:null,own_profile:true}));
@@ -316,7 +317,7 @@ try {
  assert.ok(plan?.profile,JSON.stringify(plan));
  // Made as an Agent's profile is made (#1057): its start folder, the line that reads its Company's shared folder and its
  // lock on the Company knowledge, written once.
- const provided=await provideProfile({...otherEngine},{name:plan.profile,soul:plan.soul||baselineSoul,config:profileConfig(plan.profile),shared:{folder:other.folder,skill:'company-knowledge'}});
+ const provided=await provideProfile({...otherEngine},{name:plan.profile,soul:plan.soul||baselineSoul,config:profileConfig(plan.profile),shared:{folder:other.folder,skills:sharedSkillNames}});
  assert.equal(provided.state,'configured',plan.profile);
  await pointAtFakeModel(otherEngine,plan.profile);
  const second=await checked(service.rpc('lead_create_agent',{conversation:other.conversation,run:secondRun,call,agent_name:'Install second',job:'Writes the install check.',apps:[],template:null,instructions:null,own_profile:true}));
@@ -416,9 +417,13 @@ try {
   const folder=`${homes.get(entry.company)[entry.space]}/skills`;
   const config=await until(`${profile} reads ${folder} alone`,async()=>{ const found=(await (await manage(engines[index],`/api/config?profile=${encodeURIComponent(profile)}`)).json()).skills;
    return JSON.stringify(found?.external_dirs)===JSON.stringify([folder])?found:null; },180);
-  const listed=(await (await manage(engines[index],`/api/skills?profile=${encodeURIComponent(profile)}`)).json()).find(found=>found.name==='company-knowledge');
+  const rows=await (await manage(engines[index],`/api/skills?profile=${encodeURIComponent(profile)}`)).json();
   assert.deepEqual(config.external_dirs,[folder],`${profile} reads its own company's shared folder alone`);
-  assert.ok(config.auto_load.includes('company-knowledge')&&listed?.provenance==='external'&&listed.locked===true,`${profile} loads company-knowledge and holds it locked`);
+  // #1155: every locked shared Skill, the Company knowledge and the Business lines.
+  for(const skill of sharedSkillNames) {
+   const listed=rows.find(found=>found.name===skill);
+   assert.ok(config.auto_load.includes(skill)&&listed?.provenance==='external'&&listed.locked===true,`${profile} loads ${skill} and holds it locked`);
+  }
  }
  // A Skill written in the first Company's folder is listed for both of its Agents and for neither of the other's.
  const unique=`install-check-${randomUUID().slice(0,8)}`;

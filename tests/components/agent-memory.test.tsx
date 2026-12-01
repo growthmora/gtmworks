@@ -6,6 +6,7 @@ import { AgentMemory, type AgentMemoryProps } from '@/app/agent-memory';
 import { ToastHost } from '@/app/toast';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { companyKnowledgeHref } from '@/lib/settings-overlay.mjs';
+import { twoFrames } from './two-frames';
 import '@/app/shell.css';
 
 // The Memory tab (#350; design-reference: memoryHTML): one Agent's notes from its own Engine profile, or the empty
@@ -205,10 +206,6 @@ test('a note the Engine refuses as too long shows one line saying so, and stays 
  expect(refresh).not.toHaveBeenCalled();
 });
 
-// Two of the page's own frames, which the fake clock leaves real: a toast's clock, and what its Undo can undo, start on
-// the first frame after the toast is put on the page.
-const frames = () => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
-
 test('Forget this hides the note at once, gives the focus to the next Forget this, and removes it when the toast ends', async () => {
  const send = responder({ forgotten: true });
  vi.stubGlobal('fetch', send);
@@ -224,7 +221,7 @@ test('Forget this hides the note at once, gives the focus to the next Forget thi
  expect(screen.container.querySelector('.dp-label .num')?.textContent).toBe('1');
  expect(send).not.toHaveBeenCalled();
  // The removal runs on the toast's clock, which starts on the frame the toast is drawn in (#561).
- await frames();
+ await twoFrames();
  await vi.advanceTimersByTimeAsync(5999);
  expect(send).not.toHaveBeenCalled();
  expect(document.querySelector('.toast')?.textContent).toContain('Ads forgot this note');
@@ -246,7 +243,7 @@ test('a page that draws no frame for six seconds after Forget this keeps the not
  (screen.getByRole('button', { name: /^Forget this: Prefers short/ }).element() as HTMLButtonElement).click();
  // Seven seconds pass in this one task, before the page can draw a frame: Undo has not been on screen yet.
  vi.advanceTimersByTime(7000);
- await frames();
+ await twoFrames();
  expect(send).not.toHaveBeenCalled();
  expect(document.querySelector('.toast__act')?.textContent).toBe('Undo');
  await vi.advanceTimersByTimeAsync(5999);
@@ -264,7 +261,7 @@ test('a note forgotten for one Agent is removed from that Agent even if another 
  (screen.getByRole('button', { name: /^Forget this: Prefers short/ }).element() as HTMLButtonElement).click();
  await vi.advanceTimersByTimeAsync(0);
  await screen.rerender(view({ canForget: true, agent: { id: 'ag-2', name: 'SEO' }, notes: [{ id: 'memory:memory:5:9a8b7c6d5e4f', text: 'Writes the blog.' }] }));
- await frames();
+ await twoFrames();
  await vi.advanceTimersByTimeAsync(6000);
  expect(send).toHaveBeenCalledTimes(1);
  const [url, init] = send.mock.calls[0];

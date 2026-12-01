@@ -250,16 +250,19 @@ def _same_tools(path) -> None:
     atomic_yaml_write(target, config, sort_keys=False)
 
 
-# The Company's shared Skill every Agent reads (lib/shared-skills.mjs), held in the Company's shared space cs-<company id>.
-SHARED_SKILL = "company-knowledge"
+# The Company's locked shared Skills every Agent reads (lib/shared-skills.mjs lockedSkills), held in the Company's shared
+# space cs-<company id>: the Company knowledge, and the Business lines (#1155).
+SHARED_SKILLS = ("company-knowledge", "business-lines")
 
 
 def _shared_skills(path) -> None:
     """What is the new Agent's own beside its start folder and Run key (#1057, spec #1054), written once as it is made:
     the one line that reads the Company's shared Skills folder, the Skills folder of the shared space cs-<company id> of
-    the main Agent's profile co-<company id>, and the profile's own lock on the shared Skill, so its skill_manage refuses
-    to rewrite what every Agent reads. The Skill loads in every session from the managed configuration (skills.auto_load).
-    Nothing writes either again (docs/engine-probes/profile-setup.md, question 5)."""
+    the main Agent's profile co-<company id>, and the profile's own lock on each shared Skill, so its skill_manage refuses
+    to rewrite what every Agent reads. Each Skill loads in every session from the managed configuration
+    (skills.auto_load). Nothing writes either again (docs/engine-probes/profile-setup.md, question 5). A lock is kept by
+    the Skill's name, so it holds from the moment the space has that Skill, also when it was written before
+    (docs/engine-probes/locked-skills.md)."""
     from pathlib import Path
     from hermes_cli.config import read_user_config_raw
     from hermes_constants import reset_hermes_home_override, set_hermes_home_override
@@ -268,7 +271,7 @@ def _shared_skills(path) -> None:
     home = Path(str(path))
     folder = home.parent / f"cs-{_profile()[3:]}" / "skills"
     # The space is made with the Company's own profile, before any Agent: one missing leaves no Agent made pointing at nothing.
-    if not (folder / SHARED_SKILL).is_dir():
+    if not (folder / SHARED_SKILLS[0]).is_dir():
         raise RuntimeError("the Company's shared Skills are not there yet")
     target = home / "config.yaml"
     config = read_user_config_raw(target)
@@ -277,8 +280,9 @@ def _shared_skills(path) -> None:
     # The lock is kept in the profile's own skills/.usage.json (tools/skill_usage.py), read under its home.
     token = set_hermes_home_override(str(home))
     try:
-        if not skill_usage.set_locked(SHARED_SKILL, True):
-            raise RuntimeError("the Company knowledge could not be locked")
+        for skill in SHARED_SKILLS:
+            if not skill_usage.set_locked(skill, True):
+                raise RuntimeError(f"the shared Skill {skill} could not be locked")
     finally:
         reset_hermes_home_override(token)
 
