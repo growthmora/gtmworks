@@ -43,6 +43,13 @@ export function namedIn(names, text, { word = [] } = {}) {
  return text.split('\n').flatMap((line, at) => patterns.filter(([, pattern]) => pattern.test(line)).map(([name]) => ({ name, line: at + 1 })));
 }
 
+/**
+ * A product text with its comments blanked, their lines kept. A string is kept whole, so the `//` of an address in one
+ * does not hide the code after it (#1144). @param {string} text
+ */
+export const withoutComments = text => text.replace(/(['"`])(?:\\[\s\S]|(?!\1)[^\\])*\1|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+ found => /^['"`]/.test(found) ? found : found.replace(/[^\n]/g, ' '));
+
 // The lists the six checks hold, kept here so the register of tables (supabase/register.json, #1033) reads the same
 // ones: a table is "off" on the register exactly when one of these checks lists it.
 // tests/old-board-off.test.mjs (#846): the old Card tables.

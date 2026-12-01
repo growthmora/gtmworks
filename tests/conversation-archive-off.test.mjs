@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { conversationArchiveColumns, conversationArchiveFunctions, namedIn, productCode, productFiles } from './switched-off.mjs';
+import { conversationArchiveColumns, conversationArchiveFunctions, namedIn, productCode, productFiles, withoutComments } from './switched-off.mjs';
 import { workerLoops } from '../scripts/register.mjs';
 
 // #1098 (spec #1089, ADR 0036 item 3): a Conversation's archived mark is its Engine session's own, written at the click,
@@ -12,11 +12,6 @@ import { workerLoops } from '../scripts/register.mjs';
 // (ADR 0036 item 6); the previous release still calls the functions (ADR 0023), and nothing here drops them.
 // Every other table that has an archived_at or archived_by is switched off (the old board, Channels), so the two names
 // are found anywhere in product code.
-
-/** A product text with its comments blanked, their lines kept; a string is kept whole, so the `//` of an address in
- * one does not hide the code after it. @param {string} text */
-const withoutComments = text => text.replace(/(['"`])(?:\\[\s\S]|(?!\1)[^\\])*\1|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
- found => /^['"`]/.test(found) ? found : found.replace(/[^\n]/g, ' '));
 
 const archiveNames = text => namedIn([...conversationArchiveColumns.conversations, ...conversationArchiveFunctions], withoutComments(text));
 
