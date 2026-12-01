@@ -315,6 +315,7 @@ test('an ended email invitee joins with the same email through an Invite link, t
   {id:id(32),email:'confirmed-966@example.test',password:`''`,confirmed:'now()',signedIn:'null'},
   {id:id(33),email:'signed-in-966@example.test',password:`''`,confirmed:'null',signedIn:'now()'},
   {id:id(34),email:'removed-966@example.test',password:`''`,confirmed:'null',signedIn:'null'},
+  {id:id(35),email:'member-966@example.test',password:`''`,confirmed:'null',signedIn:'null'},
  ];
  const account=(person:string,email:string,password:string,confirmed:string,signedIn:string)=>`
   insert into auth.users(instance_id,id,aud,role,email,encrypted_password,email_confirmed_at,last_sign_in_at,invited_at,confirmation_token,confirmation_sent_at,created_at,updated_at,raw_app_meta_data,raw_user_meta_data,email_change,email_change_token_new,recovery_token) values
@@ -326,6 +327,8 @@ test('an ended email invitee joins with the same email through an Invite link, t
   ${used.map(u=>account(u.id,u.email,u.password,u.confirmed,u.signedIn)).join('\n')}
   insert into public.people(id,name) values ('${used[3].id}','Removed 966');
   insert into public.members(company_id,person_id,role,removed_at) values ('${company}','${used[3].id}','viewer',now());
+  insert into public.people(id,name) values ('${used[4].id}','Member 966');
+  insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000003','${used[4].id}','viewer');
  end $$;`);
  const link=(label:string,extra='')=>{
   const secret=randomBytes(32).toString('hex');
@@ -373,7 +376,7 @@ test('an ended email invitee joins with the same email through an Invite link, t
   // The link is spent: sending it again is refused.
   expect((await send(secret,'another-966@example.test')).status()).toBe(410);
   // Every account this test began with is still there.
-  expect(laneRows(`select count(*)::int n from auth.users where id in ('${[shell,...used].map(u=>u.id).join("','")}')`)).toEqual([{n:5}]);
+  expect(laneRows(`select count(*)::int n from auth.users where id in ('${[shell,...used].map(u=>u.id).join("','")}')`)).toEqual([{n:6}]);
  } finally { await fresh.close(); }
  // The password they chose signs them in again.
  const again=await (await browser.newContext()).newPage();

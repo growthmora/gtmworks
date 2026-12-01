@@ -77,6 +77,6 @@ test('an email taken by an account an ended invitation left unused is taken over
  // Any other account keeps its refusal.
  assert.match(route,/typeof unused!=='string'\) return NextResponse\.redirect\(again\('emailTaken'\),303\)/);
  // A failed claim puts the taken-over account back without the password; only an account this request made is deleted.
- assert.match(route,/takenOver\s*\?\s*await admin\.rpc\('invite_link_release_account',\{person\}\)\s*:\s*await admin\.auth\.admin\.deleteUser\(person\)/);
+ assert.match(route,/takenOver\s*\?\s*await admin\.rpc\('invite_link_release_account',\{person\}\)[^\n]*data!==true[^\n]*\n\s*:\s*await admin\.auth\.admin\.deleteUser\(person\)/);
  assert.equal(route.match(/deleteUser\(/g).length,1);
 });

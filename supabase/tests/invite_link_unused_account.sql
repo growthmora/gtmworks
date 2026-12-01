@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(18);
 -- #966: an ended email invitation leaves an Auth account behind that nobody ever used: email not confirmed, no password,
 -- never signed in, in no Company and with no other identity. An Invite link's create-account step takes that account
 -- over instead of refusing the email. Only the server asks, and only such an unused account is ever named; any other
@@ -47,16 +47,15 @@ select is(public.invite_link_unused_account('nobody@example.test'),null,'an emai
 update auth.users set encrypted_password=extensions.crypt('typed-password-1',extensions.gen_salt('bf')),email_confirmed_at=now(),
  raw_user_meta_data=raw_user_meta_data||'{"email_verified":true}'
  where id in ('e9660000-0000-0000-0000-000000000001','e9660000-0000-0000-0000-000000000002');
-select lives_ok($$select public.invite_link_release_account('e9660000-0000-0000-0000-000000000001')$$,'the server puts the account back');
+select ok(public.invite_link_release_account('e9660000-0000-0000-0000-000000000001'),'the server puts the account back');
 select is((select row(encrypted_password,email_confirmed_at,raw_user_meta_data)::text from auth.users where id='e9660000-0000-0000-0000-000000000001'),row('',null::timestamptz,'{}'::jsonb)::text,
  'without the typed password, with its email unconfirmed and unverified again');
-select lives_ok($$select public.invite_link_release_account('e9660000-0000-0000-0000-000000000002')$$,'an account that had no password at all');
+select ok(public.invite_link_release_account('e9660000-0000-0000-0000-000000000002'),'an account that had no password at all');
 select is((select row(encrypted_password,email_confirmed_at)::text from auth.users where id='e9660000-0000-0000-0000-000000000002'),row('',null::timestamptz)::text,
  'is left with none');
 -- A Member's account is never touched by it.
-select public.invite_link_release_account('e9660000-0000-0000-0000-000000000006');
 update auth.users set encrypted_password='kept' where id='e9660000-0000-0000-0000-000000000006';
-select public.invite_link_release_account('e9660000-0000-0000-0000-000000000006');
+select is(public.invite_link_release_account('e9660000-0000-0000-0000-000000000006'),false,'a Member''s account is not put back, and the server is told so');
 select is((select encrypted_password from auth.users where id='e9660000-0000-0000-0000-000000000006'),'kept','a Member''s account is never put back');
 select * from finish();
 rollback;

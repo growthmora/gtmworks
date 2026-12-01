@@ -105,12 +105,12 @@ export async function POST(request:NextRequest) {
   logActionFailure(failure?'claim_invite_link':'invite_link_empty_slug',failure ?? new Error('The claim returned no company slug'));
   // Nothing half made: the account this request made goes with the claim that failed, and an unused account it took over
   // goes back to unused, without the typed password (#966). Nothing it did not make is deleted.
-  const {error:cleanup}=takenOver
-   ? await admin.rpc('invite_link_release_account',{person})
-   : await admin.auth.admin.deleteUser(person);
+  const cleanup=takenOver
+   ? await admin.rpc('invite_link_release_account',{person}).then(({data,error})=>error || data!==true?'The taken-over account was not put back':null)
+   : await admin.auth.admin.deleteUser(person).then(({error})=>error?'The new account cleanup failed':null);
   if(cleanup) {
-   logActionFailure('invite_link_cleanup',new Error(takenOver?'The taken-over account was not put back':'The new account cleanup failed'));
-   throw new Error(takenOver?'The taken-over account was not put back':'The new account cleanup failed');
+   logActionFailure('invite_link_cleanup',new Error(cleanup));
+   throw new Error(cleanup);
   }
   // A link spent by another send at the same moment is refused in plain words; anything else goes back to the form.
   if(failure?.code==='55000') return refused(language);

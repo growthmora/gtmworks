@@ -6670,15 +6670,17 @@ ALTER FUNCTION public.invite_link_open(link_hash text) OWNER TO postgres;
 -- Name: invite_link_release_account(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.invite_link_release_account(person uuid) RETURNS void
+CREATE FUNCTION public.invite_link_release_account(person uuid) RETURNS boolean
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
- update auth.users u set encrypted_password='',email_confirmed_at=null,
+ with released as (update auth.users u set encrypted_password='',email_confirmed_at=null,
   raw_user_meta_data=case when u.raw_user_meta_data->'email_verified'='true'::jsonb then u.raw_user_meta_data-'email_verified' else u.raw_user_meta_data end
  where u.id=person and u.last_sign_in_at is null
   and not exists(select 1 from public.members m where m.person_id=u.id)
-  and not exists(select 1 from auth.identities i where i.user_id=u.id and i.provider<>'email');
+  and not exists(select 1 from auth.identities i where i.user_id=u.id and i.provider<>'email')
+  returning 1)
+ select exists(select 1 from released);
 $$;
 
 ALTER FUNCTION public.invite_link_release_account(person uuid) OWNER TO postgres;

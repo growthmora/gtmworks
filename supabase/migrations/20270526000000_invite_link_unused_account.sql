@@ -22,16 +22,18 @@ $$;
 -- When the link's claim fails after the takeover, the account goes back to unused: no password, email not confirmed, and
 -- not marked verified in its metadata as Auth's confirm marks it. The ended invitation's emailed token, which the takeover
 -- cleared, stays cleared: that invitation is over. It touches only an account that is still in no Company and has never
--- signed in, so no account anyone uses is changed.
-create function public.invite_link_release_account(person uuid) returns void
+-- signed in, so no account anyone uses is changed. It answers whether it put the account back.
+create function public.invite_link_release_account(person uuid) returns boolean
  language sql security definer
  set search_path to ''
 as $$
- update auth.users u set encrypted_password='',email_confirmed_at=null,
+ with released as (update auth.users u set encrypted_password='',email_confirmed_at=null,
   raw_user_meta_data=case when u.raw_user_meta_data->'email_verified'='true'::jsonb then u.raw_user_meta_data-'email_verified' else u.raw_user_meta_data end
  where u.id=person and u.last_sign_in_at is null
   and not exists(select 1 from public.members m where m.person_id=u.id)
-  and not exists(select 1 from auth.identities i where i.user_id=u.id and i.provider<>'email');
+  and not exists(select 1 from auth.identities i where i.user_id=u.id and i.provider<>'email')
+  returning 1)
+ select exists(select 1 from released);
 $$;
 
 revoke all on function public.invite_link_unused_account(text) from public, anon, authenticated;
