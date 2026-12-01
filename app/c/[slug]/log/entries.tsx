@@ -2,7 +2,7 @@ import { AgentFace } from '@/components/agent-face';
 import { describeEntry, type LogRow, type LogValue } from '@/lib/activity-log.mjs';
 import type { I18n, Language } from '@/lib/i18n.mjs';
 import type { supabase } from '@/lib/supabase';
-import { LogTime } from './log-client';
+import { ReaderTime } from '@/app/agent-made';
 import { PageIcon, SystemMark } from './icons';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
@@ -76,7 +76,7 @@ export function LogEntry({row,people,me,t,language,faceSize}:{row:LogRow,people:
   <div className="lg-body">
    <p className="lg-line"><b className="lg-name"><bdi>{who.name}</bdi></b>{who.id===me&&<> <span className="lg-you">{t('logYou')}</span></>} <span className="lg-act">{line.act}</span>{line.obj&&<> <span className="lg-obj"><bdi>{quote(line.obj)}</bdi></span></>}</p>
    {line.to!=null&&<p className="lg-change">{line.from!=null&&<><span className="sr-only">{t('logFrom')}</span><span className="lg-val lg-val--old" dir="auto">{line.from}</span><PageIcon name="arrow" className="lg-arrow"/><span className="sr-only">{t('logTo')}</span></>}<span className="lg-val" dir="auto">{line.to}</span></p>}
-   {note!=null&&<p className="lg-note" dir="auto">{note}</p>}<p className="lg-meta"><LogTime value={row.created_at}/></p>
+   {note!=null&&<p className="lg-note" dir="auto">{note}</p>}<p className="lg-meta"><ReaderTime at={row.created_at} className="lg-time num" hour="numeric"/></p>
   </div>
  </>;
 }
