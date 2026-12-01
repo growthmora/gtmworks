@@ -124,7 +124,7 @@ test('a Company worked alone hears the alone wording: no team, and the coder han
  // R&S Consultations, where Omar is the only Member, worked alone, with a Lead of its own (never called here).
  const [rs,connection,itsLead]=['10000000-0000-0000-0000-000000000002',randomUUID(),randomUUID()];
  query(`do $$ begin
-    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${itsLead}','${rs}','${connection}','Lead','General',true,'alone-lead');
+    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${itsLead}','${rs}','${connection}','Lead','General',true,'co-${rs.replaceAll('-','')}');
   update public.companies set work_mode='alone' where id='${rs}';
  end $$;`);
  try {

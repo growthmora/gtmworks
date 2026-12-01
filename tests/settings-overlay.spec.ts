@@ -185,10 +185,13 @@ test('the keyboard alone opens Settings from the account menu, moves between sec
  await expect(overlay).toHaveCount(0);
 });
 
-test('the Owner sees the company’s real Agents, main first, and makes another one main from its page',async({page})=>{
+test('the Owner sees the company’s real Agents, main first, and cannot move or remove the main one',async({page})=>{
  // One Agent per connection in a company: two connections.
  const [first,second,lead,ads]=[randomUUID(),randomUUID(),randomUUID(),randomUUID()];
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${first}','Lead','Marketing lead',true,'overlay-${first.slice(0,8)}'),('${ads}','${company}','${second}','Ads','Ads agent',false,'overlay-${second.slice(0,8)}')`);
+ query(`do $$ begin
+  insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${first}','Lead','Marketing lead',true,'co-${company.replaceAll('-','')}'),('${ads}','${company}','${second}','Ads','Ads agent',false,'ag-${ads.replaceAll('-','')}');
+ end $$;`);
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
   await page.goto('/c/aleem/settings?section=agents');
@@ -210,15 +213,31 @@ test('the Owner sees the company’s real Agents, main first, and makes another 
   await expect(overlay.locator('#sov-agent-panel')).toContainText(/What Ads remembers|Its memory can’t be read right now/);
   await overlay.locator('#sov-tab-settings').click();
   await expect(page).toHaveURL(new RegExp(`\\?agent=${ads}$`));
-  await expect(overlay.locator('#set-name-val')).toHaveText('Ads · @ads');
-  await overlay.locator('#set-make-main').click();
-  await expect(page.locator('.toast')).toHaveText('Ads is now the main agent. It shows first for everyone');
-  await expect(overlay.locator('.dp-id__name')).toContainText('Main');
-  await expect.poll(()=>JSON.parse(query(`select is_default from public.hermes_agents where id='${ads}'`))[0].is_default).toBe(true);
-  // The main Agent cannot be deleted here; the others can, after typing the name.
-  await expect(overlay.locator('#danger-delete')).toHaveCount(0);
+  // The main mark is the Company's own Agent: there is no control that moves it, and another Agent can be removed.
+  await expect(overlay.locator('#set-make-main')).toHaveCount(0);
+  await expect(overlay.locator('#danger-delete')).toHaveCount(1);
   await overlay.locator('#sov-back').click();
-  await expect(rows.nth(0)).toContainText('Ads');
+  await rows.nth(0).click();
+  await expect(page).toHaveURL(new RegExp(`\\?agent=${lead}$`));
+  await expect(overlay.locator('#set-main')).toContainText('The company’s own agent, on its own profile. It can’t be changed or removed.');
+  await expect(overlay.locator('#set-make-main, #danger-delete')).toHaveCount(0);
+  await overlay.locator('#set-g-advanced').click();
+  await expect(overlay.locator('#danger-delete')).toHaveCount(0);
+  await expect(overlay.getByText('The main agent is the company’s own agent. It can’t be removed.',{exact:true})).toBeVisible();
+  // The database refuses it too, and the Company's own Agent stays main.
+  const refused=await page.request.post('/api/hermes-agents',{data:{company,agent:lead}});
+  expect(refused.status()).toBe(409); expect((await refused.json()).error).toBe('hermesMainAgent');
+  expect(JSON.parse(query(`select is_default from public.hermes_agents where id='${lead}'`))).toEqual([{is_default:true}]);
+  // Removing another Agent still works from its page.
+  await overlay.locator('#sov-back').click();
+  await rows.nth(1).click();
+  await overlay.locator('#set-g-advanced').click();
+  await overlay.locator('#danger-delete').click();
+  await overlay.locator('#del-confirm').fill('Ads');
+  await overlay.locator('#del-go').click();
+  await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=agents$/);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.nth(0)).toContainText('Lead');
  } finally {
   query(`delete from public.hermes_agents where id in ('${lead}','${ads}')`);
  }
@@ -313,18 +332,21 @@ const surfaces={
  company:['#co-name','.ro-text','.ro-note:not(.sov-warn)'],
  members:['.ro-note:not(.sov-warn)','.sov-ta table','.inv-sec .inv-open','[aria-labelledby=co-h-mem] .panel-row'],
  agents:['a[href$="/chat?new=agent"]','.ro-note','.talk-tip a'],
- agent:['#set-make-main','#danger-pause','#danger-delete','.ro-note','.talk-tip a'],
+ agent:['#danger-pause','#danger-delete','.ro-note','.talk-tip a'],
 };
 const roleViews=[
- {role:'Owner',email:'omar@example.com',sections,readOnly:false,movesMain:true,company:['#co-name'],members:['.sov-ta table','.inv-sec .inv-open'],agents:['a[href$="/chat?new=agent"]','.talk-tip a'],agent:['#set-make-main','#danger-pause','#danger-delete','.talk-tip a']},
- {role:'Manager',email:'manager@example.com',sections:staffSections,readOnly:false,movesMain:false,company:['.ro-text'],members:['.sov-ta table'],agents:['a[href$="/chat?new=agent"]','.talk-tip a'],agent:['.talk-tip a']},
- {role:'Contributor',email:'reviewer@example.com',sections:staffSections.filter(section=>section!=='Usage'&&section!=='Voice'),readOnly:true,movesMain:false,company:['.ro-text','.ro-note:not(.sov-warn)'],members:['.ro-note:not(.sov-warn)','[aria-labelledby=co-h-mem] .panel-row'],agents:['a[href$="/chat?new=agent"]','.ro-note','.talk-tip a'],agent:['.ro-note','.talk-tip a']},
- {role:'Viewer',email:'viewer@example.com',sections:['Agents','Your account','About'],readOnly:true,movesMain:false,company:null,members:null,agents:['.ro-note'],agent:['.ro-note']},
+ {role:'Owner',email:'omar@example.com',sections,readOnly:false,company:['#co-name'],members:['.sov-ta table','.inv-sec .inv-open'],agents:['a[href$="/chat?new=agent"]','.talk-tip a'],agent:['#danger-pause','#danger-delete','.talk-tip a']},
+ {role:'Manager',email:'manager@example.com',sections:staffSections,readOnly:false,company:['.ro-text'],members:['.sov-ta table'],agents:['a[href$="/chat?new=agent"]','.talk-tip a'],agent:['.talk-tip a']},
+ {role:'Contributor',email:'reviewer@example.com',sections:staffSections.filter(section=>section!=='Usage'&&section!=='Voice'),readOnly:true,company:['.ro-text','.ro-note:not(.sov-warn)'],members:['.ro-note:not(.sov-warn)','[aria-labelledby=co-h-mem] .panel-row'],agents:['a[href$="/chat?new=agent"]','.ro-note','.talk-tip a'],agent:['.ro-note','.talk-tip a']},
+ {role:'Viewer',email:'viewer@example.com',sections:['Agents','Your account','About'],readOnly:true,company:null,members:null,agents:['.ro-note'],agent:['.ro-note']},
 ];
 
-for(const view of roleViews) test(`${view.role}: Settings shows only what the Role allows, and only the Owner's request moves the main mark`,async({page})=>{
+for(const view of roleViews) test(`${view.role}: Settings shows only what the Role allows, and only an Owner removes another Agent`,async({page})=>{
  const [first,second,lead,ads]=[randomUUID(),randomUUID(),randomUUID(),randomUUID()];
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${rsLearning}','${first}','Lead','Marketing lead',true,'overlay-${first.slice(0,8)}'),('${ads}','${rsLearning}','${second}','Ads','Ads agent',false,'overlay-${second.slice(0,8)}')`);
+ query(`do $$ begin
+  insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rsLearning}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${rsLearning}','${first}','Lead','Marketing lead',true,'co-${rsLearning.replaceAll('-','')}'),('${ads}','${rsLearning}','${second}','Ads','Ads agent',false,'ag-${ads.replaceAll('-','')}');
+ end $$;`);
  // Ads is shown to every Member (#15), so each Role reads both Agents and the difference is only what it may do.
  query(`insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${rsLearning}' and removed_at is null and role<>'owner'`);
  const main=()=>JSON.parse(query(`select id from public.hermes_agents where company_id='${rsLearning}' and is_default`)).map((row:{id:string})=>row.id);
@@ -371,10 +393,11 @@ for(const view of roleViews) test(`${view.role}: Settings shows only what the Ro
    await overlay.locator('#danger-delete').click();
    await expect(overlay.locator('.danger-confirm')).toHaveCount(0);
   }
-  // The same request from every Role: the server checks the Role again, whatever the page offered.
-  const answer=await page.request.post('/api/hermes-agents',{data:{company:rsLearning,intent:'default',agent:ads}});
-  expect(answer.status()).toBe(view.movesMain?200:403);
-  expect(main()).toEqual([view.movesMain?ads:lead]);
+  // The same request from every Role: the server checks the Role again, whatever the page offered, and the Company's
+  // own Agent stays main.
+  const answer=await page.request.post('/api/hermes-agents',{data:{company:rsLearning,agent:ads}});
+  expect(answer.status()).toBe(view.role==='Owner'?200:403);
+  expect(main()).toEqual([lead]);
  } finally {
   query(`delete from public.hermes_agents where id in ('${lead}','${ads}')`);
  }

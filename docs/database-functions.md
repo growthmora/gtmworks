@@ -8,8 +8,8 @@ A database function **stays** when product code calls it, or a trigger or policy
 
 | | All | Stay | Leave |
 |---|---|---|---|
-| Functions | 534 | 198 | 336 |
-| Triggers | 75 | 18 | 57 |
+| Functions | 535 | 199 | 336 |
+| Triggers | 76 | 19 | 57 |
 | Policies | 116 | 31 | 85 |
 | Switched-off columns | 22 | | |
 | Known offenders | 37 | | |

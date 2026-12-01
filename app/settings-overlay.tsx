@@ -12,7 +12,7 @@ import { pickSection, pageReadAt, overlayHref, agentsMainFirst, agentTab, agentT
 import { OverlayChrome } from './settings-overlay-chrome';
 import { Group, Head, Label, SubLabel } from './settings-overlay-parts';
 import { BackLink, FocusReturn } from './settings-overlay-frame';
-import { AccountChoices, MakeMain, DeleteAgent, CompanyName, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-overlay-client';
+import { AccountChoices, DeleteAgent, CompanyName, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-overlay-client';
 import { EndedInvitations, type TeamEndedInvitation } from './team-table';
 import { SettingsIcon } from './settings-icons';
 import { LookRow } from './agent-look-window';
@@ -103,7 +103,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  const skillAsked=!!(query.agent&&query.skill);
  const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt}/>
   :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} agents={agents} allowed={allowed} candidates={candidates} userId={userId} owner={owner} canManage={canManage} roleNames={roleNames} ro={ro}/>
-  :section==='agents'?(agent?<AgentPage t={t} rtl={rtl} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} main={agents[0]} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={canWrite}/>:<AgentsSection t={t} rtl={rtl} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} canWrite={canWrite} owner={owner}/>)
+  :section==='agents'?(agent?<AgentPage t={t} rtl={rtl} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={canWrite}/>:<AgentsSection t={t} rtl={rtl} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} canWrite={canWrite} owner={owner}/>)
   :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'}/>
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
   :section==='voice'&&canManage?<><Head title={t('settingsVoicePage')} info={t('settingsVoicePageSub')}/><VoiceSettings company={company.id} slug={slug} owner={owner}/></>
@@ -189,7 +189,7 @@ function AgentsSection({t,rtl,slug,company,agents,stateOf,readAt,canManage,canWr
    :<p className="panel-empty">{t('noAgentsYet')}</p>}</div><FocusReturn/></>;
 }
 
-function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,main,readAt,owner,canManage,canWrite,learning}:{t:T,rtl:boolean,slug:string,company:string,userId:string,personName:string,agent:Agent,tab:AgentTab,status:AgentFaceState,main?:Agent,readAt:number,owner:boolean,canManage:boolean,canWrite:boolean,learning:boolean}) {
+function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt,owner,canManage,canWrite,learning}:{t:T,rtl:boolean,slug:string,company:string,userId:string,personName:string,agent:Agent,tab:AgentTab,status:AgentFaceState,readAt:number,owner:boolean,canManage:boolean,canWrite:boolean,learning:boolean}) {
  const isMain=agent.is_default; const made=madeOf(agent,userId);
  // The handle gtmworks calls the Agent by in messages, which a change of the Engine's name would not touch
  // (lib/composer-mentions.mjs: @ and the name, lowercased).
@@ -199,10 +199,8 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,main,r
  // from what gtmworks stores (#898, ADR 0030: app/settings-agent-parts.tsx). Each part decides once read whether this
  // reader may change it, as the page did: About, Skills and voice are the Owner's and the Managers' on the
  // Agent's own profile; How it works, the model and the thinking level are the Owner's.
- // The main mark is a row of Identity (#615): the Owner moves it here, and every other Role reads why only the Owner can.
- const mainRow=owner?(isMain?<li className="panel-row" id="set-main"><span className="panel-row__icon"><SettingsIcon name="check"/></span><span className="panel-row__text"><span className="panel-row__t">{t('settingsIsMain',agent.name)}</span><span className="panel-row__d">{t('settingsIsMainD')}</span></span></li>
-   :<MakeMain company={company} agent={agent} current={main?.name||''}/>)
-  :isMain?<li className="panel-row" id="set-main"><span className="panel-row__text"><span className="panel-row__t">{t('settingsMainAgent')}</span><span className="panel-row__d">{t('settingsMainOwnerOnly',agent.name)}</span></span></li>:null;
+ // The main mark is a row of Identity (#615): it is the Company's own Agent, and it is read for every Role.
+ const mainRow=isMain?<li className="panel-row" id="set-main"><span className="panel-row__icon"><SettingsIcon name="check"/></span><span className="panel-row__text"><span className="panel-row__t">{t('settingsIsMain',agent.name)}</span><span className="panel-row__d">{t('settingsIsMainD')}</span></span></li>:null;
  return <>
   {isNewFor(agent,userId)&&<OpenedMark company={company} agent={agent.id}/>}
   <BackLink className="link-btn sov-back" id="sov-back" slug={slug} agent={agent.id}><SettingsIcon name="back" rtl={rtl}/><span>{t('settingsAllAgents')}</span></BackLink>

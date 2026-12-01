@@ -31,6 +31,7 @@ case "$*" in
   *'nginx -t'*) exit "\${GATEWAY_CONFIG_EXIT:-0}";;
   *'count(*) from public.companies'*) echo 1;;
   *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+ *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
   *'exec -T db psql'*) cat > /dev/null; exit "\${MIGRATION_EXIT:-0}";;
   *'label=com.docker.compose.service=hermes'*) echo "\${OLD_HERMES:-}";;
   # The release's Engine that does not start restarts on its own, and Docker makes a bind source that is gone a folder.

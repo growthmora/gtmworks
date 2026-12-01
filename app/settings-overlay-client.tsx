@@ -21,20 +21,12 @@ export function AccountChoices({theme}:{theme:string}) {
 }
 
 type Agent={id:string,name:string,is_default:boolean};
-async function manage(company:string,intent:'default'|'remove',agent:string) {
+async function manage(company:string,agent:string) {
  try {
-  const response=await fetch('/api/hermes-agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,intent,agent})});
+  const response=await fetch('/api/hermes-agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent})});
   if(response.ok) return '';
   return ((await response.json()) as {error?:string}).error||'hermesAgentFailed';
  } catch { return 'hermesAgentFailed'; }
-}
-
-// "Make it main" (reference: mainSetHTML) for the Owner; the server checks the role again (manage_hermes_agent).
-export function MakeMain({company,agent,current}:{company:string,agent:Agent,current:string}) {
- const {t}=useI18n(); const router=useRouter();
- const [pending,startTransition]=useTransition(); const [error,setError]=useState('');
- return <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsMakeMain')}</span><span className="panel-row__d">{t('settingsMakeMainD',current)}</span>{error&&<span className="set-err" role="alert">{t(error)}</span>}</span>
-  <button type="button" className="btn btn--secondary btn--sm" id="set-make-main" disabled={pending} onClick={()=>startTransition(async()=>{ const failure=await manage(company,'default',agent.id); setError(failure); if(!failure) { toast(t('settingsMainToast',agent.name)); router.refresh(); } })}>{t('settingsMakeMain')}</button></li>;
 }
 
 // The danger zone's delete (reference: settingsHTML danger): the name typed again confirms it. It removes the Agent
@@ -52,7 +44,7 @@ export function DeleteAgent({company,slug,agent}:{company:string,slug:string,age
    <input className="set-input" id="del-confirm" type="text" dir="auto" autoComplete="off" value={typed} onChange={event=>setTyped(event.target.value)}/>
    {error&&<p className="set-err" role="alert">{t(error)}</p>}
    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>setOpen(false)}>{t('cancel')}</button>
-    <button type="button" className="btn btn--primary btn--sm" id="del-go" disabled={pending||typed.trim()!==agent.name.trim()} onClick={()=>startTransition(async()=>{ const failure=await manage(company,'remove',agent.id); setError(failure); if(!failure) { router.replace(overlayHref(slug,'agents')); router.refresh(); } })}>{t('settingsDeleteGo')}</button></div>
+    <button type="button" className="btn btn--primary btn--sm" id="del-go" disabled={pending||typed.trim()!==agent.name.trim()} onClick={()=>startTransition(async()=>{ const failure=await manage(company,agent.id); setError(failure); if(!failure) { router.replace(overlayHref(slug,'agents')); router.refresh(); } })}>{t('settingsDeleteGo')}</button></div>
   </li>}
  </>;
 }

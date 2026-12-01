@@ -33,7 +33,7 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,template,profile) values
-   ('${lead}','${company}','${connection(1)}','Lead','General',true,null,'pick-lead'),
+   ('${lead}','${company}','${connection(1)}','Lead','General',true,null,'co-${company.replaceAll('-','')}'),
    ('${ads}','${company}','${connection(2)}','Meta Ads','Runs the Meta ads.',false,'writer','pick-ads'),
    ('${seo}','${company}','${connection(3)}','SEO','Writes the blog.',false,null,'pick-seo'),
    ('${copy}','${company}','${connection(4)}','Copy','Writes the copy.',false,null,'pick-copy'),

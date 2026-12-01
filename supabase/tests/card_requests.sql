@@ -15,7 +15,7 @@ select is((select count(*)::int from public.work_stages where company_id='100000
 select is((select count(*)::int from public.work_stages where company_id='10000000-0000-0000-0000-000000000001' and kind='ideas'),1,'a stage put first by position does not become a second Ideas stage');
 -- Spec #695: a request goes to one of the Company's own Agents the sender sees, never to a person; the four legacy role
 -- agents are gone. Lead is RS Learning's main Agent here.
-insert into public.hermes_agents(id,company_id,name,speciality,profile,is_default) values ('a7030000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Lead','General','card-request-lead',true);
+insert into public.hermes_agents(id,company_id,name,speciality,profile,is_default) values ('a7030000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Lead','General','co-10000000000000000000000000000001',true);
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select lives_ok($$select public.agent_write('10000000-0000-0000-0000-000000000001','req-1','fp-req-1','create',null,jsonb_build_object('message','Write a post about the new course','agent','a7030000-0000-0000-0000-000000000001','mode','plan'))$$,'a manager sends a message to the main Agent');

@@ -29,7 +29,7 @@ select is((select picked_shape is null and picked_colour is null and picked_temp
 -- 2. Lead makes the ready-made roles: each takes its role's temperament and the colour its Company uses least, indigo last.
 set local role service_role;
 insert into named select 'reach',(public.lead_create_agent(conversation=>'c6960000-0000-0000-0000-000000000001',run=>'run-1',call=>'call-1',agent_name=>'Reach',job=>'Runs the ads.',apps=>'{}',template=>'meta')->>'agent')::uuid;
-insert into named select 'hook',(public.lead_create_agent(conversation=>'c6960000-0000-0000-0000-000000000001',run=>'run-1',call=>'call-2',agent_name=>'Hook',job=>'Reviews the ads.',apps=>'{}',template=>'hook')->>'agent')::uuid;
+insert into named select 'hook',(public.lead_create_agent(conversation=>'c6960000-0000-0000-0000-000000000001',run=>'run-1',call=>'call-2',agent_name=>'Hook',job=>'Reviews the ads.',apps=>'{}',template=>'hook',own_profile=>true)->>'agent')::uuid;
 insert into named select 'numbers',(public.lead_create_agent(conversation=>'c6960000-0000-0000-0000-000000000001',run=>'run-1',call=>'call-3',agent_name=>'Numbers',job=>'Reads the numbers.',apps=>'{}',template=>'numbers')->>'agent')::uuid;
 insert into named select 'coder',(public.lead_create_agent(conversation=>'c6960000-0000-0000-0000-000000000001',run=>'run-1',call=>'call-4',agent_name=>'Coder',job=>'Codes the site.',apps=>'{}',template=>'coder')->>'agent')::uuid;
 -- The previous app version's call, with its old arguments only.
@@ -191,7 +191,7 @@ select results_eq($$select l.shape,l.colour,l.temperament from public.agent_look
 -- 12. Removal: the look stays by the Agent's id, so old records keep its face, and it no longer counts as used.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001','remove',(select agent from named where name='hook'))$$,'the Owner removes Hook');
+select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select agent from named where name='hook'))$$,'the Owner removes Hook');
 reset role;
 select is(pg_temp.look('hook'),'circle sky caring','its look stays');
 set local role authenticated;

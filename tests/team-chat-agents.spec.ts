@@ -13,7 +13,8 @@ import { signIn } from './sign-in';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
-const profileOf=(id:string)=>`ag-${id.replaceAll('-','')}`;
+const mainProfile=`co-${company.replaceAll('-','')}`;
+const profileOf=(id:string)=>id===mona?mainProfile:`ag-${id.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 let mona=''; let reach='';
 const chatOf=(agent:string)=>fake.settings.botChats.get(profileOf(agent));
@@ -36,7 +37,7 @@ test.beforeAll(async({},testInfo)=>{
  mona=randomUUID(); reach=randomUUID();
  // Two Agents, each on its own Engine profile, the main one shown to every Member and Reach shown to the Owner.
  query(`do $$ begin
-  insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${mona}','${company}',true),('${reach}','${company}',true);
+  insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${reach}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
    ('${mona}','${company}','${randomUUID()}','Mona','Marketing',true,'${profileOf(mona)}'),
    ('${reach}','${company}','${randomUUID()}','Reach','Meta ads',false,'${profileOf(reach)}');
