@@ -103,6 +103,7 @@ NOT_OWNER_SETTING = ("Only an Administrator of this Company can change an Agent'
                      "this in a private Conversation with the main Agent.")
 HELD_SETTING = ("The Company's Engine holds this setting for every Agent, so it cannot be changed for one Agent.")
 UNKNOWN_SETTING = "I can change an Agent's model, Fallback model, thinking effort, learning mode or instructions."
+PROVIDERS_UNREAD = "The Company's Providers could not be read just now. Try again."
 MAIN_SETTING = "The main Agent's own settings are not changed this way. An Administrator changes them on its own page."
 
 SETTING_SCHEMA = {
@@ -502,16 +503,23 @@ def _write_instructions(path, value: str) -> tuple[str, str]:
 
 
 def _agreed(profiles, name: str):
-    """The Agent's own profile with this name, or the main Agent's or None: only a profile named ag-<agent id> is one."""
+    """The Agent's own profile with this name, "main" for the main Agent's, "several" when more than one Agent has it, or
+    None: only a profile named ag-<agent id> is an Agent's own, and names are not unique in the Engine."""
     main = False
+    found = []
     wanted = name.casefold()
     for profile in profiles.list_profiles():
         shown = (getattr(profile, "display_name", "") or "").strip()
         if not shown or shown.casefold() != wanted:
             continue
         if str(getattr(profile, "name", "")).startswith("ag-"):
-            return profile
-        main = True
+            found.append(profile)
+        else:
+            main = True
+    if len(found) > 1:
+        return "several"
+    if found:
+        return found[0]
     return "main" if main else None
 
 
@@ -532,11 +540,15 @@ def change_agent_setting(args: dict, **kwargs) -> str:
         return _refused(UNKNOWN_SETTING)
     if not isinstance(value, str):
         return _refused("Give the new value as text.")
+    if entry["kind"] in ("model", "fallback") and mark.get("unread"):
+        return _refused(PROVIDERS_UNREAD)
     try:
         from hermes_cli import profiles
         found = _agreed(profiles, name)
         if found == "main":
             return _refused(MAIN_SETTING)
+        if found == "several":
+            return _refused(f"Several Agents are called {name}. Ask an Administrator to rename one, or tell me which one you mean by what it does.")
         if not found:
             return _refused(f"No Agent named {name} is on the team.")
         path = profiles.get_profile_dir(found.name)

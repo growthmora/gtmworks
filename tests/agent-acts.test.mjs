@@ -169,6 +169,25 @@ test('an act whose Agent was made before its row was adopted is written after th
   const db=adopting({unknown:new Set([agent])});
   assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:1,cursor:1},'the act is written after the Agent is added');
   assert.deepEqual(db.calls.map(call=>call.name),['record_main_agent_setting','adopt_engine_agents','record_main_agent_setting']);
-  assert.equal(db.calls[1].args.owner,owner,'the Administrator whose ask it was is named');
+  assert.equal(db.calls[1].args.owner,null,'the Agent is adopted as the slow check does, naming no one');
+ } finally { await fake.close(); }
+});
+
+test('a made-Agents read that fails leaves the act for the next pass, and a later read writes it', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  fake.settings.settingActs.push({seq:1,id:'7123456789abcdef0123456789abcdef',tool:agentSettingTool,session:'unwatched',
+   person:owner,agent_profile:agentProfile,agent_name:'SEO',setting:'agent.reasoning_effort',old:'low',new:'high',
+   old_chars:null,new_chars:null,at:1});
+  const real=(await companyEngine(company))?.on(main);
+  assert.ok(real);
+  let readable=false;
+  const on={plugin:{agentActs:options=>real.plugin.agentActs(options),
+   madeAgents:async()=>readable?real.plugin.madeAgents():{state:'unreachable'}}};
+  const db=adopting({unknown:new Set([agent])});
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:0,cursor:0},'a failed read is not an Agent that will never exist');
+  readable=true;
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:1,cursor:1},'the next read adopts the Agent and writes the act');
  } finally { await fake.close(); }
 });

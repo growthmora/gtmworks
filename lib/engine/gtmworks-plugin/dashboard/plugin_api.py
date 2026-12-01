@@ -37,8 +37,10 @@ class Mark(BaseModel):
     person: str = Field(min_length=1, max_length=200)
     seconds: Optional[int] = None
     # The Company's providers and the models each offers, as gtmworks's screens read them (#1134); a Provider the
-    # Administrators switched off is not here.
+    # Administrators switched off is not here. `unread` says the list could not be read, which is not the same as a
+    # Company with no Providers.
     access: Optional[list[Offered]] = None
+    unread: bool = False
 
 
 @router.get("/owner-sessions")
@@ -49,7 +51,7 @@ def listed():
 @router.post("/owner-sessions")
 def mark(body: Mark):
     access = None if body.access is None else [{"provider": one.provider, "models": one.models} for one in body.access]
-    until = marks.mark(body.session_id, body.person, body.seconds, access)
+    until = marks.mark(body.session_id, body.person, body.seconds, access, body.unread)
     return {"ok": True, "session_id": body.session_id, "until": until}
 
 

@@ -20,11 +20,13 @@ def _db():
     from plugins.plugin_storage import plugin_db
     db = plugin_db(NAME)
     db.execute("CREATE TABLE IF NOT EXISTS owner_sessions (session_id TEXT PRIMARY KEY, person TEXT NOT NULL, "
-               "marked REAL NOT NULL, until REAL NOT NULL, access TEXT)")
-    # A mark set before #1134 has no access list; a release adds it to the profile's own store in place.
+               "marked REAL NOT NULL, until REAL NOT NULL, access TEXT, unread INTEGER NOT NULL DEFAULT 0)")
+    # A mark set before #1134 has no access list or unread flag; a release adds them to the profile's own store in place.
     columns = {row[1] for row in db.execute("PRAGMA table_info(owner_sessions)")}
     if "access" not in columns:
         db.execute("ALTER TABLE owner_sessions ADD COLUMN access TEXT")
+    if "unread" not in columns:
+        db.execute("ALTER TABLE owner_sessions ADD COLUMN unread INTEGER NOT NULL DEFAULT 0")
     return db
 
 
@@ -53,15 +55,16 @@ def _access(access):
     return rows
 
 
-def mark(session_id: str, person: str, seconds=None, access=None) -> float:
+def mark(session_id: str, person: str, seconds=None, access=None, unread=False) -> float:
     now = time.time()
     until = now + life(seconds)
     offered = _access(access)
     db = _db()
     try:
         with db:
-            db.execute("INSERT OR REPLACE INTO owner_sessions VALUES (?, ?, ?, ?, ?)",
-                       (session_id, person, now, until, None if offered is None else json.dumps(offered, separators=(",", ":"))))
+            db.execute("INSERT OR REPLACE INTO owner_sessions VALUES (?, ?, ?, ?, ?, ?)",
+                       (session_id, person, now, until, None if offered is None else json.dumps(offered, separators=(",", ":")),
+                        1 if unread else 0))
     finally:
         db.close()
     return until
@@ -73,7 +76,8 @@ def read(session_id: str) -> dict | None:
         return None
     db = _db()
     try:
-        row = db.execute("SELECT person, until, access FROM owner_sessions WHERE session_id = ?", (session_id,)).fetchone()
+        row = db.execute("SELECT person, until, access, unread FROM owner_sessions WHERE session_id = ?",
+                         (session_id,)).fetchone()
     finally:
         db.close()
     if not row or row[1] <= time.time():
@@ -82,7 +86,7 @@ def read(session_id: str) -> dict | None:
         access = json.loads(row[2]) if isinstance(row[2], str) else None
     except ValueError:
         access = None
-    return {"person": row[0], "until": row[1], "access": access}
+    return {"person": row[0], "until": row[1], "access": access, "unread": bool(row[3])}
 
 
 def forget(person: str) -> int:
