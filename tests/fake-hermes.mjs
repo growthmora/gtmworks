@@ -529,7 +529,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // found on a profile where the plugin is not loaded, as the dashboard does.
   bundledPlugin:false,bundledPluginDescription:'gtmworks: the plugin loaded with the install.',
   gatewayBusy:false,restarts:0,pluginsLoaded:/** @type {Map<string,string>} */(new Map()),
-  ownerSessions:/** @type {Map<string,Map<string,{person:string,until:number}>>} */(new Map()),
+  ownerSessions:/** @type {Map<string,Map<string,{person:string,until:number,tools?:string[]}>>} */(new Map()),
   // #1108: each profile's servers asked through the plugin's route to restart from their saved entry, in the order asked,
   // with the entry each one held then; `serverRestartFail` answers 500 for `<profile>:<server>`.
   serverRestarts:/** @type {Map<string,{server:string,entry:any}[]>} */(new Map()),serverRestartFail:/** @type {Set<string>} */(new Set()),
@@ -647,6 +647,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   serverTokens:/** @type {Map<string,string>} */(new Map()),
   appTools:/** @type {Record<string,string[]>} */({}),appErrors:/** @type {Record<string,string>} */({}),appVerdicts:/** @type {Record<string,unknown>} */({}),appsUnreachable:/** @type {Set<string>} */(new Set()),appTokens:/** @type {Set<string>} */(new Set()),approveApps:true,
   appFlows:/** @type {Map<string,{server:string,profile:string,status:string,state:string,redirect:string}>} */(new Map()),appCallbacks:/** @type {string[]} */([]),appAuthScheme:/** @type {'https'|'http'} */('https'),
+  // #1133: a sign-in Hermes's own connections tool left waiting, as the plugin's route finds it after the tool ran: by
+  // `profile:server`, the state the flow expects. The tool's answer carries the vendor's link, and the plugin's relay
+  // route hands the person's answer to it; a wrong state is the receiver's 400.
+  oauthReceivers:/** @type {Map<string,string>} */(new Map()),
   // A vendor that refuses OAuth dynamic client registration (#914; Meta's Ads MCP): Hermes's sign-in start fails with the
   // vendor's answer unless the server's config names a fixed client (tools/mcp_oauth.py, oauth.client_id), and a
   // vendor's own sign-in page by server name, which the fixed client's id is sent to.
@@ -848,11 +852,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const madeAgent=(run,turn)=>{
   const asked=run.agent; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
   push(run.id,{event:'tool.started',tool:'gtmworks_make_agent',tool_call_id:call,preview:asked.name});
-  const mark=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
+  // The make tool is the main Agent's (#885): a mark that names its tools lets it only when `make` is among them (#1133).
+  const held=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
+  const mark=held&&held.until<=Date.now()/1000?null:held;
+  const mayMake=Boolean(mark)&&(!Array.isArray(mark.tools)||mark.tools.includes('make'));
   const name=String(asked.name||'').trim(); const wanted=name.toLowerCase();
   const taken=[...settings.profiles].some(([profile,held])=>profile.toLowerCase()===wanted||String(held.display_name??'').trim().toLowerCase()===wanted);
   let answer;
-  if(!mark||mark.until<=Date.now()/1000) answer={success:false,error:'Only an Administrator of this Company can make an Agent. Ask an Administrator to make it.'};
+  if(!mayMake) answer={success:false,error:'Only an Administrator of this Company can make an Agent. Ask an Administrator to make it.'};
   else if(!name||!String(asked.speciality||'').trim()) answer={success:false,error:'Give the new Agent a name.'};
   else if(taken) answer={success:false,error:`An Agent named ${name} already exists. Choose another name.`};
   else if(settings.agentMakeFails) answer={success:false,error:`The Engine could not make the Agent: ${settings.agentMakeFails}.`};
@@ -890,7 +897,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const changedSetting=(run,turn)=>{
   const asked=run.setting; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
   push(run.id,{event:'tool.started',tool:'gtmworks_change_agent_setting',tool_call_id:call,preview:`${asked.agent} ${asked.setting}`});
-  const mark=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
+  // A team tool, as the make tool (#1134): only a mark that lets `make` lets it (#1133).
+  const held=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
+  const mark=held&&(!Array.isArray(held.tools)||held.tools.includes('make'))?held:null;
   const wanted=String(asked.agent??'').trim().toLowerCase();
   const found2=[...settings.profiles].find(([profile,held])=>profile.startsWith('ag-')&&String(held.display_name??'').trim().toLowerCase()===wanted);
   const main=[...settings.profiles].find(([profile,held])=>!profile.startsWith('ag-')&&String(held.display_name??'').trim().toLowerCase()===wanted);
@@ -1442,6 +1451,20 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.serverRestarts.set(named,[...(settings.serverRestarts.get(named)??[]),{server:body.server,entry:entry?JSON.parse(JSON.stringify(entry)):null}]);
     return send(response,200,{ok:true,server:body.server,asked:Date.now()/1000});
    }
+   // #1133: the plugin's relay route, as the plugin serves it (lib/engine/gtmworks-plugin/dashboard/plugin_api.py): the
+   // person's answer goes to the flow waiting in the gateway's loopback receiver, which checks the state itself and saves
+   // the App's token. Only `found` and the receiver's status leave it.
+   const relayed=url.pathname.match(/^\/api\/plugins\/gtmworks\/oauth-relay\/([^/]+)$/);
+   if(relayed) {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    const server=decodeURIComponent(relayed[1]);
+    const state=settings.oauthReceivers.get(`${named}:${server}`);
+    if(state===undefined) return send(response,200,{found:false,why:'no receiver kept'});
+    if(url.searchParams.get('state')!==state) return send(response,200,{found:true,receiver:400});
+    settings.appTokens.add(`${named}:${server}`);
+    return send(response,200,{found:true,receiver:200});
+   }
    const pluginRoute=url.pathname.match(/^\/api\/plugins\/gtmworks\/(owner-sessions)$/);
    if(pluginRoute) {
     const named=url.searchParams.get('profile')||'default';
@@ -1452,7 +1475,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(request.method==='POST') {
      if(typeof body?.session_id!=='string'||!body.session_id||typeof body?.person!=='string'||!body.person) return send(response,422,{detail:'session_id, person'});
      const until=now+Math.min(Math.max(Number.isInteger(body.seconds)?body.seconds:900,1),3600);
-     held.set(body.session_id,{person:body.person,until});
+     const tools=Array.isArray(body.tools)&&body.tools.every(tool=>['make','connections'].includes(tool))?body.tools:undefined;
+     held.set(body.session_id,{person:body.person,until,...(tools?{tools}:{})});
      return send(response,200,{ok:true,session_id:body.session_id,until});
     }
     // #886: a person's every mark taken off, as the plugin's DELETE route does.

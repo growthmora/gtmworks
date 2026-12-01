@@ -6,10 +6,10 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { withDriver, engineServing } from './engine-records.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { readApps, testApp, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp } from '../lib/engine/apps.mjs';
+import { readApps, testApp, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, prepareServer } from '../lib/engine/apps.mjs';
 import { readUsage } from '../lib/engine/sessions.mjs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
-import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, readAgentSession, readAgentTools, readCompanyUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
+import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, noteToolSignIns, callbackOf, readAgentSession, readAgentTools, readCompanyUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
 import { changeCompanyServer } from '../lib/company-servers.mjs';
 import { mergedState } from '../lib/app-catalogue.mjs';
 import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
@@ -44,7 +44,7 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
    if(name==='company_engine_target') return {data:[{profile:companyProfile(args.c)}],error:null};
    if(name==='company_app_agents') return {data:agents,error:null};
    if(!isOwner) return {data:null,error:{code:'42501'}};
-   if(name==='start_app_sign_in') { signIns.splice(0,signIns.length,...signIns.filter(row=>row.started_by!==person||row.app!==args.app_key||row.finished_at)); signIns.push({company_id:args.c,agent_id:args.agent,app:args.app_key,flow_id:args.flow,started_by:person,finished_at:null,started_at:signIns.length,companies:{slug:'rs-consultations'}}); return {data:null,error:null}; }
+   if(name==='start_app_sign_in') { signIns.splice(0,signIns.length,...signIns.filter(row=>row.started_by!==person||row.app!==args.app_key||row.finished_at)); signIns.push({company_id:args.c,agent_id:args.agent,app:args.app_key,flow_id:args.flow,started_by:person,finished_at:null,started_at:new Date(Date.now()+signIns.length*1000).toISOString(),companies:{slug:'rs-consultations'}}); return {data:null,error:null}; }
    if(name==='finish_app_sign_in') { const open=signIns.find(row=>row.app===args.app_key&&row.flow_id===args.flow&&row.started_by===person&&!row.finished_at); if(open) { open.finished_at='now'; logged.push(['app_connected',open.app,open.agent_id]); } return {data:open?[{company_id:open.company_id,slug:'rs-consultations'}]:[],error:null}; }
    if(name==='record_app_disconnected') { logged.push(['app_disconnected',args.app_key,args.agent,...(args.env_names?[args.env_names]:[])]); return {data:null,error:null}; }
    if(name==='record_app_keys_replaced') { logged.push(['app_keys_replaced',args.app_key,args.agent,args.env_names]); return {data:null,error:null}; }
@@ -55,7 +55,7 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
    assert.equal(table,'company_app_sign_ins');
    const filters=[];
    const chain={select:()=>chain,eq:(column,value)=>{filters.push([column,value]);return chain;},is:(column,value)=>{filters.push([column,value]);return chain;},order:()=>chain,limit:()=>chain,
-    maybeSingle:async()=>({data:isOwner?signIns.filter(row=>filters.every(([column,value])=>row[column]===value)).sort((a,b)=>b.started_at-a.started_at)[0]??null:null,error:null})};
+    maybeSingle:async()=>({data:isOwner?signIns.filter(row=>filters.every(([column,value])=>row[column]===value)).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at))[0]??null:null,error:null})};
    return chain;
   }};
  // The install's Hermes is the fake (#342): the code reaches it as it reaches the bundled one.
@@ -625,6 +625,88 @@ test('a token goes only to the Engine: never a database argument, a log row or a
   assert.equal(JSON.stringify(server).includes(token),false,'the profile config holds a reference, not the token');
   assert.equal(JSON.stringify([result,omar.calls,omar.logged]).includes(token),false,'never a database call, a log row or the answer');
   assert.deepEqual(omar.logged,[['app_connected','my-crm',lead]]);
+ } finally { await fake.close(); }
+});
+
+// #1133: Hermes's own connections tool answers a Run with no card with the vendor's link, and the vendor sends the person
+// back to gtmworks's own way back. The Engine's own callback route knows only the flows its dashboard started, so the
+// plugin's relay hands the answer to the flow waiting in the gateway's process; the row the way back matches is the one
+// kept for that App for the Agent whose profile the tool ran in, and closes as any connected App does.
+test('a sign-in Hermes’s connections tool started is kept for its Agent and finishes through the plugin’s relay', async () => {
+ const fake=await engineServing(company);
+ try {
+  const profile=companyProfile(company);
+  makeProfile(fake,profile);
+  fake.settings.bundledPlugin=true;
+  // The App, as the Apps screen adds it: in the Agent's profile, with gtmworks's way back.
+  const at={address:fake.address,managementAddress:fake.managementAddress,profile,key:'test-only-key'};
+  assert.equal(await prepareServer(at,{key:'my-oauth',url:'https://oauth.example/mcp',auth:'oauth',redirectUri:callbackOf('my-oauth')}),null);
+  const signIns=[];
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns,agents:[leadRow]});
+  const member_=sessions(fake,{person:member,isOwner:false,signIns,agents:[leadRow]});
+  const conversation='40000000-0000-0000-0000-000000000001';
+  const back=key=>callbackOf(key);
+  // Two turns: the first authorized `stale-app`, a later one this Run's Apps. Only the newest turn's answers count, so an
+  // ordinary later turn never reads an older answer again, and each answer is kept once.
+  const said=Date.now()/1000-60;
+  const answer=targets=>({state:'found',messages:[
+   {role:'user',timestamp:said-120,display_metadata:{submission_id:'run_old'},content:'an earlier turn'},
+   {role:'tool',timestamp:said-119,tool_name:'manage_connections',content:JSON.stringify({targets:[{name:'stale-app',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=stale-state&redirect_uri=${encodeURIComponent(back('stale-app'))}`}]})},
+   {role:'assistant',timestamp:said-118,content:'ok'},
+   {role:'user',timestamp:said,display_metadata:{submission_id:'run_new'},content:'another turn'},
+   {role:'tool',timestamp:said+1,tool_name:'manage_connections',content:JSON.stringify({targets:[{name:'old-app',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=old-state&redirect_uri=${encodeURIComponent(back('old-app'))}`}]})},
+   {role:'tool',timestamp:said+2,tool_name:'manage_connections',content:JSON.stringify({targets})}]});
+  const on=targets=>({profile,sessions:{messages:async()=>answer(targets)}});
+  const targets=[
+   {name:'my-oauth',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=state-oauth-1&redirect_uri=${encodeURIComponent(back('my-oauth'))}`},
+   {name:'bare-app',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=state-bare-2&redirect_uri=${encodeURIComponent('http://127.0.0.1:33357/callback')}`},
+   {name:'gmail',kind:'hosted',action:'connect',state:'refused'},
+   {name:'connected-app',kind:'mcp',action:'authorize',state:'connected'}];
+  // Every answer of this turn counts (a Run that ended before it was followed may have authorized two Apps), and an
+  // earlier turn's answer is never read again. Only an App the tool left waiting with gtmworks's way back counts: one it
+  // installed itself comes back to the Engine's loopback. A Member who is not an Administrator keeps none: the database
+  // refuses, as on the Apps screen. The page's own read, without the Run, takes the newest turn the same way.
+  assert.deepEqual(await noteToolSignIns(member_.db,{company,conversation,profile,session:'s-1',person:owner,on:on(targets),run:'run_new'}),[],'only an Administrator keeps one');
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',person:owner,on:on(targets),run:'run_new'}),['old-app','my-oauth'],'this turn\'s sign-ins, and none of an earlier turn');
+  assert.deepEqual(signIns.map(row=>[row.app,row.agent_id]),[['old-app',lead],['my-oauth',lead]],'each kept for its App and that Agent');
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',person:owner,on:on(targets),run:'run_new'}),[],'an answer already kept opens no second row');
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',person:owner,on:on(targets)}),[],'the page\'s read opens none either');
+  assert.equal(signIns.length,2);
+  // The Engine's own callback route knows no such flow: it answers expired, and the plugin's relay finishes it. An answer
+  // whose state is not this sign-in's is refused before any relay, and an ordinary Apps-screen row is never relayed.
+  fake.settings.oauthReceivers.set(`${profile}:my-oauth`,'state-oauth-1');
+  assert.deepEqual(await finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state:'wrong-state-x'}}),{slug:'rs-consultations',outcome:'failed'},'another sign-in\'s answer is refused');
+  assert.equal(fake.settings.appTokens.has(`${profile}:my-oauth`),false,'and no receiver is asked');
+  const realFlow=signIns[1].flow_id;
+  signIns.splice(1,1,{...signIns[1],flow_id:'engine-flow-01234567'});
+  assert.deepEqual(await finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state:'engine-state-1'}}),{slug:'rs-consultations',outcome:'failed'},'an Apps screen row is never relayed');
+  assert.equal(fake.settings.appTokens.has(`${profile}:my-oauth`),false,'and it asks no receiver either');
+  // A sign-in of that App started later (another Conversation, or the Apps screen) is the open one: this turn's older
+  // answer never takes it over, even though its own row is gone — and a later status call in the same turn does not make
+  // this App's answer look newer than it was.
+  signIns[1].started_at=new Date((said+10)*1000).toISOString();
+  const chatty={state:'found',messages:[...answer(targets).messages,
+   {role:'tool',timestamp:said+20,tool_name:'manage_connections',content:JSON.stringify({status:'settled',targets:[]})}]};
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',person:owner,on:{profile,sessions:{messages:async()=>chatty}},run:'run_new'}),[],'an older answer never replaces a newer open sign-in of that App');
+  assert.equal(signIns[1].flow_id,'engine-flow-01234567');
+  signIns.splice(1,1,{...signIns[1],flow_id:realFlow});
+  assert.deepEqual(await finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state:'state-oauth-1'}}),
+   {slug:'rs-consultations',outcome:'connected',conversation},'the person comes back to the Conversation the link was given in');
+  assert.deepEqual(omar.logged,[['app_connected','my-oauth',lead]],'the Activity log names the person and the Agent');
+  assert.ok(fake.settings.appTokens.has(`${profile}:my-oauth`),'the Engine saved the App’s sign-in');
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-1',on:on(targets)}),[],'a finished sign-in is never opened again');
+  assert.equal(signIns.length,2,'and no second row is made');
+  assert.equal(JSON.stringify([fake.settings.appTokens,...signIns]).includes('state-oauth-1'),false,'no code or state is kept in the row');
+  // The same App authorized twice in one turn: the latest link is the one kept, even after the first answer's row was
+  // already kept in an earlier read of that turn (a live reader that saw the first call end).
+  const twice=states=>({state:'found',messages:[
+   {role:'user',timestamp:said+10,display_metadata:{submission_id:'run_twice'},content:'authorize it again'},
+   ...states.map((state,at)=>({role:'tool',timestamp:said+11+at,tool_name:'manage_connections',content:JSON.stringify({targets:[{name:'my-oauth',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=${state}&redirect_uri=${encodeURIComponent(back('my-oauth'))}`}]})}))]});
+  const twiceOn=states=>({profile,sessions:{messages:async()=>twice(states)}});
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-2',person:owner,on:twiceOn(['state-first-1']),run:'run_twice'}),['my-oauth']);
+  const firstFlow=signIns.at(-1).flow_id;
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-2',person:owner,on:twiceOn(['state-first-1','state-second-2']),run:'run_twice'}),['my-oauth'],'the latest authorization of that turn replaces the first');
+  assert.notEqual(signIns.at(-1).flow_id,firstFlow,'the kept flow is the newest one');
  } finally { await fake.close(); }
 });
 

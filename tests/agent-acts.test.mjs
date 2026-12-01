@@ -12,7 +12,8 @@ import { liveLines } from '../lib/live-steps.mjs';
 // #1134 (spec #1124) against the Hermes wire fake: an Administrator's private Conversation with the main Agent has its
 // session marked, its Run calls gtmworks's plugin tool to change another Agent's setting, the Agent's own profile holds
 // the new value, and gtmworks reads the plugin's record of the act and asks the database to write the Activity log row
-// naming the Administrator. An unmarked session (a Manager's Conversation, a Team chat) is refused and changes nothing; a
+// naming the Administrator. An unmarked session (a Manager's Conversation, a Team chat) and one marked for App sign-ins
+// alone (an Owner's Conversation with another Agent, #1133) are refused and change nothing; a
 // key the managed configuration holds is refused with its reason. The slow check writes an act the Conversation did not
 // see.
 const company='10000000-0000-0000-0000-000000000134';
@@ -91,7 +92,7 @@ test('a marked session changes another Agent\'s setting, the profile holds it, a
  } finally { await fake.close(); }
 });
 
-test('a Manager\'s Conversation and a Team chat are refused with the reason, and nothing changes', async () => {
+test('a Manager\'s Conversation, a Team chat and an Owner\'s Conversation with another Agent are refused with the reason, and nothing changes', async () => {
  const fake=await engineServing(company);
  try {
   await withPlugin(fake);
@@ -102,7 +103,10 @@ test('a Manager\'s Conversation and a Team chat are refused with the reason, and
   fake.settings.botChats.set(main,{id:teamChat,title:'Bot Chat'});
   fake.settings.sessions.set(teamChat,{profile:main,messages:[]});
   assert.deepEqual((await (await companyEngine(company))?.on(main)?.plugin.agentActs({session:teamChat})),{state:'found',acts:[]});
-  for(const session of [managerSession,teamChat]) {
+  // An Owner's Conversation with another Agent is marked for App sign-ins alone (#1133), which lets no team tool.
+  const otherAgent=`gtmworks-${crypto.randomUUID()}`;
+  assert.equal((await (await companyEngine(company))?.on(main)?.plugin.markOwner({session:otherAgent,person:owner,tools:['connections']}))?.state,'marked');
+  for(const session of [managerSession,teamChat,otherAgent]) {
    const {lines,answer}=await settingRun(fake,session);
    assert.deepEqual(lines.filter(line=>'steps' in line).at(-1)?.steps?.map(step=>step.state),['failed'],'the tool refuses');
    assert.match(answer?.error,/Only an Administrator of this Company can change an Agent's settings/);

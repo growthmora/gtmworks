@@ -125,13 +125,13 @@ test('an Engine publishes no host port, joins its install network and its work n
  // install's once; the Engine applies them after every profile's own config, and no profile write changes them. The list
  // is lib/agent-toolsets.mjs's, its test holds the two together. The tools ADR 0018 keeps out of the Engine's own
  // container (#871) are pinned too, so a write from the Owner's Hermes dashboard turns none of them on. The board (kanban)
- // is not among them: every Agent gets it (spec #831).
+ // and Hermes's connections tool are not among them: every Agent gets them (spec #831, #1133).
  assert.deepEqual(managed,{terminal:{backend:'ssh',ssh_host:'sandbox',ssh_user:'pn',ssh_port:2222,ssh_key:'/opt/data/ssh/id_ed25519',ssh_sync_files:false},
   platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets]},
   approvals:{unattended_mode:'approve',single_query_mode:'approve'},
   bot_desktop:{auto_start:true},
   skills:{auto_load:['company-knowledge']},
-  agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding','connections']},
+  agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding']},
   plugins:{enabled:['gtmworks'],disabled:[]}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');
  // Nothing is copied between the Engine and the sandbox (#393): ssh_sync_files is false in the managed scope, and the

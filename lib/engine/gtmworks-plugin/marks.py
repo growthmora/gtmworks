@@ -1,16 +1,24 @@
 """Which sessions are an Owner's (#884), kept in the plugin's own data of the main Agent's profile
 (plugins/plugin_storage.py: <profile>/plugin-data/gtmworks/data.db), never in the plugin's folder, which a release
-replaces. The plugin's route writes a mark (dashboard/plugin_api.py) and the tool reads it, both inside the Engine.
+replaces. The plugin's route writes a mark (dashboard/plugin_api.py) and the tools read it, both inside the Engine.
 When a person stops being an Owner, gtmworks takes every mark of theirs off through the same route (#886).
 
 A mark has a short life: gtmworks marks a session again before each Run it starts, so a mark that was never taken off
-(a missed removal) ends by itself."""
+(a missed removal) ends by itself.
+
+A mark names the tools it lets the session use (#1133): an Owner's Conversation with any Agent may start an App's
+sign-in, and only the Owner's Conversation with the main Agent may use the team tools: make an Agent or change an
+Agent's setting (#885, #1134). A mark written by an earlier
+release names none, and lets both."""
 from __future__ import annotations
 
 import json
 import time
 
 NAME = "gtmworks"
+# The tools a mark can name: `make` the main Agent's team tools (making an Agent and changing an Agent's setting, #885,
+# #1134), `connections` Hermes's own sign-in tool (#1133).
+TOOLS = ("make", "connections")
 # How long a mark lasts when gtmworks names no life, and the longest it may name.
 DEFAULT_SECONDS = 900
 LONGEST_SECONDS = 3600
@@ -20,9 +28,13 @@ def _db():
     from plugins.plugin_storage import plugin_db
     db = plugin_db(NAME)
     db.execute("CREATE TABLE IF NOT EXISTS owner_sessions (session_id TEXT PRIMARY KEY, person TEXT NOT NULL, "
-               "marked REAL NOT NULL, until REAL NOT NULL, access TEXT, unread INTEGER NOT NULL DEFAULT 0)")
-    # A mark set before #1134 has no access list or unread flag; a release adds them to the profile's own store in place.
+               "marked REAL NOT NULL, until REAL NOT NULL, tools TEXT NOT NULL DEFAULT '', access TEXT, "
+               "unread INTEGER NOT NULL DEFAULT 0)")
+    # A mark set before #1133 or #1134 has no tool list, access list or unread flag; a release adds them to the
+    # profile's own store in place.
     columns = {row[1] for row in db.execute("PRAGMA table_info(owner_sessions)")}
+    if "tools" not in columns:
+        db.execute("ALTER TABLE owner_sessions ADD COLUMN tools TEXT NOT NULL DEFAULT ''")
     if "access" not in columns:
         db.execute("ALTER TABLE owner_sessions ADD COLUMN access TEXT")
     if "unread" not in columns:
@@ -35,6 +47,12 @@ def life(seconds) -> float:
     if seconds is None:
         return float(DEFAULT_SECONDS)
     return float(min(max(int(seconds), 1), LONGEST_SECONDS))
+
+
+def _named(tools) -> str:
+    """The tools a mark names, in the one order this module keeps; a list with nothing it knows names none (both)."""
+    wanted = [tool for tool in TOOLS if isinstance(tools, (list, tuple)) and tool in tools]
+    return ",".join(wanted)
 
 
 def _access(access):
@@ -55,16 +73,17 @@ def _access(access):
     return rows
 
 
-def mark(session_id: str, person: str, seconds=None, access=None, unread=False) -> float:
+def mark(session_id: str, person: str, seconds=None, tools=None, access=None, unread=False) -> float:
     now = time.time()
     until = now + life(seconds)
     offered = _access(access)
     db = _db()
     try:
         with db:
-            db.execute("INSERT OR REPLACE INTO owner_sessions VALUES (?, ?, ?, ?, ?, ?)",
-                       (session_id, person, now, until, None if offered is None else json.dumps(offered, separators=(",", ":")),
-                        1 if unread else 0))
+            db.execute("INSERT OR REPLACE INTO owner_sessions (session_id, person, marked, until, tools, access, unread) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       (session_id, person, now, until, _named(tools),
+                        None if offered is None else json.dumps(offered, separators=(",", ":")), 1 if unread else 0))
     finally:
         db.close()
     return until
@@ -76,21 +95,27 @@ def read(session_id: str) -> dict | None:
         return None
     db = _db()
     try:
-        row = db.execute("SELECT person, until, access, unread FROM owner_sessions WHERE session_id = ?",
+        row = db.execute("SELECT person, until, tools, access, unread FROM owner_sessions WHERE session_id = ?",
                          (session_id,)).fetchone()
     finally:
         db.close()
     if not row or row[1] <= time.time():
         return None
     try:
-        access = json.loads(row[2]) if isinstance(row[2], str) else None
+        access = json.loads(row[3]) if isinstance(row[3], str) else None
     except ValueError:
         access = None
-    return {"person": row[0], "until": row[1], "access": access, "unread": bool(row[3])}
+    return {"person": row[0], "until": row[1], "tools": [tool for tool in (row[2] or "").split(",") if tool],
+            "access": access, "unread": bool(row[4])}
+
+
+def allows(mark_: dict | None, tool: str) -> bool:
+    """Whether a mark lets this tool: a mark that names none (an earlier release's) lets every one."""
+    return bool(mark_) and (not mark_.get("tools") or tool in mark_["tools"])
 
 
 def forget(person: str) -> int:
-    """Every mark of a person taken off, so their sessions' next call of the tool is refused; answers how many."""
+    """Every mark of a person taken off, so their sessions' next call of a tool is refused; answers how many."""
     db = _db()
     try:
         with db:
@@ -106,7 +131,8 @@ def listed() -> list[dict]:
     try:
         with db:
             db.execute("DELETE FROM owner_sessions WHERE until <= ?", (now,))
-        return [{"session_id": r[0], "person": r[1], "until": r[2]}
-                for r in db.execute("SELECT session_id, person, until FROM owner_sessions ORDER BY marked")]
+        return [{"session_id": r[0], "person": r[1], "until": r[2],
+                 "tools": [tool for tool in (r[3] or "").split(",") if tool]}
+                for r in db.execute("SELECT session_id, person, until, tools FROM owner_sessions ORDER BY marked")]
     finally:
         db.close()

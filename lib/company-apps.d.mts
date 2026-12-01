@@ -12,6 +12,8 @@ export function testAgentTool(db:SupabaseClient,request:{company:string,agent:st
 export const uuid:RegExp;
 export const callbackOf:(key:string)=>string;
 export const badToken:(token:unknown)=>boolean;
-export function latestSignIn(db:SupabaseClient,filter:{app:string,person?:string,company?:string,agent?:string,open?:boolean}):Promise<{company_id:string,agent_id:string|null,flow_id:string,finished_at:string|null,companies:{slug:string}|null}|null>;
+export function latestSignIn(db:SupabaseClient,filter:{app:string,person?:string,company?:string,agent?:string,open?:boolean}):Promise<{company_id:string,agent_id:string|null,flow_id:string,started_at?:string|null,finished_at:string|null,companies:{slug:string}|null}|null>;
 export function changeCompanyApp(db:SupabaseClient,request:{company:string,agent?:unknown,person:string,app:unknown,action:unknown,fields?:unknown,token?:unknown,keys?:unknown}):Promise<{status:number,body:Record<string,unknown>}>;
-export function finishCompanyAppSignIn(db:SupabaseClient,request:{person:string,app:string,answer:Record<string,string>}):Promise<{slug:string|null,outcome:'connected'|'waiting'|'failed'}>;
+export function noteToolSignIns(db:SupabaseClient,request:{company:string,conversation:string,profile:string,session:string,person?:string,on:{profile:string,sessions:{messages:(session:string,page?:{offset?:number,limit?:number})=>Promise<unknown>}},run?:string}):Promise<string[]>;
+export const connectionsTool:string;
+export function finishCompanyAppSignIn(db:SupabaseClient,request:{person:string,app:string,answer:Record<string,string>}):Promise<{slug:string|null,outcome:'connected'|'waiting'|'failed',conversation?:string}>;

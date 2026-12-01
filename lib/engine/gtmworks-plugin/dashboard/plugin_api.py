@@ -1,8 +1,9 @@
 """The plugin's own route on the Engine's management listener (#884), mounted at /api/plugins/gtmworks/ behind the
 Engine's key: gtmworks says, for the main Agent's profile (?profile=), which session is an Owner's, and takes a person's
-marks off again when they stop being an Owner (#886); it reads what the team tools carried out (#1134); and, for any
-Agent's profile, that its live command server of a name restarts from its saved entry once no Run of it is in progress
-(#1108, servers.py). Nothing here opens a connection out of the Engine."""
+marks off again when they stop being an Owner (#886); it reads what the team tools carried out (#1134); for any Agent's
+profile, that its live command server of a name restarts from its saved entry once no Run of it is in progress (#1108,
+servers.py); and a person's answer to a sign-in Hermes's own connections tool started (#1133, connections.py), which the
+Engine's own callback route does not know. Nothing here opens a connection out of the Engine."""
 from __future__ import annotations
 
 import importlib.util
@@ -20,6 +21,7 @@ def _beside(name: str):
     return module
 
 
+connections = _beside("connections")
 marks = _beside("marks")
 servers = _beside("servers")
 acts = _beside("acts")
@@ -36,6 +38,8 @@ class Mark(BaseModel):
     session_id: str = Field(min_length=1, max_length=200)
     person: str = Field(min_length=1, max_length=200)
     seconds: Optional[int] = None
+    # The tools this mark lets the session use (#1133): `make`, `connections`, or none for both (an earlier release's).
+    tools: Optional[list[str]] = None
     # The Company's providers and the models each offers, as gtmworks's screens read them (#1134); a Provider the
     # Administrators switched off is not here. `unread` says the list could not be read, which is not the same as a
     # Company with no Providers.
@@ -51,7 +55,7 @@ def listed():
 @router.post("/owner-sessions")
 def mark(body: Mark):
     access = None if body.access is None else [{"provider": one.provider, "models": one.models} for one in body.access]
-    until = marks.mark(body.session_id, body.person, body.seconds, access, body.unread)
+    until = marks.mark(body.session_id, body.person, body.seconds, body.tools, access, body.unread)
     return {"ok": True, "session_id": body.session_id, "until": until}
 
 
@@ -76,3 +80,13 @@ class Restart(BaseModel):
 @router.post("/server-restarts")
 def restart(body: Restart):
     return {"ok": True, "server": body.server, "asked": servers.ask(body.server)}
+
+
+@router.get("/oauth-relay/{server}")
+def oauth_relay(server: str, code: Optional[str] = None, state: Optional[str] = None,
+                error: Optional[str] = None, iss: Optional[str] = None):
+    """A person's answer to a sign-in Hermes's connections tool started (#1133): the flow waits in the gateway's own
+    process, on a loopback receiver of its own, which the Engine's callback route does not know and cannot reach from the
+    dashboard's process. The port the plugin kept after the tool ran is the way in; the receiver checks the state itself.
+    Answers whether a flow was found and what the receiver said, never the flow, its state or the person's code."""
+    return connections.relay(server, {"code": code, "state": state, "error": error, "iss": iss})
