@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(35);
+select plan(31);
 -- #182: the main Agent's daily message is changed by an active Owner or Manager of its Company only (check_agent_setting,
 -- asked before the Engine), and each change is one row of the Company log on the Agent naming who did it and the old and
 -- the new value (log_agent_morning: "off" or the time). RS Learning: 1 Owner, 2 Manager, 3 Contributor,
@@ -56,17 +56,11 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001'
 select public.take_morning_lease('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000004');
 select is(public.morning_lease_profiles('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000004','{}',array['co-10000000000000000000000000000001']),
  array['ag-e1000000000000000000000000000184'],'the next holder finds the profiles still to settle and takes off the settled ones');
--- Removing an Agent happens only under a running lease, checked and changed in one transaction; the main Agent is
--- refused even then.
-select throws_ok($$select public.manage_hermes_agent_leased('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000002','e1000000-0000-0000-0000-000000000184')$$,
- '55P03','morningLeaseLost','a holder whose lease ran out removes no Agent');
+-- Removing an Agent under the lease was the previous release's removal, which left the profile in the Engine: since
+-- #1099 it is closed, even to the holder, and an Agent is removed only by asking the Engine first.
+select throws_ok($$select public.manage_hermes_agent_leased('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000004','e1000000-0000-0000-0000-000000000184')$$,
+ '42501',null,'the holder removes no Agent under the lease');
 select is((select count(*)::int from public.hermes_agents where id='e1000000-0000-0000-0000-000000000184'),1,'so Ads is still there');
-select lives_ok($$select public.manage_hermes_agent_leased('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000004','e1000000-0000-0000-0000-000000000184')$$,
- 'the holder removes another Agent');
-select is((select count(*)::int from public.hermes_agents where id='e1000000-0000-0000-0000-000000000184'),0,'and it is removed');
-select throws_ok($$select public.manage_hermes_agent_leased('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000004','e1000000-0000-0000-0000-000000000182')$$,
- 'P0001','hermesMainAgent','the main Agent is refused under a running lease too');
-select is((select count(*)::int from public.hermes_agents where id='e1000000-0000-0000-0000-000000000182'),1,'so Lead is still there');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select throws_ok($$select public.renew_morning_lease('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000003')$$,'42501','agentSettingNotAllowed','a Contributor renews none');
 select throws_ok($$select public.take_morning_lease('10000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000003')$$,'42501','agentSettingNotAllowed','a Contributor takes none');

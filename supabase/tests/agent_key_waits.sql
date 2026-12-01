@@ -145,7 +145,7 @@ select results_eq($$select name,profile,tools_confirmed,waits from placed where 
  'both on Lead''s profile as before, with no profile of their own and no wait');
 
 set local role authenticated;
-select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select agent from made where name='waiting'))$$,'the Owner removes the Agent with its own profile');
+select lives_ok($$select public.remove_agent_for_good('10000000-0000-0000-0000-000000000001',(select agent from made where name='waiting'))$$,'the Owner removes the Agent with its own profile');
 select is((select count(*)::int from public.company_key_profiles('10000000-0000-0000-0000-000000000001') where kind='removed' or profile=(select profile from made where name='waiting')),0,
  'its profile is not listed for a key: removing an Agent deletes its profile in the Engine (#1099)');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);

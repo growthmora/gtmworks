@@ -33,6 +33,11 @@ end $$;
 -- Removing an Agent writes no kept profile.
 drop trigger if exists agent_profile_leftover on public.hermes_agents;
 
+-- The previous release's removal deleted the row and left the profile in the Engine. Only that release called it, and
+-- under the Good morning lease its leased form (which runs as its caller); both are closed, so no removal skips the
+-- Engine. They stay, uncalled, until their removal spec.
+revoke execute on function public.manage_hermes_agent(uuid,uuid) from authenticated;
+
 -- The profiles a Provider key reaches: the Company's shared space, its own profile and each Agent's own; no removed one.
 create or replace function public.company_key_profiles(c uuid) RETURNS TABLE(profile text, kind text, agent uuid, name text)
     LANGUAGE sql STABLE SECURITY DEFINER

@@ -9,5 +9,5 @@ select json_build_object(
   and has_function_privilege('authenticated','public.remove_agent_for_good(uuid,uuid)','execute')
   and not has_function_privilege('anon','public.remove_agent_for_good(uuid,uuid)','execute')
   and pg_get_functiondef('public.remove_agent_for_good(uuid,uuid)'::regprocedure) ~ 'delete from public\.conversations',
- 'previous_kept',to_regprocedure('public.manage_hermes_agent(uuid,uuid)') is not null
+ 'previous_kept',to_regprocedure('public.manage_hermes_agent(uuid,uuid)') is not null and to_regprocedure('public.manage_hermes_agent_leased(uuid,uuid,uuid)') is not null
 );

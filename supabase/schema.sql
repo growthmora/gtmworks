@@ -22291,7 +22291,6 @@ GRANT ALL ON FUNCTION public.make_password_link(c uuid, person uuid, link_hash t
 --
 
 REVOKE ALL ON FUNCTION public.manage_hermes_agent(c uuid, a uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.manage_hermes_agent(c uuid, a uuid) TO authenticated;
 
 --
 -- Name: FUNCTION manage_hermes_agent_leased(c uuid, holder uuid, a uuid); Type: ACL; Schema: public; Owner: postgres
