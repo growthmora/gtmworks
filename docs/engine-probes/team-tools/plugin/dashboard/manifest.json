@@ -1,0 +1,7 @@
+{
+  "name": "gtmprobe",
+  "label": "gtmprobe",
+  "description": "The team-tools probes of gtmworks #1129: a person's answer to a sign-in the connections tool started. Not part of the product.",
+  "version": "0.0.1",
+  "api": "plugin_api.py"
+}
