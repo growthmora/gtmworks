@@ -126,3 +126,11 @@ test('a Company whose shared space is not made yet has no line, and a line canno
   assert.deepEqual(await makeBusinessLine(session(),{company:rs,name:'RS Learning',description:'Platform.'}),{outcome:'businessLineNoSpace'});
  } finally { await fake.close(); }
 });
+
+test('an Engine that does not answer leaves the lines unread, never empty', async () => {
+ const fake=await withSpace();
+ await fake.close();
+ const read=await readBusinessLines(session(),rs);
+ assert.equal(read.lines,null);
+ assert.notEqual(read.state,'found');
+});
