@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1128,
+  "date": "2026-12-01",
+  "en": { "title": "An agent does the job in the chat, and makes a Card only when you ask", "body": "In your private chat with the main agent, it now does the work there instead of turning every job into a Card for another agent. It makes a Card on the board only when you ask for one, or when a Card it is working needs more Cards, and in its team chat it messages the agent whose job it is." },
+  "ar": { "title": "الوكيل بيعمل الشغل في الشات، ومبيعملش بطاقة غير لما تطلب", "body": "في محادثتك الخاصة مع الوكيل الرئيسي، بقى هو اللي بيعمل الشغل هناك بدل ما يحوّل كل شغل لبطاقة لوكيل تاني. وبيعمل بطاقة على البورد بس لما تطلبها، أو لما يكون بيشتغل على بطاقة محتاجة بطاقات أكتر، وفي شات الفريق بيبعت رسالة للوكيل اللي الشغل بتاعه." }
+ },
+ {
   "issue": 1097,
   "date": "2026-12-01",
   "en": { "title": "Job commands are gone, and /agent stays", "body": "The composer’s Commands now list /agent alone: /campaign, /report, /review and /article named an agent made from a ready-made role, and agents are no longer made from one, so an agent’s empty chat now offers the general first sentence too." },
