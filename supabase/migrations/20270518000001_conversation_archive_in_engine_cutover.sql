@@ -11,6 +11,12 @@
 --
 -- Nothing is dropped and no row is changed: the five columns and the previous release's six functions stay for their
 -- removal spec (ADR 0036 item 6).
+--
+-- What this leaves behind, knowingly: a mark the previous release's loop had not yet carried when it stopped (its Engine
+-- not answering in those seconds, or a Conversation whose first Run had not made its session) is not carried by anyone,
+-- since no copy is read any more; that Conversation shows as not archived and its person can archive it again. The
+-- loop carried a mark within 5 seconds of an Engine answering, and a session never made leaves the lists within 10
+-- minutes (lib/conversation-list.ts, youngFor), so the rows it can touch are the few of that moment.
 
 -- A cutover never lands in the transaction that applied its first step. An installer from before ADR 0023 applies every
 -- migration in one transaction before it starts anything: it fails here, the whole transaction rolls back, and the

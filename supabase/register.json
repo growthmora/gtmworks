@@ -1,5 +1,5 @@
 {
- "about": "Every table of supabase/schema.sql and every loop worker/index.mjs starts, with its group or kind and the reason it exists, and each table's switched-off columns beside it (#1033, #1090, ADR 0036 item 3). tests/register.test.mjs keeps it true; docs/register.md shows it (node scripts/register.mjs write).",
+ "about": "Every table of supabase/schema.sql and every loop worker/index.mjs starts, with its group or kind and the reason it exists, each table's switched-off columns beside it, and each loop that is gone with what took its place (#1033, #1090, #1098, ADR 0036 item 3). tests/register.test.mjs keeps it true; docs/register.md shows it (node scripts/register.mjs write).",
  "tables": {
   "agent_looks": {
    "group": "people",
@@ -501,7 +501,7 @@
    "does": "Starts one Run in an Agent's team chat when another profile's reply to its message is the chat's newest message, keyed by that reply, so the Agent carries on by itself (#1031).",
    "why": "A written exception of ADR 0036 item 3: the pinned Engine wakes no Run API sender when the reply lands, and gives gtmworks's plugin no hook at that moment; it goes when the Engine wakes the Agent by itself, which the Bot Mode probe's 6-woken check shows at a bump of the pin."
   },
-   "Hermes": {
+  "Hermes": {
    "kind": "pushes to the Engine",
    "does": "Makes each new Company's shared space, with its Company knowledge empty and locked, and its first profile, with the Run key, the start folder, the shared Skills line and its lock, once the Company's Engine answers; and attaches a Company with no Agent to it (#1057). Nothing else: it writes no tools and confirms nothing, and a profile the Engine lost is not made again (#1058)."
   },
