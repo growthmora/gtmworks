@@ -4,7 +4,8 @@
 # (scripts/cloud-session-setup.sh), rebuilds the local
 # Supabase stack with its seed (scripts/local-db.sh), starts the fake Engine (scripts/cloud-hermes.mjs) and the app with
 # its worker (scripts/web.sh) in the background, waits until the app answers, signs the seeded Owner in with a browser
-# (scripts/cloud-verify.mjs --sign-in) and prints where everything is. Every credential is the local stack's own.
+# (scripts/cloud-verify.mjs --sign-in), waits until the worker has made each seeded Company's own profile on the fake
+# Engine, and prints where everything is. Every credential is the local stack's own.
 #   npm run cloud:up -- --fresh   the same, then empties the install, so the printed setup link walks first run
 #   npm run cloud:down            stops the app, the fake Engine and the local stack (its volumes stay)
 # Running it again stops what the last run started and starts from a freshly seeded database.
@@ -67,7 +68,9 @@ setup_code=$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toS
 
 setsid nohup node scripts/cloud-hermes.mjs > "$state/hermes.log" 2>&1 < /dev/null &
 echo $! > "$state/hermes.pid"
-SETUP_CODE=$setup_code setsid nohup bash scripts/web.sh > "$state/web.log" 2>&1 < /dev/null &
+# The worker is a self-hosted install's (#925): it makes each Company's own profile on the fake Engine and puts Lead on it,
+# as on an install, so a Company's apps and Agents read there; the browser suite's worker keeps none.
+SETUP_CODE=$setup_code WORKER_SELF_HOSTED=true setsid nohup bash scripts/web.sh > "$state/web.log" 2>&1 < /dev/null &
 echo $! > "$state/web.pid"
 
 echo "Starting the app at $origin (scripts/web.sh; log $state/web.log)…"
