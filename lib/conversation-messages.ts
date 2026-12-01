@@ -143,13 +143,15 @@ function namedMessages(messages:PageMessage[],seen:SeenRow[],profiles:string[]):
  for(const row of seen) if(typeof row.profile==='string'&&typeof row.agent==='string'&&!byProfile.has(row.profile)) byProfile.set(row.profile,{id:row.agent,name:String(row.name??''),face:String(row.connection??row.agent)});
  return messages.map(message=>{
   if(!message.steps) return message as ConversationMessage;
-  const list=message.steps.list.flatMap(step=>{
-   const card=step.card;
-   if(!card) return [step as RunStep];
+  const list=message.steps.list.flatMap(given=>{
+   // An App waiting for a sign-in (#1135) is offered only for an Agent the reader sees; the profile never leaves here.
+   const {signIns:waiting,card,...step}=given;
+   const signIns=(waiting??[]).flatMap(one=>{ const agent=byProfile.get(one.profile); return agent?[{app:one.app,agent:{id:agent.id,name:agent.name}}]:[]; });
+   const asked:RunStep={...step,...(signIns.length?{signIns}:{})};
+   if(!card) return [asked];
    const agent=byProfile.get(card.profile)??null;
-   if(!agent&&profiles.includes(card.profile)) { const {card:givenCard,...rest}=step; void givenCard; return [rest as RunStep]; }
-   const {card:givenCard,...rest}=step; void givenCard;
-   return [{...rest,card:{id:card.id,title:card.title,agent}}];
+   if(!agent&&profiles.includes(card.profile)) return [asked];
+   return [{...asked,card:{id:card.id,title:card.title,agent}}];
   });
   return {...message,steps:{...message.steps,list}};
  });
@@ -204,7 +206,7 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // read now. The sandbox is asked once, and only for a page that names one.
   if(messages.some(message=>message.author==='agent'&&message.files?.length)&&(await target.engine.files.sandbox().catch(()=>null))?.state!=='running')
    messages=messages.map(message=>message.author==='agent'&&message.files?{...message,files:message.files.map(file=>({...file,state:'notNow' as const}))}:message);
-  const made=messages.some(message=>message.steps?.list.some(step=>step.card));
+  const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns));
   let named=messages as ConversationMessage[];
   if(made) {
    const [seen,engine]=await Promise.all([seenAgents(db,company),companyEngine(company,{reader:db})]);

@@ -58,6 +58,8 @@ test('the main Agent\'s prompt section names its team tools, so it finds them wh
  const text=[...block.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(found=>JSON.parse(`"${found[1]}"`)).join('');
  assert.match(text,/gtmworks_make_agent/,'the make tool is named');
  assert.match(text,/gtmworks_change_agent_setting/,'the settings tool is named');
+ assert.match(text,/gtmworks_give_apps/,'the give tool is named');
+ assert.match(text,/A new Agent starts with every App you have/,'and that a new Agent starts with its Apps');
  assert.match(text,/Administrator/,'and it says who asks');
 });
 

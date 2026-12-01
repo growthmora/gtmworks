@@ -346,6 +346,7 @@
 .gw .note__saved { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--gw-r-full); background: var(--gw-primary); color: var(--gw-on-primary); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); line-height: 1; }
 .gw .note__link { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 @media (hover: hover) { .gw .note__link:hover { background: var(--gw-bg-hover); } }
+.gw .note__error { font-size: var(--gw-fs-xs); color: var(--gw-danger-text); }
 [dir="ltr"] .gw .note--saved > span { unicode-bidi: plaintext; }
 /* A line led by its icon, as the reference draws a note: a Contributor's rule sent as a suggestion, and the decision on
    it (#25; design-reference: suggestTurn, lnApprove) */

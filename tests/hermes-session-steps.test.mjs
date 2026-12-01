@@ -115,6 +115,24 @@ test('a turn\'s create through the scheduling tool carries the Routine it made, 
  } finally { await fake.close(); }
 });
 
+// #1135 (spec #1124): the main Agent's give tool and make tool, called through the Engine's tool search, answer which
+// Apps they gave and which wait for a sign-in; each waiting App is carried with the profile it was given to, for the
+// Conversation to offer the sign-in. A refusal, a working App and a key's name carry none.
+test('a turn\'s give or make call carries the Apps that wait for a sign-in, with the profile each was given to',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-g',{profile,messages:[
+   user(1000,'Give the Analyst the Apps you have'),
+   asked(1001,[call('g1','tool_call',{name:'gtmworks_give_apps',arguments:{agent:'Analyst',app:'all'}}),call('g2','tool_call',{name:'gtmworks_make_agent',arguments:{name:'Researcher'}}),call('g3','tool_call',{name:'gtmworks_give_apps',arguments:{agent:'Nobody',app:'all'}})]),
+   result(1002,'g1','gtmworks_give_apps',{success:true,given:[{agent:'Analyst',profile:'ag-analyst',apps:[{app:'meta-ads',state:'sign_in'},{app:'klaviyo',state:'working'},{app:'odoo',state:'had'},{app:'../x',state:'sign_in'}]}],note:'…'}),
+   result(1003,'g2','gtmworks_make_agent',{success:true,profile:'ag-researcher',name:'Researcher',apps:[{app:'meta-ads',state:'sign_in'}]}),
+   result(1004,'g3','gtmworks_give_apps',{success:false,error:'No Agent named Nobody is on the team.'}),
+   replied(1005,'The Analyst has Klaviyo; Meta Ads waits for your sign-in.')]});
+  const read=await engineFor(connection(fake)).session('session-g');
+  assert.deepEqual(read.turns[0].steps.map(step=>step.signIns??null),[[{app:'meta-ads',profile:'ag-analyst'}],[{app:'meta-ads',profile:'ag-researcher'}],null]);
+ } finally { await fake.close(); }
+});
+
 // Spec #831 (#844): a Card the Agent made in the turn with the Engine's own Kanban tool (v0.23.0 tools/kanban_tools.py
 // _handle_create, registered as kanban_create): only a create whose result is the Engine's `ok` naming the task it made
 // carries the Card, with the title and the board name (the profile) the call gave. A failed create, one still running,

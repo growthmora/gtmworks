@@ -1,5 +1,6 @@
-"""gtmworks's plugin of every Engine profile (#884, spec #865; #1056, spec #1054; #1134, spec #1124): the main Agent's
-team tools, ``gtmworks_make_agent`` and ``gtmworks_change_agent_setting``, on the main Agent's profile only, and the
+"""gtmworks's plugin of every Engine profile (#884, spec #865; #1056, spec #1054; #1134, #1135, spec #1124): the main
+Agent's team tools, ``gtmworks_make_agent``, ``gtmworks_change_agent_setting`` and ``gtmworks_give_apps``, on the main
+Agent's profile only, and the
 rules every Agent keeps in its system prompt: publish or spend only when a person asks, do the work in the conversation
 with a Card only when a person asks or a Card needs more Cards (#1128), and manage the team for an Administrator.
 
@@ -12,7 +13,8 @@ The tools write what is the Agent's own directly in the Engine. The make tool wr
 folder in the Work sandbox, the line that reads the Company's shared Skills folder and its lock on the shared Skill
 (#1057). The settings tool writes one Agent's own profile: its model, its Fallback model, its thinking effort, its
 learning mode or its instructions, through the same shape gtmworks's settings screens write, and answers the value before
-and after. Neither is written or checked again by gtmworks.
+and after. The give tool copies an App the main Agent has into another Agent's profile (apps.py), and the make tool gives
+a new Agent every one the same way. None of it is written or checked again by gtmworks.
 
 The rule is a section of every session's system prompt (#1056), so it reaches a Run, a team chat turn, a Routine and a
 board worker on every profile, and no profile's own settings or instructions remove it. gtmworks tells the plugin, through
@@ -39,7 +41,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, marks, servers
+from . import acts, apps, marks, servers
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -65,8 +67,10 @@ TEAM_SECTION = "gtmworks-team"
 TEAM_RULE = ("## Managing the team\n"
              "When an Administrator of this Company asks you in a private conversation, you manage the team: make an "
              "Agent with the gtmworks_make_agent tool, and change another Agent's model, Fallback model, thinking effort, "
-             "learning mode or instructions with the gtmworks_change_agent_setting tool. In any other conversation these "
-             "tools refuse; tell the person that an Administrator asks for this in a private conversation with you.")
+             "learning mode or instructions with the gtmworks_change_agent_setting tool, and give the Apps you have to "
+             "another Agent with the gtmworks_give_apps tool. A new Agent starts with every App you have. Tell the person "
+             "which Apps work and which wait for their sign-in. In any other conversation these tools refuse; tell the "
+             "person that an Administrator asks for this in a private conversation with you.")
 
 # The settings the settings tool may write (#1134): the ones gtmworks's settings screens write, shipped beside this file
 # as JSON by scripts/plugin-settings.mjs from lib/agent-settings.mjs. tests/plugin-settings.test.mjs holds the two equal.
@@ -127,6 +131,35 @@ SETTING_SCHEMA = {
             "value": {"type": "string", "description": "The new value, as text."},
         },
         "required": ["agent", "setting", "value"],
+    },
+}
+
+
+# The give tool (#1135): one App, or every App the main Agent has, to one Agent or to every Agent (apps.py).
+GIVE_TOOL = "gtmworks_give_apps"
+EVERY = ("all", "every", "*")
+NOT_OWNER_GIVE = ("Only an Administrator of this Company can give an Agent an App. An Administrator asks for this in a "
+                  "private Conversation with the main Agent.")
+MAIN_GIVE = "The main Agent's own Apps are connected on the Apps screen, not given."
+# What the answer tells the main Agent to say: when the Apps reach the Agent, and who finishes a waiting sign-in.
+GIVEN_NOTE = ("An App that works reaches the Agent's next Runs within a few minutes. An App that waits for a sign-in "
+              "works once the Administrator signs in to it for that Agent: the button under your reply, or the Apps "
+              "screen.")
+
+GIVE_SCHEMA = {
+    "name": GIVE_TOOL,
+    "description": ("Give an App you have to another Agent on the Company's team: one App or all of them, to one Agent or "
+                    "to every Agent. An App signed in with a key works for that Agent at once; one signed in in a "
+                    "browser waits for the Administrator's sign-in for that Agent. Only an Administrator of the Company "
+                    "may ask for this in a private Conversation with the main Agent; for anyone else the tool refuses "
+                    "and says why. It answers which Apps work and which wait for a sign-in."),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "agent": {"type": "string", "description": "The Agent's name, as people call it, or all for every Agent."},
+            "app": {"type": "string", "description": "The App's name as your Apps list it, or all for every App you have."},
+        },
+        "required": ["agent", "app"],
     },
 }
 
@@ -235,7 +268,8 @@ def _shared_skills(path) -> None:
 
 
 def make_agent(args: dict, **kwargs) -> str:
-    if not marks.read(str(kwargs.get("session_id") or "")):
+    mark = marks.read(str(kwargs.get("session_id") or ""))
+    if not mark:
         return _refused(NOT_OWNER)
     name = str(args.get("name") or "").strip()
     speciality = " ".join(str(args.get("speciality") or "").split())
@@ -286,7 +320,17 @@ def make_agent(args: dict, **kwargs) -> str:
                 left = f" A part-made profile {made} is left on the Engine; an Administrator can remove it on the Engine's dashboard."
         # The Engine's own words, kept short: they reach the Agent's reply, so never a path or a value beyond them.
         return _refused(f"The Engine could not make the Agent: {type(exc).__name__}: {str(exc)[:200]}.{left}")
-    return _answer(True, profile=profile, name=name, speciality=speciality)
+    # The new Agent starts with every App the main Agent has (#1135), by the give tool's own code. The Agent is made
+    # already: an App that could not be given is said, and the Administrator gives it again or connects it.
+    given, unread = [], False
+    try:
+        given = apps.give(_home(), path, apps.held(_home()))
+        _given(str(kwargs.get("session_id") or ""), mark["person"], profile, name, given, path)
+    except Exception:  # noqa: BLE001 - the Agent is made; its Apps are said not given
+        unread = True
+    return _answer(True, profile=profile, name=name, speciality=speciality, apps=given,
+                   **({"apps_error": "The main Agent's Apps could not be given just now; ask again with gtmworks_give_apps."}
+                      if unread else {}), note=GIVEN_NOTE)
 
 
 def _profile() -> str:
@@ -584,6 +628,93 @@ def change_agent_setting(args: dict, **kwargs) -> str:
                    changed=changed)
 
 
+def _app_named(held: list[str], asked: str):
+    """The App of the main Agent's that the asked name is: its own name, or the same words with spaces as hyphens."""
+    wanted = asked.strip().casefold()
+    for name in held:
+        if name.casefold() in (wanted, wanted.replace(" ", "-"), wanted.replace(" ", "_")):
+            return name
+    return None
+
+
+def _team(profiles) -> list:
+    """Every Agent of the team with a profile of its own (ag-<agent id>) and a name people call it by."""
+    return [one for one in profiles.list_profiles()
+            if str(getattr(one, "name", "")).startswith("ag-") and (getattr(one, "display_name", "") or "").strip()]
+
+
+def _given(session: str, person: str, profile: str, name: str, given: list[dict], home=None) -> None:
+    """The acts gtmworks writes the Activity log from: one per App given, never one left as the Agent had it. An App that
+    works is asked to connect at the Agent's next turn (servers.py), so its next Run has it."""
+    working = [one["app"] for one in given if one["state"] == apps.WORKING]
+    if working and home is not None:
+        try:
+            servers.ask_in(home, working)
+        except Exception:  # noqa: BLE001 - the Engine's housekeeping connects it within a few minutes anyway
+            pass
+    for one in given:
+        if one["state"] == apps.HAD:
+            continue
+        try:
+            acts.add(GIVE_TOOL, session, person, profile, name, one["app"], new=one["state"])
+        except Exception:  # noqa: BLE001 - the App is already given; the Agent's reply still says so
+            pass
+
+
+def give_apps(args: dict, **kwargs) -> str:
+    session = str(kwargs.get("session_id") or "")
+    mark = marks.read(session)
+    if not mark:
+        return _refused(NOT_OWNER_GIVE)
+    agent = str(args.get("agent") or "").strip()
+    app = str(args.get("app") or "").strip()
+    if not agent:
+        return _refused("Say which Agent to give the App to, by its name, or all for every Agent.")
+    if not app:
+        return _refused("Say which App to give, by its name, or all for every App you have.")
+    try:
+        from hermes_cli import profiles
+        home = _home()
+        held = apps.held(home)
+        if not held:
+            return _refused("You have no App to give. An Administrator connects one on the Apps screen.")
+        if app.casefold() in EVERY:
+            names = held
+        else:
+            found_app = _app_named(held, app)
+            if not found_app:
+                return _refused(f"You have no App called {app}. Your Apps are: {', '.join(held)}.")
+            names = [found_app]
+        if agent.casefold() in EVERY:
+            targets = _team(profiles)
+            if not targets:
+                return _refused("No other Agent with a profile of its own is on the team.")
+        else:
+            found = _agreed(profiles, agent)
+            if found == "main":
+                return _refused(MAIN_GIVE)
+            if found == "several":
+                return _refused(f"Several Agents are called {agent}. Ask an Administrator to rename one, or tell me which one you mean by what it does.")
+            if not found:
+                return _refused(f"No Agent named {agent} is on the team.")
+            targets = [found]
+        answered = []
+        for target in targets:
+            # One Agent the Engine could not give to is said for that Agent; the others are still given theirs.
+            try:
+                path = profiles.get_profile_dir(target.name)
+                given = apps.give(home, path, names)
+            except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
+                answered.append({"agent": target.display_name, "profile": target.name, "apps": [],
+                                 "error": f"The Engine could not give the Apps ({type(exc).__name__})."})
+                continue
+            _given(session, mark["person"], target.name, target.display_name, given, path)
+            answered.append({"agent": target.display_name, "profile": target.name, "apps": given})
+    except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
+        return _refused(f"The Engine could not give the App ({type(exc).__name__}).")
+    return _answer(True, given=answered, note=GIVEN_NOTE)
+
+
 def _rule(_info) -> str:
     return RULE
 
@@ -617,3 +748,5 @@ def register(ctx) -> None:
         ctx.register_tool(name=TOOL, toolset="gtmworks", schema=SCHEMA, handler=make_agent, description=SCHEMA["description"])
         ctx.register_tool(name=SETTING_TOOL, toolset="gtmworks", schema=SETTING_SCHEMA, handler=change_agent_setting,
                           description=SETTING_SCHEMA["description"])
+        ctx.register_tool(name=GIVE_TOOL, toolset="gtmworks", schema=GIVE_SCHEMA, handler=give_apps,
+                          description=GIVE_SCHEMA["description"])

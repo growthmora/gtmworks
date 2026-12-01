@@ -388,6 +388,16 @@ test('an app connected or disconnected for one Agent names the Agent as it was c
   [['let Writer use', 'stopped Writer using'], ['خلّى Writer يستخدم', 'منع Writer من استخدام']]);
 });
 
+// #1135: an App the main Agent gave an Agent for an Administrator reads as given, and a browser sign-in as waiting for it.
+test('an app the main Agent gave an Agent reads as given, working or waiting for a sign-in, in both languages', () => {
+ const working = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: 'Analyst', given: true, act: 'a'.repeat(32) } });
+ assert.deepEqual([working.act, working.obj, working.from, working.to], [['logActAppGivenFor', { text: 'Analyst' }], 'Klaviyo', { key: 'logAppOff' }, { key: 'logAppOn' }]);
+ const waiting = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: 'Analyst', given: true, waiting: true } });
+ assert.deepEqual(waiting.to, { key: 'logAppWaitsSignIn' });
+ assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActAppGivenFor', 'Analyst'), i18n(language).t('logAppWaitsSignIn')]),
+  [['gave Analyst', 'Waits for a sign-in'], ['ادّى Analyst', 'مستني الدخول']]);
+});
+
 // #1021: a keyed command server's connect names its keys, by name only, in both languages.
 test('a command server connected with its keys names them, and nothing but a key name is read from the row', () => {
  const row = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'odoo', agent_name: 'Writer', keys: ['ODOO_API_KEY', 'GA4_TOKEN', 'not a name', 7] } });

@@ -14,7 +14,7 @@ import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { adoptMadeAgents, madeAgentTool, type LiveMade } from '@/lib/made-agents.mjs';
-import { adoptAgentActs, agentSettingTool } from '@/lib/agent-acts.mjs';
+import { adoptAgentActs, agentSettingTool, giveAppsTool } from '@/lib/agent-acts.mjs';
 
 // The open Run of a Conversation whose messages are the Engine's, as it happens (#876): gtmworks's web server follows the
 // Run's event stream on the Engine and relays it to the Conversation's own person, one JSON line each, as it carries the
@@ -132,10 +132,10 @@ export async function GET(request:NextRequest) {
       if(made) controller.enqueue(line(made));
      }
      // A call of the tool that ended done since the last view: what it made is added before the view is told, and an act
-     // of the settings tool is written into the Activity log with the reader's name (#1134).
+     // of the settings tool or the give tool is written into the Activity log with the reader's name (#1134, #1135).
      if('steps' in value) {
       const done=value.steps.filter(step=>step.tool===madeAgentTool&&step.state==='done').length;
-      const settings=value.steps.filter(step=>step.tool===agentSettingTool&&step.state==='done').length;
+      const settings=value.steps.filter(step=>(step.tool===agentSettingTool||step.tool===giveAppsTool)&&step.state==='done').length;
       if(done>doneCalls||settings>doneSettings) {
        doneCalls=Math.max(doneCalls,done); doneSettings=Math.max(doneSettings,settings);
        const made=await adopted(); if(made) controller.enqueue(line(made));
