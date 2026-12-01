@@ -9959,6 +9959,20 @@ end $$;
 ALTER FUNCTION public.record_permission_allowed(c uuid, conversation uuid, entries text[]) OWNER TO postgres;
 
 --
+-- Name: record_profile_shared(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_profile_shared(engine_profile text) RETURNS boolean
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ with done as (update public.unshared_profiles u set shared_at=now() where u.profile=engine_profile and u.shared_at is null returning 1)
+ select exists(select 1 from done);
+$$;
+
+ALTER FUNCTION public.record_profile_shared(engine_profile text) OWNER TO postgres;
+
+--
 -- Name: record_profile_tools(text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12859,6 +12873,24 @@ end $$;
 ALTER FUNCTION public.undo_work_card_move(c uuid, card bigint) OWNER TO postgres;
 
 --
+-- Name: unshared_profile_work(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.unshared_profile_work() RETURNS TABLE(company_id uuid, profile text, folder text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select u.company_id,u.profile,s.folder from public.unshared_profiles u
+ left join public.company_shared_spaces s on s.company_id=u.company_id
+ where u.shared_at is null
+  and (u.profile=public.company_engine_profile(u.company_id)
+   or exists(select 1 from public.hermes_agents a where a.company_id=u.company_id and a.profile=u.profile))
+ order by u.company_id,u.profile;
+$$;
+
+ALTER FUNCTION public.unshared_profile_work() OWNER TO postgres;
+
+--
 -- Name: waiting_list(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -14850,6 +14882,19 @@ CREATE TABLE public.team_chat_writers (
 ALTER TABLE public.team_chat_writers OWNER TO postgres;
 
 --
+-- Name: unshared_profiles; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.unshared_profiles (
+    profile text NOT NULL,
+    company_id uuid NOT NULL,
+    shared_at timestamp with time zone,
+    CONSTRAINT unshared_profiles_profile_check CHECK ((profile ~ '^(co|ag)-[0-9a-f]{32}$'::text))
+);
+
+ALTER TABLE public.unshared_profiles OWNER TO postgres;
+
+--
 -- Name: waiting_items; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -16114,6 +16159,13 @@ ALTER TABLE ONLY public.team_chat_opens
 
 ALTER TABLE ONLY public.team_chat_writers
     ADD CONSTRAINT team_chat_writers_pkey PRIMARY KEY (delivery_id);
+
+--
+-- Name: unshared_profiles unshared_profiles_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.unshared_profiles
+    ADD CONSTRAINT unshared_profiles_pkey PRIMARY KEY (profile);
 
 --
 -- Name: waiting_items waiting_items_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
@@ -18494,6 +18546,13 @@ ALTER TABLE ONLY public.team_chat_writers
     ADD CONSTRAINT team_chat_writers_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
 
 --
+-- Name: unshared_profiles unshared_profiles_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.unshared_profiles
+    ADD CONSTRAINT unshared_profiles_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
 -- Name: waiting_items waiting_items_agent_rule_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -19811,6 +19870,12 @@ ALTER TABLE public.team_chat_writers ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY team_chat_writers_read ON public.team_chat_writers FOR SELECT TO authenticated USING (public.can_see_agent(company_id, agent_id));
+
+--
+-- Name: unshared_profiles; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.unshared_profiles ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: waiting_items; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -23101,6 +23166,13 @@ REVOKE ALL ON FUNCTION public.record_permission_allowed(c uuid, conversation uui
 GRANT ALL ON FUNCTION public.record_permission_allowed(c uuid, conversation uuid, entries text[]) TO authenticated;
 
 --
+-- Name: FUNCTION record_profile_shared(engine_profile text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_profile_shared(engine_profile text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_profile_shared(engine_profile text) TO service_role;
+
+--
 -- Name: FUNCTION record_profile_tools(profile text, subagents_written boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24000,6 +24072,13 @@ GRANT ALL ON FUNCTION public.track_run_question(conversation uuid, run text, ask
 
 REVOKE ALL ON FUNCTION public.undo_work_card_move(c uuid, card bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.undo_work_card_move(c uuid, card bigint) TO authenticated;
+
+--
+-- Name: FUNCTION unshared_profile_work(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.unshared_profile_work() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.unshared_profile_work() TO service_role;
 
 --
 -- Name: FUNCTION waiting_list(c uuid); Type: ACL; Schema: public; Owner: postgres
