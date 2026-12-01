@@ -2,6 +2,7 @@ import { test, expect } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { signIn, openNavigation } from './sign-in';
+import { laneHermes } from './lane-hermes';
 import { dialogExit, recordDialogExit, dialogRecords, type DialogExitRecord } from './dialog-exit';
 
 // The settings overlay (#26): opened from the account menu over the page, closed back to it, one address per state,
@@ -188,10 +189,15 @@ test('the keyboard alone opens Settings from the account menu, moves between sec
 test('the Owner sees the company’s real Agents, main first, and cannot move or remove the main one',async({page})=>{
  // One Agent per connection in a company: two connections.
  const [first,second,lead,ads]=[randomUUID(),randomUUID(),randomUUID(),randomUUID()];
+ const adsProfile=`ag-${ads.replaceAll('-','')}`;
  query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}');
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${first}','Lead','Marketing lead',true,'co-${company.replaceAll('-','')}'),('${ads}','${company}','${second}','Ads','Ads agent',false,'ag-${ads.replaceAll('-','')}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${first}','Lead','Marketing lead',true,'co-${company.replaceAll('-','')}'),('${ads}','${company}','${second}','Ads','Ads agent',false,'${adsProfile}');
+  insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values (gen_random_uuid(),'${company}','20000000-0000-0000-0000-000000000001','${ads}','Ads');
  end $$;`);
+ // The Company's Engine, holding Ads's profile: removing Ads deletes it there first (#1099).
+ const fake=await laneHermes();
+ fake.settings.profiles.set(adsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
   await page.goto('/c/aleem/settings?section=agents');
@@ -228,18 +234,31 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
   const refused=await page.request.post('/api/hermes-agents',{data:{company,agent:lead}});
   expect(refused.status()).toBe(409); expect((await refused.json()).error).toBe('hermesMainAgent');
   expect(JSON.parse(query(`select is_default from public.hermes_agents where id='${lead}'`))).toEqual([{is_default:true}]);
-  // Removing another Agent still works from its page.
+  // Removing another Agent works from its page, for good (#1099): the confirmation names what goes. With the Engine
+  // refusing, nothing is removed and the person is told why; once it answers, the profile goes in the Engine first, then
+  // the Agent and every Conversation with it.
   await overlay.locator('#sov-back').click();
   await rows.nth(1).click();
   await overlay.locator('#set-g-advanced').click();
+  await expect(overlay.getByText('There’s no undo. Its memory, Skills, Routines, keys and every chat with it go for good.',{exact:true})).toBeVisible();
   await overlay.locator('#danger-delete').click();
+  await expect(overlay.getByText('This deletes Ads for good: its memory, Skills, Routines and keys in the Engine, and every chat with it. The activity log and cards keep its name and face.',{exact:true})).toBeVisible();
   await overlay.locator('#del-confirm').fill('Ads');
+  fake.settings.managedFail=(method,path)=>method==='DELETE'&&path.startsWith('/api/profiles/')?500:null;
+  await overlay.locator('#del-go').click();
+  await expect(overlay.getByRole('alert').filter({hasText:'The Engine didn’t answer, so nothing was deleted. Try again when it’s back.'})).toBeVisible();
+  expect(JSON.parse(query(`select (select count(*)::int from public.hermes_agents where id='${ads}') as agent,(select count(*)::int from public.conversations where agent_id='${ads}') as chats`))).toEqual([{agent:1,chats:1}]);
+  expect(fake.settings.profiles.has(adsProfile)).toBe(true);
+  fake.settings.managedFail=null;
   await overlay.locator('#del-go').click();
   await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=agents$/);
   await expect(rows).toHaveCount(1);
   await expect(rows.nth(0)).toContainText('Lead');
+  expect(fake.settings.profiles.has(adsProfile)).toBe(false);
+  expect(JSON.parse(query(`select count(*)::int as chats from public.conversations where company_id='${company}' and (agent_id='${ads}' or kept_agent_id='${ads}')`))).toEqual([{chats:0}]);
  } finally {
-  query(`delete from public.hermes_agents where id in ('${lead}','${ads}')`);
+  await fake.close();
+  query(`do $$ begin delete from public.conversations where company_id='${company}' and (agent_id='${ads}' or kept_agent_id='${ads}'); delete from public.hermes_agents where id in ('${lead}','${ads}'); end $$;`);
  }
 });
 
@@ -395,7 +414,9 @@ for(const view of roleViews) test(`${view.role}: Settings shows only what the Ro
   }
   // The same request from every Role: the server checks the Role again, whatever the page offered, and the Company's
   // own Agent stays main.
-  const answer=await page.request.post('/api/hermes-agents',{data:{company:rsLearning,agent:ads}});
+  // The Owner's removal asks the Company's Engine first (#1099), which holds no profile for Ads here: removed all the same.
+  const fake=await laneHermes();
+  const answer=await page.request.post('/api/hermes-agents',{data:{company:rsLearning,agent:ads}}).finally(()=>fake.close());
   expect(answer.status()).toBe(view.role==='Owner'?200:403);
   expect(main()).toEqual([lead]);
  } finally {

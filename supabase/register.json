@@ -391,9 +391,9 @@
    "check": "tests/removed-off.test.mjs"
   },
   "agent_profile_leftovers": {
-   "group": "open",
-   "why": "A removed Agent's profile in the Engine, by name, until no key is left in it.",
-   "question": "The next spec: the records that keep each Agent's profile set up in the Engine, and whether the Engine can keep them."
+   "group": "off",
+   "why": "A removed Agent's profile kept in the Engine, by name, so removing a Provider key still reached it, switched off by #1099: removing an Agent deletes its profile in the Engine, and its trigger is gone.",
+   "check": "tests/agent-profile-leftovers-off.test.mjs"
   },
   "agent_profiles": {
    "group": "off",

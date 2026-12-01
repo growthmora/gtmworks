@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1099,
+  "date": "2026-12-01",
+  "en": { "title": "Deleting an agent deletes it for good", "body": "Deleting an agent now deletes it in the Engine too, with its memory, Skills, Routines, keys and every chat with it, after a confirmation that says so. If the Engine doesn’t answer, nothing is deleted and you’re told why; the activity log and cards keep its name and face." },
+  "ar": { "title": "مسح الوكيل بيمسحه نهائياً", "body": "مسح الوكيل بقى بيمسحه من المحرك كمان، بذاكرته ومهاراته ومهامه المتكررة ومفاتيحه وكل المحادثات معاه، بعد تأكيد بيقول كده. لو المحرك مردّش، مفيش حاجة بتتمسح وبيتقالك ليه؛ وسجل النشاط والبطاقات بيفضل فيهم اسمه وشكله." }
+ },
+ {
   "issue": 1128,
   "date": "2026-12-01",
   "en": { "title": "An agent does the job in the chat, and makes a Card only when you ask", "body": "In your private chat with the main agent, it now does the work there instead of turning every job into a Card for another agent. It makes a Card on the board only when you ask for one, or when a Card it is working needs more Cards, and in its team chat it messages the agent whose job it is." },
