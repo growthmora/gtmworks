@@ -6,6 +6,12 @@
   "ar": { "title": "اللي دعوته بالإيميل اتنهت بينضم بنفس الإيميل", "body": "لما دعوة بالإيميل من قبل تكون اتنهت والأدمن يبعت للشخص ده لينك دعوة، يقدر دلوقتي يكتب نفس الإيميل وباسورد جديد في صفحة اللينك وينضم، بدل ما يتقاله إن الإيميل ده عليه حساب بالفعل." }
  },
  {
+  "issue": 799,
+  "date": "2026-12-01",
+  "en": { "title": "Every model a partly connected subscription reaches is offered", "body": "A subscription an older version left signed in on some agents only, beside an API key of the same provider, now offers every model any of those agents’ profiles lists, in the model pickers and in its Providers list, each once." },
+  "ar": { "title": "كل موديل بيوصله اشتراك متوصل جزئيًا بقى متاح", "body": "الاشتراك اللي نسخة قديمة سابته متوصل على بعض الوكلاء بس، جنب مفتاح API لنفس المزوّد، بقى بيعرض كل موديل موجود في بروفايل أي وكيل من دول، في اختيار الموديل وفي قايمة المزوّدين، كل موديل مرة واحدة." }
+ },
+ {
   "issue": 906,
   "date": "2026-12-01",
   "en": { "title": "A card its agent scheduled is no longer shown as stopped", "body": "On the board, a card an agent put off until later shows “Scheduled for later” instead of “Stopped”, and it offers no Continue, so the agent’s plan is kept. “Waiting for” now counts only the cards that are not done yet." },

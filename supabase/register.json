@@ -1,5 +1,5 @@
 {
- "about": "Every table of supabase/schema.sql and every loop worker/index.mjs starts, with its group or kind and the reason it exists, each table's switched-off columns beside it, and each loop that is gone with what took its place (#1033, #1090, #1098, ADR 0036 item 3). tests/register.test.mjs keeps it true; docs/register.md shows it (node scripts/register.mjs write).",
+ "about": "Every table of supabase/schema.sql and every loop worker/index.mjs starts, with its group or kind and the reason it exists, each table's switched-off columns beside it, each switched-off table's foreign keys onto the Agents table with what they do when an Agent is removed (#1107), and each loop that is gone with what took its place (#1033, #1090, #1098, ADR 0036 item 3). tests/register.test.mjs keeps it true; docs/register.md shows it (node scripts/register.mjs write).",
  "tables": {
   "agent_looks": {
    "group": "people",
@@ -157,12 +157,19 @@
   "agent_access_requests": {
    "group": "off",
    "why": "The request queues, removed by ADR 0033 (#930).",
-   "check": "tests/removed-off.test.mjs"
+   "check": "tests/removed-off.test.mjs",
+   "agentKeys": {
+    "agent_access_requests_agent_id_fkey": "cascade"
+   }
   },
   "agent_change_proposals": {
    "group": "off",
    "why": "The request queues, removed by ADR 0033 (#930).",
-   "check": "tests/removed-off.test.mjs"
+   "check": "tests/removed-off.test.mjs",
+   "agentKeys": {
+    "agent_change_proposals_agent_id_fkey": "cascade",
+    "agent_change_proposals_proposed_by_fkey": "cascade"
+   }
   },
   "agent_requests": {
    "group": "off",
@@ -172,7 +179,10 @@
   "agent_rules": {
    "group": "off",
    "why": "The rule record, removed by ADR 0033 (#929).",
-   "check": "tests/removed-off.test.mjs"
+   "check": "tests/removed-off.test.mjs",
+   "agentKeys": {
+    "agent_rules_agent_id_fkey": "set null"
+   }
   },
   "approval_steps": {
    "group": "off",
@@ -182,7 +192,10 @@
   "channel_agents": {
    "group": "off",
    "why": "Channels, switched off (#921, #922).",
-   "check": "tests/channels-off.test.mjs"
+   "check": "tests/channels-off.test.mjs",
+   "agentKeys": {
+    "channel_agents_company_id_agent_id_fkey": "cascade"
+   }
   },
   "channel_archives": {
    "group": "off",
@@ -227,7 +240,10 @@
   "channel_runs": {
    "group": "off",
    "why": "Channels, switched off (#921, #922).",
-   "check": "tests/channels-off.test.mjs"
+   "check": "tests/channels-off.test.mjs",
+   "agentKeys": {
+    "channel_runs_agent_id_fkey": "set null"
+   }
   },
   "channels": {
    "group": "off",
@@ -292,7 +308,10 @@
   "invitation_agent_access": {
    "group": "off",
    "why": "The Agents an invitation by email would show; nothing writes it since invite links keep them (company_link_agents).",
-   "check": "tests/removed-off.test.mjs"
+   "check": "tests/removed-off.test.mjs",
+   "agentKeys": {
+    "invitation_agent_access_agent_id_fkey": "cascade"
+   }
   },
   "lead_agent_requests": {
    "group": "off",
@@ -307,7 +326,10 @@
   "lead_made_agents": {
    "group": "off",
    "why": "The Conversation an Agent made the old way was asked for in; nothing writes it since the main Agent makes Agents with the Engine's own tool (#884).",
-   "check": "tests/removed-off.test.mjs"
+   "check": "tests/removed-off.test.mjs",
+   "agentKeys": {
+    "lead_made_agents_agent_id_fkey": "set null"
+   }
   },
   "provider_names": {
    "group": "off",
@@ -352,7 +374,10 @@
   "work_cards": {
    "group": "off",
    "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs"
+   "check": "tests/old-board-off.test.mjs",
+   "agentKeys": {
+    "work_cards_agent_fkey": "set null"
+   }
   },
   "work_checklist": {
    "group": "off",
@@ -410,6 +435,9 @@
     "model_choice": "No product code reads or writes it since #938: the model is applied to the Engine, not kept on the profile's record.",
     "learning_mode_choice": "No product code reads or writes it since #938: the learning mode is applied to the Engine, not kept on the profile's record.",
     "subagents": "No product code reads or writes it since #1055: every Agent has sub-agents, and no switch is kept on the profile's record."
+   },
+   "agentKeys": {
+    "agent_profiles_agent": "cascade"
    }
   },
   "company_profile_keepers": {
@@ -452,12 +480,18 @@
   "good_morning_results": {
    "group": "off",
    "why": "The Routine results a morning's message was drawn from, switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat.",
-   "check": "tests/removed-off.test.mjs"
+   "check": "tests/removed-off.test.mjs",
+   "agentKeys": {
+    "good_morning_results_agent_id_fkey": "cascade"
+   }
   },
   "good_mornings": {
    "group": "off",
    "why": "Each morning's Good morning message and the Conversation it opened for each Member (#183), switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat.",
-   "check": "tests/removed-off.test.mjs"
+   "check": "tests/removed-off.test.mjs",
+   "agentKeys": {
+    "good_mornings_agent_id_fkey": "set null"
+   }
   },
   "hermes_agents": {
    "group": "people",
@@ -481,12 +515,18 @@
   "routine_results": {
    "group": "off",
    "why": "Each finished run of a Routine, once copied from the Engine by the Good morning pass, switched off by #1030 (spec #1017): the Engine delivers a result into the team chat, and no product code reads the copy since #1092 (spec #1089).",
-   "check": "tests/removed-off.test.mjs"
+   "check": "tests/removed-off.test.mjs",
+   "agentKeys": {
+    "routine_results_agent_id_fkey": "cascade"
+   }
   },
   "routine_runs_open": {
    "group": "off",
    "why": "Which Routines each Agent's profile runs now, copied from the Engine every 15 seconds for its face (#699), switched off by #1035 (spec #1032): the web server reads the Routines from the Engine when a screen asks, and holds them in memory.",
-   "check": "tests/removed-off.test.mjs"
+   "check": "tests/removed-off.test.mjs",
+   "agentKeys": {
+    "routine_runs_open_agent_id_fkey": "cascade"
+   }
   },
   "stopped_runs": {
    "group": "off",
