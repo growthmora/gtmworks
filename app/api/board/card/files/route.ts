@@ -1,10 +1,12 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { uuid } from '@/lib/company-apps.mjs';
+import { isTaskId } from '@/lib/task-id.mjs';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { bodyLengthRefused } from '@/lib/attachments.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { addCardFile, cardFileLimit } from '@/lib/company-card-files.mjs';
+import { notAllowed, reply } from '../../guard';
 
 // A person adds a file to a Card (spec #831, #843): one file of a form, `company`, `card` and `file`, made a Kanban
 // attachment on the Company's Engine under the person's name (lib/company-card-files.mjs). An Owner, a Manager or a
@@ -14,7 +16,6 @@ import { addCardFile, cardFileLimit } from '@/lib/company-card-files.mjs';
 // its key, a profile or where the Engine keeps the file.
 const file='app/api/board/card/files/route.ts';
 const formRoom=64*1024;
-const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const failures:Record<string,[string,number]>={invalid:['cardFileInvalid',400],tooLarge:['cardFileTooLarge',413],missing:['cardNotFound',404],archived:['cardArchived',409],
  noEngine:['cardNoEngine',503],unreachable:['cardUnreachable',503],failed:['cardUnreachable',503]};
 
@@ -25,14 +26,8 @@ export async function POST(request:NextRequest) {
   if(!request.headers.get('content-type')?.startsWith('multipart/form-data')||crossSiteWrite(request.headers)) return reply({error:'cardNotAllowed'},403);
   if(bodyLengthRefused(request.headers.get('content-length'),cardFileLimit+formRoom)) return reply({error:'cardFileTooLarge'},413);
   const company=request.nextUrl.searchParams.get('company'); const card=request.nextUrl.searchParams.get('card');
-  if(!company||!uuid.test(company)||!card||!/^[A-Za-z0-9_-]{1,64}$/.test(card)) return reply({error:'cardInvalid'},400);
-  const allowed=await routePermission(db,file,'POST',company,user.id);
-  if(allowed==='failed') return reply({error:'cardUnreachable'},503);
-  if(allowed!=='allowed') {
-   // A Member below the Role is refused; anyone else finds no such Card, as the page answers them.
-   const {data:member}=await db.from('members').select('role').eq('company_id',company).eq('person_id',user.id).is('removed_at',null).maybeSingle();
-   return member?reply({error:'cardNotAllowed'},403):reply({error:'cardNotFound'},404);
-  }
+  if(!company||!uuid.test(company)||!isTaskId(card)) return reply({error:'cardInvalid'},400);
+  const refused=await notAllowed({db,person:user.id,company},await routePermission(db,file,'POST',company,user.id),'card'); if(refused) return refused;
   const chosen=(await request.formData()).get('file');
   if(!(chosen instanceof File)) return reply({error:'cardFileInvalid'},400);
   if(chosen.size>cardFileLimit) return reply({error:'cardFileTooLarge'},413);

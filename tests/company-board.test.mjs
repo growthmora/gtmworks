@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing, withNoEngine } from './engine-records.mjs';
-import { readCompanyBoard } from '../lib/company-board.mjs';
+import { agentsByProfile, readCompanyBoard } from '../lib/company-board.mjs';
 
 // Spec #831 (#834): the board a Member reads is the Company's Engine's own Kanban board, read through the Engine handle
 // on the management listener, every Card in its column with its title, its Agent and its symbol. The reader's own
@@ -226,4 +226,15 @@ test('a Card waits for its open parents only', async () => {
   kanban.link(card({title:'Logo',status:'ready'}),waits);
   assert.deepEqual(Object.fromEntries((await readCompanyBoard(reader(),{company,me:omar})).cards.map(found=>[found.id,found.symbol]))[waits],{kind:'waits',count:1});
  } finally { await fake.close(); }
+});
+
+// #905: the board, the archived list and the Card window read one map from an Engine profile to the Agent the reader
+// sees, and one test of a profile whose Agent is hidden from them.
+test('the Agents a reader sees are read by profile, and a Company profile with no seen Agent is hidden', () => {
+ const read=agentsByProfile([...agents,{agent:seo,name:'Seo again',profile:profileOf(ads)},{agent:seo,name:'No profile',profile:null}],[companyProfile,profileOf(ads),profileOf(seo)]);
+ assert.deepEqual([...read.byProfile],[[companyProfile,{id:lead,name:'Lead'}],[profileOf(ads),{id:ads,name:'Ads'}]]);
+ assert.equal(read.hidden(profileOf(seo)),true);
+ for(const shown of [companyProfile,profileOf(ads),'hermes',null,undefined,'']) assert.equal(read.hidden(shown),false,String(shown));
+ assert.deepEqual([...read.companyProfiles],[companyProfile,profileOf(ads),profileOf(seo)]);
+ assert.equal(agentsByProfile([{agent:lead,name:null,profile:companyProfile}],[]).byProfile.get(companyProfile)?.name,'');
 });

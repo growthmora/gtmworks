@@ -7,6 +7,7 @@ import { BoardIcon } from '@/components/board-icon';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { BoardPager, KanbanBoard, KanbanCard, KanbanColumn } from '@/components/paperclip/KanbanBoard';
+import { isTaskId } from '@/lib/task-id.mjs';
 import { cardColumns, columnLabel, moveTarget, statusOfColumn, type CardColumn } from '@/lib/board-columns.mjs';
 import { CardWindow } from '@/app/card-window';
 import { useBoard, useWaitingCards, type BoardCard } from '@/app/board-read';
@@ -87,7 +88,7 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
  // A Card opens over the board at its own address (#835), which reloads, survives sign-in and is a link to share; opening
  // and closing it only change the address, so the board stays as it was read. A history entry it adds carries no state of
  // its own: Next.js's router takes one with its own state for its own navigation and would not follow the address.
- const opened=useSearchParams().get('card'); const open=opened&&/^[A-Za-z0-9_-]{1,64}$/.test(opened)?opened:null;
+ const opened=useSearchParams().get('card'); const open=isTaskId(opened)?opened:null;
  const cardHref=(id:string)=>`${base}/board?card=${encodeURIComponent(id)}`;
  // Each Card opened from here is one step of the browser's history, so Back closes it; closing goes back over every step
  // the window took (a Card it waits for, opened from it), to the board as it was. A Card a link opened on load has no
