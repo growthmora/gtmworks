@@ -43,9 +43,10 @@ video_analyze read /work/ag-dddd…/probe-video.mp4 through the ssh backend, wro
 video_generate saved /opt/data/profiles/ag-dddd…/cache/generated/videos/openrouter_20261201_015352_6f76a9be.mp4 on the
   Engine, at the Engine's own path
 video_generate's image is confined: an Engine path is refused, not read from the Engine
-xai_video_edit takes a public URL only: a local path is refused, not read from the Engine
-x_search made 3 HTTPS request(s) to api.x.ai from the Engine and wrote nothing: HTTPSConnectionPool(host='api.x.ai',
-  port=443): Max retries exceeded with url: /v1/responses (Caused by ProxyError('Unable to connect to proxy', …))
+on xAI, an Engine path is refused with no request to xAI, and xai_video_edit refuses a local path
+x_search made one HTTPS request to api.x.ai from the Engine and changed no file in the video caches:
+  HTTPSConnectionPool(host='api.x.ai', port=443): Max retries exceeded with url: /v1/responses
+  (Caused by ProxyError('Unable to connect to proxy', …))
 ```
 
 - The video was written into the sandbox's work folder at `/work/ag-dddd…/probe-video.mp4`, the folder an install gives
@@ -59,15 +60,17 @@ x_search made 3 HTTPS request(s) to api.x.ai from the Engine and wrote nothing: 
 - A local path given as `video_generate`'s image is confined before any provider call: the Engine's `_confine_source_images`
   reads the Agent's file through the `ssh` terminal backend, and a path on the Engine's own disk (`<profile>/config.yaml`
   here) is refused with `Could not read source image`, with no provider request. The probe then put the profile on the
-  xAI provider and restarted the Engine once (as a Settings change reaches it) so `xai_video_edit` was offered; the tool
-  refused the sandbox video path with `video_url must be a public HTTPS MP4 URL`, before any plugin or provider call.
-  That is why the xAI plugin's local-media read (`plugins/video_gen/xai/__init__.py:86`) cannot be reached from an
-  Agent's Run in an install: the unified tool confines the path, and the xAI-only tools take a public URL only.
-- X search was given a test key. The Engine's `HTTPS_PROXY` was the fake model, which records each CONNECT and refuses
-  the tunnel: the probe saw three CONNECTs to `api.x.ai:443` for the tool's one call (the tool retries the refused
-  proxy), so the request left the Engine's container for the real endpoint and the endpoint was never reached. No file
-  appeared in either cache. On an install's open network the same request reaches xAI, which refuses a test key with
-  `401`; either way nothing is written. No production key was used and none is needed for this record.
+  xAI provider and restarted the Engine once (as a Settings change reaches it), and repeated that with xAI configured:
+  the Engine path is still refused, the fake proxy saw **no** CONNECT to `api.x.ai` for it, and `xai_video_edit` was
+  offered and refused the sandbox video path with `video_url must be a public HTTPS MP4 URL` before any plugin or
+  provider call. That is why the xAI plugin's local-media read (`plugins/video_gen/xai/__init__.py:86`) cannot be
+  reached from an Agent's Run in an install: the unified tool confines the path to the sandbox, and the xAI-only tools
+  take a public URL only.
+- X search was given a test key and `x_search.retries: 0`. The Engine's `HTTPS_PROXY` was the fake model, which records
+  each CONNECT and refuses the tunnel: the probe saw exactly one CONNECT to `api.x.ai:443` for the tool's one call, so
+  the request left the Engine's container for the real endpoint and the endpoint was never reached. No file in either
+  video cache changed (name, size and mtime). On an install's open network the same request reaches xAI, which refuses a
+  test key with `401`; either way nothing is written. No production key was used and none is needed for this record.
 - The three are behind the Engine's tool bridge: Hermes defers a tool that is not one of its core tools and not a
   session-gated surface (`tools/tool_search.py`, `is_deferrable_tool_name`), so an Agent reaches them with `tool_search`
   and `tool_call` until a provider or key makes their check pass. The toolset itself is offered to every Run either way.

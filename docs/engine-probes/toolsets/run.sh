@@ -51,5 +51,12 @@ docker exec -u 10000 "$ENGINE_CONTAINER" mkdir -p /opt/data/ssh
 docker cp "$keys/id_ed25519" "$ENGINE_CONTAINER:/opt/data/ssh/id_ed25519"
 docker exec -u 0 "$ENGINE_CONTAINER" sh -c 'chown -R 10000:10000 /opt/data/ssh && chmod 700 /opt/data/ssh && chmod 600 /opt/data/ssh/id_ed25519'
 rm -rf "$keys"
-until docker exec "$SANDBOX" python3 -c "import socket; socket.create_connection(('127.0.0.1',2222),3).close()" 2>/dev/null; do sleep 1; done
+# The sandbox's ssh listens within a minute, or the probe stops with the reason instead of waiting forever.
+waited=0
+until docker exec "$SANDBOX" python3 -c "import socket; socket.create_connection(('127.0.0.1',2222),3).close()" 2>/dev/null; do
+  waited=$((waited + 1))
+  if [ "$waited" -ge 60 ]; then echo "the sandbox's ssh did not listen within 60 s" >&2; exit 1; fi
+  if [ "$(docker inspect -f '{{.State.Running}}' "$SANDBOX" 2>/dev/null)" != true ]; then echo "the sandbox stopped before its ssh listened" >&2; exit 1; fi
+  sleep 1
+done
 exec node "$HERE/probe.mjs"

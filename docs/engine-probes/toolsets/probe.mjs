@@ -43,7 +43,7 @@ await main(async()=>{
  // An Agent's profile, made and set up as lib/engine/agents.mjs makes one: its Run key, its start folder in the work
  // folder, and the fake video provider and test keys an install's Owner gives in Settings.
  await makeProfile(profile);
- await must(`point ${profile} at the fake video provider`,manage(`/api/config${q('')}`,{method:'PUT',body:{config:{terminal:{cwd:`/work/${profile}`},video_gen:{provider:'openrouter',model:'fake-video'}}}}));
+ await must(`point ${profile} at the fake video provider`,manage(`/api/config${q('')}`,{method:'PUT',body:{config:{terminal:{cwd:`/work/${profile}`},video_gen:{provider:'openrouter',model:'fake-video'},x_search:{retries:0}}}}));
  for(const [key,value] of Object.entries({OPENROUTER_API_KEY:'probe-openrouter-key',OPENROUTER_BASE_URL:'http://fake-model:8080/api/v1',XAI_API_KEY:'probe-xai-key'}))
   await must(`give ${profile} ${key}`,manage(`/api/env${q('')}`,{method:'PUT',body:{key,value}}));
  sandboxSh(`mkdir -p /work/${profile} && printf 'probe-video-bytes' > ${video}`);
@@ -87,27 +87,33 @@ await main(async()=>{
  // 5. The xAI-only edit tool, with the profile on the xAI provider: it takes a public HTTPS URL only, so a path on the
  // Engine's disk or in the sandbox is refused before any provider call. The Engine restarts once so the provider switch
  // reaches the requirement check the way an install's restart does.
- await must('point the profile at xAI video',manage(`/api/config${q('')}`,{method:'PUT',body:{config:{video_gen:{provider:'xai',model:'grok-imagine-video'}}}}));
+ await must('point the profile at xAI video',manage(`/api/config${q('')}`,{method:'PUT',body:{config:{video_gen:{provider:'xai'}}}}));
  await restartEngine();
+ // The xAI boundary itself: an Engine path is refused before any request leaves the Engine, which the fake proxy's
+ // CONNECT count shows; only the Agent's own sandbox is a place a local image may come from.
+ const boundaryBefore=await tunnels();
+ const xaiEngineImage=await answer('animate an Engine file on xAI',[call('video_generate',{prompt:'a cat',image_url:`/opt/data/profiles/${profile}/config.yaml`})]);
+ if(xaiEngineImage.success!==false||!String(xaiEngineImage.error).includes('Could not read source image')) throw new Error(`video_generate on xAI read an Engine path: ${JSON.stringify(xaiEngineImage).slice(0,400)}`);
+ if((await tunnels()).length!==boundaryBefore.length) throw new Error('a refused Engine path still reached xAI');
  const xaiTools=await answer('find the xAI edit tool',[`CALL tool_search ${JSON.stringify({queries:['xai_video_edit']})}`]);
  if(!xaiTools.tools?.xai_video_edit) throw new Error(`the xAI edit tool is not offered: ${JSON.stringify(xaiTools).slice(0,400)}`);
  const edited=await answer('edit a local video',[call('xai_video_edit',{prompt:'make it brighter',video_url:video})]);
  if(!/public HTTPS MP4 URL/.test(String(edited.error))) throw new Error(`xai_video_edit accepted a local path: ${JSON.stringify(edited).slice(0,400)}`);
- say(`xai_video_edit takes a public URL only: a local path is refused, not read from the Engine`);
+ say(`on xAI, an Engine path is refused with no request to xAI, and xai_video_edit refuses a local path`);
 
  // 6. x_search: one HTTPS request leaves the Engine's container for api.x.ai and nothing is written. The Engine's
  // HTTPS proxy is the fake model, which records the CONNECT and refuses the tunnel, so this observation needs no key
  // that works and no route to the real endpoint. A credential error before the request would name none of it.
- const snapshot=()=>[...scan(`find ${cache} -type f`),...scan(`find ${generatedCache} -type f`)];
+ const snapshot=()=>[...scan(`find ${cache} -type f -printf '%p %s %T@\n'`),...scan(`find ${generatedCache} -type f -printf '%p %s %T@\n'`)];
  const beforeSearch=snapshot();
  const tunnelsBefore=await tunnels();
  const searched=await answer('search X',[call('x_search',{query:'gtmworks'})]);
  if(searched.tool!=='x_search'||searched.success!==false) throw new Error(`x_search answered ${JSON.stringify(searched).slice(0,400)}`);
  if(/No xAI credentials/i.test(String(searched.error))) throw new Error('x_search refused before it made a request');
  const newTunnels=(await tunnels()).slice(tunnelsBefore.length);
- if(!newTunnels.length||newTunnels.some(host=>host!=='api.x.ai:443')) throw new Error(`x_search made no request to api.x.ai: ${JSON.stringify(newTunnels)}`);
+ if(newTunnels.length!==1||newTunnels[0]!=='api.x.ai:443') throw new Error(`x_search did not make exactly one request to api.x.ai: ${JSON.stringify(newTunnels)}`);
  const afterSearch=snapshot();
- if(JSON.stringify(beforeSearch)!==JSON.stringify(afterSearch)) throw new Error('x_search wrote a file');
- say(`x_search made ${newTunnels.length} HTTPS request(s) to api.x.ai from the Engine and wrote nothing: ${String(searched.error??'error').slice(0,160)}`);
+ if(JSON.stringify(beforeSearch)!==JSON.stringify(afterSearch)) throw new Error('x_search changed a file in the video caches');
+ say(`x_search made one HTTPS request to api.x.ai from the Engine and changed no file in the video caches: ${String(searched.error??'error').slice(0,160)}`);
  say('video and video_gen join the tools every Agent gets; x_search does too: none runs code an Agent supplies in the Engine, and none writes where an Agent names.');
 });
