@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { engineRecord, engineServing } from './engine-records.mjs';
 import { finishProfileShares } from '../lib/profile-shares.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
-import { sharedSpace } from '../lib/shared-skills.mjs';
+import { lockedSkills, sharedSkillNames, sharedSpace } from '../lib/shared-skills.mjs';
 
 // #1074 (spec #1054, vault decision 0094): a profile the previous release made but had not yet pointed at the Company's
 // shared Skills folder when the update stopped it is shared once by the first start after the update: the line that reads
@@ -19,7 +19,7 @@ const profile=config=>({soul:'',provider:'auto',model:'',key:'test-only-key',con
 async function engine() {
  const fake=await engineServing(company);
  fake.settings.profiles.set(space,profile({}));
- fake.settings.skills.set(space,new Map([['company-knowledge','---\nname: company-knowledge\ndescription: What the team knows\n---\n']]));
+ fake.settings.skills.set(space,new Map(lockedSkills.map(skill=>[skill.name,skill.content])));
  fake.settings.profiles.set(main,profile({terminal:{cwd:`/work/${main}`}}));
  fake.settings.profiles.set(agent,profile({skills:{external_dirs:['/opt/data/extra/skills']}}));
  return fake;
@@ -34,7 +34,8 @@ function service(rows,{listed=true}={}) {
  return db;
 }
 const dirsOf=(fake,name)=>fake.settings.profiles.get(name).config.skills?.external_dirs;
-const locked=(fake,name)=>fake.settings.skillLocks.has(`${name}:company-knowledge`);
+// Every one of the Company's locked shared Skills, locked on the profile (#1155).
+const locked=(fake,name)=>sharedSkillNames.every(skill=>fake.settings.skillLocks.has(`${name}:${skill}`));
 
 test('each listed profile reads the shared folder beside its own, holds the Company knowledge locked, and is recorded once', async () => {
  const fake=await engine();
@@ -44,7 +45,7 @@ test('each listed profile reads the shared folder beside its own, holds the Comp
   assert.deepEqual(dirsOf(fake,main),[folder]);
   assert.deepEqual(dirsOf(fake,agent),['/opt/data/extra/skills',folder],'a folder the profile already read is kept');
   assert.deepEqual(fake.settings.profiles.get(main).config.terminal,{cwd:`/work/${main}`},'the rest of its settings stays');
-  assert.ok(locked(fake,main)&&locked(fake,agent),'each holds the shared Skill locked');
+  assert.ok(locked(fake,main)&&locked(fake,agent),'each holds every locked shared Skill locked');
   assert.deepEqual(db.recorded.sort(),[agent,main].sort());
   // An Administrator removes the line by hand afterwards; the next start lists nothing and writes nothing.
   fake.settings.profiles.get(main).config.skills={external_dirs:[]};
