@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { assignCompanyCard, cardChoices, dateCompanyCard, makeCompanyCard } from '@/lib/company-board-cards.mjs';
-import { notAllowed, reading, reply, withBoard, writing } from '../writer';
+import { reading, reply, withBoard, writing } from '../guard';
 
 // New card and a Card's Assignee (spec #831, #836): GET is whom a Card may be given to (the Agents the reader sees, the
 // Company's Members and the reader for "Assign to me"), POST makes a Card on the Company's Engine and PATCH gives one to
@@ -15,8 +15,7 @@ const failures:Record<string,[string,number]>={invalid:['cardInvalid',400],assig
 
 export async function GET(request:NextRequest) {
  try {
-  const who=await reading(request); if('answer' in who) return who.answer;
-  const refused=await notAllowed(who,await routePermission(who.db,file,'GET',who.company,who.person)); if(refused) return refused;
+  const who=await reading(request,({db,company,person})=>routePermission(db,file,'GET',company,person)); if('answer' in who) return who.answer;
   const choices=await cardChoices(who.db,{company:who.company,person:who.person});
   return choices?reply(choices):reply({error:'boardUnreachable'},503);
  } catch { return reply({error:'boardFailed'},500); }
@@ -24,8 +23,7 @@ export async function GET(request:NextRequest) {
 
 export async function POST(request:NextRequest) {
  try {
-  const who=await writing(request); if('answer' in who) return who.answer;
-  const refused=await notAllowed(who,await routePermission(who.db,file,'POST',who.company,who.person)); if(refused) return refused;
+  const who=await writing(request,({db,company,person})=>routePermission(db,file,'POST',company,person)); if('answer' in who) return who.answer;
   const {db,company,person,sent}=who;
   const made=await makeCompanyCard(db,{company,person,key:sent.key,title:sent.title,description:sent.description,assignee:sent.assignee,publishOn:sent.publishOn,project:sent.project});
   if(made.state==='made') return await withBoard(who,{made:made.id});
@@ -35,8 +33,7 @@ export async function POST(request:NextRequest) {
 
 export async function PATCH(request:NextRequest) {
  try {
-  const who=await writing(request); if('answer' in who) return who.answer;
-  const refused=await notAllowed(who,await routePermission(who.db,file,'PATCH',who.company,who.person)); if(refused) return refused;
+  const who=await writing(request,({db,company,person})=>routePermission(db,file,'PATCH',company,person)); if('answer' in who) return who.answer;
   const {db,company,person:me,sent}=who;
   const dating=Object.hasOwn(sent,'publishOn');
   if(dating===Object.hasOwn(sent,'assignee')) return reply({error:'cardInvalid'},400);

@@ -6,7 +6,7 @@ import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { bodyLengthRefused } from '@/lib/attachments.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { addCardFile, cardFileLimit } from '@/lib/company-card-files.mjs';
-import { notAllowed, reply } from '../../writer';
+import { notAllowed, reply } from '../../guard';
 
 // A person adds a file to a Card (spec #831, #843): one file of a form, `company`, `card` and `file`, made a Kanban
 // attachment on the Company's Engine under the person's name (lib/company-card-files.mjs). An Owner, a Manager or a

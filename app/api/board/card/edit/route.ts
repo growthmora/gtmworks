@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { changeCompanyCard, type CardChange } from '@/lib/company-card-edit.mjs';
-import { notAllowed, reply, withBoard, writing } from '../../writer';
+import { reply, withBoard, writing } from '../../guard';
 
 // A Card changed after it is made (spec #831, #837): one change a request, `{company, card, change}`, where `change` is a
 // new title or description with the one it was changed from (`was`), a to-do ticked (`tick`), a column, a Card it waits
@@ -17,8 +17,7 @@ const refusals:Record<string,string>={progress:'cardMoveProgress',waiting:'cardM
 
 export async function PATCH(request:NextRequest) {
  try {
-  const who=await writing(request); if('answer' in who) return who.answer;
-  const refused=await notAllowed(who,await routePermission(who.db,file,'PATCH',who.company,who.person)); if(refused) return refused;
+  const who=await writing(request,({db,company,person})=>routePermission(db,file,'PATCH',company,person)); if('answer' in who) return who.answer;
   const changed=await changeCompanyCard(who.db,{company:who.company,person:who.person,card:who.sent.card,change:who.sent.change as CardChange});
   if(changed.state==='changed') return await withBoard(who,{changed:who.sent.card});
   if(changed.state==='refused') return reply({error:refusals[changed.why]},409);
