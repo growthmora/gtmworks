@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { continueCard, stopCard } from '@/lib/company-card-talk.mjs';
-import { notAllowed, refusals, reply, withBoard, writing } from '../writer';
+import { notAllowed, refusals, reply, withBoard, writing } from '../../writer';
 
 // Stop and Continue on a Card (spec #831, #838): `stop` ends the Card's open Run on the Company's Engine and holds the
 // Card until a person lets it go on; `continue` lets a Card stopped after two failures, or stopped by a person, go on, and

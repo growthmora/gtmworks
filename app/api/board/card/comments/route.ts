@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { commentOnCard } from '@/lib/company-card-talk.mjs';
-import { notAllowed, refusals, reply, withBoard, writing } from '../writer';
+import { notAllowed, refusals, reply, withBoard, writing } from '../../writer';
 
 // A comment on a Card, and an answer to its Agent's question (spec #831, #838): POST writes the comment on the Card's task
 // on the Company's Engine under the writer's name; with `answer` it also lets the Card stopped on that question go on, so

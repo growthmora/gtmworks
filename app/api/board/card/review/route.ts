@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { passCard, sendBackCard } from '@/lib/company-card-review.mjs';
-import { notAllowed, refusals, reply, withBoard, writing } from '../writer';
+import { notAllowed, refusals, reply, withBoard, writing } from '../../writer';
 
 // A review a person decides (spec #831, #839): `pass` completes a Card that waits on a review with its Agent's summary and
 // a line naming the person; `sendBack` writes the reason as a comment under their name and sends the Card back to its
