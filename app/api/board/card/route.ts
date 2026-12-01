@@ -19,7 +19,7 @@ export async function GET(request:NextRequest) {
   const allowed=await routePermission(db,'app/api/board/card/route.ts','GET',company,user.id);
   if(allowed==='failed') return reply({error:'cardUnreachable'},503);
   if(allowed!=='allowed') return reply({error:'cardNotFound'},404);
-  const read=await readCompanyCard(db,{company,card});
+  const read=await readCompanyCard(db,{company,card,me:user.id});
   if(read.state==='found') return reply({card:read.card});
   if(read.state==='missing') return reply({error:'cardNotFound'},404);
   if(read.state==='invalid') return reply({error:'cardInvalid'},400);

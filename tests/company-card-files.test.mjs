@@ -12,13 +12,16 @@ const companyProfile=`co-${company.replaceAll('-','')}`;
 const [lead,ads,seo]=['3b000000-0000-0000-0000-000000000001','3b000000-0000-0000-0000-000000000011','3b000000-0000-0000-0000-000000000021'];
 const profileOf=id=>`ag-${id.replaceAll('-','')}`;
 const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:ads,name:'Ads',profile:profileOf(ads),main:false}];
-const omar='20000000-0000-0000-0000-000000000001';
-const reader=()=>({rpc:async name=>{
+const omar='20000000-0000-0000-0000-000000000001', mona='20000000-0000-0000-0000-000000000002';
+// `role` is the reader's Role and `rows` the Cards gtmworks keeps a row beside, which show a Card with no Agent (#912).
+const reader=({role='owner',rows=[]}={})=>({rpc:async name=>{
  if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};
  if(name==='company_app_agents') return {data:agents,error:null};
  return {data:null,error:{message:`unexpected ${name}`}};
 },from:table=>{
- const read={select:()=>read,eq:()=>read,maybeSingle:async()=>table==='kanban_cards'?{data:null,error:null}:table==='people'?{data:{name:'Omar Abdo'},error:null}:{data:null,error:{message:table}}};
+ const listed=table==='kanban_cards'?{data:rows.map(task_id=>({task_id})),error:null}:{data:null,error:{message:table}};
+ const read={select:()=>read,eq:()=>read,is:()=>read,then:(done,failed)=>Promise.resolve(listed).then(done,failed),
+  maybeSingle:async()=>table==='kanban_cards'?{data:null,error:null}:table==='people'?{data:{name:'Omar Abdo'},error:null}:table==='members'?{data:{role},error:null}:{data:null,error:{message:table}}};
  return read;
 }});
 const text=bytes=>new TextDecoder().decode(bytes);
@@ -44,6 +47,25 @@ test('a person\'s file is added to the Card on the Engine under their name, and 
   // A picture is served as one, so it is drawn as a thumbnail.
   assert.deepEqual(await addCardFile(reader(),{company,card:id,person:omar,file:{name:'still.png',type:'image/png',body}}),{state:'attached'});
   assert.equal((await readCardFile(reader(),{company,card:id,file:'a2'})).type,'image/png');
+ } finally { await fake.close(); }
+});
+
+test('a Card with no Agent the board would not show the reader has no file for them to add or read; an Administrator has both (#912)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const bare=kanban.task({title:'Held by a restore',status:'scheduled'}).id;
+  kanban.attach(bare,{filename:'brief.txt',body:'the brief'});
+  const kept=kanban.task({title:'Given to Mona',status:'todo'}).id;
+  kanban.attach(kept,{filename:'notes.txt',body:'the notes'});
+  const member=reader({role:'contributor',rows:[kept]});
+  const body=new TextEncoder().encode('more');
+  assert.deepEqual(await readCardFile(member,{company,card:bare,me:mona,file:'a1'}),{state:'missing'});
+  assert.deepEqual(await addCardFile(member,{company,card:bare,person:mona,file:{name:'more.txt',type:'text/plain',body}}),{state:'missing'});
+  assert.equal(kanban.attachments.length,2,'nothing was added');
+  assert.equal(text((await readCardFile(member,{company,card:kept,me:mona,file:'a2'})).body),'the notes');
+  assert.equal(text((await readCardFile(reader(),{company,card:bare,me:omar,file:'a1'})).body),'the brief');
+  assert.deepEqual(await addCardFile(reader(),{company,card:bare,person:omar,file:{name:'more.txt',type:'text/plain',body}}),{state:'attached'});
  } finally { await fake.close(); }
 });
 
