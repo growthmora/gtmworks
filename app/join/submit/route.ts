@@ -11,7 +11,8 @@ import { cappedForm } from '@/lib/request-body.mjs';
 
 // Sending an Invite link's form (#950, ADR 0019) makes the new Person's account, makes them a Member of the link's
 // Company with its Role and Agents, and signs them in. A Person who already has an account signs in first, on the same
-// page, and the session that reaches this route is the one that joins (#952): no second account is made. A Person who is
+// page, and the session that reaches this route is the one that joins (#952): no second account is made. The account an
+// ended email invitation left unused is taken over by the create step instead of refused (#966). A Person who is
 // already an active Member is told so and nothing changes; the link stays unused (#775). The link is spent by this
 // request, in claim_invite_link's one transaction, never by opening the page: the page's check (check=1) only asks
 // whether it is open, so a link preview fetching the page uses nothing. Only the link's hash is held here, so no log or
@@ -80,20 +81,36 @@ export async function POST(request:NextRequest) {
  }
  // Sign-ups stay off: the server's own key makes the account, confirmed, as first run does.
  const {data:created,error:createError}=await admin.auth.admin.createUser({email:input.email,password:input.password,email_confirm:true});
- if(createError || !created.user) {
+ let person=created?.user?.id, takenOver=false;
+ if(createError || !person) {
   logActionFailure('invite_link_createUser',createError?redacted(createError):new Error('Auth returned no user'));
   const exists=createError && (createError.code==='email_exists' || /already (been )?registered|already exists/i.test(createError.message));
-  return NextResponse.redirect(again(exists?'emailTaken':'1'),303);
+  if(!exists) return NextResponse.redirect(again('1'),303);
+  // An ended email invitation leaves its Auth account behind, never used (#966). The server alone asks whether the
+  // email's account is such an unused shell; when it is, the account is taken over with the typed password and its
+  // email confirmed, as the create above would have made it. Any other account keeps its refusal and its sign-in path.
+  const {data:unused,error:asked}=await admin.rpc('invite_link_unused_account',{account_email:input.email});
+  if(asked) logActionFailure('invite_link_unused_account',asked);
+  if(asked || typeof unused!=='string') return NextResponse.redirect(again('emailTaken'),303);
+  const {error:takeover}=await admin.auth.admin.updateUserById(unused,{password:input.password,email_confirm:true});
+  if(takeover) {
+   logActionFailure('invite_link_takeover',redacted(takeover));
+   return NextResponse.redirect(again('1'),303);
+  }
+  person=unused;
+  takenOver=true;
  }
- const person=created.user.id;
  const {data:slug,error:failure}=await admin.rpc('claim_invite_link',{link_hash:hash,person,person_name:input.name,language:input.language});
  if(failure || !slug) {
   logActionFailure(failure?'claim_invite_link':'invite_link_empty_slug',failure ?? new Error('The claim returned no company slug'));
-  // Nothing half made: the account this request made goes with the claim that failed.
-  const {error:cleanup}=await admin.auth.admin.deleteUser(person);
+  // Nothing half made: the account this request made goes with the claim that failed, and an unused account it took over
+  // goes back to unused, without the typed password (#966). Nothing it did not make is deleted.
+  const {error:cleanup}=takenOver
+   ? await admin.rpc('invite_link_release_account',{person})
+   : await admin.auth.admin.deleteUser(person);
   if(cleanup) {
-   logActionFailure('invite_link_cleanup',new Error('The new account cleanup failed'));
-   throw new Error('The new account cleanup failed');
+   logActionFailure('invite_link_cleanup',new Error(takenOver?'The taken-over account was not put back':'The new account cleanup failed'));
+   throw new Error(takenOver?'The taken-over account was not put back':'The new account cleanup failed');
   }
   // A link spent by another send at the same moment is refused in plain words; anything else goes back to the form.
   if(failure?.code==='55000') return refused(language);

@@ -6667,6 +6667,42 @@ $$;
 ALTER FUNCTION public.invite_link_open(link_hash text) OWNER TO postgres;
 
 --
+-- Name: invite_link_release_account(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.invite_link_release_account(person uuid) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ update auth.users u set encrypted_password='',email_confirmed_at=null,
+  raw_user_meta_data=case when u.raw_user_meta_data->'email_verified'='true'::jsonb then u.raw_user_meta_data-'email_verified' else u.raw_user_meta_data end
+ where u.id=person and u.last_sign_in_at is null
+  and not exists(select 1 from public.members m where m.person_id=u.id)
+  and not exists(select 1 from auth.identities i where i.user_id=u.id and i.provider<>'email');
+$$;
+
+ALTER FUNCTION public.invite_link_release_account(person uuid) OWNER TO postgres;
+
+--
+-- Name: invite_link_unused_account(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.invite_link_unused_account(account_email text) RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select u.id from auth.users u
+ where lower(u.email)=lower(btrim(account_email))
+  and u.email_confirmed_at is null and coalesce(u.encrypted_password,'')='' and u.last_sign_in_at is null
+  and u.phone_confirmed_at is null and u.deleted_at is null and not u.is_sso_user and not u.is_anonymous
+  and not exists(select 1 from public.members m where m.person_id=u.id)
+  and not exists(select 1 from auth.identities i where i.user_id=u.id and i.provider<>'email')
+ limit 1;
+$$;
+
+ALTER FUNCTION public.invite_link_unused_account(account_email text) OWNER TO postgres;
+
+--
 -- Name: invite_member(uuid, text, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -22058,6 +22094,20 @@ GRANT ALL ON FUNCTION public.invite_link_member(link_hash text, person uuid) TO 
 
 REVOKE ALL ON FUNCTION public.invite_link_open(link_hash text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.invite_link_open(link_hash text) TO service_role;
+
+--
+-- Name: FUNCTION invite_link_release_account(person uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.invite_link_release_account(person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.invite_link_release_account(person uuid) TO service_role;
+
+--
+-- Name: FUNCTION invite_link_unused_account(account_email text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.invite_link_unused_account(account_email text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.invite_link_unused_account(account_email text) TO service_role;
 
 --
 -- Name: FUNCTION invite_member(c uuid, mail text, member_role text, check_only boolean); Type: ACL; Schema: public; Owner: postgres
