@@ -844,6 +844,13 @@ install_source agents-install.log || fail 'first install'
 complete_setup || fail 'first run and its Invite link on the local install'
 engine_id=$(first_engine_id) || fail 'the Engine container'
 engine_key=$(first_engine_key)
+# Every toolset of the pinned Engine has its state and its reason in one record (spec #1120, ADR 0042): the Engine the
+# install runs names its static toolsets, the `hermes-*` bundles aside, and the record must name each of them. A bump of
+# the pin that gains a toolset is red here until the record says what it is and what would let it on.
+engine_toolsets=$(docker exec "$engine_id" /opt/hermes/.venv/bin/python -c 'import sys; sys.path.insert(0, "/opt/hermes"); from toolsets import TOOLSETS; print("\n".join(sorted(name for name in TOOLSETS if not name.startswith("hermes-"))))') \
+  || fail "read the pinned Engine's toolsets"
+recorded_toolsets=$(sed -n 's/^| `\([a-z_]*\)` | .*/\1/p' docs/adr/0042-every-toolset-has-its-state-and-its-reason-written.md | LC_ALL=C sort -u)
+[[ $engine_toolsets == "$recorded_toolsets" ]] || fail 'ADR 0042 names every toolset of the pinned Engine'
 # The Engine answers a Run with no subscription through the fake model provider served from the web container (#378).
 point_engine_at_fake_model "$engine_id"
 # The second Company on its own Engine, for the profile and memory checks that need two (#382).
@@ -872,6 +879,13 @@ grep -q hermesProfileNotShared profile-refusal.log || { cat profile-refusal.log 
 marker="memory-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker exec -i "$engine_id" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$first" "$marker" || fail "write a memory in the first company's profile"
 engine_node "$engine_key" - verify "$marker" < scripts/check-install-profiles.mjs || fail "runs on each company profile answer, and a company's memory and knowledge stay in its own runs"
+# The toolsets this release turned on for every Agent are offered to an Agent's Run on the pinned Engine, with the fake
+# model standing in for the video provider and the xAI key another ticket of #1126 gives (#1120, ADR 0042). The profile
+# gets them first, then the Engine restarts as a Settings change reaches it, so the requirement checks see them from cold.
+engine_node "$engine_key" - toolsets-prepare < scripts/check-install-profiles.mjs || fail 'the Agent profile takes a test video provider and xAI key'
+docker restart "$engine_id" >/dev/null || fail 'restart the Engine after the video provider settings'
+engine_healthy "$engine_id" 120 || fail 'the Engine is healthy after the video provider settings'
+engine_node "$engine_key" - toolsets < scripts/check-install-profiles.mjs | tee toolsets-proof.log || fail "an Agent's Run is offered X search, video analysis and video generation"
 # Apps (#30, #458), on the first company's profile with no vendor sign-in: every entry of the pinned Engine's catalogue is
 # offered; connecting a catalogue app writes no tool filter and comes back through gtmworks; and the Owner's own server is
 # added, tested, turned on for one Agent and removed through the same driver, for no sign-in, a token and OAuth, against a

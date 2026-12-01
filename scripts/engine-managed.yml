@@ -26,10 +26,10 @@ terminal:
 # an Agent's Apps' MCP servers still join its Runs beside it, from the profile's own config.
 # tests/agent-toolsets.test.mjs holds this to lib/agent-toolsets.mjs.
 platform_toolsets:
-  api_server: [web, vision, image_gen, skills, todo, memory, session_search, clarify, cronjob, terminal, file,
-    code_execution, computer_use, kanban, delegation, gtmworks]
-  cli: [web, vision, image_gen, skills, todo, memory, session_search, clarify, cronjob, terminal, file,
-    code_execution, computer_use, kanban, delegation, gtmworks]
+  api_server: [web, x_search, vision, video, image_gen, video_gen, skills, todo, memory, session_search, clarify,
+    cronjob, terminal, file, code_execution, computer_use, kanban, delegation, gtmworks]
+  cli: [web, x_search, vision, video, image_gen, video_gen, skills, todo, memory, session_search, clarify,
+    cronjob, terminal, file, code_execution, computer_use, kanban, delegation, gtmworks]
 # A board worker's dangerous command runs (spec #831, ADR 0033 item 2, ADR 0020). The dispatcher runs a Card's worker as a
 # single-query Run (gateway/session_kanban.py), and a single-query Run refuses a command Hermes flags as dangerous
 # (tools/approval_detection.py) with no person present to approve it, unless this says approve
@@ -56,7 +56,7 @@ skills:
 # so it is every profile's whole list.
 # The board's tools (kanban) are not here: every Agent gets them, a board worker included (spec #831).
 agent:
-  disabled_toolsets: [browser, tts, video, video_gen, project, desktop_ui, catalog, onboarding, connections]
+  disabled_toolsets: [browser, tts, project, desktop_ui, catalog, onboarding, connections]
 # gtmworks's plugin for every Agent (#1056, spec #1054): it is mounted read-only where the Engine scans its bundled
 # plugins (scripts/engine-template.yml), and this names it, which a bundled plugin of its kind needs (probe #1039,
 # docs/engine-probes/profile-setup.md, questions 3 and 4). `disabled` pinned empty keeps a profile's own list from
