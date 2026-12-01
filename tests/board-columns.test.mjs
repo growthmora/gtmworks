@@ -61,7 +61,9 @@ test('the Engine board has five columns, Waiting on you first and no Live, and e
 test('a Card\'s symbol says what it is doing: working now, a question, a review, stopped after failures, stopped, waiting for other Cards', () => {
  assert.deepEqual(cardSymbol({ status: 'running', failures: 0, parents: 0 }), { kind: 'working' });
  // Parked where the dispatcher does not start it (#838): a person's Stop, or an Agent that set its Card aside.
- assert.deepEqual(cardSymbol({ status: 'scheduled', failures: 0, parents: 0 }), { kind: 'stopped' });
+ assert.deepEqual(cardSymbol({ status: 'scheduled', failures: 0, parents: 0, stopped: true }), { kind: 'stopped' });
+ // A Card its Agent scheduled for later, or one the Engine does not say a person stopped, is not stopped (#906).
+ assert.deepEqual(cardSymbol({ status: 'scheduled', failures: 0, parents: 0, stopped: false }), { kind: 'scheduled' });
  assert.deepEqual(cardSymbol({ status: 'blocked', failures: 0, parents: 0 }), { kind: 'question' });
  assert.deepEqual(cardSymbol({ status: 'blocked', failures: 1, parents: 0 }), { kind: 'question' });
  assert.deepEqual(cardSymbol({ status: 'blocked', failures: 2, parents: 0 }), { kind: 'failed' });
