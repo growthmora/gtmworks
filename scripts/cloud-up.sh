@@ -3,7 +3,7 @@
 # daemon answers, installs the dependencies when the lockfile changed and Chromium when Playwright's build is missing
 # (scripts/cloud-session-setup.sh), rebuilds the local
 # Supabase stack with its seed (scripts/local-db.sh), starts the fake Engine (scripts/cloud-hermes.mjs) and the app with
-# its worker (scripts/web.sh) in the background, waits until the app answers, signs the seeded Owner in with a browser
+# its worker (scripts/web.sh) in the background, waits until the app answers, signs the seeded Administrator in with a browser
 # (scripts/cloud-verify.mjs --sign-in), waits until the worker has made each seeded Company's own profile on the fake
 # Engine, and prints where everything is. Every credential is the local stack's own.
 #   npm run cloud:up -- --fresh   the same, then empties the install, so the printed setup link walks first run

@@ -25,7 +25,7 @@ One command, about a minute and a half on a warm VM:
 5. starts the app and its worker (`scripts/web.sh`, `next dev` on port 3000) in the background and waits until it answers.
    The worker is a self-hosted install's (`WORKER_SELF_HOSTED=true`, #925): it makes each Company's own profile on the
    fake Engine and puts Lead on it, as on an install, so a Company's apps and Agents can be read; the browser suite's
-   worker makes none, and each spec writes the profiles it needs;
+   worker keeps none, and each spec writes the profiles it needs;
 6. signs the seeded Administrator in with Chromium (`node scripts/cloud-verify.mjs --sign-in`), prints the page it reached,
    opens each page the journey walks once, so `next dev` has compiled them (see "A page's first compile" below), and waits
    until every seeded Company has its own profile.

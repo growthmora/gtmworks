@@ -41,12 +41,13 @@ const screenshot=async(page,name)=>{ const file=join(out,`cloud-verify-${String(
 const step=text=>console.log(`✓ ${text}`);
 // The seeded Owner of RS Learning (supabase/seed.sql); every seeded person has this password.
 const seeded={email:'omar@example.com',password:'local-seed-password',company:'rs-learning'};
-// cloud:up runs a self-hosted install's worker (#925): it makes each Company's own profile on the fake Engine and records
-// it, and attaches Lead to a Company with no Agent, as it does on an install. Until it has, the Company's apps and its
-// Agents cannot be read. Waits for every Company the database lists, or for the one named.
-async function profilesMade(company=null) {
+// The worker cloud:up starts makes each Company's own profile on the fake Engine and puts Lead on it (#925,
+// scripts/cloud-up.sh); until it has, the Company's apps and Agents cannot be read. Waits for each Company the worker makes
+// one for (an active Owner, as company_profile_make_work lists them), or for the one named.
+async function waitForProfiles(company=null) {
  const waiting=()=>query(`select count(*)::int as waiting from public.companies c
   where ${company?`c.id=${quote(company)}`:'true'}
+   and exists(select 1 from public.members m where m.company_id=c.id and m.role='owner' and m.removed_at is null)
    and (not exists(select 1 from public.company_profiles p where p.company_id=c.id)
     or not exists(select 1 from public.hermes_agents a where a.company_id=c.id))`)[0].waiting;
  await expect.poll(waiting,{message:'the worker did not make every Company\'s own profile on the fake Engine',timeout:60000}).toBe(0);
@@ -129,7 +130,7 @@ async function signInOnly(page) {
  // The pages a session walks are compiled now, so its first press on one is not lost to a reload.
  await compileJourneyPages(page.context().browser());
  // And every seeded Company has its own profile on the fake Engine, so its apps and Agents read at once.
- await profilesMade();
+ await waitForProfiles();
  return `Signed in as ${seeded.email} at ${reached} (screenshot ${file})`;
 }
 
@@ -161,7 +162,7 @@ async function journey(page) {
 
  // The worker's step on an install with the bundled Engine (#1057): the Company's own profile made on the fake Engine and
  // recorded, and Lead on it.
- await profilesMade(company.id);
+ await waitForProfiles(company.id);
  expect(query(`select a.name,a.profile,a.is_default from public.hermes_agents a where a.company_id=${quote(company.id)}`)).toEqual([{name:'Lead',profile:company.profile,is_default:true}]);
 
  // 2. Signed out, the Owner signs in with that email and password and answers the first question.
@@ -216,12 +217,14 @@ async function journey(page) {
 
  // 6. The Company's apps (#925): Settings → Apps lists the catalogue the Company's Engine offers, read from its own
  // profile, which the worker made again for the seed put back.
- await profilesMade();
+ await waitForProfiles();
  await page.goto(`${origin}/c/${seeded.company}/settings?section=apps`);
  await expect(page.locator('.apps-count')).toHaveText('0 connected',{timeout:30000});
  await expect(page.locator('.app__name').filter({hasText:/^Notion$/})).toBeVisible();
+ // The catalogue the fake Engine offers, each app off for Lead.
  const listed=await page.locator('.app__name').count();
  expect(listed,'Settings → Apps lists the catalogue').toBeGreaterThan(30);
+ await expect(page.locator('.app__state')).toHaveText(Array(listed).fill('Not connected'));
  await screenshot(page,'apps');
  step(`Settings → Apps lists the ${listed} apps the Company's Engine offers, none connected`);
 }
