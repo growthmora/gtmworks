@@ -33,10 +33,41 @@ begin
  order by created_at desc, id desc;
 end $$;
 
--- A waiting item is its person's own, of their Company, and follows the Agent of the Conversation it names. The rule
--- record's, Channel's and note's conditions leave with their features; no stored card is drawn any more.
+-- A waiting item is its person's own, of their Company, and follows the Agent of the Conversation it names. A Card item
+-- also keeps the Card's Agent and its Conversation's Agent on the row, so the rule below hides it from a Member those
+-- Agents are hidden from without reading the switched-off Card.
+alter table public.waiting_items add column card_agent_id uuid;
+alter table public.waiting_items add column card_conversation_agent_id uuid;
+
+update public.waiting_items i
+set card_agent_id = w.agent_id,
+ card_conversation_agent_id = v.agent_id
+from public.work_cards w
+left join public.conversations v on v.id = w.conversation_id and v.company_id = w.company_id
+where i.card_id = w.id and i.company_id = w.company_id and (i.card_agent_id is null or i.card_conversation_agent_id is null);
+
+create or replace function public.add_waiting_item(c uuid, person uuid, item_kind text, item_title text, item_body text default ''::text, card bigint default null::bigint, conversation uuid default null::uuid, asker text default ''::text) returns bigint
+language plpgsql security definer set search_path='' as $$
+declare result bigint; card_archived timestamptz;
+begin
+ if not exists(select 1 from public.members where company_id=c and person_id=person and removed_at is null) then raise exception 'not a member' using errcode='22023'; end if;
+ if conversation is not null and not exists(select 1 from public.conversations where id=conversation and company_id=c and person_id=person) then raise exception 'conversation not found' using errcode='P0002'; end if;
+ if card is not null then
+  select w.archived_at into card_archived from public.work_cards w where w.company_id=c and w.id=card for key share;
+  if card_archived is not null then return null; end if;
+ end if;
+ insert into public.waiting_items(company_id,person_id,kind,title,body,asked_by,card_id,conversation_id,card_agent_id,card_conversation_agent_id)
+  values(c,person,item_kind,btrim(item_title),coalesce(item_body,''),coalesce(asker,''),card,conversation,
+   (select w.agent_id from public.work_cards w where w.company_id=c and w.id=card),
+   (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=c and w.id=card))
+  returning id into result;
+ return result;
+end $$;
+
 alter policy waiting_items_read on public.waiting_items using (
- person_id=auth.uid() and public.is_member(company_id) and public.can_see_conversation_agent(company_id, conversation_id));
+ person_id=auth.uid() and public.is_member(company_id) and public.can_see_conversation_agent(company_id, conversation_id)
+ and (card_agent_id is null or public.can_see_agent(company_id, card_agent_id))
+ and (card_conversation_agent_id is null or public.can_see_agent(company_id, card_conversation_agent_id)));
 
 -- The old board's Card rule restricted the waiting items and the log rows of Cards. Its Cards are switched off, and the
 -- facts the rule read are kept on the rows themselves now.
@@ -50,17 +81,20 @@ drop policy if exists card_agent_visible_write on public.company_log;
 -- Channel in `details.channel_id`. The rows already written are filled here from the tables that stay, and the functions
 -- that write them keep filling them while the old tables stay.
 alter table public.company_log add column card_agent_id uuid;
-comment on column public.company_log.card_agent_id is 'The Agent of the old-board Card this row names, or of its Conversation, so the log hides it from a Member that Agent is hidden from (#1093).';
+alter table public.company_log add column card_conversation_agent_id uuid;
+comment on column public.company_log.card_agent_id is 'The Agent the old-board Card this row names was made with, so the log hides it from a Member that Agent is hidden from (#1093).';
+comment on column public.company_log.card_conversation_agent_id is 'The Agent of the Conversation the old-board Card this row names is tied to, so the log hides it from a Member that Agent is hidden from (#1093).';
 
 -- The backfills rewrite rows the log keeps whole; its append-only guard is suspended for them and put back before this
 -- migration ends, so an install that already holds log rows updates as an empty one does.
 alter table public.company_log disable trigger company_log_append_only;
 
 update public.company_log l
-set card_agent_id = coalesce(w.agent_id, v.agent_id)
+set card_agent_id = coalesce(l.card_agent_id, w.agent_id),
+ card_conversation_agent_id = coalesce(l.card_conversation_agent_id, v.agent_id)
 from public.work_cards w
 left join public.conversations v on v.id = w.conversation_id and v.company_id = w.company_id
-where l.card_id = w.id and l.company_id = w.company_id and l.card_agent_id is null and coalesce(w.agent_id, v.agent_id) is not null;
+where l.card_id = w.id and l.company_id = w.company_id and (l.card_agent_id is null or l.card_conversation_agent_id is null);
 
 update public.company_log l set details = l.details || jsonb_build_object('channel_id', w.channel_id)
 from public.work_cards w
@@ -84,10 +118,11 @@ alter table public.company_log enable trigger company_log_append_only;
 create or replace function public.log_card_activity() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,card_agent_id,action,details,source,source_id,created_at)
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
   values(new.company_id,new.actor_id,public.log_actor_kind(new.company_id,new.actor_id),(select name from public.people where id=new.actor_id),
-   'card',new.card_id,(select coalesce(w.agent_id,v.agent_id) from public.work_cards w left join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id
-    where w.company_id=new.company_id and w.id=new.card_id),new.action,new.details,'work_activity',new.id,new.created_at)
+   'card',new.card_id,(select w.agent_id from public.work_cards w where w.company_id=new.company_id and w.id=new.card_id),
+   (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=new.company_id and w.id=new.card_id),
+   new.action,new.details,'work_activity',new.id,new.created_at)
   on conflict (source,source_id) do nothing;
  return null;
 end;
@@ -96,10 +131,11 @@ $$;
 create or replace function public.log_card_comment() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,card_agent_id,action,body,source,source_id,created_at)
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,card_agent_id,card_conversation_agent_id,action,body,source,source_id,created_at)
   values(new.company_id,new.author_id,public.log_actor_kind(new.company_id,new.author_id),(select name from public.people where id=new.author_id),
-   'card',new.card_id,(select coalesce(w.agent_id,v.agent_id) from public.work_cards w left join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id
-    where w.company_id=new.company_id and w.id=new.card_id),'note',new.body,'work_comments',new.id,new.created_at)
+   'card',new.card_id,(select w.agent_id from public.work_cards w where w.company_id=new.company_id and w.id=new.card_id),
+   (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=new.company_id and w.id=new.card_id),
+   'note',new.body,'work_comments',new.id,new.created_at)
   on conflict (source,source_id) do nothing;
  return null;
 end;
@@ -304,6 +340,7 @@ drop policy if exists channel_archive_rows on public.company_log;
 alter policy company_log_read on public.company_log using (
  public.is_member(company_id) and public.can_see_agent(company_id, agent_id) and public.can_see_agent(company_id, actor_id)
  and (card_agent_id is null or public.can_see_agent(company_id, card_agent_id) or actor_id=auth.uid() or details->>'teller'=auth.uid()::text)
+ and (card_conversation_agent_id is null or public.can_see_agent(company_id, card_conversation_agent_id) or actor_id=auth.uid() or details->>'teller'=auth.uid()::text)
  and (details->>'channel_id' is null or actor_id=auth.uid() or details->>'teller'=auth.uid()::text or public.is_company_owner(company_id))
  and (details->>'private' is null or actor_id=auth.uid() or details->>'teller'=auth.uid()::text
   or case when details->>'private'='owners' then public.is_company_owner(company_id) else public.can_manage_company(company_id) end));
@@ -333,3 +370,375 @@ language plpgsql set search_path='' as $$
 begin
  raise exception 'logIsPermanent' using errcode='42501';
 end $$;
+
+-- The writers that put a Card or a Channel on a log row say so in the row's own facts, for the rows they write from
+-- now on; the definitions above are superseded by these where they overlap.
+
+create or replace function public.channel_reply_card() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+  select new.company_id,new.agent_id,'agent',new.author_name,'card',w.id,new.agent_id,w.agent_id,
+   (select v.agent_id from public.conversations v where v.id=w.conversation_id and v.company_id=w.company_id),'channel_reply',
+   jsonb_build_object('channel_id',new.channel_id),'channel_replies',new.id,new.created_at
+  from public.work_cards w where w.company_id=new.company_id and w.channel_id=new.channel_id
+  on conflict (source,source_id) do nothing;
+ return null;
+end $$;
+
+ALTER FUNCTION public.channel_reply_card() OWNER TO postgres;
+
+create or replace function public.channel_hand_to_agent(message bigint, run text, call text, agent_name text, goal text, context text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare m public.channel_messages; r public.channel_runs; target public.hermes_agents; handed public.agent_handovers; card bigint; asker text;
+begin
+ select * into m from public.channel_messages where id=message for no key update;
+ select * into r from public.channel_runs where message_id=message and run_id=run;
+ if m.id is null or m.author<>'person' or r.message_id is null or r.agent_id is null
+  or not public.channel_can_hand_over(m.channel_id,m.person_id,r.agent_id)
+  then return jsonb_build_object('state','refused'); end if;
+ if exists(select 1 from public.stopped_runs s where s.channel_message_id=message and s.run_id=run)
+  then return jsonb_build_object('state','refused'); end if;
+ if coalesce(agent_name,'')='' or coalesce(goal,'')='' then return jsonb_build_object('state','ignored'); end if;
+ select * into target from public.hermes_agents a
+  where a.company_id=r.company_id and a.id<>r.agent_id and a.profile is not null
+   and lower(btrim(a.name))=lower(btrim(agent_name))
+  order by a.id limit 1;
+ if not found then return jsonb_build_object('state','ignored'); end if;
+ insert into public.agent_handovers(company_id,channel_message_id,run_id,call_id,from_agent,to_agent,goal,context)
+  values(r.company_id,message,run,call,r.agent_id,target.id,btrim(goal),nullif(btrim(coalesce(context,'')),''))
+  on conflict (channel_message_id,run_id,call_id) do nothing returning * into handed;
+ if handed.id is not null then
+  select name into asker from public.hermes_agents where id=r.agent_id;
+  select w.id into card from public.work_cards w where w.company_id=r.company_id and w.channel_id=m.channel_id;
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+   values(r.company_id,r.agent_id,'agent',asker,case when card is null then 'agent' else 'card' end,card,target.id,
+    (select w.agent_id from public.work_cards w where w.company_id=r.company_id and w.id=card),
+    (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=r.company_id and w.id=card),
+    'agent_handed_to',
+    jsonb_build_object('agent_name',asker,'to_name',target.name,'goal',handed.goal,'channel_id',m.channel_id),'agent_handovers',handed.id,handed.created_at)
+   on conflict (source,source_id) do nothing;
+ end if;
+ return jsonb_build_object('state','created','agent',target.name);
+end $$;
+
+ALTER FUNCTION public.channel_hand_to_agent(message bigint, run text, call text, agent_name text, goal text, context text) OWNER TO postgres;
+
+create or replace function public.channel_run_card() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare k public.channels; stage bigint; made public.work_cards; line bigint;
+begin
+ select * into k from public.channels where id=new.channel_id and company_id=new.company_id;
+ if k.id is null or k.kind<>'team' then return null; end if;
+ select s.id into stage from public.work_stages s
+  where s.company_id=k.company_id and s.board_column='progress' and s.kind='before_review'
+  order by s.position,s.id limit 1;
+ if stage is null then return null; end if;
+ insert into public.work_cards(company_id,stage_id,title,agent_id,channel_id)
+  values (k.company_id,stage,coalesce(k.name,''),new.agent_id,k.id)
+  on conflict (channel_id) where channel_id is not null do nothing returning * into made;
+ if made.id is null then return null; end if;
+ insert into public.channel_notes(company_id,channel_id,kind,card_id,actor_name)
+  values (k.company_id,k.id,'card',made.id,'') on conflict (card_id) where card_id is not null do nothing returning id into line;
+ insert into public.company_log(company_id,actor_id,actor_kind,subject,card_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+  values (k.company_id,null,'system','card',made.id,made.agent_id,
+   (select v.agent_id from public.conversations v where v.id=made.conversation_id and v.company_id=made.company_id),
+   'channel_card_added',jsonb_build_object('channel_id',k.id,'channel',k.name),'channel_cards',made.id,now())
+  on conflict (source,source_id) do nothing;
+ return null;
+end $$;
+
+ALTER FUNCTION public.channel_run_card() OWNER TO postgres;
+
+create or replace function public.close_handover_answer(h bigint, run text, run_outcome text, answer text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare r public.agent_handovers;
+begin
+ if run_outcome is null or run_outcome not in ('completed','failed','no_model','no_credit','key_refused','model_missing','no_access','stopped','lost') or (run_outcome='completed') <> (coalesce(btrim(answer),'') <> '')
+  then raise exception 'handoverFailed' using errcode='22023'; end if;
+ update public.agent_handovers set state='returning', target_outcome=run_outcome,
+  summary=case when run_outcome='completed' then left(btrim(answer),8000) end, target_closed_at=now(), attempted_at=null,
+  return_started_at=now()
+  where id=h and state='answering' and answer_run=run and target_outcome is null
+  returning * into r;
+ if r.id is not null and run_outcome='completed' and r.channel_message_id is not null then
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+   select r.company_id,r.to_agent,'agent',t.name,'card',w.id,r.to_agent,w.agent_id,
+    (select v.agent_id from public.conversations v where v.id=w.conversation_id and v.company_id=w.company_id),'channel_reply',
+    jsonb_build_object('channel_id',(select m.channel_id from public.channel_messages m where m.id=r.channel_message_id)),
+    'channel_handover_replies',r.id,now()
+   from public.hermes_agents t
+   join public.work_cards w on w.company_id=r.company_id
+    and w.channel_id=(select m.channel_id from public.channel_messages m where m.id=r.channel_message_id)
+   where t.id=r.to_agent
+   on conflict (source,source_id) do nothing;
+ end if;
+ return r.id is not null;
+end $$;
+
+ALTER FUNCTION public.close_handover_answer(h bigint, run text, run_outcome text, answer text) OWNER TO postgres;
+
+create or replace function public.close_handover_target(h bigint, run text, run_outcome text, words text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare r public.agent_handovers; target public.hermes_agents;
+begin
+ if run_outcome='completed' and exists(select 1 from public.agent_handovers c where c.parent_id=h and c.run_id=run) then
+  update public.agent_handovers set state='handing', attempted_at=null, answer_started_at=null
+   where id=h and state='target' and target_run=run and target_outcome is null and not answers_person
+   returning * into r;
+  return r.id is not null;
+ end if;
+ if run_outcome is null or run_outcome not in ('completed','failed','no_model','no_credit','key_refused','model_missing','no_access','stopped','lost') or (run_outcome='completed') <> (coalesce(btrim(words),'') <> '')
+  then raise exception 'handoverFailed' using errcode='22023'; end if;
+ update public.agent_handovers set state=case when answers_person then 'done' else 'returning' end, target_outcome=run_outcome,
+  summary=case when run_outcome='completed' then left(btrim(words),8000) end, target_closed_at=now(), attempted_at=null,
+  return_started_at=case when answers_person then null else now() end,
+  closed_at=case when answers_person then now() end
+  where id=h and state='target' and target_run=run and target_outcome is null
+  returning * into r;
+ if r.id is not null and r.answers_person and r.conversation_id is not null then
+  insert into public.conversation_run_ends(company_id,conversation_id,run_id,outcome)
+   values(r.company_id,r.conversation_id,r.run_id,run_outcome) on conflict do nothing;
+  if run_outcome='completed' then
+   select * into target from public.hermes_agents where id=r.to_agent;
+   insert into public.conversation_messages(company_id,conversation_id,author,agent_id,author_name,body,run_id)
+    values(r.company_id,r.conversation_id,'agent',target.id,coalesce(target.name,''),left(words,200000),run) on conflict do nothing;
+  end if;
+ end if;
+ if r.id is not null and run_outcome='completed' and r.channel_message_id is not null then
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+   select r.company_id,r.to_agent,'agent',t.name,'card',w.id,r.to_agent,w.agent_id,
+    (select v.agent_id from public.conversations v where v.id=w.conversation_id and v.company_id=w.company_id),'channel_reply',
+    jsonb_build_object('channel_id',(select m.channel_id from public.channel_messages m where m.id=r.channel_message_id)),
+    'channel_handover_replies',r.id,now()
+   from public.hermes_agents t
+   join public.work_cards w on w.company_id=r.company_id
+    and w.channel_id=(select m.channel_id from public.channel_messages m where m.id=r.channel_message_id)
+   where t.id=r.to_agent
+   on conflict (source,source_id) do nothing;
+ end if;
+ return r.id is not null;
+end $$;
+
+ALTER FUNCTION public.close_handover_target(h bigint, run text, run_outcome text, words text) OWNER TO postgres;
+
+create or replace function public.close_note_run(message bigint, run text, run_outcome text, reply text, used_input bigint, used_output bigint) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare r public.note_runs;
+begin
+ if run_outcome is null or run_outcome not in ('completed','failed','no_model','no_credit','key_refused','model_missing','no_access','stopped','lost') or (run_outcome='completed') <> (coalesce(btrim(reply),'') <> '') then
+  raise exception 'noteFailed' using errcode='22023'; end if;
+ update public.note_runs set outcome=run_outcome, closed_at=now(),
+  reply=case when run_outcome='completed' then left(close_note_run.reply, 200000) end
+  where note_id=message and outcome is null and run_id is not distinct from run returning * into r;
+ if r.note_id is null then return false; end if;
+ if run_outcome='completed' then
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,body,source,source_id,created_at)
+   values (r.company_id, r.agent_id, 'agent', r.agent_name, 'card', r.card_id, r.agent_id,
+    (select w.agent_id from public.work_cards w where w.company_id=r.company_id and w.id=r.card_id),
+    (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=r.company_id and w.id=r.card_id),
+    'note_reply',
+           jsonb_build_object('reply_to', r.note_id), r.reply, 'note_runs', r.note_id, r.closed_at)
+   on conflict (source,source_id) do nothing;
+ end if;
+ return true;
+end $$;
+
+ALTER FUNCTION public.close_note_run(message bigint, run text, run_outcome text, reply text, used_input bigint, used_output bigint) OWNER TO postgres;
+
+create or replace function public.conversation_reply_card() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare chat public.conversations; agent public.hermes_agents; asked public.conversation_messages; stage bigint; card bigint;
+begin
+ select * into chat from public.conversations where id=new.conversation_id;
+ select * into agent from public.hermes_agents where id=chat.agent_id and company_id=chat.company_id;
+ if not found or agent.is_default then return null; end if;
+ select * into asked from public.conversation_messages where conversation_id=chat.id and author='person' order by id limit 1;
+ if asked.run_id is distinct from new.run_id
+  or exists(select 1 from public.agent_rules where conversation_id=chat.id and run_id=new.run_id)
+  or exists(select 1 from public.lead_made_agents where conversation_id=chat.id and run_id=new.run_id)
+  or exists(select 1 from public.lead_agent_requests where conversation_id=chat.id and run_id=new.run_id) then return null; end if;
+ -- A stage after review takes a Card only through an approval (approval_card_guard), which a new Card has not had.
+ select id into stage from public.work_stages where company_id=chat.company_id and board_column='progress' and kind='before_review' order by position,id limit 1;
+ if stage is null then return null; end if;
+ insert into public.work_cards(company_id,stage_id,title,agent_id,conversation_id)
+  values(chat.company_id,stage,public.chat_card_title(asked.body,agent.name),agent.id,chat.id)
+  on conflict (conversation_id) where conversation_id is not null do nothing returning id into card;
+ if card is not null then
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+   select h.company_id,h.from_agent,'agent',f.name,'card',card,h.to_agent,agent.id,chat.agent_id,'agent_handed_to',
+    jsonb_build_object('agent_name',f.name,'to_name',t.name,'goal',h.goal),'agent_handovers',h.id,h.created_at
+   from public.agent_handovers h
+    join public.hermes_agents f on f.id=h.from_agent and f.company_id=h.company_id
+    join public.hermes_agents t on t.id=h.to_agent and t.company_id=h.company_id
+   where h.conversation_id=chat.id and h.company_id=chat.company_id
+   order by h.id
+   on conflict (source,source_id) do nothing;
+ end if;
+ return null;
+end $$;
+
+ALTER FUNCTION public.conversation_reply_card() OWNER TO postgres;
+
+create or replace function public.handover_hand_to_agent(h bigint, run text, call text, agent_name text, goal text, context text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare r public.agent_handovers; target public.hermes_agents; handed public.agent_handovers; asker text; card bigint; chan uuid;
+begin
+ select * into r from public.agent_handovers where id=h;
+ if r.conversation_id is not null then perform 1 from public.conversations c where c.id=r.conversation_id for no key update;
+ elsif r.channel_message_id is not null then perform 1 from public.channel_messages x where x.id=r.channel_message_id for no key update; end if;
+ -- Read again under the lock: a chain Stop ended meanwhile is no longer open.
+ select * into r from public.agent_handovers where id=h;
+ -- Only a Run that was offered the tool hands on: one started with none pinned (a job command's, or one the previous app
+ -- version started) keeps nothing, whatever its reply holds.
+ if r.id is null or r.answers_person or r.state<>'target' or r.target_run is distinct from run or coalesce(call,'')=''
+  or coalesce(r.tools,'')='' or not public.handover_writer(h) then return jsonb_build_object('state','refused'); end if;
+ if coalesce(agent_name,'')='' or coalesce(goal,'')='' then return jsonb_build_object('state','ignored'); end if;
+ select * into target from public.hermes_agents a
+  where a.company_id=r.company_id and a.id<>r.to_agent and a.profile is not null
+   and lower(btrim(a.name))=lower(btrim(agent_name))
+  order by a.id limit 1;
+ if not found then return jsonb_build_object('state','ignored'); end if;
+ insert into public.agent_handovers(company_id,conversation_id,channel_message_id,parent_id,run_id,call_id,from_agent,to_agent,goal,context)
+  values(r.company_id,r.conversation_id,r.channel_message_id,h,run,call,r.to_agent,target.id,left(btrim(goal),500),nullif(left(btrim(coalesce(context,'')),2000),''))
+  on conflict do nothing returning * into handed;
+ if handed.id is not null then
+  select a.name into asker from public.hermes_agents a where a.id=r.to_agent and a.company_id=r.company_id;
+  if r.channel_message_id is not null then
+   select m.channel_id into chan from public.channel_messages m where m.id=r.channel_message_id;
+   select w.id into card from public.work_cards w where w.company_id=r.company_id and w.channel_id=chan;
+  else
+   select w.id into card from public.work_cards w where w.company_id=r.company_id and w.conversation_id=r.conversation_id;
+  end if;
+  if card is not null or r.channel_message_id is not null then
+   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+    values(r.company_id,r.to_agent,'agent',asker,case when card is null then 'agent' else 'card' end,card,target.id,
+     (select w.agent_id from public.work_cards w where w.company_id=r.company_id and w.id=card),
+     (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=r.company_id and w.id=card),
+     'agent_handed_to',
+     jsonb_build_object('agent_name',asker,'to_name',target.name,'goal',handed.goal,'channel_id',chan),'agent_handovers',handed.id,handed.created_at)
+    on conflict (source,source_id) do nothing;
+  end if;
+ end if;
+ return jsonb_build_object('state','created','agent',target.name);
+end $$;
+
+ALTER FUNCTION public.handover_hand_to_agent(h bigint, run text, call text, agent_name text, goal text, context text) OWNER TO postgres;
+
+create or replace function public.lead_hand_to_agent(conversation uuid, run text, call text, agent_name text, goal text, context text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare talk public.conversations; target public.hermes_agents; handed public.agent_handovers; asker text; main boolean;
+ card bigint; card_agent uuid; stage bigint; first_words text;
+begin
+ select * into talk from public.conversations where id=conversation for no key update;
+ -- A call that cannot be carried out answers as a value, never an error: the run that made it still closes.
+ if not found or not exists(select 1 from public.conversation_messages m where m.conversation_id=conversation and m.author='person' and m.run_id=run)
+  then return jsonb_build_object('state','refused'); end if;
+ if talk.agent_id is null or not public.may_hand_to_agent(talk.company_id,talk.agent_id,talk.person_id)
+  then return jsonb_build_object('state','refused'); end if;
+ if exists(select 1 from public.stopped_runs s where s.conversation_id=conversation and s.run_id=run)
+  then return jsonb_build_object('state','refused'); end if;
+ if coalesce(agent_name,'') = '' or coalesce(goal,'') = '' then return jsonb_build_object('state','ignored'); end if;
+ select * into target from public.hermes_agents a
+  where a.company_id=talk.company_id and a.id<>talk.agent_id and a.profile is not null
+   and lower(btrim(a.name))=lower(btrim(agent_name))
+  order by a.id limit 1;
+ if not found then return jsonb_build_object('state','ignored'); end if;
+ insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal,context)
+  values(talk.company_id,conversation,run,call,talk.agent_id,target.id,btrim(goal),nullif(btrim(coalesce(context,'')),''))
+  on conflict (conversation_id,run_id,call_id) do nothing returning * into handed;
+ -- The same call again keeps nothing twice: one handover, and so one Card and one log row.
+ if handed.id is not null then
+  main:=public.is_company_lead(talk.company_id,talk.agent_id);
+  select w.id,w.agent_id into card,card_agent from public.work_cards w where w.company_id=talk.company_id and w.conversation_id=conversation;
+  if card is null and main then
+   -- As #144's Card: the Company's first stage In progress, titled from the person's first message in this chat.
+   select s.id into stage from public.work_stages s where s.company_id=talk.company_id and s.board_column='progress' and s.kind='before_review' order by s.position,s.id limit 1;
+   if stage is not null then
+    select m.body into first_words from public.conversation_messages m where m.conversation_id=conversation and m.author='person' order by m.id limit 1;
+    insert into public.work_cards(company_id,stage_id,title,agent_id,conversation_id)
+     values(talk.company_id,stage,public.chat_card_title(first_words,target.name),target.id,conversation)
+     on conflict (conversation_id) where conversation_id is not null do nothing returning id into card;
+    -- #354: when two handovers race, the second insert finds the first's Card and takes it, giving it the Agent it
+    -- handed the work to as a later handover does, and keeping that Card's stage and title.
+    if card is null then
+     select w.id into card from public.work_cards w where w.company_id=talk.company_id and w.conversation_id=conversation;
+     if card is not null then
+      update public.work_cards set agent_id=target.id
+       where company_id=talk.company_id and id=card and agent_id is distinct from target.id and archived_at is null; end if;
+    end if;
+   end if;
+  elsif card is not null and main and card_agent is distinct from target.id then
+   update public.work_cards set agent_id=target.id where company_id=talk.company_id and id=card and archived_at is null;
+  end if;
+  if card is not null then
+   select a.name into asker from public.hermes_agents a where a.company_id=talk.company_id and a.id=talk.agent_id;
+   -- The one who handed the work is the row's actor and the Agent it went to is the Agent the row is about, so a Member
+   -- who does not see either one reads no row (company_log_read) and no name in the Card's crew (crew).
+   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
+    values(talk.company_id,talk.agent_id,'agent',asker,'card',card,target.id,target.id,talk.agent_id,'agent_handed_to',
+     jsonb_build_object('agent_name',asker,'to_name',target.name,'goal',handed.goal),'agent_handovers',handed.id,handed.created_at)
+    on conflict (source,source_id) do nothing;
+  end if;
+ end if;
+ return jsonb_build_object('state','created','agent',target.name);
+end $$;
+
+ALTER FUNCTION public.lead_hand_to_agent(conversation uuid, run text, call text, agent_name text, goal text, context text) OWNER TO postgres;
+
+create or replace function public.mark_channel_hand_done(c uuid, channel uuid, card bigint) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare handed public.reply_cards; m public.channel_messages; called public.channel_runs; writer text; body text; told bigint;
+begin
+ if not public.conversation_can_write(c) then raise exception 'channelNotAllowed' using errcode='42501'; end if;
+ select * into handed from public.reply_cards r where r.id=card and r.kind='hand' and r.channel_message_id is not null for update;
+ if not found then raise exception 'channelNotFound' using errcode='P0002'; end if;
+ select * into m from public.channel_messages where id=handed.channel_message_id;
+ if m.id is null or m.company_id<>c or m.channel_id<>channel or not public.in_channel(channel) then
+  raise exception 'channelNotFound' using errcode='P0002'; end if;
+ if handed.state='done' then return jsonb_build_object('state','done','at',handed.done_at,'first',false); end if;
+ update public.reply_cards set state='done',done_by=auth.uid(),done_at=now() where id=handed.id returning * into handed;
+ select name into writer from public.people where id=auth.uid();
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(handed.company_id,auth.uid(),'person',writer,'agent',
+   (select r.agent_id from public.channel_runs r where r.message_id=handed.channel_message_id and r.ordinal=coalesce(handed.channel_ordinal,1)),
+   'agent_hand_done',
+   jsonb_build_object('hand',jsonb_build_object('title',handed.title),'private',true,'teller',auth.uid(),'channel_id',m.channel_id),
+   'reply_card_answers',handed.id,handed.done_at)
+  on conflict (source,source_id) do nothing;
+ select * into called from public.channel_runs
+  where message_id=handed.channel_message_id and ordinal=coalesce(handed.channel_ordinal,1);
+ -- The pickup Run starts only for an Agent the presser may call in this channel (#354): one hidden from them, or since
+ -- removed from the channel, gets none. The step is still recorded as done.
+ if called.agent_id is not null and public.channel_agent(m.channel_id,auth.uid(),called.agent_id) then
+  body:=public.hand_turn_message(writer,handed.title,handed.content->>'app',handed.done_at);
+  insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key,hand_card)
+   values(m.company_id,m.channel_id,'person',auth.uid(),coalesce(writer,''),body,gen_random_uuid(),handed.id) returning id into told;
+  insert into public.channel_runs(message_id,ordinal,company_id,channel_id,agent_id,agent_name,session,input,instructions,rules)
+   values(told,1,m.company_id,m.channel_id,called.agent_id,called.agent_name,md5(m.channel_id::text||':'||called.agent_id::text)::uuid,
+    split_part(coalesce(writer,''),' ',1)||': '||body,null,public.agent_rules_in_force(called.agent_id));
+ end if;
+ return jsonb_build_object('state','done','at',handed.done_at,'first',true,'message',told);
+end $$;
+
+ALTER FUNCTION public.mark_channel_hand_done(c uuid, channel uuid, card bigint) OWNER TO postgres;

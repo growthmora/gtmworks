@@ -41,10 +41,21 @@ select json_build_object(
    and tablename='company_log' and policyname='company_log_read'))=0,
  'card_rows_name_their_agent',exists(select 1 from information_schema.columns where table_schema='public' and table_name='company_log'
    and column_name='card_agent_id')
-  and position('card_agent_id' in pg_get_functiondef('public.log_card_activity()'::regprocedure))>0
-  and position('card_agent_id' in pg_get_functiondef('public.log_card_comment()'::regprocedure))>0,
+  and exists(select 1 from information_schema.columns where table_schema='public' and table_name='company_log'
+   and column_name='card_conversation_agent_id')
+  and (select bool_and(position('card_agent_id' in pg_get_functiondef(f))>0 and position('card_conversation_agent_id' in pg_get_functiondef(f))>0)
+   from unnest(array['public.log_card_activity()','public.log_card_comment()','public.lead_hand_to_agent(uuid,text,text,text,text,text)',
+    'public.handover_hand_to_agent(bigint,text,text,text,text,text)','public.conversation_reply_card()','public.close_note_run(bigint,text,text,text,bigint,bigint)',
+    'public.channel_run_card()','public.channel_reply_card()','public.channel_hand_to_agent(bigint,text,text,text,text,text)',
+    'public.close_handover_answer(bigint,text,text,text)','public.close_handover_target(bigint,text,text,text)']::regprocedure[]) f),
  'channel_rows_name_their_channel',position('channel_id' in pg_get_functiondef('public.channel_reply_card()'::regprocedure))>0
-  and position('channel_id' in pg_get_functiondef('public.channel_hand_to_agent(bigint,text,text,text,text,text)'::regprocedure))>0,
+  and position('channel_id' in pg_get_functiondef('public.channel_hand_to_agent(bigint,text,text,text,text,text)'::regprocedure))>0
+  and position('channel_id' in pg_get_functiondef('public.handover_hand_to_agent(bigint,text,text,text,text,text)'::regprocedure))>0
+  and position('channel_id' in pg_get_functiondef('public.mark_channel_hand_done(uuid,uuid,bigint)'::regprocedure))>0,
+ 'waiting_items_follow_their_card',exists(select 1 from information_schema.columns where table_schema='public' and table_name='waiting_items' and column_name='card_agent_id')
+  and exists(select 1 from information_schema.columns where table_schema='public' and table_name='waiting_items' and column_name='card_conversation_agent_id')
+  and position('card_agent_id' in (select qual from pg_policies where schemaname='public' and tablename='waiting_items' and policyname='waiting_items_read'))>0
+  and position('card_conversation_agent_id' in (select qual from pg_policies where schemaname='public' and tablename='waiting_items' and policyname='waiting_items_read'))>0,
  'chat_log_from_what_exists',position('work_cards' in pg_get_functiondef('public.log_chat_event(uuid,uuid,text,text,text,jsonb,uuid,text,bigint,timestamptz)'::regprocedure))=0
   and position('''agent''' in pg_get_functiondef('public.log_chat_event(uuid,uuid,text,text,text,jsonb,uuid,text,bigint,timestamptz)'::regprocedure))>0,
  'log_permanent_without_the_note',position('public.work_comments' in pg_get_functiondef('public.refuse_log_change()'::regprocedure))=0
@@ -55,6 +66,9 @@ select json_build_object(
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='waiting_items' and column_name='channel_message_id')
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='waiting_items' and column_name='note_id')
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='company_log' and column_name='card_agent_id')
+  and exists(select 1 from information_schema.columns where table_schema='public' and table_name='company_log' and column_name='card_conversation_agent_id')
+  and exists(select 1 from information_schema.columns where table_schema='public' and table_name='waiting_items' and column_name='card_agent_id')
+  and exists(select 1 from information_schema.columns where table_schema='public' and table_name='waiting_items' and column_name='card_conversation_agent_id')
   and exists(select 1 from pg_trigger where tgrelid='public.company_log'::regclass and tgname='company_log_append_only' and tgenabled='O')
   and has_function_privilege('authenticated','public.waiting_list(uuid)','execute')
   and not has_function_privilege('anon','public.waiting_list(uuid)','execute')

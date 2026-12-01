@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(21);
 -- #16, #1093: "Waiting on you" lists the waiting items addressed to the reader, of kinds still drawn, and the Agents
 -- waiting for their keys; the old board's approval, the three request queues, a stored question, hand or permission, the
 -- rule record, a Channel's item and a note's mention are no rows of it, also where an install holds them. Two Members of
@@ -15,6 +15,9 @@ insert into public.conversations(id,company_id,person_id,agent_id,agent_name) va
 select ok(public.add_waiting_item('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','test_kind','Which offer goes first?','',null,'62000000-0000-0000-0000-000000000001','Lead')>0,'an item for Omar, of a kind the list draws');
 select ok(public.add_waiting_item('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','test_kind','Approve the budget split?','',null,'62000000-0000-0000-0000-0000000000f2','Lead')>0,'an item for the Manager');
 select ok(public.add_waiting_item('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','test_kind','By the Card','',1)>0,'and an item tied to a Card, as the browser journey makes one');
+insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('61000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-0000000000f2','Hidden','Hidden from the Manager',false,'waiting-hidden');
+insert into public.work_cards(company_id,stage_id,title,agent_id) select company_id,id,'A Card hidden from the Manager','61000000-0000-0000-0000-000000000002' from public.work_stages where company_id='10000000-0000-0000-0000-000000000001' order by position,id limit 1;
+select ok(public.add_waiting_item('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','test_kind','On a hidden Card','',(select id from public.work_cards where title='A Card hidden from the Manager'))>0,'an item tied to a Card whose Agent is hidden from the Manager');
 select throws_ok($$select public.add_waiting_item('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','test_kind','Not hers','',null,'62000000-0000-0000-0000-0000000000f2')$$,'P0002','conversation not found','an item goes to its Conversation''s person only');
 update public.waiting_items set created_at=now()+interval '2 minutes' where title='Which offer goes first?';
 update public.waiting_items set created_at=now()+interval '1 minute' where title='By the Card';
@@ -43,6 +46,8 @@ select throws_ok($$select public.add_waiting_item('10000000-0000-0000-0000-00000
 select throws_ok($$update public.waiting_items set resolved_at=now()$$,'42501',null,'a Member cannot clear an item by hand');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select is((select string_agg(kind||':'||title,' | ') from public.waiting_list('10000000-0000-0000-0000-000000000001')),'test_kind:Approve the budget split?','the Manager reads only their own drawn item');
+select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001') where title='On a hidden Card'),0,'the item on a Card whose Agent is hidden stays out of the Manager''s list');
+select is((select count(*)::int from public.waiting_items where title='On a hidden Card'),0,'and out of their table read');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
 select is((select count(*)::int from public.waiting_list('10000000-0000-0000-0000-000000000001')),0,'a Viewer has nothing waiting');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);

@@ -14,13 +14,13 @@ A database function **stays** when product code calls it, or a trigger or policy
 | Switched-off columns | 22 | | |
 | Known offenders | 24 | | |
 
-## The old board (160)
+## The old board (161)
 
 Guarded by `tests/old-board-off.test.mjs`.
 
 **Tables (14):** `work_cards`, `work_stages`, `work_labels`, `work_card_labels`, `work_checklist`, `work_activity`, `work_creatives`, `work_versions`, `work_comments`, `work_attachments`, `work_assignees`, `work_card_moves`, `work_card_visits`, `approval_steps`
 
-**Functions (72):**
+**Functions (73):**
 
 - `add_waiting_item`
 - `agent_run_facts`
@@ -49,6 +49,7 @@ Guarded by `tests/old-board-off.test.mjs`.
 - `channel_run_card`
 - `close_handover_answer`
 - `close_handover_target`
+- `close_note_run`
 - `conversation_reply_card`
 - `conversation_stamp`
 - `create_card_request`
