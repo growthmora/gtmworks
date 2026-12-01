@@ -635,7 +635,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // it names replaces the profile's own. The install always has it (scripts/engine-managed.yml); a test overrides it to
   // prove a profile cannot change it.
   managedConfig:/** @type {any} */({platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets]},agent:{disabled_toolsets:[...noAgentGets]},
-   approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:['company-knowledge']}}),
+   approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:['company-knowledge','business-lines']}}),
   // The root profile's model block, which a new profile copies (hermes_cli/profiles.py, _seed_model_config); none
   // leaves a new profile with no model. A removal whose identity settlement stays pending still answers ok.
   seedModel:/** @type {{provider:string,model:string}|null} */(null),settlementPending:false,
@@ -871,10 +871,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(main.config?.agent?{agent:{...main.config.agent}}:{}),terminal:{cwd:`/work/${profile}`},
     ...Object.fromEntries(['fallback_providers','fallback_model'].filter(key=>main.config?.[key]&&typeof main.config[key]==='object').map(key=>[key,structuredClone(main.config[key])])),
     ...Object.fromEntries(['memory','skills'].filter(key=>typeof main.config?.[key]?.write_approval==='boolean').map(key=>[key,{write_approval:main.config[key].write_approval}]))};
-   // As the plugin's _shared_skills (#1057): the line that reads the Company's shared Skills folder, and the profile's own
-   // lock on the Company knowledge.
+   // As the plugin's _shared_skills (#1057, #1155): the line that reads the Company's shared Skills folder, and the
+   // profile's own lock on each locked shared Skill, kept by name.
    config.skills={...(config.skills||{}),external_dirs:[`/opt/data/profiles/cs-${run.profile.slice(3)}/skills`]};
-   settings.skillLocks.add(`${profile}:company-knowledge`);
+   for(const skill of ['company-knowledge','business-lines']) settings.skillLocks.add(`${profile}:${skill}`);
    settings.profiles.set(profile,{soul:String(asked.instructions||'').trim(),provider:main.provider||'auto',model:main.model||'',key:settings.key,config,credentials:{},
     display_name:name,description:String(asked.speciality).split(/\s+/).filter(Boolean).join(' '),description_auto:true,bot_title:null,env:{API_SERVER_KEY:settings.key}});
    settings.agentsMade.push(profile);

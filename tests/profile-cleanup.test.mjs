@@ -4,6 +4,7 @@ import { engineServing } from './engine-records.mjs';
 import { cleanUpProfiles } from '../lib/profile-cleanup.mjs';
 import { engineProfiles } from '../lib/engine-profiles.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
+import { noBusinessLines } from '../lib/shared-skills.mjs';
 
 // #1056 (spec #1054), the first start after the update, once: the section gtmworks kept in an Agent's instructions is taken
 // out, the rest of the text untouched, and the main Agent's own copy of the plugin and its line in the profile's settings
@@ -39,12 +40,12 @@ test('the section gtmworks kept is taken out of every Agent\'s instructions, the
   fake.settings.profiles.set(main,{...profile(),soul:`${person}\n${section}\n`});
   // A person's text after the section by hand: the section goes, the lines around it stay as they were.
   fake.settings.profiles.set(agent,{...profile(),soul:`Brand: warm.\n${section}\nSign off as the team.\n`});
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:2,copies:0,lines:0,released:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:2,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
   assert.equal(soulOf(fake,main),person,'the person\'s text is exactly what it was');
   assert.equal(soulOf(fake,agent),'Brand: warm.\nSign off as the team.\n','the text around the section keeps its own line');
   // A second start, as after a restart: every profile is read and none is written.
   const puts=writes(fake,'PUT','/api/profiles/');
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,released:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
   assert.equal(writes(fake,'PUT','/api/profiles/'),puts,'a clean profile is not written again');
  } finally { await fake.close(); }
 });
@@ -54,7 +55,7 @@ test('a section from before #929 keeps the team\'s rules as ordinary instruction
  try {
   const legacy=`<!-- gtmworks:rules -->\n## Publishing and spending\n${moneyRule}\n\n## Rules the team gave you\nThe team told you the lasting rules below for your work in this company.\n\n- Be brief\n- Sign every post\n<!-- /gtmworks:rules -->`;
   fake.settings.profiles.set(main,{...profile(),soul:`${person}\n${legacy}\n`});
-  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:1,copies:0,lines:0,released:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:1,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
   assert.equal(soulOf(fake,main),`${person}\n## Rules the team gave you\nThe team told you the lasting rules below for your work in this company.\n\n- Be brief\n- Sign every post\n`,'the team\'s rules stay as ordinary text, the money rule alone goes with the section');
   assert.equal((await cleanUpProfiles(database([],[main]))).sections,0,'the kept rules are not a section the next start rewrites');
  } finally { await fake.close(); }
@@ -84,19 +85,19 @@ test('an empty plugins object is nothing to remove, and a Company whose Engine r
   fake.settings.bundledPlugin=true;
   fake.settings.profiles.set(main,{...profile(),config:{plugins:{}}});
   const before=writes(fake,'PUT','/api/config');
-  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:0,copies:0,lines:0,released:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
   assert.equal(writes(fake,'PUT','/api/config'),before,'an empty plugins object is not written again');
  } finally { await fake.close(); }
  // The update starts the worker before the app writes the Company's Engine record; a different Company has none here.
  const other='20000000-0000-0000-0000-000000001056';
- assert.deepEqual(await cleanUpProfiles(database([agent],[main],other)),{sections:0,copies:0,lines:0,released:0,missing:0,pending:2});
+ assert.deepEqual(await cleanUpProfiles(database([agent],[main],other)),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:2});
 });
 
 test('a profile the Engine no longer holds is left for the next start, written nothing', async () => {
  const fake=await engineServing(company);
  try {
   // No profile in the fake: every read is the Engine's 404, and nothing throws or is written.
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,released:0,missing:2,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:2,pending:0});
   assert.equal(writes(fake,'PUT','/api/profiles/'),0);
  } finally { await fake.close(); }
 });
@@ -124,6 +125,46 @@ test('the lock on the team\'s lessons is let go once, the Company knowledge stay
   assert.equal(fake.settings.skills.get(space).get('team-lessons'),last,'their last text is kept');
   const again=await cleanUpProfiles(database([agent],[main]));
   assert.equal(again.released,0,'a later start lets go of nothing');
-  assert.equal(writes(fake,'PUT','/api/skills/lock'),2,'each lock is let go once');
+  assert.equal(fake.settings.managementRequests.filter(request=>request.method==='PUT'&&request.path.startsWith('/api/skills/lock')&&request.body?.locked===false).length,2,'each lock is let go once');
+ } finally { await fake.close(); }
+});
+
+test('a locked shared Skill added by the update reaches the space and every profile made before it, once', async () => {
+ // #1155 (docs/engine-probes/locked-skills.md): the business-lines Skill joins the Company's shared space after its Agents
+ // were made. The first start after the update gives the space the Skill, empty and locked there, and each profile that
+ // reads the space its own lock on it; the Company knowledge stays as it was. A later start reads and writes nothing.
+ const fake=await engineServing(company);
+ try {
+  const space=`cs-${main.slice(3)}`;
+  const kept='---\nname: company-knowledge\ndescription: x\n---\nWe sell tea.\n';
+  fake.settings.profiles.set(space,profile());
+  fake.settings.skills.set(space,new Map([['company-knowledge',kept]]));
+  fake.settings.skillLocks.add(`${space}:company-knowledge`);
+  const own=`ag-${'b'.repeat(28)}1155`;
+  for(const name of [main,agent,own]) {
+   fake.settings.profiles.set(name,{...profile(),config:name===own?{}:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
+   fake.settings.skillLocks.add(`${name}:company-knowledge`);
+  }
+  const done=await cleanUpProfiles(database([agent,own],[main]));
+  assert.deepEqual([done.given,done.locked,done.pending],[1,2,0]);
+  assert.equal(fake.settings.skills.get(space).get('business-lines'),noBusinessLines,'the space holds the Skill with no line yet');
+  assert.equal(fake.settings.skills.get(space).get('company-knowledge'),kept,'the Company knowledge keeps its text');
+  assert.ok(fake.settings.skillLocks.has(`${space}:business-lines`),'locked on the space');
+  for(const name of [main,agent]) for(const skill of ['company-knowledge','business-lines']) assert.ok(fake.settings.skillLocks.has(`${name}:${skill}`),`${name} holds ${skill} locked`);
+  assert.equal(fake.settings.skillLocks.has(`${own}:business-lines`),false,'a profile whose shared-folder line was removed is left as it is');
+  const before=fake.settings.managementRequests.length;
+  const again=await cleanUpProfiles(database([agent,own],[main]));
+  assert.deepEqual([again.given,again.locked,again.pending],[0,0,0]);
+  assert.deepEqual(fake.settings.managementRequests.slice(before).filter(request=>request.method!=='GET'&&request.path.startsWith('/api/skills')).map(request=>`${request.method} ${request.path}`),[],'a later start writes no Skill and no lock');
+ } finally { await fake.close(); }
+});
+
+test('a Company whose shared space is not made yet is given nothing here: its space and profiles are made with every Skill', async () => {
+ const fake=await engineServing(company);
+ try {
+  fake.settings.profiles.set(main,profile());
+  const done=await cleanUpProfiles(database([],[main]));
+  assert.deepEqual([done.given,done.locked,done.pending],[0,0,0]);
+  assert.equal(fake.settings.profiles.has(`cs-${main.slice(3)}`),false,'no space is made by the cleanup');
  } finally { await fake.close(); }
 });
