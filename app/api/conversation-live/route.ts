@@ -95,7 +95,7 @@ export async function GET(request:NextRequest) {
    if(!session) return null;
    const [made]=await Promise.all([
     adoptMadeAgents(service(),{company,owner:user.id,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; }),
-    adoptAgentActs(service(),{company,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Main Agent act not logged')); return 0; }),
+    adoptAgentActs(service(),{company,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Main Agent act not logged')); return {written:0,cursor:0}; }),
    ]);
    return made.length?{made}:null;
   };

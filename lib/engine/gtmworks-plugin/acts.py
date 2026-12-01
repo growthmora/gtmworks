@@ -46,20 +46,29 @@ def add(tool: str, session_id: str, person: str, agent_profile: str, agent_name:
     return act
 
 
-def listed(session=None, limit=NEWEST) -> list[dict]:
-    """The newest acts, a session's own when one is named, newest first."""
+def listed(session=None, limit=NEWEST, after=None) -> list[dict]:
+    """The newest acts, a session's own when one is named, newest first. With `after`, the acts after that rowid in the
+    order they were kept, oldest first, so a reader that missed a page reads on instead of stopping at the newest 200."""
     rows = max(1, min(int(limit or NEWEST), 500))
+    fields = ("rowid, id, tool, session_id, person, agent_profile, agent_name, setting, old_value, new_value, old_chars, "
+              "new_chars, at")
     db = _db()
     try:
-        if session:
-            cursor = db.execute("SELECT id, tool, session_id, person, agent_profile, agent_name, setting, old_value, "
-                                "new_value, old_chars, new_chars, at FROM agent_acts WHERE session_id = ? ORDER BY at DESC LIMIT ?",
+        if after is not None:
+            start = max(int(after), 0)
+            if session:
+                cursor = db.execute(f"SELECT {fields} FROM agent_acts WHERE rowid > ? AND session_id = ? "
+                                    "ORDER BY rowid ASC LIMIT ?", (start, str(session), rows))
+            else:
+                cursor = db.execute(f"SELECT {fields} FROM agent_acts WHERE rowid > ? ORDER BY rowid ASC LIMIT ?",
+                                    (start, rows))
+        elif session:
+            cursor = db.execute(f"SELECT {fields} FROM agent_acts WHERE session_id = ? ORDER BY at DESC, rowid DESC LIMIT ?",
                                 (str(session), rows))
         else:
-            cursor = db.execute("SELECT id, tool, session_id, person, agent_profile, agent_name, setting, old_value, "
-                                "new_value, old_chars, new_chars, at FROM agent_acts ORDER BY at DESC LIMIT ?", (rows,))
-        return [{"id": r[0], "tool": r[1], "session": r[2], "person": r[3], "agent_profile": r[4], "agent_name": r[5],
-                 "setting": r[6], "old": r[7], "new": r[8], "old_chars": r[9], "new_chars": r[10], "at": r[11]}
-                for r in cursor]
+            cursor = db.execute(f"SELECT {fields} FROM agent_acts ORDER BY at DESC, rowid DESC LIMIT ?", (rows,))
+        return [{"seq": r[0], "id": r[1], "tool": r[2], "session": r[3], "person": r[4], "agent_profile": r[5],
+                 "agent_name": r[6], "setting": r[7], "old": r[8], "new": r[9], "old_chars": r[10], "new_chars": r[11],
+                 "at": r[12]} for r in cursor]
     finally:
         db.close()

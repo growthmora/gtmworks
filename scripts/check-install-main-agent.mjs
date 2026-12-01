@@ -286,8 +286,10 @@ if(step==='make') {
   assert.equal((await profiles()).find(one=>one.name===made.profile).model,'fake-model-2','a refused change writes nothing');
   // gtmworks reads the plugin's record and writes each act into the Activity log with the Administrator as its actor.
   const on={plugin:{agentActs:options=>readAgentActs(connection,options)}};
-  assert.equal(await adoptAgentActs(service,{company:company.id,from:{on,session:owner}}),3,'the three changes are read once');
-  assert.equal(await adoptAgentActs(service,{company:company.id,from:{on,session:owner}}),0,'and written once');
+  const recorded=await adoptAgentActs(service,{company:company.id,from:{on,session:owner}});
+  assert.equal(recorded.written,3,'the three changes are read once');
+  assert.ok(recorded.cursor>=3,`the reader keeps the act's place: ${recorded.cursor}`);
+  assert.equal((await adoptAgentActs(service,{company:company.id,from:{on,session:owner},since:recorded.cursor})).written,0,'and written once');
   const {data:acts,error:actsError}=await service.from('company_log').select('actor_id,actor_name,action,details')
    .eq('company_id',company.id).eq('agent_id',made.profile.slice(3)).eq('action','agent_setting_changed');
   assert.equal(actsError,null,JSON.stringify(actsError));

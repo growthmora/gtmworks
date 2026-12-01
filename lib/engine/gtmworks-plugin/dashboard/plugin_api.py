@@ -49,11 +49,13 @@ def forget(person: str = Query(min_length=1, max_length=200)):
     return {"ok": True, "person": person, "removed": marks.forget(person)}
 
 
-# What the team tools carried out, newest first, a session's own when it is named (#1134).
+# What the team tools carried out, newest first, a session's own when it is named; by `after`, the acts after that one in
+# the order they were kept, so a reader that missed a page reads on (#1134).
 @router.get("/agent-acts")
 def agent_acts(session: Optional[str] = Query(default=None, min_length=1, max_length=200),
-               limit: int = Query(default=acts.NEWEST, ge=1, le=500)):
-    return {"acts": acts.listed(session, limit)}
+               limit: int = Query(default=acts.NEWEST, ge=1, le=500),
+               after: Optional[int] = Query(default=None, ge=0)):
+    return {"acts": acts.listed(session, limit, after)}
 
 
 class Restart(BaseModel):

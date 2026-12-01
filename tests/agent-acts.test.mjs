@@ -74,14 +74,14 @@ test('a marked session changes another Agent\'s setting, the profile holds it, a
   // Only this session's acts are read for a Conversation's live write, and the database is asked for the one row.
   assert.deepEqual(await on?.plugin.agentActs({session:`gtmworks-${crypto.randomUUID()}`}),{state:'found',acts:[]});
   const db=adopting();
-  assert.equal(await adoptAgentActs(db,{company,from:{on, session}}),1);
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on, session}}),{written:1,cursor:1});
   const [call]=db.calls;
   assert.equal(call.name,'record_main_agent_setting');
   assert.deepEqual({...call.args,act:'<the plugin\'s id>'},{c:company,act:'<the plugin\'s id>',actor:owner,
    agent,setting:'agent.reasoning_effort',old_value:'low',new_value:'high',field:null});
   assert.match(String(call.args.act),/^[0-9a-f]{32}$/);
   // The plugin's id writes the row once, however often the record is read.
-  assert.equal(await adoptAgentActs(db,{company,from:{on, session}}),0);
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on, session}}),{written:0,cursor:1});
  } finally { await fake.close(); }
 });
 
@@ -104,7 +104,7 @@ test('a Manager\'s Conversation and a Team chat are refused with the reason, and
   assert.deepEqual(fake.settings.profiles.get(agentProfile),before,'no setting changed');
   assert.deepEqual(fake.settings.settingActs,[],'no act is recorded');
   const db=adopting();
-  assert.equal(await adoptAgentActs(db,{company,from:{on:(await companyEngine(company))?.on(main),session:teamChat}}),0);
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on:(await companyEngine(company))?.on(main),session:teamChat}}),{written:0,cursor:0});
   assert.deepEqual(db.calls,[]);
  } finally { await fake.close(); }
 });
@@ -124,7 +124,7 @@ test('a held setting and an unknown Agent are refused, and the slow check writes
   assert.match(unknown.answer?.error,/No Agent named Nobody/);
   assert.deepEqual(fake.settings.settingActs,[],'a refusal records nothing');
   // An act the Conversation's live read missed is written by the slow check, with the Administrator it named.
-  fake.settings.settingActs.push({id:'0123456789abcdef0123456789abcdef',tool:agentSettingTool,session,
+  fake.settings.settingActs.push({seq:1,id:'0123456789abcdef0123456789abcdef',tool:agentSettingTool,session,
    person:owner,agent_profile:agentProfile,agent_name:'SEO',setting:'agent.reasoning_effort',old:'low',new:'high',old_chars:null,new_chars:null,at:1});
   const db=adopting();
   const rows=[{company_id:company,profile:main}];
@@ -132,5 +132,21 @@ test('a held setting and an unknown Agent are refused, and the slow check writes
   const memory={drift:0}; const now=()=>1_800_000_000_000;
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:1});
   assert.deepEqual(db.calls.filter(call=>call.name==='record_main_agent_setting').map(call=>call.args.actor),[owner]);
+ } finally { await fake.close(); }
+});
+
+test('the slow check reads every page of the plugin\'s record, not only its newest', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  // More acts than one page, as if the worker was away while they were carried out.
+  for(let n=1;n<=201;n++) fake.settings.settingActs.push({seq:n,id:String(n).padStart(32,'0'),tool:agentSettingTool,
+   session:`away-${n}`,person:owner,agent_profile:agentProfile,agent_name:'SEO',setting:'agent.reasoning_effort',
+   old:'low',new:'high',old_chars:null,new_chars:null,at:n});
+  const on=(await companyEngine(company))?.on(main);
+  const db=adopting();
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:201,cursor:201},'both pages are read');
+  assert.equal(db.calls.filter(call=>call.name==='record_main_agent_setting').length,201);
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on},since:201}),{written:0,cursor:201},'and the cursor leaves nothing behind');
  } finally { await fake.close(); }
 });

@@ -9781,6 +9781,9 @@ begin
   then raise exception 'settingInvalid' using errcode='22023'; end if;
  if public.secret_like(coalesce(old_value#>>'{}','')) or public.secret_like(coalesce(new_value#>>'{}',''))
   then raise exception 'settingSecret' using errcode='22023'; end if;
+ -- A Conversation's live read and the slow pass can read the same act at once: the lock makes the check and the insert one
+ -- decision, so the second caller answers false instead of writing the row twice.
+ perform pg_advisory_xact_lock(hashtextextended('main_agent_setting:'||act,0));
  if exists(select 1 from public.company_log g
    where g.company_id=c and g.source='hermes_agent_audit' and g.details->>'act'=act) then return false; end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)

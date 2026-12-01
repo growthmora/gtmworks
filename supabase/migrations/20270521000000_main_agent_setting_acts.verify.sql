@@ -7,6 +7,8 @@ select json_build_object(
   and not has_function_privilege('anon','public.record_main_agent_setting(uuid,text,uuid,uuid,text,jsonb,jsonb,text)','execute'),
  'once_per_act',pg_get_functiondef('public.record_main_agent_setting(uuid,text,uuid,uuid,text,jsonb,jsonb,text)'::regprocedure)
   ~ 'details->>''act''=act',
+ 'serialized',pg_get_functiondef('public.record_main_agent_setting(uuid,text,uuid,uuid,text,jsonb,jsonb,text)'::regprocedure)
+  ~ 'pg_advisory_xact_lock',
  'administrator_only',pg_get_functiondef('public.record_main_agent_setting(uuid,text,uuid,uuid,text,jsonb,jsonb,text)'::regprocedure)
   ~ 'm\.role=''owner''',
  'no_instruction_text',pg_get_functiondef('public.record_main_agent_setting(uuid,text,uuid,uuid,text,jsonb,jsonb,text)'::regprocedure)

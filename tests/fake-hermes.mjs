@@ -924,7 +924,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     before=String(held.soul??''); held.soul=value; after=value; oldChars=before.length; newChars=after.length; before=null; after=null;
    }
    const changed=asked.setting==='instructions'?oldChars!==newChars:(before??null)!==(after??null);
-   if(changed) settings.settingActs.push({id:randomUUID().replaceAll('-',''),tool:'gtmworks_change_agent_setting',session:run.sessionId,
+   if(changed) settings.settingActs.push({seq:settings.settingActs.length+1,id:randomUUID().replaceAll('-',''),tool:'gtmworks_change_agent_setting',session:run.sessionId,
     person:mark.person,agent_profile:profile,agent_name:held.display_name,setting:asked.setting,
     old:asked.setting==='instructions'?null:before,new:asked.setting==='instructions'?null:after,old_chars:oldChars,new_chars:newChars,at});
    answer={success:true,agent:held.display_name,profile,setting:asked.setting,old:before,new:after,changed};
@@ -1472,7 +1472,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(request.method!=='GET') return send(response,405,{detail:'Method Not Allowed'});
     const session=url.searchParams.get('session');
     const limit=Math.max(1,Math.min(Number(url.searchParams.get('limit'))||200,500));
-    return send(response,200,{acts:[...settings.settingActs].filter(act=>!session||act.session===session).sort((one,other)=>other.at-one.at).slice(0,limit)});
+    const after=url.searchParams.get('after');
+    const all=[...settings.settingActs].map((act,index)=>({...act,seq:act.seq??index+1})).filter(act=>!session||act.session===session);
+    // #1134: a reader behind the newest page asks with `after` and reads the acts in the order they were kept.
+    if(after!==null) return send(response,200,{acts:all.filter(act=>act.seq>Number(after)).sort((one,other)=>one.seq-other.seq).slice(0,limit)});
+    return send(response,200,{acts:all.sort((one,other)=>other.at-one.at||other.seq-one.seq).slice(0,limit)});
    }
    if(url.pathname==='/api/files'&&request.method==='GET') {
     const path=(url.searchParams.get('path')||'').replace(/\/+$/,'');
