@@ -958,10 +958,10 @@ try {
  assert.equal(sent.conversation,conversation);
  const target=await agentEngine(service,{company:first.company,agent:first.agent});
  assert.equal(target.state,'found',`the Agent's Engine handle (${target.state})`);
- const asked=await until('the permission request on the Run',async()=>{ const read=await target.engine.runs.read(sent.run); return read.state==='running'&&read.permission?read.permission:null; },240);
- assert.ok(asked.command.includes(`rm -r approval-${marker}`),`the request names the command (${asked.command})`);
- assert.deepEqual(asked.choices.filter(choice=>choice==='once'||choice==='deny'),['once','deny'],JSON.stringify(asked.choices));
- assert.equal(await target.engine.runs.permit(sent.run,asked.id,'once'),'answered','the Engine takes Allow once');
+ const request=await until('the permission request on the Run',async()=>{ const read=await target.engine.runs.read(sent.run); return read.state==='running'&&read.permission?read.permission:null; },240);
+ assert.ok(request.command.includes(`rm -r approval-${marker}`),`the request names the command (${request.command})`);
+ assert.deepEqual(request.choices.filter(choice=>choice==='once'||choice==='deny'),['once','deny'],JSON.stringify(request.choices));
+ assert.equal(await target.engine.runs.permit(sent.run,request.id,'once'),'answered','the Engine takes Allow once');
  const answer=await until('reply on the sandbox sync check',async()=>sessionReply(person,conversation,reply),240);
  assert.ok(answer.body.includes(reply),answer.body);
  assert.ok(results.length>=2,JSON.stringify(results));

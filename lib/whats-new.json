@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1139,
+  "date": "2026-12-01",
+  "en": { "title": "An agent’s request to act shows in the conversation again", "body": "When an agent asks before doing something, like deleting files, the request now shows in the conversation, and Allow once, Always allow and Don’t allow reach the agent." },
+  "ar": { "title": "طلب الوكيل إنه يعمل حاجة بقى يظهر في المحادثة تاني", "body": "لما الوكيل يستأذن قبل ما يعمل حاجة، زي إنه يمسح ملفات، الطلب بقى يظهر في المحادثة، و«اسمح مرة» و«اسمح دايماً» و«متسمحش» بتوصل للوكيل." }
+ },
+ {
   "issue": 906,
   "date": "2026-12-01",
   "en": { "title": "A card its agent scheduled is no longer shown as stopped", "body": "On the board, a card an agent put off until later shows “Scheduled for later” instead of “Stopped”, and it offers no Continue, so the agent’s plan is kept. “Waiting for” now counts only the cards that are not done yet." },

@@ -440,6 +440,9 @@ test('a choice Hermes could not take, or one to an address no longer allowed, is
   globalThis.fetch=async()=>new Response('<html>Not Found</html>',{status:404});
   try { assert.equal(await engine.permit(run,id,'once'),'unreachable','a 404 that is not Hermes forgetting the Run keeps the request open'); }
   finally { globalThis.fetch=engineFetch; }
+  globalThis.fetch=async()=>Response.json({error:{message:'invalid_params',code:'invalid_params'}},{status:400});
+  try { assert.equal(await engine.permit(run,id,'once'),'unreachable','a body Hermes does not take (#1139) never reads as a request that stopped waiting'); }
+  finally { globalThis.fetch=engineFetch; }
   globalThis.fetch=async()=>{ throw new TypeError('fetch failed'); };
   try { assert.equal(await engine.permit(run,id,'once'),'unreachable','nothing answered'); }
   finally { globalThis.fetch=engineFetch; }
