@@ -465,7 +465,7 @@ const firstEngine=await engineFor(first.company);
 const results=[];
 const toolSearchPlan=messages=>{
  const last=messages.at(-1);
- return last?.role==='user'&&String(last.content).includes('CALL tool_search')
+ return last?.role==='user'&&JSON.stringify(last.content).includes('CALL tool_search')
   ?{id:`call_${randomUUID()}`,type:'function',function:{name:'tool_search',arguments:JSON.stringify({queries:['video','x_search']})}}:null;
 };
 const {model}=await fakeModel([],results,toolSearchPlan);
