@@ -178,7 +178,7 @@ def _shared_skills(path) -> None:
 
 
 def make_agent(args: dict, **kwargs) -> str:
-    if not marks.read(str(kwargs.get("session_id") or "")):
+    if not marks.allows(marks.read(str(kwargs.get("session_id") or "")), "make"):
         return _refused(NOT_OWNER)
     name = str(args.get("name") or "").strip()
     speciality = " ".join(str(args.get("speciality") or "").split())
@@ -269,7 +269,7 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     if tool_name != HANDLED_TOOL or not connections.starting(args):
         return None
     try:
-        if marks.read(str(session_id or "")):
+        if marks.allows(marks.read(str(session_id or "")), "connections"):
             return None
     except Exception:  # noqa: BLE001 - a mark that cannot be read is no Owner mark: the Engine goes on after a hook's fault
         pass

@@ -94,16 +94,21 @@ test('the Activity log says the Owner made the Agent through the main Agent',asy
  expect(rows(`select row(actor_id,action)::text as line from public.company_log where agent_id='${idOf(made)}'`).map(row=>row.line)).toEqual([`(${omar},agent_made_by_main)`]);
 });
 
-test('only the Owner\'s Conversation with the main Agent is marked as an Owner\'s; another Agent\'s ask makes nothing',async({page})=>{
+test('only the Owner\'s Conversation with the main Agent may make an Agent, and another Agent\'s ask makes nothing',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
- // Faye runs on the main Agent's profile here, so her Run is offered the tool too, and it refuses her session.
+ // Faye runs on the main Agent's profile here, so her Run is offered the tool too, and it refuses her session: the mark
+ // names App sign-ins for an Owner's Conversation with any Agent, and making an Agent for the main Agent's alone (#1133).
  await send(page,'Make me an agent for the blog posts');
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Make me an agent for the blog posts',{timeout:30000});
- const sessions=rows(`select person_id,agent_id,hermes_session_id from public.conversations where company_id='${company}' and hermes_session_id is not null`);
- const marked=[...(fake.settings.ownerSessions.get(profile)?.keys()??[])];
- expect(marked).toEqual(sessions.filter(row=>row.agent_id===lead).map(row=>row.hermes_session_id));
- expect(marked).not.toContain(sessions.find(row=>row.agent_id===faye)?.hermes_session_id);
+ // This profile's Conversations: Lead's, and Faye's (the Agent the first test asked for runs on a profile of its own).
+ const sessions=rows(`select person_id,agent_id,hermes_session_id from public.conversations where company_id='${company}' and hermes_session_id is not null`)
+  .filter(row=>row.agent_id===lead||row.agent_id===faye);
+ const marks=[...(fake.settings.ownerSessions.get(profile)??new Map())];
+ expect(marks.filter(([,mark])=>mark.tools?.includes('make')).map(([session])=>session).sort())
+  .toEqual(sessions.filter(row=>row.agent_id===lead).map(row=>row.hermes_session_id).sort());
+ expect(marks.filter(([,mark])=>mark.tools?.includes('connections')).map(([session])=>session).sort())
+  .toEqual(sessions.map(row=>row.hermes_session_id).sort());
  expect(fake.settings.agentsMade,'nothing more was made').toHaveLength(1);
 });
 

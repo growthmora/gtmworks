@@ -32,6 +32,8 @@ class Mark(BaseModel):
     session_id: str = Field(min_length=1, max_length=200)
     person: str = Field(min_length=1, max_length=200)
     seconds: Optional[int] = None
+    # The tools this mark lets the session use (#1133): `make`, `connections`, or none for both (an earlier release's).
+    tools: Optional[list[str]] = None
 
 
 @router.get("/owner-sessions")
@@ -41,7 +43,7 @@ def listed():
 
 @router.post("/owner-sessions")
 def mark(body: Mark):
-    until = marks.mark(body.session_id, body.person, body.seconds)
+    until = marks.mark(body.session_id, body.person, body.seconds, body.tools)
     return {"ok": True, "session_id": body.session_id, "until": until}
 
 
