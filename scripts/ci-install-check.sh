@@ -1271,8 +1271,11 @@ first_archive=$(find backups -name '*.tgz' -printf '%T@ %p\n' | sort -n | tail -
 [[ $(stat -c %a "$first_archive") == 600 ]] || fail 'private backup permissions'
 if sh scripts/install.sh restore "$first_archive"; then fail 'restore must refuse an occupied install'; fi
 remove_install || fail 'remove first install'
+removed_install_left_nothing || fail 'the removed install left no Engine container or volume'
 rm .env.install
 sh scripts/install.sh || fail 'fresh empty install'
+# The fresh install's Engine starts on an empty volume (#850), so the checks after the restore prove what it brought back.
+fresh_engines_hold_none "$plugin_marker" || fail "the fresh install's Engine holds nothing of the removed one"
 sh scripts/install.sh restore "$first_archive" || fail 'restore'
 cmp .env.install.before .env.install || fail 'restore encryption and signing keys'
 lifecycle verify > data.after || fail 'read restored people, companies, cards and files through APIs'
@@ -1318,9 +1321,11 @@ for attempt in $(seq 1 240); do
   [[ $attempt == 240 ]] && fail 'every Company gets a main Agent on its own Engine'
   sleep 1
 done
+codes=()
 while read -r company profile address; do
   container=${address#*://}; container=${container%%:*}
   code="backup-${company//-/}"
+  codes+=("$code")
   docker exec "$container" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$profile" "$code" \
     || fail "write a memory in the Engine of $company"
 done < engines.txt
@@ -1357,12 +1362,15 @@ if grep -E -- "$work_marker-[0-9a-f]+-(cache\.bin|module\.js)\$|^work/.*/(\.cach
 fi
 # The install is made empty and the one archive brings both Companies and both Engines back.
 remove_install || fail 'remove the install before the every-Engine restore'
+removed_install_left_nothing || fail 'the removed install left no Engine container or volume'
 # The removed install took its work disks with it (#507); the fresh install makes the first Company's again, and the
 # restore makes the second's, each at its own size from the archive whatever the shell holds, and writes its work
 # folder there.
 [[ ! -e .work-disks ]] || fail 'the removed install left no work disk'
 rm -f .env.install
 sh scripts/install.sh || fail 'fresh install before the every-Engine restore'
+# The fresh install's Engine starts on an empty volume (#850): no code word written before the backup is there yet.
+fresh_engines_hold_none "${codes[@]}" || fail "the fresh install's Engine holds nothing of the removed ones"
 SANDBOX_MEMORY=3g SANDBOX_CPUS=3 SANDBOX_DISK=50g sh scripts/install.sh restore "$every_engine" || fail 'restore every Engine'
 [[ $(ls -d .engines/*/ | wc -l) == "$engines_before" ]] || fail 'the every-Engine restore brings every Engine back'
 for folder in .engines/*/; do
@@ -2228,6 +2236,7 @@ for attempt in $(seq 1 240); do
 done
 # What each Company's main Agent was told before the update, in its own Engine's profile: the code word
 # scripts/check-install-engines.mjs looks for (lib/engine-targets.mjs).
+codes=()
 while read -r company profile address; do
   container=${address#*://}; container=${container%%:*}
   docker exec "$container" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$profile" "backup-${company//-/}" \
@@ -2236,6 +2245,7 @@ done < engines.txt
 # A file each Company's main Agent made before the update, in its profile's old Library root on its Engine's own disk
 # (`workspace`, the Library of the release before the work sandbox): the update copies it once into the Agent's own
 # folder of its Company's work folder (#397).
+codes=()
 while read -r company profile address; do
   container=${address#*://}; container=${container%%:*}
   docker exec "$container" sh -ec 'mkdir -p "/opt/data/profiles/$1/workspace"; printf "%s\n" "$2" > "/opt/data/profiles/$1/workspace/$2.md"; chown -R hermes:hermes "/opt/data/profiles/$1/workspace"' sh "$profile" "before-sandbox-${company//-/}" \
@@ -2368,6 +2378,7 @@ done < companies.txt
 # Library, while the original stays on the Engine and no other Company's work folder has it.
 # `compose exec` reads its stdin, so each one inside this loop reads /dev/null: it would take the rest of engines.txt
 # and end the loop after the first Company.
+codes=()
 while read -r company profile address; do
   container=${address#*://}; container=${container%%:*}; slug=${container#gtmworks-engine-}; file="before-sandbox-${company//-/}"
   [[ $(docker exec "gtmworks-sandbox-$slug" cat "/work/$profile/$file.md") == "$file" ]] || fail "the update copies the old Library file of $company into its Agent's folder"
@@ -2431,9 +2442,11 @@ for attempt in $(seq 1 240); do
   [[ $attempt == 240 ]] && fail 'two Companies get a main Agent each on their own Engine'
   sleep 1
 done
+codes=()
 while read -r company profile address; do
   container=${address#*://}; container=${container%%:*}
   code="backup-${company//-/}"
+  codes+=("$code")
   docker exec "$container" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$profile" "$code" \
     || fail "write a memory in the Engine of $company"
 done < engines.txt
@@ -2970,6 +2983,7 @@ for attempt in $(seq 1 240); do
 done
 # What each Company's main Agent was told before the updates, in its own Engine's profile: the code word
 # scripts/check-install-engines.mjs looks for after them.
+codes=()
 while read -r company profile address; do
   container=${address#*://}; container=${container%%:*}
   tell_engine "$container" "$profile" "backup-${company//-/}" < /dev/null || fail "write a memory in the Engine of $company"
