@@ -26,9 +26,9 @@ async function engine() {
 }
 // The worker's database: the profiles the cutover listed (unshared_profile_work) and each one recorded shared.
 function service(rows,{listed=true}={}) {
- const db={pending:new Map(rows.map(row=>[row.profile,row])),recorded:[],rpc:async(name,args)=>{
-  if(name==='unshared_profile_work') return listed?{data:[...db.pending.values()],error:null}:{data:null,error:{message:'unsharedProfilesNotListed',code:'55000'}};
-  if(name==='record_profile_shared') { db.recorded.push(args.engine_profile); return {data:db.pending.delete(args.engine_profile),error:null}; }
+ const db={pending:new Map(rows.map(row=>[row.profile,row])),recorded:[],rpc:(name,args)=>{
+  if(name==='unshared_profile_work') return {range:async(from,to)=>listed?{data:[...db.pending.values()].slice(from,to+1),error:null}:{data:null,error:{message:'unsharedProfilesNotListed',code:'55000'}}};
+  if(name==='record_profile_shared') { db.recorded.push(args.engine_profile); return Promise.resolve({data:db.pending.delete(args.engine_profile),error:null}); }
   throw new Error(`unexpected ${name}`);
  }};
  return db;
@@ -92,5 +92,15 @@ test('a profile the Engine no longer holds is recorded and not asked again', asy
   const db=service([{company_id:company,profile:agent,folder}]);
   assert.deepEqual(await finishProfileShares(db),{shared:0,missing:1,pending:0});
   assert.deepEqual(db.recorded,[agent]);
+ } finally { await fake.close(); }
+});
+
+test('more than 1,000 listed profiles are read a page at a time, so the ones behind a page that waits are reached', async () => {
+ const fake=await engine();
+ try {
+  const waiting=Array.from({length:1000},(_,at)=>({company_id:company,profile:`ag-${String(at).padStart(32,'0')}`,folder:null}));
+  const db=service([...waiting,{company_id:company,profile:main,folder}]);
+  assert.deepEqual(await finishProfileShares(db),{shared:1,missing:0,pending:1000});
+  assert.deepEqual(db.recorded,[main]);
  } finally { await fake.close(); }
 });

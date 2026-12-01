@@ -16,7 +16,7 @@ const profileOf=id=>`${id.startsWith('1000')?'co':'ag'}-${id.replaceAll('-','')}
 const [unshared,shared,unmade,removed]=['a1074000-0000-0000-0000-000000000001','a1074000-0000-0000-0000-000000000002','a1074000-0000-0000-0000-000000000003','a1074000-0000-0000-0000-000000000004'];
 const sql=`begin;
 create extension if not exists pgtap with schema extensions;
-select plan(8);
+select plan(9);
 delete from public.unshared_profiles;
 ${pending}
 set local session_replication_role=replica;
@@ -35,6 +35,16 @@ set local session_replication_role=origin;
 set local role service_role;
 select throws_ok($$select * from public.unshared_profile_work()$$,'55000','unsharedProfilesNotListed','before the cutover the list is not taken, and the worker is told so');
 reset role;
+-- An install that already ran a release with #1057 (its cutover recorded by an earlier update) lists nothing: the flag
+-- has not been written since, so it no longer tells an unshared profile apart.
+create schema gtmworks_install;
+create table gtmworks_install.schema_migrations(name text primary key);
+${cutover}
+set local role service_role;
+select is((select count(*)::int from public.unshared_profile_work()),0,'an install that already ran #1057 lists no profile');
+reset role;
+-- The update that brings #1057 applies its cutover in this same transaction: the list is taken.
+insert into gtmworks_install.schema_migrations values ('20270508000001_profiles_made_with_their_skills_cutover.sql');
 ${cutover}
 set local role service_role;
 select is((select jsonb_agg(jsonb_build_array(company_id,profile,folder is not null)) from public.unshared_profile_work()),

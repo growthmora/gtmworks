@@ -18,11 +18,23 @@ do $$ begin
  end if;
 end $$;
 
-insert into public.unshared_profiles(company_id,profile)
- select p.company_id,p.profile from public.company_profiles p where not p.skills_shared
- union
- select p.company_id,p.profile from public.agent_profiles p where (p.tools_confirmed or p.tools_pending) and not p.skills_shared
-on conflict (profile) do nothing;
+-- The flag means "not shared yet" only on a database the release with keepSharedSkills last served: #1057 stopped
+-- writing it, so a profile made since keeps its default, false, though it was made with its line and lock. The list is
+-- taken only when this same update applied #1057's cutover (it runs in this transaction); an install that already ran a
+-- release with #1057 lists nothing, and a line an Administrator removed there stays removed. A database the installer
+-- did not migrate (the local stack, the tests) has no record of its migrations, and is listed.
+do $$ declare listed boolean:=true; begin
+ if to_regclass('gtmworks_install.schema_migrations') is not null then
+  listed:=exists(select 1 from gtmworks_install.schema_migrations m where m.name='20270508000001_profiles_made_with_their_skills_cutover.sql' and m.xmin=pg_current_xact_id()::xid);
+ end if;
+ if listed then
+  insert into public.unshared_profiles(company_id,profile)
+   select p.company_id,p.profile from public.company_profiles p where not p.skills_shared
+   union
+   select p.company_id,p.profile from public.agent_profiles p where (p.tools_confirmed or p.tools_pending) and not p.skills_shared
+  on conflict (profile) do nothing;
+ end if;
+end $$;
 
 create or replace function public.unshared_profile_work() returns table(company_id uuid, profile text, folder text)
 language sql stable security definer set search_path='' as $$
