@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { changeCompanyCard } from '../lib/company-card-edit.mjs';
+import { dateCompanyCard } from '../lib/company-board-cards.mjs';
 
 // Spec #831 (#837): a person changes a Card after it is made, on the Company's Engine's own board: its title and its
 // description, one to-do of it ticked, its column, the Card it waits for, and its publishing date in gtmworks's row.
@@ -191,5 +192,35 @@ test('a publishing date is kept in gtmworks\'s row beside the Card, made with it
   assert.deepEqual(await change(db,hidden,{publishOn:'2026-12-03'}),{state:'missing'});
   assert.deepEqual(await change(db,hidden,{title:'Mine now',was:'Seo keywords'}),{state:'missing'});
   assert.equal(fake.settings.kanban.tasks[1].title,'Seo keywords');
+ } finally { await fake.close(); }
+});
+
+// #906: the list and the calendar (dateCompanyCard) and the Card window (changeCompanyCard) set a Card's publishing date
+// through one writer, so each keeps the same row the same way, with the same refusals.
+test('the list, the calendar and the Card window keep a publishing date the same way', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const fromList=kanban.task({title:'December ads',status:'todo'}).id;
+  const fromWindow=kanban.task({title:'January ads',status:'todo'}).id;
+  const db=reader();
+  const date=(card,publishOn)=>dateCompanyCard(db,{company,me:omar,card,publishOn});
+  assert.deepEqual(await date(fromList,'2026-12-03'),{state:'dated'});
+  assert.deepEqual(await change(db,fromWindow,{publishOn:'2026-12-03'}),{state:'changed'});
+  assert.deepEqual(db.rows,[{company_id:company,task_id:fromList,publish_on:'2026-12-03'},{company_id:company,task_id:fromWindow,publish_on:'2026-12-03'}]);
+  // Each changes the row it made, and clears it.
+  assert.deepEqual(await date(fromList,'2026-12-10'),{state:'dated'});
+  assert.deepEqual(await change(db,fromWindow,{publishOn:'2026-12-10'}),{state:'changed'});
+  assert.deepEqual(db.rows.map(row=>row.publish_on),['2026-12-10','2026-12-10']);
+  assert.deepEqual(await date(fromList,''),{state:'dated'});
+  assert.deepEqual(await change(db,fromWindow,{publishOn:null}),{state:'changed'});
+  assert.deepEqual(db.rows.map(row=>row.publish_on),[null,null]);
+  // A day that is not on the calendar, or a Card hidden from the reader, is refused by both, and nothing is written.
+  assert.deepEqual(await date(fromList,'2026-02-30'),{state:'invalid'});
+  assert.deepEqual(await change(db,fromWindow,{publishOn:'2026-02-30'}),{state:'invalid'});
+  const hidden=kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
+  assert.deepEqual(await date(hidden,'2026-12-03'),{state:'missing'});
+  assert.deepEqual(await change(db,hidden,{publishOn:'2026-12-03'}),{state:'missing'});
+  assert.equal(db.rows.length,2);
  } finally { await fake.close(); }
 });

@@ -17,6 +17,7 @@ insert into isolation_matrix(name) values
  ('invitation_agent_access'),('kanban_cards'),('lead_agent_requests'),('lead_agent_temperaments'),('lead_made_agents'),
  ('member_agent_access'),('member_audit'),('member_invitations'),('member_notes'),('members'),
  ('note_runs'),('provider_names'),('provider_order'),('reply_cards'),('role_permissions'),('routine_results'),('routine_runs_open'),('stopped_runs'),('team_chat_opens'),('team_chat_writers'),
+ ('unshared_profiles'),
  ('waiting_items'),
  ('work_activity'),('work_assignees'),('work_attachments'),('work_card_labels'),('work_card_moves'),('work_card_visits'),('work_cards'),
  ('work_checklist'),('work_comments'),('work_creatives'),('work_labels'),('work_projects'),('work_stages'),('work_versions');
@@ -39,6 +40,7 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  -- Good morning's lease (#182) names who holds it and until when.
  ('agent_morning_leases', $${"holder": "gen_random_uuid()", "until": "now() + interval '1 minute'"}$$),
  ('agent_profile_leftovers', $${"profile": "'ag-' || md5('isolation')"}$$),
+ ('unshared_profiles', $${"profile": "'ag-' || md5('isolation')"}$$),
  -- An entry a revoke took out (#166) names it and when.
  ('agent_permission_allowed', $${"entry": "'isolation'"}$$),
  ('agent_permission_revoked', $${"entry": "'isolation'", "revoked_at": "now()"}$$),

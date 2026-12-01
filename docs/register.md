@@ -6,10 +6,10 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 96 |
+| Tables | 97 |
 |---|---|
 | people | 22 |
-| install | 7 |
+| install | 8 |
 | exception | 8 |
 | off | 59 |
 | Switched-off columns | 30 |
@@ -49,13 +49,14 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 | `conversations` | Each Conversation, which is about people: whose it is, with which Agent, and the Engine session it is; its archived mark is that session's own, and who archived or restored it is conversation_archives's (#1098). open_runs, unseen_run and last_message_at let an Agent's face and the unread mark be drawn without waiting on the Engine (ADR 0030), and the Held Conversation Runs loop lets go of a Run only once it ended; agent_name and kept_agent_id are how history shows a Conversation's Agent. | `good_morning`, `good_morning_day`, `model`, `model_before`, `archived_at`, `archived_by`, `session_archived`, `session_mark_after`, `session_missing_since` |
 | `hermes_agents` | Each Agent of a Company, which is about people: its name and speciality as people see it, written once when it is made, who may talk to it, who asked for it and when, the mark of the main Agent, and the name of its profile, named nowhere else (#1097). Its instructions, apps and template are read by no product code. | `instructions`, `apps`, `template` |
 
-## Tables: install (7)
+## Tables: install (8)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
 | `company_app_sign_ins` | An App's sign-in a person started for a Company, so its answer is handed on only for that sign-in and that person. |  |
 | `company_engines` | Each Company's Engine: where it answers and the key gtmworks reaches it with. |  |
 | `good_morning_switches` | That the first start after #1030 turned on "send the result to the team chat" for the Good morning job of each Company there was at the update, or found none, so it is done once and a switch a person turns off afterwards stays off. |  |
+| `unshared_profiles` | The profiles the previous release made but had not pointed at the Company's shared Skills folder when the update stopped it, listed once by the update's cutover, each marked once the first start after the update shared it (#1074), so it is shared once and a line an Administrator removes afterwards stays removed. |  |
 | `install_owner` | Which account is the install owner, the one person who reaches the Engine's own dashboard (#915). |  |
 | `install_updates` | Update now: that an Owner asked for an update, what the host's updater did, and the install owner's two switches (#443). |  |
 | `setup_claim` | That first run is done for this install, so deleting product rows never reopens setup. |  |

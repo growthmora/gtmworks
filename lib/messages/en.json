@@ -1707,6 +1707,7 @@
   "symReview": "Needs review",
   "symFailed": "Stopped after 2 tries",
   "symStopped": "Stopped",
+  "symScheduled": "Scheduled for later",
   "symWaits": "Waiting for another card",
   "symWaitsN": "Waiting for {0} cards",
   "symOnYou": "On you",

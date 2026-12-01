@@ -92,7 +92,8 @@ test('a Card names the Cards it waits for and those waiting for it, a hidden one
   kanban.link(page,email); kanban.link(brief,email); kanban.link(secret,email); kanban.link(email,follow);
   const read=await readCompanyCard(reader(),{company,me:omar,card:email});
   assert.equal(read.state,'found');
-  assert.deepEqual(read.card.symbol,{kind:'waits',count:3});
+  // It still waits for two: the Brief is done (#906).
+  assert.deepEqual(read.card.symbol,{kind:'waits',count:2});
   const byId=new Map(read.card.waitsFor.map(other=>[other.id,other]));
   assert.deepEqual(byId.get(page),{id:page,title:'Course page',column:'progress',done:false});
   assert.deepEqual(byId.get(brief),{id:brief,title:'Brief',column:'done',done:true});
