@@ -303,3 +303,83 @@ test('a Company worked alone lists its pending Invite link in the Team dialog an
  await expect(page.getByRole('list',{name:'Invite links'})).toHaveCount(0);
  expect(laneRows(`select count(*)::int n from public.company_links where company_id='${soloCompany}' and label in ('Solo Person','Settings Person') and cancelled_at is not null and used_at is null`)).toEqual([{n:3}]);
 });
+
+// #966: ending an email invitation (#953) leaves the Auth account it made, unconfirmed, without a password and never
+// signed in. The join page's create-account step takes that unused account over with the typed password, so the same
+// email joins through the Invite link made to replace the invitation; nothing is deleted. Any account someone has used,
+// or one in a Company, is still refused and left exactly as it was, and a spent or cancelled link changes nothing.
+test('an ended email invitee joins with the same email through an Invite link, taking over the unused account; a used account is still refused',async({browser,page})=>{
+ const shell={id:id(30),name:'Samir Fawzy',email:'samir-966@example.test',password:'samir-fawzy-password'};
+ const used=[
+  {id:id(31),email:'password-966@example.test',password:`extensions.crypt('a-password-966',extensions.gen_salt('bf'))`,confirmed:'null',signedIn:'null'},
+  {id:id(32),email:'confirmed-966@example.test',password:`''`,confirmed:'now()',signedIn:'null'},
+  {id:id(33),email:'signed-in-966@example.test',password:`''`,confirmed:'null',signedIn:'now()'},
+  {id:id(34),email:'removed-966@example.test',password:`''`,confirmed:'null',signedIn:'null'},
+  {id:id(35),email:'member-966@example.test',password:`''`,confirmed:'null',signedIn:'null'},
+ ];
+ const account=(person:string,email:string,password:string,confirmed:string,signedIn:string)=>`
+  insert into auth.users(instance_id,id,aud,role,email,encrypted_password,email_confirmed_at,last_sign_in_at,invited_at,confirmation_token,confirmation_sent_at,created_at,updated_at,raw_app_meta_data,raw_user_meta_data,email_change,email_change_token_new,recovery_token) values
+   ('00000000-0000-0000-0000-000000000000','${person}','authenticated','authenticated','${email}',${password},${confirmed},${signedIn},now(),md5('${person}'),now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','');
+  insert into auth.identities(id,user_id,identity_data,provider,provider_id,created_at,updated_at)
+   values ('${person}','${person}',jsonb_build_object('sub','${person}','email','${email}'),'email','${person}',now(),now());`;
+ query(`do $$ begin
+  ${account(shell.id,shell.email,`''`,'null','null')}
+  ${used.map(u=>account(u.id,u.email,u.password,u.confirmed,u.signedIn)).join('\n')}
+  insert into public.people(id,name) values ('${used[3].id}','Removed 966');
+  insert into public.members(company_id,person_id,role,removed_at) values ('${company}','${used[3].id}','viewer',now());
+  insert into public.people(id,name) values ('${used[4].id}','Member 966');
+  insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000003','${used[4].id}','viewer');
+ end $$;`);
+ const link=(label:string,extra='')=>{
+  const secret=randomBytes(32).toString('hex');
+  query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at${extra?',cancelled_at':''}) values ('${company}','invite','${hash(secret)}','${omar}','${label}','contributor',now()+interval '7 days'${extra?`,${extra}`:''})`);
+  query(`insert into public.company_link_agents(company_id,link_id,agent_id) select '${company}',id,'${ads}' from public.company_links where secret_hash='${hash(secret)}'`);
+  return secret;
+ };
+ const row=(person:string)=>laneRows(`select row_to_json(u)::jsonb row from auth.users u where id='${person}'`)[0];
+ const send=(secret:string,email:string)=>page.request.post('/join/submit',{form:{code:secret,language:'en',name:'Someone',email,password:shell.password,confirm:shell.password},maxRedirects:0});
+
+ // An account someone has used, or that belongs to a Company, keeps today's refusal and is left exactly as it was.
+ const open=link('Used accounts');
+ for(const {id:person,email} of used) {
+  const before=row(person);
+  const answer=await send(open,email);
+  expect(answer.status(),email).toBe(303);
+  expect(answer.headers().location,email).toContain('invalid=emailTaken');
+  expect(row(person),email).toEqual(before);
+ }
+ expect(laneRows(`select used_at is null unused from public.company_links where secret_hash='${hash(open)}'`)).toEqual([{unused:true}]);
+ // A spent or cancelled link changes nothing on the unused account.
+ const before=row(shell.id);
+ for(const secret of [link('Cancelled','now()'),open]) {
+  if(secret===open) query(`update public.company_links set used_at=now() where secret_hash='${hash(open)}'`);
+  expect((await send(secret,shell.email)).status()).toBe(410);
+  expect(row(shell.id)).toEqual(before);
+ }
+
+ // The ended invitee opens their new link and joins with the same email: the unused account is theirs now, signed in
+ // with the password they typed, a Member with the link's Role and Agents. No account is made or deleted.
+ const secret=link(shell.name);
+ const fresh=await browser.newContext();
+ const person=await fresh.newPage();
+ try {
+  await person.goto(`/join#code=${secret}`);
+  await expect(person.getByText('You’re joining RS Learning as Contributor.')).toBeVisible();
+  await join(person,shell);
+  await expect(person).toHaveURL(/\/c\/rs-learning\/home$/);
+  await expect(names(person)).toHaveText(['Lead','Meta Ads']);
+  expect(laneRows(`select id,email_confirmed_at is not null confirmed,encrypted_password<>'' has_password,last_sign_in_at is not null signed_in from auth.users where lower(email)='${shell.email}'`))
+   .toEqual([{id:shell.id,confirmed:true,has_password:true,signed_in:true}]);
+  expect(laneRows(`select m.role,p.name from public.members m join public.people p on p.id=m.person_id where m.company_id='${company}' and m.person_id='${shell.id}' and m.removed_at is null`))
+   .toEqual([{role:'contributor',name:shell.name}]);
+  expect(laneRows(`select used_by from public.company_links where secret_hash='${hash(secret)}'`)).toEqual([{used_by:shell.id}]);
+  // The link is spent: sending it again is refused.
+  expect((await send(secret,'another-966@example.test')).status()).toBe(410);
+  // Every account this test began with is still there.
+  expect(laneRows(`select count(*)::int n from auth.users where id in ('${[shell,...used].map(u=>u.id).join("','")}')`)).toEqual([{n:6}]);
+ } finally { await fresh.close(); }
+ // The password they chose signs them in again.
+ const again=await (await browser.newContext()).newPage();
+ await signIn(again,shell.email,'/c/rs-learning/home',shell.password);
+ await expect(again).toHaveURL(/\/c\/rs-learning\/home$/);
+});
