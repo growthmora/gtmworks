@@ -734,10 +734,12 @@ jobs:
       - name: test packages for the install browser check
         if: ${{ matrix.area == 'proxy' }}
         run: npm ci --ignore-scripts
+      # The update source is the commit this run checked out and built the image from: a pull request's merge with main,
+      # not its head, so the Engine loads the plugin revision the image expects (#1181).
       - name: the install proof
         env:
           DOCKER_HOST: tcp://127.0.0.1:2375
-          INSTALL_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          INSTALL_REF: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
           GTMWORKS_IMAGE_PREBUILT: "true"
           GTMWORKS_RELEASE_IMAGES: ${{ runner.temp }}/release-images
@@ -770,7 +772,7 @@ jobs:
       - name: the profile-size measurement
         env:
           DOCKER_HOST: tcp://127.0.0.1:2375
-          INSTALL_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          INSTALL_REF: ${{ github.sha }}
           GTMWORKS_IMAGE_PREBUILT: "true"
         run: bash scripts/ci-install-check.sh measure
       - name: remove the isolated Docker machine
