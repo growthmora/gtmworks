@@ -2,7 +2,8 @@
 Engine's key: gtmworks says, for the main Agent's profile (?profile=), which session is an Owner's, and takes a person's
 marks off again when they stop being an Owner (#886); it reads what the team tools carried out (#1134); for any Agent's
 profile, that its live command server of a name restarts from its saved entry once no Run of it is in progress (#1108,
-servers.py); and a person's answer to a sign-in Hermes's own connections tool started (#1133, connections.py), which the
+servers.py); a Card's Business line changed by a person, with the comment that counts it (#1156, lines.py); and a
+person's answer to a sign-in Hermes's own connections tool started (#1133, connections.py), which the
 Engine's own callback route does not know. Nothing here opens a connection out of the Engine."""
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ import importlib.util
 import pathlib
 from typing import Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 # The dashboard imports this file on its own; the plugin's modules sit beside its __init__.py.
@@ -25,6 +26,7 @@ connections = _beside("connections")
 marks = _beside("marks")
 servers = _beside("servers")
 acts = _beside("acts")
+lines = _beside("lines")
 
 router = APIRouter()
 
@@ -71,6 +73,27 @@ def agent_acts(session: Optional[str] = Query(default=None, min_length=1, max_le
                limit: int = Query(default=acts.NEWEST, ge=1, le=500),
                after: Optional[int] = Query(default=None, ge=0)):
     return {"acts": acts.listed(session, limit, after)}
+
+
+class CardLine(BaseModel):
+    card: str = Field(min_length=1, max_length=200)
+    # A line's slug, or null for Whole Company.
+    line: Optional[str] = Field(default=..., max_length=lines.SLUG_MAX)
+    person: str = Field(min_length=1, max_length=lines.PERSON_MAX)
+
+
+# A Card's line set and one counted comment left, in one write on the Engine's board (#1156). The Engine's own Kanban
+# routes have no field for a tenant after a Card is made.
+@router.post("/card-lines")
+def card_line(body: CardLine):
+    try:
+        return {"ok": True, **lines.change(body.card, body.line, body.person)}
+    except lines.Unknown:
+        raise HTTPException(status_code=404, detail=f"Card {body.card} not found")
+    except lines.Archived:
+        raise HTTPException(status_code=409, detail=f"Card {body.card} is archived and keeps its line")
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
 
 
 class Restart(BaseModel):

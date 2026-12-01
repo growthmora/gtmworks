@@ -1,4 +1,4 @@
-# Can a tool an Engine plugin registers know which person it works for? (#828, #829; the plugin's new place, #1056)
+# Can a tool an Engine plugin registers know which person it works for? (#828, #829; the plugin's new place, #1056; a Card's line, #1156)
 
 Yes. Measured on 2026-11-26 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
 the image `scripts/engine-template.yml` pins, unmodified, with the Engine's network closed to all but the fake model.
@@ -7,7 +7,7 @@ gtmworks's plugin (`lib/engine/gtmworks-plugin/`) arrives with the install, moun
 bundled plugins, and the managed configuration enables it for every profile (scripts/engine-template.yml,
 scripts/engine-managed.yml; probe #1039, `docs/engine-probes/profile-setup.md`, questions 3 and 4). The Engine loads it for
 every profile at its start: no file and no write lands in a profile, nothing restarts a gateway, and what a release changes
-in the plugin arrives with the update's own start of the Engine. The plugin registers three things: the publishing-and-spending and doing-the-work rules as a section of every session's system prompt, the main Agent's team tools (`gtmworks_make_agent`, and `gtmworks_change_agent_setting` since #1134) on the main Agent's profile only (`co-<company id>`), and its own route on the management listener. gtmworks tells the plugin, through that route, that one session is an Owner's; the tools read that mark from the plugin's data in the Engine's own volume, so they decide with no call out of the Engine. In that session a tool acts; in any other it refuses with a reason the Agent can say. Each act a team tool carried out is kept there too, and gtmworks reads it through the same route and writes the Activity log entry with the Administrator's name.
+in the plugin arrives with the update's own start of the Engine. The plugin registers three things: the publishing-and-spending and doing-the-work rules as a section of every session's system prompt, the main Agent's team tools (`gtmworks_make_agent`, and `gtmworks_change_agent_setting` since #1134) on the main Agent's profile only (`co-<company id>`), and its own route on the management listener. gtmworks tells the plugin, through that route, that one session is an Owner's; the tools read that mark from the plugin's data in the Engine's own volume, so they decide with no call out of the Engine. In that session a tool acts; in any other it refuses with a reason the Agent can say. Each act a team tool carried out is kept there too, and gtmworks reads it through the same route and writes the Activity log entry with the Administrator's name. The same route changes a Card's Business line, the Engine's `tenant`, which no route of the Engine's own can change after a Card is made, and leaves one comment in a fixed form that counts the change (#1156, section 11).
 
 Run it again with `sh docs/engine-probes/plugin-tool/run.sh` (about five minutes): it stands up the throwaway Engine of
 `docs/engine-probes/engine-stack/` (#823), mounts `lib/engine/gtmworks-plugin/` read-only at
@@ -25,6 +25,11 @@ answer. The install's own backup and restore with the plugin in place run apart,
 | The publishing-and-spending rule in a Run's prompt on `co-…` and `ag-…` | Both sessions' system prompts hold `## Publishing and spending`, on every profile. |
 | The rule after `ag-…`'s own `plugins.disabled [gtmworks]` is written through the dashboard's route and its instructions are replaced | The managed `plugins.disabled: []` wins and the rule stays; the write saves nothing. |
 | The plugin's route with no key / a wrong key | 401 `unauthenticated` / 401 `invalid_or_expired` |
+| The line route (`POST /api/plugins/gtmworks/card-lines?profile=default`) with no key / a wrong key | 401 `unauthenticated` / 401 `invalid_or_expired`; the next row's first change finds the Card at none with no comment |
+| The line route for a Card the board does not hold (`t_00000000`) | 404 `{"detail": "Card t_00000000 not found"}` |
+| The line route with a line that is no slug (`RS Learning`) | 422 |
+| A Card's line set to `rs-learning`, then `rs-learning` again, then to none (`null`) | `changed: true`, tenant `rs-learning`, one comment `Line changed: none -> rs-learning, by Omar Abdo`; then `changed: false` and no new comment; then `changed: true`, tenant `null`, a second comment `Line changed: rs-learning -> none, by Mona Said`. Both comments under the author `gtmworks`. The Card's events: `created, edited, commented, edited, commented` |
+| Counting the changes with one search of the board's comments (`/opt/data/kanban.db`) | `SELECT count(*) FROM task_comments WHERE author = 'gtmworks' AND body LIKE 'Line changed: %'` answers 2 |
 | Mark `conversation-owner` (`POST /api/plugins/gtmworks/owner-sessions?profile=co-…`) | 200 `{ok: true}` |
 | A Run naming the tool directly | not offered: `Tool 'gtmworks_make_agent' does not exist. Available tools: … tool_call, tool_describe, tool_search …` |
 | A Run in the Owner's session calling it through `tool_call` | events `tool.started gtmworks_make_agent`, `tool.completed gtmworks_make_agent error=false`; answer `{success: true, profile: "ag-…", name, speciality}` |
@@ -118,35 +123,46 @@ a pin bump can move it.
 
 ```
 engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
-run api: http://172.23.0.10:8642/health 200
-management: http://172.23.0.10:9119/api/profiles 200
+run api: http://172.29.121.10:8642/health 200
+management: http://172.29.121.10:9119/api/profiles 200
 env file: /tmp/gtmworks-engine-stack/plugin-tool.env
 engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
-date 2026-11-29
+date 2026-12-01
 network probe-plugin-tool-net: internal=true, holds probe-plugin-tool-engine, probe-plugin-tool-model
-the Engine reaching an install stand-in at 172.23.0.2:8080: OSError
+the Engine reaching an install stand-in at 172.19.0.2:8080: OSError
 profiles: co-11111111111111111111111111111111 (the main Agent) and ag-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (another Agent), made as lib/engine/agents.mjs makes one; no profile holds a copy of the plugin or a line of its own about it
 the Engine's start loaded it for every profile: co-11111111111111111111111111111111's toolsets hold gtmworks true, ag-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa's hold it false
 the rule in a Run's prompt: co-11111111111111111111111111111111 true, ag-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa true
 the rule after the other Agent's instructions are replaced and its own settings try to disable the plugin: true
 the plugin's route with no key: 401 {"error":"unauthenticated","detail":"Unauthorized","reason":"no_cookie","login_u
 the plugin's route with a wrong key: 401 {"error":"session_expired","detail":"Unauthorized","reason":"invalid_or_expired_
-mark conversation-owner: {"ok":true,"session_id":"conversation-owner","until":1795967836.7752035}
+the line route with no key: 401 {"error":"unauthenticated","detail":"Unauthorized","reason":"no_cookie","login_u
+the line route with a wrong key: 401 {"error":"session_expired","detail":"Unauthorized","reason":"invalid_or_expired_
+the line route for an unknown Card: 404 {"detail":"Card t_00000000 not found"}
+the line route with a line that is no slug: 422
+the Card's line to a slug: changed=true, tenant "rs-learning", comments [["gtmworks","Line changed: none -> rs-learning, by Omar Abdo"]]
+the Card's line the same line again: changed=false, tenant "rs-learning", comments [["gtmworks","Line changed: none -> rs-learning, by Omar Abdo"]]
+the Card's line to none: changed=true, tenant null, comments [["gtmworks","Line changed: none -> rs-learning, by Omar Abdo"],["gtmworks","Line changed: rs-learning -> none, by Mona Said"]]
+the Card's events: ["created","edited","commented","edited","commented"]
+counted with one search of the board's comments: 2
+mark conversation-owner: {"ok":true,"session_id":"conversation-owner","until":1796145821.630083}
 the tool named directly in a Run: events [], answer {"raw":"Tool 'gtmworks_make_agent' does not exist. Available tools: browser_exec, delegate_task, execute_code, manage_connections, memory, patch, read_file, search_files, skill_manage, skill_view, ski
-Owner's session: events ["tool.started gtmworks_make_agent","tool.completed gtmworks_make_agent error=false"], answer {"success":true,"profile":"ag-ffe9b2da2ab442bebbecd4b416c8c2dd"}
+Owner's session: events ["tool.started gtmworks_make_agent","tool.completed gtmworks_make_agent error=false"], answer {"success":true,"profile":"ag-cbfc3951e89947ed8ccae458197c9f6f"}
 other session: events ["tool.started gtmworks_make_agent","tool.completed gtmworks_make_agent error=true"], answer {"success":false,"error":"Only an Administrator of this Company can make an Agent. Ask an Administrator to make it."}
 the profile the tool made: listed=true; a Run on it right after: completed "the new Agent answers"
 the rule in a board worker's prompt: true
-after an Engine restart: marks ["conversation-owner"], the tool {"success":true,"profile":"ag-c1ea9fdd49d5432ab1b38e45e2008a3e"}
-after a new Engine container on the same volume: the tool {"success":true,"profile":"ag-e50604ab6bbd44e99d6cdc8d7cced5c0"}; the mounted plugin at /opt/hermes/plugins/gtmworks: __init__.py dashboard marks.py plugin.yaml; marks in /opt/data/profiles/co-11111111111111111111111111111111/plugin-data/gtmworks: data.db
-ending: in 5 tries the first call after the mark was taken off was refused each time; the longest that call took from the route's answer to the refusal in the session: 164 ms, and no call in between succeeded
-with tools.tool_search.enabled: off on the profile, the tool named directly: events ["tool.started gtmworks_make_agent","tool.completed gtmworks_make_agent error=false"], answer {"success":true,"profile":"ag-238391f1405e44efa5d9f09644ca76c8"}
+after an Engine restart: marks ["conversation-owner"], the tool {"success":true,"profile":"ag-118c030128b248a58871b824e35e0232"}
+after a new Engine container on the same volume: the tool {"success":true,"profile":"ag-72f2e8a9547e459c9b4ab930b490b340"}; the mounted plugin at /opt/hermes/plugins/gtmworks: __init__.py __pycache__ acts.py apps.py connections.py dashboard lines.py marks.py plugin.yaml removals.py servers.py settings.json; marks in /opt/data/profiles/co-11111111111111111111111111111111/plugin-data/gtmworks: data.db
+ending: in 5 tries the first call after the mark was taken off was refused each time; the longest that call took from the route's answer to the refusal in the session: 273 ms, and no call in between succeeded
+with tools.tool_search.enabled: off on the profile, the tool named directly: events ["tool.started gtmworks_make_agent","tool.completed gtmworks_make_agent error=false"], answer {"success":true,"profile":"ag-2d44422a66124f238bd9b36b4a543a26"}
 probe complete
 ```
 
-The run is the one `run.sh` printed on 2026-11-29 with the plugin mounted from `lib/engine/gtmworks-plugin/` and the
-managed configuration above. The probe runs in a container on the stack's network, so the addresses are the network's
-(`172.23.0.x` here); the Engine is the pinned image, unmodified, and nothing of an install is touched.
+The run is the one `run.sh` printed on 2026-12-01 (#1156) with the plugin mounted from `lib/engine/gtmworks-plugin/` and the
+managed configuration above. Since #1057 the make tool refuses until the Company's shared space holds its shared Skill,
+which gtmworks makes with the Company's own profile before any Agent; the probe now writes that one folder
+(`profiles/cs-<company id>/skills/company-knowledge`) before it calls the tool. The probe runs in a container on the
+stack's network, so the addresses are the network's (`172.29.121.x` here); the Engine is the pinned image, unmodified, and nothing of an install is touched.
 
 # 8. The install's backup and restore
 
@@ -198,3 +214,43 @@ move. The run above is what says it did not:
 | `API_SERVER_KEY` in the Engine's environment, read by the Run API from a profile's `.env` | the new profile taking Runs on the Engine's key |
 | A Run's `tool.started` and `tool.completed` events naming the tool | gtmworks seeing the tool's call end and adding the Agent it made |
 | The tool deferred behind `tool_search` and called through `tool_call` | the main Agent finding the tool its standing instructions name |
+| `hermes_cli.kanban_db`: `init_db()`, `write_txn(conn)`, `add_comment(conn, task, author, body)` (a savepoint inside the open transaction), `_append_event(conn, task, kind, payload)` and `notify_task_updated(conn, task, fields)`; `hermes_cli.kanban_db_connect.connect()` for the default board; the `tasks.tenant`, `tasks.status` and `task_comments` columns | the line route: a Card's tenant set and its comment added in one transaction, an `edited` event and the board's observers told after it commits (#1156, `lines.py`) |
+
+# 11. A Card's line and the comment that counts it (#1156)
+
+The Engine keeps a Card's Business line as its task's `tenant` (spec #1050) and its own Kanban routes set it only when a
+Card is made. gtmworks's plugin answers `POST /api/plugins/gtmworks/card-lines` on the management listener, behind the
+Engine's key, with `{card, line, person}`: `line` is a line's slug (lowercase letters and digits joined by single
+hyphens, at most 64 characters, never `none`) or `null` for Whole Company. In one write transaction on the Engine's
+default board it sets the tenant, records an `edited` event and adds one comment (`lines.py`); a comment that cannot be
+written leaves the line as it was. gtmworks reaches it through the board's handle (`board.changeLine`, `lib/engine/plugin.mjs`
+`changeCardLine`) on the Engine's root profile, as the board is the Engine's and not one profile's.
+
+**The comment form**, under the author `gtmworks`, one line:
+
+```
+Line changed: <old> -> <new>, by <person>
+```
+
+`<old>` and `<new>` are a line's slug, or `none` for Whole Company; an old value that is not a line (a name from before
+lines) is written as the Card held it, on one line. `<person>` is the name gtmworks sends, on one line. A call naming the
+line the Card already has changes nothing and adds no comment, so each comment is one change.
+The form is made to be counted by its start; it is not a format to read the lines back from, since an old name or a
+person's name may itself hold ` -> ` or `, by `.
+
+**Counting them** is a plain search of the board's comments: every comment whose author is `gtmworks` and whose body
+starts with `Line changed: `. On the Engine's database, `SELECT count(*) FROM task_comments WHERE author = 'gtmworks' AND
+body LIKE 'Line changed: %'`; through the Engine's routes, the same test over each Card's `comments`
+(`GET /api/plugins/kanban/tasks/<id>`).
+
+| Answer | When |
+| --- | --- |
+| 200 `{ok: true, card, old, new, changed: true, comment: {id, author, body}}` | the line changed |
+| 200 `{ok: true, card, old, new, changed: false, comment: null}` | the Card already had that line |
+| 401 | no key or a wrong key (the management listener's own check) |
+| 404 `Card <id> not found` | the board holds no such Card |
+| 409 `Card <id> is archived and keeps its line` | an archived Card |
+| 422 | a line that is no slug, or no person |
+
+No table of gtmworks and no worker loop is added: the line lives in the Engine's own `tasks.tenant` and the count in its
+own `task_comments` (ADR 0033, ADR 0039). The route is part of the check at each Engine pin bump (section 10).

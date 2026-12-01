@@ -46,9 +46,13 @@ export const useZone=()=>useSyncExternalStore(never,()=>undefined,()=>'UTC' as s
 // `hour` is 2-digit as in a chat, numeric where the reference draws it so (the morning card's "2:40 AM").
 export function ReaderTime({at,className,orDay=false,hour='2-digit'}:{at:string,className?:string,orDay?:boolean,hour?:'2-digit'|'numeric'}) {
  const {language}=useI18n(); const zone=useZone();
- const text=orDay&&dayOf(new Date().toISOString(),zone)!==dayOf(at,zone)?madeDay(at,language,zone)
-  :new Date(at).toLocaleTimeString(localeFor(language),{hour,minute:'2-digit',timeZone:zone});
+ const text=orDay&&dayOf(new Date().toISOString(),zone)!==dayOf(at,zone)?madeDay(at,language,zone):clockOf(at,language,zone,hour);
  return <time className={className} dateTime={at} data-utc={zone}>{text}</time>;
+}
+// The time of day in the reader's language and zone, from a formatter built once (lib/activity-log dateFormatter), for a
+// time drawn inside a longer line: the log's "Today · 2:40 PM", the made line's sentence, the usage reset's.
+export function clockOf(at:string|Date,language:Language,zone:string|undefined,hour:'2-digit'|'numeric') {
+ return dateFormatter(localeFor(language),{hour,minute:'2-digit',timeZone:zone}).format(new Date(at));
 }
 export function madeDay(at:string,language:Language,zone:string|undefined) {
  const thisYear=dayOf(new Date().toISOString(),zone).slice(0,4)===dayOf(at,zone).slice(0,4);
@@ -63,13 +67,13 @@ export function useSaidWhen(at:string) {
  const {t,language}=useI18n(); const zone=useZone();
  const day=dayOf(at,zone); const today=dayOf(new Date().toISOString(),zone);
  const yesterday=new Date(new Date(`${today}T00:00:00Z`).getTime()-86400000).toISOString().slice(0,10);
- const time=dateFormatter(localeFor(language),{hour:'numeric',minute:'2-digit',timeZone:zone}).format(new Date(at));
+ const time=clockOf(at,language,zone,'numeric');
  return {zone,when:day===today?`${t('logToday')} · ${time}`:day===yesterday?`${t('logYesterday')} · ${time}`:madeDay(at,language,zone)};
 }
 export function MadeLine({made,where}:{made:Made,where:'panel'|'sov'|'empty'}) {
  const {t,language}=useI18n(); const zone=useZone();
  const today=dayOf(new Date().toISOString(),zone)===dayOf(made.at,zone);
- const when=today?dateFormatter(localeFor(language),{hour:'numeric',minute:'2-digit',timeZone:zone}).format(new Date(made.at)):madeDay(made.at,language,zone);
+ const when=today?clockOf(made.at,language,zone,'numeric'):madeDay(made.at,language,zone);
  const text=made.mine?t(today?'agentMadeTodayMine':'agentMadeOnMine',when):t(today?'agentMadeToday':'agentMadeOn',when,made.by||t('member'));
  return <p className={`born born--${where}`} data-utc={zone}><ShellIcon name="spark"/><span>{text}</span></p>;
 }
