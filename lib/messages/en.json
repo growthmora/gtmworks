@@ -1752,5 +1752,6 @@
   "toolKeysError": "The key wasn't saved. Try again.",
   "logActToolKeyEntered": "entered the tool key",
   "logActToolKeyReplaced": "replaced the tool key",
-  "logActToolKeyRemoved": "removed the tool key"
+  "logActToolKeyRemoved": "removed the tool key",
+  "toolKeysXSearch": "X search uses the xAI key, which you give in Providers."
 }

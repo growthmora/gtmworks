@@ -1752,5 +1752,6 @@
   "toolKeysError": "المفتاح متحفظش. جرّب تاني.",
   "logActToolKeyEntered": "حط مفتاح الأداة",
   "logActToolKeyReplaced": "غيّر مفتاح الأداة",
-  "logActToolKeyRemoved": "شال مفتاح الأداة"
+  "logActToolKeyRemoved": "شال مفتاح الأداة",
+  "toolKeysXSearch": "البحث في X بيستخدم مفتاح xAI، وده بتحطه في المزوّدين."
 }
