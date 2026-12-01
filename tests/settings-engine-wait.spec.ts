@@ -6,20 +6,21 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { serverLogOf } from './lane.mjs';
 import { i18n } from '../lib/i18n.mjs';
+import { engineDeadline } from '../lib/engine/transport.mjs';
 
 // Settings never waits on the Engine (#898, ADR 0030). The fake Engine holds every management read until the test lets
-// it go (#971), after the page has drawn and said what it reads: a fixed hold near a call's own five-second deadline
-// (lib/engine/transport.mjs) let a loaded machine push a read past it, and the page then rightly said it could not read.
-// Each Settings page still draws what gtmworks stores with a first byte under half a second, well inside a second short
-// of that deadline, while every read is held; each part the Engine backs says it is being read, and fills in when its
-// read lands. One page never has more than four Engine reads open at once.
+// it go (#971), once the page has drawn and says what it reads, and never longer than a second short of a call's own
+// deadline (lib/engine/transport.mjs): a fixed four-second hold let a loaded machine push a read past that deadline, and
+// the page then rightly said it could not read. Each Settings page draws what gtmworks stores with a first byte under
+// half a second and within that second-short mark, while its Engine reads are held; each part the Engine backs says it
+// is being read, and fills in when its read lands. One page never has more than four Engine reads open at once.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const co=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID();
 // A page that waited for its Engine read to fail at the deadline would draw after this; one that waited for the read
-// itself would not draw at all while it is held.
-const deadline=5000, drawnWithin=deadline-1000;
+// itself would not draw while it is held. No read is held past it either.
+const drawnWithin=engineDeadline-1000;
 const en=i18n('en').t;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 let holding:ReturnType<typeof holdReads>|undefined;
@@ -40,10 +41,10 @@ test.beforeAll(async({},testInfo)=>{
 test.afterEach(()=>{ fake.settings.managedDelay=null; holding?.release(); });
 test.afterAll(async()=>{ await fake?.close(); });
 
-// The page's own request: when its first byte left the server, in ms from the request's start, and when the load it
-// was measured on began. A page that waits on
-// the held Engine sends none while it is held, so the quickest of three loads is the page's own: the other lanes'
-// load can slow one load past half a second, and never makes a page that waits on the Engine pass (#971).
+// The page's own request: when its first byte left the server, in ms from the request's start, and when the last load
+// began. A page that waits on the held Engine sends no first byte while the read is held, so the quickest of three loads
+// is the page's own: the other lanes' load can slow one load past half a second, and never makes a page that waits on
+// the Engine pass (#971).
 async function firstByte(page:Page,address:string) {
  let quickest=Infinity, began=Date.now();
  for(let load=0;load<3&&quickest>=500;load++) {
@@ -55,12 +56,17 @@ async function firstByte(page:Page,address:string) {
  }
  return {ms:quickest,began};
 }
-// Every management read held until `release` (#971); a read after it answers at once.
+// Every management read held until `release` (#971), and never past `drawnWithin` from when it reached the Engine; a
+// read after the release answers at once. `count` is how many reads the hold has taken.
 function holdReads() {
  let release=()=>{};
  const gate=new Promise<void>(resolve=>{ release=resolve; });
- const held={answered:false,release:()=>{ held.answered=true; release(); }};
- fake.settings.managedDelay=method=>method==='GET'?gate:null;
+ const held={count:0,release:()=>release()};
+ fake.settings.managedDelay=method=>{
+  if(method!=='GET') return null;
+  held.count++;
+  return Promise.race([gate,new Promise(resolve=>setTimeout(resolve,drawnWithin))]);
+ };
  return held;
 }
 // The most Engine-backed reads of Settings open at once in one page load: a load drops what the page before it left open.
@@ -98,7 +104,8 @@ test('with every management read held until the page has drawn, each Settings pa
   expect(ms,`${each.name}: first byte`).toBeLessThan(500);
   await expect(each.stored(page),`${each.name}: what gtmworks stores`).toBeVisible();
   expect(Date.now()-began,`${each.name}: drawn without the Engine`).toBeLessThan(drawnWithin);
-  expect(holding.answered,`${each.name}: drawn while every Engine read is held`).toBe(false);
+  // A part's read reaches the Engine after the page has drawn and asked for it; an app's test is not a read (a POST).
+  if(each.name!=='Company'&&each.name!=='Apps') await expect.poll(()=>holding!.count,`${each.name}: an Engine read held`).toBeGreaterThan(0);
   // Each part the Engine backs says it is being read, and takes its line's place once its read lands.
   if(each.name!=='Company') await expect(reading.first(),`${each.name}: reading`).toBeVisible();
   holding.release();
