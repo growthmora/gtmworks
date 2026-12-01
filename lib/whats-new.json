@@ -1,5 +1,11 @@
 [
  {
+  "issue": 906,
+  "date": "2026-12-01",
+  "en": { "title": "A card its agent scheduled is no longer shown as stopped", "body": "On the board, a card an agent put off until later shows “Scheduled for later” instead of “Stopped”, and it offers no Continue, so the agent’s plan is kept. “Waiting for” now counts only the cards that are not done yet." },
+  "ar": { "title": "البطاقة اللي وكيلها أجّلها مبقتش تبان إنها واقفة", "body": "في البورد، البطاقة اللي الوكيل أجّلها لبعدين بتظهر «متأجلة لبعدين» بدل «اتوقف»، ومفيهاش «كمّل»، فخطة الوكيل بتفضل زي ما هي. و«مستنية» بقت تعدّ البطاقات اللي لسه مخلصتش بس." }
+ },
+ {
   "issue": 1135,
   "date": "2026-12-01",
   "en": { "title": "The main agent gives an agent its apps", "body": "In a private chat, an Administrator can ask the main agent to give another agent one of its apps or all of them, and an agent it makes starts with every app it has. An app connected with a key works at once; one you sign in to in a browser waits for your sign-in, which you start from the button under the reply. The Activity log has each app given under the Administrator’s name." },
