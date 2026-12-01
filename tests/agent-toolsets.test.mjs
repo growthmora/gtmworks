@@ -4,16 +4,20 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { everyAgentGets, noAgentGets, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
 
-// The toolsets the pinned release names (toolsets.py, TOOLSETS keys of v0.23.0), so a misspelt name fails here instead of
-// being ignored by Hermes.
+// The 36 toolsets the pinned release names for a session (toolsets.py, TOOLSETS keys of v0.23.0, without the `hermes-*`
+// entries, which are whole Hermes surfaces rather than a session's toolset), so a misspelt name fails here instead of
+// being ignored by Hermes, and a new one of the pin cannot go unnamed in ADR 0042.
 const pinnedToolsets=['web','search','x_search','vision','video','image_gen','video_gen','computer_use','terminal','skills','browser','cronjob','file','tts','todo','memory','context_engine',
- 'session_search','connections','project','bot_room','desktop_ui','onboarding','catalog','clarify','code_execution','delegation','kanban','debugging','safe','coding'];
+ 'session_search','connections','project','bot_room','desktop_ui','onboarding','catalog','clarify','code_execution','delegation','kanban','debugging','safe','coding',
+ 'discord','discord_admin','yuanbao','feishu_doc','feishu_drive'];
 
 test('every Agent gets the terminal, files, code and sub-agents in the work sandbox, its own Screen and the board', () => {
   // ADR 0018: web, vision, image generation, skills, the task list, memory, session search, the question tool,
   // scheduled work, the work sandbox's terminal, files and code execution (#393), its Screen (#711), the Engine's
-  // Kanban board (spec #831) and sub-agents (#29, #1055), read as one literal list so a change is seen here.
-  assert.deepEqual([...everyAgentGets],['web','vision','image_gen','skills','todo','memory','session_search','clarify','cronjob',
+  // Kanban board (spec #831) and sub-agents (#29, #1055), read as one literal list so a change is seen here; and
+  // since #1120 X search, video analysis and video generation, which ADR 0042 records as running in the Engine's
+  // container and writing only under its own cache.
+  assert.deepEqual([...everyAgentGets],['web','x_search','vision','video','image_gen','video_gen','skills','todo','memory','session_search','clarify','cronjob',
    'terminal','file','code_execution','computer_use','kanban','delegation']);
   for(const name of [...everyAgentGets,...noAgentGets]) assert.ok(pinnedToolsets.includes(name),name);
   assert.deepEqual(fixedToolsets(),[...everyAgentGets]);
@@ -67,13 +71,32 @@ test('a profile starts in its own folder in the work folder and needs no approva
   assert.equal(profileSettingsDiffer({approvals:{unattended_mode:'deny'},terminal:{cwd:`/work/${own}`},bot_desktop:{auto_start:true}},own),true);
 });
 
-test('no Agent gets a switch for browser, speech, video, project, desktop, catalog, onboarding or connections', () => {
-  assert.deepEqual([...noAgentGets],['browser','tts','video','video_gen','project','desktop_ui','catalog','onboarding','connections']);
+test('no Agent gets a switch for browser, speech, project, desktop, catalog, onboarding or connections', () => {
+  assert.deepEqual([...noAgentGets],['browser','tts','project','desktop_ui','catalog','onboarding','connections']);
   for(const name of noAgentGets) {
    assert.ok(!fixedToolsets().includes(name),`${name} is never offered`);
    assert.ok(!everyAgentGets.includes(name),`${name} is no Agent's`);
   }
   assert.deepEqual(forbiddenOf(['web','browser','terminal','tts','project']),['browser','tts','project']);
+});
+
+test('every toolset of the pinned Engine has its state, its reason and its way back in ADR 0042', () => {
+ // #1120, ADR 0042: the record is the table, the module holds the two lists, and neither may drift. The 36 are the
+ // pinned Engine's static toolsets (toolsets.py of v0.23.0) without the hermes-* bundles, which are whole Hermes surfaces.
+ const record=readFileSync('docs/adr/0042-every-toolset-has-its-state-and-its-reason-written.md','utf8');
+ const rows=[...record.matchAll(/^\| `([a-z_]+)` \| (on|off|not offered) \| (.+?) \| (.+?) \|$/gm)]
+  .map(([,name,state,why,would])=>({name,state,why,would}));
+ assert.deepEqual(rows.map(row=>row.name).sort(),[...pinnedToolsets].sort(),'the record names every toolset of the pinned Engine, once');
+ for(const row of rows) {
+  const expected=everyAgentGets.includes(row.name)?'on':noAgentGets.includes(row.name)?'off':'not offered';
+  assert.equal(row.state,expected,`${row.name} is ${expected} in the module and ${row.state} in the record`);
+  if(row.state!=='on') {
+   assert.notEqual(row.why,'—',`${row.name} says why it is not on`);
+   assert.notEqual(row.would,'—',`${row.name} says what would let it on`);
+  }
+ }
+ // A toolset kept off is the module's disabled list, not merely one that is not offered.
+ assert.deepEqual(rows.filter(row=>row.state==='off').map(row=>row.name).sort(),[...noAgentGets].sort());
 });
 
 test('a Company\'s own App is beside the fixed set, and a toolset the Engine adds later is not', () => {

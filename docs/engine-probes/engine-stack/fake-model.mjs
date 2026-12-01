@@ -16,11 +16,14 @@ import {createServer} from 'node:http';
 
 const kept=[];
 const bodies=[];
+// A probe that needs to see a tool's own cache file before the tool deletes it makes the no-tools side call (the aux
+// model of vision and video) wait this long, in milliseconds; 0 is the default and every other probe is unaffected.
+const auxDelay=(Number(process.env.AUX_DELAY_MS)||0)/1000;
 const text=content=>typeof content==='string'?content:Array.isArray(content)?content.map(part=>part?.text||'').join('\n'):'';
 const plan=(messages,tools)=>{
  // A request that offers no tools is the Engine's own side call (a title, a compaction summary): it gets a short text and
  // never a tool call, even when the transcript it summarises holds CALL lines.
- if(!tools?.length) return {delay:0,call:null,reply:'Earlier turns, summarised.'};
+ if(!tools?.length) return {delay:auxDelay,call:null,reply:'Earlier turns, summarised.'};
  const at=messages.findLastIndex(message=>message.role==='user');
  const lines=text(messages[at]?.content).split('\n').map(line=>line.trim());
  const delay=Number(lines.find(line=>line.startsWith('DELAY '))?.slice(6))||0;
@@ -34,7 +37,35 @@ const plan=(messages,tools)=>{
  return {delay,call:calls[done]?{id:`call_${done}_${calls[done].name}`,type:'function',function:calls[done]}:null,reply};
 };
 
+// A video generation provider in the shape the Engine's OpenRouter plugin speaks (#1120): submit, poll once, download.
+// A probe points `video_gen.provider` at it (`OPENROUTER_BASE_URL`) and sees the Engine save the bytes where it saves
+// every generated video, `$HERMES_HOME/cache/generated/videos/`. The bytes are not a playable video.
+const videos=new Map();
+let videoCount=0;
+const videoBytes=Buffer.from('fake-generated-video-bytes');
+const videoRoutes=(request,response,url)=>{
+ if(url==='/api/v1/videos/models') { response.writeHead(200,{'Content-Type':'application/json'}); response.end(JSON.stringify({data:[{id:'fake-video',name:'Fake Video',supported_durations:[5],supported_resolutions:['720p'],supported_aspect_ratios:['16:9'],generate_audio:false,seed:false}]})); return true; }
+ if(request.method==='POST'&&url==='/api/v1/videos') {
+  const id=`vid_fake_${++videoCount}`; videos.set(id,{id,status:'completed'});
+  let raw=''; request.on('data',chunk=>{ raw+=chunk; }); request.on('end',()=>{
+   videos.set(id,{...videos.get(id),request:JSON.parse(raw||'{}'),auth:request.headers.authorization||null});
+   response.writeHead(200,{'Content-Type':'application/json'}); response.end(JSON.stringify({id}));
+  });
+  return true;
+ }
+ const match=/^\/api\/v1\/videos\/([^/]+)(\/content)?$/.exec(url);
+ if(request.method==='GET'&&match) {
+  const job=videos.get(match[1]);
+  if(!job) { response.writeHead(404); response.end(); return true; }
+  if(match[2]) { response.writeHead(200,{'Content-Type':'video/mp4','Content-Length':String(videoBytes.length)}); response.end(videoBytes); return true; }
+  response.writeHead(200,{'Content-Type':'application/json'}); response.end(JSON.stringify(job)); return true;
+ }
+ return false;
+};
+
 const server=createServer((request,response)=>{
+ const url=request.url.split('?')[0];
+ if(videoRoutes(request,response,url)) return;
  if(request.method==='GET'&&request.url.startsWith('/requests?contains=')) {
   const needle=decodeURIComponent(request.url.slice('/requests?contains='.length));
   response.writeHead(200,{'Content-Type':'application/json'});

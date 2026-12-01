@@ -121,6 +121,9 @@ const checkProfile=async(engine,profile)=>{
  const apps=Object.entries(config.mcp_servers??{}).filter(([,server])=>server?.enabled!==false).map(([key])=>key);
  const enabled=toolsets.data.filter(toolset=>toolset.enabled).map(toolset=>toolset.name).filter(name=>!appToolset(name,apps));
  assert.deepEqual(forbiddenOf(enabled),[],`${profile} offers no tool no Agent gets`);
+ // #1120, ADR 0042: X search, video analysis and video generation are turned on for every Agent and reach this Run's
+ // profile. A key or provider they may still lack is another ticket of #1126; being offered is this release's.
+ for(const name of ['x_search','video','video_gen']) assert.ok(enabled.includes(name),`${profile} offers ${name}`);
  // The main Agent's profile also offers its plugin's tool (#884); no other profile does.
  const plugin=isMainAgentProfile(profile)?[mainAgentToolset]:[];
  assert.deepEqual([...enabled].sort(),[...fixedToolsets(),...plugin].sort(),`${profile} offers exactly the fixed set${plugin.length?' and the main Agent\'s tool':''}`);
