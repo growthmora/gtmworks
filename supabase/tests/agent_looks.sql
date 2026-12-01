@@ -197,7 +197,7 @@ select results_eq($$select l.shape,l.colour,l.temperament from public.agent_look
 -- 12. Removal: the look stays by the Agent's id, so old records keep its face, and it no longer counts as used.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select agent from named where name='hook'))$$,'the Owner removes Hook');
+select lives_ok($$select public.remove_agent_for_good('10000000-0000-0000-0000-000000000001',(select agent from named where name='hook'))$$,'the Owner removes Hook');
 reset role;
 select is(pg_temp.look('hook'),'circle sky warm','its look stays');
 set local role authenticated;

@@ -19,7 +19,7 @@ insert into public.hermes_agents(company_id,name,speciality,profile) values
  ('10000000-0000-0000-0000-000000000001','Scout','Research','scout');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select id from public.hermes_agents where name='Scout'))$$,
+select lives_ok($$select public.remove_agent_for_good('10000000-0000-0000-0000-000000000001',(select id from public.hermes_agents where name='Scout'))$$,
  'an Owner removes another Agent');
 reset role;
 select is((select concat_ws('|',action,details->>'agent_name') from public.company_log where company_id='10000000-0000-0000-0000-000000000001' and action='agent_removed' order by id desc limit 1),

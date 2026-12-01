@@ -10,6 +10,7 @@ export type ArchiveStop={about:string,kind:ArchiveStopKind,title:string,agent:st
 export type ArchiveIntent='stops'|'archive'|'restore';
 // How each answers: what would stop; the ones it archived or restored (one left as it was, because it changed meanwhile
 // or the person may not change it, is not among them), with the archive's `version` where its Undo names it (Cards:
-// an Undo restores only what that archive archived); or refused, when none changed.
-export type ArchiveAnswer<Id>={state:'stops',stops:ArchiveStop[]}|{state:'done',done:Id[],version?:string}|{state:'refused'};
+// an Undo restores only what that archive archived); or refused, when none changed, with `engine: 'down'` when the
+// Engine that keeps the mark did not answer (Conversations, #1098).
+export type ArchiveAnswer<Id>={state:'stops',stops:ArchiveStop[]}|{state:'done',done:Id[],version?:string}|{state:'refused',engine?:'down'};
 export const archiveIntents:readonly ArchiveIntent[]=['stops','archive','restore'];

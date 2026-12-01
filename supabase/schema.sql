@@ -188,7 +188,6 @@ begin
   agent_name:=left(btrim(coalesce(entry->>'name','')),100);
   job:=left(btrim(coalesce(nullif(btrim(coalesce(entry->>'speciality','')),''),agent_name)),200);
   continue when agent_name='' or exists(select 1 from public.hermes_agents a where a.id=agent)
-   or exists(select 1 from public.agent_profile_leftovers l where l.profile=entry->>'profile')
    or exists(select 1 from public.company_log g where g.company_id=c and g.agent_id=agent and g.action='agent_removed');
   insert into public.hermes_agents(id,company_id,profile,name,speciality,requested_by)
    values(agent,c,public.agent_engine_profile(agent),agent_name,job,asker);
@@ -997,6 +996,25 @@ CREATE FUNCTION public.agent_states(c uuid) RETURNS TABLE(agent uuid, running bo
 $$;
 
 ALTER FUNCTION public.agent_states(c uuid) OWNER TO postgres;
+
+--
+-- Name: agent_to_remove(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_to_remove(c uuid, a uuid) RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare current_agent public.hermes_agents;
+begin
+ if auth.uid() is null or not public.is_company_owner(c) then raise exception 'hermesNotAllowed' using errcode='42501'; end if;
+ select * into current_agent from public.hermes_agents where id=a and company_id=c;
+ if current_agent.id is null then raise exception 'hermesAgentNotFound' using errcode='P0002'; end if;
+ if current_agent.is_default or current_agent.id=public.company_profile_keeper(c) then raise exception 'hermesMainAgent' using errcode='P0001'; end if;
+ return public.agent_own_profile(c,a);
+end $$;
+
+ALTER FUNCTION public.agent_to_remove(c uuid, a uuid) OWNER TO postgres;
 
 --
 -- Name: agent_visible_to(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -4325,9 +4343,6 @@ CREATE FUNCTION public.company_key_profiles(c uuid) RETURNS TABLE(profile text, 
   union all
   select o.profile,'agent',a.id,a.name,2 from public.hermes_agents a cross join lateral (select public.agent_own_profile(c,a.id) as profile) o
    where a.company_id=c and o.profile is not null
-  union all
-  select l.profile,'removed',l.agent_id,l.agent_name,3 from public.agent_profile_leftovers l
-   where l.company_id=c and not exists(select 1 from public.hermes_agents a where a.profile=l.profile)
  ) x
  where public.is_member(c) and exists(select 1 from public.company_profiles p where p.company_id=c)
  order by x.rank,x.profile;
@@ -4588,7 +4603,7 @@ CREATE FUNCTION public.conversation_archive_stops(c uuid, chats uuid[]) RETURNS 
     AS $$
  select v.id, s.kind, s.agent_name, s.agent_id
  from public.own_conversations(c) v cross join lateral public.conversation_work_stops(v.id) s
- where v.id=any(chats) and v.archived_at is null
+ where v.id=any(chats)
  order by v.id, array_position(array['run','question','permission','hand'],s.kind);
 $$;
 
@@ -7509,14 +7524,18 @@ declare v uuid;
 begin
  if auth.uid() is null or not public.is_member(c) then raise exception 'conversationArchiveNotAllowed' using errcode='42501'; end if;
  for v in select o.id from public.own_conversations(c) o where o.id=any(chats) order by o.id loop
-  perform 1 from public.conversations x where x.id=v for update;
-  update public.conversations x set archived_at=null, archived_by=null, session_archived=null where x.id=v;
   perform public.log_conversation_archive(v,archived,auth.uid());
   return next v;
  end loop;
 end $$;
 
 ALTER FUNCTION public.log_conversations_archived(c uuid, chats uuid[], archived boolean) OWNER TO postgres;
+
+--
+-- Name: FUNCTION log_conversations_archived(c uuid, chats uuid[], archived boolean); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.log_conversations_archived(c uuid, chats uuid[], archived boolean) IS 'Logs who archived or restored each of the person''s Conversations; the mark is the Engine session''s own (#1098).';
 
 --
 -- Name: log_engine_dashboard(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -10264,6 +10283,34 @@ end $$;
 ALTER FUNCTION public.release_queued_start(conversation uuid, message_key uuid, attempt integer) OWNER TO postgres;
 
 --
+-- Name: remove_agent_for_good(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.remove_agent_for_good(c uuid, a uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare current_agent public.hermes_agents; actor text; v uuid;
+begin
+ if auth.uid() is null or not public.is_company_owner(c) then raise exception 'hermesNotAllowed' using errcode='42501'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('hermes_agents',0));
+ select * into current_agent from public.hermes_agents where id=a and company_id=c;
+ if current_agent.id is null then raise exception 'hermesAgentNotFound' using errcode='P0002'; end if;
+ if current_agent.is_default or current_agent.id=public.company_profile_keeper(c) then raise exception 'hermesMainAgent' using errcode='P0001'; end if;
+ select name into actor from public.people where id=auth.uid();
+ perform public.log_agent_event(c,auth.uid(),actor,a,'REMOVE_HERMES_AGENT','{}');
+ for v in select x.id from public.conversations x where x.company_id=c and x.agent_id=a order by x.id loop
+  begin
+   delete from public.conversations x where x.id=v;
+  exception when foreign_key_violation then null;
+  end;
+ end loop;
+ delete from public.hermes_agents where id=a;
+end $$;
+
+ALTER FUNCTION public.remove_agent_for_good(c uuid, a uuid) OWNER TO postgres;
+
+--
 -- Name: remove_agent_rule(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12028,11 +12075,10 @@ begin
    returning * into existing;
   held := existing.hermes_session_id;
  else
-  -- Writing in an archived Conversation brings it back, logged as the person's.
+  -- Writing in an archived Conversation brings it back in its Engine (lib/conversation-session-marks.ts, unarchiveOnWrite).
   update public.conversations set hermes_session_id=coalesce(hermes_session_id,'gtmworks-'||gen_random_uuid()::text),
-   last_message_at=greatest(last_message_at,now()),archived_at=null,archived_by=null
+   last_message_at=greatest(last_message_at,now())
    where id=conversation returning hermes_session_id into held;
-  if existing.archived_at is not null then perform public.log_conversation_archive(conversation,false,auth.uid()); end if;
  end if;
  return jsonb_build_object('state','engine','agent',agent,'session',held,
   'note',(select n.note from public.member_notes n where n.company_id=c and n.person_id=auth.uid()),
@@ -16484,12 +16530,6 @@ CREATE TRIGGER agent_look_given AFTER INSERT ON public.hermes_agents FOR EACH RO
 CREATE TRIGGER agent_profile_agent BEFORE INSERT OR UPDATE OF id, profile, company_id ON public.hermes_agents FOR EACH ROW EXECUTE FUNCTION public.guard_agent_profile_agent();
 
 --
--- Name: hermes_agents agent_profile_leftover; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER agent_profile_leftover BEFORE DELETE ON public.hermes_agents FOR EACH ROW EXECUTE FUNCTION public.keep_agent_profile_leftover();
-
---
 -- Name: hermes_agents agent_removed_keeps_face; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -20053,6 +20093,13 @@ REVOKE ALL ON FUNCTION public.agent_states(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.agent_states(c uuid) TO authenticated;
 
 --
+-- Name: FUNCTION agent_to_remove(c uuid, a uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_to_remove(c uuid, a uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_to_remove(c uuid, a uuid) TO authenticated;
+
+--
 -- Name: FUNCTION agent_visible_to(c uuid, person uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22247,7 +22294,6 @@ GRANT ALL ON FUNCTION public.make_password_link(c uuid, person uuid, link_hash t
 --
 
 REVOKE ALL ON FUNCTION public.manage_hermes_agent(c uuid, a uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.manage_hermes_agent(c uuid, a uuid) TO authenticated;
 
 --
 -- Name: FUNCTION manage_hermes_agent_leased(c uuid, holder uuid, a uuid); Type: ACL; Schema: public; Owner: postgres
@@ -22964,6 +23010,13 @@ GRANT ALL ON FUNCTION public.release_note_start(message bigint, attempt integer)
 
 REVOKE ALL ON FUNCTION public.release_queued_start(conversation uuid, message_key uuid, attempt integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.release_queued_start(conversation uuid, message_key uuid, attempt integer) TO service_role;
+
+--
+-- Name: FUNCTION remove_agent_for_good(c uuid, a uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.remove_agent_for_good(c uuid, a uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.remove_agent_for_good(c uuid, a uuid) TO authenticated;
 
 --
 -- Name: FUNCTION remove_agent_rule(c uuid, rule uuid); Type: ACL; Schema: public; Owner: postgres

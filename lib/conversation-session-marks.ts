@@ -26,10 +26,11 @@ async function write(db:Database,company:string,row:Found,change:{archived:boole
  return answer;
 }
 
-/** Archives or restores each of the reader's own Conversations on its session: answers the ids marked, and those with
- * no session the Engine holds yet (`unstarted`), which their rows' own mark keeps until a Run makes the session; null
- * when the rows could not be read. */
-export async function markConversations(db:Database,company:string,ids:string[],archived:boolean):Promise<{marked:string[],unstarted:string[]}|null> {
+/** Archives or restores each of the reader's own Conversations on its session (#1098): the mark is the session's own,
+ * kept nowhere else. Answers the ids the Engine marked, and whether every write that was not taken found the Engine
+ * not answering (`down`; a key it refuses is not that): one with no session the Engine holds (its first Run not started), or whose Agent is gone, is not
+ * taken either, and changes nothing. Null when the rows could not be read. */
+export async function markConversations(db:Database,company:string,ids:string[],archived:boolean):Promise<{marked:string[],down:boolean}|null> {
  const rows=await rowsOf(db,company,ids);
  if(!rows) return null;
  const answers=await Promise.all(rows.map(async row=>[row.id,await write(db,company,row,{archived}).catch(()=>'unreachable' as const)] as const));
@@ -39,7 +40,8 @@ export async function markConversations(db:Database,company:string,ids:string[],
   const target=await agentEngine(db,{company,agent:row.agent_id}).catch(()=>null);
   if(target?.state==='found') await Promise.all((row.open_runs??[]).map(run=>target.engine.runs.stop(run).catch(()=>false)));
  }));
- return {marked:answers.flatMap(([id,answer])=>answer==='marked'?[id]:[]),unstarted:answers.flatMap(([id,answer])=>answer==='missing'?[id]:[])};
+ const missed=answers.filter(([,answer])=>answer!=='marked');
+ return {marked:answers.flatMap(([id,answer])=>answer==='marked'?[id]:[]),down:missed.length>0&&missed.every(([,answer])=>answer==='unreachable')};
 }
 
 /** Renames one of the reader's own Conversations on its session. */

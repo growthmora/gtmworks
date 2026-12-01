@@ -3,7 +3,7 @@ import { lazy, Suspense, type ComponentProps } from 'react';
 import type { CompanyProviders as Providers } from './settings-providers';
 import type Knowledge from './company-knowledge-client';
 import type { LearningModes as Modes } from './settings-learning-client';
-import type { SpeechToText as Speech, DefaultModel as Default, FallbackModel as Fallback, EachAgent as Each, AgentModel as Model, AgentFallbackModel as AgentFallback, AgentLearningFact as AgentLearning } from './settings-models';
+import type { SpeechToText as Speech, DefaultModel as Default, FallbackModel as Fallback, ImagesMadeWith as Images, EachAgent as Each, AgentModel as Model, AgentFallbackModel as AgentFallback, AgentLearningFact as AgentLearning } from './settings-models';
 
 // Parts of the settings overlay that only one of its sections shows, loaded on demand so they stay out of the page chunk
 // every company route loads (page weight, #55): the Company's Providers (#617), the member's
@@ -26,6 +26,7 @@ const LazyEffort=lazy(()=>import('./settings-agent-effort').then(module=>({defau
 const LazySpeech=lazy(()=>import('./settings-models').then(module=>({default:module.SpeechToText})));
 const LazyDefault=lazy(()=>import('./settings-models').then(module=>({default:module.DefaultModel})));
 const LazyFallback=lazy(()=>import('./settings-models').then(module=>({default:module.FallbackModel})));
+const LazyImages=lazy(()=>import('./settings-models').then(module=>({default:module.ImagesMadeWith})));
 const LazyAgentFallback=lazy(()=>import('./settings-models').then(module=>({default:module.AgentFallbackModel})));
 const LazyAgentLearning=lazy(()=>import('./settings-models').then(module=>({default:module.AgentLearningFact})));
 const LazyEach=lazy(()=>import('./settings-models').then(module=>({default:module.EachAgent})));
@@ -55,6 +56,7 @@ export function AgentEffort(props:{agent:string,effort:string|null,editable:bool
 export function SpeechToText(props:ComponentProps<typeof Speech>) { return <Suspense fallback={null}><LazySpeech {...props}/></Suspense>; }
 export function DefaultModel(props:ComponentProps<typeof Default>) { return <Suspense fallback={null}><LazyDefault {...props}/></Suspense>; }
 export function FallbackModel(props:ComponentProps<typeof Fallback>) { return <Suspense fallback={null}><LazyFallback {...props}/></Suspense>; }
+export function ImagesMadeWith(props:ComponentProps<typeof Images>) { return <Suspense fallback={null}><LazyImages {...props}/></Suspense>; }
 export function AgentFallbackModel(props:ComponentProps<typeof AgentFallback>) { return <Suspense fallback={null}><LazyAgentFallback {...props}/></Suspense>; }
 export function AgentLearningFact(props:ComponentProps<typeof AgentLearning>) { return <Suspense fallback={null}><LazyAgentLearning {...props}/></Suspense>; }
 export function EachAgent(props:ComponentProps<typeof Each>) { return <Suspense fallback={null}><LazyEach {...props}/></Suspense>; }

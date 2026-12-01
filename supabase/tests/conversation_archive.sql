@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(64);
+select plan(67);
 -- #674 (spec #667). A person archives and restores their own Conversations. RS Learning's Ari is shown to the Manager
 -- (…02), a Contributor (…03) and the Viewer (…04). The Manager has "Plans" (tied to the "Plans card" Card, its session
 -- named in the Engine), "Busy" (its Run is open, a turn waits behind it, and the Run asks a question, a permission and
@@ -92,7 +92,7 @@ select is((select string_agg(subject||':'||coalesce(card_id::text,'-')||':'||(de
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select is((select coalesce(string_agg(subject,','),'') from public.company_log where action='conversation_archived'),'','another Member reads none of them: each is its person''s private row now');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select is(pg_temp.stops(array[pg_temp.chat(2)]),'','an archived Conversation names nothing more to stop');
+select is(pg_temp.stops(array[pg_temp.chat(2)]),'2 run Ari','what archiving would stop is read from the Conversation''s work alone, not from the row''s old mark (#1098): the Run its row holds is named until the Engine says it ended');
 select is(pg_temp.waits(),'','and nothing waits on its person any more');
 select is((select count(*)::int from public.work_cards where title='Plans card'),1,'its Card is left on the board');
 
@@ -234,6 +234,19 @@ select ok(exists(select 1 from public.conversation_sessions_to_mark() where conv
 select public.conversation_sessions_later(array[pg_temp.chat(2)]);
 select ok(not exists(select 1 from public.conversation_sessions_to_mark() where conversation=pg_temp.chat(2)),'a mark whose Engine did not answer is put off for the next passes');
 reset role;
+
+-- #1098: this release's archive is the Engine session's own mark, written by the app at the click. The database logs who
+-- archived and when (log_conversations_archived), for the person's own Conversations alone, and writes nothing on the row.
+update public.conversations set archived_at=null, archived_by=null, session_archived=null where id=pg_temp.chat(3);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select is(array(select v::text from public.log_conversations_archived('10000000-0000-0000-0000-000000000001',array[pg_temp.chat(3),pg_temp.chat(5)],true) v),
+ array['e6740000-0000-0000-0000-000000000003'],'this release logs the Manager''s archive of their own Conversation, and of nobody else''s');
+reset role;
+select ok((select archived_at is null and archived_by is null and session_archived is null from public.conversations where id=pg_temp.chat(3)),
+ 'and writes no mark on its row: the mark is the Engine session''s own');
+select is((select action||':'||actor_id::text from public.conversation_archives where conversation_id=pg_temp.chat(3) order by id desc limit 1),
+ 'archived:20000000-0000-0000-0000-000000000002','who archived it, and when, is the log''s');
 
 select * from finish();
 rollback;

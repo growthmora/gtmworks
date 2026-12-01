@@ -7,8 +7,9 @@ import { archiveIntents, type ArchiveAnswer, type ArchiveIntent, type ArchiveSto
 // What archiving would stop in these Conversations (#674), or archiving or restoring them: each the signed-in person's
 // own. `stops` answers what the one confirmation names (each line `about` its Conversation, which the asking page
 // titles); the others answer the Conversations they changed, or refused when none changed. Archiving is the session's
-// own archived mark (#881): it is written on the Engine first, then the person's act is logged
-// (log_conversations_archived). The page that asked reads itself again
+// own archived mark (#881, #1098), kept nowhere else: it is written on the Engine at the click, then the person's act is
+// logged (log_conversations_archived); a Conversation the Engine did not take is left as it was, and an Engine that is
+// down changes nothing (`engine: 'down'`). The page that asked reads itself again
 // (useConversationArchive), so nothing here imports the server's cache.
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const archiveConversations=withActionLog('archiveConversations',async function archiveConversations(company:string,intent:ArchiveIntent,chats:string[]):Promise<ArchiveAnswer<string>> {
@@ -26,20 +27,12 @@ export const archiveConversations=withActionLog('archiveConversations',async fun
  const {markConversations}=await import('@/lib/conversation-session-marks');
  const written=await markConversations(db,company,ids,archived);
  if(!written) return {state:'refused'};
- const done=[...written.marked];
- if(written.marked.length) {
-  const {error}=await db.rpc('log_conversations_archived',{c:company,chats:written.marked,archived});
-  // The session's mark is the archive: one that is written stands even when its log is not.
-  if(error) logActionFailure('archiveConversations',error);
- }
- // A Conversation whose session the Engine does not hold yet (no Run started on it) keeps its row's own mark, which the
- // worker carries to its session once it is there (lib/conversation-archive.mjs).
- if(written.unstarted.length) {
-  const {data,error}=archived?await db.rpc('archive_conversations',{c:company,chats:written.unstarted}):await db.rpc('restore_conversations',{c:company,chats:written.unstarted});
-  if(error) logActionFailure('archiveConversations',error); else done.push(...((data||[]) as string[]).map(String));
- }
- if(!done.length) return {state:'refused'};
- return {state:'done',done};
+ // Nothing the Engine did not take changes: the page names those itself, from the ones it asked for and these.
+ if(!written.marked.length) return written.down?{state:'refused',engine:'down'}:{state:'refused'};
+ const {error}=await db.rpc('log_conversations_archived',{c:company,chats:written.marked,archived});
+ // The session's mark is the archive: one that is written stands even when its log is not.
+ if(error) logActionFailure('archiveConversations',error);
+ return {state:'done',done:written.marked};
 });
 
 // A Conversation's title is its session's title (#881): renaming writes it on the Engine. `invalid` is a title the

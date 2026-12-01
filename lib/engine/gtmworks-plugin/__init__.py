@@ -103,8 +103,9 @@ def _same_tools(path) -> None:
     """The new profile starts with the main Agent's own tools, which gtmworks keeps to the fixed set every Agent gets
     (lib/agent-toolsets.mjs toolConfig), never with the Engine's defaults: the main Agent's plugin toolset left out, and
     its commands starting in its own folder of the Company's work folder. It starts with the main Agent's default model,
-    Fallback model and learning mode too (#937, #938): the model, the fallback chain in both of the Engine's keys for it,
-    and the two write approvals the main Agent's profile holds."""
+    Fallback model, image backend and learning mode too (#937, #938, #1131): the model, the fallback chain in both of the
+    Engine's keys for it, the Engine's own `image_gen.provider`, and the two write approvals the main Agent's profile
+    holds."""
     from pathlib import Path
     from hermes_cli.config import read_user_config_raw
     from hermes_constants import get_hermes_home
@@ -122,6 +123,11 @@ def _same_tools(path) -> None:
     for key in ("fallback_providers", "fallback_model"):
         if isinstance(main.get(key), (list, dict)):
             config[key] = json.loads(json.dumps(main[key]))
+    # The Engine's own image backend (#1131): a new Agent makes images as the main Agent does, so a Company with a
+    # ChatGPT sign-in needs no key and no second choice.
+    image = (main.get("image_gen") or {}).get("provider") if isinstance(main.get("image_gen"), dict) else None
+    if isinstance(image, str) and image:
+        config["image_gen"] = {**(config.get("image_gen") or {}), "provider": image}
     # A model on a custom endpoint is not given, as the worker's path does not give it (lib/engine/agents.mjs).
     model = main.get("model")
     provider = model.get("provider") if isinstance(model, dict) else None

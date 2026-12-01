@@ -13,12 +13,14 @@ const [lead,ads,seo]=['3b000000-0000-0000-0000-000000000001','3b000000-0000-0000
 const profileOf=id=>`ag-${id.replaceAll('-','')}`;
 const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:ads,name:'Ads',profile:profileOf(ads),main:false}];
 // Its row beside the Card (kanban_cards, #836): the Member it is given to, its publishing date and the person who made it.
-const reader=(seen=agents,row=null)=>({rpc:async name=>{
+// `kept` are the Looks of removed Agents, with the name each kept (agent_looks.kept_name, #702).
+const reader=(seen=agents,row=null,kept=[])=>({rpc:async name=>{
  if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};
  if(name==='company_app_agents') return {data:seen,error:null};
  return {data:null,error:{message:`unexpected ${name}`}};
 },from:table=>{
- const read={select:()=>read,eq:()=>read,maybeSingle:async()=>table==='kanban_cards'?{data:row,error:null}:{data:null,error:{message:`unexpected ${table}`}}};
+ const read={select:()=>read,eq:()=>read,not:()=>table==='agent_looks'?Promise.resolve({data:kept,error:null}):read,
+  maybeSingle:async()=>table==='kanban_cards'?{data:row,error:null}:{data:null,error:{message:`unexpected ${table}`}}};
  return read;
 }});
 const omar='20000000-0000-0000-0000-000000000001', mona='20000000-0000-0000-0000-000000000002';
@@ -162,5 +164,30 @@ test('a Card lists a person\'s files and the files its Agent named, and says whe
   fake.settings.sandboxDown=true;
   const stopped=await readCompanyCard(reader(),{company,card:id});
   assert.deepEqual(stopped.card.files.map(file=>file.state),['ready','ready','notNow','unservable','notNow']);
+ } finally { await fake.close(); }
+});
+
+// #1099: removing an Agent deletes its profile in the Engine, and the Engine keeps its Cards, given to the profile that is
+// gone (docs/engine-probes/profile-delete.md, D10). The Card's history draws the removed Agent by the name and face its
+// Look kept; a profile of the Company the reader does not see stays hidden.
+test('a Card of a removed Agent draws it by the name its Look kept, in the Card and its history', async () => {
+ const fake=await engineServing(company);
+ try {
+  const gone='3b000000-0000-0000-0000-000000000031';
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'Old brief',status:'ready',assignee:profileOf(gone),created_by:companyProfile}).id;
+  const run=kanban.run(id,{profile:profileOf(gone),status:'done',outcome:'completed',summary:'Drafted.',ended_at:1});
+  kanban.event(id,'completed',{summary:'Drafted'},run.id);
+  kanban.comment(id,profileOf(gone),'Here is the draft.');
+  const read=await readCompanyCard(reader(agents,null,[{agent_id:gone,kept_name:'Old writer'}]),{company,card:id});
+  assert.equal(read.state,'found');
+  const removed={id:gone,name:'Old writer'};
+  assert.deepEqual(read.card.agent,removed);
+  assert.deepEqual(read.card.runs.map(one=>one.agent),[removed]);
+  assert.deepEqual(read.card.comments.map(one=>one.author),[{agent:removed}]);
+  const unread=await readCompanyCard(reader(),{company,card:id});
+  assert.equal(unread.card.agent,null,'with no kept Look it names no one, as before');
+  const hidden=await readCompanyCard(reader(agents,null,[{agent_id:seo,kept_name:'SEO'}]),{company,card:kanban.task({title:'SEO',status:'ready',assignee:profileOf(seo)}).id});
+  assert.equal(hidden.state,'missing','a profile of the Company the reader does not see stays hidden');
  } finally { await fake.close(); }
 });

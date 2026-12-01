@@ -53,7 +53,8 @@ test('the check is red on a register table the snapshot lacks', () => {
 test('the check is red on an entry with no reason', () => {
  assert.deepEqual(changed(copy => { copy.register.tables.companies.why = ' '; }), ['companies has no reason']);
  assert.deepEqual(changed(copy => { delete copy.register.tables.provider_order.goes; }), ['provider_order is an exception with nothing that lets it go']);
- assert.deepEqual(changed(copy => { delete copy.register.tables.agent_profile_leftovers.question; }), ['agent_profile_leftovers is open with no question']);
+ // No table is open since #1099 switched off the last one; one made open with no question is still refused.
+ assert.deepEqual(changed(copy => { copy.register.tables.companies.group = 'open'; }), ['companies is open with no question']);
  assert.deepEqual(changed(copy => { delete copy.register.tables.work_cards.check; }), ['work_cards is off with no check named']);
  assert.deepEqual(changed(copy => { copy.register.tables.companies.group = 'kept'; }), ['companies has no group of people, install, exception, off, open']);
  assert.deepEqual(changed(copy => { copy.register.loops['Held changes'].does = ''; }), ['the loop Held changes does not say what it does']);
@@ -64,6 +65,16 @@ test('the check is red on an entry with no reason', () => {
 test('the check is red on a worker loop the register lacks, and on a register loop the worker does not run', () => {
  assert.deepEqual(changed(copy => copy.loops.push('Copy everything')), ['the worker runs the loop Copy everything, which the register lacks']);
  assert.deepEqual(changed(copy => { copy.loops = copy.loops.filter(name => name !== 'Card rows'); }), ['the loop Card rows is on the register and the worker does not run it']);
+});
+
+test('the check is red on a loop the register lists as gone that the worker runs again, or one gone with no reason (#1098)', () => {
+ assert.ok(!tree().loops.includes('Conversation archive marks'), 'the worker starts no archive loop');
+ assert.ok('Conversation archive marks' in (readRegister().gone || {}), 'the register lists the archive loop as gone');
+ assert.deepEqual(changed(copy => copy.loops.push('Conversation archive marks')), ['the worker runs the loop Conversation archive marks, which the register lacks', 'the worker runs the loop Conversation archive marks, which the register lists as gone']);
+ assert.deepEqual(changed(copy => { copy.register.loops['Conversation archive marks'] = { kind: 'pushes to the Engine', does: 'Back.' }; copy.loops.push('Conversation archive marks'); }),
+  ['the worker runs the loop Conversation archive marks, which the register lists as gone', 'the loop Conversation archive marks is on the register both running and gone']);
+ assert.deepEqual(changed(copy => { copy.register.gone['Conversation archive marks'].gone = ' '; }), ['the gone loop Conversation archive marks does not say what took its place']);
+ assert.deepEqual(changed(copy => { copy.register.gone['Conversation archive marks'].does = ''; }), ['the gone loop Conversation archive marks does not say what it did']);
 });
 
 test('the check is red when "off" on the register and the switch-off checks disagree', () => {
@@ -104,8 +115,9 @@ test('the four dead tables are off on the register, guarded by the removed featu
  }
 });
 
-test('the docs page is the register\'s, with the count of each group and kind (#1033)', () => {
+test('the docs page is the register\'s, with the count of each group and kind (#1033), and the loops that are gone (#1098)', () => {
  const page = registerPage(readRegister());
+ assert.match(page, /^\| Conversation archive marks \| Gave each archived or restored Conversation's session /m);
  assert.equal(readFileSync(PAGE, 'utf8'), page, `${PAGE} is stale: run node scripts/register.mjs write`);
  const { tables, loops } = registerCounts(readRegister());
  for (const [group, count] of Object.entries(tables)) assert.match(page, new RegExp(`^\\| ${group} \\| ${count} \\|$`, 'm'));

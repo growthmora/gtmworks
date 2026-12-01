@@ -6,11 +6,14 @@ import { AgentMissingLine } from '@/app/agent-missing';
 
 type Agent={id:string,connection_id:string,name:string,speciality:string,is_default:boolean};
 // The Company's Agents on its own Engine (#342: no Agent is attached by hand): the main Agent is the Company's own and
-// cannot be removed; an Owner removes another one.
+// cannot be removed; an Owner removes another one, for good, once confirmed.
 export default function CompanyHermesAgents({company,owner,initial}:{company:string,owner:boolean,initial:Agent[]}) {
  const {t}=useI18n(); const [agents,setAgents]=useState(initial); const [error,setError]=useState(''); const [pending,setPending]=useState(false);
  async function submit(event:FormEvent<HTMLFormElement>) {
   event.preventDefault(); const form=event.currentTarget; const fields=Object.fromEntries([...new FormData(form)].filter(([,value])=>value!==''));
+  // A removal deletes the Agent for good (#1099): its profile in the Engine and every Conversation with it.
+  const named=agents.find(agent=>agent.id===fields.agent)?.name??'';
+  if(!window.confirm(t('hermesRemoveAgentConfirm',named))) return;
   setPending(true); setError('');
   try {
    const response=await fetch('/api/hermes-agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...fields,company})});

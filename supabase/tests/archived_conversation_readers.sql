@@ -4,7 +4,8 @@ select plan(4);
 -- #674 (spec #667). Every list of current Conversations leaves archived ones out in the database. A Conversation's read
 -- rule does not change (its person still opens an archived one), so each function that runs as its owner and names the
 -- Conversations table, or the reader's own Conversations (own_conversations), either says what it does with
--- archived_at, or is decided below as needing nothing, with why. A new one fails here until it is decided.
+-- archived_at, or is decided below as needing nothing, with why. A new one fails here until it is decided. Since #1098
+-- the mark is the Engine session's own: the functions that ask are the previous release's (ADR 0023) and the old lists'.
 create temporary view conversation_table_readers as
 with source as (
  select p.oid::regprocedure as fn,regexp_replace(regexp_replace(p.prosrc,'/\*.*?\*/',' ','g'),'--[^\n]*',' ','g') as body
@@ -14,10 +15,11 @@ select fn,body ~ '\yarchived_at\y' as asks from source where body ~ 'public\.(co
 create temporary table decisions(fn text primary key, decision text not null check (decision in ('asks','exempt')), reason text not null check (btrim(reason)<>''));
 insert into decisions
  select fn,'asks','lists current Conversations only or archived ones only, archives, restores or brings one back, or keeps the Engine''s mark of it, by archived_at' from unnest(array[
-  'public.conversation_list(uuid,text,boolean,timestamptz,uuid,integer,text,text)','public.conversation_counts(uuid)','public.conversation_archive_stops(uuid,uuid[])',
+  'public.conversation_list(uuid,text,boolean,timestamptz,uuid,integer,text,text)','public.conversation_counts(uuid)',
   'public.archive_conversations(uuid,uuid[])','public.restore_conversations(uuid,uuid[])','public.restore_written_conversation()',
   'public.conversation_sessions_to_mark()','public.conversation_session_marked(uuid,boolean)','public.conversation_session_missing(uuid,boolean)']) fn
- union all select 'public.log_conversations_archived(uuid,uuid[],boolean)','asks','logs an archive or a restore its person made on the session (#881) and clears the old record''s mark by archived_at, so the worker never writes the session''s mark back'
+ union all select 'public.log_conversations_archived(uuid,uuid[],boolean)','exempt','logs an archive or a restore its person made on the session (#881); the mark is the Engine session''s own since #1098, and it lists no Conversations'
+ union all select 'public.conversation_archive_stops(uuid,uuid[])','exempt','names what archiving would stop in the Conversations its caller chose, from their work alone: the archived mark is the Engine session''s own since #1098, and it lists no Conversations'
  union all select fn,'exempt','the worker''s slow drift check (#881): it lists and forgets the rows whose sessions are gone from the Engine, archived or not, and lists none to a person' from unnest(array['public.conversation_drift()','public.forget_conversations(uuid,text[])']) fn
  union all select 'public.conversation_sessions_later(uuid[])','exempt','the worker''s: it puts off the Engine marks of the Conversations the worker names, whichever way they go, and lists none'
  union all select 'public.log_conversation_archive(uuid,boolean,uuid)','exempt','inside the database only: it writes the log row of the one Conversation an archive, a restore or a message just changed, and lists none'
@@ -30,7 +32,7 @@ insert into decisions
   'public.stop_conversation_handovers(uuid,uuid)','public.can_see_conversation_agent(uuid,uuid)','public.lead_key_settle(uuid)','public.conversation_agent_access(uuid)',
   'public.pin_run_model(uuid,uuid)','public.refuse_run_model(uuid,uuid)','public.refuse_conversation_model(uuid,uuid,jsonb)','public.answer_agent_request(uuid,bigint,boolean,text)',
   'public.card_chat_person(uuid,bigint)','public.card_wait(public.work_cards)','public.reply_card_waits(public.reply_cards)']) fn
- union all select 'public.start_engine_conversation(uuid,uuid,uuid,text)','asks','a send on the Engine (#876, #883) brings an archived Conversation back, by archived_at'
+ union all select 'public.start_engine_conversation(uuid,uuid,uuid,text)','exempt','a send on the Engine (#876, #883) in the one Conversation its caller names: the app brings an archived one back in its Engine, where the mark is kept since #1098, and it lists no Conversations'
  union all select 'public.record_permission_allowed(uuid,uuid,text[])','exempt','who allowed a command for good on the one Conversation its caller names (#883): it reads that row for its Agent, archived or not, and lists no Conversations'
  union all select fn,'exempt','the open Run of the one Conversation its caller names (#876), held and let go on its row: archived or not, it lists no Conversations' from unnest(array[
   'public.hold_conversation_run(uuid,uuid,text)','public.end_conversation_run(uuid,text)']) fn
@@ -56,6 +58,7 @@ insert into decisions
   'public.queue_conversation_turn(uuid,uuid,uuid,uuid,text,boolean)','public.conversation_stamp(uuid)']) fn
  union all select fn,'exempt','a trigger: it runs on a write the table''s own rules admitted and answers no caller; it reads the Conversation only to name its Agent on the log row (#1093)' from unnest(array[
   'public.conversation_reply_card()','public.keep_conversation_newest()','public.log_card_activity()','public.log_card_comment()','public.note_mentions()']) fn
+ union all select 'public.remove_agent_for_good(uuid,uuid)','exempt','removes every Conversation with the Agent an Owner removes for good (#1099), archived or not, once the Engine deleted its profile and sessions; it lists none'
  union all select fn,'exempt','the worker''s, callable by the service role only: it answers the worker, never a Member, and reads the Conversation only to name its Agent on the log row (#1093)' from unnest(array[
   'public.channel_reply_card()','public.channel_hand_to_agent(bigint,text,text,text,text,text)','public.close_handover_answer(bigint,text,text,text)',
   'public.close_handover_target(bigint,text,text,text)','public.close_note_run(bigint,text,text,text,bigint,bigint)','public.channel_run_card()']) fn;

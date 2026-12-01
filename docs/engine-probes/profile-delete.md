@@ -8,7 +8,7 @@ it answers 404 "does not exist", and it does not come back after a restart. The 
 leaves (`DELETE /api/profiles/<name>`). gtmworks's own reads then say `missing` for the Agent, its sessions and a second
 removal, but `unreachable` for its Routines, its Apps and a Run it had open on that Agent.
 
-Measured on 2026-12-01 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
+Measured on 2026-12-01 (D10 added for #1099 the same day) on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
 the image `scripts/engine-template.yml` pins, unmodified, on a throwaway Engine whose network has no route out. Nothing of
 production was touched.
 
@@ -33,6 +33,7 @@ A row whose rule is "Recorded" is a question the issue asks as "what happens": i
 | D7 | And after an Engine restart? | The profile does not come back. |
 | D8 | What does gtmworks see next? | Recorded, read with gtmworks's own driver. |
 | D9 | Is it the state Settings' removal leaves? | The Agent removed with `removeAgent` ends the same way. |
+| D10 | What does the board show for a Card given to the removed Agent (#1099, see #912)? | Recorded. |
 
 # 2. What the Engine answered
 
@@ -48,6 +49,7 @@ A row whose rule is "Recorded" is a question the issue asks as "what happens": i
 | D7 | **Not back** after an Engine restart. |
 | D8 | gtmworks's driver: `listProfiles` does not list it; `readAgent` `missing`; `readSessionList` `missing`; a second `removeAgent` `missing`; `readRoutines` `unreachable` and `readApps` `unreachable` (both read a 404 as the Engine not answering). |
 | D9 | **The same state.** `removeAgent` (Settings' way) answered `removed`; the Agent is not listed and reads `missing`. |
+| D10 | **The Card stays**, on the board, `ready`, still given to the removed profile, with its events (`created`); a dispatch five seconds after the removal starts no Run on it. The Engine neither moves nor deletes it. |
 
 # 3. Read, not run
 
@@ -58,7 +60,23 @@ A row whose rule is "Recorded" is a question the issue asks as "what happens": i
 - **The Work sandbox.** The removed Agent's folder in the Company's work folder (`/work/<profile>`) is the sandbox's and
   is not touched by `delete_profile`; no sandbox ran here.
 
-# 4. Verdict for spec #1124
+# 4. For #1099: removing an Agent deletes its profile
+
+The three questions #1099 asks, answered on the pinned Engine on 2026-12-01 (`sh docs/engine-probes/team-tools/run.sh delete`):
+
+- **Deleting a profile removes its sessions and its Routines**: D5, D6 and D7. Both live in the profile's own folder,
+  which goes; every route about them answers 404, and nothing comes back after a restart.
+- **A profile deleted while one of its Runs is open**: D1 and D4. The Engine deletes it at once and interrupts the open
+  turn; the Run then answers 404 "Unknown or unconfigured profile", which gtmworks's `readRun` reads as `unreachable`
+  (D4b). gtmworks removes the Agent's Conversations with its row in the same act, so no Conversation is left waiting on it.
+- **What the board shows for a Card whose assignee's profile is gone**: D10. The Card stays, `ready`, given to the gone
+  profile, and no Run starts on it. gtmworks's board shows it with no Agent working it: the profile is no longer one of
+  the Company's, so it is not hidden (a removed Agent hides nothing, #702), and the Card window draws the Runs, comments
+  and Agent of its history by the name and face the Agent's Look kept.
+
+None of these makes the removal unsafe: build #1099 as written.
+
+# 5. Verdict for spec #1124
 
 **The removal itself (#1136): build as written, with one named change.** Deleting the profile with the Engine's own
 `delete_profile` from inside the main Agent's Run is safe for that Run and for the Engine, and ends where Settings'
@@ -67,7 +85,7 @@ Agent itself (a Run it was reading, a Conversation's pending turn), because the 
 the `run_not_found` gtmworks's `readRun` waits for (D4b), and its Routines' and Apps' reads say `unreachable`, not gone
 (D8). The confirmation before it is `plugin-approval.md`'s verdict.
 
-# 5. The run
+# 6. The run
 
 ```
 engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
@@ -77,22 +95,23 @@ env file: /tmp/gtmworks-engine-stack/team-tools.env
 engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
 date 2026-12-01
 --- delete: a profile deleted from inside the main Agent's open Run
-D1 the Engine's answer to the tool: deleted | in 657 ms; it printed:  Profile: ag-dddddddddddddddddddddddddddddddd Path: /opt/data/profiles/ag-dddddddddddddddddddddddddddddddd Model: fake-model (custom) Skills: 44 This will permanently delete: • All config, API keys, memories, sessions, skills, cron jobs • Command alias (/opt/data/.local/bin/ag-dddddddddddddddddddddd
+D1 the Engine's answer to the tool: deleted | in 4234 ms; it printed:  Profile: ag-dddddddddddddddddddddddddddddddd Path: /opt/data/profiles/ag-dddddddddddddddddddddddddddddddd Model: fake-model (custom) Skills: 44 This will permanently delete: • All config, API keys, memories, sessions, skills, cron jobs • Command alias (/opt/data/.local/bin/ag-dddddddddddddddddddddd
 D2 the main Agent's own Run: completed, "the Agent is removed" | the Run that removed it goes on and ends
 D3 the Engine goes on: health 200, a new Run completed | 
 D4 the removed Agent's open Run: 404 Unknown or unconfigured profile | its turn was interrupted ("Interrupted during API call" in the tool's print); its record is gone with the profile
 D4b gtmworks's read of that Run: unreachable | lib/engine/runs.mjs readRun takes only a 404 run_not_found as a Run that will never finish; this 404 names the profile, so a Conversation open on the removed Agent would wait on it
 D5 the Engine's dashboard next: {"profiles":"not listed","sessions":"404","routines":"404","routine":"404","trigger":"404","soul":"404","newRun":"404"} | every route of the profile answers "Profile 'ag-dddddddddddddddddddddddddddddddd' does not exist."
 D6 its sessions and Routines: profile folder gone | its Routines were kept in its own folder (executions.db,jobs.json,output), its sessions in its own state.db: both went with it
+D10 a Card given to the removed Agent: on the board, ready, assignee the removed profile | the Card's read: found; its events: created; its Runs: none
 D7 after an Engine restart: not back | 
 D8 what gtmworks reads next: {"list":"not listed","agent":"missing","routines":"unreachable","sessions":"missing","apps":"unreachable","removeAgain":"missing"} | gtmworks's own driver on the deleted profile
 D9 the same Agent removed as Settings removes one: {"removed":"removed","list":"not listed","agent":"missing"} | DELETE /api/profiles/<name> through gtmworks's removeAgent ends in the same state
 probe complete
 ```
 
-The lines of `sh docs/engine-probes/team-tools/run.sh` (all four parts on one Engine, in order: connections, copy, approval, delete; 11 min 39 s) that are this part's, on 2026-12-01. The addresses are the stack's own network's; a line longer than 700 characters is cut with `…`.
+The lines of `sh docs/engine-probes/team-tools/run.sh delete` on 2026-12-01, the run that added D10 (#1099); the other answers are the ones the full run of all four parts gave that morning. The addresses are the stack's own network's; a line longer than 700 characters is cut with `…`.
 
-# 6. At each Engine pin bump
+# 7. At each Engine pin bump
 
 Run `sh docs/engine-probes/team-tools/run.sh delete` again. What #1136 would lean on: `hermes_cli.profiles.delete_profile`
 (already listed for the make tool in `plugin-tool.md`, section 10) stopping only the removed profile's adapter when it

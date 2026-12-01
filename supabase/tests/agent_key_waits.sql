@@ -145,11 +145,11 @@ select results_eq($$select name,profile,tools_confirmed,waits from placed where 
  'both on Lead''s profile as before, with no profile of their own and no wait');
 
 set local role authenticated;
-select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select agent from made where name='waiting'))$$,'the Owner removes the Agent with its own profile');
-select results_eq($$select profile,kind,agent,name from public.company_key_profiles('10000000-0000-0000-0000-000000000001') where kind='removed'$$,
- $$select profile,'removed'::text,agent,'Writer'::text from made where name='waiting'$$,'its profile is still listed, as removed, for the next key removal');
+select lives_ok($$select public.remove_agent_for_good('10000000-0000-0000-0000-000000000001',(select agent from made where name='waiting'))$$,'the Owner removes the Agent with its own profile');
+select is((select count(*)::int from public.company_key_profiles('10000000-0000-0000-0000-000000000001') where kind='removed' or profile=(select profile from made where name='waiting')),0,
+ 'its profile is not listed for a key: removing an Agent deletes its profile in the Engine (#1099)');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select is((select count(*)::int from public.company_key_profiles('10000000-0000-0000-0000-000000000001') where kind='removed'),1,'a member reads it too');
+select is((select count(*)::int from public.company_key_profiles('10000000-0000-0000-0000-000000000001') where kind='removed'),0,'nor to a member');
 select set_config('request.jwt.claim.sub','e2990000-0000-0000-0000-000000000099',true);
 select is((select count(*)::int from public.company_key_profiles('10000000-0000-0000-0000-000000000001')),0,'a person outside the Company does not');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
@@ -158,7 +158,7 @@ reset role;
 set local role service_role;
 select lives_ok($$select public.forget_agent_profile_leftovers('10000000-0000-0000-0000-000000000002',array[(select profile from made where name='waiting')])$$,'the server forgets it in the other Company');
 reset role;
-select is((select count(*)::int from public.agent_profile_leftovers where company_id='10000000-0000-0000-0000-000000000001'),1,'which leaves it listed here');
+select is((select count(*)::int from public.agent_profile_leftovers where company_id='10000000-0000-0000-0000-000000000001'),0,'no removal keeps its profile on the switched-off record (#1099)');
 set local role service_role;
 select lives_ok($$select public.forget_agent_profile_leftovers('10000000-0000-0000-0000-000000000001',array[(select profile from made where name='waiting')])$$,'a removal left it holding no key');
 reset role;
