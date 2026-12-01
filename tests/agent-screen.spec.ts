@@ -358,6 +358,38 @@ test('a page that loses its connection while in control has it again on reconnec
  await expect(view.getByRole('button',{name:'Take control'})).toBeVisible();
 });
 
+// #907: the card reads the Screen's state again every ten seconds, and on a slow machine the Engine can answer one late.
+// A read that fails once the Screen was read keeps what the card and the open view show: the view, its socket and the
+// control in it stay, so a page that then loses its connection still says control went back.
+test('a state read that fails while the view is open keeps the view and the control in it',async({page})=>{
+ fake.settings.screens.set(adsProfile,{running:true}); fake.settings.screens.set(seoProfile,{});
+ const taken=controlRows('agent_screen_taken').length, given=controlRows('agent_screen_given_back').length;
+ const {card}=await openScreen(page,'omar@example.com');
+ await card.getByRole('button',{name:'Watch',exact:true}).click();
+ const view=page.getByRole('dialog',{name:'Ads’s screen'});
+ await view.getByRole('button',{name:'Take control'}).click();
+ await view.getByRole('button',{name:'Allow for this session'}).click();
+ const done=view.getByRole('button',{name:'Done',exact:true});
+ await expect(done).toBeVisible();
+ await expect.poll(()=>fake.settings.screens.get(adsProfile)?.holder).toBe('human');
+
+ const stateRead=/\/api\/agent-screen\?/;
+ await page.route(stateRead,route=>route.fulfill({status:503,json:{error:'agentScreenUnreachable'}}));
+ await page.waitForResponse(response=>stateRead.test(response.url())&&response.status()===503,{timeout:15000});
+ await page.waitForTimeout(500);
+ await expect(done).toBeVisible();
+ await expect(view.getByText('You have control').first()).toBeVisible();
+ await expect(card.getByRole('heading',{level:3})).toHaveText('Agent’s screenAwake');
+ expect(fake.settings.screens.get(adsProfile)?.holder).toBe('human');
+ expect(controlRows('agent_screen_taken').length).toBe(taken+1);
+ expect(controlRows('agent_screen_given_back').length).toBe(given);
+ await page.unroute(stateRead);
+
+ await done.click();
+ await expect(page.locator('.toast')).toContainText('Gave control back to Ads');
+ await expect.poll(()=>fake.settings.screens.get(adsProfile)?.holder).toBe('agent');
+});
+
 test('while one person holds the Screen, another sees Watching only with who has control and no picture of what is typed',async({page,browser})=>{
  fake.settings.screens.set(adsProfile,{running:true});
  const {card}=await openScreen(page,'omar@example.com');
