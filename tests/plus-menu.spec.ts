@@ -16,8 +16,8 @@ const contributor='20000000-0000-0000-0000-000000000003';
 const profile=`co-${company.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const id=(n:number)=>`68153000-0000-0000-0000-${String(n).padStart(12,'0')}`;
-// Faye's empty chat is the one open; Reach is the Agent called. Reach is hidden from the Contributor (مراجع). Reach was
-// made from the meta role and Sage from the writer role (#159); Faye was made by hand, so its role commands none.
+// Faye's empty chat is the one open; Reach is the Agent called. Reach is hidden from the Contributor (مراجع). No Agent
+// has a ready-made role (#1097), so the Commands are "/agent" alone.
 const [faye,reach,sage]=[id(11),id(12),id(13)];
 
 test.describe.configure({mode:'serial'});
@@ -29,9 +29,9 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`do $$ begin
   update public.people set language='en' where id in ('${omar}','${contributor}');
-    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,template) values
-   ('${faye}','${company}','${id(1)}','Faye','Marketing','${profile}',null),('${reach}','${company}','${id(2)}','Reach','Outreach','${profile}','meta'),
-   ('${sage}','${company}','${id(3)}','Sage','SEO','${profile}','writer');
+    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values
+   ('${faye}','${company}','${id(1)}','Faye','Marketing','${profile}'),('${reach}','${company}','${id(2)}','Reach','Outreach','${profile}'),
+   ('${sage}','${company}','${id(3)}','Sage','SEO','${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${contributor}','${faye}');
@@ -96,32 +96,29 @@ test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Age
   expect(seen).not.toContain('Reach');
   // Connect apps is every Member's (#158; design-reference: plusMenuHTML's open-apps item), drawn once its code arrives.
   await expect.poll(()=>groups(page)).toEqual({'Call an agent':seen,'Commands':['Ask for a new agent','Attach a file','Connect apps']});
-  // Reach was made from the meta role but is hidden from this Member, so its command is not listed (#159).
-  expect((await groups(page)).Commands).not.toContain('New campaign with Reach');
   await expect(page.getByRole('menu').locator('.menu__item .face')).toHaveCount(seen.length);
   await expect(page.getByRole('menuitem',{name:/Reach/})).toHaveCount(0);
  }
 });
 
-test('in a Conversation the Commands name the Agent each role was given, after "/" and in the "+" menu',async({page})=>{
+test('in a Conversation the Commands are /agent alone, after "/" and in the "+" menu',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
  const plus=page.getByRole('button',{name:/^More: call someone, commands/});
  await plus.click();
- // Reach is this Company's meta Agent and Sage its writer; no Agent was made from numbers or hook, so those two commands
- // are not listed. /agent comes last among the Commands and Connect apps after them (#159; design-reference: CMDS).
- await expect.poll(async()=>(await groups(page)).Commands).toEqual(['New campaign with Reach','New SEO article from Sage','Ask for a new agent','Attach a file','Connect apps']);
- // The "/" list offers the same Commands, each naming its Agent, with the command in code after the line; opening it
- // closes the "+" menu.
+ // No Agent was made from a ready-made role (#1097), so no job command is listed; Connect apps comes after /agent
+ // (design-reference: CMDS).
+ await expect.poll(async()=>(await groups(page)).Commands).toEqual(['Ask for a new agent','Attach a file','Connect apps']);
+ // The "/" list offers the same Command, with the command in code after the line; opening it closes the "+" menu.
  await page.getByRole('textbox',{name:'Message'}).fill('/');
  const options=page.getByRole('listbox',{name:'Suggestions'}).getByRole('option');
- await expect(options).toHaveCount(3);
- expect(await options.allTextContents()).toEqual(['New campaign with Reach/campaign','New SEO article from Sage/article','Ask for a new agent/agent']);
+ await expect(options).toHaveCount(1);
+ expect(await options.allTextContents()).toEqual(['Ask for a new agent/agent']);
  await expect(page.getByRole('menu')).toHaveCount(0);
 });
 
 test('integration: on the Engine a command typed in an Agent\'s own Conversation runs there, as typed, with no handoff',async({page})=>{
- // Item 4: nothing in the send path reads a command. "Reach" is this Company's meta Agent, and a command in Faye's
- // Conversation starts Faye's one Run with the words as typed.
+ // Item 4: nothing in the send path reads a command: a command in Faye's Conversation starts Faye's one Run with
+ // the words as typed.
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  const conversation=randomUUID();
  await send(page,conversation,'Plan the launch',faye);

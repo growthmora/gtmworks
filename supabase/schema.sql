@@ -188,7 +188,6 @@ begin
   continue when agent_name='' or exists(select 1 from public.hermes_agents a where a.id=agent)
    or exists(select 1 from public.agent_profile_leftovers l where l.profile=entry->>'profile')
    or exists(select 1 from public.company_log g where g.company_id=c and g.agent_id=agent and g.action='agent_removed');
-  insert into public.agent_profiles(agent_id,company_id,tools_confirmed,tools_pending) values(agent,c,true,true);
   insert into public.hermes_agents(id,company_id,profile,name,speciality,requested_by)
    values(agent,c,public.agent_engine_profile(agent),agent_name,job,asker);
   perform public.log_agent_event(c,asker,null,agent,case when asker is null then 'FOUND_HERMES_AGENT' else 'MAIN_MADE_HERMES_AGENT' end,
@@ -406,13 +405,13 @@ CREATE FUNCTION public.agent_key_wait_work() RETURNS TABLE(company_id uuid, agen
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select w.company_id,w.agent_id,p.profile,s.profile,k.profile,
+ select w.company_id,w.agent_id,o.profile,s.profile,k.profile,
   (select coalesce(max(h.version),0) from public.company_key_holds h where h.company_id=w.company_id)
  from public.agent_key_waits w
- join public.agent_profiles p on p.agent_id=w.agent_id and p.company_id=w.company_id and p.tools_confirmed
+ cross join lateral (select public.agent_own_profile(w.company_id,w.agent_id) as profile) o
  join public.company_shared_spaces s on s.company_id=w.company_id
  join public.hermes_agents k on k.company_id=w.company_id and k.is_default and k.profile is not null
- where public.company_holds_provider_key(w.company_id)
+ where o.profile is not null and public.company_holds_provider_key(w.company_id)
  order by w.id;
 $$;
 
@@ -503,8 +502,7 @@ CREATE FUNCTION public.agent_look_in_use(look public.agent_looks) RETURNS boolea
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select exists(select 1 from public.hermes_agents a where a.id=look.agent_id and a.company_id=look.company_id)
-  or exists(select 1 from public.lead_agent_requests r where r.id=look.request_id and r.state='waiting');
+ select exists(select 1 from public.hermes_agents a where a.id=look.agent_id and a.company_id=look.company_id);
 $$;
 
 ALTER FUNCTION public.agent_look_in_use(look public.agent_looks) OWNER TO postgres;
@@ -579,6 +577,20 @@ CREATE FUNCTION public.agent_open_run(c uuid, agent uuid) RETURNS TABLE(started_
 $$;
 
 ALTER FUNCTION public.agent_open_run(c uuid, agent uuid) OWNER TO postgres;
+
+--
+-- Name: agent_own_profile(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_own_profile(c uuid, agent uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select a.profile from public.hermes_agents a
+ where a.id=agent and a.company_id=c and a.profile=public.agent_engine_profile(a.id);
+$$;
+
+ALTER FUNCTION public.agent_own_profile(c uuid, agent uuid) OWNER TO postgres;
 
 --
 -- Name: agent_permission_grants(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -742,6 +754,39 @@ begin
 end $_$;
 
 ALTER FUNCTION public.agent_propose_change(conversation uuid, run text, call text, agent_name text, change text, setting text, value jsonb, reason text) OWNER TO postgres;
+
+--
+-- Name: agent_role_look(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_role_look(c uuid, role text) RETURNS TABLE(colour text, temperament text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ with used as (select l.colour,l.temperament from public.agent_looks l where l.company_id=c and public.agent_look_in_use(l))
+ select
+  (select o.k from unnest(public.agent_look_choices('colour')) with ordinality o(k,n)
+    order by (select count(*) from used u where u.colour=o.k),o.k='indigo',o.n limit 1),
+  coalesce(public.agent_role_mood(role),
+   (select o.k from unnest(public.agent_look_choices('temperament')) with ordinality o(k,n)
+     order by (select count(*) from used u where u.temperament=o.k),o.n limit 1));
+$$;
+
+ALTER FUNCTION public.agent_role_look(c uuid, role text) OWNER TO postgres;
+
+--
+-- Name: agent_role_mood(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_role_mood(role text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+ select case role when 'meta' then 'energetic' when 'hook' then 'caring' when 'writer' then 'dreamy'
+  when 'numbers' then 'neat' when 'coder' then 'calm' end;
+$$;
+
+ALTER FUNCTION public.agent_role_mood(role text) OWNER TO postgres;
 
 --
 -- Name: agent_role_temperament(text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -4201,18 +4246,15 @@ ALTER FUNCTION public.company_addable_people(c uuid) OWNER TO postgres;
 -- Name: company_agent_models(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.company_agent_models(c uuid) RETURNS TABLE(agent uuid, name text, profile text, own boolean, choosable boolean, model_choice text, subagents boolean)
+CREATE FUNCTION public.company_agent_models(c uuid) RETURNS TABLE(agent uuid, name text, profile text, own boolean, choosable boolean)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
  select a.id,a.name,a.profile,
-  public.is_profile_keeper(c,a.id) or exists(select 1 from public.agent_profiles ap where ap.agent_id=a.id and ap.company_id=c and ap.profile=a.profile),
-  case when g.agent_id is not null then g.profile=a.profile else public.keeps_profile_alone(c,a.id) end,
-  case when g.agent_id is not null then g.model_choice when public.is_profile_keeper(c,a.id) then p.model_choice end,
-  case when g.agent_id is not null then g.subagents when public.is_profile_keeper(c,a.id) then p.subagents else false end
+  public.is_profile_keeper(c,a.id) or public.agent_own_profile(c,a.id) is not null,
+  case when public.agent_own_profile(c,a.id) is not null then true else public.keeps_profile_alone(c,a.id) end
  from public.hermes_agents a
   join public.company_profiles p on p.company_id=c
-  left join public.agent_profiles g on g.agent_id=a.id and g.company_id=c
  where a.company_id=c and public.can_see_agent(c,a.id)
   and (a.profile=p.profile or a.profile=public.agent_engine_profile(a.id))
  order by a.is_default desc,a.name,a.id;
@@ -4229,8 +4271,7 @@ CREATE FUNCTION public.company_app_agents(c uuid) RETURNS TABLE(agent uuid, name
     SET search_path TO ''
     AS $$
  select a.id,a.name,a.connection_id,a.profile,a.is_default,
-  (a.profile=p.profile and a.id=public.company_profile_keeper(c))
-   or exists(select 1 from public.agent_profiles g where g.agent_id=a.id and g.company_id=c and g.profile=a.profile)
+  (a.profile=p.profile and a.id=public.company_profile_keeper(c)) or public.agent_own_profile(c,a.id) is not null
  from public.hermes_agents a join public.company_profiles p on p.company_id=c
  where a.company_id=c and public.can_see_agent(c,a.id)
   and (a.profile=p.profile or a.profile=public.agent_engine_profile(a.id))
@@ -4266,7 +4307,8 @@ CREATE FUNCTION public.company_engine_target(c uuid) RETURNS TABLE(profile text,
   coalesce(array(select x.profile from (
     select p.profile, true as own from public.company_profiles p where p.company_id=c
     union all
-    select a.profile, false from public.agent_profiles a where a.company_id=c) x order by x.own desc, x.profile),'{}'::text[])
+    select o.profile, false from public.hermes_agents a cross join lateral (select public.agent_own_profile(c,a.id) as profile) o
+     where a.company_id=c and o.profile is not null) x order by x.own desc, x.profile),'{}'::text[])
  where public.is_member(c);
 $$;
 
@@ -4300,11 +4342,11 @@ CREATE FUNCTION public.company_key_profiles(c uuid) RETURNS TABLE(profile text, 
   select p.profile,'company',k.id,k.name,1 from public.company_profiles p
    left join public.hermes_agents k on k.company_id=c and k.id=public.company_profile_keeper(c) where p.company_id=c
   union all
-  select a.profile,'agent',a.agent_id,g.name,2 from public.agent_profiles a
-   left join public.hermes_agents g on g.company_id=c and g.id=a.agent_id where a.company_id=c
+  select o.profile,'agent',a.id,a.name,2 from public.hermes_agents a cross join lateral (select public.agent_own_profile(c,a.id) as profile) o
+   where a.company_id=c and o.profile is not null
   union all
   select l.profile,'removed',l.agent_id,l.agent_name,3 from public.agent_profile_leftovers l
-   where l.company_id=c and not exists(select 1 from public.agent_profiles a where a.profile=l.profile)
+   where l.company_id=c and not exists(select 1 from public.hermes_agents a where a.profile=l.profile)
  ) x
  where public.is_member(c) and exists(select 1 from public.company_profiles p where p.company_id=c)
  order by x.rank,x.profile;
@@ -5543,17 +5585,12 @@ ALTER FUNCTION public.end_permission_revoke(c uuid, agent uuid) OWNER TO postgre
 -- Name: engine_tools_due(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.engine_tools_due() RETURNS TABLE(company_id uuid, profile text, subagents boolean)
+CREATE FUNCTION public.engine_tools_due() RETURNS TABLE(company_id uuid, profile text)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $_$
- select due.company_id,due.profile,due.subagents from (
-  select distinct a.company_id,a.profile,
-   -- The main Agent's switch is kept on its Company profile (#425), so a co- profile reads it there, the same for every
-   -- Agent that still names that profile; an Agent's own profile reads its own.
-   case when a.profile like 'co-%' then coalesce((select c.subagents from public.company_profiles c where c.profile=a.profile),false)
-    else coalesce((select p.subagents from public.agent_profiles p where p.profile=a.profile and p.agent_id=a.id),false) end as subagents,
-   md5(a.profile||date_trunc('minute',now())::text) as turn
+ select due.company_id,due.profile from (
+  select distinct a.company_id,a.profile,md5(a.profile||date_trunc('minute',now())::text) as turn
   from public.hermes_agents a where a.profile ~ '^(co|ag)-[0-9a-f]{32}$') due
  order by due.turn limit 500;
 $_$;
@@ -5711,10 +5748,10 @@ begin
   return '{}';
  end if;
  if not coalesce(kept,false) then return '{}'; end if;
- delete from public.agent_key_waits w using public.agent_profiles p
-  where w.company_id=c and p.agent_id=w.agent_id and p.company_id=c and p.profile=any(coalesce(reached,'{}'));
- return array(select p.profile from public.agent_key_waits w join public.agent_profiles p on p.agent_id=w.agent_id and p.company_id=w.company_id
-  where w.company_id=c order by w.id);
+ delete from public.agent_key_waits w
+  where w.company_id=c and public.agent_own_profile(c,w.agent_id)=any(coalesce(reached,'{}'));
+ return array(select o.profile from public.agent_key_waits w cross join lateral (select public.agent_own_profile(w.company_id,w.agent_id) as profile) o
+  where w.company_id=c and o.profile is not null order by w.id);
 end $_$;
 
 ALTER FUNCTION public.finish_provider_key_change(c uuid, key_provider text, now_held boolean, reached text[], answered boolean) OWNER TO postgres;
@@ -5880,11 +5917,31 @@ CREATE FUNCTION public.give_made_agent_look() RETURNS trigger
     SET search_path TO ''
     AS $$
 begin
- perform public.give_agent_look(new.company_id,new.id,new.is_default,new.template);
+ perform public.give_new_agent_look(new.company_id,new.id,new.is_default);
  return null;
 end $$;
 
 ALTER FUNCTION public.give_made_agent_look() OWNER TO postgres;
+
+--
+-- Name: give_new_agent_look(uuid, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.give_new_agent_look(c uuid, agent uuid, main boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare hue text; mood text;
+begin
+ perform pg_advisory_xact_lock(hashtextextended('agent_looks:'||c::text,0));
+ if exists(select 1 from public.agent_looks l where l.agent_id=agent) then return; end if;
+ if main then hue:='indigo'; mood:='calm';
+ else select a.colour,a.temperament into hue,mood from public.agent_role_look(c,null) a;
+ end if;
+ insert into public.agent_looks(agent_id,company_id,auto_shape,auto_colour,auto_temperament) values(agent,c,'circle',hue,mood);
+end $$;
+
+ALTER FUNCTION public.give_new_agent_look(c uuid, agent uuid, main boolean) OWNER TO postgres;
 
 --
 -- Name: good_morning_agents(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -5984,7 +6041,8 @@ CREATE FUNCTION public.guard_agent_profile_agent() RETURNS trigger
     SET search_path TO ''
     AS $_$
 begin
- if new.profile ~ '^ag-[0-9a-f]{32}$' and not exists(select 1 from public.agent_profiles p where p.profile=new.profile and p.agent_id=new.id and p.company_id=new.company_id) then
+ if new.profile ~ '^ag-[0-9a-f]{32}$' and (new.profile is distinct from public.agent_engine_profile(new.id)
+  or (tg_op='UPDATE' and new.company_id is distinct from old.company_id)) then
   raise exception 'hermesProfileNotShared' using errcode='42501'; end if;
  return new;
 end $_$;
@@ -6652,8 +6710,7 @@ CREATE FUNCTION public.is_company_lead(c uuid, agent uuid) RETURNS boolean
     SET search_path TO ''
     AS $$
  select exists(select 1 from public.hermes_agents a
-  where a.id=agent and a.company_id=c and a.is_default
-   and (a.profile=public.company_engine_profile(c) or exists(select 1 from public.agent_profiles p where p.profile=a.profile and p.agent_id=a.id and p.company_id=c)));
+  where a.id=agent and a.company_id=c and a.is_default and a.profile=public.company_engine_profile(c));
 $$;
 
 ALTER FUNCTION public.is_company_lead(c uuid, agent uuid) OWNER TO postgres;
@@ -6734,7 +6791,8 @@ CREATE FUNCTION public.keep_agent_profile_leftover() RETURNS trigger
     AS $$
 begin
  insert into public.agent_profile_leftovers(profile,company_id,agent_id,agent_name)
-  select p.profile,p.company_id,p.agent_id,old.name from public.agent_profiles p where p.agent_id=old.id and p.company_id=old.company_id
+  select o.profile,old.company_id,old.id,old.name from (select public.agent_own_profile(old.company_id,old.id) as profile) o
+  where o.profile is not null
   on conflict (profile) do nothing;
  return old;
 end $$;
@@ -9376,6 +9434,20 @@ $$;
 ALTER FUNCTION public.ready_made_looks(c uuid, templates text[]) OWNER TO postgres;
 
 --
+-- Name: ready_role_looks(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.ready_role_looks(c uuid, roles text[]) RETURNS TABLE(role text, shape text, colour text, temperament text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select r.k,'circle',a.colour,a.temperament from unnest(roles) r(k) cross join lateral public.agent_role_look(c,r.k) a
+ where public.is_member(c);
+$$;
+
+ALTER FUNCTION public.ready_role_looks(c uuid, roles text[]) OWNER TO postgres;
+
+--
 -- Name: record_agent_profile(uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9543,8 +9615,7 @@ CREATE FUNCTION public.record_company_profile_made(c uuid, engine_profile text) 
     AS $$
 begin
  if engine_profile is distinct from public.company_engine_profile(c) then raise exception 'companyProfileInvalid' using errcode='22023'; end if;
- insert into public.company_profiles(company_id,profile,tools_confirmed,tools_pending) values (c,engine_profile,true,false)
-  on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
+ insert into public.company_profiles(company_id,profile) values (c,engine_profile) on conflict (company_id) do nothing;
 end $$;
 
 ALTER FUNCTION public.record_company_profile_made(c uuid, engine_profile text) OWNER TO postgres;
@@ -10074,7 +10145,8 @@ CREATE FUNCTION public.release_agent_key_wait(agent uuid, engine_profile text, s
 declare c uuid;
 begin
  perform pg_advisory_xact_lock(hashtextextended('hermes_agents',0));
- select p.company_id into c from public.agent_profiles p where p.agent_id=agent and p.profile=engine_profile;
+ select a.company_id into c from public.hermes_agents a
+  where a.id=agent and public.agent_own_profile(a.company_id,a.id)=engine_profile;
  if not found or seen is null then return false; end if;
  if exists(select 1 from public.company_key_holds h where h.company_id=c and (h.version>seen or h.changing)) then return false; end if;
  delete from public.agent_key_waits w where w.agent_id=agent and w.company_id=c;
@@ -19962,6 +20034,12 @@ REVOKE ALL ON FUNCTION public.agent_open_run(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.agent_open_run(c uuid, agent uuid) TO authenticated;
 
 --
+-- Name: FUNCTION agent_own_profile(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_own_profile(c uuid, agent uuid) FROM PUBLIC;
+
+--
 -- Name: FUNCTION agent_permission_grants(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20001,6 +20079,18 @@ GRANT ALL ON FUNCTION public.agent_profile_work() TO service_role;
 
 REVOKE ALL ON FUNCTION public.agent_propose_change(conversation uuid, run text, call text, agent_name text, change text, setting text, value jsonb, reason text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.agent_propose_change(conversation uuid, run text, call text, agent_name text, change text, setting text, value jsonb, reason text) TO service_role;
+
+--
+-- Name: FUNCTION agent_role_look(c uuid, role text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_role_look(c uuid, role text) FROM PUBLIC;
+
+--
+-- Name: FUNCTION agent_role_mood(role text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_role_mood(role text) FROM PUBLIC;
 
 --
 -- Name: FUNCTION agent_role_temperament(template text); Type: ACL; Schema: public; Owner: postgres
@@ -21507,6 +21597,12 @@ REVOKE ALL ON FUNCTION public.give_agent_look(c uuid, agent uuid, main boolean, 
 REVOKE ALL ON FUNCTION public.give_made_agent_look() FROM PUBLIC;
 
 --
+-- Name: FUNCTION give_new_agent_look(c uuid, agent uuid, main boolean); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.give_new_agent_look(c uuid, agent uuid, main boolean) FROM PUBLIC;
+
+--
 -- Name: FUNCTION good_morning_agents(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22667,6 +22763,13 @@ GRANT ALL ON FUNCTION public.read_channel_mention(ch uuid, message bigint) TO au
 
 REVOKE ALL ON FUNCTION public.ready_made_looks(c uuid, templates text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.ready_made_looks(c uuid, templates text[]) TO authenticated;
+
+--
+-- Name: FUNCTION ready_role_looks(c uuid, roles text[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.ready_role_looks(c uuid, roles text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ready_role_looks(c uuid, roles text[]) TO authenticated;
 
 --
 -- Name: FUNCTION record_agent_profile(agent uuid, engine_profile text, subagents_written boolean); Type: ACL; Schema: public; Owner: postgres

@@ -132,9 +132,8 @@ export default async function Shell({company,companies,personId,personName,role,
  const framed=company?.id?<AppsSheetProvider company={company.id} person={personId} owner={owner} rtl={language==='ar'}>{frame}</AppsSheetProvider>:frame;
  const shown=<FirstRunGate question={question}>{framed}</FirstRunGate>;
  // The composer's "+" menu calls the Agents this Member sees, as the sidebar lists them (#153); the "@" list offers the
- // same Agents with the line under each name, their state and role (#154; design-reference: mentionMenu). Each Agent
- // carries the ready-made role it was made from, so the Commands can name it (#159).
- const callable=agents.map(({id,connection_id,name,speciality,template})=>({id,connection_id,name,speciality,role:template,status:states[id]??'idle'}));
+ // same Agents with the line under each name and their state (#154; design-reference: mentionMenu).
+ const callable=agents.map(({id,connection_id,name,speciality})=>({id,connection_id,name,speciality,status:states[id]??'idle'}));
  // Its Connect apps and Model (#158) read the Company and whether this reader is its Owner.
  const place=company?.id?{company:company.id,owner}:null;
  return <ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}>{company?.id?<SidebarLive company={company.id} person={personId} states={states}>{shown}</SidebarLive>:shown}</ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace>;

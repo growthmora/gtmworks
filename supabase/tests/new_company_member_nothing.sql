@@ -26,6 +26,7 @@ insert into off_tables(name) values
  ('agent_change_proposals'),
  ('agent_handovers'),
  ('agent_morning_leases'),
+ ('agent_profiles'),
  ('agent_requests'),
  ('agent_rules'),
  ('approval_steps'),

@@ -29,26 +29,18 @@ export function readyRoles(language:Language,alone:boolean,looks:Partial<Record<
  });
 }
 
-// The look each role's Agent would be made with now (public.ready_made_looks, #697): its role's temperament and the
-// colour its Company uses least, so the gallery's face is the made Agent's. A failed read draws the faces plain.
+// The look each role's Agent would be made with now (public.ready_role_looks, #697): its role's temperament and the
+// colour its Company uses least. A failed read draws the faces plain.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function readyRoleLooks(db:any,company:string):Promise<Partial<Record<string,AgentLook>>> {
- const {data,error}=await db.rpc('ready_made_looks',{c:company,templates:Object.keys(roleTemplates)});
+ const {data,error}=await db.rpc('ready_role_looks',{c:company,roles:Object.keys(roleTemplates)});
  if(error||!data) return {};
- return Object.fromEntries((data as ({template:string}&AgentLook)[]).map(row=>[row.template,{shape:row.shape,colour:row.colour,temperament:row.temperament}]));
+ return Object.fromEntries((data as ({role:string}&AgentLook)[]).map(row=>[row.role,{shape:row.shape,colour:row.colour,temperament:row.temperament}]));
 }
 
 // What a new Agent's empty chat says it does and hands back, and its sentence to try (#170; design-reference:
-// newAgentEmptyHTML), in the reader's language. An Agent made without a ready-made role has no line or hand-back of its
-// own and is tried with the general sentence, as is a role whose sentence is missing from the reader's catalogue.
-export function roleStart(language:Language,alone:boolean,template:string|null|undefined):{line:string|null,handoff:string|null,example:string} {
- const text=catalogues[language];
- if(!template||!Object.hasOwn(roleTemplates,template)) return {line:null,handoff:null,example:text.exampleGeneral};
- return {line:text[`line.${template}`]||null,handoff:(alone&&text[`handAlone.${template}`])||text[`hand.${template}`]||null,example:text[`example.${template}`]||text.exampleGeneral};
-}
-
-// The first sentence an Agent with a ready-made role tries (#171; design-reference: AGENTS[ag].example): null when it has
-// no role of its own, so the picker's second suggestion says "Write it what you need" instead.
-export function roleSentence(language:Language,template:string|null|undefined):string|null {
- return template&&Object.hasOwn(roleTemplates,template)?catalogues[language][`example.${template}`]||null:null;
+// newAgentEmptyHTML), in the reader's language. An Agent is made with no ready-made role of its own (#1097), so it has
+// no line or hand-back of its own and is tried with the general sentence.
+export function newAgentStart(language:Language):{line:null,handoff:null,example:string} {
+ return {line:null,handoff:null,example:catalogues[language].exampleGeneral};
 }

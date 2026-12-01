@@ -21,7 +21,8 @@ select json_build_object(
   and position('tools_confirmed' in pg_get_functiondef('public.agent_profile_refusal(text,uuid,uuid)'::regprocedure))=0
   and position('agentToolsPending' in pg_get_functiondef('public.reserve_conversation_run(uuid,uuid,uuid,uuid,text)'::regprocedure))>0
   and position('agentToolsPending' in pg_get_functiondef('public.claim_conversation_turn(uuid)'::regprocedure))>0,
- 'health_reads_the_sub_agents_choice',position('subagents' in pg_get_function_result('public.engine_tools_due()'::regprocedure))>0,
+ -- Every Agent has sub-agents since #1055, and the health list reads no switch since #1097.
+ 'health_reads_no_sub_agents_choice',position('subagents' in pg_get_function_result('public.engine_tools_due()'::regprocedure))=0,
  'the_worker_records_the_read_back',position('tools_confirmed' in pg_get_functiondef('public.record_company_profile(uuid,text,boolean)'::regprocedure))>0
   and position('tools_confirmed' in pg_get_functiondef('public.record_agent_profile(uuid,text,boolean)'::regprocedure))>0
   and position('subagents_written' in pg_get_functiondef('public.record_agent_profile(uuid,text,boolean)'::regprocedure))>0

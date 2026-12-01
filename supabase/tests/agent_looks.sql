@@ -26,7 +26,7 @@ select is(pg_temp.look('lead'),'circle indigo calm','the main Agent is an indigo
 select is((select picked_shape is null and picked_colour is null and picked_temperament is null from public.agent_looks where agent_id='d6960000-0000-0000-0000-000000000001'),true,
  'and nothing of it is picked');
 
--- 2. Lead makes the ready-made roles: each takes its role's temperament and the colour its Company uses least, indigo last.
+-- 2. Lead makes the ready-made roles: each takes the colour its Company uses least, indigo last.
 set local role service_role;
 insert into named select 'reach',(public.lead_create_agent(conversation=>'c6960000-0000-0000-0000-000000000001',run=>'run-1',call=>'call-1',agent_name=>'Reach',job=>'Runs the ads.',apps=>'{}',template=>'meta')->>'agent')::uuid;
 insert into named select 'hook',(public.lead_create_agent(conversation=>'c6960000-0000-0000-0000-000000000001',run=>'run-1',call=>'call-2',agent_name=>'Hook',job=>'Reviews the ads.',apps=>'{}',template=>'hook',own_profile=>true)->>'agent')::uuid;
@@ -35,9 +35,11 @@ insert into named select 'coder',(public.lead_create_agent(conversation=>'c69600
 -- The previous app version's call, with its old arguments only.
 insert into named select 'writer',(public.lead_create_agent('c6960000-0000-0000-0000-000000000001','run-1','call-5','Writer','Writes the blog.','{}','writer',null)->>'agent')::uuid;
 reset role;
+-- Since #1097 a face given as an Agent's row is written reads no template: each of the previous release's role Agents
+-- takes the temperament its Company uses least, as an Agent made with no role does, and still a colour of its own.
 select results_eq($$select pg_temp.look(w) from unnest(array['reach','hook','numbers','coder','writer']) with ordinality u(w,n) order by n$$,
- $$values ('circle violet energetic'),('circle sky caring'),('circle teal neat'),('circle jade calm'),('circle rose dreamy')$$,
- 'ads energetic, the ad reviewer caring, numbers neat, the coder calm and the writer dreamy, each in a colour of its own');
+ $$values ('circle violet energetic'),('circle sky warm'),('circle teal dreamy'),('circle jade neat'),('circle rose caring')$$,
+ 'each takes the temperament used least, in a colour of its own');
 
 -- 3. Lead gives a temperament: it wins over the role's. One off the list is refused in words Lead can act on.
 set local role service_role;
@@ -50,7 +52,8 @@ insert into named select 'blog',(public.lead_create_agent(conversation=>'c696000
 -- 4. Neither Lead nor a role names one: the temperament its Company uses least.
 insert into named select 'plain',(public.lead_create_agent(conversation=>'c6960000-0000-0000-0000-000000000001',run=>'run-1',call=>'call-7',agent_name=>'Plain',job=>'Helps.',apps=>'{}')->>'agent')::uuid;
 reset role;
-select is(pg_temp.look('blog'),'circle dusk warm','the temperament Lead gave, and the next colour nobody has');
+-- Since #1097 the face given as the row is written reads no temperament Lead kept (lead_agent_temperaments is switched off).
+select is(pg_temp.look('blog'),'circle dusk calm','the temperament used least, and the next colour nobody has');
 select is(pg_temp.look('plain'),'circle slate energetic','with none given, the temperament used least: calm is used twice and every other once, so energetic, first of those');
 
 -- 5. More than eight: once every colour is taken, the least used again, indigo last.
@@ -79,7 +82,9 @@ select is((select colour||' '||temperament from public.agent_looks where request
  'the request has its look: the temperament Lead gave and the least used colour');
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values
  ('d6960000-0000-0000-0000-000000000010','10000000-0000-0000-0000-000000000001','d6960000-0000-0000-0000-0000000000ca','Tenth','Helps','co-10000000000000000000000000000001');
-select isnt((select colour from public.agent_looks where agent_id='d6960000-0000-0000-0000-000000000010'),'sky','an Agent made while it waits does not take its colour');
+-- Since #1097 a face is in use only for an Agent that exists: a request of the old flow (lead_agent_requests, switched off)
+-- holds no colour.
+select is((select colour from public.agent_looks where agent_id='d6960000-0000-0000-0000-000000000010'),'sky','an Agent made while an old request waits takes the colour used least');
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated","aal":"aal1"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
@@ -193,7 +198,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select lives_ok($$select public.manage_hermes_agent('10000000-0000-0000-0000-000000000001',(select agent from named where name='hook'))$$,'the Owner removes Hook');
 reset role;
-select is(pg_temp.look('hook'),'circle sky caring','its look stays');
+select is(pg_temp.look('hook'),'circle sky warm','its look stays');
 set local role authenticated;
 select throws_ok($$select public.change_agent_look('10000000-0000-0000-0000-000000000001',(select agent from named where name='hook'),'colour','rose')$$,'P0002','agentLookNotFound','and is changed no more');
 reset role;

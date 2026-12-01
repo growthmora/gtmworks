@@ -6,7 +6,7 @@ import Page from '@/app/page-frame';
 import { uuid } from '@/lib/conversations';
 import { isNewFor, orderAgents } from '@/lib/sidebar.mjs';
 import { madeColumns, madeOf } from '@/lib/agent-made';
-import { readyRoleLooks, readyRoles, roleSentence, roleStart } from '@/lib/ready-roles';
+import { newAgentStart, readyRoleLooks, readyRoles } from '@/lib/ready-roles';
 import { emptyChatFacts, type EmptyChatFacts } from '@/lib/empty-chat.mjs';
 import { agentDetails } from '@/app/agent-details-server';
 import { companyHasModel } from '@/lib/provider-keys.mjs';
@@ -18,7 +18,7 @@ import type { EmptyChat } from '@/app/agent-empty-chat';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 // One of the Company's Agents as this page reads it, the details' `made` columns included.
-type AgentRow={id:string,connection_id:string,name:string,speciality:string,is_default:boolean,template:string|null,created_at?:string|null,requested_by?:string|null,requester?:unknown};
+type AgentRow={id:string,connection_id:string,name:string,speciality:string,is_default:boolean,created_at?:string|null,requested_by?:string|null,requester?:unknown};
 
 // Opening an Agent: its empty Conversation (design-reference: emptyChatHTML). Without an id it is the main Agent, Lead.
 // The first message starts the Conversation and the page moves to it. "New agent" opens it as ?new=agent (#13): for
@@ -32,7 +32,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/chat${parts?.length?`/${parts.join('/')}`:''}`)}`);
  const {user,company,person,role}=reader;
  if(!company||(parts&&(parts.length!==1||!uuid.test(parts[0])))) notFound();
- const {data:agents}=await db.from('hermes_agents').select(`id,connection_id,name,speciality,is_default,template,${madeColumns}`).eq('company_id',company.id).order('name');
+ const {data:agents}=await db.from('hermes_agents').select(`id,connection_id,name,speciality,is_default,${madeColumns}`).eq('company_id',company.id).order('name');
  const visible=orderAgents((agents||[]) as AgentRow[]);
  const agent=parts?visible.find(a=>a.id===parts[0]):visible.find(a=>a.is_default)||visible[0];
  if(parts&&!agent) notFound();
@@ -65,10 +65,10 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  }
  const facts=await factsRead;
  const askOf=asks?facts?.owners??[]:null;
- const emptyOf=(own:EmptyChatFacts,row:AgentRow):EmptyChat=>own.state==='known'?{state:'known',example:roleSentence(language,row.template)}
+ const emptyOf=(own:EmptyChatFacts,row:AgentRow):EmptyChat=>own.state==='known'?{state:'known',example:null}
   :own.state==='fresh'?{state:'fresh'}
   :own.state==='main'?{state:'main',reader:own.reader,owners:own.owners}
-  :{state:'new',works:own.works,...roleStart(language,alone,row.template),made:madeOf(row,user.id)};
+  :{state:'new',works:own.works,...newAgentStart(language),made:madeOf(row,user.id)};
  const empty:EmptyChat=!agent||!facts?{state:'known',example:null}:emptyOf(facts,agent);
  // The picker offers every Agent this reader sees (#171; design-reference: visibleAgents), so an Agent's empty chat can
  // become any of theirs with no navigation: each one's state is read beside the opened Agent's and handed to the client,

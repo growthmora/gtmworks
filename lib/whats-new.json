@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1097,
+  "date": "2026-12-01",
+  "en": { "title": "Job commands are gone, and /agent stays", "body": "The composer’s Commands now list /agent alone: /campaign, /report, /review and /article named an agent made from a ready-made role, and agents are no longer made from one, so an agent’s empty chat now offers the general first sentence too." },
+  "ar": { "title": "أوامر الشغل اتشالت، و/agent فاضل", "body": "الأوامر في مربع الكتابة بقت /agent بس: /campaign و/report و/review و/article كانت بتسمّي وكيل اتعمل من دور جاهز، والوكلاء مبقوش بيتعملوا من دور، فالشات الفاضي لأي وكيل بقى بيقترح الجملة العامة كمان." }
+ },
+ {
   "issue": 1108,
   "date": "2026-11-30",
   "en": { "title": "A replaced key works from the agent’s next run", "body": "A key you replace on a command server now reaches every agent that has the server on from its next run, with no restart of the Engine, and a run already using the server finishes on the key it started with." },

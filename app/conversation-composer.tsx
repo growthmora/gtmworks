@@ -68,7 +68,7 @@ function useSendFlights() {
  const drawn=shown.map(({id,host,left,top,width,height})=>createPortal(<span key={id} className="gw send-fly" aria-hidden="true" style={{left,top,width,height}}><ShellIcon name="send"/></span>,host,String(id)));
  return {fly,drawn};
 }
-export type CallableAgent={id:string,connection_id:string,name:string,speciality?:string|null,status?:AgentFaceState,role?:string|null};
+export type CallableAgent={id:string,connection_id:string,name:string,speciality?:string|null,status?:AgentFaceState};
 const CallableAgents=createContext<CallableAgent[]>([]);
 export function CallableAgentsProvider({agents,children}:{agents:CallableAgent[],children:ReactNode}) {
  return <CallableAgents value={agents}>{children}</CallableAgents>;
@@ -79,8 +79,8 @@ const Place=createContext<ComposerPlace|null>(null);
 export function ComposerPlaceProvider({place,children}:{place:ComposerPlace|null,children:ReactNode}) {
  return <Place value={place}>{children}</Place>;
 }
-// The Commands "/" offers (design-reference: CMDS), the same list the "+" menu names: each job command whose Agent this
-// Member sees, naming it, then "/agent" (#159; lib/composer-mentions.mjs commandList).
+// The Commands "/" offers (design-reference: CMDS), the same list the "+" menu names (#159; lib/composer-mentions.mjs
+// commandList).
 type Command={command:string,label:string,agent?:string};
 // `named`: the Agent's name is written after the @, whole or its first word (a token holds no space), so it perks up.
 export type Suggestion={kind:'agents'|'commands',insert:string,agent?:CallableAgent,command?:Command,named?:boolean};
@@ -88,7 +88,7 @@ export type Suggestion={kind:'agents'|'commands',insert:string,agent?:CallableAg
 // and command is narrowed by what follows the token.
 function mentionSuggestions(callable:CallableAgent[],token:{type:string,q:string}):Suggestion[] {
  const agents=token.type==='@'?callable.filter(agent=>agent.name.toLowerCase().includes(token.q)):[];
- const matches=token.type==='/'?commandList(callable).filter(item=>item.command.slice(1).toLowerCase().startsWith(token.q)):[];
+ const matches=token.type==='/'?commandList().filter(item=>item.command.slice(1).toLowerCase().startsWith(token.q)):[];
  return [
   ...agents.map(agent=>({kind:'agents' as const,insert:`@${agent.name} `,agent,named:!!token.q&&[agent.name,agent.name.split(/\s/)[0]].some(name=>name.toLowerCase()===token.q)})),
   ...matches.map(command=>({kind:'commands' as const,insert:`${command.command} `,command})),
@@ -289,7 +289,7 @@ function PlusMenu({open,setOpen,agents,attach,pickFile,insert}:{open:boolean,set
   else if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(true); }
   else if(event.key==='Tab') setOpen(false);
  };
- const commands=commandList(agents);
+ const commands=commandList();
  // design-reference: plusLabel. It names only what the menu holds for this Member.
  const label=`${t('chatMore')}: ${[agents.length>0&&t('plusPartCall'),t('plusPartCommands'),attach&&t('plusPartAttach')].filter(Boolean).join(t('plusPartsJoin'))}`;
  return <>

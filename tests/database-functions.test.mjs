@@ -74,10 +74,10 @@ test('the check is red on product code calling a function that leaves (#1090)', 
 });
 
 test('the check is red on a listed offender that no longer offends, and on an offender it leaves out (#1090)', () => {
- assert.deepEqual(changed(origin => { origin.known = origin.known.filter(entry => entry.name !== 'agent_key_wait_work'); }),
-  ['the function agent_key_wait_work stays and names tools_confirmed, and is not on the list of known offenders']);
- assert.deepEqual(changed(origin => { origin.database.functions.set('agent_key_wait_work', ['CREATE FUNCTION public.agent_key_wait_work() RETURNS void AS $$ begin end $$;']); }),
-  ['the function agent_key_wait_work is on the list of known offenders and no longer names a switched-off table or column']);
+ assert.deepEqual(changed(origin => { origin.known = origin.known.filter(entry => entry.name !== 'approval_holds'); }),
+  ['the function approval_holds stays and names approval_steps, and is not on the list of known offenders']);
+ assert.deepEqual(changed(origin => { origin.database.functions.set('approval_holds', ['CREATE FUNCTION public.approval_holds() RETURNS void AS $$ begin end $$;']); }),
+  ['the function approval_holds is on the list of known offenders and no longer names a switched-off table or column']);
 });
 
 test('every entry on the list of known offenders names a ticket of spec #1089 (#1090)', () => {

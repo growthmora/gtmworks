@@ -8,11 +8,11 @@ A database function **stays** when product code calls it, or a trigger or policy
 
 | | All | Stay | Leave |
 |---|---|---|---|
-| Functions | 535 | 199 | 336 |
+| Functions | 540 | 200 | 340 |
 | Triggers | 76 | 19 | 57 |
 | Policies | 116 | 31 | 85 |
-| Switched-off columns | 22 | | |
-| Known offenders | 37 | | |
+| Switched-off columns | 25 | | |
+| Known offenders | 27 | | |
 
 ## The old board (160)
 
@@ -302,7 +302,7 @@ Guarded by `tests/old-company-choices-off.test.mjs`.
 
 **Policies (3):** `company_fallback_models.company_fallback_models_read`, `company_provider_models.company_provider_models_read`, `provider_names.provider_names_members_read`
 
-## The features ADR 0033 item 6 removes (184)
+## The features ADR 0033 item 6 removes (185)
 
 Guarded by `tests/removed-off.test.mjs`.
 
@@ -310,7 +310,7 @@ Guarded by `tests/removed-off.test.mjs`.
 
 **Columns (8):** `members.grant_publishing`, `members.grant_money_figures`, `members.grant_customer_data`, `member_invitations.grant_publishing`, `member_invitations.grant_money_figures`, `member_invitations.grant_customer_data`, `conversations.good_morning`, `conversations.good_morning_day`
 
-**Functions (137):**
+**Functions (138):**
 
 - `agent_access_named`
 - `agent_access_waits`
@@ -369,6 +369,7 @@ Guarded by `tests/removed-off.test.mjs`.
 - `drop_morning_lease`
 - `edit_work_card`
 - `end_handovers_stopped`
+- `give_agent_look`
 - `good_morning_agents`
 - `good_morning_night`
 - `good_morning_seen`
@@ -481,6 +482,42 @@ Guarded by `tests/profile-records-off.test.mjs`.
 - `shared_skills_active`
 - `shared_skills_work`
 
+## The second record of an Agent's profile (29)
+
+Guarded by `tests/agent-profiles-off.test.mjs`.
+
+**Tables (1):** `agent_profiles`
+
+**Columns (3):** `agent_profiles.subagents`, `company_profiles.subagents`, `hermes_agents.template`
+
+**Functions (25):**
+
+- `agent_look_auto`
+- `agent_move_work`
+- `agent_profile_refusal`
+- `agent_profile_work`
+- `agent_role_temperament`
+- `agent_soul_rules_all`
+- `agent_soul_rules_work`
+- `begin_agent_profile_move`
+- `begin_agent_tools`
+- `begin_profile_tools`
+- `company_learning_modes`
+- `forget_company_profile`
+- `forget_shared_space`
+- `give_agent_look`
+- `lead_create_agent`
+- `move_agent_profile`
+- `ready_made_looks`
+- `record_agent_profile`
+- `record_agent_profile_made`
+- `record_profile_tools`
+- `record_shared_skills`
+- `set_agent_learning_mode`
+- `set_agent_model`
+- `set_agent_subagents`
+- `shared_skills_work`
+
 ## A Conversation's own model (4)
 
 Guarded by `tests/conversation-model-off.test.mjs`.
@@ -492,25 +529,20 @@ Guarded by `tests/conversation-model-off.test.mjs`.
 - `refuse_conversation_model`
 - `set_conversation_model`
 
-## No switched-off table (unreached by current code) (46)
+## No switched-off table (unreached by current code) (36)
 
 No switched-off table, check, trigger or policy names these functions: they leave on their own when a clean-up drops them.
 
-**Functions (46):**
+**Functions (36):**
 
 - `agent_fields_valid`
 - `agent_may_move`
-- `agent_move_work`
-- `agent_profile_refusal`
 - `agents_hidden_from`
-- `begin_agent_tools`
 - `begin_company_tools`
-- `begin_profile_tools`
 - `chat_card_title`
 - `conversation_agent`
 - `conversation_live_run`
 - `conversation_stop_target`
-- `forget_company_profile`
 - `hand_turn_message`
 - `hermes_profile_address`
 - `invite_member`
@@ -527,50 +559,36 @@ No switched-off table, check, trigger or policy names these functions: they leav
 - `may_open_agent_for`
 - `mention_at`
 - `model_choice_valid`
-- `move_agent_profile`
 - `open_engine_conversation`
 - `open_first_conversation`
 - `permission_allows_of`
 - `permission_allows_valid`
 - `permission_revoke_held`
-- `record_agent_profile`
-- `record_agent_profile_made`
 - `record_company_profile`
-- `record_profile_tools`
 - `reply_card_text`
 - `reply_card_valid`
 - `reply_files_valid`
 - `reply_hands_files`
 - `search_fold`
-- `set_agent_subagents`
 - `words_of`
 
-## Known offenders (37)
+## Known offenders (27)
 
 | Kind | Name | Names | Cleared by |
 |---|---|---|---|
-| function | `adopt_engine_agents` | tools_confirmed, tools_pending | #1097 |
-| function | `agent_key_wait_work` | tools_confirmed | #1097 |
-| function | `agent_look_auto` | lead_agent_requests | #1097 |
-| function | `agent_look_in_use` | lead_agent_requests | #1097 |
 | function | `agent_permission_grants` | channel_permissions, channel_runs, reply_cards | #1094 |
 | function | `agent_permission_inflight` | channel_permissions, channel_runs, reply_cards | #1094 |
 | function | `agent_permission_sending` | channel_permissions, channel_runs, reply_cards | #1094 |
 | function | `approval_holds` | approval_steps | #1093 |
 | function | `archive_conversations` | agent_handovers, channel_messages, channel_runs, conversation_attachments, conversation_messages, conversation_queued_turns, conversation_run_ends, conversation_run_reservations, reply_cards, stopped_runs, work_cards | #1098 |
 | function | `can_see_card` | work_cards | #1093 |
-| function | `company_agent_models` | model_choice | #1097 |
 | function | `conversation_archive_stops` | agent_handovers | #1098 |
 | function | `conversation_title` | conversation_attachments, conversation_messages | #1094 |
 | function | `conversation_work_stops` | agent_handovers | #1094 |
-| function | `give_agent_look` | lead_agent_requests, lead_agent_temperaments | #1097 |
-| function | `give_made_agent_look` | lead_agent_requests, lead_agent_temperaments | #1097 |
 | function | `guard_member` | grant_customer_data, grant_money_figures, grant_publishing | #1094 |
 | function | `log_chat_event` | work_cards | #1093 |
 | function | `log_conversation_archive` | conversation_attachments, conversation_messages, work_cards | #1098 |
 | function | `log_conversations_archived` | agent_handovers, channel_messages, channel_runs, conversation_attachments, conversation_messages, conversation_queued_turns, conversation_run_ends, conversation_run_reservations, reply_cards, stopped_runs, work_cards | #1098 |
-| function | `ready_made_looks` | lead_agent_requests | #1097 |
-| function | `record_company_profile_made` | tools_confirmed, tools_pending | #1097 |
 | function | `refuse_log_change` | work_comments | #1093 |
 | function | `restore_conversations` | conversation_attachments, conversation_messages, work_cards | #1098 |
 | function | `start_engine_conversation` | conversation_attachments, conversation_messages, work_cards | #1094 |
@@ -583,6 +601,5 @@ No switched-off table, check, trigger or policy names these functions: they leav
 | policy | `waiting_items.card_agent_visible` | work_cards | #1093 |
 | policy | `waiting_items.card_agent_visible_write` | work_cards | #1093 |
 | policy | `waiting_items.waiting_items_read` | agent_rules, channel_messages, channel_people, channels | #1093 |
-| trigger | `agent_look_given` | lead_agent_requests, lead_agent_temperaments | #1097 |
 | trigger | `company_log_append_only` | work_comments | #1093 |
 | trigger | `member_guard` | grant_customer_data, grant_money_figures, grant_publishing | #1094 |
