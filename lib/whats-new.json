@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1141,
+  "date": "2026-12-01",
+  "en": { "title": "A video your agent made opens from its Library", "body": "A video an agent generates now shows in its Library under “Generated videos”, beside its generated images, for the Owner and Managers to download, and a reply that names the video attaches it." },
+  "ar": { "title": "الفيديو اللي عمله وكيلك بيتفتح من مكتبته", "body": "الفيديو اللي الوكيل بيعمله بقى بيظهر في مكتبته تحت «الفيديوهات اللي عملها»، جنب الصور اللي عملها، والمالك والمديرين يقدروا ينزّلوه، والرد اللي بيذكر الفيديو بيجي والفيديو متشبّك فيه." }
+ },
+ {
   "issue": 906,
   "date": "2026-12-01",
   "en": { "title": "A card its agent scheduled is no longer shown as stopped", "body": "On the board, a card an agent put off until later shows “Scheduled for later” instead of “Stopped”, and it offers no Continue, so the agent’s plan is kept. “Waiting for” now counts only the cards that are not done yet." },
