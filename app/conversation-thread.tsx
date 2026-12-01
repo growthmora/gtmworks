@@ -49,6 +49,10 @@ const arrivals=(messages:ConversationRecord['messages']):Arrival[]=>{
   return {key,element:key};
  });
 };
+// A link an Agent says in its reply is one the person can open (an App's sign-in link, #1133): the words stay as the
+// Agent wrote them, each http(s) address is an anchor, and it opens away from the Conversation the person comes back to.
+const linkIn=/(https?:\/\/[^\s<>"']+)/g;
+const linked=(text:string)=>text.split(linkIn).map((part,at)=>at%2?<a key={at} className="link" href={part} target="_blank" rel="noreferrer">{part}</a>:part);
 // A card can be drawn first in a turn of its own and moved into the Agent's reply once it is in, which draws it again
 // as a new element: the element names its turn, so the moved card stays still.
 const madeArrival=(message:ConversationRecord['messages'][number],agent:string):Arrival=>({key:`made:${agent}`,element:`${message.kind||'m'}${message.id}/made:${agent}`});
@@ -206,7 +210,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {/* A Routine's result in the team chat (#1029): the Agent's own output, named as that Routine's. */}
     {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} className="sender__time"/></div>
    {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)}/>}
-   {message.body&&<div className="bubble bubble--agent" dir="auto">{message.body}</div>}
+   {message.body&&<div className="bubble bubble--agent" dir="auto">{linked(message.body)}</div>}
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
    {/* A tool the Engine could not run because the Company's work sandbox is down (#398): one plain line under the reply,
        which the Conversation still gave. */}

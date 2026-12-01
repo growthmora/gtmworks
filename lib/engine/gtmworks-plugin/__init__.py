@@ -268,8 +268,11 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     the Apps screen uses, so the Agent says why plainly. Reading what is connected needs no mark."""
     if tool_name != HANDLED_TOOL or not connections.starting(args):
         return None
-    if marks.read(str(session_id or "")):
-        return None
+    try:
+        if marks.read(str(session_id or "")):
+            return None
+    except Exception:  # noqa: BLE001 - a mark that cannot be read is no Owner mark: the Engine goes on after a hook's fault
+        pass
     return {"action": "block", "message": connections.NOT_OWNER}
 
 

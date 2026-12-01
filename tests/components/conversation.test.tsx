@@ -53,6 +53,18 @@ const transcript = (record: ConversationRecord, language: 'en' | 'ar' = 'en', wo
  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working }}/></div></LanguageProvider>;
 const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Draft the long launch plan', created_at: at };
 
+// #1133: an App's sign-in link an Agent says in its reply is a link the person can open, in a new tab, the words as the
+// Agent wrote them.
+test('a link an Agent says in its reply opens, and its words stay the reply\'s', async () => {
+ const link='https://mcp.example/authorize?state=abc&redirect_uri=https%3A%2F%2Fapp.example%2Fapi%2Fapps%2Fcallback%2Fmy-app';
+ const screen=await render(transcript(talk([sent, { id: 2, author: 'agent', author_name: 'Mona', body: `Sign in here: ${link} and tell me.`, created_at: at }])));
+ const anchor=screen.getByRole('link');
+ await expect.element(anchor).toHaveAttribute('href',link);
+ await expect.element(anchor).toHaveAttribute('target','_blank');
+ await expect.element(anchor).toHaveTextContent(link);
+ await expect.element(screen.getByText(/Sign in here:/)).toBeVisible();
+});
+
 test('while the Agent works the transcript says so, and the line goes once the reply is in the record', async () => {
  const screen = await render(transcript(talk([sent], { pending: true })));
  await expect.element(screen.getByRole('status')).toHaveTextContent('MonaThinking…');
