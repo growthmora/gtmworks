@@ -6,6 +6,14 @@
 # A failure keeps the sentence and the prefix of the area that prints it: fail_prefix names the step the area ran in
 # before the move (#402).
 fail() { echo "${fail_prefix}$1" >&2; exit 1; }
+# An area's `install.sh update "$INSTALL_REF"` downloads that commit's source, while the install it updates and the image
+# its checks run in come from this checkout: a source other than the checkout (a pull request's head behind its merge
+# with main) has the Engine load another plugin revision than the image expects, and the checks after it wait out their
+# job (#1181). Each such area asks first, so that difference fails at once with both commits named.
+update_source_is_checkout() {
+  local checkout; checkout=$(git rev-parse HEAD) || fail 'the checked-out commit is read before the update'
+  [ "${INSTALL_REF:-}" = "$checkout" ] || fail "the update source ${INSTALL_REF:-(no INSTALL_REF)} is not the checked-out commit $checkout"
+}
 # The failed update prints the update's own log before its sentence.
 fail_update() { cat update.log >&2; fail "$1"; }
 # An area starts from the proof's own sentence and the summary trap (#402, #411), so no area relies on what an earlier
