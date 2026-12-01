@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { conversationModelFunctions, namedIn, productCode, productFiles } from './switched-off.mjs';
+import { conversationModelFunctions, namedIn, productCode, productFiles, withoutComments } from './switched-off.mjs';
 
 // #1095 (spec #1089, vault decision 0096): a Conversation runs on its Agent's model, and has none of its own. No product
 // code reads or writes the two columns that held the choice (conversations.model and model_before), or names the two
@@ -9,11 +9,6 @@ import { conversationModelFunctions, namedIn, productCode, productFiles } from '
 // (ADR 0036 item 6); the previous release still calls the functions (ADR 0023), and nothing here drops them.
 // `model` is an ordinary word elsewhere (a Provider's model, an Agent's setting), so only a read or write of the
 // conversations table counts; model_before is specific enough to be found anywhere.
-
-/** A product text with its comments blanked, their lines kept. @param {string} text */
-const withoutComments = text => text
- .replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' '))
- .replace(/\/\/[^\n]*/g, '');
 
 /** Every place a product text reads a Conversation's dead columns, as `name` and its line. @param {string} text */
 export function conversationColumnReads(text) {
@@ -45,6 +40,8 @@ test('the check finds a Conversation\'s dead model columns and functions named i
  // A model elsewhere is not a Conversation's: a Provider's, an Agent's setting, a Run's own, a comment.
  assert.deepEqual(conversationColumnReads("db.from('conversations').select('id,agent_id')\nprovider.model; settings.model; // the model of a Conversation"),
   []);
+ // An address in a string before a call is not a comment: the call after it is still found.
+ assert.deepEqual(conversationModelNames('const url = "https://example.test"; db.rpc("set_conversation_model", {});'), [{ name: 'set_conversation_model', line: 1 }]);
  assert.deepEqual(conversationModelNames("set_conversation_model_seen(); refuse_run_model(); // set_conversation_modelX"), []);
 });
 

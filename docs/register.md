@@ -1,6 +1,6 @@
 # The register of tables and worker loops
 
-Generated from `supabase/register.json` by `node scripts/register.mjs write`; never edit it by hand. `tests/register.test.mjs` fails when the register misses a table of `supabase/schema.sql` or a loop of `worker/index.mjs`, names one they lack, gives an entry no reason, puts a table in no group or in `open` (#1100), calls a table off that no switch-off check lists, misses a switched-off column one lists (#1033, #1090), leaves a loop that copies from the Engine out of ADR 0036's exceptions (#1100), or the worker runs a loop the register lists as gone (#1098).
+Generated from `supabase/register.json` by `node scripts/register.mjs write`; never edit it by hand. `tests/register.test.mjs` fails when the register misses a table of `supabase/schema.sql` or a loop of `worker/index.mjs`, names one they lack, gives an entry no reason, puts a table in no group or in `open` (#1100), calls a table off that no switch-off check lists, misses a switched-off column one lists (#1033, #1090), leaves a loop that copies from the Engine out of ADR 0036's exceptions (#1100), the worker runs a loop the register lists as gone (#1098), or a foreign key from `hermes_agents` to a switched-off table is added, removed or changes its action without the register (#1107).
 
 The move onto Hermes is done when no table is `off` and no loop copies from the Engine without a written reason (ADR 0036 item 3). A table carries one of four groups: people, install, exception, off. Today: **not done**.
 
@@ -21,6 +21,27 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 | serves the Activity log | 1 |
 | drives Runs | 1 |
 | copies from the Engine | 2 |
+
+## Removing an Agent reaches switched-off tables only through foreign keys (14)
+
+gtmworks's own code touches no switched-off table when an Agent is removed (#1091). The database's foreign keys onto `hermes_agents` still do: a `cascade` deletes the removed Agent's rows in that table, a `set null` writes its Agent id to null and keeps the row for the history that reads it. Each key leaves with its table in that table's removal spec (ADR 0036 item 6); none is dropped before (#1107).
+
+| Table | Foreign key | When an Agent is removed |
+|---|---|---|
+| `agent_access_requests` | `agent_access_requests_agent_id_fkey` | cascade |
+| `agent_change_proposals` | `agent_change_proposals_agent_id_fkey` | cascade |
+| `agent_change_proposals` | `agent_change_proposals_proposed_by_fkey` | cascade |
+| `agent_profiles` | `agent_profiles_agent` | cascade |
+| `agent_rules` | `agent_rules_agent_id_fkey` | set null |
+| `channel_agents` | `channel_agents_company_id_agent_id_fkey` | cascade |
+| `channel_runs` | `channel_runs_agent_id_fkey` | set null |
+| `good_morning_results` | `good_morning_results_agent_id_fkey` | cascade |
+| `good_mornings` | `good_mornings_agent_id_fkey` | set null |
+| `invitation_agent_access` | `invitation_agent_access_agent_id_fkey` | cascade |
+| `lead_made_agents` | `lead_made_agents_agent_id_fkey` | set null |
+| `routine_results` | `routine_results_agent_id_fkey` | cascade |
+| `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
+| `work_cards` | `work_cards_agent_fkey` | set null |
 
 ## Tables: people (22)
 
@@ -68,7 +89,7 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 |---|---|---|
 | `agent_key_waits` | An Agent waiting for its own profile to receive the Company's Provider keys before it starts (#660), or, in a Company holding no key, for a removed key a worker pass wrote after the removal to be taken from it (#1152). | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 | `agent_permission_revoked` | Each entry a revoke took out of an Agent's profile, and when, so a grant older than that revoke names no one and is never written back by a later one (#166). | When the Engine's settings route can remove one entry, or writes the list with a version. |
-| `agent_permission_revokes` | The hold a revoke of a standing permission takes on its Agent while it reads and writes the list, so no other revoke runs and no Always allow gtmworks delivers is handed to the Engine meanwhile (#166). | When the Engine's settings route can remove one entry, or writes the list with a version. |
+| `agent_permission_revokes` | The hold a revoke of a standing permission takes on its Agent while it reads and writes the list, and an Always allow from a Conversation takes while it is delivered, so no other revoke runs and no Always allow gtmworks delivers is handed to the Engine meanwhile (#166, #1125). | When the Engine's settings route can remove one entry, or writes the list with a version. |
 | `company_key_holds` | Whether a Company holds a Provider's API key, and whether a copy of it into the profiles is changing or uncertain. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 | `company_key_unfinished` | The profiles a Provider key's copy has still to reach, so an interrupted copy is finished. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 | `held_agent_changes` | A memory or Skill change held until the Engine confirms it, so the Activity log gets its row (#370). | When the Engine logs a memory or Skill change itself, or gtmworks reads it from the Engine's own record. |

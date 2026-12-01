@@ -111,6 +111,9 @@ test('a Member renames a Card, edits its description, ticks one to-do and sets i
 
 test('two people editing one Card: the second save does not undo the first one\'s other field, and a save over a change made since keeps the words and says so',async({page,browser})=>{
  const id=put({title:'Launch email',status:'todo',body:'Tell the old students.'});
+ // The row a Card the board made has beside it: with no Agent, it is what lets the Manager, who does not see Seo, open
+ // the Card (#912, lib/company-board.mjs shownWithoutAgent).
+ query(`insert into public.kanban_cards(company_id,task_id) values ('${rs}','${id}') on conflict do nothing`);
  await signIn(page,'omar@example.com',`${board}?card=${id}`);
  const sheet=windowOf(page);
  // Omar starts on the description.

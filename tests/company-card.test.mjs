@@ -13,14 +13,18 @@ const [lead,ads,seo]=['3b000000-0000-0000-0000-000000000001','3b000000-0000-0000
 const profileOf=id=>`ag-${id.replaceAll('-','')}`;
 const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:ads,name:'Ads',profile:profileOf(ads),main:false}];
 // Its row beside the Card (kanban_cards, #836): the Member it is given to, its publishing date and the person who made it.
-// `kept` are the Looks of removed Agents, with the name each kept (agent_looks.kept_name, #702).
-const reader=(seen=agents,row=null,kept=[])=>({rpc:async name=>{
+// `kept` are the Looks of removed Agents, with the name each kept (agent_looks.kept_name, #702). `role` is the reader's
+// Role (members) and `rows` the ids of the Cards gtmworks keeps a row beside (kanban_cards), which show a Card with no
+// Agent (#912).
+const reader=(seen=agents,row=null,kept=[],{role='owner',rows=[]}={})=>({rpc:async name=>{
  if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};
  if(name==='company_app_agents') return {data:seen,error:null};
  return {data:null,error:{message:`unexpected ${name}`}};
 },from:table=>{
- const read={select:()=>read,eq:()=>read,not:()=>table==='agent_looks'?Promise.resolve({data:kept,error:null}):read,
-  maybeSingle:async()=>table==='kanban_cards'?{data:row,error:null}:{data:null,error:{message:`unexpected ${table}`}}};
+ const listed=table==='kanban_cards'?{data:rows.map(task_id=>({task_id})),error:null}:{data:null,error:{message:`unexpected ${table}`}};
+ const read={select:()=>read,eq:()=>read,is:()=>read,not:()=>table==='agent_looks'?Promise.resolve({data:kept,error:null}):read,
+  then:(done,failed)=>Promise.resolve(listed).then(done,failed),
+  maybeSingle:async()=>table==='kanban_cards'?{data:row,error:null}:table==='members'?{data:role?{role}:null,error:null}:{data:null,error:{message:`unexpected ${table}`}}};
  return read;
 }});
 const omar='20000000-0000-0000-0000-000000000001', mona='20000000-0000-0000-0000-000000000002';
@@ -41,7 +45,7 @@ test('a done Card is read with its description, summary, comments under their au
   const second=kanban.run(id,{profile:profileOf(ads),status:'done',outcome:'completed',summary:'Sent the report for 29 Oct to 4 Nov.',ended_at:2});
   kanban.event(id,'spawned',{pid:42,started_at:1},second.id);
   kanban.event(id,'completed',{summary:'Sent'},second.id);
-  const read=await readCompanyCard(reader(),{company,card:id});
+  const read=await readCompanyCard(reader(),{company,me:omar,card:id});
   assert.equal(read.state,'found');
   const card=read.card;
   assert.equal(card.id,id);
@@ -86,7 +90,7 @@ test('a Card names the Cards it waits for and those waiting for it, a hidden one
   const email=kanban.task({title:'Email after the course page',status:'todo'}).id;
   const follow=kanban.task({title:'Follow-up email',status:'todo'}).id;
   kanban.link(page,email); kanban.link(brief,email); kanban.link(secret,email); kanban.link(email,follow);
-  const read=await readCompanyCard(reader(),{company,card:email});
+  const read=await readCompanyCard(reader(),{company,me:omar,card:email});
   assert.equal(read.state,'found');
   // It still waits for two: the Brief is done (#906).
   assert.deepEqual(read.card.symbol,{kind:'waits',count:2});
@@ -106,13 +110,53 @@ test('a Card of an Agent hidden from the reader, or not on the Engine, is missin
  const fake=await engineServing(company);
  try {
   const hidden=fake.settings.kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
-  assert.deepEqual(await readCompanyCard(reader(),{company,card:hidden}),{state:'missing'});
-  assert.deepEqual(await readCompanyCard(reader(),{company,card:'t_00000000'}),{state:'missing'});
-  assert.deepEqual(await readCompanyCard(reader(),{company,card:'../board'}),{state:'invalid'});
+  assert.deepEqual(await readCompanyCard(reader(),{company,me:omar,card:hidden}),{state:'missing'});
+  assert.deepEqual(await readCompanyCard(reader(),{company,me:omar,card:'t_00000000'}),{state:'missing'});
+  assert.deepEqual(await readCompanyCard(reader(),{company,me:omar,card:'../board'}),{state:'invalid'});
   fake.settings.managedFail=(method,path)=>path.startsWith('/api/plugins/kanban/tasks/')?500:null;
-  assert.deepEqual(await readCompanyCard(reader(),{company,card:hidden}),{state:'unreachable'});
+  assert.deepEqual(await readCompanyCard(reader(),{company,me:omar,card:hidden}),{state:'unreachable'});
  } finally { await fake.close(); }
- await withNoEngine(company,async()=>assert.deepEqual(await readCompanyCard(reader(),{company,card:'t_00000001'}),{state:'noEngine'}));
+ await withNoEngine(company,async()=>assert.deepEqual(await readCompanyCard(reader(),{company,me:omar,card:'t_00000001'}),{state:'noEngine'}));
+});
+
+test('a Card with no Agent opens as the board shows it: to an Administrator, or beside gtmworks\'s row, never once an Agent hidden from the reader had it (#912)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const bare=kanban.task({title:'Held by a restore',status:'scheduled'}).id;
+  const kept=kanban.task({title:'Given to Mona',status:'todo'}).id;
+  // A Card Seo once had, its Agent taken away (a refused restore leaves one so): its row is no leave.
+  const was=kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
+  kanban.tasks.find(task=>task.id===was).assignee=null;
+  const member=reader(agents,null,[],{role:'contributor',rows:[kept,was]});
+  const admin=reader(agents,null,[],{role:'owner',rows:[]});
+  for(const id of [bare,kept,was]) assert.equal((await readCompanyCard(admin,{company,me:omar,card:id})).state,'found');
+  assert.deepEqual(await readCompanyCard(member,{company,me:mona,card:bare}),{state:'missing'});
+  assert.deepEqual(await readCompanyCard(member,{company,me:mona,card:was}),{state:'missing'});
+  assert.equal((await readCompanyCard(member,{company,me:mona,card:kept})).card.title,'Given to Mona');
+  // A reader who is no Member, or whose Role the database does not say, finds no such Card either.
+  assert.deepEqual(await readCompanyCard(reader(agents,null,[],{role:null,rows:[kept]}),{company,me:mona,card:bare}),{state:'missing'});
+  // The same rule names a linked Card with no Agent: one the board would not show the reader has no id and no title.
+  const after=kanban.task({title:'Ad copy',status:'todo',assignee:profileOf(ads)}).id;
+  kanban.link(bare,after); kanban.link(kept,after);
+  const links=(await readCompanyCard(member,{company,me:mona,card:after})).card.waitsFor;
+  assert.deepEqual(links.map(link=>link.title).sort(),['Given to Mona',null]);
+  assert.ok(!JSON.stringify(links).includes(bare));
+  const shown=(await readCompanyCard(admin,{company,me:omar,card:after})).card.waitsFor;
+  assert.deepEqual(shown.map(link=>link.title).sort(),['Given to Mona','Held by a restore']);
+  // A Card with an Agent is read as before: no Role and no rows are asked for it.
+  const asked=[];
+  const counting={...admin,from:table=>{ asked.push(table); return admin.from(table); }};
+  const plain=kanban.task({title:'Weekly report',status:'ready',assignee:profileOf(ads)}).id;
+  assert.equal((await readCompanyCard(counting,{company,me:omar,card:plain})).state,'found');
+  assert.ok(!asked.includes('members'));
+  // When the database does not answer, a Card with an Agent still opens, its link with no Agent named as no Card.
+  const down={...admin,from:table=>table==='members'?{select:()=>down.from(table),eq:()=>down.from(table),is:()=>down.from(table),maybeSingle:async()=>({data:null,error:{message:'down'}})}:admin.from(table)};
+  const opened=await readCompanyCard(down,{company,me:omar,card:after});
+  assert.equal(opened.state,'found');
+  assert.deepEqual(opened.card.waitsFor.map(link=>link.id),[null,null]);
+  assert.deepEqual(await readCompanyCard(down,{company,me:omar,card:bare}),{state:'failed'});
+ } finally { await fake.close(); }
 });
 
 test('a Card given to a Member names the Member, the person who made it and its publishing date, from its row', async () => {
@@ -120,7 +164,7 @@ test('a Card given to a Member names the Member, the person who made it and its 
  try {
   const id=fake.settings.kanban.task({title:'Shoot the course reel',status:'todo'}).id;
   const row={assignee:mona,made_by:omar,publish_on:'2026-12-03',member:{name:'Mona Adel'},maker:{name:'Omar Abdo'}};
-  const read=await readCompanyCard(reader(agents,row),{company,card:id});
+  const read=await readCompanyCard(reader(agents,row),{company,me:omar,card:id});
   assert.equal(read.state,'found');
   assert.equal(read.card.agent,null);
   assert.deepEqual(read.card.person,{id:mona,name:'Mona Adel'});
@@ -128,7 +172,7 @@ test('a Card given to a Member names the Member, the person who made it and its 
   assert.equal(read.card.publishOn,'2026-12-03');
   // A Card with an Agent on the Engine is the Agent's, whatever its row says.
   const given=fake.settings.kanban.task({title:'December ad copy',status:'ready',assignee:profileOf(ads)}).id;
-  const agentCard=await readCompanyCard(reader(agents,row),{company,card:given});
+  const agentCard=await readCompanyCard(reader(agents,row),{company,me:omar,card:given});
   assert.deepEqual(agentCard.card.agent,{id:ads,name:'Ads'});
   assert.equal(agentCard.card.person,null);
  } finally { await fake.close(); }
@@ -148,7 +192,7 @@ test('a Card lists a person\'s files and the files its Agent named, and says whe
    summary:`The reel is cut.\nMEDIA:/work/${profileOf(ads)}/reel/final.mp4\nMEDIA:/opt/data/auth.json`});
   kanban.comment(id,profileOf(ads),`A still from it:\nMEDIA:/work/${profileOf(ads)}/reel/still.jpg`);
   kanban.comment(id,'Omar Abdo','Looks good. MEDIA:/work/x.png stays as I wrote it.');
-  const read=await readCompanyCard(reader(),{company,card:id});
+  const read=await readCompanyCard(reader(),{company,me:omar,card:id});
   assert.equal(read.state,'found');
   const files=read.card.files.map(file=>[file.name,file.from,file.image,file.state,'person' in (file.by??{})?file.by.person:file.by?.agent?.name??null]);
   assert.deepEqual(files,[
@@ -163,7 +207,7 @@ test('a Card lists a person\'s files and the files its Agent named, and says whe
   for(const secret of ['reel/','/opt/data','stored_path',profileOf(ads),fake.settings.key]) assert.ok(!sent.includes(secret),secret);
   // With the work sandbox stopped, the Agent's files are listed and cannot be read now; the person's still can.
   fake.settings.sandboxDown=true;
-  const stopped=await readCompanyCard(reader(),{company,card:id});
+  const stopped=await readCompanyCard(reader(),{company,me:omar,card:id});
   assert.deepEqual(stopped.card.files.map(file=>file.state),['ready','ready','notNow','unservable','notNow']);
  } finally { await fake.close(); }
 });
@@ -180,15 +224,15 @@ test('a Card of a removed Agent draws it by the name its Look kept, in the Card 
   const run=kanban.run(id,{profile:profileOf(gone),status:'done',outcome:'completed',summary:'Drafted.',ended_at:1});
   kanban.event(id,'completed',{summary:'Drafted'},run.id);
   kanban.comment(id,profileOf(gone),'Here is the draft.');
-  const read=await readCompanyCard(reader(agents,null,[{agent_id:gone,kept_name:'Old writer'}]),{company,card:id});
+  const read=await readCompanyCard(reader(agents,null,[{agent_id:gone,kept_name:'Old writer'}]),{company,me:omar,card:id});
   assert.equal(read.state,'found');
   const removed={id:gone,name:'Old writer'};
   assert.deepEqual(read.card.agent,removed);
   assert.deepEqual(read.card.runs.map(one=>one.agent),[removed]);
   assert.deepEqual(read.card.comments.map(one=>one.author),[{agent:removed}]);
-  const unread=await readCompanyCard(reader(),{company,card:id});
+  const unread=await readCompanyCard(reader(),{company,me:omar,card:id});
   assert.equal(unread.card.agent,null,'with no kept Look it names no one, as before');
-  const hidden=await readCompanyCard(reader(agents,null,[{agent_id:seo,kept_name:'SEO'}]),{company,card:kanban.task({title:'SEO',status:'ready',assignee:profileOf(seo)}).id});
+  const hidden=await readCompanyCard(reader(agents,null,[{agent_id:seo,kept_name:'SEO'}]),{company,me:omar,card:kanban.task({title:'SEO',status:'ready',assignee:profileOf(seo)}).id});
   assert.equal(hidden.state,'missing','a profile of the Company the reader does not see stays hidden');
  } finally { await fake.close(); }
 });

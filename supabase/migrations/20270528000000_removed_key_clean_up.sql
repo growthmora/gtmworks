@@ -11,7 +11,7 @@
 -- key change overtook, so the next pass reads the space again. A wait on no profile of the Agent's own has nothing to
 -- clean and is deleted as before. A key set later finds the wait as any wait: the set ends it once it reaches the profile.
 --
--- finish_provider_key_change keeps the waits the same way in 20270527000001_removed_key_clean_up_cutover.sql: the
+-- finish_provider_key_change keeps the waits the same way in 20270528000001_removed_key_clean_up_cutover.sql: the
 -- cutover 20270517000001_agent_profile_from_row_cutover.sql makes it, and an install applies every cutover after every
 -- other migration, so only a later cutover remakes it on an install too.
 --

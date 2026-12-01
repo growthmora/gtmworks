@@ -1,5 +1,5 @@
 -- #1152: a key change's finish keeps, in a Company it leaves holding no key, the wait of each Agent on its own profile as
--- a clean-up, as settle_provider_key_holds does since 20270527000000_removed_key_clean_up.sql, which says why. A wait on
+-- a clean-up, as settle_provider_key_holds does since 20270528000000_removed_key_clean_up.sql, which says why. A wait on
 -- no profile of the Agent's own is deleted as before. This is a cutover because the cutover
 -- 20270517000001_agent_profile_from_row_cutover.sql makes this function, and an install applies every cutover after
 -- every other migration (ADR 0023); its signature and answer are unchanged.
