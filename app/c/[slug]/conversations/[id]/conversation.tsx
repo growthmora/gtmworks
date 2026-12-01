@@ -130,8 +130,8 @@ const useView=()=>use(ChatView)!;
 // A first read of the messages that failed (#768), with no earlier read kept in this browser: one line with "Try again",
 // which reads the session again, in place of an empty Conversation.
 function ConversationNotRead({again}:{again:()=>void}) {
- const {c}=useConversationText();
- return <p className="note convo-status" role="alert" data-outcome="unread">{c('conversationUnread')} <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></p>;
+ const {t}=useI18n(); const {c}=useConversationText();
+ return <p className="note convo-status" role="alert" data-outcome="unread">{t('conversationUnread')} <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></p>;
 }
 
 // A Conversation whose messages are the Engine's (#875): the page draws its frame, Agent and composer from the database
@@ -685,7 +685,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  }}><div className="transcript__col">
   {team&&<PrivateLine agent={conversation.agent_name}/>}
   {welcome&&agent&&<LeadWelcome agent={agent} suggest={writer?suggest:undefined}/>}
-  {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{c('conversationAgentMissing')}</p>}
+  {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
   {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>run.follow()} details={!!agent} live={{...(stored?{view:null,reply:'',working:false}:{view:run.view,reply:run.reply,working:run.working,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
    ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,again:asking||!run.unfinished?.run||said?.run!==run.unfinished.run?undefined:()=>void askAgain()}}/>}
