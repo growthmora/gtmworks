@@ -271,10 +271,10 @@ Run that proxy on the install machine, pointed at `127.0.0.1:3000`, and have it 
 each visitor's address in `X-Forwarded-For` (Caddy's `reverse_proxy` does this by
 default; an Nginx `$proxy_add_x_forwarded_for` works too). The gateway reads the
 last address in that header, so repeated wrong passwords are limited per visitor
-rather than for everyone behind the proxy, and so are the error and wait reports
-a browser sends the app, which believes a visitor's address only from the gateway. It believes the header only from
-connections that come from the install machine itself; a container on the install
-network is never believed. Every process on the install machine is trusted to name
+rather than for everyone behind the proxy; the app counts the error and wait
+reports a browser sends it per visitor too, taking that address only from the
+gateway. The gateway believes the header only from connections that come from the
+install machine itself; a container on the install network is never believed. Every process on the install machine is trusted to name
 a visitor this way, so do not run untrusted programs on it. With no such header,
 every visitor behind the proxy shares one sign-in allowance.
 

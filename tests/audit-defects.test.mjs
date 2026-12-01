@@ -110,6 +110,9 @@ test('a forwarding header names the sender only when the gateway sent it; otherw
  const request = { headers: { [PEER_HEADER]: '203.0.113.7', 'x-forwarded-for': '203.0.113.7' }, socket: { remoteAddress: '::ffff:172.19.0.4' } };
  markPeer(request);
  assert.equal(request.headers[PEER_HEADER], '172.19.0.4');
+ // It names an address, so a request passed on to an Engine's dashboard leaves it behind (#869).
+ const { isAddressHeader } = await import('../lib/app-origin.mjs');
+ assert.equal(isAddressHeader(PEER_HEADER), true);
 });
 
 test('thirty forged forwarding addresses from one direct caller share one allowance, and another sender still gets through', async () => {
