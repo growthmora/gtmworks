@@ -1,11 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { failures, logTail, regressionIssue } from '../scripts/budget-regression.mjs';
-import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 
 // When the navigation budgets fail on main, one issue labelled budget-regression names each budget that failed, the
@@ -88,7 +87,9 @@ test('a run that measured no failed budget quotes how its output ended, so nobod
 test('the budgets job keeps its output for the issue, and a green run on main closes the open issue', () => {
   const steps = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs.budgets.steps;
   const step = name => steps.find(s => s.name === name);
-  assert.match(step('navigation budgets').run, /set -o pipefail\n\.\/ci\.sh budgets 2>&1 \| tee "\$RUNNER_TEMP\/budgets\.log"/);
+  const budgets = step('navigation budgets').run;
+  assert.match(budgets, /pipefail/, "tee alone would hide ci.sh's failure");
+  assert.match(budgets, /\.\/ci\.sh budgets 2>&1 \| tee "\$RUNNER_TEMP\/budgets\.log"/);
   assert.match(step('open or update the budget-regression issue').run, /--log "\$RUNNER_TEMP\/budgets\.log"/);
   const close = step('close the budget-regression issue');
   assert.equal(close.if, "${{ success() && github.event_name == 'push' }}");

@@ -9,7 +9,7 @@
 # (`install-measure`) is no check a pull request needs: it runs on a push to main and on a manual run only, like the
 # navigation budgets (#408). The measured navigation budgets (`budgets`) run on a push to main and on a manual run only,
 # never on a pull request, and `check` does not wait for them (Omar, 2026-11-17, #257, #805): a failure on main opens or
-# updates one issue labelled budget-regression. On main (and in the merge queue once it starts this workflow), a browser
+# updates one issue labelled budget-regression, and a green push to main closes it (#1223). On main (and in the merge queue once it starts this workflow), a browser
 # test that passed only on its retry is recorded in an issue labelled flaky (`flaky-record`, #1220); `check` does not
 # wait for it either. No job compares screenshots: a screen is held to the design system (#805).
 # The chat's open
@@ -280,7 +280,7 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
-      # A failure on main opens or updates the budget-regression issue.
+      # A failure on main opens or updates the budget-regression issue; a green push to main closes it.
       issues: write
     steps:
       - uses: actions/checkout@v4
