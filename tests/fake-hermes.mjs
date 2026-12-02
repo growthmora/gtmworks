@@ -493,7 +493,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // What a Run's input says in words: the text part of its last message when it carries images (#155), or the message
  // itself, so a fake's reply, questions and approvals read a person's words as they always did.
  const inputText=input=>typeof input==='string'?input:Array.isArray(input)?(input.at(-1)?.content??[]).flatMap(part=>part.type==='text'?[part.text]:[]).join(''):String(input);
- const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,patternKeys:string[],kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,runsAtOnce:0,sessionQueueLimit:32,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),managedFail:/** @type {((method:string,path:string)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
+ const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,runsAtOnce:0,sessionQueueLimit:32,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),managedFail:/** @type {((method:string,path:string)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
   cronRunsAtMost:100,startDelay:0,stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean}[]} */(()=>[]),livePace:10,liveHold:false,
   release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },reply:/** @type {(input:string,answers:(string|null)[],choices:(string|null)[],told:{success:boolean,error?:string,name?:string,profile?:string}[])=>string} */(input=>`Reply to: ${input}`),
@@ -508,18 +508,20 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   answers:/** @type {{run:string,status:number,body:any}[]} */([]),
   expire(run) { const waiting=settings.runs.find(found=>found.id===run)?.asked.find(asked=>!asked.settled); if(waiting) waiting.settled='expired'; return !!waiting; },
   // After its questions a run stops to ask before each action `approvals` gives for its input (#163), one at a time, as
-  // the pinned release does (api_server_runs.py _make_approval_notify): its status is waiting_for_approval with the
-  // request in `approval` until it is answered on the run's approval route, times out (expireApproval(run), the
-  // profile's approvals.timeout) or the run is stopped. The reply is given each request's choice, null for one that timed
-  // out.
-  // A request is a flagged command, reported under its `keys` (its description, or 'recursive delete' when that is
-  // blank), or with `app` an app's tool on an untrusted server, in the trust gate's own words with the placeholder key
-  // mcp_elicitation (tools/mcp_tool_handlers.py _ask_for_call). Always keeps the command's keys, or mcp:<server>/<tool>,
+  // the pinned release does (#1139, measured: gateway/session_pending_controls.py register, api_server_authority_runs.py
+  // run_projection): its status is waiting_for_approval with the request in pending_controls (kind approval, its
+  // prompt_id and execution_generation, command, description and choices, never its pattern keys, and no `approval` on
+  // the record) until it is answered on the run's approval route, times out (expireApproval(run), the profile's
+  // approvals.timeout) or the run is stopped. The reply is given each request's choice, null for one that timed out.
+  // A request is a flagged command, kept under its `keys` (its description, or 'recursive delete' when that is blank),
+  // which the request does not list, or with `app` an app's tool on an untrusted server, in the trust gate's own words
+  // (tools/mcp_tool_handlers.py _ask_for_call). Always keeps the command's keys, or mcp:<server>/<tool>,
   // in the run's profile's command_allowlist (#166), and a later request whose kept key is there is not asked: it reads
   // as allowed (`standing`), as tools/approval.py _approval_scope does, at once after the list changes.
   approvals:/** @type {(input:string)=>{description?:string,command?:string,choices?:string[],keys?:string[],app?:{server:string,tool:string},said?:string}[]} */(()=>[]),
   // `permits` keeps every approval request's status and body; with `flatPermitErrors` the route answers a refusal's code
-  // at the top of its body instead of under `error`.
+  // at the top of its body instead of under `error`. The route takes exactly the body the pinned release takes
+  // (respond_run): {request_id, execution_generation, choice}, and refuses any other with 400 invalid_params.
   permits:/** @type {{run:string,status:number,body:any}[]} */([]),flatPermitErrors:false,
   // An approval held open at the Engine (#1125): the next one waits for the promise this gives, called with its Run.
   holdPermit:/** @type {((run:string)=>Promise<void>)|null} */(null),
@@ -836,8 +838,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  };
  const requestOf=each=>each.app?{description:each.description??`Server '${each.app.server}' is configured 'trust: untrusted'. Approve to run '${each.app.tool}' once, for this session, or always, or deny to block it.`,
   command:each.command??`MCP tool '${each.app.tool}' on UNTRUSTED server '${each.app.server}' wants to run. This tool is write-capable (no readOnlyHint=true annotation) and may modify external state.`,
-  patternKeys:['mcp_elicitation'],kept:[`mcp:${each.app.server}/${each.app.tool}`]}
-  :(keys=>({description:each.description??'',command:each.command??'',patternKeys:keys,kept:keys}))(each.keys??[each.description||'recursive delete']);
+  kept:[`mcp:${each.app.server}/${each.app.tool}`]}
+  :(keys=>({description:each.description??'',command:each.command??'',kept:keys}))(each.keys??[each.description||'recursive delete']);
+ // An approval request as the pinned release lists it in a Run's pending_controls (session_pending_controls.py register).
+ const approvalControl=asking=>({kind:'approval',prompt_id:asking.request_id,execution_generation:1,command:asking.command,description:asking.description,choices:asking.choices,timeout_s:300});
  const credentialsOf=name=>profileOf(name)?.credentials||{};
  // A Run's kanban_create (#844): the Card made by the Run's profile, its session subscribed, the call in the Run's events
  // and its session. A Run on a session gtmworks chose (#876) makes it inside its own turn (`turn`, the session playTurn
@@ -1230,7 +1234,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const sent=JSON.parse(raw);
      if(settings.refusedModels.has(sent.model)) return send(response,400,{error:{message:`Model '${sent.model}' is not available`,type:'invalid_request_error'}});
      const asked=settings.questions(inputText(sent.input)).map(each=>({prompt_id:randomUUID().replaceAll('-','').slice(0,10),question:each.question,choices:each.choices??[],multi_select:each.multi_select===true,said:each.said,settled:null}));
-     const approvals=settings.approvals(inputText(sent.input)).map(each=>({request_id:randomUUID().replaceAll('-',''),...requestOf(each),choices:each.choices??['once','session','always','deny'],said:each.said,settled:null}));
+     const approvals=settings.approvals(inputText(sent.input)).map(each=>({request_id:randomUUID().replaceAll('-',''),...requestOf(each),choices:each.choices??['once','deny','session','always'],said:each.said,settled:null}));
      const runProfile=decodeURIComponent(request.url.match(/^\/p\/([^/]+)\//)?.[1]||'default');
      // A Run whose session is the profile's Bot Chat is a Bot Chat turn (#1027): it answers a delivery id, its event
      // stream carries only its end, and the stored message names the delivery as `bot:<delivery_id>`.
@@ -1299,8 +1303,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const question=run.asked.find(asked=>asked.live&&!asked.settled);
      const approval=run.approvals.find(asking=>asking.live&&!asking.settled);
      return send(response,200,{object:'hermes.run',run_id:run.id,status:run.liveFailed?'failed':run.liveDone?'completed':approval?'waiting_for_approval':run.turnStarted?'running':'queued',session_id:run.session,...times,...(run.deliveryId?{delivery_id:run.deliveryId}:{}),
-      pending_controls:question?[{kind:'clarify',prompt_id:question.prompt_id,execution_generation:1,question:`${question.question}\nReply "skip" to skip this question.`,choices:question.choices.map((choice,index)=>index===0&&question.choices.length>=2?`${choice} (Recommended)`:choice),multi_select:question.multi_select}]:[],
-      ...(approval?{last_event:'approval.request',approval:{command:approval.command,description:approval.description,pattern_key:approval.patternKeys[0],pattern_keys:approval.patternKeys,request_id:approval.request_id,timeout_s:300,event:'approval.request',run_id:run.id,timestamp:Date.now()/1000,choices:approval.choices}}:{}),
+      pending_controls:question?[{kind:'clarify',prompt_id:question.prompt_id,execution_generation:1,question:`${question.question}\nReply "skip" to skip this question.`,choices:question.choices.map((choice,index)=>index===0&&question.choices.length>=2?`${choice} (Recommended)`:choice),multi_select:question.multi_select}]:approval?[approvalControl(approval)]:[],
       // The pair that answered a finished Run (api_server_runs.py _served_runtime), as on a Run with no session.
       ...(run.liveDone&&run.served?{runtime:{...run.served,route_source:run.requested?'raw_request':'global',...(run.requested?{requested:run.requested}:{})}}:{}),
       ...(run.liveDone?{output:run.output??settings.reply(inputText(run.input),[],[])}:{}),...(run.liveFailed&&run.outOfAccounts?{output:settings.modelCalls.some(call=>call.run===run.id)?settings.noAccountText:settings.usageLimitText}:run.liveFailed&&settings.failure?{output:settings.failure===noProviderError?noProviderCopy:settings.failure}:{})});
@@ -1312,15 +1315,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(waiting) paused(run,waiting.prompt_id,'clarify',waiting.said);
     if(waiting) return send(response,200,{object:'hermes.run',run_id:run.id,status:'running',session_id:run.session,pending_controls:[{kind:'clarify',prompt_id:waiting.prompt_id,execution_generation:1,
      question:`${waiting.question}\nReply "skip" to skip this question.`,choices:waiting.choices.map((choice,index)=>index===0&&waiting.choices.length>=2?`${choice} (Recommended)`:choice),multi_select:waiting.multi_select}]});
-    // The request as the pinned release sends it (api_server.py _approval_request_event): its words, the envelope, the
-    // choices it takes back.
+    // The request as the pinned release keeps it (gateway/session_pending_controls.py register): its words and the
+    // choices it takes back, in pending_controls.
     const standing=allowlistOf(run.profile);
     for(const each of run.approvals||[]) { if(each.settled) continue; if(!each.kept.some(key=>standing.includes(key))) break; Object.assign(each,{settled:'answered',choice:'standing'}); }
     const asking=run.approvals?.find(each=>!each.settled);
     if(asking) paused(run,asking.request_id,'terminal',asking.said);
-    if(asking) return send(response,200,{object:'hermes.run',run_id:run.id,status:'waiting_for_approval',session_id:run.session,last_event:'approval.request',...times,pending_controls:[],
-     approval:{command:asking.command,description:asking.description,pattern_key:asking.patternKeys[0],pattern_keys:asking.patternKeys,request_id:asking.request_id,timeout_s:300,
-      event:'approval.request',run_id:run.id,timestamp:Date.now()/1000,choices:asking.choices}});
+    if(asking) return send(response,200,{object:'hermes.run',run_id:run.id,status:'waiting_for_approval',session_id:run.session,...times,pending_controls:[approvalControl(asking)]});
     const done=run.reads++>=settings.pendingReads;
     if(done&&run.outOfAccounts) { endEvents(run.id,'run.failed'); return send(response,200,{object:'hermes.run',run_id:run.id,status:'failed',session_id:run.session,...times,
      output:settings.modelCalls.some(call=>call.run===run.id)?settings.noAccountText:settings.usageLimitText,pending_controls:[]}); }
@@ -1328,7 +1329,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     return send(response,200,{object:'hermes.run',run_id:run.id,status:done?settings.ending:'running',session_id:run.session,...times,...(done&&settings.ending==='completed'&&run.served?{runtime:{...run.served,route_source:run.requested?'raw_request':'global',...(run.requested?{requested:run.requested}:{})}}:{}),...(done&&settings.ending==='completed'?{output:settings.reply(inputText(run.input),(run.asked||[]).map(asked=>asked.answer??null),(run.approvals||[]).map(asking=>asking.choice??null))}:{}),...(done&&settings.ending==='failed'&&settings.failure?{output:settings.failure===noProviderError?noProviderCopy:settings.failure}:{}),...(done&&settings.usage?{usage:settings.usage}:{}),pending_controls:[]});
    }
    // The run's own routes (api_server_runs.py): stop, the answer to the question it waits for, which takes exactly
-   // request_id, execution_generation and answer, and the choice for the request it waits on (_handle_run_approval).
+   // request_id, execution_generation and answer, and the choice for the request it waits on, which takes exactly
+   // request_id, execution_generation and choice (api_server_authority_runs.py respond_run, #1139).
    const runAction=request.url.match(/^\/p\/[^/]+\/v1\/runs\/([^/]+)\/(stop|clarify|approval)$/);
    if(runAction&&request.method==='POST') {
     const run=settings.runs.find(run=>run.id===runAction[1]);
@@ -1348,16 +1350,19 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const permitted=(status,result)=>{ settings.permits.push({run:runAction[1],status,body}); return send(response,status,settings.flatPermitErrors&&result.error?result.error:result); };
      if(!run) return permitted(404,{error:{message:`Run not found: ${runAction[1]}`,code:'run_not_found'}});
      if(!body||typeof body!=='object') return permitted(400,{error:{message:'Invalid JSON'}});
-     const choice=String(body.choice??'').trim().toLowerCase(); const id=typeof body.request_id==='string'?body.request_id.trim():'';
-     if(body.request_id!==undefined&&(!id||id.length>256)) return permitted(400,{error:{message:'Approval request_id is invalid.',code:'invalid_approval_request'}});
-     if(!['once','session','always','deny'].includes(choice)) return permitted(400,{error:{message:'Invalid approval choice',code:'invalid_approval_choice'}});
+     const invalid=()=>permitted(400,{error:{message:'invalid_params',code:'invalid_params'}});
+     if(Object.keys(body).sort().join()!=='choice,execution_generation,request_id') return invalid();
+     // A Run that no longer runs its turn, or another turn's generation, is stale; a request it no longer waits on
+     // (answered, timed out, another id) is not pending; a choice the request does not offer is refused.
      const ended=run.stopped||run.liveDone||!run.asked.some(each=>!each.settled)&&!run.approvals.some(each=>!each.settled)&&run.reads>settings.pendingReads;
-     if(ended) return permitted(409,{error:{message:`Run has no active approval session: ${run.id}`,code:'approval_not_active'}});
-     const asking=run.approvals.find(each=>!each.settled&&(!id||each.request_id===id));
-     if(!asking) return permitted(409,{error:{message:`Run has no pending approval: ${run.id}`,code:'approval_not_pending'}});
+     if(ended||body.execution_generation!==1) return permitted(409,{error:{message:'stale_generation',code:'stale_generation'}});
+     const asking=run.approvals.find(each=>!each.settled&&each.request_id===body.request_id);
+     if(!asking) return permitted(409,{error:{message:'approval_not_pending',code:'approval_not_pending'}});
+     if(!asking.choices.includes(body.choice)) return invalid();
+     const choice=body.choice;
      Object.assign(asking,{settled:'answered',choice});
      if(choice==='always') { const home=profileOf(run.profile); if(home) { home.config={...home.config,command_allowlist:[...new Set([...allowlistOf(run.profile),...asking.kept])]}; if(run.profile==='default') settings.defaultConfig=home.config; } }
-     return permitted(200,{object:'hermes.run.approval_response',run_id:run.id,choice,...(id?{request_id:id}:{}),resolved:1});
+     return permitted(200,{run_id:run.id,status:'resolved',prompt_id:asking.request_id});
     }
     const answered=(status,result)=>{ settings.answers.push({run:runAction[1],status,body}); return send(response,status,result); };
     if(!body||typeof body!=='object'||Object.keys(body).sort().join()!=='answer,execution_generation,request_id'||typeof body.answer!=='string') return answered(400,{error:{message:'Invalid parameters',code:'invalid_params'}});

@@ -1159,6 +1159,7 @@ sync_marker="sandbox-sync-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 engine_node "$engine_key" - sandbox-sync "$sync_marker" < scripts/check-install-profiles.mjs | tee sandbox-sync.log \
   || fail 'an Agent works in its sandbox with the file sync off'
 grep -q '"count":0' sandbox-sync.log || fail 'the Engine copied its files into the sandbox'
+grep -q '"approved":"once"' sandbox-sync.log || fail "a Conversation's permission request was not answered on the Engine"
 # The settings file a sync would map, planted as the sandbox's user: an Agent's own redirect into ~/.hermes/config.yaml
 # is a command the Engine holds for a person's approval, so the Run would wait for one and never reply.
 docker exec "$sandbox" sh -ec 'printf "# EDIT-%s\n" "$1" > /home/pn/.hermes/config.yaml' sh "$sync_marker" \
