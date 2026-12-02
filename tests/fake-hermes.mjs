@@ -794,6 +794,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   videos:/** @type {Map<string,{name:string,isFolder?:boolean,size?:number,mtime?:number,resolves?:string,broken?:boolean}[]>} */(new Map()),
   fileBytes:/** @type {Map<string,{body:string|Uint8Array,type?:string}>} */(new Map()),
   filesUnreadable:/** @type {Set<string>} */(new Set()),
+  // Every `DELETE /api/files` asked (#1260): the path and whether it asked for the folder whole.
+  deleted:/** @type {{path:string,recursive:boolean}[]} */([]),
   // The work sandbox is stopped (#395, #398): the profile's ssh workspace cannot be reached, so `/api/fs/*` answers 503
   // while the Engine's own read-only mount still lists the work folder.
   sandboxDown:false,
@@ -897,11 +899,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   else {
    const profile=`ag-${randomUUID().replaceAll('-','')}`; const main=profileOf(run.profile)??{};
    const listed=main.config?.platform_toolsets?.api_server;
-   // As the plugin's _same_tools: the main Agent's tools, its model (provider and model below), its Fallback model (#937)
-   // and its two write approvals (#938).
+   // As the plugin's _same_tools: the main Agent's tools, its model (provider and model below), its Fallback model (#937),
+   // its two write approvals (#938) and its side jobs' models (#1262).
    const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(main.config?.agent?{agent:{...main.config.agent}}:{}),terminal:{cwd:`/work/${profile}`},
     ...Object.fromEntries(['fallback_providers','fallback_model'].filter(key=>main.config?.[key]&&typeof main.config[key]==='object').map(key=>[key,structuredClone(main.config[key])])),
-    ...Object.fromEntries(['memory','skills'].filter(key=>typeof main.config?.[key]?.write_approval==='boolean').map(key=>[key,{write_approval:main.config[key].write_approval}]))};
+    ...Object.fromEntries(['memory','skills'].filter(key=>typeof main.config?.[key]?.write_approval==='boolean').map(key=>[key,{write_approval:main.config[key].write_approval}])),
+    // Each side job's provider and model (#1262), never its address or key.
+    ...(main.config?.auxiliary&&typeof main.config.auxiliary==='object'?{auxiliary:Object.fromEntries(Object.entries(main.config.auxiliary)
+     .map(([job,block])=>[job,Object.fromEntries(['provider','model'].filter(key=>typeof block?.[key]==='string').map(key=>[key,block[key]]))]).filter(([,route])=>Object.keys(route).length))}:{})};
    // As the plugin's _shared_skills (#1057, #1155): the line that reads the Company's shared Skills folder, and the
    // profile's own lock on each locked shared Skill, kept by name.
    config.skills={...(config.skills||{}),external_dirs:[`/opt/data/profiles/cs-${run.profile.slice(3)}/skills`]};
@@ -1480,19 +1485,32 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     return send(response,200,{ok:true,entry:{name,path,is_directory:false,size:bytes.length},path});
    }
    // DELETE /api/files (web_routers/files.py 966): a file or a folder, the folder only whole with `recursive`. Used by
-   // #1056's first start to take the main Agent's old copy of the plugin out of its profile.
+   // #1056's first start to take the main Agent's old copy of the plugin out of its profile, and by the Library's delete
+   // in a generated images or videos folder (#1260). `..` is refused (400) and a path out of the files root (403). As on
+   // the pinned Engine (docs/engine-probes/library-writes.md): the work folder is mounted read-only, so nothing in it is
+   // deleted (500, a folder 409); a link listed in a folder is resolved and what it points at is deleted; every request
+   // is kept in `deleted`.
    if(url.pathname==='/api/files'&&request.method==='DELETE') {
-    const path=typeof body?.path==='string'?body.path.replace(/\/+$/,''):'';
-    if(!path.startsWith('/opt/data/')||path.split('/').includes('..')) return send(response,403,{detail:'Path outside managed files root'});
-    const folder=settings.files.has(path), file=settings.fileBytes.has(path);
+    const asked=typeof body?.path==='string'?body.path.replace(/\/+$/,''):'';
+    settings.deleted.push({path:asked,recursive:body?.recursive===true});
+    if(asked.split('/').includes('..')) return send(response,400,{detail:"Path cannot contain '..'"});
+    if(!asked.startsWith('/opt/data/')) return send(response,403,{detail:'Path outside managed files root'});
+    const cut=asked.lastIndexOf('/'), listed=(entriesAt(asked.slice(0,cut))||[]).find(entry=>entry.name===asked.slice(cut+1));
+    const path=listed?.resolves&&!listed.broken?listed.resolves:asked;
+    const parent=path.slice(0,path.lastIndexOf('/')), name=path.slice(path.lastIndexOf('/')+1);
+    const entry=(entriesAt(parent)||[]).find(item=>item.name===name);
+    const folder=settings.files.has(path)||!!entriesAt(path)||entry?.isFolder===true, file=settings.fileBytes.has(path)||(!!entry&&entry.isFolder!==true);
     if(!folder&&!file) return send(response,404,{detail:'Path not found'});
-    if(folder&&!body?.recursive&&(settings.files.get(path)||[]).length) return send(response,409,{detail:'Directory is not empty'});
+    if(path.startsWith('/opt/data/work/')) return send(response,folder?409:500,{detail:`Could not delete path: [Errno 30] Read-only file system: '${path}'`});
+    if(folder&&!body?.recursive&&(entriesAt(path)||[]).length) return send(response,409,{detail:'Directory is not empty'});
     if(folder) {
      for(const key of [...settings.files.keys()]) if(key===path||key.startsWith(`${path}/`)) settings.files.delete(key);
      for(const key of [...settings.fileBytes.keys()]) if(key.startsWith(`${path}/`)) settings.fileBytes.delete(key);
     } else settings.fileBytes.delete(path);
-    const parent=path.slice(0,path.lastIndexOf('/')), name=path.slice(path.lastIndexOf('/')+1);
-    settings.files.set(parent,(settings.files.get(parent)||[]).filter(entry=>entry.name!==name));
+    const generated=generatedRoot.exec(parent);
+    const kept=(entriesAt(parent)||[]).filter(item=>item.name!==name);
+    if(generated&&!settings.files.has(parent)) settings[/** @type {'images'|'videos'} */(generated[2])].set(generated[1],kept);
+    else settings.files.set(parent,kept);
     return send(response,200,{ok:true,path});
    }
    if(url.pathname==='/api/gateway/restart'&&request.method==='POST') {

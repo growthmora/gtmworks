@@ -76,7 +76,7 @@ export type ApplyWords={all:string,differ:string,unread:string,confirm:string,co
 // What the Agents hold now, the section's apply button, its lines and its confirmation. `id` names the section's parts
 // (`<id>-held`, `<id>-apply`); `nameOf` draws a value in a line, `textOf` writes it in the dialog's heading. The picker
 // goes between the status lines and the button (`children`), for an Administrator only; `blocked` holds the button while
-// there is nothing to pick.
+// there is nothing to pick. A section that says once who may change it gives no `ownerOnly` line to each of its parts.
 export function ApplyBar({apply,id,owner,blocked=false,words,nameOf,textOf,ownerOnly,children}:{apply:CompanyApply,id:string,owner:boolean,blocked?:boolean,words:ApplyWords,
  nameOf:(value:string|null)=>ReactNode,textOf:(value:string|null)=>string,ownerOnly:string,children?:ReactNode}) {
  const {t}=useI18n();
@@ -93,7 +93,7 @@ export function ApplyBar({apply,id,owner,blocked=false,words,nameOf,textOf,owner
   {apply.error&&<p className="set-err" role="alert">{words.error(apply.error)}</p>}
   {apply.missing.length>0&&words.missing&&<p className="set-err" role="alert">{words.missing.replace('{0}',apply.missing.join(', '))}</p>}
   {apply.missed.length>0&&<p className="set-err" role="alert">{t('settingsApplyNotWritten',apply.missed.join(', '))}</p>}
-  {!owner&&<p className="set-hint">{ownerOnly}</p>}
+  {!owner&&ownerOnly&&<p className="set-hint">{ownerOnly}</p>}
   {/* The archive's one confirmation (app/archive-confirm.tsx), naming each Agent the apply writes over with its face. */}
   {apply.confirming&&<ArchiveConfirm heading={words.confirm.replace('{0}',textOf(apply.value))} confirmLabel={t('settingsApply')}
    stops={apply.another.map(agent=>({about:agent.id,kind:'run',title:'',agent:agent.name,agent_id:agent.id}))} sentence={(_,name)=>name}

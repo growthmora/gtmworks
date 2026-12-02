@@ -109,3 +109,69 @@ test('a part whose read fails keeps its last good read and says it is read again
  fake.settings.managedFail=null;
  await expect(choices).toBeVisible({timeout:20000});
 });
+
+// #1262: the models of Hermes's side jobs. The side jobs are the ones the Engine's description publishes, a made-up one
+// among them; an Administrator applies a model to one of them and every Agent's profile holds it, read from the Engine,
+// with one Activity row per key changed; the others stay the Engine's and are never written. A side job's key or address
+// is refused by the route, and a Member who is not an Administrator is offered no control and refused by the route.
+const sideJob=(job:string,words:string)=>Object.fromEntries(['provider','model','base_url','api_key'].map(part=>[`auxiliary.${job}.${part}`,
+ {type:'string',description:`Auxiliary → ${words} → ${part==='base_url'?'Base Url':part==='api_key'?'Api Key':part[0].toUpperCase()+part.slice(1)}`,category:'auxiliary'}]));
+test('an Administrator picks a model for a side job the Engine describes, every Agent holds it, and the route refuses the rest',async({page})=>{
+ const jobs=[['vision','Vision'],['title_generation','Title Generation'],['made_up_job','Made Up Job']];
+ fake.settings.configSchema={fields:Object.assign({},...jobs.map(([job,words])=>sideJob(job,words))),category_order:[]};
+ fake.settings.configDefaults={auxiliary:Object.fromEntries(jobs.map(([job])=>[job,{provider:'auto',model:'',base_url:'',api_key:''}]))};
+ const auxiliary=()=>fake.settings.profiles.get(co)?.config?.auxiliary;
+ try {
+  await page.setViewportSize({width:1440,height:900});
+  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+  const side=section(page,'md-h-jobs');
+  await expect(side).toBeVisible({timeout:15000});
+  for(const [,words] of jobs) await expect(side.getByRole('group',{name:words})).toBeVisible();
+  await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll',en('settingsSideJobsEngineChoice')));
+  // The pick is applied to every Agent, after a confirmation, and the line says what they use now.
+  const vision=side.getByRole('group',{name:'Vision'});
+  await vision.getByRole('combobox').selectOption('anthropic/claude-sonnet-4-6');
+  await vision.getByRole('button',{name:en('settingsApply')}).click();
+  await page.getByRole('dialog').last().getByRole('button',{name:en('settingsApply')}).click();
+  await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll','anthropic/claude-sonnet-4-6'),{timeout:15000});
+  expect(auxiliary()).toEqual({vision:{provider:'anthropic',model:'claude-sonnet-4-6'}});
+  // Read again from the Engine, the screen shows the same; the side jobs left alone still say the Engine chooses.
+  await page.reload();
+  await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll','anthropic/claude-sonnet-4-6'),{timeout:15000});
+  await expect(page.locator('#md-job-made_up_job-held')).toHaveText(en('settingsSideJobsAll',en('settingsSideJobsEngineChoice')));
+  // The Activity log holds who changed it and each value before and after.
+  const logged=JSON.parse(query(`select coalesce(jsonb_agg(jsonb_build_object('actor',actor_id,'agent',agent_id,'setting',details->>'setting','old',details->'old','new',details->'new') order by id),'[]') as rows
+   from public.company_log where company_id='${company}' and action='agent_setting_changed' and details->>'setting' like 'auxiliary.vision.%'`))[0].rows as {actor:string,agent:string,setting:string,old:unknown,new:unknown}[];
+  expect(logged.every(row=>row.agent===lead)).toBe(true);
+  expect(logged.map(row=>[row.actor,row.setting,row.old,row.new])).toEqual([
+   [omar,'auxiliary.vision.provider','auto','anthropic'],[omar,'auxiliary.vision.model','','claude-sonnet-4-6']]);
+  // A side job's key or address is not written from here, whichever way the route is asked.
+  const writes=()=>fake.settings.managementRequests.filter(request=>request.method==='PUT').length;
+  const before=writes();
+  for(const data of [{company,sideJob:'vision.base_url',value:'anthropic/claude-sonnet-4-6'},{company,sideJob:'vision.api_key',value:'anthropic/claude-sonnet-4-6'}]) {
+   const refused=await page.request.post('/api/agent-settings',{data});
+   expect([refused.status(),await refused.json()]).toEqual([400,{error:'settingUnknown'}]);
+  }
+  for(const setting of ['auxiliary.vision.base_url','auxiliary.vision.api_key']) {
+   const refused=await page.request.post('/api/agent-settings',{data:{company,setting,value:'http://elsewhere.example/v1',every:true}});
+   expect([refused.status(),await refused.json()]).toEqual([403,{error:'settingNotAllowed'}]);
+  }
+  expect(writes()).toBe(before);
+  // A Member who is not an Administrator reads each side job with no control, and the route refuses them.
+  const manager=await page.context().browser()!.newContext();
+  const other=await manager.newPage();
+  try {
+   await other.setViewportSize({width:1440,height:900});
+   await signIn(other,'manager@example.com','/c/rs-learning/settings?section=models');
+   await expect(other.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll','anthropic/claude-sonnet-4-6'),{timeout:15000});
+   await expect(section(other,'md-h-jobs').locator('select, .set-actions button')).toHaveCount(0);
+   const refused=await other.request.post('/api/agent-settings',{data:{company,sideJob:'vision',value:null}});
+   expect(refused.status()).toBe(403);
+  } finally { await manager.close(); }
+  expect(writes()).toBe(before);
+  expect(auxiliary()).toEqual({vision:{provider:'anthropic',model:'claude-sonnet-4-6'}});
+ } finally {
+  fake.settings.configSchema={fields:{},category_order:[]}; fake.settings.configDefaults={};
+  const lead=fake.settings.profiles.get(co); if(lead) delete lead.config.auxiliary;
+ }
+});
