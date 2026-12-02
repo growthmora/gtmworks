@@ -687,6 +687,8 @@
   "advancedOwnerOnly": "Only an Administrator changes a setting.",
   "advancedShared": "Another Agent runs on this Agent’s profile, so its settings can’t be changed on their own yet.",
   "advancedError": "Couldn’t save this setting. Try again.",
+  "advancedApplyEvery": "Apply to every Agent",
+  "advancedAppliedEvery": "{0} is now {1} for every Agent.",
   "heldWhereCommandsRun": "Every Agent’s commands run in the Company’s work sandbox.",
   "heldTools": "Every Agent gets the same tools, set for the whole install.",
   "heldApprovals": "Every Agent runs its code without a person approving each call.",

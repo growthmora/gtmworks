@@ -249,3 +249,66 @@ test('a setting with a control elsewhere still changes from its own screen, and 
  await page.goto(advanced);
  await expect(row(page,'memory.write_approval').getByRole('switch')).toHaveAttribute('aria-checked','true',{timeout:30000});
 });
+
+// #1213 (ADR 0036 item 8): once a change is kept, the row offers to apply that value to every Agent of the Company: one
+// act through the Company-wide apply, nothing stored. Each Agent's profile in the Engine holds the value, each Agent's tab
+// reads it, each Agent written is one Activity log row with the value before and after, and an Agent whose write is not
+// kept is named while the others keep theirs.
+const leadConfig=()=>fake.settings.profiles.get(co)!.config;
+const leadRows=(key:string)=>JSON.parse(query(`select coalesce(jsonb_agg(jsonb_build_object('old',details->'old','new',details->'new','actor',actor_id) order by id),'[]') as rows
+ from public.company_log where action='agent_setting_changed' and agent_id='${lead}' and details->>'setting'='${key}'`))[0].rows;
+test('an Administrator applies a setting just changed to every Agent, each Agent\'s tab reads it, and an Agent not written is named', async({page})=>{
+ startWith({display:{personality:'concise'}});
+ fake.settings.profiles.get(co)!.config={...structuredClone(config),display:{personality:'warm'}};
+ const before=leadRows('display.personality').length;
+ await openAdvanced(page,'omar@example.com');
+ const personality=row(page,'display.personality');
+ await expect(personality.locator('.adv-every')).toHaveCount(0,{timeout:30000});
+ await personality.locator('input').fill('pirate');
+ await personality.locator('input').press('Enter');
+ await expect(page.locator('.toast')).toContainText(en('advancedSaved','display.personality','pirate'));
+ await personality.getByRole('button',{name:en('advancedApplyEvery')}).click();
+ await expect(page.locator('.toast')).toContainText(en('advancedAppliedEvery','display.personality','pirate'));
+ await expect(personality.locator('.adv-every')).toHaveCount(0);
+ expect([leadConfig().display?.personality,writerConfig().display?.personality]).toEqual(['pirate','pirate']);
+ expect(leadRows('display.personality').slice(before)).toEqual([{old:'warm',new:'pirate',actor:owner}]);
+ // The main Agent's own tab reads its value from the Engine.
+ await page.goto(`/c/rs-learning/settings?agent=${lead}&tab=advanced`);
+ await expect(row(page,'display.personality').locator('input')).toHaveValue('pirate',{timeout:30000});
+ // One Agent's write is not kept: it is named, applying again is still offered, and the other Agent holds the new value.
+ fake.settings.configWriteFail.add(co);
+ try {
+  await page.goto(advanced);
+  const again=row(page,'display.personality');
+  await again.locator('input').fill('stoic',{timeout:30000});
+  await again.locator('input').press('Enter');
+  await again.getByRole('button',{name:en('advancedApplyEvery')}).click();
+  await expect(again.locator('.adv-err')).toHaveText(en('settingsApplyNotWritten','Lead'));
+  await expect(again.getByRole('button',{name:en('advancedApplyEvery')})).toBeVisible();
+  expect([leadConfig().display?.personality,writerConfig().display?.personality]).toEqual(['pirate','stoic']);
+ } finally { fake.settings.configWriteFail.delete(co); }
+});
+
+test('a refused family, a held key and a Member who is not an Administrator are refused by the route when applied to every Agent', async({page})=>{
+ startWith({});
+ await openAdvanced(page,'omar@example.com');
+ await expect(row(page,'bot_desktop.auto_start').locator('.adv-held')).toBeVisible({timeout:30000});
+ const written=puts();
+ const family=await page.request.post('/api/agent-settings',{data:{company,setting:'auxiliary.vision.api_key',value:'sk-playwright-1213',every:true}});
+ expect([family.status(),await family.json()]).toEqual([403,{error:'settingNotAllowed'}]);
+ const held=await page.request.post('/api/agent-settings',{data:{company,setting:'bot_desktop.auto_start',value:false,every:true}});
+ expect([held.status(),await held.json()]).toEqual([409,{error:'settingHeld'}]);
+ const wrong=await page.request.post('/api/agent-settings',{data:{company,setting:'memory.memory_char_limit',value:'many',every:true}});
+ expect([wrong.status(),await wrong.json()]).toEqual([400,{error:'settingInvalid',problem:'type'}]);
+ const withAgent=await page.request.post('/api/agent-settings',{data:{company,agent:writer,setting:'display.personality',value:'x',every:true}});
+ expect(withAgent.status()).toBe(400);
+ expect(puts()).toBe(written);
+ const manager=await page.context().browser()!.newContext();
+ const other=await manager.newPage();
+ try {
+  await signIn(other,'manager@example.com','/c/rs-learning/settings?section=account');
+  const refused=await other.request.post('/api/agent-settings',{data:{company,setting:'display.personality',value:'pirate',every:true}});
+  expect(refused.status()).toBe(403);
+ } finally { await manager.close(); }
+ expect(puts()).toBe(written);
+});
