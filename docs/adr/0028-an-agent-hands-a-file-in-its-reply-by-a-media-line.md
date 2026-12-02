@@ -36,3 +36,7 @@ Issue #708. An Agent made a PDF report in its work folder and could only quote i
 - A reply of files alone keeps an empty text, which a later Run's history carries as an empty turn, as a person's message of images alone already is.
 - A file kept for a Run whose close then failed is left in the bucket with no row; the next closer writes the same path again.
 - A person's own send keeps its 20 MB limit; the tables now take up to 25 MB for a file an Agent hands over.
+- Since #1141 a tag may also name a video the Engine generated for the Agent, directly inside the profile's own
+  `cache/generated/videos` (the path `video_generate` returns), read through the Library's `videos` root with the same
+  guards; the instruction says so. A start sent with the note before that line is replayed the same way: the driver
+  sends each earlier body in turn, that note first and then none.

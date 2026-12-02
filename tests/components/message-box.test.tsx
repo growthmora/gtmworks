@@ -510,9 +510,12 @@ test('a quick click starts and a second click finishes; Escape and the cross can
  act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); }); await flush();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
  expect(engine.calls).toEqual([]);
- // The cross cancels the same way.
- await pointer(button, 'pointerdown'); await flush();
+ // The cross cancels the same way. A person reaches it with the microphone released, so the recording is a click's; and
+ // however long the real click on the cross takes (it once took 523 ms on a loaded runner, past the 400 ms hold), its own
+ // release ends no hold and sends nothing.
+ await pointer(button, 'pointerdown'); await flush(); await pointer(button, 'pointerup'); await flush();
  await expect.element(screen.getByRole('button', { name: 'Cancel recording' })).toBeVisible();
+ vi.setSystemTime(Date.now() + 500);
  await screen.getByRole('button', { name: 'Cancel recording' }).click(); await flush();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
  expect(engine.calls).toEqual([]);

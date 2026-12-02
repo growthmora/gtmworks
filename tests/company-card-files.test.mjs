@@ -111,3 +111,29 @@ test('a file the Agent named is read from its own work folder in the sandbox, an
   assert.deepEqual(await readCardFile(reader(),{company,card:id,file:'s0'}),{state:'notNow'});
  } finally { await fake.close(); }
 });
+
+test('a video the Engine generated for the Agent is read from its own generated videos folder, and another Agent\'s is not', async () => {
+ const fake=await engineServing(company);
+ try {
+  const ad=profileOf(ads);
+  fake.settings.profiles.set(ad,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  // #1141: video_generate saves its result under the profile's own cache/generated/videos on the Engine's disk.
+  const videos=`/opt/data/profiles/${ad}/cache/generated/videos`;
+  fake.settings.videos.set(ad,[{name:'openrouter_1.mp4',size:7}]);
+  fake.settings.fileBytes.set(`${videos}/openrouter_1.mp4`,{body:'a video',type:'video/mp4'});
+  const id=fake.settings.kanban.task({title:'Course teaser',status:'done',assignee:ad}).id;
+  fake.settings.kanban.run(id,{profile:ad,status:'done',outcome:'completed',ended_at:3,
+   summary:`Made it.\nMEDIA:${videos}/openrouter_1.mp4\nMEDIA:/opt/data/profiles/${profileOf(seo)}/cache/generated/videos/openrouter_1.mp4`});
+  const card=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(card.card?.files.map(file=>[file.key,file.name,file.state]),[['s0','openrouter_1.mp4','ready'],['s1','openrouter_1.mp4','unservable']]);
+  const read=await readCardFile(reader(),{company,card:id,file:'s0'});
+  assert.equal(read.state,'found');
+  assert.equal(read.name,'openrouter_1.mp4');
+  assert.equal(text(read.body),'a video');
+  // It is read on the Engine's own disk, never in the sandbox, and the other Agent's folder is never asked about.
+  assert.ok(fake.settings.managementRequests.some(request=>request.path===`/api/files/download?path=${encodeURIComponent(`${videos}/openrouter_1.mp4`)}`));
+  assert.ok(!fake.settings.managementRequests.some(request=>String(request.path).startsWith('/api/fs/download')));
+  assert.deepEqual(await readCardFile(reader(),{company,card:id,file:'s1'}),{state:'missing'});
+  assert.ok(!fake.settings.managementRequests.some(request=>String(request.path).includes(profileOf(seo))));
+ } finally { await fake.close(); }
+});
