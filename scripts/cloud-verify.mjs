@@ -208,7 +208,7 @@ async function journey(page) {
  await page.goto(`${origin}/c/${seeded.company}/home`);
  await page.locator('.sidebar').getByRole('link',{name:'Marketing board',exact:true}).click();
  await expect(page).toHaveURL(`${origin}/c/${seeded.company}/work/board`);
- await expect(page.locator('#board-cols > .col .col__name')).toHaveText(['Waiting on you','Ideas','Planned','In progress','Done']);
+ await expect(page.locator('#board-cols > .col .col__name')).toHaveText(['Waiting on you','Ideas (broken on purpose, #1221)','Planned','In progress','Done']);
  const engineCard=page.locator('.col[data-column="progress"]').getByRole('article',{name:/^Weekly report for the team/});
  await expect(engineCard).toBeVisible({timeout:15000});
  await expect(engineCard.getByRole('img',{name:'Working on it now'})).toBeVisible();
