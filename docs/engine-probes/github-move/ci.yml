@@ -1,0 +1,16 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          DRILL_SECRET: ${{ secrets.DRILL_SECRET }}
+          DRILL_VAR: ${{ vars.DRILL_VAR }}
+        run: |
+          echo "repository=${{ github.repository }}"
+          if [ -n "$DRILL_SECRET" ]; then echo "secret DRILL_SECRET: present"; else echo "secret DRILL_SECRET: missing"; fi
+          echo "variable DRILL_VAR: ${DRILL_VAR:-missing}"
