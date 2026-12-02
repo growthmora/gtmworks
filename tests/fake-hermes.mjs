@@ -780,6 +780,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // (agent/provider_media.py, GENERATED_SUBDIR, cache_dir) holds them. The Engine makes that folder when the first
   // image lands and not before, so a profile with no entry here has no folder and `/api/files?path=` answers it 404.
   images:/** @type {Map<string,{name:string,isFolder?:boolean,size?:number,mtime?:number,resolves?:string,broken?:boolean}[]>} */(new Map()),
+  // The videos a profile generated (#1141), as the Engine's own folder `<profile home>/cache/generated/videos`
+  // (agent/video_gen_provider.py save_url_video) holds them: made with the first video, like the images folder.
+  videos:/** @type {Map<string,{name:string,isFolder?:boolean,size?:number,mtime?:number,resolves?:string,broken?:boolean}[]>} */(new Map()),
   fileBytes:/** @type {Map<string,{body:string|Uint8Array,type?:string}>} */(new Map()),
   filesUnreadable:/** @type {Set<string>} */(new Set()),
   // The work sandbox is stopped (#395, #398): the profile's ssh workspace cannot be reached, so `/api/fs/*` answers 503
@@ -1148,11 +1151,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const send=(response,code,body)=>{response.writeHead(code,{'Content-Type':'application/json',Location:'/must-not-follow'});response.end(JSON.stringify(body));};
  // The type the pinned release gives a managed file (mimetypes.guess_type, files.py _fs_mime_type).
  const mimeOf=name=>{const ext=(/\.([a-z0-9]+)$/i.exec(name)?.[1]||'').toLowerCase();
-  return {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',csv:'text/csv',md:'text/markdown',txt:'text/plain',json:'application/json'}[ext]||'application/octet-stream';};
-  // The entries of one folder: those a test set for it, or a profile's generated images folder (#353), which the Engine
-  // makes when its first image lands and not before — a profile with none has no such folder at all.
-  const generatedRoot=/^\/opt\/data\/profiles\/([^/]+)\/cache\/generated\/images$/;
-  const entriesAt=path=>{ const generated=generatedRoot.exec(path); return settings.files.get(path)??(generated?settings.images.get(generated[1]):undefined); };
+  return {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',csv:'text/csv',md:'text/markdown',txt:'text/plain',json:'application/json',mp4:'video/mp4'}[ext]||'application/octet-stream';};
+  // The entries of one folder: those a test set for it, or a profile's generated images (#353) or videos (#1141) folder,
+  // which the Engine makes when its first file of that kind lands and not before — a profile with none has no such folder.
+  const generatedRoot=/^\/opt\/data\/profiles\/([^/]+)\/cache\/generated\/(images|videos)$/;
+  const entriesAt=path=>{ const generated=generatedRoot.exec(path); return settings.files.get(path)??(generated?settings[/** @type {'images'|'videos'} */(generated[2])].get(generated[1]):undefined); };
  // The memory an Agent's profile holds (#350): MEMORY.md's entries first, then USER.md's, each named by its position in
  // the combined list and a digest of its text (agent/learning_graph.py memory_node_id, memory_fingerprint).
  const memoryCards=name=>{

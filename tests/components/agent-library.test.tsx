@@ -14,7 +14,7 @@ vi.mock('@/app/toast', () => ({ toast }));
 
 // #194, #353, design-reference: libraryHTML, libThumb, libDownload, fname, filesWord, the .lib-* rules. The Library reads
 // the Agent's own Engine profile through GET /api/agent-files, after the panel is drawn: its work folder and, as the first
-// row of the root, the images it generated (read by its own root) — a folder's row counts its files and the day of the
+// rows of the root, the images and the videos it generated (#1141; each read by its own root) — a folder's row counts its files and the day of the
 // newest, a folder opens in place and a file downloads with the reference's toast; the empty and unreadable states say so
 // in both languages. Only the Owner and Managers are drawn one.
 type Row = { name: string, isFolder: boolean, size: number | null, time: string | null, files: number | null, latest: string | null };
@@ -26,15 +26,16 @@ const work: Record<string, Row[]> = {
  empty: [],
 };
 // The reader's folders, as the route answers them: a folder it does not have is not found; null is a Library it cannot
-// read at all. The generated images folder is its own root, read at the Library's root beside the work folder's listing.
-const folders = (read: Record<string, Row[] | null>, images: Row[] | null = []) => {
+// read at all. The generated images and videos folders are roots of their own, read at the Library's root beside the work
+// folder's listing.
+const folders = (read: Record<string, Row[] | null>, images: Row[] | null = [], videos: Row[] | null = []) => {
  const asked: string[] = [];
  vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
   const url = new URL(String(input), 'http://localhost');
   const root = url.searchParams.get('root') ?? 'work';
   const folder = url.searchParams.get('folder') ?? '';
   asked.push(`${root}:${folder}`);
-  const entries = root === 'images' ? images : read[folder];
+  const entries = root === 'images' ? images : root === 'videos' ? videos : read[folder];
   return entries ? new Response(JSON.stringify({ folder, entries }), { status: 200, headers: { 'Content-Type': 'application/json' } })
    : new Response(JSON.stringify({ error: 'agentLibraryMissing' }), { status: 404 });
  }));
@@ -58,19 +59,21 @@ test('the Library counts every file of the Agent, and each folder row says how m
  await expect.element(screen.getByRole('button', { name: /^empty/ })).toHaveAccessibleName(/^empty Empty$/);
  await expect.element(screen.getByText('brief.md')).toBeVisible();
  await expect.element(screen.getByText('2 KB')).toBeVisible();
- // The Agent's generated images lead the list, and a Library with none generated says Empty in its own row (#353).
+ // The Agent's generated images and videos lead the list, and a Library with none generated says Empty in each row
+ // (#353, #1141).
  await expect.element(screen.getByRole('button', { name: /^Generated images/ })).toHaveAccessibleName(/^Generated images Empty$/);
- expect(screen.container.querySelector('li.lib-file')?.textContent).toContain('Generated images');
+ await expect.element(screen.getByRole('button', { name: /^Generated videos/ })).toHaveAccessibleName(/^Generated videos Empty$/);
+ expect([...screen.container.querySelectorAll('li.lib-file')].slice(0, 2).map(row => row.textContent)).toEqual(['Generated imagesEmpty', 'Generated videosEmpty']);
  // The file's time is the Engine's, drawn as the log draws one, and its download is the route beside it.
  expect(section.element().querySelector('time')?.getAttribute('datetime')).toBe(at);
  await expect.element(screen.getByRole('link', { name: 'Download brief.md' })).toHaveAttribute('href', '/c/rs-learning/agent-files/ag-1?name=brief.md');
  // The hint names the Agent and describes the Library, promising nothing the Engine does not do.
- expect(section.element().textContent).toContain('Files in Lead’s folder in the company’s work folder, and the images it generated, show here.');
+ expect(section.element().textContent).toContain('Files in Lead’s folder in the company’s work folder, and the images and videos it generated, show here.');
  // The work folder is the Company's (#395): a line in the hint's own style says every Agent of it can read and change it.
  const hints = [...section.element().querySelectorAll('.lib-hint')].map(hint => hint.textContent);
- expect(hints).toEqual(['Files in Lead’s folder in the company’s work folder, and the images it generated, show here. You can view and download them, and ask for edits in the chat.', 'Every agent of the company can read and change these files.']);
+ expect(hints).toEqual(['Files in Lead’s folder in the company’s work folder, and the images and videos it generated, show here. You can view and download them, and ask for edits in the chat.', 'Every agent of the company can read and change these files.']);
  expect(screen.container.textContent).not.toContain('/opt/');
- expect(asked).toEqual(['work:', 'images:']);
+ expect(asked).toEqual(['work:', 'images:', 'videos:']);
 });
 
 test('the Library leads with the Agent\'s generated images, counts their files, and opens them as a folder of the Library', async () => {
@@ -96,7 +99,26 @@ test('the Library leads with the Agent\'s generated images, counts their files, 
  await screen.getByRole('button', { name: 'Library of Lead' }).click();
  await expect.element(screen.getByRole('heading', { name: 'Library of Lead 6' })).toBeVisible();
  await expect.element(row).toHaveFocus();
- expect(asked).toEqual(['work:', 'images:', 'images:', 'work:', 'images:']);
+ expect(asked).toEqual(['work:', 'images:', 'videos:', 'images:', 'work:', 'images:', 'videos:']);
+});
+
+test('the Library\'s videos row counts the videos the Agent generated, opens them as a folder, and each downloads by its own root', async () => {
+ const generated: Row[] = [{ name: 'teaser.mp4', isFolder: false, size: 8192, time: at, files: null, latest: null }];
+ const asked = folders(work, [], generated);
+ const screen = await drawn();
+ // The heading counts the work folder's files and the video the Agent generated (#1141).
+ await expect.element(screen.getByRole('region', { name: 'Library of Lead 5' })).toBeVisible();
+ const row = screen.getByRole('button', { name: /^Generated videos/ });
+ await expect.element(row).toHaveAccessibleName(/^Generated videos One file · latest /);
+ await row.click();
+ await expect.element(screen.getByRole('heading', { name: 'Generated videos 1' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Library of Lead' })).toHaveFocus();
+ // A video is no raster picture: its row keeps the file icon, and its download and preview name the videos root.
+ await expect.element(screen.getByRole('link', { name: 'Download teaser.mp4' })).toHaveAttribute('href', '/c/rs-learning/agent-files/ag-1?root=videos&name=teaser.mp4');
+ expect(screen.container.querySelector('li.lib-file .lib-thumb img')).toBeNull();
+ await screen.getByRole('button', { name: 'Library of Lead' }).click();
+ await expect.element(row).toHaveFocus();
+ expect(asked).toEqual(['work:', 'images:', 'videos:', 'videos:', 'work:', 'images:', 'videos:']);
 });
 
 test('a folder opens in place with its own count of files, the focus on the Library crumb, and the way back puts the focus on that folder\'s row', async () => {
@@ -110,7 +132,7 @@ test('a folder opens in place with its own count of files, the focus on the Libr
  await expect.element(screen.getByRole('button', { name: 'Library of Lead' })).toHaveFocus();
  await expect.element(screen.getByRole('button', { name: /^2026/ })).toHaveAccessibleName(/^2026 One file · latest /);
  await expect.element(screen.getByText('q3.csv')).toBeVisible();
- expect(asked).toEqual(['work:', 'images:', 'work:reports']);
+ expect(asked).toEqual(['work:', 'images:', 'videos:', 'work:reports']);
  await screen.getByRole('button', { name: 'Library of Lead' }).click();
  await expect.element(screen.getByRole('heading', { name: 'Library of Lead 4' })).toBeVisible();
  await expect.element(screen.getByRole('button', { name: /^reports/ })).toHaveFocus();
@@ -159,7 +181,7 @@ test('a download is the reference\'s toast and its own file, and an empty folder
 
 test('an empty Library and a Library that cannot be read each say so', async () => {
  folders({ '': [] });
- await expect.element((await drawn()).getByText('Nothing here yet. Files Lead makes in its folder of the company’s work folder, and the images it generates, will show here.')).toBeVisible();
+ await expect.element((await drawn()).getByText('Nothing here yet. Files Lead makes in its folder of the company’s work folder, and the images and videos it generates, will show here.')).toBeVisible();
  folders({ '': null });
  await expect.element((await drawn()).getByText('The Library can’t be read right now. Try again in a minute.')).toBeVisible();
 });
@@ -168,10 +190,11 @@ test('in Arabic the Library reads as the reference words it, and the folder chev
  folders(work);
  const screen = await drawn('ar');
  await expect.element(screen.getByRole('region', { name: 'مكتبة Lead 4' })).toBeVisible();
- expect(screen.container.textContent).toContain('ملفات Lead اللي في فولدره جوّه فولدر شغل الشركة، والصور اللي عملها، بتظهر هنا.');
+ expect(screen.container.textContent).toContain('ملفات Lead اللي في فولدره جوّه فولدر شغل الشركة، والصور والفيديوهات اللي عملها، بتظهر هنا.');
  expect(screen.container.textContent).toContain('كل وكيل في الشركة يقدر يقرا الملفات دي ويغيّرها.');
  await expect.element(screen.getByRole('button', { name: /^reports/ })).toHaveAccessibleName(/^reports ملفين · آخر واحد/);
  await expect.element(screen.getByRole('button', { name: /^الصور اللي عملها/ })).toHaveAccessibleName(/^الصور اللي عملها فاضي$/);
+ await expect.element(screen.getByRole('button', { name: /^الفيديوهات اللي عملها/ })).toHaveAccessibleName(/^الفيديوهات اللي عملها فاضي$/);
  await expect.element(screen.getByRole('link', { name: 'نزّل brief.md' })).toBeVisible();
  await screen.getByRole('button', { name: /^reports/ }).click();
  await expect.element(screen.getByRole('heading', { name: 'reports 1' })).toBeVisible();

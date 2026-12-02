@@ -7,9 +7,9 @@ import { signIn } from './sign-in';
 import { chooseLanguageInSettings } from './choose-language';
 import { fileSize } from '../lib/agent-details.mjs';
 
-// #194, #353, #395: the Library of an Agent is its own folder in the Company's work folder and the images it generated,
-// read through the Engine and never copied into gtmworks. The Owner and Managers open it — the generated images folder
-// leading the list, each folder with how many files it holds and when the newest was saved, a folder inside it, a file's
+// #194, #353, #395, #1141: the Library of an Agent is its own folder in the Company's work folder and the images and
+// videos it generated, read through the Engine and never copied into gtmworks. The Owner and Managers open it — the
+// generated images and videos folders leading the list, each folder with how many files it holds and when the newest was saved, a folder inside it, a file's
 // download and the reference's toast — and a Contributor and a Viewer have none and are refused by the server. No page
 // and no answer names the Engine or a path on its disk.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -24,6 +24,9 @@ const idle=randomUUID();
 const idleProfile=`ag-${idle.replaceAll('-','')}`;
 // The folder the Engine writes a generated image into (#353; agent/provider_media.py, GENERATED_SUBDIR, cache_dir).
 const images=`/opt/data/profiles/${profile}/cache/generated/images`;
+// The folder the Engine writes a generated video into (#1141; agent/video_gen_provider.py save_url_video).
+const videos=`/opt/data/profiles/${profile}/cache/generated/videos`;
+const mp4=new Uint8Array([0,0,0,24,102,116,121,112,109,112,52,50]);
 const at=Date.parse('2026-11-18T09:37:00Z')/1000;
 const brief='# Brief\n\nSell more.\n';
 const png=new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,13]);
@@ -45,6 +48,9 @@ test.beforeAll(async({},testInfo)=>{
  // The Engine generated one image into the profile's own folder, and the folder it makes with it.
  fake.settings.images.set(profile,[{name:'promo.png',size:png.length,mtime:at}]);
  fake.settings.fileBytes.set(`${images}/promo.png`,{body:png,type:'image/png'});
+ // And one video into the profile's own generated videos folder (#1141).
+ fake.settings.videos.set(profile,[{name:'teaser.mp4',size:mp4.length,mtime:at}]);
+ fake.settings.fileBytes.set(`${videos}/teaser.mp4`,{body:mp4,type:'video/mp4'});
  query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${agent}','${company}');
    insert into public.agent_profiles(agent_id,company_id) values ('${idle}','${company}');
@@ -70,16 +76,18 @@ async function openFiles(page:Page,email:string,{id=agent,name='Librarian'}={}) 
  return {details,panel};
 }
 
-test('the Owner opens the Agent\'s Library above its files, its generated images and a folder inside it, and downloads a file from each',async({page})=>{
+test('the Owner opens the Agent\'s Library above its files, its generated images and videos and a folder inside it, and downloads a file from each',async({page})=>{
  const {panel}=await openFiles(page,'omar@example.com');
  // The Library is the Files tab's first section: its heading counts every file the Agent has in either root, the
- // generated images folder leads the list with its own count and newest day, each folder's row says how many it holds and
+ // generated images and videos folders lead the list, each with its own count and newest day, each folder's row says how many it holds and
  // when the newest was saved or Empty, and the Files of its Cards and the reader's own Conversations stay below it.
  const library=panel.locator('.dp-library');
- await expect(library.locator('.dp-label')).toHaveText('Library of Librarian 3');
+ await expect(library.locator('.dp-label')).toHaveText('Library of Librarian 4');
  await expect(panel.locator('.dp-label > span').nth(1)).toHaveText('Files 0');
  await expect(library.locator('li.lib-file').first()).toContainText('Generated images');
  await expect(library.getByRole('button',{name:/^Generated images/})).toHaveAccessibleName(/^Generated images One file · latest /);
+ await expect(library.locator('li.lib-file').nth(1)).toContainText('Generated videos');
+ await expect(library.getByRole('button',{name:/^Generated videos/})).toHaveAccessibleName(/^Generated videos One file · latest /);
  await expect(library.getByRole('button',{name:/^reports/})).toHaveAccessibleName(/^reports One file · latest /);
  await expect(library.getByRole('button',{name:/^empty/})).toHaveAccessibleName(/^empty Empty$/);
  await expect(library.getByRole('link',{name:'Download brief.md',exact:true})).toHaveAttribute('href',`/c/rs-learning/agent-files/${agent}?name=brief.md`);
@@ -87,7 +95,7 @@ test('the Owner opens the Agent\'s Library above its files, its generated images
  await expect(briefRow.locator('.panel-row__d')).toContainText(fileSize(Buffer.byteLength(brief)));
  await expect(briefRow.locator('time')).toHaveAttribute('datetime',new Date(at*1000).toISOString());
  // The hint, and the line that says the work folder is the Company's: every Agent of it can read and change it (#395).
- await expect(library.locator('.lib-hint')).toHaveText(['Files in Librarian’s folder in the company’s work folder, and the images it generated, show here. You can view and download them, and ask for edits in the chat.',
+ await expect(library.locator('.lib-hint')).toHaveText(['Files in Librarian’s folder in the company’s work folder, and the images and videos it generated, show here. You can view and download them, and ask for edits in the chat.',
   'Every agent of the company can read and change these files.']);
 
  // A folder opens in place with its own count of files, the focus on the way back to the Library (the reference's
@@ -150,6 +158,24 @@ test('the Owner opens the Agent\'s Library above its files, its generated images
  const generatedBody=await generatedAnswer.text();
  expect(generatedBody).not.toContain('/opt/');
  expect(generatedBody).not.toMatch(/hermes/i);
+ // The generated videos folder (#1141) opens the same way; a video downloads through the same route as an attachment,
+ // with its bytes and no Engine address or disk path in the listing's answer.
+ await library.getByRole('button',{name:/^Generated videos/}).click();
+ await expect(library.getByRole('heading',{name:'Generated videos 1'})).toBeVisible();
+ await expect(library.getByRole('button',{name:'Library of Librarian'})).toBeFocused();
+ const video=library.getByRole('link',{name:'Download teaser.mp4',exact:true});
+ await expect(video).toHaveAttribute('href',`/c/rs-learning/agent-files/${agent}?root=videos&name=teaser.mp4`);
+ await video.click();
+ await expect(page.locator('.toast').filter({hasText:'teaser.mp4'})).toContainText('Downloading “teaser.mp4”');
+ const videoFile=await page.request.get((await video.getAttribute('href'))!);
+ expect(videoFile.status()).toBe(200);
+ expect(videoFile.headers()['content-disposition']).toBe("attachment; filename*=UTF-8''teaser.mp4");
+ expect([...new Uint8Array(await videoFile.body())]).toEqual([...mp4]);
+ await library.getByRole('button',{name:'Library of Librarian'}).click();
+ await expect(library.getByRole('button',{name:/^Generated videos/})).toBeFocused();
+ const videosAnswer=await page.request.get(`/api/agent-files?company=${company}&agent=${agent}&root=videos`);
+ expect(videosAnswer.status()).toBe(200);
+ expect(await videosAnswer.text()).not.toMatch(/\/opt\/|hermes/i);
  await expect(panel.locator('.dp-library')).not.toContainText(/hermes|\/opt\//i);
 });
 
@@ -163,6 +189,8 @@ test('a Contributor and a Viewer have no Library, and the server refuses them',a
   expect(listed.status(),email).toBe(403);
   const generated=await page.request.get(`/api/agent-files?company=${company}&agent=${agent}&root=images`);
   expect(generated.status(),email).toBe(403);
+  const generatedVideos=await page.request.get(`/api/agent-files?company=${company}&agent=${agent}&root=videos`);
+  expect(generatedVideos.status(),email).toBe(403);
   const file=await page.request.get(`/c/rs-learning/agent-files/${agent}?name=brief.md`);
   expect(file.status(),email).toBe(403);
  }
@@ -174,7 +202,7 @@ test('a Contributor and a Viewer have no Library, and the server refuses them',a
 test('the shared-folder line and an empty Library, in English and in Arabic',async({page})=>{
  const {panel}=await openFiles(page,'omar@example.com',{id:idle,name:'Archivist'});
  const library=panel.locator('.dp-library');
- await expect(library.locator('.lib-empty')).toHaveText('Nothing here yet. Files Archivist makes in its folder of the company’s work folder, and the images it generates, will show here.');
+ await expect(library.locator('.lib-empty')).toHaveText('Nothing here yet. Files Archivist makes in its folder of the company’s work folder, and the images and videos it generates, will show here.');
  await expect(library.locator('.lib-hint').nth(1)).toHaveText('Every agent of the company can read and change these files.');
  await expect(library).not.toContainText(/card/i);
  await chooseLanguageInSettings(page,'ar');
@@ -184,8 +212,8 @@ test('the shared-folder line and an empty Library, in English and in Arabic',asy
   await expect(details).toBeVisible();
   await details.getByRole('tab',{name:'ملفات',exact:true}).click();
   const arabic=details.getByRole('tabpanel').locator('.dp-library');
-  await expect(arabic.locator('.lib-empty')).toHaveText('مفيش حاجة هنا لسه. الملفات اللي Archivist هيعملها في فولدره جوّه فولدر شغل الشركة، والصور اللي هيطلّعها، هتظهر هنا.');
-  await expect(arabic.locator('.lib-hint')).toHaveText(['ملفات Archivist اللي في فولدره جوّه فولدر شغل الشركة، والصور اللي عملها، بتظهر هنا. تقدر تشوفها وتنزّلها، والتعديل اطلبه منه في الشات.',
+  await expect(arabic.locator('.lib-empty')).toHaveText('مفيش حاجة هنا لسه. الملفات اللي Archivist هيعملها في فولدره جوّه فولدر شغل الشركة، والصور والفيديوهات اللي هيطلّعها، هتظهر هنا.');
+  await expect(arabic.locator('.lib-hint')).toHaveText(['ملفات Archivist اللي في فولدره جوّه فولدر شغل الشركة، والصور والفيديوهات اللي عملها، بتظهر هنا. تقدر تشوفها وتنزّلها، والتعديل اطلبه منه في الشات.',
    'كل وكيل في الشركة يقدر يقرا الملفات دي ويغيّرها.']);
   // The Agent with files reads the same line in Arabic beside its Library.
   await page.goto(`/c/rs-learning/chat/${agent}`);
