@@ -6,6 +6,12 @@
   "ar": { "title": "الفيديو اللي عمله وكيلك بيتفتح من مكتبته", "body": "الفيديو اللي الوكيل بيعمله بقى بيظهر في مكتبته تحت «الفيديوهات اللي عملها»، جنب الصور اللي عملها، والمالك والمديرين يقدروا ينزّلوه، والرد اللي بيذكر الفيديو بيجي والفيديو متشبّك فيه." }
  },
  {
+  "issue": 993,
+  "date": "2026-12-01",
+  "en": { "title": "An agent made from a ready-made role starts with its tested instructions", "body": "Picking a role in the ready-made gallery now sends Lead the role’s tested instructions with your company’s name in them, and Lead gives them to the new agent as its first instructions." },
+  "ar": { "title": "الوكيل اللي بيتعمل من دور جاهز بيبدأ بتعليماته المجرَّبة", "body": "لما تختار دور من الجاهزين، ليد بيوصله تعليمات الدور المجرَّبة وفيها اسم شركتك، ويديها للوكيل الجديد كأول تعليمات ليه." }
+ },
+ {
   "issue": 1077,
   "date": "2026-12-01",
   "en": { "title": "The main agent’s reply shows after it makes an agent", "body": "When you ask the main agent for a new agent, its reply now always shows in the chat. Before, it could stay on an empty “thinking” reply until you reloaded the page." },
