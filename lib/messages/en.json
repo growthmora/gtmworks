@@ -945,8 +945,6 @@
   "newAgentReadyMade": "or pick a ready-made one",
   "sidebarNotRead": "Your chats couldn’t be read just now.",
   "logActNoteReply": "replied in the log",
-  "newAgentHintMember": "Need an agent for a job? Tell {1}: only an Administrator adds one.",
-  "newAgentHintMemberAnyOwner": "Need an agent for a job? Tell an Administrator: only they add one.",
   "logActAgentRequestSent": "asked {0} for an agent",
   "logActDraftShown": "delivered the draft",
   "logActReviewShown": "reviewed",

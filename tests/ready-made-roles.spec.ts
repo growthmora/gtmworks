@@ -11,7 +11,7 @@ import { roleTemplates } from '../lib/role-templates.mjs';
 // opens the gallery from "New agent", finds roles, and adds one: Lead gets the role's message as a Run on the new
 // Conversation's Engine session (#883). Making the Agent from that message is the Engine plugin's tool (#884), not
 // gtmworks's: the old Conversation record's closer that carried out create_agent and request_agent from a reply is gone,
-// so these cases stop at the message Lead gets. A Viewer sees neither the link nor the gallery, even at its address.
+// so these cases stop at the message Lead gets. No other Member sees the link or the gallery, even at its address (#1012).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
@@ -149,7 +149,9 @@ test('a Company worked alone hears the alone wording: no team, and the coder han
  } finally { query(`update public.companies set work_mode='team' where id='${rs}'`); }
 });
 
-for(const [role,email] of [['Viewer','viewer@example.com']]) {
+// Only an Administrator adds an Agent (#1012): a Manager, a Contributor and a Viewer get Lead's ordinary chat at either
+// address, with no hint line, no link and no gallery.
+for(const [role,email] of [['Manager','manager@example.com'],['Contributor','reviewer@example.com'],['Viewer','viewer@example.com']]) {
  test(`a ${role} sees no gallery link and no gallery, even at its address`,async({page})=>{
   await signIn(page,email,'/c/rs-learning/home');
   for(const path of ['/c/rs-learning/chat?new=agent','/c/rs-learning/chat?new=ready']) {
@@ -158,61 +160,7 @@ for(const [role,email] of [['Viewer','viewer@example.com']]) {
    await expect(page.locator('.new-hint__alt')).toHaveCount(0);
    await expect(page.locator('.tpl, .modal')).toHaveCount(0);
    await expect(page.getByRole('dialog')).toHaveCount(0);
+   await expect(page.getByText('Ask for it')).toHaveCount(0);
   }
  });
 }
-
-// #189: a Manager or a Contributor opens the same gallery from the hint line and asks Lead for a role: the gallery says
-// "Ask for it" and names the Owner, and the pick sends Lead the role's message, making no Agent. The request Lead kept
-// for the Owner (#17) was the old Conversation record's request_agent, gone with it (#883; spec #926 removes requests).
-const asked='Make me a “Numbers analyst” agent like the ready-made one';
-const ownerName='عمر';
-const agentsCount=()=>JSON.parse(query(`select count(*)::int as n from public.hermes_agents where company_id='${company}'`))[0].n;
-for(const [role,email] of [['Manager','manager@example.com'],['Contributor','reviewer@example.com']]) {
- test(`a ${role} asks from the ready-made gallery: Lead gets the role's message, and no Agent is made`,async({page})=>{
-  test.setTimeout(120000);
-  const before=agentsCount();
-  {
-   await signIn(page,email,'/c/rs-learning/home');
-   await page.goto('/c/rs-learning/chat?new=agent');
-   // Every Member who may write gets the hint line and its link; the Viewer above gets neither.
-   await expect(page.locator('.new-hint__t')).toHaveText(`Need an agent for a job? Tell ${ownerName}: only an Administrator adds one.`);
-   const link=page.locator('.new-hint').getByRole('link',{name:'or pick a ready-made one'});
-   await link.click();
-   await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=ready$/);
-   const gallery=page.getByRole('dialog',{name:'Ready-made agents for RS Learning'});
-   await expect(gallery.locator('.modal__sub')).toHaveText(`Pick a role and ask Lead. It prepares a proposal, and the agent is only created when ${ownerName} approves. This list is private to the RS Learning workspace.`);
-   await expect(gallery.getByRole('button',{name:'Ask for SEO content writer'})).toHaveText('Ask for it');
-   await expect(gallery.getByRole('button',{name:'Add SEO content writer'})).toHaveCount(0);
-   await expect(gallery.locator('.modal__foot').getByRole('button',{name:'Ask Lead'})).toBeVisible();
-   await expect(gallery.locator('.modal__foot').getByRole('button',{name:'Start from scratch'})).toHaveCount(0);
-
-   await gallery.getByRole('button',{name:'Ask for Numbers analyst'}).click();
-   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
-   const talked=conversationOf(page);
-   await expect(page.locator('.msg[data-author=person]')).toContainText(asked);
-   await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText(`Reply to: ${asked}`,{timeout:30000});
-   expect(sentIn(talked)).toEqual([pickOf(asked,'numbers')]);
-   expect(agentsCount()).toBe(before);
-  }
- });
-}
-
-test('"Ask Lead" in the gallery foot closes it and puts the focus in Lead\'s composer, with the hint line shown',async({page})=>{
- await signIn(page,'reviewer@example.com','/c/rs-learning/home');
- await page.goto('/c/rs-learning/chat?new=ready');
- const gallery=page.getByRole('dialog',{name:'Ready-made agents for RS Learning'});
- await gallery.getByRole('button',{name:'Ask Lead'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=agent$/);
- await expect(page.getByRole('dialog')).toHaveCount(0);
- await expect(page.locator('.new-hint__t')).toHaveText(`Need an agent for a job? Tell ${ownerName}: only an Administrator adds one.`);
- await expect(page.locator('.new-hint__alt')).toHaveText('or pick a ready-made one');
- await expect(page.getByRole('textbox',{name:'Message'})).toBeFocused();
- // The same in an empty search.
- await page.locator('.new-hint').getByRole('link',{name:'or pick a ready-made one'}).click();
- await page.getByRole('searchbox',{name:'Search ready-made agents'}).fill('zzz');
- await expect(page.getByRole('dialog',{name:'Ready-made agents for RS Learning'}).locator('.tpl-empty b')).toHaveText('No ready-made agent matches “zzz”');
- await page.getByRole('dialog',{name:'Ready-made agents for RS Learning'}).getByRole('button',{name:'Ask Lead'}).first().click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=agent$/);
- await expect(page.getByRole('textbox',{name:'Message'})).toBeFocused();
-});

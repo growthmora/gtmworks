@@ -61,14 +61,13 @@ type Company = {id:string,slug:string,name:string};
 // the signed-in person, for whom an Agent Lead made at their request is marked new until they open it (#13).
 // `approvalCount` may still be on its way (app/approvals-count.tsx).
 // `manage` and `canWrite` are what the reader's Role lets them do (lib/company-reader): who can write a chat gets "N" for a
-// new one (app/new-chat-key), and a Member who writes asks Lead for an Agent.
+// new one (app/new-chat-key); only the Owner gets the "New agent" tile (#1012).
 export default async function Shell({company,companies,personId,personName,role,owner=false,manage=false,canWrite=false,children,approvalCount=0}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,approvalCount?:number|Promise<number|undefined>}) { const {t,theme,language}=await getI18n();
  const slug=company?.slug;
  const id=company?.id;
  const [[agents,states],chats,workMode,looks,team]=await sidebarReads(id);
  const writer=!!id&&(owner||canWrite);
  markOpen('sidebar');
- const asksForAgents=writer&&!owner;
  // What the sidebar already knows of the open page's Agent (app/shell-place): Lead's chat at /chat, and the Agent of each
  // listed Conversation.
  const lead=(agents.find(agent=>agent.is_default)??agents[0])?.id;
@@ -101,7 +100,8 @@ export default async function Shell({company,companies,personId,personName,role,
       {fresh&&<><span className="agent-tile__new" aria-hidden="true">{t('agentNew')}</span><Birth agent={agent.id}/></>}
      </AgentTile>
     </li>;})}
-    {(owner||asksForAgents)&&<li><Link className="agent-tile agent-tile--new" href={`/c/${slug}/chat?new=agent`}><span className="agent-tile__plus"><ShellIcon name="plus"/></span><span className="agent-tile__name">{t(owner?'newAgent':'settingsAskAgent')}</span></Link></li>}</AgentGrid>
+    {/* Only the Owner adds an Agent; any other Member tells them (#1012). */}
+    {owner&&<li><Link className="agent-tile agent-tile--new" href={`/c/${slug}/chat?new=agent`}><span className="agent-tile__plus"><ShellIcon name="plus"/></span><span className="agent-tile__name">{t('newAgent')}</span></Link></li>}</AgentGrid>
    </section>
    {/* An Agent's team chat (#1027, ADR 0037): one fixed entry per Agent this Member sees, above the person's own
        Conversations, marked when something new arrived since they last opened it (#1028). Pressing the Agent's own tile
