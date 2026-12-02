@@ -266,7 +266,7 @@ that deletes one; `POST /api/skills/hub/uninstall` is for a Skill the hub instal
 space's profile scope, as the dashboard's own Skill routes reach a profile's Skills, it finds `line-<slug>` and deletes it
 with the Engine's own `_delete_skill`, a person's prune (`absorbed_into` empty), then clears the skills prompt cache
 (`lines.py` `remove_skill`). It deletes nothing but a `line-<slug>` Skill of a `cs-<32 hex>` space. gtmworks reaches it
-through the shared space's handle (`skills.removeLine`, `lib/engine/plugin.mjs` `removeLineSkill`).
+through the shared space's handle (`skills.removeLineSkill`, `lib/engine/plugin.mjs` `removeLineSkill`).
 
 | Answer | When |
 | --- | --- |

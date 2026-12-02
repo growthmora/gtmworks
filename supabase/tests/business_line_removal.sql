@@ -12,8 +12,8 @@ grant execute on function pg_temp.removal_rows() to authenticated;
 set local role authenticated;
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select lives_ok($$select public.check_business_line_removal('10000000-0000-0000-0000-000000000001')$$,'the Owner may remove a line');
-select lives_ok($$select public.log_business_line_removal('10000000-0000-0000-0000-000000000001','rs-learning','RS Learning')$$,'the Owner logs a removal');
+select lives_ok($$select public.check_business_line_removal('10000000-0000-0000-0000-000000000001')$$,'an Administrator may remove a line');
+select lives_ok($$select public.log_business_line_removal('10000000-0000-0000-0000-000000000001','rs-learning','RS Learning')$$,'an Administrator logs a removal');
 select is(pg_temp.removal_rows(),jsonb_build_array(jsonb_build_array(jsonb_build_object('slug','rs-learning','name','RS Learning'),'20000000-0000-0000-0000-000000000001',
  (select name from public.people where id='20000000-0000-0000-0000-000000000001'))),'one log row names the slug, the name it had and who removed it');
 select throws_ok($$select public.log_business_line_removal('10000000-0000-0000-0000-000000000001','none','Whole')$$,'22023','businessLineInvalid','none is no slug');

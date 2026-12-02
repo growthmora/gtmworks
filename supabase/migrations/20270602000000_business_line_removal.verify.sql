@@ -1,5 +1,5 @@
 -- #1160: a Business line removed is its own action, with its slug on the log row; its check and its log are signed-in only
--- and run as the owner with the Owner checked, and the log row names the slug and the name it had. No table is added.
+-- and run as the owner with the Administrator checked, and the log row names the slug and the name it had. No table is added.
 select json_build_object(
  'action_kept',(select position('business_line_removed' in pg_get_constraintdef(oid))>0
   from pg_constraint where conrelid='public.company_audit'::regclass and conname='company_audit_action_check'),
