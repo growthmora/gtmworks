@@ -5,7 +5,7 @@ import type { AdvancedCategory, AdvancedSetting } from '@/lib/agent-advanced-set
 import { matchesSetting } from '@/lib/setting-search.mjs';
 import { SettingsIcon } from './settings-icons';
 import { useSettingsPart, firstReading, PartReading } from './settings-part-read';
-import { send, useSave } from './settings-saved';
+import { holdSaved, savedAt, send, useSave } from './settings-saved';
 import { toast } from './toast';
 
 // An Agent's Advanced settings tab (#1211, spec #1126): every setting the Engine publishes for the Agent's profile,
@@ -18,7 +18,10 @@ import { toast } from './toast';
 // /api/agent-settings): the row says "Saving" while the Engine writes it and reads it back, then shows the value the
 // Engine reports, held as Settings holds every saved value (app/settings-saved.ts). Every screen reads the same Engine
 // profile, so a change made on another screen shows here from the tab's next read. A write the Engine did not keep, or a
-// value it refused, puts the row back on the value before it and says why.
+// value it refused, puts the row back on the value before it and says why. Once a change is kept, the row offers to apply
+// that value to every Agent of the Company (#1213, ADR 0036 item 8): one act, through the Company-wide apply the default
+// model and the learning mode use (lib/company-apply.mjs), and nothing is kept. Each Agent's tab then reads its own
+// value from the Engine; an Agent the value was not written to is named, and applying again tries it again.
 type Read={state:string,categories:AdvancedCategory[]|null,leftOut:number|null};
 const url=(company:string,agent:string)=>`/api/agent-advanced-settings?${new URLSearchParams({company,agent})}`;
 // A value as Hermes's config holds it: text as it is, a number, true or false, a list or a group as JSON; none is a dash.
@@ -34,6 +37,9 @@ function refusalKey(error:string,problem:unknown) {
  if(error==='settingAgentShared') return 'advancedShared';
  return 'advancedError';
 }
+// The answer's Agents that did not take the value, by name.
+type Outcome={agent?:unknown,name?:unknown,outcome?:unknown};
+const outcomesOf=(data:Record<string,unknown>|null)=>Array.isArray(data?.agents)?data.agents as Outcome[]:[];
 const onEnter=(event:KeyboardEvent<HTMLInputElement>)=>{ if(event.key==='Enter') event.currentTarget.blur(); };
 
 // One setting's control: a switch for a yes/no, the description's choices for a choice, a field for a number or a text.
@@ -41,6 +47,11 @@ function AdvancedValue({company,agent,setting,readAt}:{company:string,agent:stri
  const {t}=useI18n();
  const saved=useSave<unknown>(heldKey(company,agent,setting.key),setting.value,readAt);
  const [problem,setProblem]=useState<unknown>(null);
+ // The value just kept, offered to every Agent of the Company; gone once another change is made. Wrapped, so a kept
+ // empty value is still an offer.
+ const [kept,setKept]=useState<{value:unknown}|null>(null);
+ const [applying,setApplying]=useState(false);
+ const [missed,setMissed]=useState<string[]>([]); const [applyError,setApplyError]=useState('');
  const id=`adv-v-${setting.key}`;
  // A refusal is named by the control it belongs to, for a screen reader coming back to it.
  const described=saved.error?`${id}-err`:undefined;
@@ -49,7 +60,22 @@ function AdvancedValue({company,agent,setting,readAt}:{company:string,agent:stri
   const answer=await saved.save(value,()=>send('/api/agent-settings',{company,agent,setting:setting.key,value}),found=>found.data?.value);
   if(!answer.newest) return;
   setProblem(answer.ok?null:answer.data?.problem??null);
-  if(answer.ok) toast(t('advancedSaved',setting.key,shown(answer.data?.value)));
+  setMissed([]); setApplyError('');
+  if(answer.ok) { toast(t('advancedSaved',setting.key,shown(answer.data?.value))); setKept({value:answer.data?.value}); }
+  else setKept(null);
+ };
+ const applyEvery=async()=>{
+  if(!kept) return;
+  setApplying(true); setMissed([]); setApplyError('');
+  const answer=await send('/api/agent-settings',{company,setting:setting.key,value:kept.value,every:true});
+  setApplying(false);
+  if(!answer.ok) { setApplyError(t(refusalKey(answer.error,answer.data?.problem))); return; }
+  const at=savedAt(answer); const outcomes=outcomesOf(answer.data);
+  // Each Agent written holds the value on its own tab until that tab reads the Engine again.
+  for(const row of outcomes) if((row.outcome==='written'||row.outcome==='unchanged')&&typeof row.agent==='string') holdSaved(heldKey(company,row.agent,setting.key),answer.data?.value,at);
+  const notWritten=outcomes.filter(row=>row.outcome!=='written'&&row.outcome!=='unchanged');
+  setMissed(notWritten.map(row=>String(row.name||'')||'—'));
+  if(!notWritten.length) { toast(t('advancedAppliedEvery',setting.key,shown(answer.data?.value))); setKept(null); }
  };
  const value=saved.value;
  // Keyed by the value it shows, so a refused or dropped write puts the field back on the value held before it.
@@ -69,6 +95,10 @@ function AdvancedValue({company,agent,setting,readAt}:{company:string,agent:stri
   {control}
   {saved.saving&&<span className="set-hint is-saving" role="status">{t('settingsSaving')}</span>}
   {saved.error&&<span className="set-err adv-err" id={described} role="alert">{t(refusalKey(saved.error,problem))}</span>}
+  {kept&&!saved.saving&&!saved.error&&<button type="button" className="btn btn--secondary btn--sm adv-every" id={`${id}-every`} disabled={applying}
+   onClick={applyEvery}>{applying?t('settingsApplying'):t('advancedApplyEvery')}</button>}
+  {applyError&&<span className="set-err adv-err" role="alert">{applyError}</span>}
+  {missed.length>0&&<span className="set-err adv-err" role="alert">{t('settingsApplyNotWritten',missed.join(', '))}</span>}
  </span>;
 }
 

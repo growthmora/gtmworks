@@ -932,6 +932,9 @@ engine_node "$engine_key" - prepare < scripts/check-install-profiles.mjs | tee p
 first=$(tail -n 1 prepare-profiles.log)
 [[ $first =~ ^co-[0-9a-f]{32}$ ]] || fail "the first company's profile name"
 engine_node "$engine_key" - second < scripts/check-install-profiles.mjs || fail "the first Company's second Agent moves to a profile of its own"
+# An Administrator applies a setting of the Advanced settings tab to every Agent of the Company (#1213): each Agent's
+# profile on the pinned Engine reads it back, and each Agent reached is one Activity log row.
+engine_node "$engine_key" - apply-every < scripts/check-install-profiles.mjs || fail "a setting applied to every Agent is held by each Agent's profile"
 # The work sandbox (#393, ADR 0018): the command, file and code an Agent asks for run in the Company's sandbox and never
 # on its Engine, two Agents start in a folder of their own inside the Company's work folder, and a profile write and a
 # settings write cannot move a command off the sandbox. The job reads the host's Docker for where each marker landed: a
