@@ -27,6 +27,7 @@
   "scratch": "Start from scratch",
   "notFound": "Can’t find the role you need?",
   "ask": "Make me a “{0}” agent like the ready-made one",
+  "askInstructions": "Make it with these first instructions, as they are:",
   "role.meta": "Meta ads manager",
   "role.hook": "Ad critic",
   "role.writer": "SEO content writer",
