@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -231,9 +231,10 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  const [text,setText]=useState(routine.prompt);
  const [model,setModel]=useState(modelText(routine.model));
  const [skills,setSkills]=useState<string[]>(routine.skills);
- // What the form opened with: a part the person did not touch is never sent, even when the row was read again under it
- // (another person's change to it stays).
- const [opened]=useState(()=>({name:routine.name,prompt:routine.prompt,model:modelText(routine.model),skills:routine.skills}));
+ // What the form opened with, moved on by each part a Save got through: a part the person did not touch is never sent,
+ // even when the row was read again under it (another person's change to it stays), and a part saved and then put back
+ // is sent again.
+ const opened=useRef({name:routine.name,prompt:routine.prompt,model:modelText(routine.model),skills:routine.skills});
  const [empty,setEmpty]=useState(false);
  const [failed,setFailed]=useState<string[]>([]);
  const [choices,setChoices]=useState<Choices>({state:'loading'});
@@ -258,21 +259,27 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  const agentModel=found?.agentModel?t('routineAgentModel',`${found.agentModel.provider}/${found.agentModel.model}`):t('routineAgentModelNone');
  const save=(event:React.FormEvent)=>{
   event.preventDefault();
-  // The text is checked only when it is changed: a Routine the Engine runs from its Skills alone may hold none, and its
-  // model or Skills still change.
-  const textChanged=name.trim()!==opened.name||text.trim()!==opened.prompt;
-  // A Routine its Skills alone drive may have no text; any other needs some.
-  if(textChanged&&!text.trim()&&!routine.skills.length) { setEmpty(true); document.getElementById(`${idPrefix}-text`)?.focus(); return; }
+  const base=opened.current;
+  const textChanged=name.trim()!==base.name||text.trim()!==base.prompt;
+  const skillsChanged=!!found&&(skills.length!==base.skills.length||skills.some(skill=>!base.skills.includes(skill)));
+  // The Routine as it will be is what is checked: one its Skills alone drive may have no text, any other needs some.
+  const finalSkills=found?skills:routine.skills;
+  if((textChanged||skillsChanged)&&!text.trim()&&!finalSkills.length) { setEmpty(true); document.getElementById(`${idPrefix}-text`)?.focus(); return; }
   startTransition(async()=>{
    setFailed([]);
-   const changes:[RoutineAction,Record<string,unknown>][]=[];
-   if(textChanged) changes.push(['edit',{name:name.trim(),prompt:text.trim()}]);
-   if(found&&model!==opened.model) changes.push(['model',{model:model||null}]);
-   if(found&&(skills.length!==opened.skills.length||skills.some(skill=>!opened.skills.includes(skill)))) changes.push(['skills',{skills}]);
+   const textChange:[RoutineAction,Record<string,unknown>][]=textChanged?[['edit',{name:name.trim(),prompt:text.trim()}]]:[];
+   const skillsChange:[RoutineAction,Record<string,unknown>][]=skillsChanged?[['skills',{skills}]]:[];
+   const modelChange:[RoutineAction,Record<string,unknown>][]=found&&model!==base.model?[['model',{model:model||null}]]:[];
+   // In the order the Engine accepts each step: text given before Skills are taken away, Skills given before the text is.
+   const changes=text.trim()?[...textChange,...modelChange,...skillsChange]:[...skillsChange,...modelChange,...textChange];
    const errors:string[]=[]; let done=0; let unlogged=false;
    for(const [action,fields] of changes) {
     const answer=await send(company,agent,action,{routine:routine.id,...fields});
-    if(answer.error) errors.push(answer.error); else { done++; unlogged||=answer.unlogged; }
+    if(answer.error) { errors.push(answer.error); continue; }
+    done++; unlogged||=answer.unlogged;
+    if(action==='edit') opened.current={...opened.current,name:name.trim(),prompt:text.trim()};
+    if(action==='model') opened.current={...opened.current,model};
+    if(action==='skills') opened.current={...opened.current,skills};
    }
    // Read again after any change asked for, a failed one included: an answer lost on its way may hide one the Engine made.
    if(changes.length) onChanged();
