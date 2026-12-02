@@ -115,6 +115,13 @@ test('the list filters by Assignee, status and line, together, and All brings ev
  await expect.poll(rows).toEqual(['Ideas for Ramadan']);
  await userEvent.selectOptions(line, 'All lines');
  await expect.poll(rows).toHaveLength(4);
+ // No one keeps the Cards given to no one, with the status filter too.
+ await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'Planned');
+ await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Assignee' }), 'No one');
+ await expect.poll(rows).toEqual([]);
+ await expect.element(screen.getByText('No cards to display.')).toBeVisible();
+ await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'All');
+ await expect.poll(rows).toEqual(['Ideas for Ramadan']);
 });
 
 test('a Company with no lines has no line filter and no line column', async () => {
