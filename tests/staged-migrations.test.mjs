@@ -78,6 +78,16 @@ test('a migration sorting after the cutover makes nothing the cutover makes and 
  }
 });
 
+// #1152: the installer applies every cutover after every other migration, so a function a migration remakes after a
+// cutover made it would be the cutover's on an install and the migration's everywhere else. The file that makes each
+// function last is the same in both orders: a function a cutover makes is remade by a later cutover only.
+test('each function is last made by the same migration in the order names sort and in the installer\'s order', () => {
+ const installed=[...migrations.filter(name=>!name.endsWith('_cutover.sql')),...migrations.filter(name=>name.endsWith('_cutover.sql'))];
+ const lastMaker=order=>{ const last=new Map(); for(const name of order) for(const [,fn] of read(name).matchAll(/create (?:or replace )?function (?:public\.)?"?(\w+)/gi)) last.set(fn,name); return last; };
+ const sorted=lastMaker(migrations); const install=lastMaker(installed);
+ for(const [fn,name] of sorted) assert.equal(install.get(fn),name,`${fn} is last made by ${name}, but by ${install.get(fn)} on an install`);
+});
+
 test('the installer applies the cutover only once this release answers, and puts the previous Engines back when an update cannot start its own', () => {
  const install=readFileSync('scripts/install.sh','utf8');
  assert.match(install,/\*_cutover\.sql\) \[ "\$stage" = cutover \] \|\| continue;;/);

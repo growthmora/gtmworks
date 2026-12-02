@@ -17,8 +17,7 @@ import { companySkillAgents } from '@/lib/company-skill-items';
 import Board from './board';
 import BoardViews from './board-views';
 import Waiting from './waiting';
-import Usage from './usage';
-import { managedUsage } from '@/lib/company-app-items';
+import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string}>}) { const {t}=await getI18n();
@@ -32,13 +31,15 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // values (one-time notices) are not carried.
  if(!reader) { const asked=await searchParams; const kept=new URLSearchParams(Object.entries({section:asked.section,agent:asked.agent,period:asked.period,card:asked.card}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')).toString();
   redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/${parts?.join('/') || 'home'}${kept?`?${kept}`:''}`)}`); }
- const {user,company,role}=reader; if(!company || !sections[section]) notFound(); const title=t(sections[section]);
+ const {user,company,role}=reader; if(!company) notFound();
+ const manage=roleAtLeast(role,'manager'); const canOwner=roleAtLeast(role,'owner');
+ // Usage is the Owner's and the Managers' (#32), checked here as the database checks each read. Its page is Settings ›
+ // Usage (#900, ADR 0030): this address opens it on the last 30 days it always showed, waiting on no Engine read.
+ if(section==='usage') { if(!manage) notFound(); redirect(overlayHref(slug,'usage',{period:'30'})); }
+ if(!sections[section]) notFound(); const title=t(sections[section]);
  // A Company worked alone has no Member permissions to set (#10); its Invite link form is in the settings overlay.
  if(section==='settings/members'&&company.work_mode==='alone') redirect(`/c/${slug}/settings?section=members`);
  const canCreate=canCreateCard({role:role});
- const manage=roleAtLeast(role,'manager'); const canOwner=roleAtLeast(role,'owner');
- // Usage is the Owner's and the Managers' (#32), checked here for the page as the database checks each read.
- if(section==='usage'&&!manage) notFound();
  // The board (spec #831): the Company's Engine's own Kanban board. Its frame is drawn here from nothing the Engine keeps,
  // and the browser reads its Cards after (ADR 0030); a person who is no Member found no Company above. A Card opens over
  // it at ?card=<its id> in the Engine's Card window (#835), which the board draws and reads itself. New card (/work/new) is
@@ -54,8 +55,6 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  const {data:companyHermesAgents}=section==='agents'?await db.from('hermes_agents').select('id,connection_id,name,speciality,is_default').eq('company_id',company.id).order('name'):{data:[]};
  const skillAgents=section==='skills'?await companySkillAgents(company.id):null;
  const {data:audit}=section==='settings/members'?await db.from('member_audit').select('id,actor_id,actor_name,person_id,person_name,action,created_at,before_data,after_data').eq('company_id',company.id).order('created_at',{ascending:false}):{data:[]};
- // Each managed Company's token use in the last 30 days, read from the bundled Engine (#347, #32).
- const usageRows=section==='usage'?await managedUsage(user.id,30):[];
  const query=await searchParams; const message=pageAlert(query.message,t);
  if(section==='approvals') {
   const {items}=await approvalQueue(db,company.id,user.id,role);
@@ -65,5 +64,5 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;
  const settingsLeaf:Record<string,string>={'settings/members':'members'};
  const crumbs=settingsLeaf[section]?[{label:company.name,href:`/c/${slug}/home`},{label:t('settings'),href:`/c/${slug}/settings`},{label:t(settingsLeaf[section])}]:undefined;
- return <Page title={title} crumbs={crumbs}><main className="content">{section==='skills'?<Skills company={company.id} slug={slug} agents={skillAgents} manage={manage} refused={query.refused} failed={!!query.failed}/>:section==='agents'?<div className="stack"><CompanyHermesAgents key={company.id} company={company.id} owner={canOwner} initial={companyHermesAgents || []}/></div>:section==='usage'?<Usage slug={slug} rows={usageRows}/>:section==='settings/members'?<Members members={(members || []) as unknown as Parameters<typeof Members>[0]['members']} agents={(inviteAgents || []) as unknown as Parameters<typeof Members>[0]['agents']} audit={audit || []} slug={slug} company={company.id} manage={manage} canOwner={canOwner} me={user.id} message={message}/>:section==='home'?<Home slug={slug} companyId={company.id} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={placeholders[section]?t(placeholders[section]):t('noDataToDisplayYet')}/></section>}</main></Page>;
+ return <Page title={title} crumbs={crumbs}><main className="content">{section==='skills'?<Skills company={company.id} slug={slug} agents={skillAgents} manage={manage} refused={query.refused} failed={!!query.failed}/>:section==='agents'?<div className="stack"><CompanyHermesAgents key={company.id} company={company.id} owner={canOwner} initial={companyHermesAgents || []}/></div>:section==='settings/members'?<Members members={(members || []) as unknown as Parameters<typeof Members>[0]['members']} agents={(inviteAgents || []) as unknown as Parameters<typeof Members>[0]['agents']} audit={audit || []} slug={slug} company={company.id} manage={manage} canOwner={canOwner} me={user.id} message={message}/>:section==='home'?<Home slug={slug} companyId={company.id} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={placeholders[section]?t(placeholders[section]):t('noDataToDisplayYet')}/></section>}</main></Page>;
 }

@@ -18,6 +18,12 @@
   "ar": { "title": "شاشة الوكيل بتفضل مفتوحة لو المحرك اتأخر في الرد", "body": "لما تكون بتتفرج على شاشة وكيل أو ماسك التحكم فيها، والمحرك يتأخر في الرد على مرة من المرات اللي بنشيّك فيها على حالة الشاشة، الشاشة مش هتتقفل وترجع تاني في وضع المشاهدة: هتفضل مفتوحة والتحكم معاك، ولو النت فصل بعدها هيتقالك برضه إن التحكم رجع للوكيل." }
  },
  {
+  "issue": 900,
+  "date": "2026-12-01",
+  "en": { "title": "Usage opens at once, even when agents are slow", "body": "The Usage link in the account menu now opens Settings › Usage on the last 30 days straight away, and the figures fill in when the agent engine answers; if it stops answering, the last figures stay on screen with a note that they are being read again." },
+  "ar": { "title": "صفحة الاستهلاك بتفتح على طول، حتى لو الوكلاء بطيئين", "body": "لينك الاستهلاك في قايمة الحساب بقى بيفتح الإعدادات › الاستهلاك على آخر 30 يوم على طول، والأرقام بتظهر لما محرك الوكلاء يرد؛ ولو بطّل يرد، آخر أرقام بتفضل قدامك مع ملاحظة إننا بنقراها تاني." }
+ },
+ {
   "issue": 799,
   "date": "2026-12-01",
   "en": { "title": "Every model a partly connected subscription reaches is offered", "body": "A subscription an older version left signed in on some agents only, beside an API key of the same provider, now offers every model any of those agents’ profiles lists, in the model pickers and in its Providers list, each once." },
