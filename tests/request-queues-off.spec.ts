@@ -117,18 +117,27 @@ test('the Activity log still reads the rows already written about a request, in 
  for(const line of ['asked Lead for an agent','made an agent مراجع asked for']) await expect(page.locator('.lg-body').filter({hasText:line}).locator('a')).toHaveCount(0);
 });
 
-test('a Manager and a Contributor ask for an agent from the sidebar; a Viewer has no button and is told they cannot ask',async({page})=>{
+// #1012: only an Administrator adds an Agent (decision 0074, point 8), so no other Member is offered a way to ask for one:
+// no sidebar tile, no Settings link, and Lead's chat at ?new=agent or ?new=ready is its ordinary chat.
+test('a Manager and a Contributor have no way in to ask for an agent; a Viewer has none either',async({page})=>{
  for(const email of ['manager@example.com','reviewer@example.com']) {
   await signIn(page,email,'/c/rs-learning/home');
   await openNavigation(page);
-  const tile=page.locator('.sidebar .agent-tile--new');
-  await expect(tile).toHaveText('Ask for an agent');
-  await tile.click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=agent$/);
-  await expect(page.locator('.new-hint[role="note"] .new-hint__t')).toHaveText('Need an agent for a job? Tell عمر: only an Administrator adds one.');
-  // #189: every Member who may write reaches the ready-made gallery from the hint line.
-  await expect(page.locator('.new-hint__alt')).toHaveText('or pick a ready-made one');
-  await expect(page.getByRole('textbox',{name:'Message'})).toBeFocused();
+  await expect(page.locator('.sidebar .agent-grid .agent-tile').first()).toBeVisible();
+  await expect(page.locator('.sidebar .agent-tile--new')).toHaveCount(0);
+  await expect(page.locator('.sidebar').getByText('Ask for an agent')).toHaveCount(0);
+  for(const path of ['/c/rs-learning/chat?new=agent','/c/rs-learning/chat?new=ready']) {
+   await page.goto(path);
+   await expect(page.getByRole('textbox',{name:'Message'})).toHaveAttribute('placeholder',/^Write to /);
+   await expect(page.locator('.new-hint:not([data-no-model])')).toHaveCount(0);
+   await expect(page.locator('.new-hint__alt')).toHaveCount(0);
+   await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  await page.goto('/c/rs-learning/settings?section=agents');
+  const settings=page.getByRole('dialog',{name:'Settings'});
+  await expect(settings.locator('.sov-ag').first()).toBeVisible();
+  await expect(settings.getByText('Ask for an agent')).toHaveCount(0);
+  await expect(settings.locator('a[href$="/chat?new=agent"]')).toHaveCount(0);
   await page.context().clearCookies();
  }
 

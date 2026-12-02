@@ -1,9 +1,9 @@
 [
  {
-  "issue": 992,
+  "issue": 1012,
   "date": "2026-12-01",
-  "en": { "title": "An agent the main agent makes gets your company’s keys and answers", "body": "An agent the main agent makes for you in a chat is now given your company’s API keys and tool keys by itself, so it answers its first message even when the company runs on an API key alone. Until the keys reach it, it shows as waiting." },
-  "ar": { "title": "الوكيل اللي الوكيل الرئيسي بيعمله بياخد مفاتيح شركتك وبيرد", "body": "الوكيل اللي الوكيل الرئيسي بيعمله لك في الشات بقى بياخد مفاتيح الـAPI ومفاتيح الأدوات بتاعة شركتك لوحده، فبيرد على أول رسالة حتى لو الشركة شغالة بمفتاح API بس. لحد ما المفاتيح توصله بيبان إنه مستني." }
+  "en": { "title": "Only an Administrator is offered a way to add an agent", "body": "A Manager or a Contributor no longer sees “Ask for an agent” in the sidebar or in Settings, or the ready-made gallery: only an Administrator adds an agent, so anyone else who wants one tells an Administrator, as the main agent’s chat says." },
+  "ar": { "title": "الأدمن بس هو اللي يلاقي طريقة يضيف بيها وكيل", "body": "المدير والمساهم مبقوش يشوفوا «اطلب وكيل» في الشريط الجانبي ولا في الإعدادات، ولا معرض الوكلاء الجاهزين: الأدمن بس هو اللي بيضيف وكيل، فأي حد تاني عايز وكيل يقول للأدمن، زي ما شات الوكيل الرئيسي بيقول." }
  },
  {
   "issue": 1157,
@@ -124,6 +124,12 @@
   "date": "2026-12-01",
   "en": { "title": "Job commands are gone, and /agent stays", "body": "The composer’s Commands now list /agent alone: /campaign, /report, /review and /article named an agent made from a ready-made role, and agents are no longer made from one, so an agent’s empty chat now offers the general first sentence too." },
   "ar": { "title": "أوامر الشغل اتشالت، و/agent فاضل", "body": "الأوامر في مربع الكتابة بقت /agent بس: /campaign و/report و/review و/article كانت بتسمّي وكيل اتعمل من دور جاهز، والوكلاء مبقوش بيتعملوا من دور، فالشات الفاضي لأي وكيل بقى بيقترح الجملة العامة كمان." }
+ },
+ {
+  "issue": 992,
+  "date": "2026-12-01",
+  "en": { "title": "An agent the main agent makes gets your company’s keys and answers", "body": "An agent the main agent makes for you in a chat is now given your company’s API keys and tool keys by itself, so it answers its first message even when the company runs on an API key alone. Until the keys reach it, it shows as waiting." },
+  "ar": { "title": "الوكيل اللي الوكيل الرئيسي بيعمله بياخد مفاتيح شركتك وبيرد", "body": "الوكيل اللي الوكيل الرئيسي بيعمله لك في الشات بقى بياخد مفاتيح الـAPI ومفاتيح الأدوات بتاعة شركتك لوحده، فبيرد على أول رسالة حتى لو الشركة شغالة بمفتاح API بس. لحد ما المفاتيح توصله بيبان إنه مستني." }
  },
  {
   "issue": 1108,

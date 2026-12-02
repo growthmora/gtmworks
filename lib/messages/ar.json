@@ -928,8 +928,6 @@
   "newAgentReadyMade": "أو اختار من الجاهزين",
   "sidebarNotRead": "محادثاتك ماتقريتش دلوقتي.",
   "logActNoteReply": "ردّ في السجل",
-  "newAgentHintMember": "محتاج وكيل لشغلانة؟ قول لـ{1}: الأدمن بس هو اللي بيضيف وكلاء.",
-  "newAgentHintMemberAnyOwner": "محتاج وكيل لشغلانة؟ قول للأدمن: هو بس اللي بيضيف وكلاء.",
   "logActAgentRequestSent": "طلب من {0} وكيل",
   "logActDraftShown": "سلّم المسودة",
   "logActReviewShown": "راجع",

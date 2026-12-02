@@ -155,8 +155,6 @@ export const screens = {
   // Ads's page in Settings, saying when it was made and at whose request (#13). The reference also lists the rule it was
   // told; the built page has no Rules list (#929). Built: the fixture's Ads, which Lead made.
   'made-agent': { reference: { steps: [...settingsSection('agents'), { click: '#sov-ag-ads' }, { waitFor: '#sov-tab-settings' }] }, builtPath: `/c/rs-learning/settings?agent=${fixture.agent}` },
-  // A Member's "Ask for an agent" tile: Lead's chat with the Member's hint (#17).
-  'ask-agent': { reference: { steps: [...asYoussef, { click: '#sb-agents [data-action="new-agent"]' }, { waitFor: '.new-hint' }] }, builtPath: '/c/rs-learning/chat?new=agent' },
   // #153. The composer's "+" menu, opened in the Conversation with Lead.
   'plus-menu': { reference: { steps: [{ click: '.composer [data-action="plus-menu"]:visible' }, { waitFor: '[data-plus-menu]:not([hidden])' }, { finish: '[data-plus-menu]:not([hidden])' }] }, builtPath: '/c/rs-learning/chat',
    builtSteps: [{ click: '.composer__btn[aria-haspopup="menu"]' }, { waitFor: '.composer .menu' }, { finish: '.composer .menu' }] },
