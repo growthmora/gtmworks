@@ -10,7 +10,9 @@ import { openTeamChat } from '@/lib/team-chat';
 // checks the Role again (check_routine_change: an Owner or a Manager) before the Engine is asked; the change the Engine
 // holds is one row of the Company log (log_routine_change). The team chat switch (#1029) is one more change, `deliver`,
 // which makes the Agent's team chat first when it is turned on. A body that is not JSON, or not the shape asked for, is the
-// caller's (400); anything else that throws is ours (500).
+// caller's (400); anything else that throws is ours (500). Its text and name, its own model and its own Skills (#1258)
+// are three more changes, `edit`, `model` and `skills`: a model or a Skill the Agent may not use is refused before the
+// Engine is asked, and one the Engine answered without is not kept (409, with the Routine as it holds it).
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 function refused(state:string) {
  if(state==='missing') return reply({error:'routineNotFound'},404);
@@ -19,6 +21,8 @@ function refused(state:string) {
  if(state==='notAllowed') return reply({error:'routineNotAllowed'},403);
  if(state==='busy') return reply({error:'routineBusy'},409);
  if(state==='refused') return reply({error:'routineRefused'},400);
+ if(state==='modelNotOffered') return reply({error:'routineModelNotOffered'},400);
+ if(state==='skillUnknown') return reply({error:'routineSkillUnknown'},400);
  return reply({error:'routineFailed'},state==='unreachable'||state==='noEngine'?503:502);
 }
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -53,7 +57,8 @@ export async function POST(request:NextRequest) {
   if(!await routeAllowed(db,'app/api/agent-routines/route.ts','POST',body.company,user.id)) return reply({error:'routineNotAllowed'},403);
   const company=body.company; const agent=body.agent;
   const changed=await changeAgentRoutine(db,{company,agent,action:body.action,routine:body.routine,name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,
-   toTeamChat:body.toTeamChat,openTeamChat:()=>typeof agent==='string'?openTeamChat(db,{company,agent}):Promise.resolve('missing')});
+   toTeamChat:body.toTeamChat,model:body.model,skills:body.skills,openTeamChat:()=>typeof agent==='string'?openTeamChat(db,{company,agent}):Promise.resolve('missing')});
+  if(changed.state==='notKept') return reply({error:'routineNotKept',routine:changed.routine},409);
   return changed.state==='done'?reply({routine:changed.routine,logged:changed.logged}):refused(changed.state);
  } catch { return reply({error:'routineFailed'},500); }
 }

@@ -5,7 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { cronOf, formOf, scheduleLabel, whenOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
 import type { ScheduleDraft } from '@/lib/routine-sentence.mjs';
-import type { AgentRoutines, RoutineAction } from '@/lib/agent-routines.mjs';
+import type { AgentRoutines, RoutineAction, RoutineChoices } from '@/lib/agent-routines.mjs';
 import type { Routine, RoutineLastResult } from '@/lib/engine.mjs';
 import { Head } from './settings-overlay-parts';
 import { SettingsIcon } from './settings-icons';
@@ -55,7 +55,9 @@ export async function send(company:string,agent:string,action:RoutineAction,fiel
  if(!response) return {error:'routineFailed',unlogged:false};
  const body=await response.json().catch(()=>null) as {error?:string,logged?:boolean,routine?:Routine|null}|null;
  if(response.ok) return {error:null,unlogged:body?.logged===false,routine:body?.routine??null};
- return {error:body?.error==='routineBusy'||body?.error==='routineZoneUnknown'?body.error:'routineFailed',unlogged:false};
+ // A model or a Skill the Agent may not use, and a change the Engine answered without, say so in their own words (#1258).
+ const said=['routineBusy','routineZoneUnknown','routineModelNotOffered','routineSkillUnknown','routineNotKept'];
+ return {error:body?.error&&said.includes(body.error)?body.error:'routineFailed',unlogged:false,routine:body?.routine??null};
 }
 export const warnUnlogged=(t:T,unlogged:boolean)=>{ if(unlogged) toast(t('routineNotLogged'),{icon:'shield'}); };
 
@@ -88,6 +90,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  const [running,setRunning]=useState(false);
  const [failed,setFailed]=useState<string|null>(null);
  const [editing,setEditing]=useState(false);
+ const [editingText,setEditingText]=useState(false);
  const [lastResult,setLastResult]=useState<LastRead|null>(null);
  const title=routine.name||routine.prompt;
  const readLast=useCallback(async()=>{
@@ -125,17 +128,24 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
   <span className="panel-row__text"><span className="panel-row__t" id={id}><bdi>{title}</bdi></span>
    <span className="panel-row__d"><bdi>{scheduleLabel(t,routine.schedule)}</bdi>{last&&` ${last}`}</span>
+   {/* Its own model and Skills (#1258), as the Engine's job holds them; none is the Agent's own, and says nothing. */}
+   {(routine.model||routine.skills.length>0)&&<span className="rt-uses">
+    {routine.model&&<span className="rt-uses__model">{t('routineUsesModel','')}<bdi dir="ltr">{routine.model.provider?`${routine.model.provider}/`:''}{routine.model.model}</bdi></span>}
+    {routine.skills.length>0&&<span className="rt-uses__skills">{t('routineUsesSkills','')}<bdi dir="ltr">{routine.skills.join(', ')}</bdi></span>}</span>}
    <span className="rt-meta"><span className={`rt-next${routine.on?'':' is-off'}`}>{next}</span>
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
      :canManage&&routine.on&&<button type="button" className="link-btn rt-run" disabled={pending} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}
     <button type="button" className="link-btn rt-last" aria-expanded={!!lastResult} aria-controls={lastResult?`${id}-last`:undefined} aria-label={lastResult?undefined:t('routineLastResultLabel',title)} onClick={()=>void showLast()}>{lastResult?t('routineLastResultHide'):t('routineLastResult')}</button>
-    {canManage&&!editing&&<button type="button" className="link-btn rt-change" disabled={pending} aria-label={t('routineChangeLabel',title)} onClick={()=>setEditing(true)}>{t('routineChange')}</button>}</span>
+    {canManage&&!editingText&&<button type="button" className="link-btn rt-edit" disabled={pending} aria-label={t('routineEditLabel',title)} onClick={()=>{ setEditing(false); setEditingText(true); }}>{t('routineEdit')}</button>}
+    {canManage&&!editing&&<button type="button" className="link-btn rt-change" disabled={pending} aria-label={t('routineChangeLabel',title)} onClick={()=>{ setEditingText(false); setEditing(true); }}>{t('routineChange')}</button>}</span>
    {canManage?<span className="rt-chat">
      <button type="button" className="switch" role="switch" aria-checked={routine.toTeamChat} aria-label={t('routineToTeamChatLabel',title)} aria-describedby={`${id}-chat-d`} disabled={pending} onClick={()=>act('deliver',{routine:routine.id,toTeamChat:!routine.toTeamChat})}/>
      <span className="rt-chat__text"><span className="rt-chat__t" aria-hidden="true">{t('routineToTeamChat')}</span><span className="rt-chat__d" id={`${id}-chat-d`}><bdi>{t('routineToTeamChatCost',agentName)}</bdi></span></span></span>
     :routine.toTeamChat&&<span className="rt-chat rt-chat__d">{t('routineSendsToTeamChat')}</span>}
    {failed&&<span className="set-err" role="alert">{t(failed)}</span>}
    {lastResult&&<LastResult t={t} id={`${id}-last`} read={lastResult} timezone={routine.timezone} now={now}/>}
+   {editingText&&<RoutineEditor t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={()=>setEditingText(false)}
+    onChanged={()=>{ if(onChanged) onChanged(); else router.refresh(); }}/>}
    {editing&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} initial={formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
     onCancel={()=>setEditing(false)} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ setEditing(false); toast(t('routineSaved')); })}
     onDelete={()=>act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title)))} deleteLabel={t('routineDeleteLabel',title)}/>}
@@ -206,4 +216,89 @@ function NewRoutine({t,company,agents,agent,onClose}:{t:T,company:string,agents:
   {empty&&<span className="panel-form__err" id="rt-err">{t('routineWhatEmpty')}</span>}
   {failed&&<span className="set-err" role="alert">{t(failed)}</span>}
  </SchedulePicker></div>;
+}
+
+// A Routine's text and name, its own model and its own Skills (#1258), for those who may change it: what it may be given
+// is read from the Engine when the form opens (/api/agent-routines/choices), and each part that differs is one change
+// sent on Save (`edit`, `model`, `skills`), each written to the Engine's job and read back, checked and logged by the
+// database. The model is one the Company may use on this Agent, or the Agent's own; the Skills are the Agent's, or none
+// for its own. A part refused or not kept says why, and the row shows what the Engine holds.
+type Choices={state:'loading'}|{state:'unread'}|({state:'found'}&Omit<Extract<RoutineChoices,{state:'found'}>,'state'>);
+const modelText=(model:{provider:string|null,model:string}|null)=>model?`${model.provider??''}${model.provider?'/':''}${model.model}`:'';
+function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T,company:string,agent:string,routine:Routine,idPrefix:string,onClose:()=>void,onChanged:()=>void}) {
+ const [pending,startTransition]=useTransition();
+ const [name,setName]=useState(routine.name);
+ const [text,setText]=useState(routine.prompt);
+ const [model,setModel]=useState(modelText(routine.model));
+ const [skills,setSkills]=useState<string[]>(routine.skills);
+ const [empty,setEmpty]=useState(false);
+ const [failed,setFailed]=useState<string[]>([]);
+ const [choices,setChoices]=useState<Choices>({state:'loading'});
+ useEffect(()=>{
+  let live=true;
+  void fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
+   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.models)&&Array.isArray(body?.skills)?{state:'found' as const,...body}:{state:'unread' as const}; })
+   .catch(()=>({state:'unread' as const}))
+   .then(read=>{ if(live) setChoices(read); });
+  document.getElementById(`${idPrefix}-name`)?.focus();
+  return ()=>{ live=false; };
+ },[company,agent,idPrefix]);
+ const found=choices.state==='found'?choices:null;
+ // What the Routine holds is always a choice, even one no longer offered, so the form never shows it as changed.
+ const held=modelText(routine.model);
+ const models=found?[...found.models.map(choice=>({value:`${choice.provider}/${choice.model}`,label:choice.model})),
+  ...(held&&!found.models.some(choice=>`${choice.provider}/${choice.model}`===held)?[{value:held,label:routine.model!.model}]:[])]:[];
+ const skillNames=found?[...found.skills.map(skill=>skill.name),...routine.skills.filter(skill=>!found.skills.some(each=>each.name===skill))]:[];
+ const describe=(skill:string)=>found?.skills.find(each=>each.name===skill)?.description??'';
+ const agentModel=found?.agentModel?t('routineAgentModel',`${found.agentModel.provider}/${found.agentModel.model}`):t('routineAgentModelNone');
+ const save=(event:React.FormEvent)=>{
+  event.preventDefault();
+  if(!text.trim()) { setEmpty(true); document.getElementById(`${idPrefix}-text`)?.focus(); return; }
+  startTransition(async()=>{
+   setFailed([]);
+   const changes:[RoutineAction,Record<string,unknown>][]=[];
+   if(name.trim()!==routine.name||text.trim()!==routine.prompt) changes.push(['edit',{name:name.trim(),prompt:text.trim()}]);
+   if(found&&model!==held) changes.push(['model',{model:model||null}]);
+   if(found&&JSON.stringify(skills)!==JSON.stringify(routine.skills)) changes.push(['skills',{skills}]);
+   const errors:string[]=[]; let done=0; let unlogged=false;
+   for(const [action,fields] of changes) {
+    const answer=await send(company,agent,action,{routine:routine.id,...fields});
+    if(answer.error) errors.push(answer.error); else { done++; unlogged||=answer.unlogged; }
+   }
+   if(done||errors.includes('routineNotKept')) onChanged();
+   if(errors.length) { setFailed([...new Set(errors)]); return; }
+   if(done) toast(t('routineEdited',name.trim()||text.trim().slice(0,40)));
+   warnUnlogged(t,unlogged);
+   onClose();
+  });
+ };
+ const toggle=(skill:string,on:boolean)=>setSkills(current=>on?[...current.filter(each=>each!==skill),skill].sort((a,b)=>skillNames.indexOf(a)-skillNames.indexOf(b)):current.filter(each=>each!==skill));
+ return <form className="panel-form rt-form rt-editor" onSubmit={save}>
+  <div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-name`}>{t('routineName')}</label>
+   <input className="set-input" id={`${idPrefix}-name`} dir="auto" maxLength={200} value={name} onChange={event=>setName(event.target.value)}/></div>
+  <div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-text`}>{t('routineWhat')}</label>
+   <textarea className="set-input set-textarea" id={`${idPrefix}-text`} dir="auto" maxLength={4000} value={text} aria-invalid={empty} aria-describedby={empty?`${idPrefix}-err`:undefined}
+    onChange={event=>{ setText(event.target.value); if(empty) setEmpty(false); }}/></div>
+  {empty&&<span className="panel-form__err" id={`${idPrefix}-err`}>{t('routineWhatEmpty')}</span>}
+  {choices.state==='loading'&&<p className="set-hint shimmer" role="status">{t('routineChoicesLoading')}</p>}
+  {choices.state==='unread'&&<p className="set-hint" role="status">{t('routineChoicesUnread')}</p>}
+  {found&&<>
+   <div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-model`}>{t('routineModel')}</label>
+    <select className="set-input" id={`${idPrefix}-model`} value={model} onChange={event=>setModel(event.target.value)}>
+     <option value="">{agentModel}</option>
+     {models.map(choice=><option key={choice.value} value={choice.value}>{choice.label}</option>)}
+    </select></div>
+   <fieldset className="rt-field rt-skills" aria-describedby={`${idPrefix}-skills-d`}>
+    <legend className="rt-field__l">{t('routineSkills')}</legend>
+    <span className="set-hint" id={`${idPrefix}-skills-d`}>{t('routineSkillsHint')}</span>
+    {skillNames.length?skillNames.map(skill=><label key={skill} className="rt-skill"><input type="checkbox" checked={skills.includes(skill)} onChange={event=>toggle(skill,event.target.checked)}/>
+     <span className="rt-skill__text"><bdi dir="ltr" className="rt-skill__name">{skill}</bdi>{describe(skill)&&<span className="rt-skill__d"><bdi>{describe(skill)}</bdi></span>}</span></label>)
+     :<span className="set-hint">{t('routineSkillsNone')}</span>}
+   </fieldset>
+  </>}
+  {failed.map(error=><span key={error} className="set-err" role="alert">{t(error)}</span>)}
+  <div className="panel-form__row panel-form__row--end">
+   <button type="button" className="btn btn--secondary btn--sm" disabled={pending} onClick={onClose}>{t('routineCancel')}</button>
+   <button type="submit" className="btn btn--primary btn--sm" disabled={pending}>{t('routineSave')}</button></div>
+ </form>;
 }

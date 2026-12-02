@@ -34,3 +34,30 @@ minus `agent.disabled_toolsets`, so everything gtmworks keeps off for the Agent 
 inside a Routine's run (`cron.allow_agent_scheduling` stays false). Not reached: the Conversation a Routine was asked
 for in, and anything gtmworks adds to a Conversation's Run only (its tools such as `save_rule` or `hand_to_agent`).
 The result stays on the profile (`deliver: local`).
+
+## A Routine's text, model and Skills (#1258)
+
+Measured on 2026-12-02 on the same pinned image, with this release's `scripts/engine-managed.yml` and gtmworks's plugin
+mounted as an install mounts them, against the probes' fake model, which keeps the model name each request asked for.
+Run it again with `sh docs/engine-probes/routine-fields/run.sh` (about two minutes); a step that gets another answer
+exits non-zero. Every change is one `PUT /api/cron/jobs/<id>?profile=` with `{updates:{…}}`
+(`web_routers/cron.py` `_update_cron_job_sync`, `cron/jobs.py` `update_job`), answered with the job as the Engine keeps
+it. What a run used is read from the request the run sent the model, not from the job.
+
+| Question | Answer |
+| --- | --- |
+| Text and name | `{name, prompt}`: 200, both read back. The next run sends the new text, and no request holds the old one. A blank `prompt` on a job with no Skill is refused: 400 `agent cron jobs require a prompt, skill, or script`. |
+| Model | `{model}`: 200, read back; the job's `provider` stays `null`. Its run asks the model for that name. `{model: null}` (or `""`) reads back `null`, and the run asks for the profile's own model (`cron/scheduler.py` `_load_cron_job_config`: the job's model, else `cron.model`, else the profile's `model.default`). The provider is the job's own `provider` field beside it, read the same way (`_resolve_job_runtime`). |
+| Skills | `{skills: [names]}`: 200, read back (with the legacy `skill` as the first). Its run carries each Skill's whole text ahead of the prompt (`cron/scheduler_prompt.py` `_load_cron_skill_parts`). `{skills: []}`: read back `[]`, and the run carries no Skill's text; the profile's Skills index still names every Skill of the Agent, as in a Conversation. |
+| A model the profile does not have | **Not refused**: 200, kept as written, and the run sends the name to the provider as it is; whether it runs is the provider's answer. |
+| A provider the profile does not have | **Not refused at the write**: 200, kept. The run is blocked before the model is called: `last_status: blocked_config`, `last_error` names the unknown provider. |
+| A Skill the profile does not have | **Not refused**: 200, kept. The run skips it with a notice in the prompt it sends and ends `ok`. |
+
+What gtmworks does with it:
+
+- The Engine checks none of the three when it is written, so gtmworks checks the choice before it writes: a model must
+  be one the Company's Providers offer that Agent's profile (the same list as the Agent's own model,
+  `lib/provider-models.mjs`), written as the job's `model` and `provider` together, and a Skill must be one the
+  Agent's profile lists (`lib/engine/skills.mjs` `readSkills`). Any other is refused, nothing is written, and the screen
+  says it was not kept and why. The answer the Engine gives is read back, and the screen shows what it holds.
+- "The Agent's model" writes `model` and `provider` as `null`; "the Agent's Skills" writes `skills: []`.

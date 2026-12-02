@@ -106,7 +106,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ✅ **Alone or with a team.** First run asks one question; "Alone" hides the team parts until the first Member joins. [#9, #10, #186]
 - ✅ **Comments.** A Card's comments are the Engine's, each under its writer's name; the old board's notes stay in the Activity log as written. [#22, #114, #200, #838, #846]
 - ✅ **Activity log.** One log for the Company with paging and filters. [#11]
-- 🟡 **Routines.** Each Agent's recurring work in its details and in Settings, added with one sentence, run now, paused, with the last result. Merged; waiting for the release (#572). [#31, #205, #488, #517]
+- 🟡 **Routines.** Each Agent's recurring work in its details and in Settings, added with one sentence, run now, paused, with the last result, and its text, its own model and its own Skills changed after it is made. Merged; waiting for the release (#572). [#31, #205, #488, #517, #1258]
 - ✅ **A Card's Project.** A project is the name a Card's work goes under, given only when the Card is made, by which the board, the list and the calendar filter; the Projects page is gone and its old address opens the board. The word left with spec #1050 (ADR 0038): the `tenant` is now the Card's Business line. [#1034, #1165, GLOSSARY.md Business line]
 - 🟡 **A Card in review whose Manager cannot see its Agent.** It can wait on a person who cannot open it. [#513]
 - 🟡 **Board polish.** A drop leaves the board where the Card was let go instead of scrolling back to its old place (#556 ✅); a Card hidden by its Agent stays hidden everywhere. [#228, #367]

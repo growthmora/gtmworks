@@ -1,1 +1,1 @@
-| `route-permissions.test.mjs` | Every server route and action is in the permission table; a missing one needs Owner. | 3.2 s | — | keep |
+| `route-permissions.test.mjs` | Every server route and action is in the permission table; a missing one needs Owner. A Routine's text, model and Skills, and what they may be given, are the Owner's and Managers' only (#1258). | 3.2 s | — | keep |

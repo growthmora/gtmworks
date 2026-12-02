@@ -148,6 +148,18 @@ test('the own-server route refuses a Manager, a Contributor and a Viewer', async
  assert.deepEqual(outcomes, [['owner', true], ['manager', false], ['contributor', false], ['viewer', false]]);
 });
 
+// #1258: changing a Routine's text, model or Skills, and reading what it may be given, are a Manager's at least, as every
+// other Routine change: a Contributor and a Viewer are refused by both routes before the Engine is asked.
+test('a Routine\'s text, model and Skills are changed and offered to the Owner and Managers only', async () => {
+ const company = '10000000-0000-0000-0000-000000000001';
+ for (const [file, method] of [['app/api/agent-routines/route.ts', 'POST'], ['app/api/agent-routines/choices/route.ts', 'GET']]) {
+  const level = requiredFor(routePermissions, file, method);
+  const outcomes = [];
+  for (const role of ['owner', 'manager', 'contributor', 'viewer']) outcomes.push([role, await permitted(members([role]).db, level, company)]);
+  assert.deepEqual(outcomes, [['owner', true], ['manager', true], ['contributor', false], ['viewer', false]], file);
+ }
+});
+
 // #915 (decision 0081): the Company's Hermes dashboard, its code files and its sockets are the install owner's alone,
 // and only in a Company they are an Administrator of. An Administrator who is not the install owner gets the missing page.
 test('the Engine dashboard is for an Administrator of the Company who is the install owner', async () => {

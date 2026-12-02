@@ -1,0 +1,6 @@
+{
+ "issue": 1258,
+ "date": "2026-12-02",
+ "en": { "title": "A recurring task gets its own model and skills, and its text can be edited", "body": "Edit a recurring task’s name and what it does, give it a model of its own for a heavy report or a light check, and choose the skills it runs with, in Settings and in an agent’s details; leave either alone and it runs with the agent’s own." },
+ "ar": { "title": "المهمة المتكررة بقى ليها موديل ومهارات خاصة بيها، وتقدر تعدّل المطلوب منها", "body": "عدّل اسم المهمة المتكررة والمطلوب منها، واديها موديل خاص بيها لتقرير تقيل أو فحص خفيف، واختار المهارات اللي تشتغل بيها، من الإعدادات ومن تفاصيل الوكيل؛ ولو سبتهم زي ما هم بتشتغل بموديل ومهارات الوكيل نفسه." }
+}

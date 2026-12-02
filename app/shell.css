@@ -682,6 +682,17 @@
 .gw :is(.sov, .details) .rt-form select.set-input { appearance: auto; padding-inline-end: 6px; }
 .gw :is(.sov, .details) .rt-form .panel-form__err { font-size: var(--gw-fs-xs); color: var(--gw-danger-text); }
 .gw :is(.sov, .details) .rt-delete { margin-inline-end: auto; }
+/* A Routine's own model and Skills under its schedule, and the form that changes them with its text (#1258). */
+.gw :is(.sov, .details) .rt-uses { display: flex; flex-wrap: wrap; gap: 2px var(--s2); margin-top: 2px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw :is(.sov, .details) .rt-uses bdi { overflow-wrap: anywhere; }
+.gw :is(.sov, .details) .rt-edit { font-size: var(--gw-fs-xs); }
+.gw :is(.sov, .details) .rt-editor .set-textarea { min-height: 72px; }
+.gw :is(.sov, .details) .rt-skills { margin: 0; padding: 0; border: 0; }
+.gw :is(.sov, .details) .rt-skill { display: flex; align-items: flex-start; gap: var(--s2); padding: 4px 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); cursor: pointer; }
+.gw :is(.sov, .details) .rt-skill input { margin-top: 3px; flex: none; }
+.gw :is(.sov, .details) .rt-skill__text { display: grid; gap: 2px; min-width: 0; }
+.gw :is(.sov, .details) .rt-skill__name { overflow-wrap: anywhere; }
+.gw :is(.sov, .details) .rt-skill__d { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 @media (prefers-reduced-motion: reduce) { .gw :is(.sov, .details) .rt-running { animation: none; } }
 .gw .details .rt-row.is-flash { animation: gw-ring-flash 1.4s var(--gw-ease-out); }
 .gw .details .rt-empty { display: grid; gap: var(--s2); padding: var(--s1) 0 var(--s2); }
