@@ -12,9 +12,11 @@ import { PassedLine, ReviewCallout } from './card-review';
 import { CardFileChips, CardFilesRow } from './card-files';
 import { useCardChanges } from './board-live';
 import { OwnWords, ownDirection } from '@/lib/bidi';
-import { DateRow, DescriptionEdit, StatusMenu, TitleEdit, WaitsFor } from './card-window-edit';
+import { DateRow, DescriptionEdit, LineMenu, StatusMenu, TitleEdit, WaitsFor } from './card-window-edit';
 import { ArchivedCallout, CardMore } from './board-archive';
 import { CardLineName } from './card-line';
+import type { BoardLine } from './board-read';
+import type { ChangeAnswer } from './card-move';
 import en from '@/lib/messages/card-window.en.json';
 import ar from '@/lib/messages/card-window.ar.json';
 import './log.css';
@@ -31,14 +33,14 @@ import './card-window.css';
 // A Member who may write comments under the tabs, answers a question or lets a Card stopped after two failures go on from
 // the callout at the top, and stops or starts its Agent at the end of the Assignee row (#838, app/card-talk.tsx); a Viewer
 // reads the Read only line there instead. For a Member who may write, the status, the title, the description with its
-// to-do items, the publishing date and the Cards it waits for are controls (#837, app/card-window-edit.tsx); a Card's
-// Business line is read only here. Closing lets it leave first;
+// to-do items, the publishing date, the Cards it waits for (#837, app/card-window-edit.tsx) and its Business line (#1162)
+// are controls; a Viewer reads the line. Closing lets it leave first;
 // then the board's own address comes back and the keyboard is on the Card.
 
 type Read={card:CompanyCard|null,state:'reading'|'read'|'failed'|'missing'};
 export type BoardCardSeen={id:string,title:string,column:CardColumn,symbol:CardSymbol|null,agent:{id:string,name:string}|null,person?:{id:string,name:string}|null};
 // A write's answer that carries the board as it now reads (app/api/board/cards/route.ts, #836).
-export type BoardAnswer={cards?:BoardCardSeen[],main?:{id:string,name:string}|null,lines?:{slug:string,name:string}[]};
+export type BoardAnswer={cards?:BoardCardSeen[],main?:{id:string,name:string}|null,lines?:BoardLine[]};
 type Choices={me:string,agents:{id:string,name:string}[],people:{id:string,name:string}[]};
 type Tab='comments'|'activity'|'runs';
 
@@ -180,8 +182,8 @@ function AssigneeMenu({company,card,agent,person,c,onAssigned,control}:{company:
 // `archive` and `restore` are the board's (#842, app/board-archive.tsx), for a Member who may write: the window stays on
 // the Card, archived and read only, and reads it again once the archive or the restore is done. `board` is the board's
 // Cards, which a Card may wait for (#837).
-export function CardWindow({company,id,seen,writer,reviewer=false,board=[],cardHref,fileHref,showCard,onBoard,archive,restore,onClose}:{company:string,id:string,seen:BoardCardSeen|null,writer:boolean,reviewer?:boolean,
- board?:{id:string,title:string,column:string}[],cardHref:(id:string)=>string,fileHref:(card:string,file:string)=>string,showCard:(id:string)=>void,onBoard:(answer:BoardAnswer)=>void,
+export function CardWindow({company,id,seen,writer,reviewer=false,board=[],lines=[],cardHref,fileHref,showCard,onBoard,archive,restore,onClose}:{company:string,id:string,seen:BoardCardSeen|null,writer:boolean,reviewer?:boolean,
+ board?:{id:string,title:string,column:string}[],lines?:BoardLine[],cardHref:(id:string)=>string,fileHref:(card:string,file:string)=>string,showCard:(id:string)=>void,onBoard:(answer:BoardAnswer)=>void,
  archive?:(id:string,done:()=>void)=>void,restore?:(id:string)=>Promise<unknown>,onClose:()=>void}) {
  const {t,language,locale}=useI18n();
  const text:Record<string,string>=language==='ar'?ar:en;
@@ -214,7 +216,7 @@ export function CardWindow({company,id,seen,writer,reviewer=false,board=[],cardH
  const waiting=column==='waiting';
  // A change saved from here (#837): the board takes its answer and the Card is read again.
  const editable=writer&&!!card&&!card.archived;
- const saved=(answer:{cards?:unknown[],main?:{id:string,name:string}|null})=>{ onBoard(answer as BoardAnswer); read.reread(); };
+ const saved=(answer:ChangeAnswer)=>{ onBoard(answer as BoardAnswer); read.reread(); };
  const columnName=column?t(columnLabel(column,writer)):'';
  const symbolName=(kind:CardSymbol)=>kind.kind==='waits'&&kind.count>1?t('symWaitsN',kind.count):t(symbolKey[kind.kind]);
  const sym=(kind:CardSymbol)=>{ const look=symbols[kind.kind]; const name=symbolName(kind);
@@ -241,7 +243,8 @@ export function CardWindow({company,id,seen,writer,reviewer=false,board=[],cardH
   {runSaid.id===id&&runSaid.text&&<p className="cw-said is-bad" role="alert">{runSaid.text}</p>}
   {editable&&card&&<DateRow company={company} card={card.id} publishOn={card.publishOn} c={c} label={t('publishingDate')} onSaved={saved}/>}
   {!editable&&card?.publishOn&&row(<ShellIcon name="calendar"/>,t('publishingDate'),<span className="num">{new Date(`${card.publishOn}T12:00:00Z`).toLocaleDateString(locale,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}</span>)}
-  {card?.line&&row(<ShellIcon name="folder"/>,t('businessLine'),<CardLineName line={card.line} icon={false}/>)}
+  {editable&&card?.line&&lines.length>0?<LineMenu company={company} card={card.id} line={card.line} lines={lines} c={c} label={t('businessLine')} onSaved={saved}/>
+   :card?.line&&row(<ShellIcon name="folder"/>,t('businessLine'),<CardLineName line={card.line} icon={false}/>)}
   {editable&&card&&<WaitsFor company={company} card={card.id} chips={card.waitsFor.map(other=>({id:other.id,title:other.title,node:chipOpen(other)}))} choices={waitChoices} c={c} onSaved={saved}/>}
   {!editable&&card&&card.waitsFor.length>0&&<div className="cwp cwp--chips">{icon('hourglass',c('cwWaitsFor'))}<span className="sr-only">{c('cwWaitsFor')}:</span><ul className="cw-chips">{card.waitsFor.map(chip)}</ul></div>}
   {card&&card.waitedBy.length>0&&<div className="cwp cwp--chips">{icon('link',c('cwWaitedBy'))}<span className="sr-only">{c('cwWaitedBy')}:</span><ul className="cw-chips">{card.waitedBy.map(chip)}</ul></div>}

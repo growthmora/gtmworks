@@ -128,5 +128,8 @@
   "cwFileAdded": "File added",
   "cwFilesAdded": "{0} files added",
   "cwFileFailed": "“{0}” wasn’t added. Try again.",
-  "cwFileNotAllowed": "You can read this card, not add to it."
+  "cwFileNotAllowed": "You can read this card, not add to it.",
+  "cwLineIs": "Business line: {0}",
+  "cwLineFailed": "The line wasn’t changed. Try again.",
+  "cwLineGone": "That line isn’t one of the company’s lines any more. Choose another."
 }

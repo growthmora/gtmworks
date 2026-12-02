@@ -6,6 +6,9 @@ import { cardColumns, columnLabel, statusOfColumn } from '@/lib/board-columns.mj
 import { tickTodo } from '@/lib/card-description.mjs';
 import { changeCard, moveCard, type CardChange, type ChangeAnswer } from './card-move';
 import { CardDescription } from './card-description';
+import { CardLineName, useLineWords } from './card-line';
+import type { BoardLine } from './board-read';
+import type { CardLine } from '@/lib/business-lines-skill.mjs';
 
 // What a Member who may write changes in the Card window (spec #831, #837; design-reference-card: cwHeadHTML's status
 // button and title, cwDescHTML, cwSideHTML's date and waits-for rows, popHTML 'status' and 'waits', cwSetCol,
@@ -191,6 +194,46 @@ export function WaitsFor({company,card,chips,choices,c,onSaved}:{company:string,
    <ul className="cw-chips">{chips.map((chip,index)=><li key={chip.id??`hidden-${index}`} className="cw-chip">{chip.node}
     {chip.id&&<button type="button" className="cw-chip__x" aria-label={c('cwStopWaiting',chip.title??'')} title={c('cwRemove')} onClick={()=>void send({stopWaitingFor:chip.id!})}><ShellIcon name="x"/></button>}</li>)}</ul>{add}</div>
    :<div className="cwp">{add}</div>}
+  {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
+ </>;
+}
+
+/**
+ * A Card's Business line (#1162, spec #1050; design-reference-card: cwSideHTML's rows, popHTML): the row is a button that
+ * opens every line of the Company and Whole company, checked on the Card's own. A Card under a name that is not a line
+ * shows it checked and marked, and is moved under a line from here. The choice shows at once; the plugin's route sets the
+ * Engine's tenant and leaves the counted comment, and the board takes the answer, so the Card moves in its filter at once.
+ * A refusal puts the Card's line back and says why.
+ */
+export function LineMenu({company,card,line,lines,c,label,onSaved}:{company:string,card:string,line:CardLine,lines:BoardLine[],c:Say,label:string,onSaved:Done}) {
+ const {open,setOpen,buttonRef,menuRef,id,keys,close}=useMenu(); const [said,setSaid]=useState('');
+ const [chosen,setChosen]=useState<{card:string,line:CardLine}|null>(null);
+ const keyOf=(one:CardLine)=>one.kind==='line'?`line:${one.slug}`:one.kind==='whole'?'whole':`other:${one.name}`;
+ // A choice shows at once, until the Card's own read says the same.
+ if(chosen&&(chosen.card!==card||keyOf(chosen.line)===keyOf(line))) setChosen(null);
+ const shown=chosen?.card===card?chosen.line:line;
+ const words=useLineWords();
+ async function choose(next:CardLine) {
+  close();
+  if(keyOf(next)===keyOf(shown)||next.kind==='other') return;
+  setChosen({card,line:next}); setSaid('');
+  const answer=await changeCard(company,card,{line:next.kind==='line'?next.slug:null});
+  if(answer.ok) { onSaved(answer); return; }
+  setChosen(null); setSaid(answer.error==='cardInvalid'?c('cwLineGone'):c('cwLineFailed')); onSaved({});
+ }
+ const choices:CardLine[]=[...lines.map(one=>({kind:'line',slug:one.slug,name:one.name}) as CardLine),{kind:'whole'}];
+ const item=(one:CardLine,current:boolean)=><button key={keyOf(one)} type="button" className="menu__item" role="menuitemradio" aria-checked={current}
+  aria-disabled={one.kind==='other'||undefined} onClick={()=>void choose(one)}><span className="menu__t"><CardLineName line={one} icon={false}/></span>{current&&<ShellIcon name="check"/>}</button>;
+ return <>
+  <div className="cwp cw-menu">
+   <button ref={buttonRef} type="button" className="cwp__b" id="cw-line" aria-haspopup="menu" aria-expanded={open} aria-controls={open?id:undefined}
+    aria-label={c('cwLineIs',words(shown))} title={label} onClick={()=>setOpen(!open)}>
+    <span className="cwp__ic"><ShellIcon name="folder"/></span><CardLineName line={shown} icon={false}/></button>
+   {open&&<div ref={menuRef} className="menu cw-pop" id={id} role="menu" aria-label={label} onKeyDown={keys}>
+    {shown.kind==='other'&&item(shown,true)}
+    {choices.map(one=>item(one,keyOf(one)===keyOf(shown)))}
+   </div>}
+  </div>
   {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
  </>;
 }

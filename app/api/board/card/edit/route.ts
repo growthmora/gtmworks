@@ -5,7 +5,7 @@ import { reply, withBoard, writing } from '../../guard';
 
 // A Card changed after it is made (spec #831, #837): one change a request, `{company, card, change}`, where `change` is a
 // new title or description with the one it was changed from (`was`), a to-do ticked (`tick`), a column, a Card it waits
-// for or no longer waits for, or its publishing date (lib/company-card-edit.mjs). An Owner, a Manager or a Contributor; a
+// for or no longer waits for, its publishing date, or its Business line (#1162) (lib/company-card-edit.mjs). An Owner, a Manager or a Contributor; a
 // Viewer is refused here, before anything reaches the Engine, and a person who is no Member finds no such board. The
 // request runs as the signed-in person, so the database checks the row's Role again (ADR 0004). A change answers with
 // the board as it now reads; no answer names the Engine, its address, its key or a profile.
