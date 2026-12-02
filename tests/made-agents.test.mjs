@@ -171,6 +171,8 @@ test('in a Company whose only model access is an API key, the Agent the plugin m
   const db={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{ calls.push({name,args});
    if(name==='adopt_engine_agents') { for(const one of args.profiles) waits.add(one.profile); return {data:[agent],error:null}; }
    if(name==='agent_key_wait_work') return {data:[...waits].map(waiting=>({company_id:company,agent_id:agent,profile:waiting,space,keeper:main,seen:1})),error:null};
+   // The Company holds a key, so no wait is a removed key's clean-up (#1152).
+   if(name==='agent_key_clean_work') return {data:[],error:null};
    if(name==='release_agent_key_wait') return {data:waits.delete(args.engine_profile),error:null};
    return {data:null,error:{message:'unexpected'}}; }};
   assert.deepEqual(await adoptMadeAgents(db,{company,owner,from:{on,session}}),[agent]);

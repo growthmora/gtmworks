@@ -78,18 +78,14 @@ test('a migration sorting after the cutover makes nothing the cutover makes and 
  }
 });
 
-// #992: the installer applies every migration that is not a cutover first, then every cutover in the order its name
-// sorts, once this release answers; the local stack and the Supabase CLI apply them all in the order their names sort.
-// So a function is left the same by both only when the last migration to make it is the same in both orders: a change to
-// a function an earlier cutover makes belongs in a later cutover.
-test('every function is last made by the same migration on an install and on the local stack', () => {
- const makes=sql=>new Set([...sql.matchAll(/create (?:or replace )?function (?:public\.)?"?(\w+)/gi)].map(([,name])=>name));
- const lastIn=order=>{ const last=new Map(); for(const name of order) for(const fn of makes(read(name))) last.set(fn,name); return last; };
- const cutover=name=>name.endsWith('_cutover.sql');
- const local=lastIn(migrations);
- const install=lastIn([...migrations.filter(name=>!cutover(name)),...migrations.filter(cutover)]);
- const differ=[...local].filter(([fn,name])=>install.get(fn)!==name).map(([fn,name])=>`${fn}: ${name} locally, ${install.get(fn)} on an install`);
- assert.deepEqual(differ,[]);
+// #1152: the installer applies every cutover after every other migration, so a function a migration remakes after a
+// cutover made it would be the cutover's on an install and the migration's everywhere else. The file that makes each
+// function last is the same in both orders: a function a cutover makes is remade by a later cutover only.
+test('each function is last made by the same migration in the order names sort and in the installer\'s order', () => {
+ const installed=[...migrations.filter(name=>!name.endsWith('_cutover.sql')),...migrations.filter(name=>name.endsWith('_cutover.sql'))];
+ const lastMaker=order=>{ const last=new Map(); for(const name of order) for(const [,fn] of read(name).matchAll(/create (?:or replace )?function (?:public\.)?"?(\w+)/gi)) last.set(fn,name); return last; };
+ const sorted=lastMaker(migrations); const install=lastMaker(installed);
+ for(const [fn,name] of sorted) assert.equal(install.get(fn),name,`${fn} is last made by ${name}, but by ${install.get(fn)} on an install`);
 });
 
 test('the installer applies the cutover only once this release answers, and puts the previous Engines back when an update cannot start its own', () => {

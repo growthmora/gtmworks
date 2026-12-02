@@ -17,7 +17,7 @@
 -- release it runs keeps serving on the schema it was built for.
 do $$ begin
  if to_regclass('gtmworks_install.schema_migrations') is not null then
-  if exists(select 1 from gtmworks_install.schema_migrations m where m.name='20270528000000_made_agent_key_wait.sql' and m.xmin=pg_current_xact_id()::xid) then
+  if exists(select 1 from gtmworks_install.schema_migrations m where m.name='20270529000000_made_agent_key_wait.sql' and m.xmin=pg_current_xact_id()::xid) then
    raise exception 'This update is finished by the installer it downloaded: run sh scripts/install.sh update again. The database and the running release were not changed.';
   end if;
  end if;
