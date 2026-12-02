@@ -7,6 +7,8 @@ import { ArchiveConfirm } from '@/app/archive-confirm';
 import { toast } from '@/app/toast';
 import type { ArchiveStop } from '@/lib/archive-stops';
 import type { BoardAnswer, BoardCardSeen } from '@/app/card-window';
+import type { CardLine } from '@/lib/business-lines-skill.mjs';
+import { useLineWords } from '@/app/card-line';
 import './board-archive.css';
 
 // Archiving and restoring Cards on the Engine's board (spec #831, #842; design-reference-card: cwArchive, cwUndo,
@@ -121,7 +123,7 @@ export function ArchivedCallout({restore}:{restore?:()=>void}) {
  </div></section>;
 }
 
-type Archived={id:string,title:string,agent:{id:string,name:string}|null,person:{id:string,name:string}|null,project:string|null,createdAt:number|null};
+type Archived={id:string,title:string,agent:{id:string,name:string}|null,person:{id:string,name:string}|null,line:CardLine|null,createdAt:number|null};
 type Page={cards:Archived[],total:number,next:number|null};
 
 /**
@@ -131,7 +133,7 @@ type Page={cards:Archived[],total:number,next:number|null};
  */
 export function ArchivedList({company,writer,query,version,cardHref,openCard,restore,total}:{company:string,writer:boolean,query:string,version:number,
  cardHref:(id:string)=>string,openCard:(event:MouseEvent<HTMLAnchorElement>,id:string)=>void,restore:(ids:string[])=>void,total:(count:number)=>void}) {
- const {t,locale}=useI18n();
+ const {t,locale}=useI18n(); const lineWords=useLineWords();
  const [page,setPage]=useState<(Page&{query:string})|null>(null); const [state,setState]=useState<'reading'|'read'|'failed'>('reading');
  const said=useRef(total); useEffect(()=>{ said.current=total; });
  async function read(from:number,keep:Archived[]) {
@@ -155,7 +157,7 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
   {cards.length?<ul className="panel-card arch-list" aria-label={t('boardArchivedCards')}>{cards.map(card=><li key={card.id} className="arch-row">
    <a className="arch-open" href={cardHref(card.id)} onClick={event=>openCard(event,card.id)}>{face(card)}
     <span className="od-field"><span className="arch-t authored-title" dir="auto">{card.title}</span>
-     <span className="arch-d">{[card.agent?.name||card.person?.name||t('boardCardNoOne'),card.project].filter(Boolean).map((part,n)=><Fragment key={n}><bdi>{part}</bdi> · </Fragment>)}<span className="num">{t('boardArchivedMade',made(card.createdAt))}</span></span></span></a>
+     <span className="arch-d">{[card.agent?.name||card.person?.name||t('boardCardNoOne'),card.line&&card.line.kind!=='whole'?lineWords(card.line):null].filter(Boolean).map((part,n)=><Fragment key={n}><bdi>{part}</bdi> · </Fragment>)}<span className="num">{t('boardArchivedMade',made(card.createdAt))}</span></span></span></a>
    {writer&&<button type="button" className="ib" aria-label={t('boardRestoreCard',card.title)} title={t('cardRestoreShort')} onClick={()=>restore([card.id])}><ShellIcon name="restore"/></button>}
   </li>)}</ul>
   :state==='failed'?<p className="col-empty arch-empty" role="alert"><b>{t('boardArchivedFailed')}</b></p>

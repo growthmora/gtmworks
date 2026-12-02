@@ -10,10 +10,11 @@ import { BoardPager, KanbanBoard, KanbanCard, KanbanColumn } from '@/components/
 import { isTaskId } from '@/lib/task-id.mjs';
 import { cardColumns, columnLabel, moveTarget, statusOfColumn, type CardColumn } from '@/lib/board-columns.mjs';
 import { CardWindow } from '@/app/card-window';
-import { useBoard, useWaitingCards, type BoardCard } from '@/app/board-read';
+import { useBoard, useWaitingCards, type BoardCard, type BoardLine } from '@/app/board-read';
 import { BoardCardBody, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
 import { BoardFilters, everything, shown, type BoardFilter } from '@/app/board-filters';
+import { lineChoices, tenantOfKey } from '@/lib/board-views.mjs';
 import { moveCard } from '@/app/card-move';
 import { toast } from '@/app/toast';
 import '@/app/board.css';
@@ -42,8 +43,9 @@ const NewCard=lazy(()=>import('./new-card'));
 // with the mouse or a finger, or Shift with Left or Right, into Ideas, Planned or Done, each the status the Engine is asked
 // for (lib/board-columns.mjs statusOfColumn), told with Undo. In progress and Waiting on you are the work's own: a Card
 // carried over them shows the column refused and says why, and one dropped there stays where it was. The board filters
-// by Assignee and by Project (app/board-filters.tsx); a Card made while a Project is chosen is made in it, and select
-// mode and "Archive everything in Done" take the Cards the filters show.
+// by Assignee and by Business line (app/board-filters.tsx, #1158); a Card made while a line is chosen is made in it, and
+// select mode and "Archive everything in Done" take the Cards the filters show. A line value no longer offered (a name
+// that is not a line, whose last Card left) filters nothing.
 //
 // Opened on Waiting on you (/approvals, ADR 0013; `own`), the board's first column is the reader's own list instead
 // (./waiting-rows.tsx): the Cards that wait on them and their other rows, as the sidebar's count counts them (#841, #846).
@@ -61,15 +63,17 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
  const ownTotal=own?own.items.length+(ownCards?.length??0):0;
  const opensOnWaiting=!!own;
  useEffect(()=>{ if(opensOnWaiting) document.querySelector('#board-cols [data-column="waiting"]')?.scrollIntoView({block:'nearest',inline:'nearest'}); },[opensOnWaiting]);
- const [filter,setFilter]=useState<BoardFilter>(everything);
+ const [chosen,setFilter]=useState<BoardFilter>(everything);
  // New card is open (#836): at /work/new it opens with the page, and closing it leaves the board at its own address.
  const [making,setMaking]=useState(creating&&writer); const opener=useRef<HTMLButtonElement>(null); const [made,setMade]=useState<string|null>(null);
- const cards=read.board?.cards??null; const main=read.board?.main??null;
- const filtered=filter.who!=='all'||filter.project!=='all';
+ const cards=read.board?.cards??null; const main=read.board?.main??null; const lines=read.board?.lines??[];
+ const lineValues=lineChoices(lines,cards??[]);
+ const filter:BoardFilter=lineValues.some(choice=>choice.key===chosen.line)?chosen:{...chosen,line:'all'};
+ const filtered=filter.who!=='all'||filter.line!=='all';
  // Opened on Waiting on you (`own`), the first column holds the reader's own list, not the board's waiting Cards: those
  // are not drawn, so neither select mode nor "Select all shown" can take one (#846).
  const drawn=(cards??[]).filter(card=>shown(card,filter,me)&&!(own&&card.column==='waiting'));
- const accept=(answer:{cards?:unknown,main?:Agent|null})=>{ if(Array.isArray(answer.cards)) read.accept({cards:answer.cards as BoardCard[],main:answer.main??null}); };
+ const accept=(answer:{cards?:unknown,main?:Agent|null,lines?:unknown})=>{ if(Array.isArray(answer.cards)) read.accept({cards:answer.cards as BoardCard[],main:answer.main??null,...Array.isArray(answer.lines)?{lines:answer.lines as BoardLine[]}:{}}); };
  // Archive (#842): select mode's chosen Cards, the archived list in place of the columns with its search, and how many
  // Cards are archived once the list has said. `version` reads the list again after a change.
  const [selected,setSelected]=useState<Set<string>|null>(null); const [focusTo,setFocusTo]=useState<'toggle'|'all'|'act'|null>(null);
@@ -129,7 +133,7 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
  return <div className="work-root"><div className={`board-view${own?' approvals':''}`} data-focus={own?'waiting':undefined}>
   <header className="page-head"><div className="od-field"><h1 className="page-title">{t('marketingBoard')}</h1><p className="page-sub">{t('boardSubtitle')}</p></div><div className="work-toolbar" data-canonical-toolbar="work">{views}</div></header>
   <div className="board-tools">
-   {!showArchived&&<BoardFilters cards={cards??[]} filter={filter} onFilter={setFilter}/>}
+   {!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter}/>}
    {!writer&&<span className="board-tools__summary" role="note"><BoardIcon name="eye"/>{t('boardReadOnly')}</span>}
    {showArchived&&(searching||query?<div className="bt-search is-open"><ShellIcon name="search"/><label className="sr-only" htmlFor="bf-q">{t('boardSearchArchived')}</label>
     <input ref={searchField} type="search" id="bf-q" autoComplete="off" dir="auto" placeholder={t('boardSearchArchived')} value={query} maxLength={200} onChange={event=>setQuery(event.target.value)}
@@ -175,7 +179,7 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
   {open&&<CardWindow key={company} company={company} id={open} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} onClose={closeCard}/>}
   {archiving.confirm}
- {making&&<Suspense fallback={null}><NewCard company={company} project={filter.project==='all'||filter.project==='none'?'':filter.project} projects={[...new Set((cards??[]).flatMap(card=>card.project?[card.project]:[]))].sort()} onMade={(answer:MadeBoard)=>{ if(answer.cards) read.accept({cards:answer.cards,main:answer.main??null}); setMade(answer.made); }}
+ {making&&<Suspense fallback={null}><NewCard company={company} project={tenantOfKey(filter.line)} projects={lineValues.map(choice=>tenantOfKey(choice.key)).filter(Boolean)} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }}
   onClose={()=>{ setMaking(false); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',`${base}/board`); opener.current?.focus(); }}/></Suspense>}
  </div></div>;
 }

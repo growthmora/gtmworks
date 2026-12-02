@@ -219,8 +219,6 @@
   "cardMode": "الوضع",
   "somethingWentWrongCheckYourConnectionAndTryAgain": "حدث خطأ ما. تحقق من اتصالك وحاول مرة أخرى.",
   "project": "المشروع",
-  "allProjects": "كل المشاريع",
-  "noProject": "بدون مشروع",
   "hermesNotAllowed": "الأدمن بس في الشركة دي هو اللي يقدر يدير محرك الوكلاء.",
   "hermesHttpsRequired": "استخدم https لعنوان محرك الوكلاء العام لحماية مفتاح واجهة برمجة التطبيقات لملفك الشخصي.",
   "hermesCompanyAgents": "الوكلاء المتصلون",
@@ -705,7 +703,7 @@
   "settingsAdvanced": "متقدم",
   "settingsDelete": "امسح {0}",
   "settingsDeleteD": "مفيش رجوع بعدها. ذاكرته ومهاراته ومهامه المتكررة ومفاتيحه وكل المحادثات معاه هتتمسح نهائياً.",
-    "settingsDeleteMain": "الوكيل الرئيسي هو وكيل الشركة نفسها. مينفعش يتمسح.",
+  "settingsDeleteMain": "الوكيل الرئيسي هو وكيل الشركة نفسها. مينفعش يتمسح.",
   "settingsDeleteButton": "امسح",
   "settingsDeleteConfirm": "ده هيمسح {0} نهائياً: ذاكرته ومهاراته ومهامه المتكررة ومفاتيحه في المحرك، وكل المحادثات معاه. سجل النشاط والبطاقات هيفضل فيهم اسمه وشكله.",
   "settingsDeleteType": "اكتب {0} عشان تأكد",
@@ -1803,5 +1801,10 @@
   "businessLineUnchanged": "مفيش حاجة اتغيّرت.",
   "businessLineGone": "الخط ده مبقاش موجود. القايمة اتقرت تاني.",
   "logActBusinessLineEdited": "عدّل خط العمل",
-  "linesEditHint": "بطاقاته هتفضل شايلة {0} حتى بعد ما الاسم يتغيّر."
+  "linesEditHint": "بطاقاته هتفضل شايلة {0} حتى بعد ما الاسم يتغيّر.",
+  "businessLine": "خط العمل",
+  "allBusinessLines": "كل خطوط العمل",
+  "wholeCompany": "الشركة كلها",
+  "notALine": "مش خط عمل",
+  "lineNotALine": "{0} (مش خط عمل)"
 }
