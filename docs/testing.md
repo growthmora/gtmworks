@@ -19,8 +19,9 @@ request, and `check` does not wait for them (Omar, 2026-11-17, #257). No job com
 image: a screen is held to the design system (Omar, 2026-11-25, #805). The chat's open time needs a machine no shard shares too, so it runs in its own `chat-open` job, on a
 pull request too (#421): `ci.sh integration` leaves the `alone` project empty (`GTMWORKS_HOSTED_ELSEWHERE`), and
 `./ci.sh chat-open` runs it with one lane, one build and the one test. When the budgets fail on `main`, the `budgets` job
-opens or updates one issue labelled `budget-regression` that names each failed budget (`scripts/budget-regression.mjs`);
-no pull request is blocked by it. A job that
+opens or updates one issue labelled `budget-regression` that names each failed budget (`scripts/budget-regression.mjs`),
+or, when none failed, quotes the end of the job's output; a green run on `main` closes it (#1223). No pull request is
+blocked by it. A job that
 starts the local Supabase stack first reserves its ports (`scripts/ci-runner.mjs reserved-ports`, #225).
 
 - `changes` decides which suites a change needs (`scripts/ci-areas.mjs`, like Hermes `detect` and T3 Code `Changes`).
@@ -118,7 +119,7 @@ starts the local Supabase stack first reserves its ports (`scripts/ci-runner.mjs
 - `budgets` is the measured navigation budgets (project `measured`, `tests/navigation.spec.ts`, #224), on `main` and
   on a manual run only, with a machine no other job shares: `./ci.sh budgets` starts one lane's stack, builds the app
   and runs `npx playwright test --project=measured --no-deps`. A failure on `main` opens or updates the
-  `budget-regression` issue.
+  `budget-regression` issue, and a green run on `main` closes it.
 - No CI job compares a screenshot with an approved image (Omar, 2026-11-25, #805, which removed the visual lane of
   #257). A screen is held to the design system: `DESIGN.md`, the tokens and the approved reference in
   `design-reference/`. Text contrast is still measured, from the drawn styles and not from a picture
