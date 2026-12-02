@@ -49,7 +49,7 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-test('the Owner opens an Agent\'s Memory tab by pointer, at its own address, and the arrow keys move between the two tabs',async({page})=>{
+test('the Owner opens an Agent\'s Memory tab by pointer, at its own address, and the arrow keys move between its tabs',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=agents');
  const overlay=page.getByRole('dialog',{name:'Settings'});
  await overlay.locator(`#sov-ag-${ads}`).click();
@@ -62,7 +62,11 @@ test('the Owner opens an Agent\'s Memory tab by pointer, at its own address, and
  await expect(memory).toBeFocused();
  await expect(overlay.getByRole('tabpanel')).toContainText('What Ads remembers');
  await expect(overlay.locator('.mem-note__t')).toHaveText([adsNote]);
- // The arrow keys choose the other tab and leave the focus on it; the address follows.
+ // The arrow keys choose the next tab and leave the focus on it; the address follows. An Administrator's third tab is
+ // Advanced settings (#1211), and the last tab goes round to the first.
+ await page.keyboard.press('ArrowRight');
+ await expect(page).toHaveURL(new RegExp(`\\?agent=${ads}&tab=advanced$`));
+ await expect(overlay.getByRole('tab',{name:'Advanced settings',exact:true})).toBeFocused();
  await page.keyboard.press('ArrowRight');
  await expect(page).toHaveURL(new RegExp(`\\?agent=${ads}$`));
  await expect(overlay.getByRole('tab',{name:'Settings',exact:true})).toBeFocused();

@@ -8,6 +8,8 @@ import { companyEngine } from '../lib/engine/handle.mjs';
 import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
 import { liveLines } from '../lib/live-steps.mjs';
 import { startConversationRun } from '../lib/conversation-start.mjs';
+import { releaseKeyWaits } from '../lib/company-profiles.mjs';
+import { hermesEngine } from '../lib/engine/contract.mjs';
 
 // #885 against the Hermes wire fake: an Owner's Conversation with the main Agent is marked as an Owner's for the main
 // Agent's plugin before its Run starts, the Run calls the plugin's tool, which makes the Agent's profile in the Engine, and
@@ -19,6 +21,8 @@ const owner='20000000-0000-0000-0000-000000000001';
 const lead='a8850000-0000-0000-0000-000000000001';
 const faye='a8850000-0000-0000-0000-000000000002';
 const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
+/** An Agent's id, from its own profile's name. @param {string} profile */
+const agentOf=profile=>`${profile.slice(3,11)}-${profile.slice(11,15)}-${profile.slice(15,19)}-${profile.slice(19,23)}-${profile.slice(23)}`;
 const asked={name:'SEO',speciality:'Writes the blog for search.',instructions:'You write the blog for search.'};
 /** A main Agent's profile, with gtmworks's plugin loaded as the install loads it (#1056). */
 async function withPlugin(fake) {
@@ -31,7 +35,7 @@ async function withPlugin(fake) {
 function adopting() {
  const calls=/** @type {any[]} */([]);
  return {calls,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{ calls.push({name,args});
-  return {data:name==='adopt_engine_agents'?args.profiles.map(one=>`${one.profile.slice(3,11)}-${one.profile.slice(11,15)}-${one.profile.slice(15,19)}-${one.profile.slice(19,23)}-${one.profile.slice(23)}`):null,error:null}; }};
+  return {data:name==='adopt_engine_agents'?args.profiles.map(one=>agentOf(one.profile)):null,error:null}; }};
 }
 /** Plays one Run to its end, as the live read follows it. */
 async function played(fake,run) {
@@ -139,4 +143,50 @@ test('the slow check adds what was missed, naming no one, every five minutes, an
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:0});
   assert.deepEqual(db.calls,[]);
  } finally { engineRecord(other,null); await fake.close(); }
+});
+
+test('in a Company whose only model access is an API key, the Agent the plugin makes is given the Company\'s keys and answers its first message (#992)', async () => {
+ const fake=await engineServing(company);
+ const space=`cs-${main.slice(3)}`;
+ const known='sk-or-v1-known-0123456789abcdef0123456789abcdef';
+ const tool='fal-test-key-0123456789abcdef';
+ try {
+  await withPlugin(fake);
+  // The shared space holds a Provider's API key and a tool's key, set before the Agent is made; no subscription is signed in.
+  fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:'test-only-key',config:{},credentials:{},env:{OPENROUTER_API_KEY:known,FAL_KEY:tool}});
+  Object.assign(fake.settings.profiles.get(main),{provider:'openrouter',model:'openai/gpt-5.5'});
+  fake.settings.profiles.get(main).env={...fake.settings.profiles.get(main).env,OPENROUTER_API_KEY:known,FAL_KEY:tool};
+  const on=(await companyEngine(company))?.on(main);
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
+  const run=/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input:'Make me an SEO agent',idempotencyKey:'make-keys'}));
+  const lines=await played(fake,run);
+  const [profile]=fake.settings.agentsMade;
+  assert.ok(profile);
+  assert.equal(fake.settings.profiles.get(profile)?.env?.OPENROUTER_API_KEY,undefined,'the plugin gives the new profile none of the Company\'s keys');
+  // The database as adopt_engine_agents, agent_key_wait_work and release_agent_key_wait answer it: the Company holds a
+  // key, so the Agent it adds waits for the keys, and the worker's key-giving pass lists it.
+  const agent=agentOf(profile);
+  const waits=new Set(); const calls=/** @type {any[]} */([]);
+  const db={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{ calls.push({name,args});
+   if(name==='adopt_engine_agents') { for(const one of args.profiles) waits.add(one.profile); return {data:[agent],error:null}; }
+   if(name==='agent_key_wait_work') return {data:[...waits].map(waiting=>({company_id:company,agent_id:agent,profile:waiting,space,keeper:main,seen:1})),error:null};
+   // The Company holds a key, so no wait is a removed key's clean-up (#1152).
+   if(name==='agent_key_clean_work') return {data:[],error:null};
+   if(name==='release_agent_key_wait') return {data:waits.delete(args.engine_profile),error:null};
+   return {data:null,error:{message:'unexpected'}}; }};
+  assert.deepEqual(await adoptMadeAgents(db,{company,owner,from:{on,session}}),[agent]);
+  assert.deepEqual(await releaseKeyWaits(db),{released:1});
+  assert.equal(waits.size,0,'its wait ends once the keys are given');
+  const given=fake.settings.profiles.get(profile);
+  assert.equal(given?.env?.OPENROUTER_API_KEY,known,'its profile holds the Company\'s Provider key');
+  assert.equal(given?.env?.FAL_KEY,tool,'and the tool\'s key set before it was made');
+  assert.deepEqual([given?.provider,given?.model],['openrouter','openai/gpt-5.5'],'on the main Agent\'s model');
+  // Its first message is answered on its own profile.
+  const engine=hermesEngine({...install(fake),profile});
+  const first=await engine.start({conversation:'conversation-992',input:'Write the June article',idempotencyKey:'send-992'});
+  assert.equal((await engine.read(first)).state,'completed');
+  const said=JSON.stringify([calls,lines]);
+  for(const secret of [known,tool]) assert.ok(!said.includes(secret),'no key reaches the database or the Conversation');
+ } finally { await fake.close(); }
 });

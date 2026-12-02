@@ -71,8 +71,8 @@ test('the Owner changes the speed, saves, and the Engine and the log hold it; Li
  expect(direct.ok()).toBe(true);
  expect(spoken()?.body.text).toContain('Hi عمر, I finished');
  expect(spoken()?.body.text).not.toContain('Say something else entirely.');
- // A change of speed (in Advanced since #615), saved with the bar; Listen is off while it is unsaved.
- await overlay.getByText('Advanced',{exact:true}).click();
+ // A change of speed (in More since #615, named Advanced until #1211), saved with the bar; Listen is off while it is unsaved.
+ await overlay.getByText('More',{exact:true}).click();
  await overlay.getByRole('radio',{name:'1.25×'}).click();
  await expect(bar).toBeVisible();
  await expect(overlay.getByRole('button',{name:'Listen',exact:true})).toBeDisabled();
@@ -90,7 +90,7 @@ test('the Owner changes the speed, saves, and the Engine and the log hold it; Li
  // Reloaded, the page shows what the Engine now holds.
  await page.reload();
  await hydrated(page);
- await overlay.getByText('Advanced',{exact:true}).click();
+ await overlay.getByText('More',{exact:true}).click();
  await expect(overlay.getByRole('radio',{name:'1.25×'})).toHaveAttribute('aria-checked','true');
 });
 
@@ -100,8 +100,8 @@ test('a Contributor and a Viewer read the voice rows with no control, and the se
   await agentPage(email,page);
   const overlay=page.getByRole('dialog',{name:'Settings'});
   await expect(overlay.locator('#set-voice-val')).toHaveText('en-US-AriaNeural');
-  // The speed is read in Advanced (#615), as text.
-  await overlay.getByText('Advanced',{exact:true}).click();
+  // The speed is read in More (#615), as text.
+  await overlay.getByText('More',{exact:true}).click();
   await expect(overlay.locator('#set-speed-val')).toHaveText('1.25×');
   await expect(overlay.locator('#set-voice-lang')).toHaveCount(0);
   await expect(overlay.locator('#set-voice')).toHaveCount(0);

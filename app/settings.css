@@ -463,6 +463,8 @@
 .gw .sov .md-key + .md-key { border-top: 0.5px solid var(--gw-border-2); }
 .gw .sov .md-key .sub-step { padding-inline: var(--s2); }
 .gw .sov .md-keys .md-key .panel-row { padding-inline: var(--s3); }
+/* Business lines (#1159): a line's edit form opens under its row. */
+.gw .sov .bl-line .sub-step { padding-inline: var(--s2); }
 .gw .sov .md-waiting { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .gw .sov .md-agent + .md-agent { border-top: 0.5px solid var(--gw-border-2); }
 .gw .sov .md-agent__pick { display: grid; gap: 4px; flex: none; width: min(220px, 46%); }
@@ -558,3 +560,12 @@
 .gw :is(.sov, .modal.team-dlg) .set-label-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .gw :is(.sov, .modal.team-dlg) .set-label-row .info { margin-inline-start: 0; }
 .gw .sov .set-hint-row--end { justify-content: flex-end; }
+/* An Agent's Advanced settings (#1211): Hermes's own key, description, choices and value, left to right in either
+   language; a long value wraps rather than widening the page. */
+.gw .sov .adv-search .set-input { width: 100%; }
+.gw .sov .adv-row { align-items: flex-start; }
+.gw .sov .adv-key { font-size: var(--gw-fs-sm); overflow-wrap: anywhere; }
+.gw .sov .adv-desc, .gw .sov .adv-choices .panel-row__d { overflow-wrap: anywhere; }
+.gw .sov .adv-choices summary { cursor: pointer; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .sov .adv-held { display: flex; align-items: flex-start; gap: 4px; --od-icon-size: 14px; }
+.gw .sov .adv-row .adv-val { flex: 0 1 40%; min-width: 0; overflow-wrap: anywhere; white-space: normal; text-align: end; }

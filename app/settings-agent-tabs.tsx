@@ -3,18 +3,20 @@ import type { KeyboardEvent as KeyEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
-import { overlayHref, type AgentTab } from '@/lib/settings-overlay.mjs';
+import { overlayHref, agentTabs, type AgentTab } from '@/lib/settings-overlay.mjs';
 import { holdLeave } from './settings-draft';
 
-// The two tabs of an Agent's Settings page (#193; design-reference: sovAgentHTML's tabs). Each is a link to its own
-// address, so the tab survives a reload and a test or a link can open it; the arrow keys choose the other tab in the
-// reader's direction, as the details panel's tabs do (app/agent-details.tsx), and leave the focus on it. Leaving the
-// Settings tab while its draft differs is held like every way out of the page (#161, design-reference: sovDirty).
-const tabs = [{ key: 'settings', label: 'settings' }, { key: 'memory', label: 'settingsTabMemory' }] as const;
+// The tabs of an Agent's Settings page (#193; design-reference: sovAgentHTML's tabs): Settings and Memory, and for an
+// Administrator Advanced settings (#1211). Each is a link to its own address, so the tab survives a reload and a test or
+// a link can open it; the arrow keys choose the next tab in the reader's direction, as the details panel's tabs do
+// (app/agent-details.tsx), and leave the focus on it. Leaving the Settings tab while its draft differs is held like every
+// way out of the page (#161, design-reference: sovDirty).
+const labels: Record<AgentTab, string> = { settings: 'settings', memory: 'settingsTabMemory', advanced: 'settingsTabAdvanced' };
 
-export function AgentTabs({ slug, agent, tab, label }: { slug: string, agent: string, tab: AgentTab, label: string }) {
+export function AgentTabs({ slug, agent, tab, label, owner = false }: { slug: string, agent: string, tab: AgentTab, label: string, owner?: boolean }) {
  const { t, language } = useI18n(); const router = useRouter();
- const address = (key: AgentTab) => overlayHref(slug, 'agents', { agent, ...(key === 'memory' ? { tab: 'memory' } : {}) });
+ const tabs = agentTabs(owner).map(key => ({ key, label: labels[key] }));
+ const address = (key: AgentTab) => overlayHref(slug, 'agents', { agent, ...(key === 'settings' ? {} : { tab: key }) });
  const move = (event: KeyEvent<HTMLAnchorElement>) => {
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
   event.preventDefault();
