@@ -563,6 +563,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   settingAsks:/** @type {(input:string)=>{agent:string,setting:string,value:string}|null} */(()=>null),
   settingActs:/** @type {{id:string,tool:string,session:string,person:string,agent_profile:string,agent_name:string,setting:string,old:string|null,new:string|null,old_chars:number|null,new_chars:number|null,at:number}[]} */([]),
   agentSettingFails:/** @type {string|null} */(null),
+  // #1164: a patch a Run's model makes with the Engine's own skill_manage, chosen from the Run's input and the Skills its
+  // profile reads (`read(name)`, the text or null): only on a profile whose Runs are offered the skills toolset. As the
+  // pinned release does (tools/skill_manager_tool.py _patch_skill, skill_manager_guards.py _locked_guard), the Skill is
+  // found in the profile's own folder, then in each folder its skills.external_dirs names, and patched where it is; a
+  // name the profile locked is refused whichever folder holds it, as is a text the Skill does not hold once. The Run's
+  // events report the call and its session keeps the call and the answer.
+  skillAsks:/** @type {(input:string,read:(name:string)=>string|null)=>{name:string,old_string:string,new_string:string}|null} */(()=>null),
   // #1031: the Engine's own `message_agent`, offered inside a Bot Chat turn only (the probe's question 6), chosen from
   // the turn's input: the Agent names another profile and its message. The asking turn keeps the call, the Engine's
   // `queued` answer and its own reply; the target's Bot Chat is made if it has none and holds the message under the
@@ -904,6 +911,25 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'gtmworks_make_agent',arguments:JSON.stringify(asked)}}],finish_reason:'tool_calls',timestamp:at},
    {role:'tool',tool_call_id:call,tool_name:'gtmworks_make_agent',content:JSON.stringify(answer),timestamp:at});
  };
+ // The Engine's own skill_manage patch, called inside a Run's turn (#1164, `skillAsks`).
+ const skillOwners=profile=>[profile,...(profileOf(profile)?.config?.skills?.external_dirs||[]).map(folder=>/^\/opt\/data\/profiles\/([^/]+)\/skills$/.exec(folder)?.[1]).filter(Boolean)];
+ const skillOwner=(profile,name)=>skillOwners(profile).find(owner=>settings.skills.get(owner)?.has(name))??null;
+ const patchedSkill=(run,turn)=>{
+  const asked=run.skillEdit; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
+  const args={action:'patch',name:asked.name,old_string:asked.old_string,new_string:asked.new_string};
+  push(run.id,{event:'tool.started',tool:'skill_manage',tool_call_id:call,preview:asked.name});
+  const owner=skillOwner(run.profile,asked.name);
+  const content=owner?settings.skills.get(owner).get(asked.name):'';
+  const found=content.split(asked.old_string).length-1;
+  const answer=settings.skillLocks.has(`${run.profile}:${asked.name}`)
+   ?{success:false,error:`Refusing patch: Skill '${asked.name}' is locked by the user, so the agent cannot change it: skill_manage, write_file, patch and terminal all refuse. Don't retry or work around it (no copying it under another name); tell the user what you would change. They can unlock it with \`hermes curator unlock ${asked.name}\` or the lock switch in Desktop.`}
+   :!owner?{success:false,error:`Skill '${asked.name}' not found.`}
+   :!asked.old_string||found!==1?{success:false,error:found?`Found ${found} matches for old_string; provide more context to make it unique.`:'Could not find a match for old_string in the file.'}
+   :(settings.skills.get(owner).set(asked.name,content.replace(asked.old_string,()=>asked.new_string)),{success:true,message:`Patched SKILL.md in skill '${asked.name}' (1 replacement).`});
+  push(run.id,{event:'tool.completed',tool:'skill_manage',tool_call_id:call,error:answer.success!==true});
+  turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'skill_manage',arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at},
+   {role:'tool',tool_call_id:call,tool_name:'skill_manage',content:JSON.stringify(answer),timestamp:at});
+ };
  // The plugin's settings tool, called inside a Run's turn (#1134, `settingAsks`): one setting of one Agent, found by the
  // name people call it, written into its own profile as the plugin writes it, and the act recorded as its route answers.
  const NOT_ADMIN='Only an Administrator of this Company can change an Agent\'s settings. An Administrator asks for this in a private Conversation with the main Agent.';
@@ -1021,6 +1047,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   if(run.card&&!run.stopped) madeCard(run,found);
   if(run.agent&&!run.stopped) madeAgent(run,found);
   if(run.setting&&!run.stopped) changedSetting(run,found);
+  if(run.skillEdit&&!run.stopped) patchedSkill(run,found);
   const asked=run.botChat&&!run.stopped?messagedAgent(run,found):null;
   // A Run whose model call fails (#879; `ending` failed, `failure` its words) writes no reply: the session holds the
   // person's message and the calls made, and the Run's record names the failure.
@@ -1250,6 +1277,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      if(agent) run.agent=agent;
      const setting=pluginToolOffered(settings,runProfile)&&typeof sent.session_id==='string'?settings.settingAsks(inputText(sent.input)):null;
      if(setting&&!agent) run.setting=setting;
+     const skillEdit=enabledToolsets(profileOf(runProfile)?.config).includes('skills')?settings.skillAsks(inputText(sent.input),name=>{ const owner=skillOwner(runProfile,name); return owner?settings.skills.get(owner).get(name):null; }):null;
+     if(skillEdit) run.skillEdit=skillEdit;
      const runProvider=sent.provider??profileOf(runProfile)?.provider;
      const runModel=sent.model??profileOf(runProfile)?.model;
      const accounts=(settings.defaultPool[runProvider]||[]).filter(row=>row.auth_type==='oauth');

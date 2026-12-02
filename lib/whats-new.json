@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1164,
+  "date": "2026-12-02",
+  "en": { "title": "The main agent fills in a business line’s detail", "body": "Ask the main agent in a chat to fill in a line’s audience, offerings, prices, rules, language, look, monthly target or how it is measured, and it writes it under that part’s heading in the line’s own skill, which every agent reads before it works on the line’s cards." },
+  "ar": { "title": "الوكيل الرئيسي بيكمّل تفاصيل خط العمل", "body": "اطلب من الوكيل الرئيسي في الشات يكمّل جمهور الخط أو منتجاته أو أسعاره أو قواعده أو لغته أو شكله أو التارجت الشهري أو بيتقاس إزاي، وهو يكتبها تحت العنوان بتاعها في مهارة الخط، اللي كل الوكلاء بيقروها قبل ما يشتغلوا على بطاقاته." }
+ },
+ {
   "issue": 1012,
   "date": "2026-12-01",
   "en": { "title": "Only an Administrator is offered a way to add an agent", "body": "A Manager or a Contributor no longer sees “Ask for an agent” in the sidebar or in Settings, or the ready-made gallery: only an Administrator adds an agent, so anyone else who wants one tells an Administrator, as the main agent’s chat says." },

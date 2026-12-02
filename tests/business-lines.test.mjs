@@ -1,11 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineRecord, engineServing } from './engine-records.mjs';
-import { makeSharedSpace } from '../lib/shared-skills.mjs';
+import { makeSharedSpace, sharedSkillNames } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
-import { businessLinesSkill, freeSlug, indexLimit, lineSkill, linesOf, slugOf, slugShape } from '../lib/business-lines-skill.mjs';
+import { businessLinesSkill, freeSlug, indexLimit, lineParts, lineSkill, linesOf, notWritten, slugOf, slugShape } from '../lib/business-lines-skill.mjs';
 import { makeBusinessLine, readBusinessLines } from '../lib/business-lines.mjs';
 import { i18n } from '../lib/i18n.mjs';
+import { provideProfile } from '../lib/engine/agents.mjs';
+import { profileConfig } from '../lib/agent-toolsets.mjs';
+import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
+import { liveLines } from '../lib/live-steps.mjs';
 
 // An Administrator makes a Business line (#1157, spec #1050): gtmworks writes the business-lines Skill whole in the
 // Company's shared space and makes the line's own Skill, unlocked, over the repo's fake Engine; the database checks the
@@ -133,4 +137,76 @@ test('an Engine that does not answer leaves the lines unread, never empty', asyn
  const read=await readBusinessLines(session(),rs);
  assert.equal(read.lines,null);
  assert.notEqual(read.state,'found');
+});
+
+test('a line\'s own Skill starts with a heading for every part of its detail, each not written yet, and a measure that is provisional', () => {
+ const content=lineSkill({slug:'rs-learning',name:'RS Learning',description:'The online platform.'});
+ const headings=[...content.matchAll(/^## (.+)$/gm)].map(([,heading])=>heading);
+ assert.deepEqual(headings,['Audience','Offerings','Prices and currency','Rules','Language','Look','Monthly target','Measure']);
+ assert.deepEqual(lineParts.map(part=>part.heading),headings);
+ for(const heading of headings.slice(0,-1)) assert.ok(content.includes(`## ${heading}\n\n${notWritten}\n`),heading);
+ assert.ok(content.endsWith(`## Measure\n\n- Odoo products: ${notWritten}\n- Ad campaigns: ${notWritten}\n- Provisional: yes\n`));
+ assert.ok(content.indexOf('The online platform.')<content.indexOf('## Audience'),'the name and description stand above the first part');
+ assert.ok([...unquoted(indexOf(content))].length<=indexLimit);
+});
+
+// Lead fills in a line's detail when asked (#1164): Lead's profile reads the Company's shared space, and the fake model
+// asked to fill in one part of a line finds the line in business-lines and patches that part of its own Skill with the
+// Engine's skill_manage, as the business-lines Skill tells it. Asked to change business-lines, it patches that one.
+const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
+const fillIn=/^Fill in the (.+?) of (.+?): (.+)$/s;
+/** @param {string} input @param {(name:string)=>string|null} read */
+const model=(input,read)=>{
+ if(input.startsWith('Change business-lines')) return {name:'business-lines',old_string:'## The lines',new_string:'## Our lines'};
+ const asked=fillIn.exec(input);
+ const line=asked&&linesOf(read('business-lines')??'').find(one=>one.name===asked[2]);
+ const part=asked&&lineParts.find(one=>one.heading.toLowerCase()===asked[1].toLowerCase());
+ if(!line||!part) return null;
+ return {name:`line-${line.slug}`,old_string:`## ${part.heading}\n\n${part.holds}\n`,new_string:`## ${part.heading}\n\n${asked[3]}\n`};
+};
+const withLead=async()=>{
+ const fake=await withSpace();
+ assert.equal((await provideProfile(install(fake),{name:lead,soul:'',config:profileConfig(lead),shared:{folder:`/opt/data/profiles/${space}/skills`,skills:sharedSkillNames}})).state,'configured');
+ fake.settings.skillAsks=model;
+ return fake;
+};
+/** Lead's Run in a Conversation, played to its end, and skill_manage's answer in its session. */
+async function asked(fake,input) {
+ const session=`gtmworks-${crypto.randomUUID()}`;
+ const run=/** @type {string} */(await startSessionRun({...install(fake),profile:lead,session,input,idempotencyKey:`fill-${crypto.randomUUID()}`}));
+ for await(const line of liveLines(run,readRunEvents({...install(fake),profile:lead,run}),{reply:true})) void line;
+ const answer=fake.settings.sessions.get(session)?.messages.filter(message=>message.role==='tool').at(-1);
+ return answer?JSON.parse(String(answer.content)):null;
+}
+
+test('Lead\'s edit of a line\'s own Skill is taken, under the part it was asked to fill in; an edit of the business-lines Skill is refused', async () => {
+ const fake=await withLead();
+ try {
+  const db=session();
+  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'});
+  const line={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
+  const listed=await (await fetch(`${fake.managementAddress}/api/skills?profile=${lead}`,{headers:{Authorization:'Bearer test-only-key'}})).json();
+  assert.deepEqual(listed.filter(row=>['business-lines','line-rs-learning'].includes(row.name)).map(row=>[row.name,row.provenance,row.locked]),
+   [['business-lines','external',true],['line-rs-learning','external',false]],'Lead reads both from the shared space, the line\'s own unlocked');
+
+  const audience='Egyptian university students and fresh graduates who want a first job in marketing.';
+  const answer=await asked(fake,`Fill in the audience of RS Learning: ${audience}`);
+  assert.equal(answer?.success,true,JSON.stringify(answer));
+  const after=skillOf(fake,'line-rs-learning');
+  assert.equal(after,lineSkill(line).replace(`## Audience\n\n${notWritten}\n`,`## Audience\n\n${audience}\n`),'written under Audience, every other part as it was');
+  assert.ok(after.indexOf(audience)>after.indexOf('## Audience')&&after.indexOf(audience)<after.indexOf('## Offerings'));
+  assert.equal(skillOf(fake,'line-courses'),lineSkill({slug:'courses',name:'Courses',description:'Offline and live.'}),'the other line is untouched');
+
+  const measure='- Odoo products: RS Learning subscription\n- Ad campaigns: RS Learning Meta campaigns\n- Provisional: yes, until rs-learning #1304';
+  assert.equal((await asked(fake,`Fill in the measure of RS Learning: ${measure}`))?.success,true);
+  assert.ok(skillOf(fake,'line-rs-learning').endsWith(`## Measure\n\n${measure}\n`),'the Analyst reads the measure and the word provisional');
+
+  const lines=skillOf(fake,'business-lines');
+  const refused=await asked(fake,'Change business-lines');
+  assert.equal(refused?.success,false);
+  assert.match(String(refused?.error),/^Refusing patch: Skill 'business-lines' is locked/);
+  assert.equal(skillOf(fake,'business-lines'),lines,'business-lines stays as gtmworks wrote it');
+  assert.deepEqual((await readBusinessLines(db,rs)).lines?.map(one=>one.slug),['rs-learning','courses']);
+ } finally { await fake.close(); }
 });
