@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1231,
+  "date": "2026-12-02",
+  "en": { "title": "Updates keep telling you what they bring", "body": "gtmworks now keeps each change’s note in a file of its own, so update once to this version and Update ready keeps naming what every newer version brings." },
+  "ar": { "title": "التحديثات لسه بتقولك فيها إيه", "body": "gtmworks بقى بيحفظ ملاحظة كل تغيير في ملف لوحده، فحدّث للنسخة دي مرة واحدة، و«في تحديث جاهز» هيفضل يقولك كل نسخة أحدث جايبة إيه." }
+ },
+ {
   "issue": 1012,
   "date": "2026-12-01",
   "en": { "title": "Only an Administrator is offered a way to add an agent", "body": "A Manager or a Contributor no longer sees “Ask for an agent” in the sidebar or in Settings, or the ready-made gallery: only an Administrator adds an agent, so anyone else who wants one tells an Administrator, as the main agent’s chat says." },

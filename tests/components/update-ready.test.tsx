@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { LanguageProvider } from '@/lib/i18n-client';
 import UpdateReady, { hiddenKey, seenKey } from '@/app/update-ready';
-import { whatsNew } from '@/lib/updates.mjs';
+import { whatsNew } from './whats-new';
 
 // Update ready and What's new (#442), at the foot of the sidebar (app/shell.tsx).
 const company = '10000000-0000-0000-0000-000000000001';
@@ -31,7 +31,7 @@ const reopened = async (screen: Awaited<ReturnType<typeof shown>>, times: number
 };
 
 test('an Owner on an older version sees Update ready, with its version, the lines since, and the command to copy', async () => {
- seenAll(); answering({ joined: '2026-01-01T00:00:00Z', update });
+ seenAll(); answering({ joined: '2026-01-01T00:00:00Z', update, shipped: whatsNew });
  const screen = await shown(true);
  await screen.getByRole('button', { name: 'Update ready' }).click();
  const dialog = screen.getByRole('dialog', { name: 'Update ready' });
@@ -48,7 +48,7 @@ test('an Owner on an older version sees Update ready, with its version, the line
 });
 
 test('the notice reads in Arabic too', async () => {
- seenAll(); answering({ joined: '2026-01-01T00:00:00Z', update: { ...update, entries: [entry(1)] } });
+ seenAll(); answering({ joined: '2026-01-01T00:00:00Z', update: { ...update, entries: [entry(1)] }, shipped: whatsNew });
  const screen = await shown(true, 'ar');
  await screen.getByRole('button', { name: 'في تحديث جاهز' }).click();
  await expect.element(screen.getByRole('dialog')).toMatchTextContent(/عنوان 1 جملة 1\./);
@@ -56,7 +56,7 @@ test('the notice reads in Arabic too', async () => {
 });
 
 test('anyone but an Owner sees nothing and asks nothing', async () => {
- answering({ joined: '2026-01-01T00:00:00Z', update });
+ answering({ joined: '2026-01-01T00:00:00Z', update, shipped: whatsNew });
  const screen = await shown(false);
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(fetched).not.toHaveBeenCalled();
@@ -64,7 +64,7 @@ test('anyone but an Owner sees nothing and asks nothing', async () => {
 });
 
 const failing: [string, () => Promise<Response>][] = [
- ['up to date', async () => new Response(JSON.stringify({ joined: '2026-01-01T00:00:00Z', update: null }), { status: 200 })],
+ ['up to date', async () => new Response(JSON.stringify({ joined: '2026-01-01T00:00:00Z', update: null, shipped: whatsNew }), { status: 200 })],
  ['offline', async () => { throw new TypeError('Failed to fetch'); }],
  ['the check failing', async () => new Response('{}', { status: 502 })],
 ];
@@ -78,14 +78,14 @@ test.each(failing)('%s: nothing shows', async (_, reply) => {
 });
 
 test('hidden stays hidden until a newer version appears', async () => {
- seenAll(); answering({ joined: '2026-01-01T00:00:00Z', update });
+ seenAll(); answering({ joined: '2026-01-01T00:00:00Z', update, shipped: whatsNew });
  const first = await shown(true);
  await first.getByRole('button', { name: 'Update ready' }).click();
  await first.getByRole('button', { name: 'Hide until the next version' }).click();
  await expect.element(first.getByRole('button', { name: 'Update ready' })).not.toBeInTheDocument();
  await reopened(first, 2);
  await expect.element(first.getByRole('button', { name: 'Update ready' })).not.toBeInTheDocument();
- answering({ joined: '2026-01-01T00:00:00Z', update: { ...update, version: 'v1.4.0' } });
+ answering({ joined: '2026-01-01T00:00:00Z', update: { ...update, version: 'v1.4.0' }, shipped: whatsNew });
  await reopened(first, 3);
  await expect.element(first.getByRole('button', { name: 'Update ready' })).toBeVisible();
  expect(localStorage.getItem(hiddenKey(person))).toBe('v1.3.0');
@@ -94,7 +94,7 @@ test('hidden stays hidden until a newer version appears', async () => {
 test('after an update What\'s new shows what arrived, once', async () => {
  const before = whatsNew.slice(1).map(item => item.issue);
  localStorage.setItem(seenKey(person), JSON.stringify(before));
- answering({ joined: '2026-01-01T00:00:00Z', update: null });
+ answering({ joined: '2026-01-01T00:00:00Z', update: null, shipped: whatsNew });
  const first = await shown(true);
  const dialog = first.getByRole('dialog', { name: 'What’s new' });
  await expect.element(dialog).toBeVisible();
@@ -107,7 +107,7 @@ test('after an update What\'s new shows what arrived, once', async () => {
 });
 
 test('a new Owner on a fresh install is shown no What\'s new', async () => {
- answering({ joined: new Date().toISOString(), update: null });
+ answering({ joined: new Date().toISOString(), update: null, shipped: whatsNew });
  const screen = await shown(true);
  await vi.waitFor(() => expect(asked).toHaveBeenCalled());
  await new Promise(resolve => setTimeout(resolve, 50));
@@ -116,7 +116,7 @@ test('a new Owner on a fresh install is shown no What\'s new', async () => {
 });
 
 test('one line past the five is counted as one', async () => {
- seenAll(); answering({ joined: '2026-01-01T00:00:00Z', update: { ...update, entries: update.entries.slice(0, 6) } });
+ seenAll(); answering({ joined: '2026-01-01T00:00:00Z', update: { ...update, entries: update.entries.slice(0, 6) }, shipped: whatsNew });
  const screen = await shown(true);
  await screen.getByRole('button', { name: 'Update ready' }).click();
  await expect.element(screen.getByRole('dialog')).toMatchTextContent(/And one more improvement or fix\./);
@@ -125,14 +125,14 @@ test('one line past the five is counted as one', async () => {
 test('What\'s new seen by one Owner is still shown to another Owner in the same browser', async () => {
  localStorage.setItem(seenKey('20000000-0000-0000-0000-000000000009'), JSON.stringify(whatsNew.map(item => item.issue)));
  localStorage.setItem(seenKey(person), JSON.stringify(whatsNew.slice(1).map(item => item.issue)));
- answering({ joined: '2026-01-01T00:00:00Z', update: null });
+ answering({ joined: '2026-01-01T00:00:00Z', update: null, shipped: whatsNew });
  const screen = await shown(true);
  await expect.element(screen.getByRole('dialog', { name: 'What’s new' })).toBeVisible();
 });
 
 test('What\'s new lists every entry that arrived, none left counted', async () => {
  localStorage.setItem(seenKey(person), JSON.stringify([]));
- answering({ joined: '2026-01-01T00:00:00Z', update: null });
+ answering({ joined: '2026-01-01T00:00:00Z', update: null, shipped: whatsNew });
  const screen = await shown(true);
  const dialog = screen.getByRole('dialog', { name: 'What’s new' });
  await expect.element(dialog).toBeVisible();
@@ -148,7 +148,7 @@ test('the notice offers Update now beside the command, and a request closes it',
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   if (url === '/api/install-update' && init?.method === 'POST') { posted(); return Response.json({ state: 'requested' }); }
   if (url === '/api/install-update') return Response.json({ button: true, state: 'idle', version: null, changedAt: '2026-11-20T10:00:00Z' });
-  return Response.json({ joined: '2026-01-01T00:00:00Z', update });
+  return Response.json({ joined: '2026-01-01T00:00:00Z', update, shipped: whatsNew });
  });
  const screen = await shown(true);
  await screen.getByRole('button', { name: 'Update ready' }).click();
@@ -165,7 +165,7 @@ test('with the button off the notice shows the command alone', async () => {
  seenAll();
  vi.stubGlobal('fetch', async (url: string) => url === '/api/install-update'
   ? Response.json({ button: false, state: 'idle', version: null, changedAt: '2026-11-20T10:00:00Z' })
-  : Response.json({ joined: '2026-01-01T00:00:00Z', update }));
+  : Response.json({ joined: '2026-01-01T00:00:00Z', update, shipped: whatsNew }));
  const screen = await shown(true);
  await screen.getByRole('button', { name: 'Update ready' }).click();
  const dialog = screen.getByRole('dialog', { name: 'Update ready' });
