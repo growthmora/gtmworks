@@ -1841,17 +1841,20 @@ elif [ "$operation" = update ]; then
   # A release that still moves Agents is the way out for an install the guard would refuse: download it, let its worker
   # finish the move, then run this update again (#1058, #1096).
   case "$ref" in v0.2.*|v0.3.*) ;; *) refuse_agents_on_company_profile || return 1; refuse_moved_main_agent || return 1;; esac
+  # The repository, by the owner its one place names (lib/repository.json in this checkout, #1217).
+  repository=$(sed -n 's/^ *"owner": *"\([a-zA-Z0-9-]*\)".*/\1/p' lib/repository.json 2> /dev/null || true)/gtmworks
+  [ "$repository" != /gtmworks ] || { echo 'lib/repository.json names no owner: this checkout is not whole.' >&2; exit 1; }
   echo "Downloading update source: $ref"
   docker run --rm -e GH_TOKEN -v "$PWD:/install" alpine:3.21 sh -ec '
     if [ -n "${GH_TOKEN:-}" ]; then
       wget -qO /install/.install-lock/source.tgz --header "Authorization: Bearer $GH_TOKEN" \
-        "https://api.github.com/repos/omarabdo516/gtmworks/tarball/$1"
+        "https://api.github.com/repos/$2/tarball/$1"
     else
-      wget -qO /install/.install-lock/source.tgz "https://codeload.github.com/omarabdo516/gtmworks/tar.gz/$1"
+      wget -qO /install/.install-lock/source.tgz "https://codeload.github.com/$2/tar.gz/$1"
     fi
     echo "Extracting update source..."
     tar -xzf /install/.install-lock/source.tgz -C /install --strip-components=1
-  ' sh "$ref"
+  ' sh "$ref" "$repository"
   # The release this update downloaded finishes it with its own installer (#389): this one's steps are the previous
   # release's, which know neither the new release's migration stages nor its sandboxes. The lock, held on descriptor 9,
   # and the scratch folder with the previous Engine files pass to it; this run's exit cleanup does not run.

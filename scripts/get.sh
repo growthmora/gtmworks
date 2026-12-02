@@ -1,8 +1,8 @@
 #!/bin/sh
 # gtmworks get.sh: the one-line installer, and the gtmworks command it leaves behind (#51, #52).
 #
-#   curl -fsSL https://raw.githubusercontent.com/omarabdo516/gtmworks/main/scripts/get.sh | sh
-#   curl -fsSL https://raw.githubusercontent.com/omarabdo516/gtmworks/main/scripts/get.sh | sh -s -- --version vX.Y.Z
+#   curl -fsSL <this file's raw address on main> | sh                       (the line README.md gives)
+#   curl -fsSL <this file's raw address on main> | sh -s -- --version vX.Y.Z
 #
 # It downloads one release's two files (docker-compose.install.yml and install.sh, the GitHub Release assets of #49)
 # into the install folder and runs that install.sh, which pulls the images by digest, applies the migrations from the
@@ -26,7 +26,12 @@ set +x
 set -eu
 # Read whole before anything runs: a pipe that breaks off, or a copy replaced on disk, cannot run half a script.
 main() {
-repository=omarabdo516/gtmworks
+# The repository's owner on GitHub, and the owner it is moving to (#1217): lib/repository.json names them. This file runs alone from
+# a pipe, so `node scripts/repository.mjs write` copies them into these two lines, and tests/repository.test.mjs fails
+# while they differ.
+repository_owner=omarabdo516
+moving_to=growthmora
+repository=$repository_owner/gtmworks
 image=ghcr.io/$repository
 marker='# gtmworks get.sh: the one-line installer, and the gtmworks command it leaves behind (#51, #52).'
 releases=${GTMWORKS_RELEASES:-}
@@ -285,6 +290,42 @@ check_assets() {
   grep -qF "image: $release_ref" "$1/docker-compose.install.yml" \
     || fail "The downloaded docker-compose.install.yml is not from the release of $release_ref."
 }
+# The newest main build (#1217). The repository is moving to $moving_to: a main build made after the move is published
+# under that owner's image path, while the present owner's :main stays for ever on the last build before the move. So an
+# install on main pulls from the new path first, and from the present one when the new one has no image this machine can
+# read (none yet, or still private), with no error. Sets main_image, the path it pulled from, and digest.
+main_build() {
+  main_image=
+  for path in ${moving_to:+ghcr.io/$moving_to/gtmworks} "$image"; do
+    if [ "$path" = "$image" ]; then
+      say "Pulling the newest main build: $path:main"
+      docker pull "$path:main"
+    else
+      docker pull "$path:main" > /dev/null 2>&1 || continue
+      say "Pulled the newest main build: $path:main"
+    fi
+    main_image=$path
+    break
+  done
+  digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$main_image:main" \
+    | sed -n "s#^$main_image@\(sha256:[a-f0-9]\{64\}\)\$#\1#p" | head -n 1)
+  [ -n "$digest" ] || fail "Could not read the digest of $main_image:main."
+}
+# Whether $1 names a main build by its digest, under either owner's image path.
+main_ref() { case "$1" in ghcr.io/*/gtmworks:main@sha256:*) return 0;; esac; return 1; }
+# When a main build was made, to the second, as the image Docker holds records it (ref is path:main@digest), or nothing
+# when it cannot be read.
+built_at() {
+  docker image inspect --format '{{.Created}}' "${1%%:main@*}@${1##*@}" 2> /dev/null \
+    | sed -n '1s/^\([0-9][0-9-]*T[0-9][0-9:]*\).*/\1/p' | tr -cd 0-9
+}
+# Whether the main build $1 is not newer than the main build this install runs ($running): an install on main never
+# moves back, whichever path it read (#1217). Either build's time unread, it is taken as newer, as before #1217.
+not_newer() {
+  main_ref "$running" && [ "$1" != "$running" ] || return 1
+  ours=$(built_at "$running") theirs=$(built_at "$1")
+  [ -n "$ours" ] && [ -n "$theirs" ] && [ "$theirs" -le "$ours" ]
+}
 download_release() {
   case "$1" in main@sha256:*)
     kept=$dir/.gtmworks-main/${1#main@sha256:}
@@ -296,12 +337,8 @@ download_release() {
     return;;
   esac
   if [ "$1" = main ]; then
-    say "Pulling the newest main build: $image:main"
-    docker pull "$image:main"
-    digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image:main" \
-      | sed -n "s#^$image@\(sha256:[a-f0-9]\{64\}\)\$#\1#p" | head -n 1)
-    [ -n "$digest" ] || fail "Could not read the digest of $image:main."
-    ref=$image:main@$digest
+    main_build
+    ref=$main_image:main@$digest
     # The main image names the work sandbox image built from its own commit (#392, ADR 0020), by tag and digest, so its
     # install script pins that one and never a sandbox another main build pushed under the same tag.
     docker run --rm --user "$(id -u):$(id -g)" -v "$2:/out" -w /app/release-source "$ref" \
@@ -567,6 +604,10 @@ op_update() {
   else target=$(latest_release); fi
   new_stage
   download_release "$target" "$stage"
+  if [ "$target" = main ] && not_newer "$release_ref"; then
+    say "The newest main build this machine can read, $release_ref, is not newer than the one $dir runs ($running): nothing to update."
+    return
+  fi
   stage_command "$target"
   if [ "$release_ref" = "$running" ]; then
     record_target "$target"
@@ -596,11 +637,11 @@ update_to() {
   cp install.sh "$stage/previous-install.sh"
   # A main build is named by its digest to go back to it, so its two files are kept: main moves on.
   back=$previous
-  case "$running" in "$image:main@sha256:"*)
+  if main_ref "$running"; then
     back=main@${running##*@}
     mkdir -p ".gtmworks-main/${running##*@sha256:}"
-    cp install.sh docker-compose.install.yml ".gtmworks-main/${running##*@sha256:}/";;
-  esac
+    cp install.sh docker-compose.install.yml ".gtmworks-main/${running##*@sha256:}/"
+  fi
   pin=$target
   [ "$target" != main ] || pin=main@${release_ref##*@}
   save_pending "$pin" "$stage"
@@ -893,10 +934,8 @@ updates() {
 }
 # The version running, as the updater reports it: a release's tag, or a main build by its digest.
 running_version() {
-  case "$(cat .install-release 2> /dev/null || true)" in
-    "$image:main@sha256:"*) printf 'main@%s\n' "$(sed -n 's/.*@//p' .install-release)";;
-    *) recorded;;
-  esac
+  if main_ref "$(cat .install-release 2> /dev/null || true)"; then printf 'main@%s\n' "$(sed -n 's/.*@//p' .install-release)"
+  else recorded; fi
 }
 op_updater() {
   in_install

@@ -463,6 +463,8 @@
 .gw .sov .md-key + .md-key { border-top: 0.5px solid var(--gw-border-2); }
 .gw .sov .md-key .sub-step { padding-inline: var(--s2); }
 .gw .sov .md-keys .md-key .panel-row { padding-inline: var(--s3); }
+/* Business lines (#1159): a line's edit form opens under its row. */
+.gw .sov .bl-line .sub-step { padding-inline: var(--s2); }
 .gw .sov .md-waiting { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .gw .sov .md-agent + .md-agent { border-top: 0.5px solid var(--gw-border-2); }
 .gw .sov .md-agent__pick { display: grid; gap: 4px; flex: none; width: min(220px, 46%); }

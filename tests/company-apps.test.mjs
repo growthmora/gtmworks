@@ -13,6 +13,7 @@ import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, noteToolSign
 import { changeCompanyServer } from '../lib/company-servers.mjs';
 import { mergedState } from '../lib/app-catalogue.mjs';
 import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
+import { repository } from '../lib/repository.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'read':'apps.read','testApp':'apps.test','session':'sessions.read','usage':'sessions.usage','prepare':'apps.prepare','prepareServer':'apps.prepareServer','prepareCommand':'apps.prepareCommandServer','test':'apps.testServer','start':'apps.startSignIn','poll':'apps.pollSignIn','cancel':'apps.cancelSignIn','finish':'apps.finishSignIn','disconnect':'apps.disconnect','turnOff':'apps.turnOff'};
 
@@ -967,7 +968,7 @@ test('connecting a made server uses its target Agent\'s own address, and refuses
 });
 
 // #914: Meta refuses OAuth dynamic client registration, so Meta Ads signs in only with the install's own Meta app.
-const metaGuide='https://github.com/omarabdo516/gtmworks/blob/main/docs/connect-meta-ads.md';
+const metaGuide=`https://github.com/${repository}/blob/main/docs/connect-meta-ads.md`;
 const setEnv=values=>{ for(const [name,value] of Object.entries(values)) { if(value===undefined) delete process.env[name]; else process.env[name]=value; } };
 const withMetaClient=async(values,run)=>{
  const before={META_ADS_CLIENT_ID:process.env.META_ADS_CLIENT_ID,META_ADS_CLIENT_SECRET:process.env.META_ADS_CLIENT_SECRET};
