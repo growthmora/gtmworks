@@ -408,6 +408,7 @@
 .gw .kt-metas { margin-inline-start: auto; display: inline-flex; align-items: center; gap: var(--s3, 12px); flex: none; }
 .gw .kt-m { display: inline-flex; align-items: center; gap: 3px; }
 .gw .kt-m .gw-icon { width: 13px; height: 13px; }
+.gw .kt-line { flex: 0 1 auto; }
 @media (prefers-reduced-motion: reduce) { .gw .sym__dot::after { animation: none; } }
 
 /* The board's filters and moves (#837; design-reference-card: .ib.is-val, .ib__v, .col.is-blocked): an icon button that

@@ -17,27 +17,33 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
 
 // The list and the calendar (spec #831, #845) read the same board answer the board reads (/api/board): the list sorts
-// and filters it by Assignee, status and Project, the calendar filters it by Project too and places a Card on its
-// publishing date, listing the undated ones beside it (#1034). A Card's date is set through the board's own route, and
-// the views draw the answer it gives.
+// and filters it by Assignee, status and Business line (#1158: every line, Whole Company and a name that is not a line a
+// Card carries), the calendar filters it by line too and places a Card on its publishing date, listing the undated ones
+// beside it (#1034). A Company with no line has no line filter and no line column. A Card's date is set through the
+// board's own route, and the views draw the answer it gives.
 // The board's live socket is stood in for by one that never opens: the views read on their own.
 class Socket extends EventTarget { readyState = 0; close() { this.readyState = 3; } }
 // Each test is its own Company's page: the browser keeps the last good read per Company, as the board keeps it.
 let company = '';
 let companies = 0;
 const card = (more: Partial<BoardCard> & { id: string, title: string }): BoardCard =>
- ({ column: 'planned', symbol: null, agent: null, person: null, comments: 0, project: null, publishOn: null, ...more });
+ ({ column: 'planned', symbol: null, agent: null, person: null, comments: 0, line: null, publishOn: null, ...more });
 const ads = { id: '3b000000-0000-0000-0000-000000000011', name: 'Ads' };
 const mona = { id: '20000000-0000-0000-0000-000000000002', name: 'Mona' };
+// RS Learning and Offline courses are the Company's lines; no Card is under Offline courses yet, and one carries an old
+// name that is not a line.
+const lines = [{ slug: 'rs-learning', name: 'RS Learning' }, { slug: 'courses', name: 'Offline courses' }];
+const platform = { kind: 'line', slug: 'rs-learning', name: 'RS Learning' } as const;
+const whole = { kind: 'whole' } as const;
 const cards = [
- card({ id: 't_reel', title: 'Launch reel', column: 'progress', agent: ads, project: 'Spring course', publishOn: '2026-12-03' }),
- card({ id: 't_copy', title: 'December ad copy', agent: ads, publishOn: '2026-12-24' }),
- card({ id: 't_shoot', title: 'Shoot at the office', person: mona, project: 'Spring course' }),
- card({ id: 't_idea', title: 'Ideas for Ramadan', column: 'ideas', publishOn: '2026-11-30' }),
+ card({ id: 't_reel', title: 'Launch reel', column: 'progress', agent: ads, line: platform, publishOn: '2026-12-03' }),
+ card({ id: 't_copy', title: 'December ad copy', agent: ads, line: whole, publishOn: '2026-12-24' }),
+ card({ id: 't_shoot', title: 'Shoot at the office', person: mona, line: platform }),
+ card({ id: 't_idea', title: 'Ideas for Ramadan', column: 'ideas', line: { kind: 'other', name: 'Spring course' }, publishOn: '2026-11-30' }),
 ];
 const answer = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 type Engine = { reads: number, sent: Record<string, unknown>[], down: boolean, hold?: Promise<void> };
-function engine(start: BoardCard[] = cards): Engine {
+function engine(start: BoardCard[] = cards, named = lines): Engine {
  let board = start.map(found => ({ ...found }));
  const state: Engine = { reads: 0, sent: [], down: false };
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -48,7 +54,7 @@ function engine(start: BoardCard[] = cards): Engine {
   }
   if (url === `/api/board?company=${company}`) {
    state.reads++; await state.hold;
-   return state.down ? answer({ error: 'boardUnreachable' }, 503) : answer({ cards: board, main: null });
+   return state.down ? answer({ error: 'boardUnreachable' }, 503) : answer({ cards: board, main: null, lines: named });
   }
   return answer({}, 404);
  });
@@ -64,14 +70,18 @@ const show = (view: 'list' | 'calendar', { writer = true, language = 'en' as Lan
 };
 const rows = () => [...document.querySelectorAll('.table tbody tr')].map(row => row.querySelector('td')!.textContent!.trim());
 
-test('the list shows every Card the board read returned, with its status, Assignee, Project and publishing date, each opening its Card', async () => {
+test('the list shows every Card the board read returned, with its status, Assignee, line and publishing date, each opening its Card', async () => {
  engine();
  const screen = await show('list');
  await expect.poll(rows).toEqual(['Launch reel', 'December ad copy', 'Shoot at the office', 'Ideas for Ramadan']);
  const reel = screen.getByRole('row', { name: /Launch reel/ });
  await expect.poll(() => reel.element().textContent).toContain('In progress');
  await expect.poll(() => reel.element().textContent).toContain('Ads');
- await expect.poll(() => reel.element().textContent).toContain('Spring course');
+ await expect.poll(() => reel.element().textContent).toContain('RS Learning');
+ await expect.poll(() => screen.getByRole('row', { name: /December ad copy/ }).element().textContent).toContain('Whole company');
+ await expect.poll(() => screen.getByRole('row', { name: /Ideas for Ramadan/ }).element().textContent).toContain('Spring coursenot a line');
+ await expect.element(screen.getByRole('button', { name: /Business line/ })).toBeVisible();
+ expect(document.querySelector('.content')!.textContent).not.toMatch(/project/i);
  await expect.element(screen.getByLabelText('Publishing date of Launch reel')).toHaveValue('2026-12-03');
  await expect.element(screen.getByLabelText('Publishing date of Shoot at the office')).toHaveValue('');
  await expect.poll(() => screen.getByRole('row', { name: /Shoot at the office/ }).element().textContent).toContain('Mona');
@@ -79,24 +89,51 @@ test('the list shows every Card the board read returned, with its status, Assign
  await expect.element(screen.getByRole('link', { name: 'Launch reel' })).toHaveAttribute('href', '/c/rs-learning/work/board?card=t_reel');
 });
 
-test('the list filters by Assignee, status and Project, together, and All brings every Card back', async () => {
+test('the list filters by Assignee, status and line, together, and All brings every Card back', async () => {
  engine();
  const screen = await show('list');
  await expect.poll(rows).toHaveLength(4);
+ // Every line, Whole Company, then the name that is not a line a Card carries.
+ const line = screen.getByRole('combobox', { name: 'Business line' });
+ await expect.poll(() => [...line.element().querySelectorAll('option')].map(option => option.textContent))
+  .toEqual(['All lines', 'RS Learning', 'Offline courses', 'Whole company', 'Spring course (not a line)']);
  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Assignee' }), 'Ads');
  await expect.poll(rows).toEqual(['Launch reel', 'December ad copy']);
- await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'Spring course');
+ await userEvent.selectOptions(line, 'RS Learning');
  await expect.poll(rows).toEqual(['Launch reel']);
  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Assignee' }), 'All');
  await expect.poll(rows).toEqual(['Launch reel', 'Shoot at the office']);
  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'Planned');
  await expect.poll(rows).toEqual(['Shoot at the office']);
- await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'All projects');
+ await userEvent.selectOptions(line, 'Offline courses');
+ await expect.poll(rows).toEqual([]);
+ await expect.element(screen.getByText('No cards to display.')).toBeVisible();
+ await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'All');
+ await userEvent.selectOptions(line, 'Whole company');
+ await expect.poll(rows).toEqual(['December ad copy']);
+ await userEvent.selectOptions(line, 'Spring course (not a line)');
+ await expect.poll(rows).toEqual(['Ideas for Ramadan']);
+ await userEvent.selectOptions(line, 'All lines');
+ await expect.poll(rows).toHaveLength(4);
+ // No one keeps the Cards given to no one, with the status filter too.
+ await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'Planned');
  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Assignee' }), 'No one');
  await expect.poll(rows).toEqual([]);
  await expect.element(screen.getByText('No cards to display.')).toBeVisible();
  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'All');
  await expect.poll(rows).toEqual(['Ideas for Ramadan']);
+});
+
+test('a Company with no lines has no line filter and no line column', async () => {
+ engine(cards.map(found => ({ ...found, line: null })), []);
+ const screen = await show('list');
+ await expect.poll(rows).toHaveLength(4);
+ expect(screen.getByRole('combobox', { name: 'Business line' }).elements()).toHaveLength(0);
+ expect(screen.getByRole('button', { name: /Business line/ }).elements()).toHaveLength(0);
+ await screen.unmount();
+ await show('calendar');
+ await expect.poll(() => document.querySelectorAll('.calendar .authored-title').length).toBe(2);
+ expect(document.querySelectorAll('select[aria-label="Business line"]')).toHaveLength(0);
 });
 
 test('the list sorts by a column, and a second press turns it round; an undated Card sorts after every dated one', async () => {
@@ -124,13 +161,16 @@ test('the calendar places each Card on its publishing day in the month shown, an
  const undated = screen.getByRole('region', { name: 'No publishing date' });
  await expect.element(undated.getByRole('link', { name: 'Shoot at the office' })).toBeVisible();
  expect(document.querySelector('.calendar')!.textContent).not.toContain('Shoot at the office');
- // The calendar's Project filter keeps its dated Cards in the grid and its undated ones beside it (#1034).
- await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'Spring course');
+ // The calendar's line filter keeps its dated Cards in the grid and its undated ones beside it (#1034, #1158).
+ await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Business line' }), 'RS Learning');
  await expect.element(screen.getByRole('link', { name: 'Launch reel' })).toBeVisible();
  expect(document.querySelector('.calendar')!.textContent).not.toContain('December ad copy');
  expect(undated.element().textContent).toContain('Shoot at the office');
  expect(undated.element().textContent).not.toContain('Ideas for Ramadan');
- await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'All projects');
+ await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Business line' }), 'Whole company');
+ await expect.element(screen.getByRole('link', { name: 'December ad copy' })).toBeVisible();
+ expect(document.querySelector('.calendar')!.textContent).not.toContain('Launch reel');
+ await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Business line' }), 'All lines');
  await userEvent.fill(screen.getByLabelText('Month'), '2026-11');
  await expect.poll(() => day('Ideas for Ramadan')).toBe('30');
  await expect.element(screen.getByRole('heading', { name: 'November 2026' })).toBeVisible();
@@ -201,6 +241,11 @@ test('in Arabic the views name their filters and the undated list in Arabic, and
   const list = await show('list', { language: 'ar' });
   await expect.element(list.getByRole('combobox', { name: 'المسؤول' })).toBeVisible();
   await expect.element(list.getByRole('combobox', { name: 'الحالة' })).toBeVisible();
+  // The line filter and its values in Arabic: «خط العمل», «كل خطوط العمل», «الشركة كلها», and a name «مش خط عمل».
+  await expect.poll(() => [...list.getByRole('combobox', { name: 'خط العمل' }).element().querySelectorAll('option')].map(option => option.textContent))
+   .toEqual(['كل خطوط العمل', 'RS Learning', 'Offline courses', 'الشركة كلها', 'Spring course (مش خط عمل)']);
+  await expect.poll(() => list.getByRole('row', { name: /December ad copy/ }).element().textContent).toContain('الشركة كلها');
+  expect(document.querySelector('.content')!.textContent).not.toContain('مشروع');
   await page.viewport(390, 900);
   await expect.poll(rows).toHaveLength(4);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);

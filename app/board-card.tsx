@@ -5,6 +5,7 @@ import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import type { CardSymbol } from '@/lib/board-columns.mjs';
 import type { BoardCard } from '@/app/board-read';
+import { CardLineName, useLineWords } from '@/app/card-line';
 
 // One shape, one colour and one name for each state (design-reference-card: SYMS); the name is the tooltip and what
 // assistive technology reads. "On you" (the hand) marks a Card that waits on the reader (#841).
@@ -26,15 +27,16 @@ type LinkProps=Omit<AnchorHTMLAttributes<HTMLAnchorElement>,'className'|'dir'|'h
 /**
  * What a Card of the Engine's board says of itself for assistive technology (design-reference-card: kcardHTML's aria):
  * its title, its column, its symbols with the hand when it waits on the reader (#841), whom it waits on in Waiting on
- * you when that is someone else, its Assignee and its comments.
+ * you when that is someone else, its Assignee, its Business line (#1158) and its comments.
  */
 export function useCardLabel(columnName:(column:string)=>string) {
  const {t}=useI18n();
+ const lineWords=useLineWords();
  return (card:BoardCard)=>{
   const who=card.agent?.name||card.person?.name||t('boardCardNoOne');
   const comments=card.comments===1?t('boardCardComment'):t('boardCardComments',card.comments);
   const waitsOn=card.column==='waiting'&&card.waits&&!card.waits.mine?card.waits.person?t('boardWaitingOn',card.waits.person.name.trim().split(/\s+/)[0]||card.waits.person.name):t('boardWaitingLeads'):'';
-  return [card.title,columnName(card.column),...symbolsOf(card).map(symbol=>symbolName(t,symbol)),waitsOn,t('boardCardAssignee',who),card.comments?comments:''].filter(Boolean).join(' · ');
+  return [card.title,columnName(card.column),...symbolsOf(card).map(symbol=>symbolName(t,symbol)),waitsOn,t('boardCardAssignee',who),card.line?`${t('businessLine')}: ${lineWords(card.line)}`:'',card.comments?comments:''].filter(Boolean).join(' · ');
  };
 }
 const symbolsOf=(card:BoardCard):(CardSymbol|{kind:'onYou'})[]=>[...card.symbol?[card.symbol]:[],...card.waits?.mine?[{kind:'onYou'} as const]:[]];
@@ -42,8 +44,8 @@ const symbolName=(t:(key:string,...values:unknown[])=>string,symbol:CardSymbol|{
 
 /**
  * What a tile of the Engine's board draws inside it (spec #831, #834; design-reference-card: kcardHTML): its title, which
- * opens it, the symbol of what it is doing and the hand when it waits on the reader (#841), its Assignee's face and its
- * comments. `selecting` draws it in select mode (#842), where a press chooses it; `link` adds to the title's link what
+ * opens it, the symbol of what it is doing and the hand when it waits on the reader (#841), its Assignee's face, its
+ * Business line when the Company has lines (#1158) and its comments. `selecting` draws it in select mode (#842), where a press chooses it; `link` adds to the title's link what
  * the board's drag and keyboard moves need (#837).
  */
 export function BoardCardBody({card,href,open,selecting=null,link}:{card:BoardCard,href:string,open?:(event:MouseEvent<HTMLAnchorElement>)=>void,selecting?:Selecting,link?:LinkProps}) {
@@ -59,6 +61,7 @@ export function BoardCardBody({card,href,open,selecting=null,link}:{card:BoardCa
      {look.icon?<ShellIcon name={look.icon}/>:<span className="sym__dot"/>}{symbol.kind==='waits'&&symbol.count>1&&<span className="sym__n num" aria-hidden="true">{symbol.count}</span>}</span>; })}</span>}</span>
   <span className="kcard__foot">
    <span className="kt-face" title={who}>{card.agent?<AgentFace agent={card.agent.id} size={20}/>:card.person?<span className="me__av lg-av" style={{'--av':'20px'} as CSSProperties} aria-hidden="true">{Array.from(card.person.name.trim())[0]||'?'}</span>:<span className="cw-noone" style={{'--av':'20px'} as CSSProperties} aria-hidden="true"/>}</span>
+   {card.line&&<CardLineName line={card.line} className="kt-line"/>}
    {card.comments>0&&<span className="kt-metas"><span className="kt-m" title={comments}><ShellIcon name="chat"/><span className="num">{card.comments}</span></span></span>}
   </span>
   {selecting&&<span className="kt-check" aria-hidden="true">{selecting.chosen&&<ShellIcon name="check"/>}</span>}

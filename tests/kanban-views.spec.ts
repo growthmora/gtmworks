@@ -4,12 +4,15 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { lockedSkills } from '../lib/shared-skills.mjs';
+import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
 // Spec #831 (#845): the list and the calendar show the same Cards as the board, read from the Company's fake Engine
 // through the board's own read. A Card made on the board is in the list and, with its publishing date, on that day of
 // the calendar; a change of its date there moves it with no reload of the page's frame. The list's filters by Assignee,
-// status and Project keep the Cards the board holds with that Assignee, in that column or of that Project (the Engine's
-// tenant), and the calendar's by Project, its dated Cards in the grid and its undated ones beside it (#1034). An archived Card is in neither view. Both draw their frame in the page's first answer and keep the last good
+// status and Business line keep the Cards the board holds with that Assignee, in that column or under that line (the
+// Engine's tenant read against the Company's lines, #1158), and the calendar's by line, its dated Cards in the grid and
+// its undated ones beside it (#1034). An archived Card is in neither view. Both draw their frame in the page's first answer and keep the last good
 // read when the Engine stops (the last case, which ends with an empty Engine). A Viewer reads both and changes no date;
 // a person of another Company finds neither.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -34,9 +37,13 @@ test.beforeAll(async({},testInfo)=>{
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${rs}' and removed_at is null and role<>'owner';
   end $$;`);
+ // The Company's one Business line, the business-lines Skill of its shared space (#1158).
+ const space=`cs-${rs.replaceAll('-','')}`;
+ fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
+ fake.settings.skills.set(space,new Map([...lockedSkills.map(({name,content}):[string,string]=>[name,content]),['business-lines',businessLinesSkill([{slug:'spring-course',name:'Spring course',description:'The spring course.'}])]]));
  const put=(name:string,fields:Record<string,unknown>)=>{ cards[name]=fake.settings.kanban.task(fields).id; };
- put('running',{title:'Meta campaign for the course',status:'running',assignee:adsProfile,tenant:'Spring course'});
- put('planned',{title:'Email to old subscribers',status:'ready',tenant:'Spring course'});
+ put('running',{title:'Meta campaign for the course',status:'running',assignee:adsProfile,tenant:'spring-course'});
+ put('planned',{title:'Email to old subscribers',status:'ready',tenant:'spring-course'});
  put('idea',{title:'Reel: a day in an accountant’s life',status:'triage'});
  put('review',{title:'SEO article: online accounting course',status:'review',assignee:adsProfile});
  put('mona',{title:'Shoot the reel at the office',status:'ready'});
@@ -101,10 +108,10 @@ test('changing a Card\'s publishing date moves it on the calendar with no reload
  expect(fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban/tasks')&&request.method!=='GET'&&request.method!=='POST')).toEqual([]);
 });
 
-test('the list\'s filters by Assignee, status and Project keep the same Cards as the board\'s',async({page})=>{
+test('the list\'s filters by Assignee, status and line keep the same Cards as the board\'s',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/board');
  await expect(board(page).getByRole('article',{name:/^Meta campaign for the course/})).toBeVisible();
- const read=(await (await page.request.get(`/api/board?company=${rs}`)).json()).cards as {title:string,column:string,agent:{name:string}|null,person:{name:string}|null,project:string|null}[];
+ const read=(await (await page.request.get(`/api/board?company=${rs}`)).json()).cards as {title:string,column:string,agent:{name:string}|null,person:{name:string}|null,line:{kind:string,name?:string}|null}[];
  const onColumn=async(column:string)=>(await board(page).locator(`.col[data-column="${column}"] .kcard__title`).allInnerTexts()).sort();
  const ofAgent=async(name:string)=>(await board(page).locator(`.kcard:has(.kt-face[title="${name}"]) .kcard__title`).allInnerTexts()).sort();
  const waiting=await onColumn('waiting'); const adsCards=await ofAgent('Ads'); const monaCards=await ofAgent('مدير');
@@ -120,12 +127,12 @@ test('the list\'s filters by Assignee, status and Project keep the same Cards as
  await page.getByRole('combobox',{name:'Assignee'}).selectOption({label:'مدير'});
  await expect.poll(listed).toEqual(monaCards);
  await page.getByRole('combobox',{name:'Assignee'}).selectOption({label:'All'});
- await page.getByRole('combobox',{name:'Project'}).selectOption({label:'Spring course'});
- await expect.poll(listed).toEqual(read.filter(card=>card.project==='Spring course').map(card=>card.title).sort());
+ await page.getByRole('combobox',{name:'Business line'}).selectOption({label:'Spring course'});
+ await expect.poll(listed).toEqual(read.filter(card=>card.line?.kind==='line'&&card.line.name==='Spring course').map(card=>card.title).sort());
  expect(await listed()).toEqual(['Email to old subscribers','Meta campaign for the course']);
- // The calendar filters by the same Project: its dated Cards in the grid, its undated ones beside it.
+ // The calendar filters by the same line: its dated Cards in the grid, its undated ones beside it.
  await page.goto('/c/rs-learning/work/calendar');
- await page.getByRole('combobox',{name:'Project'}).selectOption({label:'Spring course'});
+ await page.getByRole('combobox',{name:'Business line'}).selectOption({label:'Spring course'});
  await expect(page.locator('.calendar').getByRole('link',{name:'Meta campaign for the course'})).toBeVisible();
  await expect(page.locator('.calendar').getByText('December ad copy')).toHaveCount(0);
  const undated=page.getByRole('region',{name:'No publishing date'});

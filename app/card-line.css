@@ -1,0 +1,6 @@
+/* A Card's Business line (#1158, app/card-line.tsx): its name (after the face on the board's tile), Whole Company in the quieter tone, and a
+   name that is not a line marked so after it. */
+.gw .card-line { display: inline-flex; align-items: center; gap: 3px; min-width: 0; max-width: 100%; color: var(--gw-text-2); }
+.gw .card-line .gw-icon { width: 13px; height: 13px; flex: none; }
+.gw .card-line--whole { color: var(--gw-text-3); }
+.gw .card-line__not { flex: none; color: var(--gw-text-3); margin-inline-start: 4px; }

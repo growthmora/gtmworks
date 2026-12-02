@@ -40,7 +40,7 @@ test('every setting the Engine describes is drawn, grouped in the Engine\'s cate
  // The named categories in the Engine's order, then the rest alphabetically, as its own dashboard draws them (S2).
  assert.deepEqual(read.categories.map(category=>category.name),['general','agent','memory','bot_desktop','display','monitoring','zeta']);
  const setting=key=>read.categories.flatMap(category=>category.settings).find(found=>found.key===key);
- assert.deepEqual(setting('agent.service_tier'),{key:'agent.service_tier',type:'select',description:'Fast mode: fast = always',choices:['','fast','auto'],value:'auto',shape:null,held:null});
+ assert.deepEqual(setting('agent.service_tier'),{key:'agent.service_tier',type:'select',description:'Fast mode: fast = always',choices:['','fast','auto'],value:'auto',shape:null,held:null,editable:true});
  assert.equal(setting('memory.memory_enabled').value,false);
  assert.equal(setting('model').value,'openai/gpt-5.5','a setting with a control elsewhere shows here too, with its real value');
  // A key with a dot in one of its own parts reads its value by the longest part the config holds (S1).
@@ -50,7 +50,7 @@ test('every setting the Engine describes is drawn, grouped in the Engine\'s cate
 test('a setting that is only in the Engine\'s description, and nowhere in gtmworks\'s code, is drawn', () => {
  const read=advancedSettings({schema,config});
  const made=read.categories.find(category=>category.name==='zeta')?.settings;
- assert.deepEqual(made,[{key:'zeta.only_here',type:'number',description:'A setting no gtmworks code names',choices:null,value:7,shape:null,held:null}]);
+ assert.deepEqual(made,[{key:'zeta.only_here',type:'number',description:'A setting no gtmworks code names',choices:null,value:7,shape:null,held:null,editable:true}]);
  const source=readFileSync(new URL('../lib/agent-advanced-settings.mjs',import.meta.url),'utf8');
  assert.doesNotMatch(source,/only_here|service_tier|memory_enabled/,'the module names no setting of its own');
 });
@@ -84,6 +84,15 @@ test('a list or a group is shown as it is, marked as one gtmworks cannot edit ye
  // A group's own keys in a refused family never leave the server with it.
  const grouped=advancedSettings({schema:{fields:{'display.extra':schema.fields['display.extra']}},config:{display:{extra:{shown:1,api_key:'sk-test-never-leaves',auth:{token:'t'}}}}});
  assert.deepEqual(grouped.categories[0].settings[0].value,{shown:1,auth:{}});
+});
+
+// #1212: a text, number, yes/no or choice setting is editable; a held key, a list and a group are not, as the write path
+// for an Engine setting refuses them.
+test('a text, a number, a yes/no and a choice setting are editable; a held key, a list and a group are not', () => {
+ const all=advancedSettings({schema,config}).categories.flatMap(category=>category.settings);
+ const editable=Object.fromEntries(all.map(setting=>[setting.key,setting.editable]));
+ assert.deepEqual(editable,{'model':true,'zeta.only_here':true,'memory.memory_enabled':true,'agent.service_tier':true,'fallback_providers':false,
+  'bot_desktop.auto_start':false,'monitoring.attrs.service.name':true,'display.extra':false});
 });
 
 test('a search by a word of a name or a description keeps only the settings that hold it', () => {
@@ -134,7 +143,8 @@ test('an Engine that cannot be read answers its state and no settings', async ()
 });
 
 test('the tab\'s own words are in both catalogues, and the Settings tab\'s group no longer says Advanced', () => {
- for(const key of ['settingsTabAdvanced','advancedSearch','advancedSearchPh','advancedLeftOut','advancedHeld','advancedNotEditable','advancedNone','advancedUnread','advancedChoices','advancedReadOnly','settingsGroupMore']) {
+ for(const key of ['settingsTabAdvanced','advancedSearch','advancedSearchPh','advancedLeftOut','advancedHeld','advancedNotEditable','advancedNone','advancedUnread','advancedChoices','advancedReadOnly','settingsGroupMore',
+  'advancedSaved','advancedWrongType','advancedNotAChoice','advancedOutOfRange','advancedNotKept','advancedHeldRefused','advancedOwnerOnly','advancedShared','advancedError']) {
   assert.ok(typeof en[key]==='string'&&en[key],`${key} in en`);
   assert.ok(typeof ar[key]==='string'&&ar[key],`${key} in ar`);
  }
