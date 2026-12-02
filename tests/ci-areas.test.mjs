@@ -116,6 +116,8 @@ for (const path of [
   'public/nested/README.md',
   // The shards' split by measured time and its times move spec files between shards (#653).
   'scripts/browser-shards.mjs', 'tests/browser-shard-times.json',
+  // The cloud walk runs with the browser suite's area (#1221): the stack it brings up, its fake Engine and the walk.
+  'scripts/cloud-up.sh', 'scripts/cloud-verify.mjs', 'scripts/cloud-hermes.mjs', 'scripts/cloud-session-setup.sh',
 ]) {
   test(`${path} runs the browser suite`, () => assert.equal(areas('docs/testing.md', path).integration, 'true'));
 }
