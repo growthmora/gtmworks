@@ -79,12 +79,13 @@ test('an Administrator reads every setting the Engine publishes, the frame first
  // The named categories in the Engine's order, then the rest alphabetically, as its own dashboard draws them.
  await expect(page.locator('.adv-cat h5')).toHaveText(['general','agent','memory','bot_desktop','zeta'],{timeout:30000});
  await expect(row(page,'agent.service_tier').locator('.adv-desc')).toHaveText('Fast mode: fast = always, auto = first N seconds of each turn');
- await expect(row(page,'agent.service_tier').locator('.adv-val')).toHaveText('auto');
+ // A choice setting is editable (#1212): its value is the control's.
+ await expect(row(page,'agent.service_tier').locator('select')).toHaveValue('auto');
  await row(page,'agent.service_tier').locator('.adv-choices summary').click();
  await expect(row(page,'agent.service_tier').locator('.adv-choices .panel-row__d')).toHaveText('—, fast, auto');
  // A setting with a control elsewhere shows here too, with its real value; one only the Engine names shows as well.
- await expect(row(page,'model').locator('.adv-val')).toHaveText('openai/gpt-5.5');
- await expect(row(page,'zeta.made_up_for_1211').locator('.adv-val')).toHaveText('42');
+ await expect(row(page,'model').locator('input')).toHaveValue('openai/gpt-5.5');
+ await expect(row(page,'zeta.made_up_for_1211').locator('input')).toHaveValue('42');
  // The refused families are not drawn, and their values never reach the page.
  await expect(row(page,'terminal.cwd')).toHaveCount(0);
  await expect(row(page,'auxiliary.vision.api_key')).toHaveCount(0);

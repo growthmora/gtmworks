@@ -16,18 +16,18 @@ import { toast } from './toast';
 // the Arabic interface too, so a setting can be looked up by the name Hermes's documentation uses. A text, number, yes/no
 // or choice setting is changed in place (#1212) through the one write path for an Engine setting (POST
 // /api/agent-settings): the row says "Saving" while the Engine writes it and reads it back, then shows the value the
-// Engine reports, held as Settings holds every saved value (app/settings-saved.ts) under the key the Agent's other
-// screens use, so a change made on either shows on the other. A write the Engine did not keep, or a value it refused,
-// puts the row back on the value before it and says why.
+// Engine reports, held as Settings holds every saved value (app/settings-saved.ts). Every screen reads the same Engine
+// profile, so a change made on another screen shows here from the tab's next read. A write the Engine did not keep, or a
+// value it refused, puts the row back on the value before it and says why.
 type Read={state:string,categories:AdvancedCategory[]|null,leftOut:number|null};
 const url=(company:string,agent:string)=>`/api/agent-advanced-settings?${new URLSearchParams({company,agent})}`;
 // A value as Hermes's config holds it: text as it is, a number, true or false, a list or a group as JSON; none is a dash.
 const shown=(value:unknown)=>value===null||value===undefined||value===''?'—':typeof value==='string'?value:JSON.stringify(value);
-// The same key a saved Engine setting is held under on the Agent's models screen (app/settings-models.tsx).
-const heldKey=(company:string,agent:string,setting:string)=>`setting:${company}:${agent}:${setting}`;
+// The tab's own key for a saved value: a change made on another screen shows here from the tab's next read of the Engine.
+const heldKey=(company:string,agent:string,setting:string)=>`advanced:${company}:${agent}:${setting}`;
 // The route's refusal as the row's line: a wrong value says why, a write the Engine did not keep says so.
 function refusalKey(error:string,problem:unknown) {
- if(error==='settingInvalid') return problem==='choice'?'advancedNotAChoice':problem==='shape'?'advancedNotEditable':'advancedWrongType';
+ if(error==='settingInvalid') return problem==='choice'?'advancedNotAChoice':problem==='limit'?'advancedOutOfRange':problem==='shape'?'advancedNotEditable':'advancedWrongType';
  if(error==='settingMismatch') return 'advancedNotKept';
  if(error==='settingHeld') return 'advancedHeldRefused';
  if(error==='settingNotAllowed') return 'advancedOwnerOnly';
@@ -55,13 +55,14 @@ function AdvancedValue({company,agent,setting,readAt}:{company:string,agent:stri
   ?<button type="button" className="switch" role="switch" id={id} aria-checked={value===true} aria-label={setting.key} aria-busy={saved.saving||undefined} onClick={()=>write(value!==true)}/>
   :setting.type==='select'
   ?<select className="set-input adv-input" id={id} dir="ltr" aria-label={setting.key} value={typeof value==='string'?value:''} aria-busy={saved.saving||undefined} onChange={event=>write(event.target.value)}>
-    {[...(typeof value==='string'&&!setting.choices?.includes(value)?[value]:[]),...setting.choices??[]].map(choice=><option key={choice||'none'} value={choice}>{choice||'—'}</option>)}
+    {/* The value the Engine was read with and the one it now holds stay offered when they are not among the choices. */}
+    {[...new Set([...[setting.value,value].filter((held):held is string=>typeof held==='string'&&!setting.choices?.includes(held)),...setting.choices??[]])].map(choice=><option key={choice||'none'} value={choice}>{choice||'—'}</option>)}
    </select>
   :setting.type==='number'
   ?<input className="set-input adv-input" id={id} key={String(value)} type="number" step="any" dir="ltr" aria-label={setting.key} defaultValue={typeof value==='number'?String(value):''} aria-busy={saved.saving||undefined}
     onKeyDown={onEnter} onBlur={event=>{ const next=event.target.valueAsNumber; if(Number.isFinite(next)) void write(next); else event.target.value=typeof value==='number'?String(value):''; }}/>
   :<input className="set-input adv-input" id={id} key={String(value)} type="text" dir="ltr" autoComplete="off" aria-label={setting.key} defaultValue={typeof value==='string'?value:value==null?'':String(value)} aria-busy={saved.saving||undefined}
-    onKeyDown={onEnter} onBlur={event=>void write(event.target.value)}/>;
+    onKeyDown={onEnter} onBlur={event=>{ const next=event.target.value; if(!(next===''&&value==null)) void write(next); }}/>;
  return <span className="panel-row__meta adv-val adv-edit">
   {control}
   {saved.saving&&<span className="set-hint is-saving" role="status">{t('settingsSaving')}</span>}

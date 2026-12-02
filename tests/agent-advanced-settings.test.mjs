@@ -143,7 +143,8 @@ test('an Engine that cannot be read answers its state and no settings', async ()
 });
 
 test('the tab\'s own words are in both catalogues, and the Settings tab\'s group no longer says Advanced', () => {
- for(const key of ['settingsTabAdvanced','advancedSearch','advancedSearchPh','advancedLeftOut','advancedHeld','advancedNotEditable','advancedNone','advancedUnread','advancedChoices','advancedReadOnly','settingsGroupMore']) {
+ for(const key of ['settingsTabAdvanced','advancedSearch','advancedSearchPh','advancedLeftOut','advancedHeld','advancedNotEditable','advancedNone','advancedUnread','advancedChoices','advancedReadOnly','settingsGroupMore',
+  'advancedSaved','advancedWrongType','advancedNotAChoice','advancedOutOfRange','advancedNotKept','advancedHeldRefused','advancedOwnerOnly','advancedShared','advancedError']) {
   assert.ok(typeof en[key]==='string'&&en[key],`${key} in en`);
   assert.ok(typeof ar[key]==='string'&&ar[key],`${key} in ar`);
  }

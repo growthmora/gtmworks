@@ -683,6 +683,7 @@
   "advancedSaved": "{0} بقى {1}.",
   "advancedWrongType": "دي مش قيمة الإعداد ده بياخدها.",
   "advancedNotAChoice": "دي مش من اختيارات الإعداد ده.",
+  "advancedOutOfRange": "الرقم ده برّه الحدود اللي الإعداد ده بيسمح بيها.",
   "advancedNotKept": "المحرك ماحتفظش بالتغيير ده، فالإعداد زي ما كان.",
   "advancedHeldRefused": "الإعداد ده ثابت لكل الوكلاء، فمينفعش يتغيّر من هنا.",
   "advancedOwnerOnly": "الأدمن بس هو اللي بيغيّر الإعداد.",

@@ -683,6 +683,7 @@
   "advancedSaved": "{0} is now {1}.",
   "advancedWrongType": "That isn’t a value this setting takes.",
   "advancedNotAChoice": "That isn’t one of this setting’s choices.",
+  "advancedOutOfRange": "That number is outside what this setting allows.",
   "advancedNotKept": "The Engine didn’t keep this change, so the setting is as it was.",
   "advancedHeldRefused": "This setting is held for every Agent, so it can’t be changed here.",
   "advancedOwnerOnly": "Only an Administrator changes a setting.",
