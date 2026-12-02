@@ -27,11 +27,13 @@ const { screenStreams, screenStreamPath } = await import('../lib/screen-stream.m
 const { boardStreams, boardStreamPath } = await import('../lib/board-stream.mjs');
 const { webUpgrades } = await import('../lib/web-upgrades.mjs');
 const { dashboardSockets } = await import('../lib/engine-dashboard.mjs');
+const { markPeer } = await import('../lib/client-address.mjs');
 
 const app = next({ dev, dir, port, hostname: host ?? 'localhost' });
 await app.prepare();
 const handle = app.getRequestHandler();
-const server = createServer((request, response) => { void handle(request, response); });
+// Each request carries its own connection's address, over anything a client sent under that name (lib/client-address.mjs).
+const server = createServer((request, response) => { markPeer(request); void handle(request, response); });
 const upgrade = webUpgrades({ dev, streams: { [screenStreamPath]: screenStreams(), [boardStreamPath]: boardStreams() }, dashboard: dashboardSockets() });
 // An upgrade this server takes is never seen by Next's own handler, which it attaches to this server on the first
 // request and which ends any upgrade on a path an app route matches (a Company's Hermes dashboard, #869).

@@ -5,6 +5,7 @@
 // would not get: the same request with forged forwarding headers is answered exactly as without them.
 import assert from 'node:assert/strict';
 import { connect } from 'node:net';
+import { forgedIdentity } from './forged-identity.mjs';
 
 const timeout=2000;
 const reachable=(host,port)=>new Promise(resolve=>{
@@ -57,3 +58,25 @@ for(const [path,init] of [
  assert.ok(plain.status>=400,`${path} gives a signed-out request no access (HTTP ${plain.status})`);
 }
 console.log('A request from the Engine network buys nothing with a forged visitor address');
+
+// The diagnostics endpoints limit lines per sender (#778), and an anonymous sender is the address it came from (#803):
+// this network's connection, never a forwarding header it names. Each post names a different forged address; were any
+// believed, each would get an allowance of its own and none would be refused. Reports accepted first, then a 429 within
+// the per-sender limit (twice it, should a minute's window start mid-flood) show they share one, and the next forged
+// address is refused too. Each run of this check is from a network of its own or minutes after the last, so its
+// allowance starts unspent. The limiter checks the sender before the body, so an
+// empty body counts.
+for(const [path,perSender] of [['/api/client-errors',20],['/api/waits',60]]) {
+ let limitedAt=0;
+ for(let attempt=1; attempt<=2*perSender+1 && !limitedAt; attempt++) {
+  const {status}=await answer(path,{method:'POST',headers:{'content-type':'application/json',...forgedIdentity(attempt)},body:'{}'});
+  assert.ok(status===400||status===429,`${path} answers a forged report ${status}`);
+  if(status===429) limitedAt=attempt;
+ }
+ assert.ok(limitedAt,`${path} gave each of ${2*perSender+1} forged addresses an allowance of its own`);
+ // A refusal on the very first report would be a spent ceiling or a refused endpoint, not one shared allowance.
+ assert.ok(limitedAt>1,`${path} refused the first report from the Engine network`);
+ const next=await answer(path,{method:'POST',headers:{'content-type':'application/json',...forgedIdentity(limitedAt+100)},body:'{}'});
+ assert.equal(next.status,429,`${path} gave a fresh forged address an allowance of its own`);
+ console.log(`${path}: forged addresses from the Engine network share one allowance, limited after ${limitedAt} reports`);
+}
