@@ -9,7 +9,7 @@
 # (`install-measure`) is no check a pull request needs: it runs on a push to main and on a manual run only, like the
 # navigation budgets (#408). The measured navigation budgets (`budgets`) run on a push to main and on a manual run only,
 # never on a pull request, and `check` does not wait for them (Omar, 2026-11-17, #257, #805): a failure on main opens or
-# updates one issue labelled budget-regression. On main (and in the merge queue once it starts this workflow), a browser
+# updates one issue labelled budget-regression, and a green push to main closes it (#1223). On main (and in the merge queue once it starts this workflow), a browser
 # test that passed only on its retry is recorded in an issue labelled flaky (`flaky-record`, #1220); `check` does not
 # wait for it either. No job compares screenshots: a screen is held to the design system (#805).
 # The chat's open
@@ -280,7 +280,7 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
-      # A failure on main opens or updates the budget-regression issue.
+      # A failure on main opens or updates the budget-regression issue; a green push to main closes it.
       issues: write
     steps:
       - uses: actions/checkout@v4
@@ -302,10 +302,14 @@ jobs:
         with:
           path: ${{ runner.temp }}/supabase-images
           key: ${{ steps.images.outputs.key }}
+      # The output is kept too: a run that stops before its tests quotes its end in the issue (#1223). pipefail keeps
+      # ci.sh's failure the step's, which tee would otherwise hide.
       - name: navigation budgets
         env:
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
-        run: ./ci.sh budgets
+        run: |
+          set -o pipefail
+          ./ci.sh budgets 2>&1 | tee "$RUNNER_TEMP/budgets.log"
       # The budgets' app server writes its output to files, not the job log.
       - name: upload the server logs
         if: failure()
@@ -330,7 +334,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          body=$(node scripts/budget-regression.mjs ci-ledger/budgets/measured.json "$GITHUB_SHA" "$RUN_URL")
+          body=$(node scripts/budget-regression.mjs --log "$RUNNER_TEMP/budgets.log" ci-ledger/budgets/measured.json "$GITHUB_SHA" "$RUN_URL")
           title=$(node scripts/budget-regression.mjs --title ci-ledger/budgets/measured.json "$GITHUB_SHA" "$RUN_URL")
           gh label create budget-regression -R "$GITHUB_REPOSITORY" --color B60205 --description 'The navigation budgets failed on main' 2> /dev/null || true
           issue=$(gh issue list -R "$GITHUB_REPOSITORY" --label budget-regression --state open --limit 1 --json number -q '.[0].number')
@@ -338,6 +342,17 @@ jobs:
             gh issue comment "$issue" -R "$GITHUB_REPOSITORY" --body "$body"
           else
             gh issue create -R "$GITHUB_REPOSITORY" --label budget-regression --title "$title" --body "$body"
+          fi
+      # A green run on main closes the open issue, so it is open only while main's budgets fail (#1223).
+      - name: close the budget-regression issue
+        if: ${{ success() && github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          issue=$(gh issue list -R "$GITHUB_REPOSITORY" --label budget-regression --state open --limit 1 --json number -q '.[0].number')
+          if [[ -n $issue ]]; then
+            gh issue close "$issue" -R "$GITHUB_REPOSITORY" --comment "The navigation budgets pass on main again at $GITHUB_SHA ([run]($RUN_URL))."
           fi
 
   # The app image, built once per run with its own layer cache (#403). The browser suite's shards, the install proof and

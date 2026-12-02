@@ -23,6 +23,10 @@
 //     checks see them from cold, and the Run's tool bridge must then name all three.
 //   second: the first Company's second Agent alone, made as verify makes it on a profile of its own, for the sandbox
 //     steps when no verify ran before them (the agents-sandbox area, #553).
+//   apply-every: after second, the first-run Owner applies a setting of the Advanced settings tab that only the Engine's
+//     description names to every Agent of the first Company (#1213, lib/company-apply.mjs): each Agent's own profile on
+//     the pinned Engine reads the value back, one Activity log row is written for each Agent reached with the value before
+//     and after, and a refused family and a held key are refused with nothing written.
 //   capacity <with-skills|no-skills>: ten more Agent profiles in the first Company on its Engine, each printed with its
 //     name and the seconds it took to be ready. The install job measures that Engine's memory and the volume's disk around
 //     them; the check ends with a Run on the first Agent still answered.
@@ -572,6 +576,40 @@ try {
  writeFileSync(state,JSON.stringify(pair),{mode:0o600});
  writeProof({step:'second',companies:pair.map(shown)});
 } finally { model.close(); model.closeAllConnections(); }
+} else if(step==='apply-every') {
+const pair=JSON.parse(readFileSync(state,'utf8'));
+const first=pair[0];
+assert.ok(first.second&&first.secondProfile,'the second step made the first Company\'s second Agent');
+const firstEngine=await engineFor(first.company);
+const {applyCompanySetting}=await import(`${process.cwd()}/lib/company-apply.mjs`);
+const person=await signedIn();
+// A number only the Engine's description names, not on gtmworks's list, read from each profile's saved values.
+const key='memory.memory_char_limit';
+const saved=async profile=>(await (await manage(firstEngine,`/api/config?profile=${encodeURIComponent(profile)}&include_defaults=false`)).json()).memory?.memory_char_limit;
+const schema=await (await manage(firstEngine,`/api/config/schema?profile=${encodeURIComponent(first.profile)}`)).json();
+assert.equal(schema.fields?.[key]?.type,'number',`the pinned Engine describes ${key} as a number`);
+const value=3000+Math.floor(Math.random()*900);
+const logRows=async()=>checked(person.from('company_log').select('agent_id,actor_id,details').eq('company_id',first.company).eq('action','agent_setting_changed').filter('details->>setting','eq',key).order('id'));
+const before=(await logRows()).length;
+const applied=await applyCompanySetting(person,{company:first.company,setting:'advanced',key,value});
+assert.equal(applied.state,'applied',JSON.stringify(applied));
+const reached=applied.agents.filter(row=>row.outcome==='written').map(row=>row.agent).sort();
+assert.deepEqual(applied.agents.map(row=>row.outcome).filter(outcome=>outcome!=='written'),[],`every Agent is written: ${JSON.stringify(applied.agents)}`);
+assert.ok(reached.includes(first.agent)&&reached.includes(first.second),'the main Agent and the second one are reached');
+for(const profile of [first.profile,first.secondProfile]) assert.equal(await saved(profile),value,`${profile} holds the applied value, read back from the Engine`);
+const rows=(await logRows()).slice(before);
+assert.deepEqual(rows.map(row=>row.agent_id).sort(),reached,'one Activity log row per Agent reached');
+const {data:{user}}=await person.auth.getUser();
+for(const row of rows) {
+ assert.equal(row.actor_id,user.id,'the Administrator is the actor');
+ assert.equal(row.details.new,value,'the row holds the value after');
+ assert.ok('old' in row.details,'and the value before');
+}
+// A refused family and a held key are refused before the Engine is asked, and nothing is written.
+assert.deepEqual(await applyCompanySetting(person,{company:first.company,setting:'advanced',key:'auxiliary.vision.api_key',value:'sk-install-1213'}),{state:'notAllowed'});
+assert.deepEqual(await applyCompanySetting(person,{company:first.company,setting:'advanced',key:'bot_desktop.auto_start',value:false}),{state:'held'});
+assert.equal((await logRows()).length,before+rows.length,'a refused apply writes no row');
+writeProof({step:'apply-every',setting:key,agents:applied.agents.length,written:reached.length});
 } else if(step==='capacity') {
 assert.ok(['with-skills','no-skills'].includes(marker),'capacity names with-skills or no-skills');
 const pair=JSON.parse(readFileSync(state,'utf8'));

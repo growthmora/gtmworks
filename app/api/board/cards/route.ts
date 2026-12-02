@@ -4,13 +4,14 @@ import { assignCompanyCard, cardChoices, dateCompanyCard, makeCompanyCard } from
 import { reading, reply, withBoard, writing } from '../guard';
 
 // New card and a Card's Assignee (spec #831, #836): GET is whom a Card may be given to (the Agents the reader sees, the
-// Company's Members and the reader for "Assign to me"), POST makes a Card on the Company's Engine and PATCH gives one to
+// Company's Members and the reader for "Assign to me"), POST makes a Card on the Company's Engine, under one of the Company's
+// Business lines (`line`, its slug; a typed `project` name is refused, #1161) or Whole Company, and PATCH gives one to
 // an Agent, a Member or nobody (`assignee`), or sets or clears its publishing date (`publishOn`, #845), one of the two. An Owner, a Manager or a Contributor; a Viewer is refused here, before anything reaches
 // the Engine, and a person who is no Member finds no such board. The request runs as the signed-in person, so the
 // database checks the row's Role again (ADR 0004). A write answers with the board as it now reads, so the Card is drawn
 // where the Engine put it; no answer names the Engine, its address, its key or a profile.
 const file='app/api/board/cards/route.ts';
-const failures:Record<string,[string,number]>={invalid:['cardInvalid',400],assigneeInvalid:['cardAssigneeInvalid',400],missing:['cardNotFound',404],busy:['cardBusy',409],
+const failures:Record<string,[string,number]>={invalid:['cardInvalid',400],assigneeInvalid:['cardAssigneeInvalid',400],lineInvalid:['cardLineInvalid',400],missing:['cardNotFound',404],busy:['cardBusy',409],
  noEngine:['boardNoEngine',503],unreachable:['boardUnreachable',503],failed:['boardUnreachable',503],notKept:['cardNotKept',500]};
 
 export async function GET(request:NextRequest) {
@@ -25,7 +26,8 @@ export async function POST(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'POST',company,person)); if('answer' in who) return who.answer;
   const {db,company,person,sent}=who;
-  const made=await makeCompanyCard(db,{company,person,key:sent.key,title:sent.title,description:sent.description,assignee:sent.assignee,publishOn:sent.publishOn,project:sent.project});
+  if(Object.hasOwn(sent,'project')) return reply({error:'cardLineInvalid'},400);
+  const made=await makeCompanyCard(db,{company,person,key:sent.key,title:sent.title,description:sent.description,assignee:sent.assignee,publishOn:sent.publishOn,line:sent.line});
   if(made.state==='made') return await withBoard(who,{made:made.id});
   const [error,status]=failures[made.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }

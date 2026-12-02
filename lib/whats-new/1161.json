@@ -1,0 +1,12 @@
+{
+ "issue": 1161,
+ "date": "2026-12-02",
+ "en": {
+  "title": "New card offers your business lines",
+  "body": "When your company has business lines, New card lets you choose one of them or “Whole company” in place of typing a project, and starts on the line the board is filtered by."
+ },
+ "ar": {
+  "title": "البطاقة الجديدة بقت بتعرض خطوط العمل",
+  "body": "لو شركتك ليها خطوط عمل، البطاقة الجديدة بقت بتخليك تختار واحد منهم أو «الشركة كلها» بدل ما تكتب اسم مشروع، وبتبدأ على خط العمل اللي البورد متفلتر بيه."
+ }
+}

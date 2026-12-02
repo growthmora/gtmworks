@@ -17,6 +17,9 @@ import { applyCompanySetting } from '@/lib/company-apply.mjs';
 // A setting of one Agent's Advanced settings (#1212) is any other the Engine's description publishes for its profile,
 // written through the same path: a refused family is refused (403) and a key the managed configuration holds is refused
 // (409) here, before any Engine call, whoever asks; the answer's `value` is what the Engine reports after the write.
+// The value an Administrator has just changed there is applied to every Agent of the Company with `every: true` and no
+// Agent (#1213): the same Company-wide apply as the default model and the learning mode (lib/company-apply.mjs), its
+// answer naming each Agent's outcome; a refused family, a held key and a value the description refuses write nothing.
 const loggedSettings=new Set<unknown>(engineSettings.map(entry=>entry.key));
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -77,6 +80,7 @@ async function save(request:NextRequest,timing:ReturnType<typeof saveClock>,seen
   // Only a setting name this route knows reaches the log line; anything else a caller sent is logged as none.
   seen.company=body.company; seen.setting=body.mode!==undefined?'learning':body.settings!==undefined?'settings':loggedSettings.has(body.setting)?body.setting:null;
   if(body.agent!==undefined&&(typeof body.agent!=='string'||!uuid.test(body.agent))) return reply({error:'settingInvalid'},400);
+  if(body.every!==undefined&&(body.every!==true||body.agent!==undefined||body.mode!==undefined||body.settings!==undefined)) return reply({error:'settingInvalid'},400);
   // A learning mode is "ask" or "auto", for the Company or one Agent (#28, #938).
   if(body.mode!==undefined&&body.mode!=='ask'&&body.mode!=='auto') return reply({error:'settingInvalid'},400);
   if(body.mode===undefined&&body.settings!==undefined) {
@@ -91,6 +95,12 @@ async function save(request:NextRequest,timing:ReturnType<typeof saveClock>,seen
   if(body.mode===undefined&&body.settings===undefined&&!['string','number','boolean'].includes(typeof body.value)) return reply({error:'settingInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-settings/route.ts','POST',body.company,user.id)) return reply({error:'settingNotAllowed'},403);
   timing.mark('allowed');
+  // A setting of the Advanced settings tab applied to every Agent (#1213), by its Engine key.
+  if(body.every===true) {
+   const applied=await applyCompanySetting(db,{company:body.company,setting:'advanced',key:body.setting,value:body.value});
+   if(applied.state!=='applied') return outcomeReply(applied);
+   return outcomeReply({state:'written',setting:body.setting,value:applied.value,agents:applied.agents});
+  }
   const companyWide=body.agent===undefined&&body.settings===undefined&&(body.mode!==undefined||body.setting==='model');
   if(companyWide) {
    const applied=await applyCompanySetting(db,{company:body.company,setting:body.mode!==undefined?'learningMode':'defaultModel',value:body.mode??body.value});

@@ -187,3 +187,96 @@ test('the learning mode is both write approvals in every Agent profile, never th
   assert.deepEqual(partly.agents.map(row=>row.outcome),['written','unreachable','written','written']);
  } finally { await fake.close(); }
 });
+
+// #1213 (ADR 0036 item 8): a setting an Agent's Advanced settings tab may change is applied to every Agent through the
+// same module, by its Engine key: checked once against the Engine's description before any profile is written, written
+// into each profile with the one write path and read back, never into the shared space, and each Agent written is one
+// Activity log row under the key with the value before and after. A refused family and a held key are refused before the
+// Engine is asked; nothing about the value is written to the database but the log rows.
+const describedFields={
+ 'display.skin':{type:'string',description:'Display → Skin',category:'display'},
+ 'compression.threshold':{type:'number',description:'Compression → Threshold',category:'compression'},
+ 'display.show_reasoning':{type:'boolean',description:'Display → Show Reasoning',category:'display'},
+ 'agent.service_tier':{type:'select',description:'Fast mode',category:'agent',options:['','normal','fast']},
+ 'fallback_providers':{type:'list',description:'Fallback Providers',category:'general'},
+ 'bot_desktop.auto_start':{type:'boolean',description:'Bot Desktop → Auto Start',category:'bot_desktop'},
+ 'auxiliary.vision.api_key':{type:'string',description:'Auxiliary → Vision → Api Key',category:'auxiliary'},
+};
+const displayProfile=skin=>({soul:'',provider:'openai-codex',model:'gpt-5.5',key:null,config:{display:{skin},compression:{threshold:0.5},agent:{service_tier:''}},credentials:{}});
+const skinAt=(fake,profile)=>fake.settings.profiles.get(profile)?.config?.display?.skin;
+const advanced=(db,key,value)=>applyCompanySetting(db,{company,setting:'advanced',key,value});
+
+test('a setting of the Advanced settings tab is written into every Agent profile, read back, never the shared space, and logged per Agent (#1213)', async () => {
+ const fake=await engineServing(company);
+ fake.settings.configSchema={fields:describedFields,category_order:[]};
+ for(const [profile,skin] of [[co,'default'],[writer,'slate'],[ads,'default'],[notes,'ember'],[space,'default']]) fake.settings.profiles.set(profile,displayProfile(skin));
+ try {
+  const db=session();
+  const answer=await advanced(db,'display.skin','slate');
+  assert.deepEqual(answer,{state:'applied',value:'slate',agents:[
+   {agent:'a0',name:'Lead',outcome:'written'},{agent:'a1',name:'Writer',outcome:'unchanged'},{agent:'a2',name:'Ads',outcome:'written'},{agent:'a3',name:'Notes',outcome:'written'}]});
+  for(const profile of [co,writer,ads,notes]) assert.equal(skinAt(fake,profile),'slate',profile);
+  assert.equal(skinAt(fake,space),'default','the shared space keeps no Company value');
+  assert.deepEqual(touched(fake,space),[]);
+  assert.deepEqual(logged(db).map(row=>[row.agent,row.setting,row.old_value,row.new_value]),[
+   ['a0','display.skin','default','slate'],['a2','display.skin','default','slate'],['a3','display.skin','ember','slate']],
+   'one row per Agent reached, with the value before and after');
+  assert.deepEqual(writes(db),[],'nothing about the value is stored');
+  // A number, a yes/no and a choice each reach every Agent.
+  for(const [key,value,read] of [['compression.threshold',0.8,config=>config.compression.threshold],['display.show_reasoning',true,config=>config.display.show_reasoning],['agent.service_tier','fast',config=>config.agent.service_tier]]) {
+   const each=await advanced(session(),key,value);
+   assert.equal(each.state,'applied',key);
+   for(const profile of [co,writer,ads,notes]) assert.equal(read(fake.settings.profiles.get(profile).config),value,`${key} on ${profile}`);
+  }
+ } finally { await fake.close(); }
+});
+
+test('an Agent whose write is not kept is named and the others hold the value; a refused value, family or held key writes nothing (#1213)', async () => {
+ const fake=await engineServing(company);
+ fake.settings.configSchema={fields:describedFields,category_order:[]};
+ for(const profile of [co,writer,ads,notes]) fake.settings.profiles.set(profile,displayProfile('default'));
+ try {
+  fake.settings.configWriteFail.add(writer);
+  fake.settings.profileStatus.set(ads,403);
+  const db=session();
+  const answer=await advanced(db,'display.skin','ember');
+  assert.deepEqual(answer.agents,[{agent:'a0',name:'Lead',outcome:'written'},{agent:'a1',name:'Writer',outcome:'unreachable'},
+   {agent:'a2',name:'Ads',outcome:'refused'},{agent:'a3',name:'Notes',outcome:'written'}]);
+  assert.deepEqual([co,writer,ads,notes].map(profile=>skinAt(fake,profile)),['ember','default','default','ember']);
+  assert.deepEqual(logged(db).map(row=>row.agent),['a0','a3'],'only an Agent written is logged');
+  fake.settings.configWriteFail.clear(); fake.settings.profileStatus.clear();
+  // A write the Engine answers and does not keep is refused for that Agent, and is not logged.
+  fake.settings.staleConfig=true;
+  const dropped=session();
+  assert.deepEqual((await advanced(dropped,'display.skin','slate')).agents.map(row=>row.outcome),['refused','refused','refused','refused']);
+  assert.deepEqual(logged(dropped),[]);
+  fake.settings.staleConfig=false;
+  const puts=()=>fake.settings.managementRequests.filter(request=>request.method==='PUT').length;
+  const before=puts();
+  const cases=[
+   ['a refused family','auxiliary.vision.api_key','sk-x',{state:'notAllowed'}],
+   ['a held key','bot_desktop.auto_start',false,{state:'held'}],
+   ['a wrong type','compression.threshold','many',{state:'invalid',problem:'type'}],
+   ['a value outside the choices','agent.service_tier','warp',{state:'invalid',problem:'choice'}],
+   ['a list','fallback_providers','x',{state:'invalid',problem:'shape'}],
+   ['a key the Engine does not describe','nowhere.at_all','x',{state:'unknown'}],
+   ['the model, which has its own apply','model','custom/x',{state:'unknown'}],
+   ['not a value','display.skin',{a:1},{state:'invalid'}],
+   ['no key','',  'x',{state:'unknown'}]];
+  for(const [why,key,value,refusal] of cases) {
+   const refused=session();
+   assert.deepEqual(await advanced(refused,key,value),refusal,why);
+   assert.deepEqual(logged(refused),[],why);
+  }
+  assert.equal(puts(),before,'no refused apply reached the Engine');
+  // A refused family and a held key are refused before even the Administrator check or the Engine are asked.
+  const early=session();
+  await advanced(early,'bot_desktop.auto_start',false);
+  assert.deepEqual(early.asked,[]);
+  // A Member who is not an Administrator changes nothing.
+  const member=session({owner:false});
+  assert.deepEqual(await advanced(member,'display.skin','slate'),{state:'notAllowed'});
+  assert.deepEqual(logged(member),[]);
+  assert.equal(puts(),before);
+ } finally { await fake.close(); }
+});

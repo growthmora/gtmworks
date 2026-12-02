@@ -477,6 +477,12 @@ test('a Business line edited names the line, and its old and new names when it w
  for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t('logActBusinessLineEdited'), 'logActBusinessLineEdited', language);
 });
 
+test('a Business line removed names the line as it was and the slug its archived Cards keep, in both languages (#1160)', () => {
+ const removed = describeEntry({ subject: 'company', action: 'business_line_removed', details: { slug: 'rs-learning', name: 'RS Learning' } });
+ assert.deepEqual([removed.act, removed.obj, removed.from, removed.to], [['logActBusinessLineRemoved'], 'RS Learning', undefined, { text: 'rs-learning' }]);
+ for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t('logActBusinessLineRemoved'), 'logActBusinessLineRemoved', language);
+});
+
 test('with no row shown the log says nothing matches while the Company has rows, and that it is empty when it has none', () => {
   assert.equal(logEmptyNote({ companyRows: 12 }), 'noMatch');
   assert.equal(logEmptyNote({ companyRows: 1 }), 'noMatch');

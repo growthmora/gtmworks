@@ -4,7 +4,8 @@ import { engineRecord, engineServing } from './engine-records.mjs';
 import { makeSharedSpace, sharedSkillNames } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { businessLinesSkill, freeSlug, indexLimit, lineParts, lineSkill, linesOf, notWritten, partText, renamedLineSkill, slugOf, slugShape } from '../lib/business-lines-skill.mjs';
-import { editBusinessLine, makeBusinessLine, readBusinessLines } from '../lib/business-lines.mjs';
+import { countBusinessLineCards, editBusinessLine, makeBusinessLine, readBusinessLines, removeBusinessLine } from '../lib/business-lines.mjs';
+import { readArchivedCards } from '../lib/company-board-archive.mjs';
 import { i18n } from '../lib/i18n.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
@@ -26,9 +27,11 @@ const unquoted=value=>value.startsWith('"')?JSON.parse(value):value;
 const session=(logged=[],check=args=>({data:{name:args.name.trim(),description:args.description.trim()},error:null}))=>({logged,
  rpc:async(name,args)=>name==='check_business_line'?check(args)
   :name==='company_engine_target'?{data:[{profile:lead,profiles:[lead]}],error:null}
-  :name==='log_business_line'||name==='log_business_line_edit'?(logged.push(args),{data:null,error:null}):{data:null,error:null}});
+  :name==='log_business_line'||name==='log_business_line_edit'||name==='log_business_line_removal'?(logged.push(args),{data:null,error:null}):{data:null,error:null}});
 const withSpace=async()=>{
  const fake=await engineServing(rs);
+ // gtmworks's plugin arrives with the install for every profile; a removed line's own Skill is deleted through it (#1160).
+ fake.settings.bundledPlugin=true;
  assert.equal((await makeSharedSpace(await companyEngine(rs),rs)).state,'provided');
  return fake;
 };
@@ -316,4 +319,177 @@ test('renaming a line keeps every part Lead filled in, under its heading', async
   assert.equal(filled.slice(filled.indexOf('\n## ')),expected.slice(expected.indexOf('\n## ')),'every part as Lead left it');
   assert.equal(unquoted(indexOf(skillOf(fake,'line-rs-learning'))),'Business line: RS Platform');
  } finally { await fake.close(); }
+});
+
+// An Administrator removes a line (#1160): told first how many Cards carry it, refused while an open one does; with none
+// open, its own Skill and its place in business-lines leave the shared space, and the removal is logged.
+const card=(fake,tenant,status)=>{ const made=fake.settings.kanban.create({title:`Card ${tenant??'whole'}`,tenant}); if(status) made.status=status; return made; };
+
+test('the Cards under a line are counted, open and archived, before it is removed', async () => {
+ const fake=await withSpace();
+ try {
+  const db=session();
+  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  assert.deepEqual(await countBusinessLineCards(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineCards',open:0,archived:0});
+  card(fake,'rs-learning'); card(fake,'rs-learning','done'); card(fake,'rs-learning','archived'); card(fake,'courses'); card(fake,null);
+  assert.deepEqual(await countBusinessLineCards(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineCards',open:2,archived:1},'a done Card is open: it is on the board');
+  assert.deepEqual(await countBusinessLineCards(db,{company:rs,slug:'Not A Slug'}),{outcome:'businessLineGone'});
+  const refused=session([],undefined); refused.rpc=async name=>name==='check_business_line_removal'?{data:null,error:{message:'businessLineNotAllowed'}}:{data:null,error:null};
+  assert.deepEqual(await countBusinessLineCards(refused,{company:rs,slug:'rs-learning'}),{outcome:'businessLineNotAllowed'});
+ } finally { await fake.close(); }
+});
+
+test('a line an open Card carries is refused with how many, and nothing is written', async () => {
+ const fake=await withSpace();
+ try {
+  const db=session();
+  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  card(fake,'rs-learning'); card(fake,'rs-learning','blocked'); card(fake,'rs-learning','archived');
+  const all=skillOf(fake,'business-lines'); const own=skillOf(fake,'line-rs-learning'); db.logged.length=0;
+  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineInUse',open:2});
+  assert.equal(skillOf(fake,'business-lines'),all); assert.equal(skillOf(fake,'line-rs-learning'),own);
+  assert.deepEqual(db.logged,[]);
+  for(const language of ['en','ar']) for(const key of ['businessLineInUse','businessLineInUseOne','linesRemoveOpen','linesRemoveOpenOne']) assert.notEqual(i18n(language).t(key,'2'),key,`${language} ${key}`);
+ } finally { await fake.close(); }
+});
+
+test('with no open Card the line and its own Skill leave the shared space, the removal is logged, and its archived Cards read it as not a line', async () => {
+ const fake=await withSpace();
+ try {
+  const db=session();
+  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'});
+  const kept=card(fake,'rs-learning','archived'); card(fake,'courses');
+  db.logged.length=0;
+  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineRemoved',slug:'rs-learning',archived:1});
+  assert.equal(skillOf(fake,'line-rs-learning'),undefined,'its own Skill is gone');
+  assert.equal(skillOf(fake,'business-lines'),businessLinesSkill([{slug:'courses',name:'Courses',description:'Offline and live.'}]));
+  assert.deepEqual((await readBusinessLines(db,rs)).lines.map(line=>line.slug),['courses']);
+  assert.deepEqual(db.logged,[{c:rs,slug:'rs-learning',name:'RS Learning'}]);
+  assert.equal(fake.settings.kanban.tasks.find(one=>one.id===kept.id).tenant,'rs-learning','an archived Card keeps the slug');
+  // A removal sent again finds no line; the last line removed leaves business-lines with none.
+  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineGone'});
+  assert.equal((await removeBusinessLine(db,{company:rs,slug:'courses'})).outcome,'businessLineInUse');
+  fake.settings.kanban.tasks.filter(one=>one.tenant==='courses').forEach(one=>{ one.status='archived'; });
+  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'courses'}),{outcome:'businessLineRemoved',slug:'courses',archived:1});
+  assert.deepEqual(await readBusinessLines(db,rs),{state:'found',lines:[]});
+  for(const language of ['en','ar']) for(const key of ['businessLineRemoved','logActBusinessLineRemoved']) assert.notEqual(i18n(language).t(key),key,`${language} ${key}`);
+ } finally { await fake.close(); }
+});
+
+test('a removal cut short is finished when sent again, and a refusal or an unread board writes nothing', async () => {
+ const fake=await withSpace();
+ try {
+  const db=session();
+  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  const all=skillOf(fake,'business-lines');
+  // The plugin cannot delete: nothing else is written.
+  fake.settings.lineSkillRemoveFail=true; db.logged.length=0;
+  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineFailed'});
+  assert.equal(skillOf(fake,'business-lines'),all); assert.deepEqual(db.logged,[]);
+  fake.settings.lineSkillRemoveFail=false;
+  // Its own Skill already gone (a removal cut short after it): the line is still listed, and is removed.
+  fake.settings.skills.get(space).delete('line-rs-learning');
+  assert.equal((await removeBusinessLine(db,{company:rs,slug:'rs-learning'})).outcome,'businessLineRemoved');
+  assert.deepEqual((await readBusinessLines(db,rs)).lines,[]);
+  // An Administrator alone; the refusal writes nothing.
+  await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'});
+  const refused=session(); const rpc=refused.rpc; refused.rpc=async(name,args)=>name==='check_business_line_removal'?{data:null,error:{message:'businessLineNotAllowed'}}:rpc(name,args);
+  assert.deepEqual(await removeBusinessLine(refused,{company:rs,slug:'courses'}),{outcome:'businessLineNotAllowed'});
+  assert.ok(skillOf(fake,'line-courses'));
+  assert.deepEqual(refused.logged,[]);
+ } finally { await fake.close(); }
+});
+
+test('an archived Card of a removed line shows its old name, marked as not a line', async () => {
+ const fake=await withSpace();
+ try {
+  const db=session();
+  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'});
+  card(fake,'rs-learning','archived');
+  assert.equal((await removeBusinessLine(db,{company:rs,slug:'rs-learning'})).outcome,'businessLineRemoved');
+  const lines=(await readBusinessLines(db,rs)).lines;
+  const engine=await companyEngine(rs);
+  const archived=await engine.board.archived();
+  const {cardLine}=await import('../lib/business-lines-skill.mjs');
+  assert.deepEqual(archived.cards.map(one=>cardLine(one.tenant,lines)),[{kind:'other',name:'rs-learning'}]);
+ } finally { await fake.close(); }
+});
+
+// The plugin's Python, with a stand-in of the Engine's own Skill tools (the dashboard's profile scope, _find_skill,
+// _delete_skill and the prompt cache) over a folder of the test's.
+const removal=String.raw`
+import contextlib, importlib.util, json, pathlib, shutil, sys, types
+spec = importlib.util.spec_from_file_location('lines', pathlib.Path(sys.argv[1]) / 'lines.py')
+lines = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(lines)
+root = pathlib.Path(sys.argv[2])
+space = 'cs-' + '0' * 31 + '1'
+(root / space / 'skills' / 'line-rs-learning').mkdir(parents=True)
+(root / space / 'skills' / 'line-rs-learning' / 'SKILL.md').write_text('# RS Learning')
+(root / space / 'skills' / 'business-lines').mkdir(parents=True)
+scoped, deleted, cleared = [], [], []
+here = {'home': None}
+@contextlib.contextmanager
+def scope(profile):
+    if not (root / profile).exists():
+        raise LookupError(f"Profile '{profile}' does not exist.")
+    scoped.append(profile); here['home'] = root / profile
+    try:
+        yield None
+    finally:
+        here['home'] = None
+def find(name):
+    path = here['home'] / 'skills' / name
+    return {'path': path} if path.exists() else None
+failing = {'delete': False}
+def delete(name, absorbed_into=None):
+    deleted.append([name, absorbed_into])
+    if failing['delete']:
+        return {'success': False, 'error': 'disk full'}
+    shutil.rmtree(here['home'] / 'skills' / name)
+    return {'success': True}
+skills = types.SimpleNamespace(scope=scope, find=find, delete=delete, cleared=lambda: cleared.append(True))
+out = {}
+out['removed'] = lines.remove_skill(space, 'rs-learning', skills=skills)
+out['again'] = lines.remove_skill(space, 'rs-learning', skills=skills)
+for name, call in (('other_profile', lambda: lines.remove_skill('co-' + '0' * 32, 'rs-learning', skills=skills)),
+                   ('bad_slug', lambda: lines.remove_skill(space, '../business-lines', skills=skills)),
+                   ('none_slug', lambda: lines.remove_skill(space, 'none', skills=skills)),
+                   ('missing_space', lambda: lines.remove_skill('cs-' + 'f' * 32, 'rs-learning', skills=skills))):
+    try:
+        call(); out[name] = 'accepted'
+    except Exception as error:
+        out[name] = type(error).__name__
+(root / space / 'skills' / 'line-courses').mkdir(parents=True)
+failing['delete'] = True
+try:
+    lines.remove_skill(space, 'courses', skills=skills)
+except RuntimeError as error:
+    out['failed'] = str(error)
+out['left'] = sorted(path.name for path in (root / space / 'skills').iterdir())
+out['deleted'] = deleted
+out['cleared'] = len(cleared)
+print(json.dumps(out))
+`;
+
+test('the plugin deletes only a line\'s own Skill of a shared space, and a Skill already gone is left', async () => {
+ const { spawnSync } = await import('node:child_process');
+ const { mkdtempSync, rmSync } = await import('node:fs');
+ const { tmpdir } = await import('node:os');
+ const { join } = await import('node:path');
+ const folder=mkdtempSync(join(tmpdir(),'line-skill-'));
+ try {
+  const ran=spawnSync('python3',['-c',removal,'lib/engine/gtmworks-plugin',folder],{encoding:'utf8'});
+  assert.equal(ran.status,0,ran.stderr);
+  const out=JSON.parse(ran.stdout);
+  assert.deepEqual(out.removed,{space:`cs-${'0'.repeat(31)}1`,slug:'rs-learning',removed:true});
+  assert.deepEqual(out.again,{space:`cs-${'0'.repeat(31)}1`,slug:'rs-learning',removed:false});
+  assert.deepEqual([out.other_profile,out.bad_slug,out.none_slug,out.missing_space],['ValueError','ValueError','ValueError','LookupError']);
+  assert.equal(out.failed,'disk full');
+  assert.deepEqual(out.left,['business-lines','line-courses'],'business-lines stays; a failed delete leaves its Skill');
+  assert.deepEqual(out.deleted,[['line-rs-learning',''],['line-courses','']]);
+  assert.equal(out.cleared,1,'the prompt cache is cleared after a delete only');
+ } finally { rmSync(folder,{recursive:true,force:true}); }
 });
