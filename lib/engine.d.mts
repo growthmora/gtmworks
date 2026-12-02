@@ -86,6 +86,7 @@ export type StandingRevoke={state:'revoked'|'gone'|'refused'|'unreachable'|'fail
 export type RoutineSchedule={kind:string,expr:string|null,minutes:number|null,display:string|null};
 export type Routine={id:string,name:string,prompt:string,schedule:RoutineSchedule,timezone:string|null,on:boolean,state:'scheduled'|'paused'|'running'|'completed'|'error',nextRunAt:string|null,lastRunAt:string|null,lastStatus:'ok'|'failed'|null,lastError:string|null,toTeamChat:boolean,
  // Its own model (null: the Agent's) and the Skills its run loads (none: the Agent's own), as the Engine's job holds them (#1258).
+ // A provider the job holds with no model name reads as model ''.
  model:{provider:string|null,model:string}|null,skills:string[]};
 // A Routine's last result (#1029), read from the Engine when a person asks for it: null when it has not run yet.
 export type RoutineLastResult={state:'found',result:{at:string|null,outcome:'text'|'silent'|'empty'|'failed'|'running',text:string|null}|null}|{state:'missing'|'refused'|'unreachable'|'failed'};

@@ -398,11 +398,16 @@ test('a Routine\'s text, name, model and Skills are written to its own job and r
   const back=await editRoutine(at(fake,adsProfile),{id:routine.id,model:null,skills:[]});
   assert.equal(back.routine.model,null); assert.deepEqual(back.routine.skills,[]);
   assert.deepEqual([job().model,job().provider,job().skills],[null,null,[]]);
+  // A provider set alone on the job is its own, read as such, and putting it back on the Agent's model clears it.
+  Object.assign(job(),{model:null,provider:'openrouter'});
+  assert.deepEqual((await readRoutines(at(fake,adsProfile))).routines[0].model,{provider:'openrouter',model:''});
+  assert.equal((await editRoutine(at(fake,adsProfile),{id:routine.id,model:null})).routine.model,null);
+  assert.deepEqual([job().model,job().provider],[null,null]);
   // A job written before with only the legacy `skill` reads as that one Skill.
   Object.assign(job(),{skills:undefined,skill:'meta-ads'});
   assert.deepEqual((await readRoutines(at(fake,adsProfile))).routines[0].skills,['meta-ads']);
   // An Engine that answers without the change: not kept, with what it holds.
-  fake.settings.cronDrops.add('model');
+  fake.settings.cronDrops.add('model'); fake.settings.cronDrops.add('provider');
   const dropped=await editRoutine(at(fake,adsProfile),{id:routine.id,model:{provider:'anthropic',model:'claude-opus'}});
   assert.equal(dropped.state,'notKept'); assert.equal(dropped.routine.model,null);
   fake.settings.cronDrops.clear();

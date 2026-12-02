@@ -209,7 +209,7 @@ test('the Owner edits a Routine\'s text, gives it its own model and Skills and p
  expect(fake.settings.cronRunsUsed.at(-1)!.skills).toEqual([]);
 
  // An Engine that answers without the change: not kept, said in words, and the row shows what it holds.
- fake.settings.cronDrops.add('model');
+ fake.settings.cronDrops.add('model'); fake.settings.cronDrops.add('provider');
  await weekly.getByRole('button',{name:'Edit “Weekly ads”'}).click();
  await weekly.getByLabel('Model').selectOption('anthropic/claude-haiku');
  await weekly.getByRole('button',{name:'Save'}).click();

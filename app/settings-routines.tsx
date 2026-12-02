@@ -224,7 +224,7 @@ function NewRoutine({t,company,agents,agent,onClose}:{t:T,company:string,agents:
 // database. The model is one the Company may use on this Agent, or the Agent's own; the Skills are the Agent's, or none
 // for its own. A part refused or not kept says why, and the row shows what the Engine holds.
 type Choices={state:'loading'}|{state:'unread'}|({state:'found'}&Omit<Extract<RoutineChoices,{state:'found'}>,'state'>);
-const modelText=(model:{provider:string|null,model:string}|null)=>model?`${model.provider??''}${model.provider?'/':''}${model.model}`:'';
+const modelText=(model:{provider:string|null,model:string}|null)=>model?`${model.provider??''}${model.provider&&model.model?'/':''}${model.model}`:'';
 function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T,company:string,agent:string,routine:Routine,idPrefix:string,onClose:()=>void,onChanged:()=>void}) {
  const [pending,startTransition]=useTransition();
  const [name,setName]=useState(routine.name);
