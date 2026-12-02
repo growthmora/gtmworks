@@ -6,7 +6,7 @@ import { OverlayChrome } from '@/app/settings-overlay-chrome';
 import { BackLink, CloseButton, FocusReturn, OverlayFrame } from '@/app/settings-overlay-frame';
 import AccountChoicesView from '@/app/account-choices-view';
 import { AboutSection } from '@/app/settings-about';
-import { whatsNew } from '@/lib/updates.mjs';
+import { whatsNew } from './whats-new';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n, type Language } from '@/lib/i18n.mjs';
 import { untilDrawn, fakeClock } from './fake-clock';
@@ -274,7 +274,7 @@ test('a choice made with the keyboard keeps the focus while it is saved, and the
 // newest first, and opens the licenses.
 const about = (language: Language, version?: string) => render(<LanguageProvider language={language}>
  <OverlayChrome t={i18n(language).t} slug="rs-learning" companyName="RS Learning" role="viewer" readOnly section="about">
-  <AboutSection t={i18n(language).t} language={language} locale={i18n(language).locale} version={version}/>
+  <AboutSection t={i18n(language).t} language={language} locale={i18n(language).locale} version={version} entries={whatsNew}/>
  </OverlayChrome>
 </LanguageProvider>);
 
@@ -312,6 +312,6 @@ test('About in Arabic reads the Arabic release notes and names a main build and 
  expect(items[0].textContent).toContain(whatsNew[0].ar.title);
  expect(items[0].textContent).not.toContain(whatsNew[0].en.title);
  await expect.element(screen.getByRole('region', { name: 'التراخيص' }).getByRole('link', { name: /^ملاحظات الأطراف التانية/ })).toBeVisible();
- await screen.rerender(<LanguageProvider language="en"><AboutSection t={i18n('en').t} language="en" locale="en-US"/></LanguageProvider>);
+ await screen.rerender(<LanguageProvider language="en"><AboutSection t={i18n('en').t} language="en" locale="en-US" entries={whatsNew}/></LanguageProvider>);
  await expect.element(screen.getByRole('region', { name: 'Version' })).toHaveTextContent('VersiongtmworksBuilt from source');
 });

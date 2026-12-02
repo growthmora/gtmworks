@@ -2,13 +2,15 @@ import { test, expect } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { signIn } from './sign-in';
+import { readWhatsNew } from '../lib/whats-new.mjs';
 
 // #616: Your account offers Light, Dark and System, saved to the account, System following the device; About names the
 // installed version, lists What's new from the shipped release notes in the interface language, and opens the licenses.
 const viewer='20000000-0000-0000-0000-000000000004';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const saved=()=>JSON.parse(query(`select theme,language from public.people where id='${viewer}'`))[0] as {theme:string|null,language:string|null};
-const notes=JSON.parse(readFileSync('lib/whats-new.json','utf8')) as {issue:number,en:{title:string,body:string},ar:{title:string,body:string}}[];
+// What's new as the server reads it from its files (#1231).
+const notes=readWhatsNew();
 const dark='oklch(0.185 0 0)', light='rgb(250, 250, 250)';
 
 test('Your account: System follows the device, and Light or Dark stays chosen whatever the device shows',async({page})=>{
