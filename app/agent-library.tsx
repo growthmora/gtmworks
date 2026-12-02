@@ -37,7 +37,9 @@ type Read={key:string,state:'loading'}|{key:string,state:'found',entries:Library
 type LibraryItem={entry:LibraryRow,generated?:GeneratedRoot};
 // The row the reader asked to delete, waiting on their answer; `pending` while the delete is under way, and the reason
 // it did not happen when it did not.
-type Asking={name:string,pending:boolean,error:'notEmpty'|'failed'|null};
+// It belongs to the folder it was asked in (`at`, the read's key): an answer that lands after the reader has moved on
+// never brings the question back in another folder, where a yes would name a file of the same name there (Codex on #1265).
+type Asking={name:string,at:string,pending:boolean,error:'notEmpty'|'failed'|null};
 const newest=(entries:LibraryRow[])=>{ const times=entries.filter(entry=>!entry.isFolder&&typeof entry.time==='string').map(entry=>entry.time as string).sort(); return times.at(-1)??null; };
 
 export function AgentLibrary({company,slug,agent,name}:{company:string,slug:string;agent:string;name:string}) {
@@ -49,6 +51,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  // Read again after a delete: the folder's own read, with the place unchanged.
  const [version,setVersion]=useState(0);
  const deleteButtons=useRef(new Map<string,HTMLButtonElement>()); const keepButton=useRef<HTMLButtonElement>(null);
+ const placeNow=useRef('');
  const rootCrumb=useRef<HTMLButtonElement>(null); const rows=useRef(new Map<string,HTMLButtonElement>());
  // A move the reader made takes the focus where the reference puts it: the way back to the Library (lib-open focuses
  // #lib-root), and on the way back the folder's row itself. Drawing the panel never takes the focus.
@@ -77,6 +80,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
   return ()=>{ live=false; };
  },[company,agent,root,folder,key,atRoot,version]);
  const shown:Read=read.key===key?read:{key,state:'loading'};
+ useEffect(()=>{ placeNow.current=key; },[key]);
 
  // Once the folder is drawn, the move takes the focus; the first draw leaves it where it was.
  useEffect(()=>{
@@ -91,22 +95,27 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  useEffect(()=>{ if(asking&&!asking.pending&&!asking.error) keepButton.current?.focus(); },[asking]);
  const keep=()=>{ const file=asking?.name; setAsking(null); if(file) deleteButtons.current.get(file)?.focus(); };
  const remove=async(file:string)=>{
-  setAsking({name:file,pending:true,error:null});
+  const at=key;
+  setAsking({name:file,at,pending:true,error:null});
+  // An answer for a folder the reader has left changes nothing on the page but the toast of a delete done.
+  const here=()=>placeNow.current===at;
   try {
    const response=await fetch('/api/agent-files',{method:'DELETE',headers:{'content-type':'application/json'},cache:'no-store',
     body:JSON.stringify({company,agent,root,...(folder?{folder}:{}),name:file})});
    const body=response.ok?null:await response.json().catch(()=>null) as {error?:string}|null;
    // A file already gone (deleted from another tab, or by the Engine) is what the reader asked for: the folder is read
    // again rather than offering a retry that would fail the same way.
-   if(response.ok||body?.error==='agentLibraryMissing') { setAsking(null); if(response.ok) toast(t('agentLibraryDeleted',file)); setVersion(n=>n+1); rootCrumb.current?.focus(); return; }
-   setAsking({name:file,pending:false,error:body?.error==='agentLibraryNotEmpty'?'notEmpty':'failed'});
-  } catch { setAsking({name:file,pending:false,error:'failed'}); }
+   if(response.ok) toast(t('agentLibraryDeleted',file));
+   if(!here()) return;
+   if(response.ok||body?.error==='agentLibraryMissing') { setAsking(null); setVersion(n=>n+1); rootCrumb.current?.focus(); return; }
+   setAsking({name:file,at,pending:false,error:body?.error==='agentLibraryNotEmpty'?'notEmpty':'failed'});
+  } catch { if(here()) setAsking({name:file,at,pending:false,error:'failed'}); }
  };
  const deletable=root!=='work';
  const deleteButton=(entry:LibraryRow)=>deletable?<button type="button" className="circle-btn lib-dl" ref={node=>{ if(node) deleteButtons.current.set(entry.name,node); else deleteButtons.current.delete(entry.name); }}
   aria-label={t('agentLibraryDelete',entry.name)} title={t('agentLibraryDelete',entry.name)} aria-expanded={asking?.name===entry.name}
-  disabled={!!asking?.pending} onClick={()=>setAsking({name:entry.name,pending:false,error:null})}><ShellIcon name="x"/></button>:null;
- const question=asking&&deletable?<div className="panel-card lib-confirm">
+  disabled={!!asking?.pending} onClick={()=>setAsking({name:entry.name,at:key,pending:false,error:null})}><ShellIcon name="x"/></button>:null;
+ const question=asking&&deletable&&asking.at===key?<div className="panel-card lib-confirm">
   <p className="panel-empty">{t('agentLibraryDeleteAsk',asking.name,name)}</p>
   {asking.error&&<p className="set-err" role="alert">{asking.error==='notEmpty'?t('agentLibraryDeleteNotEmpty',asking.name):t('agentLibraryDeleteFailed',asking.name)}</p>}
   <div className="panel-form__row panel-form__row--end">

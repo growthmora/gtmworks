@@ -18,7 +18,7 @@ const file = (name: string): Row => ({ name, isFolder: false, size: 3, time: at,
 const folder = (name: string, files: number): Row => ({ name, isFolder: true, size: null, time: null, files, latest: null });
 
 const engine = (answer: (name: string) => Response = () => new Response(JSON.stringify({ deleted: true }), { status: 200 })) => {
- const state = { images: [file('promo.png'), folder('drafts', 1)] as Row[], work: [file('brief.md')] as Row[], deletes: [] as unknown[] };
+ const state = { images: [file('promo.png'), folder('drafts', 1)] as Row[], videos: [] as Row[], work: [file('brief.md')] as Row[], deletes: [] as unknown[] };
  vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
   const url = new URL(String(input), 'http://localhost');
   if (init?.method === 'DELETE') {
@@ -29,7 +29,7 @@ const engine = (answer: (name: string) => Response = () => new Response(JSON.str
    return response;
   }
   const root = url.searchParams.get('root') ?? 'work';
-  const entries = root === 'images' ? state.images : root === 'videos' ? [] : state.work;
+  const entries = root === 'images' ? state.images : root === 'videos' ? state.videos : state.work;
   return new Response(JSON.stringify({ folder: '', entries }), { status: 200, headers: { 'Content-Type': 'application/json' } });
  }));
  return state;
@@ -86,6 +86,30 @@ test('a file already gone when the reader says yes is not offered again: the fol
  await expect.element(screen.getByText('promo.png')).not.toBeInTheDocument();
  expect(screen.container.querySelector('[role="alert"]')).toBeNull();
  expect(toast).not.toHaveBeenCalled();
+});
+
+test('a delete still under way when the reader leaves the folder never asks again in another one', async () => {
+ // The generated images and videos folders each hold a file called promo.png; the delete is answered only once the
+ // reader has gone back to the Library and into the videos folder.
+ let answer: (response: Response) => void = () => {};
+ const state = engine(() => new Response(JSON.stringify({ error: 'agentLibraryUnreadable' }), { status: 503 }));
+ state.videos = [file('promo.png')];
+ const plain = globalThis.fetch;
+ vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => init?.method === 'DELETE'
+  ? (state.deletes.push(JSON.parse(String(init.body))), await new Promise<Response>(resolve => { answer = resolve; }))
+  : plain(input, init)));
+ const screen = await drawn();
+ await screen.getByRole('button', { name: /^Generated images/ }).click();
+ await screen.getByRole('button', { name: 'Delete promo.png' }).click();
+ await screen.getByRole('button', { name: 'Delete', exact: true }).click();
+ await screen.getByRole('button', { name: 'Library of Lead' }).click();
+ await screen.getByRole('button', { name: /^Generated videos/ }).click();
+ await expect.element(screen.getByRole('button', { name: 'Delete promo.png' })).toBeVisible();
+ answer(new Response(JSON.stringify({ error: 'agentLibraryUnreadable' }), { status: 503 }));
+ await new Promise(resolve => setTimeout(resolve, 50));
+ expect(screen.container.querySelector('.lib-confirm')).toBeNull();
+ expect(screen.container.querySelector('[role="alert"]')).toBeNull();
+ expect(state.deletes).toHaveLength(1);
 });
 
 test('a folder that still holds files says so, and a failure says to try again, in both languages', async () => {

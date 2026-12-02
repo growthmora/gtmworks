@@ -67,6 +67,9 @@ await main(async()=>{
  check('a file of the images folder',deleted.state==='deleted'&&!exists(`${images}/two.png`),JSON.stringify(deleted));
  const linked=await deleteAgentFile(at,{name:'inside-link.png',root:'images'});
  check('a link to the memory is not listed, so never deleted',linked.state==='missing'&&exists(`${home}/memories/MEMORY.md`),JSON.stringify(linked));
+ on(`echo first > ${images}/original.png`,`ln -sf ${images}/original.png ${images}/alias.png`);
+ const alias=await deleteAgentFile(at,{name:'alias.png',root:'images'});
+ check('a link to another file of the same folder is never deleted',alias.state==='missing'&&exists(`${images}/original.png`)&&exists(`${images}/alias.png`,'-L'),JSON.stringify(alias));
  const full=await deleteAgentFile(at,{name:'full',root:'images'});
  check('a folder that holds a file',full.state==='notEmpty'&&exists(`${images}/full/a.png`),JSON.stringify(full));
  const kept=await deleteAgentFile(at,{name:'seed.txt',root:'work'});

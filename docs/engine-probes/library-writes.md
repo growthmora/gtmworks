@@ -31,7 +31,7 @@ Engine. An answer that differs from the one below exits non-zero. **Run it again
 - **Delete in the generated images and videos folders** (`lib/engine/files.mjs` `deleteAgentFile`): the folder is listed
   first and the entry must be one it lists as its own: a listing leaves out every entry the Engine resolved somewhere
   else (#194's guard), so a link to another file is never named and the Engine never follows one for gtmworks. The
-  driver's run (section 4 of the probe): a file is deleted; the link to the memory is `missing` and the memory is kept; a
+  driver's run (section 4 of the probe): a file is deleted; the link to the memory is `missing` and the memory is kept; a link to another file of the same folder (`alias.png` to `original.png`) is `missing` too, and both are kept; a
   full folder is `notEmpty`; the work folder and `..`, `/etc/hostname` and a `..` folder are `invalid` before the Engine
   is asked; a folder holding a link out of `/opt/data` is unreadable (`refused`) and nothing in it is deleted.
 - **Nothing in the work folder.** The route and the screen refuse it; #1263 builds the three in gtmworks's plugin, where

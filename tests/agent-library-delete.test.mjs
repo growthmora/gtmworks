@@ -128,6 +128,12 @@ test('a link the folder holds to a file elsewhere is never deleted: the Engine w
   assert.deepEqual(await deleteAgentFile(at,{name:'promo.png',root:'images'}),{state:'missing'});
   assert.deepEqual(fake.settings.deleted,[]);
   assert.deepEqual(fake.settings.files.get(`${home}/memories`)?.map(entry=>entry.name),['MEMORY.md']);
+  // A link to another file of the same folder is not deleted either: the Engine would delete the file it points at
+  // (Codex on #1265), so only an entry that resolves to itself is deleted.
+  fake.settings.images.set(profile,[{name:'original.png',size:3,mtime},{name:'alias.png',size:3,mtime,resolves:`${images}/original.png`}]);
+  assert.deepEqual(await deleteAgentFile(at,{name:'alias.png',root:'images'}),{state:'missing'});
+  assert.deepEqual(fake.settings.deleted,[]);
+  assert.deepEqual(await names(at,'','images'),['original.png','alias.png']);
   // A folder that is itself a link elsewhere is not this Library's folder at all.
   fake.settings.resolved.set(`${images}/drafts`,`${home}/memories`);
   fake.settings.images.set(profile,[{name:'drafts',isFolder:true}]);
