@@ -6,7 +6,9 @@
 // place with its own count and the newest file's day, a file downloads from the address beside it, and the preview dialog
 // is #195. The root leads with the Agent's generated images and generated videos (#1141), each a folder of its own and
 // one row whatever the work folder holds. Nothing here names the Engine, and no path on its disk reaches this page: each row is a name, a size, a
-// time and a folder or a file.
+// time and a folder or a file. Inside the generated images or videos folder each row can be deleted, after the reader says
+// yes to the question drawn above the list (#1260): DELETE /api/agent-files, which refuses a folder that still holds files.
+// The work folder offers no delete: the pinned Engine has no route that writes it (#1263).
 import { useEffect, useRef, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { FileName } from '@/components/file-name';
@@ -33,6 +35,9 @@ type GeneratedRead=Record<GeneratedRoot,LibraryRow[]|null>;
 type Read={key:string,state:'loading'}|{key:string,state:'found',entries:LibraryRow[],generated:GeneratedRead|null}|{key:string,state:'failed'};
 // One drawn row: a folder or file of the folder open, and which generated folder it is, when it is one itself.
 type LibraryItem={entry:LibraryRow,generated?:GeneratedRoot};
+// The row the reader asked to delete, waiting on their answer; `pending` while the delete is under way, and the reason
+// it did not happen when it did not.
+type Asking={name:string,pending:boolean,error:'notEmpty'|'failed'|null};
 const newest=(entries:LibraryRow[])=>{ const times=entries.filter(entry=>!entry.isFolder&&typeof entry.time==='string').map(entry=>entry.time as string).sort(); return times.at(-1)??null; };
 
 export function AgentLibrary({company,slug,agent,name}:{company:string,slug:string;agent:string;name:string}) {
@@ -40,6 +45,10 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  const [place,setPlace]=useState<Place>({root:'work',path:[]});
  const [read,setRead]=useState<Read>({key:'',state:'loading'});
  const [preview,setPreview]=useState<PreviewFile|null>(null);
+ const [asking,setAsking]=useState<Asking|null>(null);
+ // Read again after a delete: the folder's own read, with the place unchanged.
+ const [version,setVersion]=useState(0);
+ const deleteButtons=useRef(new Map<string,HTMLButtonElement>()); const keepButton=useRef<HTMLButtonElement>(null);
  const rootCrumb=useRef<HTMLButtonElement>(null); const rows=useRef(new Map<string,HTMLButtonElement>());
  // A move the reader made takes the focus where the reference puts it: the way back to the Library (lib-open focuses
  // #lib-root), and on the way back the folder's row itself. Drawing the panel never takes the focus.
@@ -66,7 +75,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
     const generated=lists?Object.fromEntries(generatedRoots.map((at,n)=>[at,lists[n]])) as GeneratedRead:null;
     setRead(entries?{key,state:'found',entries,generated}:{key,state:'failed'}); });
   return ()=>{ live=false; };
- },[company,agent,root,folder,key,atRoot]);
+ },[company,agent,root,folder,key,atRoot,version]);
  const shown:Read=read.key===key?read:{key,state:'loading'};
 
  // Once the folder is drawn, the move takes the focus; the first draw leaves it where it was.
@@ -77,8 +86,34 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
   moving.current=null;
  },[read,key]);
 
- const open=(item:LibraryItem)=>{ moving.current='in'; setPlace(item.generated?{root:item.generated,path:[]}:{root,path:[...place.path,item.entry.name]}); };
- const up=()=>{ backTo.current=root!=='work'?generatedLabel[root]:place.path[place.path.length-1]??null; moving.current='out'; setPlace({root:'work',path:root!=='work'?[]:place.path.slice(0,-1)}); };
+ // The question takes the focus on its Cancel, as the memory's reset does; leaving it gives the focus back to the row's
+ // Delete, and a delete done gives it to the way back to the Library, since the row is gone.
+ useEffect(()=>{ if(asking&&!asking.pending&&!asking.error) keepButton.current?.focus(); },[asking]);
+ const keep=()=>{ const name=asking?.name; setAsking(null); if(name) deleteButtons.current.get(name)?.focus(); };
+ const remove=async(name:string)=>{
+  setAsking({name,pending:true,error:null});
+  try {
+   const response=await fetch('/api/agent-files',{method:'DELETE',headers:{'content-type':'application/json'},cache:'no-store',
+    body:JSON.stringify({company,agent,root,...(folder?{folder}:{}),name})});
+   if(response.ok) { setAsking(null); toast(t('agentLibraryDeleted',name)); setVersion(n=>n+1); rootCrumb.current?.focus(); return; }
+   const body=await response.json().catch(()=>null) as {error?:string}|null;
+   setAsking({name,pending:false,error:body?.error==='agentLibraryNotEmpty'?'notEmpty':'failed'});
+  } catch { setAsking({name,pending:false,error:'failed'}); }
+ };
+ const deletable=root!=='work';
+ const deleteButton=(entry:LibraryRow)=>deletable?<button type="button" className="circle-btn lib-dl" ref={node=>{ if(node) deleteButtons.current.set(entry.name,node); else deleteButtons.current.delete(entry.name); }}
+  aria-label={t('agentLibraryDelete',entry.name)} title={t('agentLibraryDelete',entry.name)} aria-expanded={asking?.name===entry.name}
+  disabled={!!asking?.pending} onClick={()=>setAsking({name:entry.name,pending:false,error:null})}><ShellIcon name="x"/></button>:null;
+ const question=asking&&deletable?<div className="panel-card lib-confirm">
+  <p className="panel-empty">{t('agentLibraryDeleteAsk',asking.name,name)}</p>
+  {asking.error&&<p className="set-err" role="alert">{asking.error==='notEmpty'?t('agentLibraryDeleteNotEmpty',asking.name):t('agentLibraryDeleteFailed',asking.name)}</p>}
+  <div className="panel-form__row panel-form__row--end">
+   <button ref={keepButton} type="button" className="btn btn--secondary" disabled={asking.pending} onClick={keep}>{t('cancel')}</button>
+   <button type="button" className="btn btn--primary" aria-busy={asking.pending} disabled={asking.pending} onClick={()=>void remove(asking.name)}>{t('agentLibraryDeleteConfirm')}</button>
+  </div></div>:null;
+
+ const open=(item:LibraryItem)=>{ setAsking(null); moving.current='in'; setPlace(item.generated?{root:item.generated,path:[]}:{root,path:[...place.path,item.entry.name]}); };
+ const up=()=>{ setAsking(null); backTo.current=root!=='work'?generatedLabel[root]:place.path[place.path.length-1]??null; moving.current='out'; setPlace({root:'work',path:root!=='work'?[]:place.path.slice(0,-1)}); };
 
  const entries=shown.state==='found'?shown.entries:null;
  const generated=shown.state==='found'?shown.generated:null;
@@ -116,7 +151,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
     <span className="panel-row__d lib-1l">{entry.files===null?null:entry.files===0?t('agentLibraryFolderEmptyRow')
      :<>{filesWord(entry.files)}{entry.latest?<> {t('agentLibraryLatest')} <FeedWhen value={entry.latest}/></>:null}</>}</span></span>
    <ShellIcon name="chevron" className="lib-chev"/>
-  </button></li>
+  </button>{deleteButton(entry)}</li>
   :<li key={entry.name} className="panel-row lib-file">
    <button type="button" className="lib-file__main" aria-haspopup="dialog" ref={node=>{ if(node) rows.current.set(entry.name,node); else rows.current.delete(entry.name); }} onClick={()=>openFile(entry)}>
     {thumb(entry)}
@@ -124,6 +159,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
      <span className="panel-row__d lib-1l">{entry.size===null?null:<bdi dir="ltr">{fileSize(entry.size)}</bdi>}{entry.time?<>{entry.size===null?null:' · '}<FeedWhen value={entry.time}/></>:null}</span></span>
    </button>
    <a className="circle-btn lib-dl" href={download(entry)} download onClick={()=>toast(t('agentLibraryDownloading',entry.name),{icon:'download'})} aria-label={t('agentLibraryDownload',entry.name)} title={t('agentLibraryDownload',entry.name)}><ShellIcon name="download"/></a>
+   {deleteButton(entry)}
   </li>;})}</ul>:null;
 
  // The Library says it holds nothing only when every one of its roots does; an empty folder says it is empty.
@@ -150,6 +186,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
    <ShellIcon name="chevron"/>
    <h3 className="lib-crumbs__cur" id="dp-lib-cur" aria-current="location">{current} <span className="muted num">{count}</span></h3>
   </nav>
+  {question}
   {drawn??blank}
  </section>{dialog}</>;
 }

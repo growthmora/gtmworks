@@ -571,6 +571,10 @@
 .gw .lib-thumb img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; }
 .gw .details .lib-dl { width: 32px; height: 32px; margin-inline-end: 6px; }
 .gw .details .lib-dl .gw-icon { width: 16px; height: 16px; }
+/* A row of a generated folder deleted (#1260): the question drawn above the list, as the memory's reset asks (.mem-confirm). */
+.gw .details .lib-confirm { display: grid; gap: var(--s2); padding: var(--s2) var(--s1) var(--s1); }
+.gw .details .lib-confirm :is(.panel-empty, .set-err) { margin: 0; padding: 0 var(--s2); }
+.gw .details .lib-confirm .btn { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 var(--s3); border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); white-space: nowrap; }
 .gw .details .lib-empty { display: grid; justify-items: center; gap: 6px; padding: var(--s5) var(--s3); text-align: center; color: var(--gw-text-3); }
 .gw .details .lib-empty .gw-icon { width: 22px; height: 22px; }
 .gw .details .lib-empty p { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.6; max-width: 32ch; text-wrap: pretty; }

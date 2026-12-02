@@ -13,3 +13,6 @@ export type PreviewKind='image'|'text'|'table'|'none';
 export type LibraryPreviewBody={name:string,kind:PreviewKind,type:string,byteSize:number,truncated:boolean,text:string|null};
 export type PreviewView={state:'found',preview:LibraryPreviewBody}|{state:'missing'|'refused'|'unreachable'|'invalid'|'tooLarge'|'failed'|'sandboxStopped',preview:null};
 export function agentFilePreview(db:SupabaseClient,request:{company:string,agent:string,folder?:unknown,name:unknown,root?:unknown}):Promise<PreviewView>;
+// One file or one empty folder of a generated root deleted, checked and logged (#1260).
+export type LibraryDeleteView={state:'deleted'|'invalid'|'missing'|'notAllowed'|'notEmpty'|'refused'|'unreachable'|'failed'};
+export function agentFileDelete(db:SupabaseClient,request:{company:string,agent:unknown,folder?:unknown,name:unknown,root?:unknown}):Promise<LibraryDeleteView>;
