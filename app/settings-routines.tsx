@@ -260,7 +260,8 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  const save=(event:React.FormEvent)=>{
   event.preventDefault();
   const base=opened.current;
-  const textChanged=name.trim()!==base.name||text.trim()!==base.prompt;
+  const nameChanged=name.trim()!==base.name; const promptChanged=text.trim()!==base.prompt;
+  const textChanged=nameChanged||promptChanged;
   const skillsChanged=!!found&&(skills.length!==base.skills.length||skills.some(skill=>!base.skills.includes(skill)));
   // Clearing the text asks for Skills in its place; a Routine that had no text already (its Skills or a script drive it)
   // keeps none, and the Engine refuses a job left with nothing to run.
@@ -268,7 +269,8 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
   if(text.trim()!==base.prompt&&!text.trim()&&!finalSkills.length) { setEmpty(true); document.getElementById(`${idPrefix}-text`)?.focus(); return; }
   startTransition(async()=>{
    setFailed([]);
-   const textChange:[RoutineAction,Record<string,unknown>][]=textChanged?[['edit',{name:name.trim(),prompt:text.trim()}]]:[];
+   // Only the part the person changed is sent: a name saved alone leaves the text another person wrote meanwhile.
+   const textChange:[RoutineAction,Record<string,unknown>][]=textChanged?[['edit',{...(nameChanged?{name:name.trim()}:{}),...(promptChanged?{prompt:text.trim()}:{})}]]:[];
    const skillsChange:[RoutineAction,Record<string,unknown>][]=skillsChanged?[['skills',{skills}]]:[];
    const modelChange:[RoutineAction,Record<string,unknown>][]=found&&model!==base.model?[['model',{model:model||null}]]:[];
    // In the order the Engine accepts each step: text given before Skills are taken away, Skills given before the text is.
@@ -278,7 +280,7 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
     const answer=await send(company,agent,action,{routine:routine.id,...fields});
     if(answer.error) { errors.push(answer.error); continue; }
     done++; unlogged||=answer.unlogged;
-    if(action==='edit') opened.current={...opened.current,name:name.trim(),prompt:text.trim()};
+    if(action==='edit') opened.current={...opened.current,...(nameChanged?{name:name.trim()}:{}),...(promptChanged?{prompt:text.trim()}:{})};
     if(action==='model') opened.current={...opened.current,model};
     if(action==='skills') opened.current={...opened.current,skills};
    }

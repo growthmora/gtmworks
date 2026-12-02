@@ -450,6 +450,16 @@ test('a Routine\'s text, model and Skills are changed as the reader, checked aga
   assert.equal(text.state,'done'); assert.equal(text.routine.name,'Weekly ads');
   assert.deepEqual([job().name,job().prompt],['Weekly ads','Send the weekly ads report']);
   assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_text_changed',routine:'Weekly ads',value:'name text'});
+  // A name saved alone leaves the text another person wrote meanwhile, and a text saved alone leaves the name.
+  job().prompt='Send the weekly ads report, by campaign';
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads report',access})).state,'done');
+  assert.deepEqual([job().name,job().prompt],['Weekly ads report','Send the weekly ads report, by campaign']);
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_text_changed',routine:'Weekly ads report',value:'name'});
+  job().name='Weekly ads';
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,prompt:'Send the weekly ads report',access})).state,'done');
+  assert.deepEqual([job().name,job().prompt],['Weekly ads','Send the weekly ads report']);
+  assert.equal(plain(logged.at(-1)).value,'text');
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,access})).state,'invalid','an edit names a part');
   const model=await changeAgentRoutine(db,{company,agent:ads,action:'model',routine:routine.id,model:'anthropic/claude-haiku',access});
   assert.equal(model.state,'done'); assert.deepEqual(model.routine.model,{provider:'anthropic',model:'claude-haiku'});
   assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_model_changed',routine:'Weekly ads',value:'anthropic/claude-haiku'});
