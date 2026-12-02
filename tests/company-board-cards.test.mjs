@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
-import { assignCompanyCard, dateCompanyCard } from '../lib/company-board-cards.mjs';
+import { assignCompanyCard, dateCompanyCard, makeCompanyCard } from '../lib/company-board-cards.mjs';
+import { companyEngine } from '../lib/engine/handle.mjs';
+import { makeSharedSpace } from '../lib/shared-skills.mjs';
+import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
 // #912: a Card's Assignee and publishing date reach a Card by its id as the board shows it. A Card with no Agent is the
 // reader's to give or date only by the board's rule (lib/company-board.mjs shownWithoutAgent): an Administrator's always,
@@ -58,5 +61,27 @@ test('a Card with no Agent the board would not show the reader is not theirs to 
   assert.equal(kanban.tasks.find(task=>task.id===bare).assignee,profileOf(ads));
   // A Card with an Agent is reached as before, by its Agent alone.
   assert.deepEqual(await dateCompanyCard(member,{company,me:mona,card:bare,publishOn:'2026-12-25'}),{state:'dated'});
+ } finally { await fake.close(); }
+});
+
+// #1161 (spec #1050): New card names a Card's Business line by its slug, the Engine's `tenant`; Whole Company sends none.
+// A slug that is not one of the Company's lines, as its business-lines Skill reads now, is refused before anything
+// reaches the Engine: a typed name, a line removed meanwhile, or any line of a Company that has none.
+test('a Card made under a line carries its slug as its tenant, Whole Company none, and a name that is not a line is refused (#1161)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const make=(line,title='A card')=>makeCompanyCard(reader(),{company,person:omar,key:crypto.randomUUID(),title,description:'',assignee:'',publishOn:'',line});
+  // No shared space yet, so no line: any slug is refused, Whole Company is made.
+  assert.deepEqual(await make('rs-learning'),{state:'lineInvalid'});
+  assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
+  fake.settings.skills.get(`cs-${company.replaceAll('-','')}`).set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}]));
+  const tenantOf=async made=>{ assert.equal(made.state,'made'); return kanban.tasks.find(task=>task.id===made.id).tenant??null; };
+  assert.equal(await tenantOf(await make('rs-learning','Platform reel')),'rs-learning');
+  assert.equal(await tenantOf(await make('','Odoo invoices')),null);
+  assert.equal(await tenantOf(await make(undefined,'Shared page')),null);
+  const before=kanban.tasks.length;
+  for(const line of ['RS Learning','Spring launch','courses','rs-learning ',42]) assert.deepEqual(await make(line),{state:line===42?'invalid':'lineInvalid'},String(line));
+  assert.equal(kanban.tasks.length,before,'nothing was made on the Engine');
  } finally { await fake.close(); }
 });

@@ -66,6 +66,7 @@
   .gw.nc-dlg .modal__foot--end .btn { position: relative; }
   .gw.nc-dlg .modal__foot--end .btn::before { content: ""; position: absolute; inset: -4px 0; }
 }
-/* A Card's Project, named when it is made (#837): the Engine's tenant. */
-.gw.nc-dlg .nc-proj { width: 160px; height: 36px; flex: none; }
-@media (max-width: 767px) { .gw.nc-dlg .nc-proj { flex: 1 1 100%; width: auto; } }
+/* A Card's Business line, chosen when it is made (#1161): the Engine's tenant. Its menu opens under its own button's end. */
+.gw.nc-dlg .nc-line { max-width: 200px; flex: none; }
+.gw.nc-dlg .menu.nc-line-menu { inset-inline-start: auto; inset-inline-end: 0; min-width: 200px; }
+@media (max-width: 599px) { .gw.nc-dlg .nc-line { max-width: 100%; } .gw.nc-dlg .menu.nc-line-menu { inset-inline-start: 0; inset-inline-end: auto; } }

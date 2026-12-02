@@ -12,6 +12,8 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // Cards of the value chosen; each Card shows its line on the board and in its details, an old name marked as not a line.
 // A line made in Settings is in the filter at once. A Company with no lines shows no filter and no line. The Arabic words
 // are «خط العمل», «كل خطوط العمل», «الشركة كلها» and «مش خط عمل», and the word Project is gone in both languages.
+// New card (#1161) offers the lines and Whole company as a choice, never a typed name, starting on the line the board
+// is filtered by; the server refuses a slug that is not one of the Company's lines.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
@@ -19,9 +21,10 @@ const space=`cs-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const omar=`(select id from auth.users where email='omar@example.com')`;
 const board='/c/rs-learning/work/board';
-const lines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.'},{slug:'courses',name:'Offline courses',description:'Workshops in Cairo.'}];
+const lines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.'},{slug:'offline-courses',name:'Offline courses',description:'Workshops in Cairo.'}];
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const cards:Record<string,string>={};
+const tenantOf=(title:string)=>fake.settings.kanban.tasks.find(found=>found.title===title)?.tenant??null;
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
@@ -71,11 +74,13 @@ test('the board offers every line, Whole company and a name that is not a line, 
  // A Card made while a line is chosen is made in it: its tenant is the line's slug.
  await page.getByRole('button',{name:'New card'}).click();
  const dialog=page.getByRole('dialog',{name:'New card'});
+ await expect(dialog.getByRole('button',{name:'Business line: RS Learning'})).toBeVisible();
+ await expect(dialog.locator('input[type="text"], textarea')).toHaveCount(2);
  await dialog.getByPlaceholder('Title').fill('Platform reel');
  await dialog.getByRole('button',{name:'Add card'}).click();
  await expect(dialog).toHaveCount(0);
  await expect(shownCards(page)).toHaveCount(2);
- expect(fake.settings.kanban.tasks.find(found=>found.title==='Platform reel')!.tenant).toBe('rs-learning');
+ expect(tenantOf('Platform reel')).toBe('rs-learning');
  await choose(page,'Whole company');
  await expect(shownCards(page)).toHaveCount(1);
  await expect(cardOn(page,cards.whole)).toBeVisible();
@@ -122,6 +127,16 @@ test('a line made in Settings is in the board\'s filter at once',async({page})=>
  await filterButton(page).click();
  await expect(page.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['All lines','RS Learning','Offline courses','Whole company','Spring launchnot a line']);
  await page.keyboard.press('Escape');
+ // And in New card, where a Card is made under it.
+ await page.getByRole('button',{name:'New card'}).click();
+ const dialog=page.getByRole('dialog',{name:'New card'});
+ await dialog.getByRole('button',{name:'Business line: Whole company'}).click();
+ await expect(dialog.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['RS Learning','Offline courses','Whole company']);
+ await dialog.getByRole('menuitemradio',{name:'Offline courses'}).click();
+ await dialog.getByPlaceholder('Title').fill('Workshop poster');
+ await dialog.getByRole('button',{name:'Add card'}).click();
+ await expect(dialog).toHaveCount(0);
+ expect(tenantOf('Workshop poster')).toBe('offline-courses');
  setLines(lines);
 });
 
@@ -134,6 +149,14 @@ test('in Arabic the filter, its values and a Card\'s line read in Egyptian Arabi
  await expect(page.getByRole('menu',{name:'خط العمل'}).getByRole('menuitemradio')).toHaveText(['كل خطوط العمل','RS Learning','Offline courses','الشركة كلها','Spring launchمش خط عمل']);
  await page.getByRole('menu',{name:'خط العمل'}).getByRole('menuitemradio',{name:'الشركة كلها'}).click();
  await expect(filterButton(page,'خط العمل: الشركة كلها')).toBeFocused();
+ await page.getByRole('button',{name:'بطاقة جديدة'}).click();
+ const dialog=page.getByRole('dialog',{name:'بطاقة جديدة'});
+ await dialog.getByRole('button',{name:'خط العمل: الشركة كلها'}).click();
+ await expect(dialog.getByRole('menu',{name:'خط العمل'}).getByRole('menuitemradio')).toHaveText(['RS Learning','Offline courses','الشركة كلها']);
+ await expect(dialog).not.toContainText('مشروع');
+ await page.keyboard.press('Escape');
+ await page.keyboard.press('Escape');
+ await expect(dialog).toHaveCount(0);
  await expect(page.locator('.work-root')).not.toContainText('مشروع');
  await page.goto(`${board}?card=${cards.platform}`);
  await expect(page.getByRole('dialog').getByRole('complementary',{name:'تفاصيل البطاقة'})).toContainText('خط العمل:RS Learning');
@@ -150,6 +173,12 @@ test('a Company with no lines shows no line filter and no line on its Cards',asy
   await expect(cardOn(page,cards.old)).toBeVisible();
   await expect(page.locator('#bf-line')).toHaveCount(0);
   await expect(page.locator('#board-cols .card-line')).toHaveCount(0);
+  await page.getByRole('button',{name:'New card'}).click();
+  const dialog=page.getByRole('dialog',{name:'New card'});
+  await expect(dialog.getByRole('button',{name:/^Assignee/})).toBeVisible();
+  await expect(dialog.locator('#nc-line')).toHaveCount(0);
+  await expect(dialog.locator('input[type="text"], textarea')).toHaveCount(2);
+  await page.keyboard.press('Escape');
   await page.goto(`${board}?card=${cards.old}`);
   const details=page.getByRole('dialog').getByRole('complementary',{name:'Card details'});
   await expect(details.getByRole('button',{name:'Assignee: Ads'})).toBeVisible();
@@ -159,4 +188,20 @@ test('a Company with no lines shows no line filter and no line on its Cards',asy
   await expect(page.locator('.table tbody tr').first()).toBeVisible();
   await expect(page.getByRole('combobox',{name:'Business line'})).toHaveCount(0);
  } finally { setLines(lines); }
+});
+
+test('a Card made straight on the server carries a line\'s slug or no tenant; a name that is not a line is refused',async({page})=>{
+ await signIn(page,'omar@example.com',board);
+ const make=(title:string,line?:unknown)=>page.request.post('/api/board/cards',{data:{company:rs,key:randomUUID(),title,description:'',assignee:'',publishOn:'',...line===undefined?{}:{line}}});
+ expect((await make('Course ad','offline-courses')).status()).toBe(200);
+ expect(tenantOf('Course ad')).toBe('offline-courses');
+ expect((await make('Shared Page post')).status()).toBe(200);
+ expect(tenantOf('Shared Page post')).toBeNull();
+ const before=fake.settings.kanban.tasks.length;
+ for(const line of ['Spring launch','RS Learning','no-such-line']) {
+  const refused=await make(`Typed ${line}`,line);
+  expect(refused.status()).toBe(400);
+  expect(await refused.json()).toEqual({error:'cardLineInvalid'});
+ }
+ expect(fake.settings.kanban.tasks.length).toBe(before);
 });
