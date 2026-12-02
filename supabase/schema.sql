@@ -3447,6 +3447,23 @@ end $$;
 ALTER FUNCTION public.check_company_knowledge(c uuid, part text, body text) OWNER TO postgres;
 
 --
+-- Name: check_library_change(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.check_library_change(c uuid, agent uuid) RETURNS void
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if not public.can_manage_company(c)
+  or not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c)
+  or not public.agent_visible_to(c,auth.uid(),agent)
+  then raise exception 'agentLibraryNotAllowed' using errcode='42501'; end if;
+end $$;
+
+ALTER FUNCTION public.check_library_change(c uuid, agent uuid) OWNER TO postgres;
+
+--
 -- Name: check_memory_edit(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -7828,6 +7845,29 @@ CREATE FUNCTION public.log_held_change(held public.held_agent_changes, confirmed
 $$;
 
 ALTER FUNCTION public.log_held_change(held public.held_agent_changes, confirmed boolean) OWNER TO postgres;
+
+--
+-- Name: log_library_change(uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_library_change(c uuid, agent uuid, act text, root text, path text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ perform public.check_library_change(c,agent);
+ if act is distinct from 'deleted' or root is null or root not in ('images','videos','work')
+  or path is null or char_length(path) not between 1 and 1200 or path ~ '[[:cntrl:]\\:]'
+  or path ~ '(^|/)\.' or path ~ '(^/|/$|//)'
+  then raise exception 'agentLibraryInvalid' using errcode='22023'; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select name from public.people where id=auth.uid()),
+   'agent',agent,'agent_library_'||act,
+   jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),'root',root,'path',path),
+   'hermes_agent_audit',nextval('public.agent_log_ids'),now());
+end $_$;
+
+ALTER FUNCTION public.log_library_change(c uuid, agent uuid, act text, root text, path text) OWNER TO postgres;
 
 --
 -- Name: log_member_action(text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -21267,6 +21307,13 @@ REVOKE ALL ON FUNCTION public.check_company_knowledge(c uuid, part text, body te
 GRANT ALL ON FUNCTION public.check_company_knowledge(c uuid, part text, body text) TO authenticated;
 
 --
+-- Name: FUNCTION check_library_change(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.check_library_change(c uuid, agent uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.check_library_change(c uuid, agent uuid) TO authenticated;
+
+--
 -- Name: FUNCTION check_memory_edit(c uuid, agent uuid, note text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22714,6 +22761,13 @@ GRANT ALL ON FUNCTION public.log_engine_setting(c uuid, agent uuid, setting text
 --
 
 REVOKE ALL ON FUNCTION public.log_held_change(held public.held_agent_changes, confirmed boolean) FROM PUBLIC;
+
+--
+-- Name: FUNCTION log_library_change(c uuid, agent uuid, act text, root text, path text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_library_change(c uuid, agent uuid, act text, root text, path text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_library_change(c uuid, agent uuid, act text, root text, path text) TO authenticated;
 
 --
 -- Name: FUNCTION log_member_action(action text); Type: ACL; Schema: public; Owner: postgres

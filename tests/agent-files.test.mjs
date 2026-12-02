@@ -31,7 +31,7 @@ const mtime=1763500000;
 const clock=new Date(mtime*1000).toISOString();
 
 const require=createRequire(import.meta.url);
-const [permissions,service,attachments]=[await import('../lib/route-permissions.mjs'),await import('../lib/agent-files.mjs'),await import('../lib/attachments.mjs')];
+const [permissions,service,attachments,appOrigin]=[await import('../lib/route-permissions.mjs'),await import('../lib/agent-files.mjs'),await import('../lib/attachments.mjs'),await import('../lib/app-origin.mjs')];
 // Execute a real route with only its I/O replaced; no server and no database (as first-run-diagnostics.test.mjs does).
 function load(file,imports,globals={}) {
  const exports={};
@@ -441,7 +441,7 @@ test('the generated videos root is opened by an Owner and a Manager through the 
   const {NextRequest}=require('next/server');
   const drivers={agentLibrary:(/** @type {any} */ db,/** @type {any} */ request)=>service.agentLibrary(db,{...request}),
    agentFileDownload:(/** @type {any} */ db,/** @type {any} */ request)=>service.agentFileDownload(db,{...request})};
-  const list=(/** @type {any} */ db)=>load('app/api/agent-files/route.ts',{'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/agent-files.mjs':drivers}).GET;
+  const list=(/** @type {any} */ db)=>load('app/api/agent-files/route.ts',{'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/agent-files.mjs':drivers,'@/lib/app-origin.mjs':appOrigin}).GET;
   const download=(/** @type {any} */ db)=>load('app/c/[slug]/agent-files/[agent]/route.ts',{'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/agent-files.mjs':drivers,'@/lib/attachments.mjs':attachments}).GET;
   const listed=(/** @type {any} */ db,/** @type {Record<string,string>} */ query)=>list(db)(new NextRequest(`http://app.test/api/agent-files?${new URLSearchParams(query)}`));
   const fetched=(/** @type {any} */ db,/** @type {Record<string,string>} */ query)=>download(db)(new NextRequest(`http://app.test/c/rs-learning/agent-files/${agent}?${new URLSearchParams(query)}`),{params:Promise.resolve({slug:'rs-learning',agent})});
@@ -489,6 +489,7 @@ test('the list route answers an Owner and a Manager, refuses a Contributor and a
    '@/lib/supabase':{supabase:async()=>db},
    '@/lib/route-permissions.mjs':permissions,
    '@/lib/agent-files.mjs':drivers,
+   '@/lib/app-origin.mjs':appOrigin,
   }).GET;
   const ask=(/** @type {ReturnType<typeof route>} */ GET,/** @type {Record<string,string>} */ query)=>GET(new NextRequest(`http://app.test/api/agent-files?${new URLSearchParams(query)}`));
   for(const role of ['owner','manager']) {

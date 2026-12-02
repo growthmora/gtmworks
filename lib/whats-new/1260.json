@@ -1,0 +1,6 @@
+{
+ "issue": 1260,
+ "date": "2026-12-02",
+ "en": { "title": "Delete an image or a video from an agent’s Library", "body": "In an agent’s generated images and videos you can now delete a file or an empty folder, after you say yes, and the Activity log names who deleted what." },
+ "ar": { "title": "امسح صورة أو فيديو من مكتبة الوكيل", "body": "في الصور والفيديوهات اللي الوكيل عملها بقيت تقدر تمسح ملف أو فولدر فاضي بعد ما توافق، وسجل النشاط بيقول مين مسح إيه." }
+}
