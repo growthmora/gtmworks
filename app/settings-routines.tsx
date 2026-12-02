@@ -130,8 +130,8 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
    <span className="panel-row__d"><bdi>{scheduleLabel(t,routine.schedule)}</bdi>{last&&` ${last}`}</span>
    {/* Its own model and Skills (#1258), as the Engine's job holds them; none is the Agent's own, and says nothing. */}
    {(routine.model||routine.skills.length>0)&&<span className="rt-uses">
-    {routine.model&&<span className="rt-uses__model">{t('routineUsesModel','')}<bdi dir="ltr">{routine.model.provider?`${routine.model.provider}/`:''}{routine.model.model}</bdi></span>}
-    {routine.skills.length>0&&<span className="rt-uses__skills">{t('routineUsesSkills','')}<bdi dir="ltr">{routine.skills.join(', ')}</bdi></span>}</span>}
+    {routine.model&&<span className="rt-uses__model">{t('routineUsesModel')} <bdi dir="ltr">{modelText(routine.model)}</bdi></span>}
+    {routine.skills.length>0&&<span className="rt-uses__skills">{t('routineUsesSkills')} <bdi dir="ltr">{routine.skills.join(', ')}</bdi></span>}</span>}
    <span className="rt-meta"><span className={`rt-next${routine.on?'':' is-off'}`}>{next}</span>
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
      :canManage&&routine.on&&<button type="button" className="link-btn rt-run" disabled={pending} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}
@@ -246,7 +246,9 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  const found=choices.state==='found'?choices:null;
  // What the Routine holds is always a choice, even one no longer offered, so the form never shows it as changed.
  const held=modelText(routine.model);
- const models=found?[...found.models.map(choice=>({value:`${choice.provider}/${choice.model}`,label:choice.model})),
+ // A model two Providers offer under one name is told apart by its Provider.
+ const twice=(model:string)=>(found?.models.filter(choice=>choice.model===model).length??0)>1;
+ const models=found?[...found.models.map(choice=>({value:`${choice.provider}/${choice.model}`,label:twice(choice.model)?`${choice.model} · ${choice.providerName}`:choice.model})),
   ...(held&&!found.models.some(choice=>`${choice.provider}/${choice.model}`===held)?[{value:held,label:routine.model!.model}]:[])]:[];
  const skillNames=found?[...found.skills.map(skill=>skill.name),...routine.skills.filter(skill=>!found.skills.some(each=>each.name===skill))]:[];
  const describe=(skill:string)=>found?.skills.find(each=>each.name===skill)?.description??'';
@@ -259,7 +261,7 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
    const changes:[RoutineAction,Record<string,unknown>][]=[];
    if(name.trim()!==routine.name||text.trim()!==routine.prompt) changes.push(['edit',{name:name.trim(),prompt:text.trim()}]);
    if(found&&model!==held) changes.push(['model',{model:model||null}]);
-   if(found&&JSON.stringify(skills)!==JSON.stringify(routine.skills)) changes.push(['skills',{skills}]);
+   if(found&&(skills.length!==routine.skills.length||skills.some(skill=>!routine.skills.includes(skill)))) changes.push(['skills',{skills}]);
    const errors:string[]=[]; let done=0; let unlogged=false;
    for(const [action,fields] of changes) {
     const answer=await send(company,agent,action,{routine:routine.id,...fields});

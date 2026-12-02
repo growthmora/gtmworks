@@ -188,7 +188,7 @@ test('the Owner edits a Routine\'s text, gives it its own model and Skills and p
  await ad.getByRole('checkbox',{name:/meta-ads/}).check();
  await ad.getByRole('button',{name:'Save'}).click();
  const weekly=row(page,'Weekly ads');
- await expect(weekly.locator('.rt-uses')).toHaveText('Model: anthropic/claude-haikuSkills: meta-ads');
+ await expect(weekly.locator('.rt-uses > span')).toHaveText(['Model: anthropic/claude-haiku','Skills: meta-ads']);
  await expect(page.locator('.toast')).toContainText('Saved “Weekly ads”');
  expect(job()).toMatchObject({name:'Weekly ads',prompt:'Send me the weekly ads report',model:'claude-haiku',provider:'anthropic',skills:['meta-ads']});
  // Its next run uses its new text, its model and its Skill.
