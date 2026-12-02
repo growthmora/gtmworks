@@ -48,7 +48,7 @@ function setLines(made:typeof lines) { fake.settings.skills.get(space)!.set('bus
 const cardOn=(page:Page,id:string)=>page.locator(`#board-cols .kcard[data-card="${id}"]`);
 const shownCards=(page:Page)=>page.locator('#board-cols .kcard');
 const filterButton=(page:Page,name='Business line')=>page.getByRole('button',{name,exact:true});
-const choose=async(page:Page,value:string,menu='Business line')=>{
+const choose=async(page:Page,value:string|RegExp,menu='Business line')=>{
  await page.locator('#bf-line').click();
  await page.getByRole('menu',{name:menu}).getByRole('menuitemradio',{name:value,exact:true}).click();
 };
@@ -79,7 +79,7 @@ test('the board offers every line, Whole company and a name that is not a line, 
  await choose(page,'Whole company');
  await expect(shownCards(page)).toHaveCount(1);
  await expect(cardOn(page,cards.whole)).toBeVisible();
- await choose(page,'Spring launchnot a line');
+ await choose(page,/^Spring launch\s*not a line$/);
  await expect(shownCards(page)).toHaveCount(1);
  await expect(cardOn(page,cards.old)).toBeVisible();
  await expect(filterButton(page,'Business line: Spring launch (not a line)')).toBeVisible();
@@ -95,8 +95,9 @@ test('the board offers every line, Whole company and a name that is not a line, 
 });
 
 test('Card details name the Card\'s line, Whole company, or the name marked as not a line',async({page})=>{
+ await signIn(page,'omar@example.com',board);
  for(const [id,said] of [[cards.platform,'Business line:RS Learning'],[cards.whole,'Business line:Whole company'],[cards.old,'Business line:Spring launchnot a line']]) {
-  await signIn(page,'omar@example.com',`${board}?card=${id}`);
+  await page.goto(`${board}?card=${id}`);
   const details=page.getByRole('dialog').getByRole('complementary',{name:'Card details'});
   await expect(details).toContainText(said);
   await expect(details).not.toContainText('Project');
