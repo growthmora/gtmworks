@@ -9,8 +9,12 @@ create function pg_temp.hub_rows() returns jsonb language sql security definer a
  select coalesce(jsonb_agg(jsonb_build_array(action,details,actor_id) order by id),'[]'::jsonb) from public.company_log
   where company_id='10000000-0000-0000-0000-000000000001' and subject='company' and action like 'skill_hub_%';
 $$;
+-- Two Agents of the test's own, one in this Company and one in another, so the test needs no Agent from the seed.
+insert into public.hermes_agents(id,company_id,name,speciality,profile) values
+ ('3b000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Hub writer','Writes','ag-3b000000000000000000000000000001'),
+ ('3b000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','Other writer','Writes','ag-3b000000000000000000000000000002');
 create function pg_temp.agent_of(c uuid) returns uuid language sql security definer as $$
- select id from public.hermes_agents where company_id=c order by created_at limit 1;
+ select id from public.hermes_agents where company_id=c and id::text like '3b000000-%';
 $$;
 grant execute on function pg_temp.hub_rows() to authenticated;
 grant execute on function pg_temp.agent_of(uuid) to authenticated;
