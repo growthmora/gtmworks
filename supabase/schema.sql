@@ -399,6 +399,25 @@ $$;
 ALTER FUNCTION public.agent_fields_valid(agent_name text, job text, apps text[], template text, instructions text) OWNER TO postgres;
 
 --
+-- Name: agent_key_clean_work(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_key_clean_work() RETURNS TABLE(company_id uuid, agent_id uuid, profile text, space text, seen bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select w.company_id,w.agent_id,o.profile,s.profile,
+  (select coalesce(max(h.version),0) from public.company_key_holds h where h.company_id=w.company_id)
+ from public.agent_key_waits w
+ cross join lateral (select public.agent_own_profile(w.company_id,w.agent_id) as profile) o
+ join public.company_shared_spaces s on s.company_id=w.company_id
+ where o.profile is not null and not public.company_holds_provider_key(w.company_id)
+ order by w.id;
+$$;
+
+ALTER FUNCTION public.agent_key_clean_work() OWNER TO postgres;
+
+--
 -- Name: agent_key_wait_work(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5776,7 +5795,8 @@ begin
    changed_at=case when not answered then now() else h.changed_at end,version=(select coalesce(max(k.version),0)+1 from public.company_key_holds k where k.company_id=c)
   returning h.held into kept;
  if not public.company_holds_provider_key(c) then
-  delete from public.agent_key_waits w where w.company_id=c;
+  -- A wait on an Agent's own profile stays as a clean-up (#1152): a worker pass may have written the key after this.
+  delete from public.agent_key_waits w where w.company_id=c and public.agent_own_profile(c,w.agent_id) is null;
   return '{}';
  end if;
  if not coalesce(kept,false) then return '{}'; end if;
@@ -6702,6 +6722,44 @@ CREATE FUNCTION public.invite_link_open(link_hash text) RETURNS TABLE(company te
 $$;
 
 ALTER FUNCTION public.invite_link_open(link_hash text) OWNER TO postgres;
+
+--
+-- Name: invite_link_release_account(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.invite_link_release_account(person uuid) RETURNS boolean
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ with released as (update auth.users u set encrypted_password='',email_confirmed_at=null,
+  raw_user_meta_data=case when u.raw_user_meta_data->'email_verified'='true'::jsonb then u.raw_user_meta_data-'email_verified' else u.raw_user_meta_data end
+ where u.id=person and u.last_sign_in_at is null
+  and not exists(select 1 from public.members m where m.person_id=u.id)
+  and not exists(select 1 from auth.identities i where i.user_id=u.id and i.provider<>'email')
+  returning 1)
+ select exists(select 1 from released);
+$$;
+
+ALTER FUNCTION public.invite_link_release_account(person uuid) OWNER TO postgres;
+
+--
+-- Name: invite_link_unused_account(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.invite_link_unused_account(account_email text) RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select u.id from auth.users u
+ where lower(u.email)=lower(btrim(account_email))
+  and u.email_confirmed_at is null and coalesce(u.encrypted_password,'')='' and u.last_sign_in_at is null
+  and u.phone_confirmed_at is null and u.deleted_at is null and not u.is_sso_user and not u.is_anonymous
+  and not exists(select 1 from public.members m where m.person_id=u.id)
+  and not exists(select 1 from auth.identities i where i.user_id=u.id and i.provider<>'email')
+ limit 1;
+$$;
+
+ALTER FUNCTION public.invite_link_unused_account(account_email text) OWNER TO postgres;
 
 --
 -- Name: invite_member(uuid, text, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12054,9 +12112,11 @@ begin
   select c,p,true,false from unnest(settle_provider_key_holds.held) p where p ~ '^[a-z0-9][a-z0-9._-]{0,63}$'
   on conflict (company_id,provider) do nothing;
  if not public.company_holds_provider_key(c) then
-  -- lead_create_agent's lock, so no Agent is made waiting meanwhile; a change begun before it was taken is seen here.
+  -- The lock Agents are made under, so no Agent is made waiting meanwhile; a change begun before it was taken is seen here.
   perform pg_advisory_xact_lock(hashtextextended('hermes_agents',0));
-  delete from public.agent_key_waits w where w.company_id=c and not public.company_holds_provider_key(c);
+  -- A wait on an Agent's own profile stays as a clean-up (#1152), as finish_provider_key_change keeps it.
+  delete from public.agent_key_waits w where w.company_id=c and not public.company_holds_provider_key(c)
+   and public.agent_own_profile(c,w.agent_id) is null;
  end if;
 end $_$;
 
@@ -20208,6 +20268,13 @@ GRANT ALL ON FUNCTION public.agent_face_states(c uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.agent_fields_valid(agent_name text, job text, apps text[], template text, instructions text) FROM PUBLIC;
 
 --
+-- Name: FUNCTION agent_key_clean_work(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_key_clean_work() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_key_clean_work() TO service_role;
+
+--
 -- Name: FUNCTION agent_key_wait_work(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22174,6 +22241,20 @@ GRANT ALL ON FUNCTION public.invite_link_member(link_hash text, person uuid) TO 
 
 REVOKE ALL ON FUNCTION public.invite_link_open(link_hash text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.invite_link_open(link_hash text) TO service_role;
+
+--
+-- Name: FUNCTION invite_link_release_account(person uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.invite_link_release_account(person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.invite_link_release_account(person uuid) TO service_role;
+
+--
+-- Name: FUNCTION invite_link_unused_account(account_email text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.invite_link_unused_account(account_email text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.invite_link_unused_account(account_email text) TO service_role;
 
 --
 -- Name: FUNCTION invite_member(c uuid, mail text, member_role text, check_only boolean); Type: ACL; Schema: public; Owner: postgres
