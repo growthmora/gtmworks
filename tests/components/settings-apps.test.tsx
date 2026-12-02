@@ -6,6 +6,7 @@ import { AppsList, AppDetail, type AppItem, type AppsPlace } from '@/app/setting
 import en from '@/lib/messages/apps.en.json';
 import ar from '@/lib/messages/apps.ar.json';
 import { apps, mergedState, type AppAgent } from '@/lib/app-catalogue.mjs';
+import { repository } from '../../lib/repository.mjs';
 
 const replace = vi.fn<(href: string) => void>(), refresh = vi.fn();
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
@@ -560,7 +561,7 @@ test('Open Design opens the command card filled in, with its guide, and sends wh
   await expect.element(screen.getByRole('combobox', { name: 'How it connects' })).toHaveValue('command');
   await expect.element(screen.getByRole('textbox', { name: /^Command/ })).toHaveValue('node');
   await expect.element(screen.getByRole('textbox', { name: /Arguments/ })).toHaveValue(args.join('\n'));
-  await expect.element(screen.getByRole('link', { name: 'How to put Open Design in the work sandbox and start it' })).toHaveAttribute('href', 'https://github.com/omarabdo516/gtmworks/blob/main/docs/open-design.md');
+  await expect.element(screen.getByRole('link', { name: 'How to put Open Design in the work sandbox and start it' })).toHaveAttribute('href', `https://github.com/${repository}/blob/main/docs/open-design.md`);
   await screen.getByRole('button', { name: 'Test' }).click();
   await expect.element(screen.getByText('list_projects')).toBeVisible();
   expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'open-design', kind: 'command', command: 'node', args, keys: [] });
@@ -575,14 +576,14 @@ test('Open Design opens the command card filled in, with its guide, and sends wh
 // with a key row per name and "As a file" set for the one that wants a path; Test sends the values the Owner typed.
 test('Odoo, Google Analytics and Meta Page open the command card filled in, and send the keys their guides ask for', async () => {
   const cases = [
-    { key: 'odoo', name: 'Odoo', guide: 'https://github.com/omarabdo516/gtmworks/blob/main/docs/odoo.md',
+    { key: 'odoo', name: 'Odoo', guide: `https://github.com/${repository}/blob/main/docs/odoo.md`,
       command: 'env',
       args: ['ODOO_URL=https://your-company.odoo.com', 'ODOO_YOLO=read', 'ODOO_RPC_TRANSPORT=json2', '/home/pn/.local/bin/uvx', 'mcp-server-odoo==0.9.0'],
       keys: [{ name: 'ODOO_API_KEY', file: false }], values: ['odoo-api-key'] },
-    { key: 'google-analytics', name: 'Google Analytics', guide: 'https://github.com/omarabdo516/gtmworks/blob/main/docs/google-analytics.md',
+    { key: 'google-analytics', name: 'Google Analytics', guide: `https://github.com/${repository}/blob/main/docs/google-analytics.md`,
       command: '/home/pn/.local/bin/uvx', args: ['analytics-mcp==1.1.0'],
       keys: [{ name: 'GOOGLE_APPLICATION_CREDENTIALS', file: true }], values: ['{"type":"service_account"}'] },
-    { key: 'meta-page', name: 'Meta Page', guide: 'https://github.com/omarabdo516/gtmworks/blob/main/docs/meta-page.md',
+    { key: 'meta-page', name: 'Meta Page', guide: `https://github.com/${repository}/blob/main/docs/meta-page.md`,
       command: 'env',
       args: ['FB_TOOL_PACKAGES=reader,insights,moderation', 'FB_PACKAGES_READONLY=all', 'npx', '--yes', '@ivanbaev/facebook-mcp@0.8.0'],
       keys: [{ name: 'FB_PAGE_TOKEN', file: false }, { name: 'FB_PAGE_ID', file: false }], values: ['page-token', '1234567890'] }
@@ -618,7 +619,7 @@ test('Odoo, Google Analytics and Meta Page open the command card filled in, and 
   // One of them in Egyptian Arabic: the same card, with its heading and guide in Arabic.
   const screen = await render(<AppDetail place={settings} company="c-1" owner rtl item={item('meta-page')} text={ar as Record<string, string>} failed={false}/>);
   await expect.element(screen.getByRole('heading', { name: 'وصّل Meta Page' })).toBeVisible();
-  await expect.element(screen.getByRole('link', { name: 'إزاي تحط Meta Page في صندوق الشغل وتشغّله' })).toHaveAttribute('href', 'https://github.com/omarabdo516/gtmworks/blob/main/docs/meta-page.md');
+  await expect.element(screen.getByRole('link', { name: 'إزاي تحط Meta Page في صندوق الشغل وتشغّله' })).toHaveAttribute('href', `https://github.com/${repository}/blob/main/docs/meta-page.md`);
 });
 
 test('the own-tool card keeps its form when the engine cannot reach the server it added', async () => {
@@ -762,7 +763,7 @@ test('an app whose install has no client of its own opens no window and says wha
   const open = vi.fn();
   vi.stubGlobal('open', open);
   const sent = answers();
-  const guide = 'https://github.com/omarabdo516/gtmworks/blob/main/docs/connect-meta-ads.md';
+  const guide = `https://github.com/${repository}/blob/main/docs/connect-meta-ads.md`;
   const meta = { ...item('meta-ads'), clientNeeded: { guide } };
   const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={meta} text={text} failed={false}/>);
   await expect.poll(() => document.getElementById('app-client-needed')?.textContent).toBe('Meta Ads doesn’t let a new app sign in on its own, so it needs this install’s own Meta Ads app. The install owner adds that app’s ID first. See the steps');

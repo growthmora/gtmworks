@@ -4,10 +4,11 @@ import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { downloadLatestRelease } from '../scripts/latest-release.mjs';
+import { repository } from '../lib/repository.mjs';
 
 // #483: the install proof's release-update area installs the latest stable release from its own two published files.
 const source = { api: 'https://api.test' };
-const image = `ghcr.io/omarabdo516/gtmworks:1.3.0@sha256:${'a'.repeat(64)}`;
+const image = `ghcr.io/${repository}:1.3.0@sha256:${'a'.repeat(64)}`;
 const asset = (tag, name) => ({ name, browser_download_url: `https://download.test/${tag}/${name}` });
 const release = (tag, extra = {}) => ({ tag_name: tag, published_at: '2026-11-18T00:00:00Z', assets: [asset(tag, 'docker-compose.install.yml'), asset(tag, 'install.sh')], ...extra });
 const served = (list, files) => {
@@ -38,8 +39,8 @@ test('no release, a missing file, or two files of different releases write nothi
  const cases = [
   [[], good, /no stable gtmworks release/],
   [[release('v1.3.0', { assets: [asset('v1.3.0', 'install.sh')] })], good, /publishes no docker-compose\.install\.yml/],
-  [[release('v1.3.0')], { ...good, 'https://download.test/v1.3.0/install.sh': '#!/bin/sh\nrelease_image=ghcr.io/omarabdo516/gtmworks:1.3.0\n' }, /names no one image by digest/],
-  [[release('v1.3.0')], { ...good, 'https://download.test/v1.3.0/docker-compose.install.yml': `services:\n  web:\n    image: ghcr.io/omarabdo516/gtmworks:1.2.0@sha256:${'b'.repeat(64)}\n` }, /does not run/],
+  [[release('v1.3.0')], { ...good, 'https://download.test/v1.3.0/install.sh': `#!/bin/sh\nrelease_image=ghcr.io/${repository}:1.3.0\n` }, /names no one image by digest/],
+  [[release('v1.3.0')], { ...good, 'https://download.test/v1.3.0/docker-compose.install.yml': `services:\n  web:\n    image: ghcr.io/${repository}:1.2.0@sha256:${'b'.repeat(64)}\n` }, /does not run/],
   [[release('v1.3.0')], { 'https://download.test/v1.3.0/install.sh': good['https://download.test/v1.3.0/install.sh'] }, /answered 404/],
  ];
  for (const [list, files, error] of cases) {
