@@ -6,6 +6,12 @@
   "ar": { "title": "الأدمن بس هو اللي يلاقي طريقة يضيف بيها وكيل", "body": "المدير والمساهم مبقوش يشوفوا «اطلب وكيل» في الشريط الجانبي ولا في الإعدادات، ولا معرض الوكلاء الجاهزين: الأدمن بس هو اللي بيضيف وكيل، فأي حد تاني عايز وكيل يقول للأدمن، زي ما شات الوكيل الرئيسي بيقول." }
  },
  {
+  "issue": 1139,
+  "date": "2026-12-01",
+  "en": { "title": "An agent’s request to act shows in the conversation again", "body": "When an agent asks before doing something, like deleting files, the request now shows in the conversation, and Allow once, Always allow and Don’t allow reach the agent." },
+  "ar": { "title": "طلب الوكيل إنه يعمل حاجة بقى يظهر في المحادثة تاني", "body": "لما الوكيل يستأذن قبل ما يعمل حاجة، زي إنه يمسح ملفات، الطلب بقى يظهر في المحادثة، و«اسمح مرة» و«اسمح دايماً» و«متسمحش» بتوصل للوكيل." }
+ },
+ {
   "issue": 966,
   "date": "2026-12-01",
   "en": { "title": "A person whose email invitation was ended joins with the same email", "body": "When an email invitation from before was ended and the Administrator sends that person an Invite link, they can now type the same email and a new password on the link’s page and join, instead of being told the email already has an account." },
