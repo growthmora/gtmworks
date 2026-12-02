@@ -494,6 +494,17 @@ test('a Business line removed names the line as it was and the slug its archived
  for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t('logActBusinessLineRemoved'), 'logActBusinessLineRemoved', language);
 });
 
+test('a hub Skill installed, updated or removed names the Skill, and the Agent it was for or every Agent, in both languages (#1259)', () => {
+ const forOne = describeEntry({ subject: 'company', action: 'skill_hub_installed', details: { skill: 'one-three-one-rule', for: 'agent', agent_name: 'Writer' } });
+ assert.deepEqual([forOne.act, forOne.obj], [['logActSkillHubInstalledFor', { text: 'Writer' }], 'one-three-one-rule']);
+ const forAll = describeEntry({ subject: 'company', action: 'skill_hub_updated', details: { skill: 'one-three-one-rule', for: 'company' } });
+ assert.deepEqual([forAll.act, forAll.obj], [['logActSkillHubUpdatedEvery'], 'one-three-one-rule']);
+ const removed = describeEntry({ subject: 'company', action: 'skill_hub_removed', details: { skill: 'one-three-one-rule', for: 'agent', agent_name: 'Writer' } });
+ assert.deepEqual(removed.act, ['logActSkillHubRemovedFor', { text: 'Writer' }]);
+ for (const act of ['Installed', 'Updated', 'Removed']) for (const who of ['For', 'Every']) for (const language of ['en', 'ar'])
+  assert.notEqual(i18n(language).t(`logActSkillHub${act}${who}`), `logActSkillHub${act}${who}`, language);
+});
+
 test('with no row shown the log says nothing matches while the Company has rows, and that it is empty when it has none', () => {
   assert.equal(logEmptyNote({ companyRows: 12 }), 'noMatch');
   assert.equal(logEmptyNote({ companyRows: 1 }), 'noMatch');

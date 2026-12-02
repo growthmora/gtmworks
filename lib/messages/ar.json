@@ -1870,5 +1870,11 @@
   "businessLineInUse": "الخط ماتشالش: فيه {0} بطاقات مفتوحة تحته. انقلهم لخط تاني أو أرشفهم الأول.",
   "businessLineInUseOne": "الخط ماتشالش: فيه بطاقة واحدة مفتوحة تحته. انقلها لخط تاني أو أرشفها الأول.",
   "businessLineRemoved": "«{0}» اتشال. مفيش وكيل هيقراه من الشغلانة الجاية.",
-  "logActBusinessLineRemoved": "شال خط العمل"
+  "logActBusinessLineRemoved": "شال خط العمل",
+  "logActSkillHubInstalledFor": "ادّى {0} مهارة من المكتبة",
+  "logActSkillHubInstalledEvery": "ادّى كل الوكلاء مهارة من المكتبة",
+  "logActSkillHubUpdatedFor": "حدّث مهارة المكتبة عند {0}",
+  "logActSkillHubUpdatedEvery": "حدّث مهارة المكتبة عند كل الوكلاء",
+  "logActSkillHubRemovedFor": "شال من {0} مهارة المكتبة",
+  "logActSkillHubRemovedEvery": "شال من كل الوكلاء مهارة المكتبة"
 }
