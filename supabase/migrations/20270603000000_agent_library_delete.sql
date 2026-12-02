@@ -5,7 +5,7 @@
 --
 -- This step only adds: two functions and their grants. No table, and the previous release writes neither.
 
--- Who may change an Agent's Library: an active Owner or Manager of the Company who sees the Agent, the people who open
+-- Who may change an Agent's Library: an active Administrator or Manager of the Company who sees the Agent, the people who open
 -- it (lib/route-permissions.mjs). Asked before the Engine is written.
 create function public.check_library_change(c uuid, agent uuid) returns void
  language plpgsql stable security definer set search_path='' as $$
@@ -20,7 +20,7 @@ grant execute on function public.check_library_change(uuid,uuid) to authenticate
 
 -- What was changed, once the Engine holds the change: one row of the Company's log under the person's name, on the
 -- Agent, with the Library folder (`images`, `videos` or `work`) and the path inside it. A path is the relative names the
--- Library shows, at most nine of 128 characters: never absolute, never `..`, never a hidden name or a control character.
+-- Library shows, at most 1,200 characters (nine names of 128 and their slashes): never absolute, never `..`, never a hidden name or a control character.
 -- `deleted` is the one act this release writes.
 create function public.log_library_change(c uuid, agent uuid, act text, root text, path text) returns void
  language plpgsql security definer set search_path='' as $$

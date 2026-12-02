@@ -76,6 +76,18 @@ test('Cancel deletes nothing and gives the focus back to the row\'s Delete', asy
  expect(state.deletes).toEqual([]);
 });
 
+test('a file already gone when the reader says yes is not offered again: the folder is read anew', async () => {
+ const state = engine(() => new Response(JSON.stringify({ error: 'agentLibraryMissing' }), { status: 404 }));
+ const screen = await drawn();
+ await screen.getByRole('button', { name: /^Generated images/ }).click();
+ await screen.getByRole('button', { name: 'Delete promo.png' }).click();
+ state.images = state.images.filter(row => row.name !== 'promo.png');
+ await screen.getByRole('button', { name: 'Delete', exact: true }).click();
+ await expect.element(screen.getByText('promo.png')).not.toBeInTheDocument();
+ expect(screen.container.querySelector('[role="alert"]')).toBeNull();
+ expect(toast).not.toHaveBeenCalled();
+});
+
 test('a folder that still holds files says so, and a failure says to try again, in both languages', async () => {
  engine(name => name === 'drafts' ? new Response(JSON.stringify({ error: 'agentLibraryNotEmpty' }), { status: 409 }) : new Response(JSON.stringify({ error: 'agentLibraryUnreadable' }), { status: 503 }));
  const screen = await drawn();

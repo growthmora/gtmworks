@@ -89,16 +89,18 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  // The question takes the focus on its Cancel, as the memory's reset does; leaving it gives the focus back to the row's
  // Delete, and a delete done gives it to the way back to the Library, since the row is gone.
  useEffect(()=>{ if(asking&&!asking.pending&&!asking.error) keepButton.current?.focus(); },[asking]);
- const keep=()=>{ const name=asking?.name; setAsking(null); if(name) deleteButtons.current.get(name)?.focus(); };
- const remove=async(name:string)=>{
-  setAsking({name,pending:true,error:null});
+ const keep=()=>{ const file=asking?.name; setAsking(null); if(file) deleteButtons.current.get(file)?.focus(); };
+ const remove=async(file:string)=>{
+  setAsking({name:file,pending:true,error:null});
   try {
    const response=await fetch('/api/agent-files',{method:'DELETE',headers:{'content-type':'application/json'},cache:'no-store',
-    body:JSON.stringify({company,agent,root,...(folder?{folder}:{}),name})});
-   if(response.ok) { setAsking(null); toast(t('agentLibraryDeleted',name)); setVersion(n=>n+1); rootCrumb.current?.focus(); return; }
-   const body=await response.json().catch(()=>null) as {error?:string}|null;
-   setAsking({name,pending:false,error:body?.error==='agentLibraryNotEmpty'?'notEmpty':'failed'});
-  } catch { setAsking({name,pending:false,error:'failed'}); }
+    body:JSON.stringify({company,agent,root,...(folder?{folder}:{}),name:file})});
+   const body=response.ok?null:await response.json().catch(()=>null) as {error?:string}|null;
+   // A file already gone (deleted from another tab, or by the Engine) is what the reader asked for: the folder is read
+   // again rather than offering a retry that would fail the same way.
+   if(response.ok||body?.error==='agentLibraryMissing') { setAsking(null); if(response.ok) toast(t('agentLibraryDeleted',file)); setVersion(n=>n+1); rootCrumb.current?.focus(); return; }
+   setAsking({name:file,pending:false,error:body?.error==='agentLibraryNotEmpty'?'notEmpty':'failed'});
+  } catch { setAsking({name:file,pending:false,error:'failed'}); }
  };
  const deletable=root!=='work';
  const deleteButton=(entry:LibraryRow)=>deletable?<button type="button" className="circle-btn lib-dl" ref={node=>{ if(node) deleteButtons.current.set(entry.name,node); else deleteButtons.current.delete(entry.name); }}
