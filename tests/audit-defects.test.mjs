@@ -95,3 +95,37 @@ test('a Routine with a time zone the server does not know is refused when saved,
  for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t('routineZoneUnknown'), 'routineZoneUnknown');
 });
 
+
+// #803: an anonymous diagnostics sender is keyed by an address the caller cannot choose. The web server writes each
+// request's own connection address (scripts/web-server.mjs); a forwarding header is believed only from the gateway.
+test('a forwarding header names the sender only when the gateway sent it; otherwise the connection does', async () => {
+ const { clientAddress, markPeer, PEER_HEADER } = await import('../lib/client-address.mjs');
+ const forged = new Headers({ 'x-forwarded-for': '203.0.113.7, 198.51.100.1', 'x-real-ip': '203.0.113.7' });
+ assert.equal(clientAddress({ peer: '172.19.0.4', headers: forged, gateway: ['172.18.0.6'] }), '172.19.0.4', 'a direct caller\'s header is ignored');
+ assert.equal(clientAddress({ peer: '::ffff:172.18.0.6', headers: new Headers({ 'x-real-ip': '10.0.0.9', 'x-forwarded-for': '10.0.0.9' }), gateway: ['172.18.0.6'] }), '10.0.0.9', 'the gateway names its visitor');
+ assert.equal(clientAddress({ peer: '172.18.0.6', headers: new Headers(), gateway: ['172.18.0.6'] }), '172.18.0.6', 'no header: the connection');
+ assert.equal(clientAddress({ peer: '172.19.0.4', headers: new Headers(), gateway: [] }), '172.19.0.4');
+ assert.equal(clientAddress({ peer: '', headers: forged, gateway: [] }), 'unknown', 'no connection address: one shared key, never a header');
+ // The web server overwrites whatever a client sent under the peer header with the connection's own address.
+ const request = { headers: { [PEER_HEADER]: '203.0.113.7', 'x-forwarded-for': '203.0.113.7' }, socket: { remoteAddress: '::ffff:172.19.0.4' } };
+ markPeer(request);
+ assert.equal(request.headers[PEER_HEADER], '172.19.0.4');
+ // It names an address, so a request passed on to an Engine's dashboard leaves it behind (#869).
+ const { isAddressHeader } = await import('../lib/app-origin.mjs');
+ assert.equal(isAddressHeader(PEER_HEADER), true);
+});
+
+test('thirty forged forwarding addresses from one direct caller share one allowance, and another sender still gets through', async () => {
+ const { senderAddress, PEER_HEADER } = await import('../lib/client-address.mjs');
+ const allowed = senderLimiter({ perSender: 20, ceiling: 300 });
+ const lookup = async () => ['172.18.0.6'];
+ const post = async headers => clientErrorResponse(new Request('http://localhost/api/client-errors', { method: 'POST', headers, body: JSON.stringify({ source: 'page', message: 'x' }) }),
+  { sender: `address:${await senderAddress(new Headers(headers), { gateway: 'gateway', lookup })}`, write: () => {}, allowed });
+ const statuses = [];
+ for (let i = 0; i < 30; i++) statuses.push((await post({ [PEER_HEADER]: '172.19.0.4', 'x-forwarded-for': `203.0.113.${i + 1}`, 'x-real-ip': `203.0.113.${i + 1}` })).status);
+ assert.deepEqual(statuses, [...Array(20).fill(204), ...Array(10).fill(429)]);
+ assert.equal((await post({ [PEER_HEADER]: '172.18.0.6', 'x-real-ip': '10.0.0.9', 'x-forwarded-for': '10.0.0.9' })).status, 204, 'a visitor through the gateway keeps its own allowance');
+ assert.equal((await post({ [PEER_HEADER]: '172.18.0.6', 'x-real-ip': '10.0.0.10', 'x-forwarded-for': '10.0.0.10' })).status, 204, 'and so does a second visitor');
+ // With no gateway configured (a dev server), nobody's header is believed.
+ assert.equal(await senderAddress(new Headers({ [PEER_HEADER]: '127.0.0.1', 'x-real-ip': '10.0.0.9' }), { gateway: '', lookup }), '127.0.0.1');
+});
