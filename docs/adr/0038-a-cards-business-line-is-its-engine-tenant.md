@@ -7,7 +7,7 @@ date: 2026-11-29
 
 Omar's decisions of 2026-11-29 (vault gtmworks decision 0092, a grill of nine questions; RS Academy's lines in rs-learning `2026-11-29-rs-academy-two-business-lines.md`). It changes vault decision 0090, where a Project is the name a Card's work goes under, and replaces Q3 of rs-learning decision 0082, which kept a Company's lines in its knowledge only.
 
-Nothing here is built yet. The code and the tests describe today's product until the spec lands.
+Built by spec #1050 (#1157–#1165): a Card's line is its `tenant`, the lines are the Company's shared Skills, and the word Project has left the product. Writing RS Academy's two lines on Omar's install is install work, not the product's.
 
 ## Context
 

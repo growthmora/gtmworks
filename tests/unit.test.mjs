@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 test('agent work glossary defines every agreed term in English and Arabic', () => {
  const glossary=readFileSync('GLOSSARY.md','utf8');
- for(const [english,arabic] of [['Agent','وكيل'],['Run','تشغيل'],['Card','بطاقة'],['Assignee','المسؤول'],['Attachment','مرفق'],['Archived','مؤرشف'],['Review','مراجعة'],['Project','مشروع'],['Routine','مهمة متكررة'],['Skill','مهارة'],['Connection','ربط'],['Inbox','الوارد']]) {
+ for(const [english,arabic] of [['Agent','وكيل'],['Run','تشغيل'],['Card','بطاقة'],['Assignee','المسؤول'],['Attachment','مرفق'],['Archived','مؤرشف'],['Review','مراجعة'],['Business line','خط عمل'],['Routine','مهمة متكررة'],['Skill','مهارة'],['Connection','ربط'],['Inbox','الوارد']]) {
   assert.ok(glossary.includes(`**${english} / ${arabic}**:`), `${english} / ${arabic}`);
  }
 });
@@ -13,10 +13,10 @@ test('agent work glossary defines every agreed term in English and Arabic', () =
 test('the glossary says what the Engine\'s board is and holds none of the old board\'s terms', () => {
  const glossary=readFileSync('GLOSSARY.md','utf8');
  const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
- for(const gone of ['Version','Approval','Handed to you','Handover']) assert.ok(!glossary.includes(`**${gone} /`),`${gone} has left the glossary`);
+ for(const gone of ['Version','Approval','Handed to you','Handover','Project']) assert.ok(!glossary.includes(`**${gone} /`),`${gone} has left the glossary`);
  assert.match(entry('Card'),/Kanban task/);
  assert.match(entry('Card'),/archived, never deleted/);
- assert.match(entry('Project'),/`tenant`/);
+ assert.match(entry('Business line'),/`tenant`/);
  assert.match(entry('Review'),/passes it/);
  assert.match(entry('Review'),/sends it back with a reason/);
  assert.match(entry('Archived'),/stops its open Run/);

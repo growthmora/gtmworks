@@ -131,8 +131,8 @@ _Avoid_: integration, account, credential, token
 ### What a company sells, and to whom
 
 **Business line / خط عمل**:
-A lasting part of one Company's business with its own audience, Offerings, prices and currency, rules, language, look, monthly target and way of being measured, under the same Company and the same accounts. It has no end. An Administrator makes one; what it is, is written as one of the Company's shared Skills. Every Card belongs to at most one, given when the Card is made: a Card an Agent makes while working on another Card belongs to the same line, and a Card that belongs to none is work for the whole Company. Work with a start and an end inside a line is a Card with Cards under it. RS Academy has two: RS Learning (the platform) and the offline and live courses; an event or a workshop is an Offering inside a line, never a line.
-_Avoid_: project, brand, sub-company, division, event, نشاط (the Activity log is «سجل النشاط»), قطاع, فرع, مسار, قسم
+A lasting part (plural «خطوط عمل») of one Company's business with its own audience, Offerings, prices and currency, rules, language, look, monthly target and way of being measured, under the same Company and the same accounts. It has no end. An Administrator makes one; what it is, is written as one of the Company's shared Skills. Every Card belongs to at most one, given when the Card is made as the Engine's `tenant` of the Card (its slug, made once from the line's first name and never changed), by which the board, the list and the calendar filter: a Card an Agent makes while working on another Card belongs to the same line, and a Card that belongs to none is work for the whole Company («الشركة كلها»); a person who may change the Card may change its line, which leaves a comment on it. Work with a start and an end inside a line is a Card with Cards under it. RS Academy has two: RS Learning (the platform) and the offline and live courses; an event or a workshop is an Offering inside a line, never a line.
+_Avoid_: project, مشروع, brand, sub-company, division, event, نشاط (the Activity log is «سجل النشاط»), قطاع, فرع, مسار, قسم
 
 **Offering / عرض**:
 The thing a company's content promotes, named the way its marketing names it: a course, a service, a collection. Each company's team writes its own list, and an offering may be linked to one or more of the company's Odoo products so its sales and dates can be read.
@@ -170,9 +170,6 @@ _Avoid_: approval, sign-off, version
 
 **Permission request / طلب موافقة**:
 The engine's own stop inside a run before an action: the agent waits until the conversation's person answers "Allow once", "Always allow" or "Don't allow", or the engine stops waiting, which counts as not allowed. It is not a Review of a Card. "Always allow" stays with Administrators and Managers, and only on an agent's own engine profile.
-
-**Project / مشروع**:
-The name a Card's work goes under: the Engine's `tenant` of the Card, given only when the Card is made, by which the board, the list and the calendar filter. A Card has at most one. A project is not an Ad campaign. It leaves the product with spec #1050 (ADR 0038): the `tenant` becomes the Card's Business line.
 
 **Routine / مهمة متكررة**:
 Recurring work specifying who, what and when; each occurrence creates an ordinary card. The team may pause or reschedule it; three untouched occurrences raise an alert. A Routine's result may be sent to its Agent's Team chat: an Administrator or a Manager turns on "send the result to the team chat" on the Routine, which is the Engine's own delivery setting on its job, off unless turned on; the result then arrives in the chat by itself under the Routine's name and the Agent answers it, one more reply for each run. A run that chose to stay silent leaves nothing there, and a failed one leaves one line saying so. Every Routine's row also opens its last result, read from the Engine when asked for; gtmworks keeps neither the setting nor a result (#1029). Good morning is a Routine of the main Agent with that switch on, listed and managed among its Routines like any other (#1030).

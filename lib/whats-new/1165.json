@@ -1,0 +1,12 @@
+{
+ "issue": 1165,
+ "date": "2026-12-02",
+ "en": {
+  "title": "Business lines inside your company",
+  "body": "An Administrator makes your company’s business lines in Settings, every card sits under one line or under “Whole company”, the board filters by line, and Lead and the agents give each card its line."
+ },
+ "ar": {
+  "title": "خطوط عمل جوّه شركتك",
+  "body": "الأدمن بيعمل خطوط عمل الشركة من الإعدادات، وكل بطاقة بقت تحت خط عمل أو تحت «الشركة كلها»، واللوحة بتتفلتر بخط العمل، وLead والوكلاء بيدّوا كل بطاقة خط العمل بتاعها."
+ }
+}
