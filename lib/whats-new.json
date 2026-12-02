@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1159,
+  "date": "2026-12-02",
+  "en": { "title": "An Administrator edits a business line", "body": "In Settings → Business lines an Administrator edits a line’s name and description. Its cards keep carrying the same short name, so none of them moves, and whatever was written in the line’s own skill stays. The change is in the Activity log." },
+  "ar": { "title": "الأدمن بيعدّل خط العمل", "body": "في الإعدادات ← خطوط العمل الأدمن بيعدّل اسم خط العمل ووصفه. بطاقاته بتفضل شايلة نفس الاسم المختصر، فمفيش بطاقة بتتنقل، وكل اللي اتكتب في مهارة الخط نفسه بيفضل زي ما هو. التعديل بيبان في سجل النشاط." }
+ },
+ {
   "issue": 1157,
   "date": "2026-12-01",
   "en": { "title": "An Administrator adds the company’s business lines", "body": "Settings has a Business lines page: an Administrator adds a line with a name and a short description, and every agent reads the company’s lines and the rule for picking a card’s line from its next job. Everyone else sees the lines, read only." },
