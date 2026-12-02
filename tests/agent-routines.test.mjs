@@ -445,6 +445,10 @@ test('a Routine\'s text, model and Skills are changed as the reader, checked aga
   assert.deepEqual(choices.models.map(choice=>`${choice.provider}/${choice.model}`),['anthropic/claude-sonnet','anthropic/claude-haiku']);
   assert.deepEqual(choices.skills.map(skill=>skill.name).filter(name=>['meta-ads','weekly-report'].includes(name)),['meta-ads','weekly-report']);
   assert.equal((await readRoutineChoices(session({agents:[rows[1]]}).db,{company,agent:ads,access})).state,'missing');
+  // A profile with its own model for Routines (`cron.model`): a Routine given none runs on that, so the choice names it.
+  fake.settings.profiles.get(adsProfile).config={cron:{model:'claude-haiku',model_provider:'anthropic'}};
+  assert.deepEqual((await readRoutineChoices(db,{company,agent:ads,access})).agentModel,{provider:'anthropic',model:'claude-haiku'});
+  fake.settings.profiles.get(adsProfile).config={};
 
   const text=await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads',prompt:'Send the weekly ads report',access});
   assert.equal(text.state,'done'); assert.equal(text.routine.name,'Weekly ads');
