@@ -51,6 +51,10 @@ bot_desktop:
 # does not hold is skipped with a warning and does no harm (docs/engine-probes/locked-skills.md).
 skills:
   auto_load: [company-knowledge, business-lines]
+  # A Skill never runs a command on the Engine itself (#1259, ADR 0018): the Engine's inline shell, which runs a SKILL.md's
+  # !`command` on the Engine's own disk as the Skill is read, stays off for every profile, so a Skill from the hub, or any
+  # other, runs a script only where an Agent's commands run, in the Work sandbox (docs/engine-probes/skills-hub.md).
+  inline_shell: false
 # The tools no Agent gets (ADR 0018, lib/agent-toolsets.mjs noAgentGets), pinned so a write from the Owner's Hermes
 # dashboard (#871) cannot turn one on: the dashboard's toolset switch takes a toolset it turns on out of the profile's
 # disabled list (hermes_cli/tools_config.py _save_platform_tools), and its config pages write any key. This list is

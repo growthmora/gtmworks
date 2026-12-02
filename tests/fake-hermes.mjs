@@ -684,6 +684,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // the shared folder's are always external. The Skills a profile learned on its own, whose learning graph node says
   // `createdBy:"agent"` (#180).
   skillProvenance:/** @type {Map<string,string>} */(new Map()),learnedSkills:/** @type {Map<string,Set<string>>} */(new Map()),
+  // The skills hub (#1259, docs/engine-probes/skills-hub.md): what the hub's sources serve, by identifier (each with its
+  // SKILL.md, its other files, its scan and a version, which a test raises to stand for an update); what each profile
+  // installed from it, by name, as its hub lock file records it (the version taken, and whether its copy was changed
+  // since); and the background actions an install, an update or an uninstall started, by the Engine's action name.
+  // `hubSearchDown` is a hub whose online sources do not answer: only the official catalogue route lists anything.
+  hubCatalogue:/** @type {Map<string,{name:string,description:string,source:string,trust_level:string,tags?:string[],text:string,files?:string[],verdict:string,policy:string,findings?:any[],version:number}>} */(new Map()),
+  hubInstalled:/** @type {Map<string,Map<string,{identifier:string,source:string,trust_level:string,version:number,edited:boolean}>>} */(new Map()),
+  hubActions:/** @type {Map<string,{pid:number,exit_code:number,lines:string[]}>} */(new Map()),hubSearchDown:false,
   // Each profile's memory (#350): the entries of its MEMORY.md and its USER.md, as the memory tool parses them (the
   // learning graph lists one node per entry, its id carrying the entry's position and a digest of its text).
   memory:/** @type {Map<string,{memory:string[],profile:string[]}>} */(new Map()),
@@ -832,6 +840,23 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const profileOf=name=>name==='default'?{config:settings.defaultConfig,credentials:settings.defaultCredentials}:settings.profiles.get(name);
  // The profiles whose Skills a profile reads (hermes_cli/web_routers/skills.py, tools/skill_manager_tool.py _find_skill):
  // its own, then each profile whose folder its skills.external_dirs names (a profile's folder is its home's `skills`).
+ // #1259: a hub change the Engine runs in the background (hermes_cli/web_server_profiles.py _hub_action_name), ended at
+ // once here: `run` answers its exit code. An update installs the hub's newer version over the Skill, and keeps one changed
+ // where it is installed unless forced, answering success either way (hermes_cli/skills_hub.py do_update).
+ let hubPid=1000;
+ const hubAction=(/** @type {string} */ verb,/** @type {string} */ key,/** @type {()=>number} */ run)=>{
+  const slug=key.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,48)||'skill';
+  const name=`skills-${verb}-${slug}-${createHash('sha1').update(key).digest('hex').slice(0,8)}`;
+  const action={pid:++hubPid,exit_code:run(),lines:['']}; settings.hubActions.set(name,action);
+  return {ok:true,pid:action.pid,name};
+ };
+ const hubUpdate=(/** @type {string} */ profile,/** @type {string} */ name,/** @type {boolean} */ force)=>{
+  const held=settings.hubInstalled.get(profile)?.get(name); const now=held&&settings.hubCatalogue.get(held.identifier);
+  if(!held||!now) return 1;
+  if(now.version<=held.version||held.edited&&!force) return 0;
+  held.version=now.version; held.edited=false; settings.skills.get(profile)?.set(name,now.text);
+  return 0;
+ };
  const skillFolders=name=>[name,...(profileOf(name)?.config?.skills?.external_dirs||[]).map(folder=>/^\/opt\/data\/profiles\/([^/]+)\/skills$/.exec(folder)?.[1]).filter(owner=>settings.profiles.has(owner))];
  const imageProviderOfRow=(home,row)=>home?.config?.image_gen?.provider===row.id;
  const allowlistOf=name=>{ const list=profileOf(name)?.config?.command_allowlist; return Array.isArray(list)?list:[]; };
@@ -943,7 +968,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // The plugin's settings tool, called inside a Run's turn (#1134, `settingAsks`): one setting of one Agent, found by the
  // name people call it, written into its own profile as the plugin writes it, and the act recorded as its route answers.
  const NOT_ADMIN='Only an Administrator of this Company can change an Agent\'s settings. An Administrator asks for this in a private Conversation with the main Agent.';
- const MANAGED=['platform_toolsets','approvals','bot_desktop','skills.auto_load','agent.disabled_toolsets','plugins','terminal'];
+ const MANAGED=['platform_toolsets','approvals','bot_desktop','skills.auto_load','skills.inline_shell','agent.disabled_toolsets','plugins','terminal'];
  const KNOWN=['model','fallback_model','agent.reasoning_effort','learning_mode','instructions'];
  const modeOf=config=>{
   const values=['memory','skills'].map(part=>config?.[part]?.write_approval);
@@ -1602,6 +1627,28 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(removed) settings.skillLocks.delete(`${space}:line-${slug}`);
     return send(response,200,{ok:true,space,slug,removed});
    }
+   // #1259: a profile's hub Skills with whether each has an update and was changed where it is installed, and the update
+   // of one of them, as the plugin's routes answer (gtmworks-plugin/hub.py).
+   if(url.pathname==='/api/plugins/gtmworks/hub-skills'&&request.method==='GET') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    const target=url.searchParams.get('target')??'';
+    if(!/^(co|ag|cs)-[0-9a-f]{32}$/.test(target)) return send(response,422,{detail:'target must be a Company\'s or an Agent\'s profile, or a Company\'s shared space'});
+    if(!settings.profiles.has(target)) return send(response,404,{detail:`Profile '${target}' does not exist.`});
+    const check=url.searchParams.get('check')!=='false';
+    return send(response,200,{skills:[...(settings.hubInstalled.get(target)||new Map())].map(([name,held])=>{
+     const now=settings.hubCatalogue.get(held.identifier);
+     return {name,identifier:held.identifier,source:held.source,trust_level:held.trust_level,edited:held.edited,
+      status:!check?'unchecked':!now||settings.hubSearchDown&&held.source!=='official'?'unavailable':now.version>held.version?'update_available':'up_to_date'};
+    })});
+   }
+   if(url.pathname==='/api/plugins/gtmworks/hub-updates'&&request.method==='POST') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    const held=settings.hubInstalled.get(body?.target)?.get(body?.name);
+    if(!held) return send(response,404,{detail:`Skill ${body?.name} is not a hub Skill of ${body?.target}`});
+    return send(response,200,hubAction('update',body.name,()=>hubUpdate(body.target,body.name,body.force===true)));
+   }
    // #1134: what the team tools carried out, as the plugin's own route answers (gtmworks-plugin/dashboard/plugin_api.py
    // /agent-acts): newest first, a session's own when it is named.
    if(url.pathname==='/api/plugins/gtmworks/agent-acts') {
@@ -1992,6 +2039,62 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   settings.memory.set(named,files);
   return send(response,200,{ok:true,deleted});
  }
+ // The skills hub (#1259; hermes_cli/web_routers/skills.py hub_router, docs/engine-probes/skills-hub.md): search across
+ // the sources, the official catalogue, a Skill's preview and scan before any install, and an install, an uninstall or
+ // an update of every hub Skill of the profile, each started as a background action read from /api/actions.
+   const hubPath=url.pathname.match(/^\/api\/skills\/hub\/(search|official|preview|scan|install|uninstall|update|sources)$/);
+   if(hubPath) {
+    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
+    const meta=(/** @type {string} */ identifier,/** @type {any} */ one)=>({name:one.name,description:one.description,source:one.source,identifier,trust_level:one.trust_level,repo:null,tags:one.tags||[]});
+    const installedHere=()=>Object.fromEntries([...(settings.hubInstalled.get(scoped)||new Map())].map(([name,held])=>[held.identifier,{name,trust_level:held.trust_level,scan_verdict:'safe'}]));
+    if(hubPath[1]==='search') {
+     const asked=(url.searchParams.get('q')||'').trim().toLowerCase();
+     const results=settings.hubSearchDown||!asked?[]:[...settings.hubCatalogue].filter(([,one])=>[one.name,one.description,...(one.tags||[])].join(' ').toLowerCase().includes(asked)).map(([identifier,one])=>meta(identifier,one));
+     return send(response,200,{results,source_counts:{},timed_out:[],installed:installedHere()});
+    }
+    if(hubPath[1]==='official') return send(response,200,{skills:[...settings.hubCatalogue].filter(([,one])=>one.source==='official').map(([identifier,one])=>({...meta(identifier,one),category:'general',installed:identifier in installedHere()}))});
+    if(hubPath[1]==='sources') return send(response,200,{sources:[{id:'official',label:'Official (Nous)',searchable:true}],index_available:false,featured:[],installed:installedHere()});
+    if(hubPath[1]==='preview'||hubPath[1]==='scan') {
+     const identifier=url.searchParams.get('identifier')||'';
+     const one=settings.hubCatalogue.get(identifier);
+     if(!one) return send(response,404,{detail:`Skill not found: ${identifier}`});
+     if(hubPath[1]==='preview') return send(response,200,{...meta(identifier,one),skill_md:one.text,files:['SKILL.md',...(one.files||[])].sort()});
+     return send(response,200,{name:one.name,identifier,source:one.source,trust_level:one.trust_level,verdict:one.verdict,summary:'',policy:one.policy,policy_reason:'',findings:one.findings||[],severity_counts:{},tier1:null});
+    }
+    if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
+    if(hubPath[1]==='install') {
+     const identifier=String(body?.identifier||'');
+     return send(response,200,hubAction('install',identifier,()=>{
+      const one=settings.hubCatalogue.get(identifier);
+      if(!one||one.policy==='block') return 1;
+      const installed=settings.hubInstalled.get(scoped)||new Map(); settings.hubInstalled.set(scoped,installed);
+      if(installed.has(one.name)) return 0;
+      installed.set(one.name,{identifier,source:one.source,trust_level:one.trust_level,version:one.version,edited:false});
+      if(!settings.skills.has(scoped)) settings.skills.set(scoped,new Map());
+      settings.skills.get(scoped)?.set(one.name,one.text); settings.skillProvenance.set(`${scoped}:${one.name}`,'hub');
+      return 0;
+     }));
+    }
+    if(hubPath[1]==='uninstall') {
+     const name=String(body?.name||'');
+     return send(response,200,hubAction('uninstall',name,()=>{
+      const installed=settings.hubInstalled.get(scoped);
+      if(!installed?.has(name)) return 1;
+      installed.delete(name); settings.skills.get(scoped)?.delete(name); settings.skillProvenance.delete(`${scoped}:${name}`);
+      return 0;
+     }));
+    }
+    // The Engine's own update takes every hub Skill of the profile that has one, under one name for every profile.
+    for(const name of [...(settings.hubInstalled.get(scoped)||new Map()).keys()]) hubUpdate(scoped,name,false);
+    const all={pid:++hubPid,exit_code:0,lines:['']}; settings.hubActions.set('skills-update',all);
+    return send(response,200,{ok:true,pid:all.pid,name:'skills-update'});
+   }
+   const actionPath=url.pathname.match(/^\/api\/actions\/([^/]+)\/status$/);
+   if(actionPath&&request.method==='GET') {
+    const action=settings.hubActions.get(decodeURIComponent(actionPath[1]));
+    if(!action) return send(response,404,{detail:`Unknown action: ${actionPath[1]}`});
+    return send(response,200,{name:actionPath[1],running:false,exit_code:action.exit_code,pid:action.pid,lines:action.lines});
+   }
  // Skills (hermes_cli/web_routers/skills.py): a profile sees its own and those of each folder its
    // skills.external_dirs names (a profile's folder is its home's `skills`), and keeps its own locks.
    const skillsPath=url.pathname.match(/^\/api\/skills(?:\/(content|lock|toggle))?$/);

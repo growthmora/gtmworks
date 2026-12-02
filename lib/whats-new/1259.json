@@ -1,0 +1,12 @@
+{
+ "issue": 1259,
+ "date": "2026-12-02",
+ "en": {
+  "title": "Skills from the hub",
+  "body": "On the Skills screen an administrator searches the skills hub, reads a skill and the install check of it before installing, installs it for one agent or for every agent, and takes its updates or removes it, each change in the activity log."
+ },
+ "ar": {
+  "title": "مهارات من المكتبة",
+  "body": "في شاشة المهارات، الأدمن يدوّر في مكتبة المهارات، ويقرا المهارة وفحص التثبيت بتاعها قبل ما يثبّتها، ويثبّتها لوكيل واحد أو لكل الوكلاء، وياخد تحديثاتها أو يشيلها، وكل تغيير بيتسجّل في سجل النشاط."
+ }
+}

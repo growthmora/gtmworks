@@ -8,6 +8,14 @@ test('the Skills page strings exist in both languages and stay out of the browse
  for (const key of [...page.matchAll(/\bs\('([A-Za-z]+)'/g)].map(match => match[1]).concat(['skillProblemHeader', 'skillProblemShared', 'skillProblemNotOwn', 'skillProblemNotAllowed', 'skillProblemSecret'])) {
   assert.ok(en[key] && ar[key], `${key} in both languages`);
  }
+ // The skills hub's words (#1259), drawn by app/skill-hub.tsx from the words the page gives it: every key it names, and
+ // each trust, verdict and policy the Engine answers.
+ const hub = readFileSync('app/skill-hub.tsx', 'utf8');
+ const named = [...hub.matchAll(/\bs\('(hub[A-Za-z]+)'/g), ...hub.matchAll(/'(hubError[A-Za-z]+)'/g)].map(match => match[1]);
+ for (const key of [...named, ...['builtin', 'trusted', 'community'].map(one => `hubTrust${one}`), ...['safe', 'caution', 'dangerous'].map(one => `hubVerdict${one}`), ...['allow', 'ask', 'block'].map(one => `hubPolicy${one}`)]) {
+  assert.ok(en[key] && ar[key], `${key} in both languages`);
+ }
+ assert.ok(named.length > 30, 'the hub\'s words are read');
  const walk = directory => readdirSync(directory, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(`${directory}/${entry.name}`) : [`${directory}/${entry.name}`]);
  for (const file of [...walk('app'), ...walk('lib'), ...walk('components')].filter(file => /\.(tsx?|mjs)$/.test(file))) {
   const source = readFileSync(file, 'utf8');
