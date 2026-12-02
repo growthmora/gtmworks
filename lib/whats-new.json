@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1158,
+  "date": "2026-12-02",
+  "en": { "title": "The board filters by business line", "body": "When your company has business lines, every card shows its line, or “Whole company”, on the board, in the list and in its details, and the board, the list and the calendar filter by line in place of project." },
+  "ar": { "title": "البورد بقى بيفلتر بخط العمل", "body": "لو شركتك ليها خطوط عمل، كل بطاقة بقت بتبيّن خط العمل بتاعها، أو «الشركة كلها»، على البورد وفي القايمة وفي تفاصيلها، والبورد والقايمة والكاليندر بقوا بيفلتروا بخط العمل بدل المشروع." }
+ },
+ {
   "issue": 1157,
   "date": "2026-12-01",
   "en": { "title": "An Administrator adds the company’s business lines", "body": "Settings has a Business lines page: an Administrator adds a line with a name and a short description, and every agent reads the company’s lines and the rule for picking a card’s line from its next job. Everyone else sees the lines, read only." },
