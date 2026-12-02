@@ -22,8 +22,8 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string}>}) { const {t}=await getI18n();
  const {slug,section:parts}=await params; const oldCard=parts?.[0]==='work'&&parts?.[1]==='board'&&parts.length>2; const section=oldCard?'work/board':parts?.join('/') || 'home';
- // The Projects page is gone (#1034): a project is the name a Card's work goes under, which the Engine keeps, so an old
- // address of the page opens the board.
+ // The Projects page is gone (#1034, #1165): where a Card's work goes is its Business line, the Engine's tenant, so an
+ // old address of the page opens the board.
  if(section==='projects') redirect(`/c/${slug}/work/board`);
  const db=await supabase(); const reader=await companyReader(slug);
  // Signing in returns to the page asked for, with the settings overlay's own state (section, agent, period), the Card

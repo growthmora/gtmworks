@@ -582,7 +582,7 @@ Next: the first real Company goes live on gtmworks, then keys for sandbox tools,
 - ✅ Several model accounts with failover
 - ⚪ Stronger Agent memory
 - ⚪ Talk to an Agent live by voice
-- ⚪ Business lines inside a Company (only if real mixing shows the need)
+- ✅ Business lines inside a Company
 - ⚪ Repo manager Agent (deferred)
 - ⚪ Running the coding process from inside gtmworks (last)
 
