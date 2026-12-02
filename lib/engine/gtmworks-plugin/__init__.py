@@ -209,9 +209,9 @@ def _same_tools(path) -> None:
     """The new profile starts with the main Agent's own tools, which gtmworks keeps to the fixed set every Agent gets
     (lib/agent-toolsets.mjs toolConfig), never with the Engine's defaults: the main Agent's plugin toolset left out, and
     its commands starting in its own folder of the Company's work folder. It starts with the main Agent's default model,
-    Fallback model, image backend and learning mode too (#937, #938, #1131): the model, the fallback chain in both of the
-    Engine's keys for it, the Engine's own `image_gen.provider`, and the two write approvals the main Agent's profile
-    holds."""
+    Fallback model, image backend, learning mode and side jobs' models too (#937, #938, #1131, #1262): the model, the
+    fallback chain in both of the Engine's keys for it, the Engine's own `image_gen.provider`, the two write approvals
+    and each side job's provider and model the main Agent's profile holds."""
     from pathlib import Path
     from hermes_cli.config import read_user_config_raw
     from hermes_constants import get_hermes_home
@@ -234,6 +234,19 @@ def _same_tools(path) -> None:
     image = (main.get("image_gen") or {}).get("provider") if isinstance(main.get("image_gen"), dict) else None
     if isinstance(image, str) and image:
         config["image_gen"] = {**(config.get("image_gen") or {}), "provider": image}
+    # Each side job's model (#1262): the provider and model of every `auxiliary.<job>` block the main Agent names one for,
+    # never its address or key, as the worker's path gives them (lib/engine/agents.mjs).
+    side_jobs = main.get("auxiliary")
+    if isinstance(side_jobs, dict):
+        own = dict(config["auxiliary"]) if isinstance(config.get("auxiliary"), dict) else {}
+        for job, block in side_jobs.items():
+            if not isinstance(block, dict):
+                continue
+            route = {key: block[key] for key in ("provider", "model") if isinstance(block.get(key), str)}
+            if route:
+                own[job] = {**(own[job] if isinstance(own.get(job), dict) else {}), **route}
+        if own:
+            config["auxiliary"] = own
     # A model on a custom endpoint is not given, as the worker's path does not give it (lib/engine/agents.mjs).
     model = main.get("model")
     provider = model.get("provider") if isinstance(model, dict) else None

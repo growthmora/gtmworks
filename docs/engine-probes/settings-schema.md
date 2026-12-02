@@ -125,3 +125,45 @@ settings-write: W5 the first Run after a restart: completed | the Run sent: memo
 settings-write: W5 a fresh profile given the time zone before its first Run (written 200 ): the Run sent the time zone 1
 settings-write: engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
 ```
+
+# 5. The side jobs' models (#1262)
+
+**The Engine describes 19 side jobs, each a block `auxiliary.<job>` with a `provider` and a `model` (both text), an
+address (`base_url`) and a key (`api_key`). Every one defaults to provider `auto` and no model, which runs it on the
+Agent's own main model. A side job's provider and model written into a profile are kept as sent, and the very next use of
+that side job takes them, with no restart.** The Models screen lists the side jobs from the description (any block with
+both a provider and a model, named by its description), applies a choice to every Agent's profile and keeps nothing; a
+side job's address and key are refused by the write path.
+
+Measured on 2026-12-02 on the same pinned image, on a throwaway Engine with the install's managed configuration, this
+checkout's plugin and the stack's fake model. Both keys are written as `lib/engine-settings.mjs` writes them
+(`writeSettings`: one `PUT /api/config?profile=` body, then the saved values read back). The side job a Run shows is a
+Conversation's title: every Run asks for one after its reply, in a call that offers no tools. Run it again with
+`sh docs/engine-probes/settings-schema/side-jobs-run.sh` (about two minutes).
+
+| # | Question | Answer |
+| --- | --- | --- |
+| J1 | Which settings name a side job's model and provider? | **`auxiliary.<job>.provider` and `auxiliary.<job>.model`, both `string`, for 19 side jobs**: `vision compression approval review mcp title_generation memory_query_rewrite tts_audio_tags voice_chat triage_specifier kanban_decomposer profile_describer goal_judge group_router curator monitor background_review moa_reference moa_aggregator`, in that order. Each block also has `base_url` and `api_key`, and most a `timeout` and a `reasoning_effort`. Every other key under `auxiliary` (`transient_retries`, `free_only`, `openrouter_model`, `stream_only_base_urls`) is a setting of all side jobs, not a side job. The description names each as `Auxiliary → Title Generation → Model`. |
+| J2 | What does each side job fall back to when none is set? | **Every one defaults to provider `"auto"` and model `""`.** A Run with nothing set sends its title call to the main model (`fake-model`, the Run's own). The source says why: "auto" means "my main model for side tasks too", then the task's and the main Agent's fallback chain, then the providers it finds (`agent/auxiliary_client.py` `_resolve_auto_route`); `vision` first tries the main model and then a provider that can see (`_vision_auto_route`). The Engine's own reset writes `auto` and `""` back (`agent/auxiliary_task_config.py` `_layer_over_inherited`). |
+| J3 | Does the next use take a changed model with no restart? | **Yes.** Written `probe-side-a`, the next Run's title call names `probe-side-a`; written `probe-side-b`, the next names `probe-side-b`; written back to `auto` and `""`, the next goes to the main model again. Each write is answered `200 {"ok":true}` and saved as sent. The config is read per call (`load_config_readonly`, cached by the file's signature), so no Engine restart is needed. |
+| J4 | Does the plugin's make tool give a new Agent the main Agent's side-job models? | **Yes**, with this checkout's plugin: a marked Owner's session's `gtmworks_make_agent` makes a profile whose saved `auxiliary` holds each side job's provider and model the main Agent's does, and not the main Agent's address or key for them. |
+
+```
+engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
+side-jobs: J1 side jobs with a model and a provider: 19 vision compression approval review mcp title_generation memory_query_rewrite tts_audio_tags voice_chat triage_specifier kanban_decomposer profile_describer goal_judge group_router curator monitor background_review moa_reference moa_aggregator
+side-jobs: J1 blocks under auxiliary without both: none
+side-jobs: J1 every side job has an address and a key: true
+side-jobs: J1 e.g. {"type":"string","description":"Auxiliary → Title Generation → Model","category":"auxiliary"} {"type":"string","description":"Auxiliary → Title Generation → Provider","category":"auxiliary"}
+side-jobs: J1 any side-job model or provider a select: false
+side-jobs: J2 each side job's default provider+model: {"\"auto\"+\"\"":["vision","compression","approval","review","mcp","title_generation","memory_query_rewrite","tts_audio_tags","voice_chat","triage_specifier","kanban_decomposer","profile_describer","goal_judge","group_router","curator","monitor","background_review","moa_reference","moa_aggregator"]}
+side-jobs: J2 a Run with no side job set: completed | title calls 1 | sent to the main model fake-model 2 (the Run and its title)
+side-jobs: J3 written custom/probe-side-a | answered 200 {"ok":true} | saved {"provider":"custom","model":"probe-side-a"}
+side-jobs: J3 the next Run, no restart: completed | title calls 1 | sent {"fake-model":1,"probe-side-a":1,"probe-side-b":0}
+side-jobs: J3 written custom/probe-side-b | answered 200 {"ok":true} | saved {"provider":"custom","model":"probe-side-b"}
+side-jobs: J3 the next Run, no restart: completed | title calls 1 | sent {"fake-model":1,"probe-side-a":0,"probe-side-b":1}
+side-jobs: J3 written auto/ | answered 200 {"ok":true} | saved {"provider":"auto","model":""}
+side-jobs: J3 the next Run, no restart: completed | title calls 1 | sent {"fake-model":2,"probe-side-a":0,"probe-side-b":0}
+side-jobs: J4 the plugin's gtmworks_make_agent made an Agent whose saved side jobs are {"vision":{"provider":"custom","model":"probe-vision"},"title_generation":{"provider":"custom","model":"probe-title"}}
+```
+
+The full line of each side job's keys is printed by the run as `J1 the keys of each side job`.
