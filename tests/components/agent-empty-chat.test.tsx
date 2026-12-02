@@ -82,12 +82,8 @@ for (const reader of ['owner', 'member'] as const) test(`pressing each suggestio
  expect(push).not.toHaveBeenCalled();
 });
 
-test('with no Owner to name, asking for an Agent and the first-run line say the request goes to the Owner', async () => {
- const hint = await page.viewport(1440, 900).then(() => render(<div className="gw"><LanguageProvider language="en">
-  <AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'main', reader: 'member', owners: [] }} newAgent askOf={[]}/>
- </LanguageProvider></div>));
- await expect.element(hint.getByText('Need an agent for a job? Tell an Administrator: only they add one.', { exact: true })).toBeVisible();
- hint.unmount();
+// A Manager or a Contributor is never opened Lead's chat for a new Agent (#1012): the first-run line tells them whom to ask.
+test('with no Owner to name, the first-run line says to tell an Administrator', async () => {
  const welcome = await page.viewport(1440, 900).then(() => render(<div className="gw"><LanguageProvider language="en">
   <AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'fresh' }} askOf={[]}/>
  </LanguageProvider></div>));

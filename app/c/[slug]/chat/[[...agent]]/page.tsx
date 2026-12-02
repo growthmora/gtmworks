@@ -22,9 +22,9 @@ type AgentRow={id:string,connection_id:string,name:string,speciality:string,is_d
 
 // Opening an Agent: its empty Conversation (design-reference: emptyChatHTML). Without an id it is the main Agent, Lead.
 // The first message starts the Conversation and the page moves to it. "New agent" opens it as ?new=agent (#13): for
-// the Owner, Lead's chat ready to type, with a hint line; no form. "Ask for an agent" opens the same for a Manager or a
-// Contributor (#17). ?new=ready opens the ready-made gallery over it (#14), for every Member who may write (#189): a
-// Viewer gets the plain chat, with no gallery drawn. The server decides it, as the database decides who may write.
+// the Owner, Lead's chat ready to type, with a hint line; no form. ?new=ready opens the ready-made gallery over it (#14).
+// Only the Owner adds an Agent (decision 0074, point 8): any other Member at either address gets Lead's ordinary chat,
+// with no hint line and no gallery (#1012). The server decides it, as the database decides who may write.
 // ?tab=<key> opens the details on that tab.
 export default async function AgentChatPage({params,searchParams}:{params:Promise<{slug:string,agent?:string[]}>,searchParams:Promise<{new?:string,tab?:string,first?:string,invites?:string}>}) {
  const {t,language}=await getI18n(); const {slug,agent:parts}=await params; const {new:mode,tab,first,invites}=await searchParams;
@@ -39,14 +39,14 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  // Any Member but a Viewer may write (#287); the database decides, as it does for every send.
  const writer=reader.canWrite;
  const owner=roleAtLeast(role,'owner');
- // Every Member who may write opens the gallery: the Owner adds a role there, a Manager or a Contributor asks for one (#189).
- const newAgent=(mode==='agent'||mode==='ready')&&!!agent?.is_default&&!!writer;
+ // Only the Owner opens Lead's chat for a new Agent and the gallery: no other Member asks for one (#1012).
+ const newAgent=(mode==='agent'||mode==='ready')&&!!agent?.is_default&&!!writer&&owner;
  const alone=company.work_mode==='alone';
  // Which empty chat an Agent shows this reader (#170; lib/empty-chat.mjs reads it): the active Owners are read once, for
- // a Member asking for an Agent (#17) or reading the main Agent's empty chat, and a refused read fails the page.
+ // a Member told whom to ask for an Agent on a fresh Lead's chat, or reading the main Agent's empty chat, and a refused read fails the page.
  // The details are started beside it, since either may be drawn first.
  const main=!!agent?.is_default, fresh=main&&visible.length===1;
- const asks=!owner&&(newAgent||(fresh&&!!writer));
+ const asks=!owner&&fresh&&!!writer;
  const factsRead=agent?emptyChatFacts(db,{company:company.id,agent:agent.id,me:user.id,main,fresh,alone,owner,asks}):Promise.resolve(null);
  const detailsRead=agent?agentDetails(db,{company:company.id,agent:agent.id,name:agent.name,slug,me:user.id,role,tab}):Promise.resolve(null);
  // A Company with no model at all says so above the composer before anyone writes (#422); only a writer has a composer,
@@ -81,7 +81,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
    empty:opened?empty:emptyOf(own,row),details:opened?await detailsRead:null};
  })):null;
  const details=pickers?pickers.find(choice=>choice.agent.id===agent?.id)?.details??null:await detailsRead;
- const gallery=mode==='ready'&&newAgent?{company:company.name,alone,roles:readyRoles(language,alone,await readyRoleLooks(db,company.id)),owner,owners:facts?.owners??[]}:null;
+ const gallery=mode==='ready'&&newAgent?{company:company.name,alone,roles:readyRoles(language,alone,await readyRoleLooks(db,company.id))}:null;
  return <Page title={t('chats')} agent={agent?.id}>
   <main className="convo-page h-full"><AgentChat slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,speciality:agent.speciality,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null}/></main>
  </Page>;
