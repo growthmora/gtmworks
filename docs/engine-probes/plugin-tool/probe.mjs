@@ -157,6 +157,35 @@ await main(async()=>{
  say(`counted with one search of the board's comments: ${counted}`);
  if(counted!=='2') fail('the comments are counted with a plain search',counted);
 
+ // --- a removed line's own Skill (#1160): deleted from the shared space, nothing else ----------------------------------
+ // gtmworks makes the shared space as lib/engine/skills.mjs provideSharedSpace does, and the line's own Skill and
+ // business-lines in it as lib/business-lines.mjs does; the Engine's own Skill routes delete none.
+ const probeSpace=`cs-${randomUUID().replaceAll('-','')}`;
+ await must('make the shared space',manage('/api/profiles',{method:'POST',body:{name:probeSpace,no_skills:true}}));
+ for(const name of ['line-probe-line','business-lines']) await must(`make ${name}`,manage(`/api/skills?profile=${probeSpace}`,{method:'POST',body:{name,content:`---\nname: ${name}\ndescription: Probe ${name}\n---\n# ${name}\n`}}));
+ const skillRoute=(space,slug)=>`/api/plugins/gtmworks/line-skills?profile=default&space=${encodeURIComponent(space)}&slug=${encodeURIComponent(slug)}`;
+ const held=async name=>(await manage(`/api/skills/content?profile=${probeSpace}&name=${name}`)).status;
+ for(const [label,key] of [['no key',''],['a wrong key',`probe-${randomUUID()}`]]) {
+  const answer=await manage(skillRoute(probeSpace,'probe-line'),{key,method:'DELETE'});
+  say(`the line-skill route with ${label}: ${answer.status} ${answer.text.slice(0,80)}`);
+  if(answer.status!==401) fail(`the line-skill route refuses ${label}`,`${answer.status} ${answer.text}`);
+ }
+ for(const [label,space,slug] of [['a profile that is no shared space',LEAD,'probe-line'],['a slug that is no slug',probeSpace,'../business-lines'],['none',probeSpace,'none']]) {
+  const answer=await manage(skillRoute(space,slug),{method:'DELETE'});
+  say(`the line-skill route for ${label}: ${answer.status}`);
+  if(answer.status!==422) fail(`the line-skill route refuses ${label}`,`${answer.status} ${answer.text}`);
+ }
+ const noSpace=await manage(skillRoute(`cs-${'f'.repeat(32)}`,'probe-line'),{method:'DELETE'});
+ say(`the line-skill route for a space the Engine does not have: ${noSpace.status} ${noSpace.text}`);
+ if(noSpace.status!==404||!String(noSpace.json?.detail).startsWith('Profile ')) fail('a missing space is said so',`${noSpace.status} ${noSpace.text}`);
+ const removedSkill=await must('remove the line\'s own Skill',manage(skillRoute(probeSpace,'probe-line'),{method:'DELETE'}));
+ const afterRemoval={own:await held('line-probe-line'),lines:await held('business-lines')};
+ say(`the line's own Skill removed: ${JSON.stringify(removedSkill)}; then its content ${afterRemoval.own}, business-lines ${afterRemoval.lines}`);
+ if(removedSkill.removed!==true||afterRemoval.own!==404||afterRemoval.lines!==200) fail('only the line\'s own Skill leaves',JSON.stringify({removedSkill,afterRemoval}));
+ const removedAgain=await must('remove it again',manage(skillRoute(probeSpace,'probe-line'),{method:'DELETE'}));
+ say(`removed again: ${JSON.stringify(removedAgain)}`);
+ if(removedAgain.removed!==false) fail('a Skill already gone is left',JSON.stringify(removedAgain));
+
  // --- the pass line: the Owner's session succeeds, another refuses --------------------------------------------------
  const owner='conversation-owner', other='conversation-manager';
  say(`mark ${owner}: ${JSON.stringify(await mark(LEAD,owner))}`);

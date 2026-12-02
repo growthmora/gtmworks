@@ -2,7 +2,8 @@
 Engine's key: gtmworks says, for the main Agent's profile (?profile=), which session is an Owner's, and takes a person's
 marks off again when they stop being an Owner (#886); it reads what the team tools carried out (#1134); for any Agent's
 profile, that its live command server of a name restarts from its saved entry once no Run of it is in progress (#1108,
-servers.py); a Card's Business line changed by a person, with the comment that counts it (#1156, lines.py); and a
+servers.py); a Card's Business line changed by a person, with the comment that counts it (#1156, lines.py), and a
+removed line's own Skill deleted from the Company's shared space (#1160, lines.py); and a
 person's answer to a sign-in Hermes's own connections tool started (#1133, connections.py), which the
 Engine's own callback route does not know. Nothing here opens a connection out of the Engine."""
 from __future__ import annotations
@@ -94,6 +95,18 @@ def card_line(body: CardLine):
         raise HTTPException(status_code=409, detail=f"Card {body.card} is archived and keeps its line")
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
+
+
+# A removed line's own Skill deleted from the Company's shared space (#1160). The Engine's own Skill routes make and
+# rewrite a Skill but delete none.
+@router.delete("/line-skills")
+def line_skill(space: str = Query(min_length=1, max_length=64), slug: str = Query(min_length=1, max_length=lines.SLUG_MAX)):
+    try:
+        return {"ok": True, **lines.remove_skill(space, slug)}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    except RuntimeError as error:
+        raise HTTPException(status_code=500, detail=str(error))
 
 
 class Restart(BaseModel):

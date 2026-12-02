@@ -10,7 +10,8 @@ import { businessLinesSkill, linesOf, lineSkill } from '../lib/business-lines-sk
 // An Administrator makes a Business line (#1157, spec #1050) in Settings → Business lines, over a fake Engine: the shared
 // space then holds the business-lines Skill with the line and the line's own Skill, and the line is in the Activity log
 // under their name. A Manager, a Contributor and a Viewer read the lines with no way to change them, and the server
-// refuses the change from each. Every refusal reads in both languages.
+// refuses the change from each. Every refusal reads in both languages. An Administrator edits a line (#1159), and removes
+// one after being told how many Cards carry it, refused while an open one does (#1160).
 const rsLearning='10000000-0000-0000-0000-000000000001';
 const profile=`co-${rsLearning.replaceAll('-','')}`;
 const space=`cs-${rsLearning.replaceAll('-','')}`;
@@ -24,11 +25,15 @@ const logged=()=>rows(`select details,actor_id from public.company_log where com
 // The Administrator's requests to make and to edit a line, kept to send again with another Role's session.
 let action:{url:string,headers:Record<string,string>};
 let editAction:{url:string,headers:Record<string,string>};
+let removeAction:{url:string,headers:Record<string,string>};
+let countAction:{url:string,headers:Record<string,string>};
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
+ // gtmworks's plugin arrives with the install for every profile; a removed line's own Skill is deleted through it.
+ fake.settings.bundledPlugin=true;
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
  fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
@@ -190,14 +195,104 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
  } finally { query(`update public.people set language='en' where id=${omar}`); }
 });
 
+// The row's Remove opens its panel, and the count read for it answers, once the page has hydrated: it is clicked again
+// until the panel shows, then the panel's answer is waited for.
+const openRemoval=async(page:Page,slug:string,answer:string)=>{
+ const row=page.locator(`.sov #bl-${slug}`);
+ await expect(async()=>{
+  if(!await row.locator(`#bl-${slug}-removal`).isVisible()) await row.locator(`#bl-${slug}-remove`).click();
+  await expect(row.locator(`#bl-${slug}-removal`)).toContainText(answer,{timeout:3000});
+ }).toPass({timeout:30000});
+};
+const removed=()=>rows(`select details,actor_id from public.company_log where company_id='${rsLearning}' and action='business_line_removed' order by id`);
+
+test('an Administrator removes a line: told how many Cards carry it, refused while an open one does, and with none open the line and its own Skill leave',async({page})=>{
+ const open=fake.settings.kanban.create({title:'Spring promo',tenant:'rs-learning-2',assignee:profile});
+ const old=fake.settings.kanban.create({title:'Old webinar',tenant:'rs-learning-2',assignee:profile}); old.status='archived';
+ const own=skill('line-rs-learning-2');
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
+ const overlay=section(page);
+ const row=overlay.locator('#bl-rs-learning-2');
+ await expect(row.locator('#bl-rs-learning-2-remove')).toHaveAccessibleName('Remove RS-Learning!');
+
+ // An open Card carries it: the count says so, and no removal is offered.
+ const [counted]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),
+  openRemoval(page,'rs-learning-2','One open card carries this line, so it can’t be removed. Move it under another line or archive it first.')]);
+ countAction={url:counted.url(),headers:counted.headers()};
+ await expect(row.locator('#bl-rs-learning-2-remove-go')).toHaveCount(0);
+ await row.locator('#bl-rs-learning-2-remove-cancel').click();
+ await expect(row.locator('#bl-rs-learning-2-removal')).toHaveCount(0);
+
+ // Archived, it leaves an archived Card, which keeps the slug; an open Card made meanwhile makes the server refuse, with
+ // how many.
+ open.status='archived';
+ await openRemoval(page,'rs-learning-2','2 archived cards carry this line. They keep its short name and show it marked as not a line.');
+ const late=fake.settings.kanban.create({title:'Late promo',tenant:'rs-learning-2',assignee:profile});
+ const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),row.locator('#bl-rs-learning-2-remove-go').click()]);
+ removeAction={url:request.url(),headers:request.headers()};
+ await expect(row.locator('#bl-rs-learning-2-remove-err')).toHaveText('Not removed: one open card carries this line. Move it under another line or archive it first.');
+ await expect(row.locator('#bl-rs-learning-2-remove-go')).toHaveCount(0);
+ expect(skill('line-rs-learning-2')).toBe(own);
+ expect(linesOf(skill('business-lines')!).map(line=>line.slug)).toEqual(['rs-learning','rs-learning-2','line']);
+ expect(removed()).toEqual([]);
+
+ // With no open Card the line leaves the list, business-lines and its own Skill, and the removal is logged.
+ late.status='archived';
+ await row.locator('#bl-rs-learning-2-remove-cancel').click();
+ await openRemoval(page,'rs-learning-2','3 archived cards carry this line.');
+ await row.locator('#bl-rs-learning-2-remove-go').click();
+ await expect(page.locator('.toast').filter({hasText:'“RS-Learning!” is removed. No agent reads it from its next job.'})).toBeVisible();
+ await expect(overlay.locator('#bl-rs-learning-2')).toHaveCount(0);
+ await expect(overlay.locator('#bl-list .panel-row')).toHaveCount(2);
+ expect(skill('line-rs-learning-2')).toBeUndefined();
+ expect(linesOf(skill('business-lines')!).map(line=>line.slug)).toEqual(['rs-learning','line']);
+ expect(fake.settings.skillLocks.has(`${space}:business-lines`)).toBe(true);
+ const entries=removed();
+ expect(entries.map(entry=>entry.details)).toEqual([{slug:'rs-learning-2',name:'RS-Learning!'}]);
+ expect(entries[0].actor_id).toBe(rows(`select id from auth.users where email='omar@example.com'`)[0].id);
+ expect(fake.settings.kanban.tasks.filter(task=>task.tenant==='rs-learning-2').map(task=>task.status)).toEqual(['archived','archived','archived']);
+
+ // An archived Card of the removed line shows its old name, marked as not a line.
+ await page.goto('/c/rs-learning/work/board');
+ await page.getByRole('button',{name:/^Archived/}).click();
+ const archived=page.getByRole('list',{name:'Archived cards'}).getByRole('listitem').filter({hasText:'Old webinar'});
+ await expect(archived).toContainText('rs-learning-2');
+ await expect(archived).toContainText('not a line');
+
+ await page.goto('/c/rs-learning/log');
+ const logRow=page.locator('.lgp-body .lg-row').filter({hasText:'removed the business line “RS-Learning!”'});
+ await expect(logRow).toHaveCount(1);
+ await expect(logRow).toContainText('rs-learning-2');
+ query(`update public.people set language='ar' where id=${omar}`);
+ try {
+  await page.goto('/c/rs-learning/log');
+  await expect(page.locator('.lgp-body .lg-row').filter({hasText:'شال خط العمل «RS-Learning!»'})).toHaveCount(1);
+ } finally { query(`update public.people set language='en' where id=${omar}`); }
+});
+
+test('in Arabic the removal tells the count and the refusal in Egyptian Arabic',async({page})=>{
+ const open=fake.settings.kanban.create({title:'ورشة مايو',tenant:'line',assignee:profile});
+ query(`update public.people set language='ar' where id=${omar}`);
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
+  const row=section(page,'الإعدادات').locator('#bl-line');
+  await expect(row.locator('#bl-line-remove')).toHaveText('شيل');
+  await openRemoval(page,'line','فيه بطاقة واحدة مفتوحة تحت الخط ده، فمينفعش يتشال. انقلها لخط تاني أو أرشفها الأول.');
+  await expect(row.locator('#bl-line-remove-go')).toHaveCount(0);
+  const refused=await page.request.post(removeAction.url,{headers:removeAction.headers,data:JSON.stringify([rsLearning,'line'])});
+  expect(await refused.text()).toContain('businessLineInUse');
+  expect(linesOf(skill('business-lines')!).map(line=>line.slug)).toEqual(['rs-learning','line']);
+ } finally { open.status='archived'; query(`update public.people set language='en' where id=${omar}`); }
+});
+
 for(const view of [{role:'Manager',email:'manager@example.com'},{role:'Contributor',email:'reviewer@example.com'},{role:'Viewer',email:'viewer@example.com'}]) {
- test(`a ${view.role} reads the lines with no way to add or edit one, and the server refuses each change`,async({page})=>{
-  const before={skill:skill('business-lines'),own:skill('line-rs-learning'),logged:logged().length,edits:rows(`select id from public.company_log where company_id='${rsLearning}' and action='business_line_edited'`).length};
+ test(`a ${view.role} reads the lines with no way to add, edit or remove one, and the server refuses each change`,async({page})=>{
+  const before={skill:skill('business-lines'),own:skill('line-rs-learning'),line:skill('line-line'),logged:logged().length,edits:rows(`select id from public.company_log where company_id='${rsLearning}' and action='business_line_edited'`).length,removals:removed().length};
   await signIn(page,view.email,'/c/rs-learning/settings?section=lines');
   const overlay=section(page);
   await expect(overlay.getByRole('heading',{name:'Business lines',exact:true})).toBeVisible();
-  await expect(overlay.locator('.ro-note')).toHaveText('Only an Administrator adds or edits a business line. You see them read only.');
-  await expect(overlay.locator('#bl-list .panel-row')).toHaveCount(3);
+  await expect(overlay.locator('.ro-note')).toHaveText('Only an Administrator adds, edits or removes a business line. You see them read only.');
+  await expect(overlay.locator('#bl-list .panel-row')).toHaveCount(2);
   await expect(overlay.locator('#bl-rs-learning .panel-row__t')).toHaveText('RS Platform');
   await expect(overlay.locator('#bl-rs-learning')).toContainText('Its cards carry rs-learning');
   await expect(overlay.locator('#bl-line .panel-row__t')).toHaveText('الكورسات الأوفلاين واللايف');
@@ -206,11 +301,17 @@ for(const view of [{role:'Manager',email:'manager@example.com'},{role:'Contribut
   expect(await refused.text()).toContain('businessLineNotAllowed');
   const editRefused=await page.request.post(editAction.url,{headers:editAction.headers,data:JSON.stringify([rsLearning,'rs-learning','Taken over','By someone who may not.'])});
   expect(await editRefused.text()).toContain('businessLineNotAllowed');
-  await expect(overlay.locator('#bl-rs-learning-edit, #bl-rs-learning-form')).toHaveCount(0);
+  for(const sent of [removeAction,countAction]) {
+   const removeRefused=await page.request.post(sent.url,{headers:sent.headers,data:JSON.stringify([rsLearning,'line'])});
+   expect(await removeRefused.text()).toContain('businessLineNotAllowed');
+  }
+  await expect(overlay.locator('#bl-rs-learning-edit, #bl-rs-learning-form, #bl-rs-learning-remove, #bl-rs-learning-removal')).toHaveCount(0);
   expect(skill('business-lines')).toBe(before.skill);
   expect(skill('line-rs-learning')).toBe(before.own);
   expect(logged().length).toBe(before.logged);
   expect(rows(`select id from public.company_log where company_id='${rsLearning}' and action='business_line_edited'`).length).toBe(before.edits);
+  expect(skill('line-line')).toBe(before.line);
+  expect(removed().length).toBe(before.removals);
  });
 }
 
@@ -221,7 +322,7 @@ test('in Arabic a Viewer reads the lines under «خطوط العمل», read onl
   await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=lines');
   const overlay=section(page,'الإعدادات');
   await expect(overlay.getByRole('heading',{name:'خطوط العمل',exact:true})).toBeVisible();
-  await expect(overlay.locator('.ro-note')).toHaveText('الأدمن بس هو اللي بيضيف أو بيعدّل خط عمل. انت شايفها قراءة بس.');
+  await expect(overlay.locator('.ro-note')).toHaveText('الأدمن بس هو اللي بيضيف أو بيعدّل أو بيشيل خط عمل. انت شايفها قراءة بس.');
   await expect(overlay.locator('#bl-rs-learning')).toContainText('بطاقاته بتشيل rs-learning');
   await expect(overlay.locator('#bl-new')).toHaveCount(0);
  } finally { query(`update public.people set language='en' where id=${viewer}`); }

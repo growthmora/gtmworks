@@ -1,10 +1,10 @@
 'use client';
-import { useState, useTransition, type FormEvent } from 'react';
+import { useEffect, useState, useTransition, type FormEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { BusinessLine, BusinessLines as LinesRead } from '@/lib/business-lines.mjs';
 import { Label } from './settings-overlay-parts';
 import { SettingsIcon } from './settings-icons';
-import { editBusinessLine, makeBusinessLine } from './business-lines-actions';
+import { countBusinessLineCards, editBusinessLine, makeBusinessLine, removeBusinessLine } from './business-lines-actions';
 import { partUrl, useSettingsPart, firstReading, PartReading } from './settings-part-read';
 import { toast } from './toast';
 import { rereadBoard } from './board-read';
@@ -12,7 +12,8 @@ import { rereadBoard } from './board-read';
 // Settings → Business lines (#1157, spec #1050): the Company's lines, read from the business-lines Skill of its shared
 // space in the Engine (lib/business-lines.mjs), each with its name, its short description and the slug its Cards carry.
 // Every Role reads them; an Administrator adds one with a name and a short description, or edits a line's name and
-// description in its row (#1159), and the list is read again from the Engine once it changes, so it shows what every
+// description in its row (#1159), or removes one no open Card carries after being told how many Cards carry it (#1160),
+// and the list is read again from the Engine once it changes, so it shows what every
 // Agent reads, and so is the board behind Settings, whose line filter offers it at once (#1158). The server checks the
 // Role again.
 const good=(data:LinesRead)=>Array.isArray(data?.lines);
@@ -42,11 +43,12 @@ export function BusinessLines({company,owner,asked}:{company:string,owner:boolea
 // name and the description; the slug never changes, so no Card moves. A refusal stays in the row with the text kept.
 function LineRow({company,line,owner,onChanged}:{company:string,line:BusinessLine,owner:boolean,onChanged:()=>void}) {
  const {t}=useI18n();
- const [open,setOpen]=useState(false);
+ const [open,setOpen]=useState(false); const [removing,setRemoving]=useState(false);
  const [name,setName]=useState(line.name); const [description,setDescription]=useState(line.description);
  const [error,setError]=useState(''); const [pending,startTransition]=useTransition();
  const id=`bl-${line.slug}`;
- const toggle=()=>{ setOpen(!open); setName(line.name); setDescription(line.description); setError(''); };
+ const toggle=()=>{ setOpen(!open); setRemoving(false); setName(line.name); setDescription(line.description); setError(''); };
+ const toggleRemove=()=>{ setRemoving(!removing); setOpen(false); };
  const save=(event:FormEvent)=>{ event.preventDefault(); if(pending) return; startTransition(async()=>{
   const answer=await editBusinessLine(company,line.slug,name,description).catch(()=>({outcome:'businessLineFailed',slug:undefined}));
   // A line gone meanwhile leaves the list once it is read again, so its answer is a toast, not the row's error.
@@ -64,7 +66,10 @@ function LineRow({company,line,owner,onChanged}:{company:string,line:BusinessLin
    <span className="panel-row__d">{t('linesSlug')} <bdi dir="ltr"><code>{line.slug}</code></bdi></span>
   </span>
   {owner&&<span><button type="button" className="link-btn" id={`${id}-edit`} aria-expanded={open} aria-controls={`${id}-form`}
-   aria-label={t('linesEditLabel',line.name)} onClick={toggle}>{t('linesEdit')}</button></span>}</div>
+   aria-label={t('linesEditLabel',line.name)} onClick={toggle}>{t('linesEdit')}</button>
+   {' · '}<button type="button" className="link-btn" id={`${id}-remove`} aria-expanded={removing} aria-controls={`${id}-removal`}
+   aria-label={t('linesRemoveLabel',line.name)} onClick={toggleRemove}>{t('linesRemove')}</button></span>}</div>
+  {owner&&removing&&<RemoveLine company={company} line={line} id={id} onCancel={toggleRemove} onChanged={onChanged}/>}
   {owner&&open&&<form className="sub-step" id={`${id}-form`} onSubmit={save} aria-busy={pending||undefined}>
    <div className="set-field"><label className="set-label" htmlFor={`${id}-name`}>{t('linesName')}</label>
     <input className="set-input" id={`${id}-name`} type="text" dir="auto" autoComplete="off" value={name} readOnly={pending}
@@ -79,6 +84,42 @@ function LineRow({company,line,owner,onChanged}:{company:string,line:BusinessLin
     <button type="submit" className="btn btn--primary btn--sm" id={`${id}-save`} disabled={pending}>{t('save')}</button></div>
   </form>}
  </li>;
+}
+
+// A line's removal (#1160): the Cards that carry it are counted first, open and archived, and the Administrator is told
+// how many before they confirm. A line an open Card carries cannot be removed: no confirm is offered, and the server
+// refuses one sent meanwhile with how many open Cards carry it, which the panel then shows. Archived Cards keep the slug.
+function RemoveLine({company,line,id,onCancel,onChanged}:{company:string,line:BusinessLine,id:string,onCancel:()=>void,onChanged:()=>void}) {
+ const {t}=useI18n();
+ const [count,setCount]=useState<{open:number,archived:number}|null>(null);
+ const [error,setError]=useState(''); const [pending,startTransition]=useTransition();
+ useEffect(()=>{
+  let live=true;
+  countBusinessLineCards(company,line.slug).catch(()=>({outcome:'businessLineCardsUnread'} as {outcome:string,open?:number,archived?:number})).then(answer=>{
+   if(!live) return;
+   if(answer.outcome==='businessLineCards'&&typeof answer.open==='number'&&typeof answer.archived==='number') setCount({open:answer.open,archived:answer.archived});
+   else setError(answer.outcome);
+  });
+  return ()=>{ live=false; };
+ },[company,line.slug]);
+ const remove=()=>{ if(pending) return; startTransition(async()=>{
+  const answer=await removeBusinessLine(company,line.slug).catch(()=>({outcome:'businessLineFailed'} as {outcome:string,open?:number}));
+  if(answer.outcome==='businessLineRemoved'||answer.outcome==='businessLineGone') { toast(t(answer.outcome,line.name)); onChanged(); return; }
+  if(answer.outcome==='businessLineInUse'&&typeof answer.open==='number') { setCount(now=>({open:answer.open??0,archived:now?.archived??0})); setError(answer.open===1?'businessLineInUseOne':'businessLineInUse'); return; }
+  setError(answer.outcome);
+ }); };
+ let told='';
+ if(count) told=count.open?(count.open===1?t('linesRemoveOpenOne'):t('linesRemoveOpen',String(count.open)))
+  :count.archived?(count.archived===1?t('linesRemoveArchivedOne'):t('linesRemoveArchived',String(count.archived))):t('linesRemoveNone');
+ const refusal=error==='businessLineInUse'?t(error,String(count?.open??'')):error?t(error):'';
+ return <div className="sub-step danger-confirm" id={`${id}-removal`} role="group" aria-label={t('linesRemoveLabel',line.name)} aria-busy={pending||!count&&!error||undefined}>
+  {!count&&!error&&<p id={`${id}-counting`} role="status">{t('linesRemoveCounting')}</p>}
+  {count&&!error.startsWith('businessLineInUse')&&<p id={`${id}-count`} role="status">{told}</p>}
+  {refusal&&<p className="set-err" id={`${id}-remove-err`} role="alert">{refusal}</p>}
+  <div className="panel-form__row panel-form__row--end">
+   <button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove-cancel`} disabled={pending} onClick={onCancel}>{t('cancel')}</button>
+   {count&&!count.open&&<button type="button" className="btn btn--primary btn--sm" id={`${id}-remove-go`} disabled={pending} onClick={remove}>{t('linesRemoveConfirm')}</button>}</div>
+ </div>;
 }
 
 // The Administrator's form: a name and a short description, each on one line. Their limits are the server's to say

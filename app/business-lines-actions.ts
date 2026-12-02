@@ -2,7 +2,7 @@
 import { withActionLog } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
-import { makeBusinessLine as make, editBusinessLine as edit } from '@/lib/business-lines.mjs';
+import { makeBusinessLine as make, editBusinessLine as edit, countBusinessLineCards as count, removeBusinessLine as remove } from '@/lib/business-lines.mjs';
 
 // A Business line made by the signed-in Administrator (#1157, spec #1050), as the Company's shared Skills in its Engine
 // (lib/business-lines.mjs). check_business_line checks the Role again, trims the name and description and refuses one
@@ -20,4 +20,21 @@ export const editBusinessLine=withActionLog('editBusinessLine',async function ed
  const db=await supabase();
  if(!await actionAllowed(db,'editBusinessLine',company)) return {outcome:'businessLineNotAllowed'};
  return edit(db,{company,slug,name,description});
+});
+
+// How many Cards carry a line, open and archived, told to the signed-in Administrator before they confirm its removal
+// (#1160). check_business_line_removal checks the Role again.
+export const countBusinessLineCards=withActionLog('countBusinessLineCards',async function countBusinessLineCards(company:string,slug:string):Promise<{outcome:string,open?:number,archived?:number}> {
+ const db=await supabase();
+ if(!await actionAllowed(db,'countBusinessLineCards',company)) return {outcome:'businessLineNotAllowed'};
+ return count(db,{company,slug});
+});
+
+// A line removed by the signed-in Administrator (#1160): refused while an open Card carries it, with how many do; else
+// its own Skill and its place in business-lines leave the Company's shared space, and the removal is logged. Archived
+// Cards keep the slug and show it as a name that is not a line.
+export const removeBusinessLine=withActionLog('removeBusinessLine',async function removeBusinessLine(company:string,slug:string):Promise<{outcome:string,slug?:string,open?:number,archived?:number}> {
+ const db=await supabase();
+ if(!await actionAllowed(db,'removeBusinessLine',company)) return {outcome:'businessLineNotAllowed'};
+ return remove(db,{company,slug});
 });
