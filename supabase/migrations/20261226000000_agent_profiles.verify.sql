@@ -14,9 +14,10 @@ select json_build_object(
  'guarded_both_tables',exists(select 1 from pg_trigger where tgrelid='public.hermes_agents'::regclass and tgname='agent_profile_agent' and tgenabled='O'),
  'every_run_entry_checks',(select bool_and(position('agent_profile_refusal' in pg_get_functiondef(f::regprocedure))>0) from unnest(array[
   'public.reserve_conversation_run(uuid,uuid,uuid,uuid,text)','public.claim_conversation_turn(uuid)','public.begin_channel_start(bigint)','public.begin_note_start(bigint)']) f),
- -- Since #1057 an Agent's made profile waits for no confirmation, only for its Company's Provider keys (20270508000001).
+ -- Since #1057 an Agent's made profile waits for no confirmation, only for its Company's Provider keys (20270508000001);
+ -- since #992 its own profile is read from its row (agent_own_profile, 20270531000001), not from agent_profiles.
  'ready_needs_confirmation',position('tools_confirmed' in pg_get_functiondef('public.agent_profile_refusal(text,uuid,uuid)'::regprocedure))=0
-  and (select bool_and(position(t in pg_get_functiondef('public.agent_profile_refusal(text,uuid,uuid)'::regprocedure))>0) from unnest(array['agent_profiles','agent_key_waits','agentToolsPending']) t),
+  and (select bool_and(position(t in pg_get_functiondef('public.agent_profile_refusal(text,uuid,uuid)'::regprocedure))>0) from unnest(array['agent_own_profile','agent_key_waits','agentToolsPending']) t),
  'company_work_leaves_agent_profiles',(select bool_and(position('^ag-[0-9a-f]{32}$' in pg_get_functiondef(f::regprocedure))>0) from unnest(array[
   'public.company_profile_work()','public.move_company_profile(uuid)']) f),
  'forget_covers_agent_profiles',position('agent_profiles' in pg_get_functiondef('public.forget_company_profile(text)'::regprocedure))>0,

@@ -174,11 +174,13 @@ CREATE FUNCTION public.adopt_engine_agents(c uuid, profiles jsonb, owner uuid DE
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
-declare entry jsonb; agent uuid; agent_name text; job text; added uuid[]:='{}'; asker uuid;
+declare entry jsonb; agent uuid; agent_name text; job text; added uuid[]:='{}'; asker uuid; holds_key boolean;
 begin
  if c is null or jsonb_typeof(profiles)<>'array' then return added; end if;
  perform pg_advisory_xact_lock(hashtextextended('hermes_agents',0));
  select m.person_id into asker from public.members m where m.company_id=c and m.person_id=owner and m.role='owner' and m.removed_at is null;
+ -- Read under the lock a key change's finish and settle take, so a wait is never written after the last key went.
+ holds_key:=public.company_holds_provider_key(c);
  -- At most 100 are added in one call; the rest are left for the next. Every profile is looked at, so an Agent already
  -- listed never holds back one that is not.
  for entry in select value from jsonb_array_elements(profiles) loop
@@ -191,6 +193,7 @@ begin
    or exists(select 1 from public.company_log g where g.company_id=c and g.agent_id=agent and g.action='agent_removed');
   insert into public.hermes_agents(id,company_id,profile,name,speciality,requested_by)
    values(agent,c,public.agent_engine_profile(agent),agent_name,job,asker);
+  if holds_key then insert into public.agent_key_waits(agent_id,company_id) values(agent,c); end if;
   perform public.log_agent_event(c,asker,null,agent,case when asker is null then 'FOUND_HERMES_AGENT' else 'MAIN_MADE_HERMES_AGENT' end,
    jsonb_build_object('job',job));
   added:=added||agent;
@@ -672,7 +675,7 @@ CREATE FUNCTION public.agent_profile_refusal(engine_profile text, c uuid, agent 
  select case
   when coalesce(engine_profile,'') ~ '^cs-[0-9a-f]{32}$' then 'hermesProfileNotShared'
   when coalesce(engine_profile,'') !~ '^ag-[0-9a-f]{32}$' then null
-  when not exists(select 1 from public.agent_profiles p where p.profile=engine_profile and p.agent_id=agent and p.company_id=c) then 'hermesProfileNotShared'
+  when public.agent_own_profile(c,agent) is distinct from engine_profile then 'hermesProfileNotShared'
   when exists(select 1 from public.agent_key_waits w where w.agent_id=agent and w.company_id=c) and public.company_holds_provider_key(c) then 'agentToolsPending'
  end;
 $_$;

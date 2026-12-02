@@ -488,7 +488,7 @@ Guarded by `tests/profile-records-off.test.mjs`.
 - `shared_skills_active`
 - `shared_skills_work`
 
-## The second record of an Agent's profile (29)
+## The second record of an Agent's profile (28)
 
 Guarded by `tests/agent-profiles-off.test.mjs`.
 
@@ -496,11 +496,10 @@ Guarded by `tests/agent-profiles-off.test.mjs`.
 
 **Columns (3):** `agent_profiles.subagents`, `company_profiles.subagents`, `hermes_agents.template`
 
-**Functions (25):**
+**Functions (24):**
 
 - `agent_look_auto`
 - `agent_move_work`
-- `agent_profile_refusal`
 - `agent_profile_work`
 - `agent_role_temperament`
 - `agent_soul_rules_all`
@@ -561,14 +560,15 @@ Guarded by `tests/conversation-archive-off.test.mjs`.
 - `conversation_sessions_to_mark`
 - `restore_conversations`
 
-## No switched-off table (unreached by current code) (38)
+## No switched-off table (unreached by current code) (39)
 
 No switched-off table, check, trigger or policy names these functions: they leave on their own when a clean-up drops them.
 
-**Functions (38):**
+**Functions (39):**
 
 - `agent_fields_valid`
 - `agent_may_move`
+- `agent_profile_refusal`
 - `agents_hidden_from`
 - `begin_company_tools`
 - `chat_card_title`
