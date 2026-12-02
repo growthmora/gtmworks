@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readAgentWorkFile } from '../lib/reply-files.mjs';
+import { readReplyFile } from '../lib/reply-files.mjs';
 import { shownReply } from '../lib/media-tags.mjs';
 
 // #708, ADR 0028: an Agent hands a file it made in its own work folder by a `MEDIA:` line in its reply. gtmworks reads
@@ -16,7 +16,7 @@ function drivers() {
  const asked=[];
  const download=async(connection,{folder,name,root})=>{
   asked.push({profile:connection.profile,folder,name,root});
-  const found=work[`${folder}:${name}`];
+  const found=work[root==='work'?`${folder}:${name}`:`${root}:${folder}:${name}`];
   if(!found) return {state:'missing'};
   if(typeof found==='string') return {state:found};
   return {state:'found',name,type:found.type,size:found.body.byteLength,body:found.body};
@@ -24,7 +24,7 @@ function drivers() {
  return {asked,download};
 }
 // The Agent's handle as a file route holds it: its files capability reads the stand-in work folder above.
-const read=(path,d)=>readAgentWorkFile({profile,files:{download:file=>d.download({profile},file)}},path);
+const read=(path,d)=>readReplyFile({profile,files:{download:file=>d.download({profile},file)}},path);
 
 test('a file in the Agent\'s own work folder is read there, a raster image served as one by its name',async()=>{
  const d=drivers();
@@ -39,6 +39,35 @@ test('a tag outside the Agent\'s own work folder reads nothing, and no other fol
  for(const path of ['/opt/data/auth.json',`/work/${profile}/../ag-other/secret.pdf`,'/work/ag-00000000000000000000000000000000/report/market.pdf',`/work/${profile}/.hermes/x.pdf`])
   assert.deepEqual(await read(path,d),{state:'missing'},path);
  assert.deepEqual(d.asked,[]);
+});
+
+test('a video the Engine generated for the Agent is read from its own generated videos folder, and no other Engine path is',async()=>{
+ const d=drivers();
+ work['videos::openrouter_20261201_015352_6f76a9be.mp4']={type:'application/octet-stream',body:new Uint8Array([0,0,0,24])};
+ work['videos::long.mp4']='tooLarge';
+ try {
+  // The path the Engine's video_generate hands its Agent (docs/engine-probes/toolsets.md): read through the videos root.
+  const video=await read(`/opt/data/profiles/${profile}/cache/generated/videos/openrouter_20261201_015352_6f76a9be.mp4`,d);
+  assert.deepEqual([video.state,video.state==='found'&&video.name,video.state==='found'&&video.type],['found','openrouter_20261201_015352_6f76a9be.mp4','application/octet-stream']);
+  assert.deepEqual(await read(`/opt/data/profiles/${profile}/cache/generated/videos/long.mp4`,d),{state:'tooLarge'});
+  assert.deepEqual(await read(`/opt/data/profiles/${profile}/cache/generated/videos/gone.mp4`,d),{state:'missing'});
+  assert.deepEqual(d.asked.map(({profile:p,folder,name,root})=>[p,folder,name,root]),[[profile,'','openrouter_20261201_015352_6f76a9be.mp4','videos'],[profile,'','long.mp4','videos'],[profile,'','gone.mp4','videos']]);
+  d.asked.length=0;
+  // Another profile's videos, a folder inside the videos folder, a `..`, a hidden name, the images folder and any other
+  // Engine path are not the Agent's video: nothing is asked for.
+  for(const path of [
+   '/opt/data/profiles/ag-00000000000000000000000000000000/cache/generated/videos/openrouter_20261201_015352_6f76a9be.mp4',
+   `/opt/data/profiles/${profile}/cache/generated/videos/older/clip.mp4`,
+   `/opt/data/profiles/${profile}/cache/generated/videos/../../../memories/MEMORY.md`,
+   `/opt/data/profiles/${profile}/cache/generated/videos/.hidden.mp4`,
+   `/opt/data/profiles/${profile}/cache/generated/videos/`,
+   `/opt/data/profiles/${profile}/cache/generated/images/promo.png`,
+   `/opt/data/profiles/${profile}/memories/MEMORY.md`,
+   `/opt/data/profiles/${profile}/cache/generated/videos.mp4`,
+   '/cache/generated/videos/openrouter_20261201_015352_6f76a9be.mp4',
+  ]) assert.deepEqual(await read(path,d),{state:'missing'},path);
+  assert.deepEqual(d.asked,[]);
+ } finally { delete work['videos::openrouter_20261201_015352_6f76a9be.mp4']; delete work['videos::long.mp4']; }
 });
 
 test('a missing file and one over the size served are told apart from a delivered one, and a relative path is the Agent\'s own',async()=>{
@@ -58,6 +87,22 @@ test('a file name with several dots is read whole, and a path with backslashes i
  assert.deepEqual(shownReply(`Here: MEDIA:/work/${profile}/report.v2.pdf.\nAnd MEDIA:C:\\private\\report.pdf`),{body:'Here:.\nAnd',missed:['report.v2.pdf','report.pdf']});
 });
 
+test('a start the release before #1141 sent with its file note is retried with that note, which Hermes replays',async()=>{
+ const { hermesEngine }=await import('../lib/engine/contract.mjs');
+ const { withEarlierFileDelivery }=await import('../lib/engine/runs.mjs');
+ const bodies=[]; const real=globalThis.fetch;
+ // Hermes holds the key for the body the release before sent: its note, with no line on generated videos.
+ globalThis.fetch=async(_url,request)=>{
+  const body=JSON.parse(request.body); bodies.push(body);
+  return body.instructions===withEarlierFileDelivery(undefined,profile)?new Response(JSON.stringify({run_id:'run_before'}),{status:202}):new Response(JSON.stringify({error:{code:'idempotency_key_conflict'}}),{status:409});
+ };
+ try {
+  const engine=hermesEngine({address:'http://hermes:8642',key:'test-only-key',profile});
+  assert.equal(await engine.start({conversation:'c',input:'Plan',idempotencyKey:'c:k',retry:true}),'run_before');
+  assert.equal(bodies.length,2,'the earlier note replays, and no body without one is sent');
+ } finally { globalThis.fetch=real; }
+});
+
 test('a start the previous release sent without the file note is retried with that body, which Hermes replays',async()=>{
  const { hermesEngine }=await import('../lib/engine/contract.mjs');
  const bodies=[]; const real=globalThis.fetch;
@@ -70,9 +115,12 @@ test('a start the previous release sent without the file note is retried with th
   const engine=hermesEngine({address:'http://hermes:8642',key:'test-only-key',profile});
   const start={conversation:'c',input:'Plan',idempotencyKey:'c:k'};
   assert.equal(await engine.start({...start,retry:true}),'run_earlier');
-  assert.equal(bodies.length,2);
-  assert.match(bodies[0].instructions,/MEDIA:\/work\//);
-  assert.deepEqual(bodies[1],{input:'Plan'});
+  // This release's note, then the note before #1141's video line, then none: the one Hermes holds replays the Run.
+  assert.equal(bodies.length,3);
+  assert.match(bodies[0].instructions,/video_generate/);
+  assert.match(bodies[1].instructions,/MEDIA:\/work\//);
+  assert.doesNotMatch(bodies[1].instructions,/video_generate/);
+  assert.deepEqual(bodies[2],{input:'Plan'});
   bodies.length=0;
   assert.equal(await engine.start(start),null,'a first start whose key is taken is refused, as before');
   assert.equal(bodies.length,1);

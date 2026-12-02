@@ -19,8 +19,9 @@ type Category=ReadyRole['category'];
 const order:Category[]=['ads','content','numbers','code'];
 
 // The ready-made gallery (#14, #189; design-reference: galleryHTML, tplCardHTML, tplGridHTML), at ?new=ready over Lead's
-// chat. The cards come from the server (lib/ready-roles.ts). The Owner adds a role: it sends Lead the message that asks
-// for it, as if typed, so the Agent made is the one asking Lead makes. A Manager or a Contributor asks for it instead
+// chat. The cards come from the server (lib/ready-roles.ts), with no role's instructions. The Owner adds a role: Lead
+// gets the message that asks for it with the role's instructions, built on the server from the role's id, as the
+// Owner's own message, so the Agent made starts with them (#993). A Manager or a Contributor asks for it instead
 // (#17): the same message goes to Lead, which makes no request from it since #887 (#1012 decides the Member mode).
 // Leaving returns to ?new=agent, where the composer takes the focus. Every way out plays the dialog's leave first and moves the
 // page after it (#130; design-reference: closeModal, tpl-open); the scrim stays until the leave ends. It loads in its
@@ -48,7 +49,8 @@ export default function ReadyMade({slug,company,agent,companyName,alone,lead,rol
   if(sending||!active.current) return;
   setSending(true); setFailure('');
   const pick=picks.current[role.id]??={conversation:newId(),sendKey:newId()};
-  const failed=await postMessage({company,conversation:pick.conversation,agent,message:role.ask,sendKey:pick.sendKey});
+  // The pick names the role; the server sends Lead its words and instructions (lib/ready-roles.ts: readyRoleAsk, #993).
+  const failed=await postMessage({company,conversation:pick.conversation,agent,role:role.id,sendKey:pick.sendKey});
   if(!active.current) return;
   if(!failed) return leave(`/c/${slug}/conversations/${pick.conversation}`);
   setFailure(failed); setSending(false);

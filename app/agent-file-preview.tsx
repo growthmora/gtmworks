@@ -16,9 +16,9 @@ import './shell.css';
 // Download. The Engine reads the text and says whether more follows; the picture is drawn through the download route,
 // which serves inline only the raster types. A vector image or a page is never drawn. The foot says it is read-only and
 // carries Download, which is where the keyboard starts. Closing — the button, Escape or a press on the backdrop — runs
-// the reference's 190 ms leave and then hands the keyboard back to the file's row. A generated image is read by its own
-// Library root (#353), and the work folder by none.
-export type PreviewFile={name:string,folder:string,size:number|null,time:string|null,root?:'work'|'images'};
+// the reference's 190 ms leave and then hands the keyboard back to the file's row. A generated image or video is read by
+// its own Library root (#353, #1141), and the work folder by none.
+export type PreviewFile={name:string,folder:string,size:number|null,time:string|null,root?:'work'|'images'|'videos'};
 type Body={kind:'image'|'text'|'table'|'none',type:string,byteSize:number,truncated:boolean,text:string|null};
 type Read={state:'loading'}|{state:'failed',stopped?:boolean}|{state:'found',body:Body};
 
@@ -33,7 +33,7 @@ export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{c
 
  useEffect(()=>{
   let live=true;
-  const query=new URLSearchParams({company,agent,name:file.name,...(file.root==='images'?{root:'images'}:{}),...(file.folder?{folder:file.folder}:{})});
+  const query=new URLSearchParams({company,agent,name:file.name,...(file.root&&file.root!=='work'?{root:file.root}:{}),...(file.folder?{folder:file.folder}:{})});
   void fetch(`/api/agent-files/preview?${query}`,{cache:'no-store'})
    .then(response=>response.json().catch(()=>null))
    .then(body=>{ if(live) setRead(typeof body?.kind==='string'?{state:'found',body:body as Body}:{state:'failed',stopped:body?.error==='workSandboxNotRunning'}); })
@@ -47,7 +47,7 @@ export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{c
   downloadButton.current?.focus();
   return ()=>stopLeaving.current();
  },[]);
- const download=`/c/${encodeURIComponent(slug)}/agent-files/${encodeURIComponent(agent)}?${new URLSearchParams({...(file.root==='images'?{root:'images'}:{}),...(file.folder?{folder:file.folder}:{}),name:file.name})}`;
+ const download=`/c/${encodeURIComponent(slug)}/agent-files/${encodeURIComponent(agent)}?${new URLSearchParams({...(file.root&&file.root!=='work'?{root:file.root}:{}),...(file.folder?{folder:file.folder}:{}),name:file.name})}`;
  const close=()=>{
   const dialog=box.current; if(!dialog?.open||leaving) return;
   stopLeaving.current=leave(leaveMs,()=>setLeaving(true),()=>dialog.close());

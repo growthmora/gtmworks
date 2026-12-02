@@ -12,6 +12,8 @@ import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-
 import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
 import { answerEngineRun, permitEngineRun, stopEngineRun } from '@/lib/conversation-steer';
+import { getI18n } from '@/lib/i18n-server';
+import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -31,8 +33,14 @@ const steered=(done:object)=>'error' in done?refuse(String(done.error),Number((d
 // refusals into answers. Who wrote it is the signed-in person: no field of the request names an author, and any such
 // field is ignored. A message names no Card (#846), and a send that names one is refused. Images go with the message
 // (#155): the check runs before anything is sent, and they go in the Run's input and are kept nowhere here (#880).
-// Nothing of the request is logged.
-async function send(db:Database,person:string,body:Record<string,unknown>,chosen:File[]) {
+// Nothing of the request is logged. A pick in the ready-made gallery names its role and no words (#993): its message is
+// the role's words and instructions, built here so the instructions never reach the browser (lib/ready-roles.ts).
+async function send(db:Database,person:string,body:Record<string,unknown>,chosen:File[],companyName:string) {
+ if(body.role!==undefined) {
+  if(!isRoleId(body.role)||body.message!==undefined||body.rerun!==undefined||body.messageId!==undefined||chosen.length) return refuse('conversationFailed',400);
+  const asked=readyRoleAsk((await getI18n()).language,body.role,companyName);
+  body={...body,message:asked};
+ }
  if(![body.conversation,body.sendKey].every(value=>typeof value==='string'&&uuid.test(value))||body.agent!==undefined&&(typeof body.agent!=='string'||!uuid.test(body.agent))) return refuse('conversationFailed',400);
  if(body.card!==undefined) return refuse('conversationFailed',400);
  if(body.rerun!==undefined&&body.rerun!==true&&body.rerun!=='true') return refuse('conversationFailed',400);
@@ -150,12 +158,12 @@ async function respond(request:NextRequest) {
    body=JSON.parse(raw);
   }
   if(typeof body.company!=='string'||!uuid.test(body.company)) return refuse('conversationFailed',400);
-  const {data:company}=await db.from('companies').select('id').eq('id',body.company).maybeSingle();
+  const {data:company}=await db.from('companies').select('id,name').eq('id',body.company).maybeSingle();
   if(!company) return refuse('conversationNotFound',404);
   // The route's permission (lib/route-permissions.mjs), with the role read now: a Viewer's send is refused here, and
   // the database refuses it again (conversation_can_write) before the engine is called.
   if(!await routeAllowed(db,'app/api/conversations/route.ts',request.method,body.company,user.id)) return refuse('conversationNotAllowed',403);
-  if(writing) return await (typeof body.intent==='string'&&Object.hasOwn(writes,body.intent)?writes[body.intent as keyof typeof writes](db,body):send(db,user.id,body,chosen));
+  if(writing) return await (typeof body.intent==='string'&&Object.hasOwn(writes,body.intent)?writes[body.intent as keyof typeof writes](db,body):send(db,user.id,body,chosen,company.name));
   if(body.conversation===undefined) {
    // What the composer needs: whether this person may chat (any Member but a Viewer, #287), and the company's agents.
    const {data:writer}=await db.rpc('conversation_can_write',{c:body.company});
