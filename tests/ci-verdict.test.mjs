@@ -123,7 +123,7 @@ test('the chat-open job runs the one command and check reads its result (#421)',
   assert.equal(env.CHAT_OPEN_RESULT, '${{ needs.chat-open.result }}');
 });
 
-// #1221 (decision 0100): the walk a cloud session runs before a push (`npm run cloud:verify`) is a stage of CI, switched
+// #1221 (vault decision 0100): the walk a cloud session runs before a push (`npm run cloud:verify`) is a stage of CI, switched
 // by the browser suite's own answer, and `check` judges it by the rule every stage has: asked for and not green is red.
 test('the cloud walk: green passes; failed, cancelled, or skipped while asked for is red; skipped when not asked for passes (#1221)', () => {
   assert.equal(verdict({ CLOUD_VERIFY_RUN: 'true', CLOUD_VERIFY_RESULT: 'success' }), 0, 'green');
@@ -146,7 +146,7 @@ test('the cloud-verify job walks with the browser suite\'s answer, keeps its scr
   assert.deepEqual(walk.needs, ['changes']);
   assert.equal(walk.if, jobs['chat-open'].if, 'switched as the browser suite\'s own jobs are');
   assert.equal(walk.if, "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}");
-  assert.equal(walk.steps.find(step => step.name === 'cloud verify').run, './ci.sh cloud-verify');
+  assert.equal(walk.steps.find(step => step.name === 'walk the cloud journey').run, './ci.sh cloud-verify');
   const shots = walk.steps.find(step => step.name === 'upload the walk\'s screenshots');
   assert.ok(shots, 'the walk\'s screenshots are uploaded');
   assert.equal(shots.if, 'always()', 'kept whether the walk passed or failed');
@@ -160,6 +160,9 @@ test('the cloud-verify job walks with the browser suite\'s answer, keeps its scr
   assert.ok(start >= 0, 'ci.sh has a cloud-verify arm');
   const arm = ci.slice(start, ci.indexOf('\n  ;;', start));
   assert.ok(arm.indexOf('npm run cloud:up') >= 0 && arm.indexOf('npm run cloud:up') < arm.indexOf('npm run cloud:verify -- --out test-results/cloud-verify'), arm);
+  // The stack stops however the bring-up or the walk ended, and the arm's status is theirs.
+  assert.ok(arm.indexOf('npm run cloud:verify') < arm.indexOf('npm run cloud:down'), arm);
+  assert.match(arm, /exit "\$walked"$/);
 });
 
 // #410: a job that runs past its `timeout-minutes` ends as a failure or as cancelled, the two ways GitHub ends it, and

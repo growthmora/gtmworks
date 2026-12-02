@@ -674,7 +674,7 @@ jobs:
           retention-days: 30
 
   # The walk a cloud session runs before a push (`npm run cloud:verify`, docs/agents/cloud-verify.md) as a stage of its own
-  # (#1221, decision 0100), so main cannot fail it unseen: `./ci.sh cloud-verify` brings the cloud stack up with its fake
+  # (#1221, vault decision 0100), so main cannot fail it unseen: `./ci.sh cloud-verify` brings the cloud stack up with its fake
   # Engine and walks first run, sign-in, a message, Numbers, the board and Apps. It is switched by the browser suite's own
   # answer, as `chat-open` is, and `check` is red when it was asked for and is not green. Its screenshots are kept with
   # the run, passed or failed.
@@ -746,7 +746,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/supabase-images
           key: ${{ steps.images.outputs.key }}
-      - name: cloud verify
+      - name: walk the cloud journey
         env:
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: ./ci.sh cloud-verify
@@ -767,6 +767,9 @@ jobs:
           path: |
             /tmp/gtmworks-cloud/*.log
             /tmp/gtmworks-local-db.log
+            /tmp/gtmworks-npm-ci.log
+            /tmp/gtmworks-dockerd.log
+            /tmp/gtmworks-playwright-install.log
           if-no-files-found: ignore
           retention-days: 14
 

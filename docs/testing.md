@@ -106,7 +106,7 @@ starts the local Supabase stack first reserves its ports (`scripts/ci-runner.mjs
   on a draft as on a ready pull request, and `check` is red when its job failed or was cancelled or was skipped while
   the browser suite was asked for (`scripts/ci-verdict.mjs`).
 - `cloud-verify` is the walk a cloud session runs before a push (`npm run cloud:verify`,
-  `docs/agents/cloud-verify.md`), as a stage of its own (#1221, decision 0100): `./ci.sh cloud-verify` brings the cloud
+  `docs/agents/cloud-verify.md`), as a stage of its own (#1221, vault decision 0100): `./ci.sh cloud-verify` brings the cloud
   stack up (`npm run cloud:up`: the local stack with its seed, the fake Engine `scripts/cloud-hermes.mjs`, the app and
   its self-hosted worker under `next dev`) and walks first run, sign-in, a message to Lead, Numbers, the board and Apps.
   It proves the product's main journey works end to end as a person walks it, on the dev server a cloud session uses,

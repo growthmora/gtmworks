@@ -173,6 +173,21 @@ test('outside a cloud session the hook leaves stale pid files alone',()=>{
  });
 });
 
+// #1221: CI restores node_modules from a cache keyed by the lock file's hash; `stamp` records them as the lock file's, so
+// cloud:up's `deps` installs nothing again, and with no node_modules there is nothing to record.
+test('`stamp` records node_modules as the lock file\'s, so `deps` installs nothing; with no node_modules it fails',()=>{
+ const m=machine();
+ try {
+  const missing=m.run(['stamp']);
+  assert.equal(missing.status,1);
+  assert.match(missing.stderr,/no node_modules to record/);
+  mkdirSync(join(m.dir,'node_modules'));
+  assert.equal(m.run(['stamp']).status,0);
+  assert.equal(m.run(['deps']).status,0);
+  assert.deepEqual(m.calls().filter(call=>call.startsWith('npm')),[],'nothing installed');
+ } finally { m.done(); }
+});
+
 test('`browser` installs Chromium only when the Playwright build it needs is missing',()=>{
  const m=machine();
  try {

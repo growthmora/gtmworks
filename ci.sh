@@ -155,21 +155,21 @@ case "${1:-check}" in
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=1 npx playwright test --project=alone --no-deps
   ;;
  cloud-verify)
-  # The walk a cloud session runs before a push (docs/agents/cloud-verify.md), as a stage of its own (#1221, decision
-  # 0100): `npm run cloud:up` brings the stack up with the fake Engine and signs the seeded Owner in, and
+  # The walk a cloud session runs before a push (docs/agents/cloud-verify.md), as a stage of its own (#1221, vault
+  # decision 0100): `npm run cloud:up` brings the stack up with the fake Engine and signs the seeded Owner in, and
   # `npm run cloud:verify` walks first run, sign-in, a message, Numbers, the board and Apps, writing a screenshot of each
-  # step to test-results/cloud-verify, which the job keeps with the run. The stack is stopped after the walk, passed or
-  # not; its logs stay in $TMPDIR/gtmworks-cloud.
+  # step to test-results/cloud-verify, which the job keeps with the run. The stack is stopped afterwards, however the
+  # bring-up or the walk ended; its logs stay in $TMPDIR/gtmworks-cloud.
   # CI restores the dependencies by the lock file's hash and the browser from the fast job's caches before this, as the
-  # shards do (#404): the stamp cloud:up reads says they are the lock file's, so it installs nothing again.
+  # shards do (#404), and records the dependencies as the lock file's, so cloud:up installs nothing again.
   if [[ "${CI:-}" == "true" ]]; then
-    sha256sum package-lock.json | cut -d' ' -f1 > node_modules/.gtmworks-lock-hash
+    bash scripts/cloud-session-setup.sh stamp
   fi
   load_images
   images_loaded
-  npm run cloud:up
   walked=0
-  npm run cloud:verify -- --out test-results/cloud-verify || walked=$?
+  npm run cloud:up || walked=$?
+  if [[ $walked == 0 ]]; then npm run cloud:verify -- --out test-results/cloud-verify || walked=$?; fi
   npm run cloud:down
   exit "$walked"
   ;;
