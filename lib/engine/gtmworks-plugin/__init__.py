@@ -95,8 +95,8 @@ SETTINGS = json.loads((Path(__file__).with_name("settings.json")).read_text(enco
 SETTING_KEYS = [entry["key"] for entry in SETTINGS]
 # What the install's managed configuration holds for every Agent (scripts/engine-managed.yml, ADR 0040): no profile write
 # moves it, so the tool refuses one with that reason rather than telling the person a change happened.
-MANAGED = ("platform_toolsets", "approvals", "bot_desktop", "skills.auto_load", "agent.disabled_toolsets", "plugins",
-           "terminal")
+MANAGED = ("platform_toolsets", "approvals", "bot_desktop", "skills.auto_load", "skills.inline_shell", "agent.disabled_toolsets",
+           "plugins", "terminal")
 MODEL_PAIR = re.compile(r"^([a-z0-9][a-z0-9._-]{0,63})/([^\s/][^\s]{0,199})$")
 # The section of an Agent's soul gtmworks owned before #1056. A profile that still holds one keeps it as it is; the
 # settings screen reads and writes the text outside it the same way (lib/engine/souls.mjs).

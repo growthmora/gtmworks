@@ -5,7 +5,9 @@ profile, that its live command server of a name restarts from its saved entry on
 servers.py); a Card's Business line changed by a person, with the comment that counts it (#1156, lines.py), and a
 removed line's own Skill deleted from the Company's shared space (#1160, lines.py); and a
 person's answer to a sign-in Hermes's own connections tool started (#1133, connections.py), which the
-Engine's own callback route does not know. Nothing here opens a connection out of the Engine."""
+Engine's own callback route does not know; and, for one profile, its hub Skills with whether each has an update, and the
+update of one of them (#1259, hub.py), which the Engine's own hub routes do not offer. Only the hub check reaches out of
+the Engine, to the hub's own sources, as the Engine's own hub routes do."""
 from __future__ import annotations
 
 import importlib.util
@@ -28,6 +30,7 @@ marks = _beside("marks")
 servers = _beside("servers")
 acts = _beside("acts")
 lines = _beside("lines")
+hub = _beside("hub")
 
 router = APIRouter()
 
@@ -107,6 +110,34 @@ def line_skill(space: str = Query(min_length=1, max_length=64), slug: str = Quer
         raise HTTPException(status_code=422, detail=str(error))
     except RuntimeError as error:
         raise HTTPException(status_code=500, detail=str(error))
+
+
+# A profile's hub Skills, each with whether the hub has an update and whether it was changed where it is installed
+# (#1259). The Engine's own hub routes update every hub Skill of a profile at once and say of none whether it has one.
+@router.get("/hub-skills")
+def hub_skills(target: str = Query(min_length=1, max_length=64), check: bool = True):
+    try:
+        return {"skills": hub.listed(target, check)}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+
+
+class HubUpdate(BaseModel):
+    target: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=64)
+    # A Skill changed where it is installed is kept as it is unless the update is forced (hermes skills update --force).
+    force: bool = False
+
+
+# One hub Skill's update, started as the Engine starts its own hub actions; its end is the Engine's action status.
+@router.post("/hub-updates")
+def hub_update(body: HubUpdate):
+    try:
+        return hub.update(body.target, body.name, body.force)
+    except hub.Unknown:
+        raise HTTPException(status_code=404, detail=f"Skill {body.name} is not a hub Skill of {body.target}")
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
 
 
 class Restart(BaseModel):
