@@ -65,3 +65,10 @@ test('every migration has a version of its own', () => {
  const versions=migrations.map(name=>name.split('_')[0]);
  assert.deepEqual(versions.filter((version,at)=>versions.indexOf(version)!==at),[]);
 });
+
+// Two pull requests that each move the same migration to a new version leave it twice, under two versions: the second
+// copy then fails on what the first one made, and every lane stops (#1250).
+test('every migration has a name of its own', () => {
+ const names=migrations.map(name=>name.slice(name.indexOf('_')+1));
+ assert.deepEqual(names.filter((name,at)=>names.indexOf(name)!==at),[]);
+});
