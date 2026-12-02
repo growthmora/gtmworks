@@ -45,7 +45,10 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
    if(quick.ok) setPlaces(quick.data?.places??null);
    const checked=await read<{places:Place[]}>(base);
    if(!live) return;
-   if(checked.ok) setPlaces(checked.data?.places??null);
+   // A place whose check could not be read keeps what its own record said, each Skill's update unknown.
+   const known=new Map((quick.data?.places??[]).map(place=>[place.id,place.skills]));
+   if(checked.ok) setPlaces((checked.data?.places??[]).map(place=>place.skills!==null?place
+    :{...place,skills:known.get(place.id)?.map(held=>({...held,update:false,status:'unavailable'}))??null}));
    setPlacesFailed(!checked.ok&&!quick.ok);
   })();
   return ()=>{ live=false; };
