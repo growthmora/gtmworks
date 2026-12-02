@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(22);
 -- #1261. A Member deletes a Conversation of their own once the Engine deleted its session. RS Learning's Dina is shown to
 -- the Manager (…02) and a Contributor (…03). The Manager has "Fresh" (an Engine session only, with a line in Waiting on
 -- you, a Card that names it and an archive in its history), "Old" (made before #883: the switched-off record still holds
@@ -40,13 +40,13 @@ exception when others then return sqlstate;
 end $$;
 grant execute on function pg_temp.chat(int),pg_temp.kept(int),pg_temp.waiting(int),pg_temp.history(int),pg_temp.logged(),pg_temp.answer(text) to authenticated,anon;
 
-select ok(not has_function_privilege('anon','public.delete_conversation(uuid,uuid,text)','execute')
+select ok(not has_function_privilege('anon','public.delete_conversation(uuid,uuid,text,text)','execute')
  and not has_function_privilege('anon','public.conversation_deletable(uuid,uuid)','execute'),'nobody signed out may delete a Conversation or ask whether one can be');
 
 set local role authenticated;
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 select set_config('request.jwt.claim.sub','',true);
-select is(pg_temp.answer($$public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_temp.chat(1),'Fresh')$$),'42501','a call with no person is refused');
+select is(pg_temp.answer($$public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_temp.chat(1),'Fresh','session-fresh')$$),'42501','a call with no person is refused');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 
 -- Whether it can leave: the person's own, and only one the switched-off record does not name. Asking changes nothing.
@@ -58,21 +58,25 @@ select is(public.conversation_deletable('10000000-0000-0000-0000-000000000001',p
 select is(pg_temp.answer($$public.conversation_deletable('10000000-0000-0000-0000-000000000099',pg_temp.chat(1))$$),'42501','in a Company they are not a Member of, the question is refused');
 
 -- Deleting: another person's is refused and left whole; the old one is refused whole, with no log row.
-select is(public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_temp.chat(4),'Theirs'),false,'another person''s Conversation is not theirs to delete');
+select is(public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_temp.chat(4),'Theirs','session-theirs'),false,'another person''s Conversation is not theirs to delete');
 select ok(pg_temp.kept(4) and pg_temp.waiting(4)=1,'and it stays, with what waits on it');
-select is(pg_temp.answer($$public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_temp.chat(2),'Old')$$),'23503','the old one is refused whole');
+select is(pg_temp.answer($$public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_temp.chat(2),'Old','session-old')$$),'23503','the old one is refused whole');
 select ok(pg_temp.kept(2) and pg_temp.logged()='','and nothing of it changed, nor was anything logged');
 
+-- A first message sent from another tab gave it a session after the Engine was asked: refused, and nothing changes.
+select is(pg_temp.answer($$public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_temp.chat(1),'Fresh',null)$$),'GW002','a session other than the one deleted is refused');
+select ok(pg_temp.kept(1) and pg_temp.waiting(1)=1 and pg_temp.logged()='','and nothing of it changed, nor was anything logged');
+
 -- Their own: one Activity log row with who and the title, then what waits on it, then the row.
-select is(public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_temp.chat(1),E'  Plan   the\nlaunch '),true,'their own Conversation is deleted');
+select is(public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_temp.chat(1),E'  Plan   the\nlaunch ','session-fresh'),true,'their own Conversation is deleted');
 select ok(not pg_temp.kept(1),'its row is gone');
 select is(pg_temp.waiting(1),0,'nothing waits on it in Waiting on you');
 select is(pg_temp.history(1),0,'its archive history goes with it');
 select is((select count(*)::int from public.work_cards where title='Fresh card' and conversation_id is null),1,'the Card that named it stays, naming none');
 select is(pg_temp.logged(),'20000000-0000-0000-0000-000000000002 agent a1261000-0000-0000-0000-000000000001 {"title": "Plan the launch", "teller": "20000000-0000-0000-0000-000000000002", "private": true}',
  'one Activity log row: who, where its other events are, and its title alone');
-select is(public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_temp.chat(1),'Again'),false,'a second delete finds nothing and logs nothing more');
-select is(public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_temp.chat(3),''),true,'one with no title the page drew is named by its Agent');
+select is(public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_temp.chat(1),'Again','session-fresh'),false,'a second delete finds nothing and logs nothing more');
+select is(public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_temp.chat(3),'',null),true,'one with no title the page drew is named by its Agent');
 
 select * from finish();
 rollback;

@@ -35,8 +35,10 @@ comment on function public.conversation_deletable(uuid,uuid) is 'Whether one of 
 
 -- The person's own Conversation removed once the Engine removed its session (#1261): one Activity log row where its other
 -- events are (log_chat_event's place: its Agent's, the person's own), with who and the title the page drew, then what
--- waits on it in "Waiting on you", then the row. False when it is not theirs (or already gone).
-create function public.delete_conversation(c uuid, chat uuid, title text) returns boolean
+-- waits on it in "Waiting on you", then the row. False when it is not theirs (or already gone). `session` is the Engine
+-- session the caller deleted (null when it had none): a row whose session is now another one (a first message sent from
+-- another tab meanwhile) is refused, `conversationSessionChanged`, so no session is left on the Engine with no row.
+create function public.delete_conversation(c uuid, chat uuid, title text, session text) returns boolean
 language plpgsql security definer set search_path='' as $$
 declare me uuid:=auth.uid(); talk public.conversations; said text:=left(btrim(regexp_replace(coalesce(title,''),'\s+',' ','g')),200);
 begin
@@ -45,6 +47,7 @@ begin
  perform 1 from public.conversations x where x.id=chat and x.company_id=c and x.person_id=me for update;
  select o.* into talk from public.own_conversations(c) o where o.id=chat;
  if talk.id is null then return false; end if;
+ if talk.hermes_session_id is distinct from session then raise exception 'conversationSessionChanged' using errcode='GW002'; end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
   values(c,me,'person',coalesce((select p.name from public.people p where p.id=me),''),'agent',null,talk.agent_id,'conversation_deleted',
    jsonb_build_object('title',coalesce(nullif(said,''),talk.agent_name),'private',true,'teller',me),
@@ -53,6 +56,6 @@ begin
  delete from public.conversations x where x.id=chat;
  return true;
 end $$;
-revoke all on function public.delete_conversation(uuid,uuid,text) from public,anon,service_role;
-grant execute on function public.delete_conversation(uuid,uuid,text) to authenticated;
-comment on function public.delete_conversation(uuid,uuid,text) is 'Deletes one of the person''s own Conversations once the Engine deleted its session (#1261), with one Activity log row naming who and its title.';
+revoke all on function public.delete_conversation(uuid,uuid,text,text) from public,anon,service_role;
+grant execute on function public.delete_conversation(uuid,uuid,text,text) to authenticated;
+comment on function public.delete_conversation(uuid,uuid,text,text) is 'Deletes one of the person''s own Conversations once the Engine deleted its session (#1261), with one Activity log row naming who and its title.';

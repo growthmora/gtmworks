@@ -5458,10 +5458,10 @@ end $$;
 ALTER FUNCTION public.decide_permission(c uuid, conversation uuid, card bigint, choice text) OWNER TO postgres;
 
 --
--- Name: delete_conversation(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: delete_conversation(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.delete_conversation(c uuid, chat uuid, title text) RETURNS boolean
+CREATE FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -5472,6 +5472,7 @@ begin
  perform 1 from public.conversations x where x.id=chat and x.company_id=c and x.person_id=me for update;
  select o.* into talk from public.own_conversations(c) o where o.id=chat;
  if talk.id is null then return false; end if;
+ if talk.hermes_session_id is distinct from session then raise exception 'conversationSessionChanged' using errcode='GW002'; end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
   values(c,me,'person',coalesce((select p.name from public.people p where p.id=me),''),'agent',null,talk.agent_id,'conversation_deleted',
    jsonb_build_object('title',coalesce(nullif(said,''),talk.agent_name),'private',true,'teller',me),
@@ -5481,13 +5482,13 @@ begin
  return true;
 end $$;
 
-ALTER FUNCTION public.delete_conversation(c uuid, chat uuid, title text) OWNER TO postgres;
+ALTER FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) OWNER TO postgres;
 
 --
--- Name: FUNCTION delete_conversation(c uuid, chat uuid, title text); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION delete_conversation(c uuid, chat uuid, title text, session text); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text) IS 'Deletes one of the person''s own Conversations once the Engine deleted its session (#1261), with one Activity log row naming who and its title.';
+COMMENT ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) IS 'Deletes one of the person''s own Conversations once the Engine deleted its session (#1261), with one Activity log row naming who and its title.';
 
 --
 -- Name: discard_channel_files(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -21976,11 +21977,11 @@ REVOKE ALL ON FUNCTION public.decide_permission(c uuid, conversation uuid, card 
 GRANT ALL ON FUNCTION public.decide_permission(c uuid, conversation uuid, card bigint, choice text) TO authenticated;
 
 --
--- Name: FUNCTION delete_conversation(c uuid, chat uuid, title text); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION delete_conversation(c uuid, chat uuid, title text, session text); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text) TO authenticated;
+REVOKE ALL ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) TO authenticated;
 
 --
 -- Name: FUNCTION discard_channel_files(ch uuid, c uuid, message_key uuid); Type: ACL; Schema: public; Owner: postgres

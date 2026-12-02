@@ -86,7 +86,8 @@ async function titleOf(db:Database,company:string,row:Found&{agent_name:string})
  * - `missing`: not the reader's (or already gone);
  * - `kept`: the switched-off record still names it (a Conversation from before #883), so it cannot leave gtmworks, and
  *   the Engine is not asked;
- * - `busy`: a Run is still open in it, and the Engine refuses (docs/engine-probes/session-delete.md);
+ * - `busy`: a Run is still open in it, and the Engine refuses (docs/engine-probes/session-delete.md), or a first
+ *   message from another tab gave it a session after it was read here (delete_conversation refuses that);
  * - `refused`/`unreachable`: the Engine refused the key or did not answer;
  * - `failed`: the Engine deleted the session but the row could not be removed. */
 export async function deleteConversation(db:Database,company:string,id:string):Promise<ConversationDelete> {
@@ -105,7 +106,9 @@ export async function deleteConversation(db:Database,company:string,id:string):P
    if(answer!=='deleted') return answer;
   } else if(target.state!=='profileMissing') return target.state==='missing'||target.state==='invalid'?'missing':'unreachable';
  }
- const removed=await db.rpc('delete_conversation',{c:company,chat:id,title});
+ const removed=await db.rpc('delete_conversation',{c:company,chat:id,title,session:row.hermes_session_id});
+ // A first message from another tab gave it a session meanwhile: its Run is starting, and nothing here changed.
+ if(removed.error?.code==='GW002') return 'busy';
  if(removed.error) return 'failed';
  return removed.data===true?'deleted':'missing';
 }
