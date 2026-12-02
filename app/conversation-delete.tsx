@@ -4,11 +4,11 @@ import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { deleteConversation } from '@/app/conversation-archive-actions';
 import { toast } from '@/app/toast';
+import type { ArchivedChat as Chat } from '@/app/conversation-archive';
 import './archive-confirm.css';
 
-type Chat={id:string,title:string};
 // The words each answer that is not `done` is told in.
-const refusals={busy:'conversationDeleteBusy',kept:'conversationDeleteKept',down:'conversationDeleteEngineDown',refused:'conversationDeleteRefused'} as const;
+const refusals={busy:'conversationDeleteBusy',kept:'conversationDeleteKept',down:'conversationDeleteEngineDown',half:'conversationDeleteHalf',refused:'conversationDeleteRefused'} as const;
 
 // Deleting and exporting one of the person's own Conversations (#1261) from the places that offer its other acts (the
 // chat head's menu, All conversations). Deleting asks first, in the dialog the archive confirmation draws

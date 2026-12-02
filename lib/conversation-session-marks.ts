@@ -66,6 +66,12 @@ export async function unarchiveOnWrite(db:Database,company:string,id:string):Pro
  return async()=>{ if(await engine.sessions.mark(session,false)==='marked') noteSession(company,agent.profile,session,{archived:false}); };
 }
 
+/** One of the reader's own Conversations, read as them (another's is not read): undefined when it could not be read. */
+async function ownRow(db:Database,company:string,id:string) {
+ const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('company_id',company).eq('id',id).maybeSingle();
+ return error?undefined:data as (Found&{agent_name:string})|null;
+}
+
 export type ConversationDelete='deleted'|'missing'|'kept'|'busy'|'refused'|'unreachable'|'failed';
 /** The title the Activity log names a deleted Conversation by (#1261): the one its pages draw (lib/conversation-list.ts),
  * the session's title, else its preview, else its Agent's name. Never its content beyond that line. */
@@ -84,9 +90,8 @@ async function titleOf(db:Database,company:string,row:Found&{agent_name:string})
  * - `refused`/`unreachable`: the Engine refused the key or did not answer;
  * - `failed`: the Engine deleted the session but the row could not be removed. */
 export async function deleteConversation(db:Database,company:string,id:string):Promise<ConversationDelete> {
- const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('company_id',company).eq('id',id).maybeSingle();
- if(error) return 'unreachable';
- const row=data as (Found&{agent_name:string})|null;
+ const row=await ownRow(db,company,id);
+ if(row===undefined) return 'unreachable';
  if(!row) return 'missing';
  const deletable=await db.rpc('conversation_deletable',{c:company,chat:id});
  if(deletable.error) return 'unreachable';
@@ -109,9 +114,8 @@ export async function deleteConversation(db:Database,company:string,id:string):P
  * Conversation's title. `missing` for one that is not theirs, has no session yet, or whose session the Engine no longer
  * holds. Nothing is logged. */
 export async function exportConversation(db:Database,company:string,id:string):Promise<{state:'found',title:string,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'refused'|'unreachable'|'tooLarge'}> {
- const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('company_id',company).eq('id',id).maybeSingle();
- if(error) return {state:'unreachable'};
- const row=data as (Found&{agent_name:string})|null;
+ const row=await ownRow(db,company,id);
+ if(row===undefined) return {state:'unreachable'};
  if(!row?.agent_id||!row.hermes_session_id) return {state:'missing'};
  const target=await agentEngine(db,{company,agent:row.agent_id}).catch(()=>null);
  if(!target) return {state:'unreachable'};

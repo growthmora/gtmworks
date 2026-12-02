@@ -1248,6 +1248,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const [owner,id]=[decodeURIComponent(sessionDelete[1]),decodeURIComponent(sessionDelete[2])];
     settings.sessionDeletes.push({profile:owner,session:id,authorization:request.headers.authorization});
     if(settings.sessionDeleteStatus) return send(response,settings.sessionDeleteStatus,{error:{message:'Service unavailable'}});
+    if(settings.unknownProfiles.includes(owner)) return send(response,404,{error:'Unknown or unconfigured profile'});
     if(settings.sessions.get(id)?.profile!==owner) return send(response,404,{error:{message:`Session not found: ${id}`,code:'session_not_found'}});
     if(settings.sessionsBusy.has(`${owner}:${id}`)) return send(response,409,{error:{message:`session '${id}' (or a delegate child) has an active turn lease or compression lock`,code:'session_active_turn'}});
     settings.sessions.delete(id); settings.sessionTitles.delete(`${owner}:${id}`); settings.archivedSessions.delete(`${owner}:${id}`);

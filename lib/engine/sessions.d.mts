@@ -11,5 +11,5 @@ export function readSessionList(connection:import('../engine.mjs').EngineConnect
 export function sessionHeld(connection:import('../engine.mjs').EngineConnection,session:string):Promise<'found'|'missing'|'unreachable'>;
 export function findSessionMessage(connection:import('../engine.mjs').EngineConnection,session:string,matches:(message:import('../engine.mjs').SessionMessage)=>boolean):Promise<{state:'found',message:import('../engine.mjs').SessionMessage,offset:number}|{state:'missing'|'refused'|'unreachable'}>;
 export function readSessionImage(connection:import('../engine.mjs').EngineConnection,session:string,matches:(message:import('../engine.mjs').SessionMessage)=>boolean,n:number):Promise<{state:'found',type:string,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'refused'|'unreachable'|'tooLarge'}>;
-export function deleteSession(connection:{address:string,profile:string,key:string},session:string):Promise<'deleted'|'busy'|'refused'|'unreachable'>;
+export function deleteSession(connection:import('../engine.mjs').EngineConnection,session:string):Promise<'deleted'|'busy'|'refused'|'unreachable'>;
 export function exportSession(connection:import('../engine.mjs').EngineConnection,session:string):Promise<{state:'found',body:Uint8Array<ArrayBuffer>}|{state:'missing'|'refused'|'unreachable'|'tooLarge'}>;

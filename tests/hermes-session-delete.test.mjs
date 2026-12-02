@@ -20,6 +20,8 @@ test('deleting a Conversation deletes its session on its Agent\'s profile, with 
   fake.settings.sessions.set('session-other',{profile:'someone-else',messages:[]});
   assert.equal(await deleteSession(connection(fake),'session-other'),'deleted','another profile\'s session is not this profile\'s to remove');
   assert.equal(fake.settings.sessions.has('session-other'),true);
+  fake.settings.unknownProfiles.push('gone-profile');
+  assert.equal(await deleteSession({...connection(fake),profile:'gone-profile'},'session-1'),'deleted','a profile the Engine no longer knows holds nothing');
  } finally { await fake.close(); }
 });
 
@@ -41,6 +43,16 @@ test('a Run still open refuses the delete and keeps the session; a refused key, 
   assert.equal(fake.settings.sessions.has('session-1'),true);
  } finally { await fake.close(); }
  assert.equal(await deleteSession(connection(fake),'session-1'),'unreachable','an Engine that is down');
+});
+
+test('a 404 that is not the Engine\'s own "nothing here" removes nothing in gtmworks',async()=>{
+ const {createServer}=await import('node:http');
+ const server=createServer((_request,response)=>{ response.writeHead(404,{'Content-Type':'text/plain'}); response.end('Not Found'); });
+ await new Promise(done=>server.listen(0,'127.0.0.1',()=>done(undefined)));
+ try {
+  const port=/** @type {import('node:net').AddressInfo} */(server.address()).port;
+  assert.equal(await deleteSession({address:`http://127.0.0.1:${port}`,profile,key:'k'},'session-1'),'unreachable');
+ } finally { server.close(); }
 });
 
 test('exporting a Conversation gives the Engine\'s own export of its session, and nothing for one it does not hold',async()=>{

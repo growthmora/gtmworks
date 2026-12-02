@@ -64,7 +64,7 @@ export default function AllConversations({slug,company,tab,counts,first}:{slug:s
   else search(query);
  });
  // A deleted row leaves this list at once.
- const gone=useConversationDelete(company,slug,id=>setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>item.id!==id)}));
+ const chatActs=useConversationDelete(company,slug,id=>setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>item.id!==id)}));
  // The next page extends the page it was asked after, as it is now (a row archived meanwhile stays out of it); a page
  // replaced meanwhile (a new search, the server's page read again) is left as it is.
  const more=async()=>{
@@ -96,8 +96,8 @@ export default function AllConversations({slug,company,tab,counts,first}:{slug:s
   </Link>
   {!selected&&<button type="button" className="ib cv-act" aria-label={t(archived?'allConversationsRestoreOne':'allConversationsArchiveOne',chat.title)} title={t(archived?'allConversationsRestoreTip':'allConversationsArchiveTip')} onClick={()=>act([chat])}><ShellIcon name={archived?'restore':'archive'}/></button>}
   {!selected&&<MoreMenu look="ib cv-act" className="more-menu cv-menu" label={t('allConversationsMoreOne',chat.title)} items={[
-   {key:'export',icon:'download',label:t('conversationExport'),run:()=>void gone.exportChat(chatOf(chat))},
-   {key:'delete',icon:'trash',label:t('conversationDelete'),run:()=>gone.ask(chatOf(chat))}]}/>}
+   {key:'export',icon:'download',label:t('conversationExport'),run:()=>void chatActs.exportChat(chatOf(chat))},
+   {key:'delete',icon:'trash',label:t('conversationDelete'),run:()=>chatActs.ask(chatOf(chat))}]}/>}
  </li>;
  const items=page?.items||[];
  const wanted=query.trim();
@@ -124,6 +124,6 @@ export default function AllConversations({slug,company,tab,counts,first}:{slug:s
     :<div className="col-empty arch-empty"><b>{wanted?t('allConversationsNoMatch',wanted):t(archived?'allConversationsArchivedEmpty':'allConversationsEmpty')}</b></div>}
    {page?.next&&<button type="button" className="btn btn--secondary btn--sm cv-more" aria-busy={loading||undefined} disabled={loading||shownFor!==query} onClick={more}>{t('allConversationsMore')}</button>}
   </div>
-  {confirm}{gone.confirm}
+  {confirm}{chatActs.confirm}
  </div>;
 }

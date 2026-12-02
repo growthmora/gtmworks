@@ -98,12 +98,12 @@ function ChatMore({slug,company,conversation,title,archived,changed}:{slug:strin
  const chat={id:conversation.id,title};
  const {archive,restore,confirm}=useConversationArchive(company,(_ids,nowArchived)=>changed(nowArchived));
  const {rename,dialog}=useConversationRename(company);
- const gone=useConversationDelete(company,slug,()=>router.replace(`/c/${slug}/conversations`));
+ const chatActs=useConversationDelete(company,slug,()=>router.replace(`/c/${slug}/conversations`));
  return <div className="chat__start"><MoreMenu label={t('conversationMore')} items={[{key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename(chat)},archived
   ?{key:'restore',icon:'restore',label:t('conversationRestore'),run:()=>void restore([chat])}
   :{key:'archive',icon:'archive',label:t('conversationArchive'),run:()=>void archive([chat])},
-  {key:'export',icon:'download',label:t('conversationExport'),run:()=>void gone.exportChat(chat)},
-  {key:'delete',icon:'trash',label:t('conversationDelete'),run:()=>gone.ask(chat)}]}/>{confirm}{dialog}{gone.confirm}</div>;
+  {key:'export',icon:'download',label:t('conversationExport'),run:()=>void chatActs.exportChat(chat)},
+  {key:'delete',icon:'trash',label:t('conversationDelete'),run:()=>chatActs.ask(chat)}]}/>{confirm}{dialog}{chatActs.confirm}</div>;
 }
 
 // The composer, told the record when it is there and given the send made before it as the transcript asks for its reply

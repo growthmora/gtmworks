@@ -1614,6 +1614,7 @@
   "conversationDeleteBusy": "The Agent is still working in this conversation, so nothing was deleted. Stop it first, then delete.",
   "conversationDeleteKept": "This conversation is from an earlier version and can’t be deleted yet. Nothing was deleted.",
   "conversationDeleteEngineDown": "The Engine didn’t answer, so nothing was deleted. Try again.",
+  "conversationDeleteHalf": "The Engine deleted the conversation, but it couldn’t be removed here. Delete it again.",
   "conversationDeleteRefused": "The conversation couldn’t be deleted, so nothing changed. Try again.",
   "conversationRestore": "Restore the conversation",
   "conversationMore": "More: this conversation",

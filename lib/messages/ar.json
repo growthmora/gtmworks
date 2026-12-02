@@ -1614,6 +1614,7 @@
   "conversationDeleteBusy": "الوكيل لسه شغال في المحادثة دي، فمفيش حاجة اتمسحت. وقّفه الأول وبعدين امسحها.",
   "conversationDeleteKept": "المحادثة دي من نسخة قديمة ومينفعش تتمسح لسه. مفيش حاجة اتمسحت.",
   "conversationDeleteEngineDown": "المحرك مردّش، فمفيش حاجة اتمسحت. جرّب تاني.",
+  "conversationDeleteHalf": "المحرك مسح المحادثة، بس ماتشالتش من هنا. امسحها تاني.",
   "conversationDeleteRefused": "المحادثة ماتمسحتش، فمفيش حاجة اتغيرت. جرّب تاني.",
   "conversationRestore": "رجّع المحادثة",
   "conversationMore": "أكتر: المحادثة دي",
