@@ -18,6 +18,7 @@ const paths = {
  arrowLtr: <><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></>,
  chevron: <path d="M15 6l-6 6 6 6"/>,
  download: <><path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/></>,
+ trash: <><path d="M4.5 7h15"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/></>,
  image: <><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="9.5" r="1.75"/><path d="M20.5 15.5l-5-5-9 9"/></>,
  // Chevrons point where reading goes: `back` the other way, `forward` the way on. English swaps them, as the
  // reference does (design-reference/app.js: FLIP).

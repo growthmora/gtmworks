@@ -1,7 +1,7 @@
 import 'server-only';
 import type { supabase } from './supabase';
 import { agentEngine } from './engine/handle.mjs';
-import { noteSession } from './conversation-list';
+import { noteSession, sessionFor } from './conversation-list';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,hermes_session_id:string|null,open_runs?:string[]|null};
@@ -64,4 +64,66 @@ export async function unarchiveOnWrite(db:Database,company:string,id:string):Pro
  if(target.state!=='found') return null;
  const {engine,agent}=target; const session=row.hermes_session_id;
  return async()=>{ if(await engine.sessions.mark(session,false)==='marked') noteSession(company,agent.profile,session,{archived:false}); };
+}
+
+/** One of the reader's own Conversations, read as them (another's is not read): undefined when it could not be read. */
+async function ownRow(db:Database,company:string,id:string) {
+ const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('company_id',company).eq('id',id).maybeSingle();
+ return error?undefined:data as (Found&{agent_name:string})|null;
+}
+
+export type ConversationDelete='deleted'|'missing'|'kept'|'busy'|'refused'|'unreachable'|'failed';
+/** The title the Activity log names a deleted Conversation by (#1261): the one its pages draw (lib/conversation-list.ts),
+ * the session's title, else its preview, else its Agent's name. Never its content beyond that line. */
+async function titleOf(db:Database,company:string,row:Found&{agent_name:string}) {
+ const session=await sessionFor(db,company,row.agent_id,row.hermes_session_id).catch(()=>null);
+ return session?.title||session?.preview||row.agent_name;
+}
+/** Deletes one of the reader's own Conversations (#1261) in one act, the Engine first: its session is deleted on the
+ * Engine's own route, then the row goes with what waits on it in "Waiting on you", and one Activity log row names who
+ * and its title (delete_conversation). Nothing changes in gtmworks unless the Engine removed the session or holds none
+ * (its first Run never started, or its Agent's profile is gone). Answers:
+ * - `missing`: not the reader's (or already gone);
+ * - `kept`: the switched-off record still names it (a Conversation from before #883), so it cannot leave gtmworks, and
+ *   the Engine is not asked;
+ * - `busy`: a Run is still open in it, and the Engine refuses (docs/engine-probes/session-delete.md), or a first
+ *   message from another tab gave it a session after it was read here (delete_conversation refuses that);
+ * - `refused`/`unreachable`: the Engine refused the key or did not answer;
+ * - `failed`: the Engine deleted the session but the row could not be removed. */
+export async function deleteConversation(db:Database,company:string,id:string):Promise<ConversationDelete> {
+ const row=await ownRow(db,company,id);
+ if(row===undefined) return 'unreachable';
+ if(!row) return 'missing';
+ const deletable=await db.rpc('conversation_deletable',{c:company,chat:id});
+ if(deletable.error) return 'unreachable';
+ if(deletable.data!==true) return 'kept';
+ const title=await titleOf(db,company,row);
+ if(row.agent_id&&row.hermes_session_id) {
+  const target=await agentEngine(db,{company,agent:row.agent_id}).catch(()=>null);
+  if(!target) return 'unreachable';
+  if(target.state==='found') {
+   const answer=await target.engine.sessions.delete(row.hermes_session_id).catch(()=>'unreachable' as const);
+   if(answer!=='deleted') return answer;
+  } else if(target.state!=='profileMissing') return target.state==='missing'||target.state==='invalid'?'missing':'unreachable';
+ }
+ const removed=await db.rpc('delete_conversation',{c:company,chat:id,title,session:row.hermes_session_id});
+ // A first message from another tab gave it a session meanwhile: its Run is starting, and nothing here changed.
+ if(removed.error?.code==='GW002') return 'busy';
+ if(removed.error) return 'failed';
+ return removed.data===true?'deleted':'missing';
+}
+
+/** One of the reader's own Conversations as the Engine exports its session (#1261): the Engine's own file, its name the
+ * Conversation's title. `missing` for one that is not theirs, has no session yet, or whose session the Engine no longer
+ * holds. Nothing is logged. */
+export async function exportConversation(db:Database,company:string,id:string):Promise<{state:'found',title:string,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'refused'|'unreachable'|'tooLarge'}> {
+ const row=await ownRow(db,company,id);
+ if(row===undefined) return {state:'unreachable'};
+ if(!row?.agent_id||!row.hermes_session_id) return {state:'missing'};
+ const target=await agentEngine(db,{company,agent:row.agent_id}).catch(()=>null);
+ if(!target) return {state:'unreachable'};
+ if(target.state!=='found') return {state:['missing','invalid','profileMissing'].includes(target.state)?'missing':'unreachable'};
+ const read=await target.engine.sessions.export(row.hermes_session_id).catch(()=>({state:'unreachable' as const}));
+ if(read.state!=='found') return read;
+ return {state:'found',title:await titleOf(db,company,row),body:read.body};
 }

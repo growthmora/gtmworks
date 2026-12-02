@@ -45,6 +45,10 @@ test('Card, Member and Agent rows say who changed what', () => {
   const chatRestored = describeEntry({ subject, action: 'conversation_restored', details: { title: 'Plan the launch' } });
   assert.deepEqual([chatRestored.act, chatRestored.obj, chatRestored.from, chatRestored.to], [['logActConversationRestored'], 'Plan the launch', { key: 'logArchive' }, undefined]);
  }
+ // A Conversation deleted (#1261): who and its title, nothing else of it.
+ const chatDeleted = describeEntry({ subject: 'agent', action: 'conversation_deleted', details: { title: 'Plan the launch' } });
+ assert.deepEqual([chatDeleted.act, chatDeleted.obj, chatDeleted.from, chatDeleted.to], [['logActConversationDeleted'], 'Plan the launch', undefined, undefined]);
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActConversationDeleted')), ['deleted the conversation', 'مسح المحادثة']);
  assert.deepEqual(['en', 'ar'].map(language => ['logActConversationArchived', 'logActConversationRestored'].map(key => i18n(language).t(key))),
   [['archived the conversation', 'restored the conversation'], ['أرشف المحادثة', 'رجّع المحادثة']]);
  const handed = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'next_actor', old: omar, new: writer } }, { name: id => ({ [omar]: 'عمر', [writer]: 'وكيل المحتوى' })[id] });

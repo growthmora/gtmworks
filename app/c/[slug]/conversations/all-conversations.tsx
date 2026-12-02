@@ -10,6 +10,8 @@ import { AgentFace } from '@/components/agent-face';
 import { conversationListPage } from '@/app/all-conversations-actions';
 import { toast } from '@/app/toast';
 import { useConversationArchive, type ArchivedChat } from '@/app/conversation-archive';
+import { useConversationDelete } from '@/app/conversation-delete';
+import { MoreMenu } from '@/app/more-menu';
 import type { ConversationCounts, ConversationPage, ConversationTab, ListedChat } from '@/lib/all-conversations';
 
 const subscribe=()=>()=>{};
@@ -20,7 +22,8 @@ const searchPause=250;
 // icon, and the rows, newest message first: the Agent's face, the title, the newest message and its time. A page holds
 // fifty rows; "Show more" adds the next fifty after them. The search asks the database, so it reads every title, not
 // only the rows shown. A Conversation of the reader's own is archived from its row, or several at once by selecting
-// them, with Undo, and restored from the Archived list (#674). Every row is a Conversation: Channels left (#923).
+// them, with Undo, and restored from the Archived list (#674); its row's menu exports it and deletes it (#1261). Every
+// row is a Conversation: Channels left (#923).
 export default function AllConversations({slug,company,tab,counts,first}:{slug:string,company:string,tab:ConversationTab,counts:ConversationCounts|null,first:ConversationPage|null}) {
  const {t,language}=useI18n();
  const router=useRouter();
@@ -60,6 +63,8 @@ export default function AllConversations({slug,company,tab,counts,first}:{slug:s
   if(nowArchived!==archived) setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>!ids.includes(item.id))});
   else search(query);
  });
+ // A deleted row leaves this list at once.
+ const chatActs=useConversationDelete(company,slug,id=>setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>item.id!==id)}));
  // The next page extends the page it was asked after, as it is now (a row archived meanwhile stays out of it); a page
  // replaced meanwhile (a new search, the server's page read again) is left as it is.
  const more=async()=>{
@@ -90,6 +95,9 @@ export default function AllConversations({slug,company,tab,counts,first}:{slug:s
    {browser&&<time className="cv-time num" dateTime={chat.at}>{time(chat.at)}</time>}
   </Link>
   {!selected&&<button type="button" className="ib cv-act" aria-label={t(archived?'allConversationsRestoreOne':'allConversationsArchiveOne',chat.title)} title={t(archived?'allConversationsRestoreTip':'allConversationsArchiveTip')} onClick={()=>act([chat])}><ShellIcon name={archived?'restore':'archive'}/></button>}
+  {!selected&&<MoreMenu look="ib cv-act" className="more-menu cv-menu" label={t('allConversationsMoreOne',chat.title)} items={[
+   {key:'export',icon:'download',label:t('conversationExport'),run:()=>void chatActs.exportChat(chatOf(chat))},
+   {key:'delete',icon:'trash',label:t('conversationDelete'),run:()=>chatActs.ask(chatOf(chat))}]}/>}
  </li>;
  const items=page?.items||[];
  const wanted=query.trim();
@@ -116,6 +124,6 @@ export default function AllConversations({slug,company,tab,counts,first}:{slug:s
     :<div className="col-empty arch-empty"><b>{wanted?t('allConversationsNoMatch',wanted):t(archived?'allConversationsArchivedEmpty':'allConversationsEmpty')}</b></div>}
    {page?.next&&<button type="button" className="btn btn--secondary btn--sm cv-more" aria-busy={loading||undefined} disabled={loading||shownFor!==query} onClick={more}>{t('allConversationsMore')}</button>}
   </div>
-  {confirm}
+  {confirm}{chatActs.confirm}
  </div>;
 }
