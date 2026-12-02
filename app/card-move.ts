@@ -5,8 +5,8 @@ import { statusOfColumn } from '@/lib/board-columns.mjs';
 // One change to a Card after it is made (spec #831, #837), through gtmworks's own route (app/api/board/card/edit): the
 // answer, not the request, says whether it was taken, and carries the board as it now reads, so the Card is drawn where
 // the Engine put it. A refusal says why in the board's words; nothing is changed in the browser before the answer.
-export type CardChange={title:string,was:string}|{description:string,was:string}|{tick:{index:number,text:string,done:boolean}}|{column:string}|{waitFor:string}|{stopWaitingFor:string}|{publishOn:string};
-export type ChangeAnswer={changed?:string,cards?:unknown[],main?:{id:string,name:string}|null,error?:string};
+export type CardChange={title:string,was:string}|{description:string,was:string}|{tick:{index:number,text:string,done:boolean}}|{column:string}|{waitFor:string}|{stopWaitingFor:string}|{publishOn:string}|{line:string|null};
+export type ChangeAnswer={changed?:string,cards?:unknown[],main?:{id:string,name:string}|null,lines?:{slug:string,name:string}[],error?:string};
 
 /** Sends one change; answers the route's body with `ok`, or `ok:false` with its error (or none when nothing answered). */
 export async function changeCard(company:string,card:string,change:CardChange):Promise<ChangeAnswer&{ok:boolean}> {

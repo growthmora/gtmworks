@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { changeCompanyCard } from '../lib/company-card-edit.mjs';
 import { dateCompanyCard } from '../lib/company-board-cards.mjs';
+import { makeSharedSpace } from '../lib/shared-skills.mjs';
+import { companyEngine } from '../lib/engine/handle.mjs';
+import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
 // Spec #831 (#837): a person changes a Card after it is made, on the Company's Engine's own board: its title and its
 // description, one to-do of it ticked, its column, the Card it waits for, and its publishing date in gtmworks's row.
@@ -222,5 +225,59 @@ test('the list, the calendar and the Card window keep a publishing date the same
   assert.deepEqual(await date(hidden,'2026-12-03'),{state:'missing'});
   assert.deepEqual(await change(db,hidden,{publishOn:'2026-12-03'}),{state:'missing'});
   assert.equal(db.rows.length,2);
+ } finally { await fake.close(); }
+});
+
+// #1162 (spec #1050): a person changes a Card's Business line. The change is one of the Company's lines or Whole
+// Company (null), never a typed name; gtmworks asks its plugin's route to set the Engine's tenant and leave the counted
+// comment, naming the person. A Card under a name that is not a line is moved under a line the same way. The Engine logs
+// it as an edit of the Card, as any other change of it.
+const space=`cs-${company.replaceAll('-','')}`;
+const lines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.'},{slug:'courses',name:'Offline courses',description:'Workshops in Cairo.'}];
+const withLines=async fake=>{
+ fake.settings.bundledPlugin=true;
+ assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
+ fake.settings.skills.get(space).set('business-lines',businessLinesSkill(lines));
+};
+
+test('a Card\'s line changes to another line and to Whole Company, each change one counted comment that names the person', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withLines(fake);
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'January offer',status:'todo',tenant:'rs-learning'}).id;
+  const db=reader();
+  const comments=()=>kanban.comments.filter(one=>one.task_id===id).map(one=>[one.author,one.body]);
+  assert.deepEqual(await change(db,id,{line:'courses'}),{state:'changed'});
+  assert.equal(kanban.tasks[0].tenant,'courses');
+  assert.deepEqual(await change(db,id,{line:null}),{state:'changed'});
+  assert.equal(kanban.tasks[0].tenant,null);
+  assert.deepEqual(comments(),[['gtmworks','Line changed: rs-learning -> courses, by Omar Abdo'],['gtmworks','Line changed: courses -> none, by Omar Abdo']]);
+  // The line the Card already has changes nothing and leaves no comment.
+  assert.deepEqual(await change(db,id,{line:null}),{state:'changed'});
+  assert.equal(comments().length,2);
+  // The Engine logs each change as an edit of the Card.
+  assert.equal(kanban.events.filter(event=>event.task_id===id&&event.kind==='edited').length,2);
+ } finally { await fake.close(); }
+});
+
+test('a Card under a name that is not a line is moved under a line, and a typed name or a hidden Card is refused', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withLines(fake);
+  const kanban=fake.settings.kanban;
+  const old=kanban.task({title:'Spring launch ads',status:'todo',tenant:'Spring launch'}).id;
+  const db=reader();
+  assert.deepEqual(await change(db,old,{line:'rs-learning'}),{state:'changed'});
+  assert.equal(kanban.tasks[0].tenant,'rs-learning');
+  assert.deepEqual(kanban.comments.filter(one=>one.task_id===old).map(one=>one.body),['Line changed: Spring launch -> rs-learning, by Omar Abdo']);
+  // Only one of the Company's lines or Whole Company: a typed name, a slug no line has or an old name is refused.
+  for(const line of ['Spring launch','webinars','',42,undefined]) assert.deepEqual(await change(db,old,{line}),{state:'invalid'});
+  assert.equal(kanban.tasks[0].tenant,'rs-learning');
+  // A Card of an Agent hidden from the reader is not theirs to change.
+  const hidden=kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
+  assert.deepEqual(await change(db,hidden,{line:'courses'}),{state:'missing'});
+  assert.equal(kanban.tasks.find(task=>task.id===hidden).tenant,null);
+  assert.equal(kanban.comments.length,1);
  } finally { await fake.close(); }
 });

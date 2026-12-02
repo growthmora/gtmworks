@@ -1,0 +1,12 @@
+{
+ "issue": 1162,
+ "date": "2026-12-02",
+ "en": {
+  "title": "Change a card’s business line",
+  "body": "In a card’s details you can move it to another business line or to “Whole company”, even a card under an old name that isn’t a line, and a comment on the card says the old line, the new one and who changed it."
+ },
+ "ar": {
+  "title": "تقدر تغيّر خط العمل بتاع البطاقة",
+  "body": "من تفاصيل البطاقة تقدر تنقلها لخط عمل تاني أو لـ«الشركة كلها»، حتى البطاقة اللي عليها اسم قديم مش خط عمل، وبيتكتب عليها تعليق فيه الخط القديم والجديد ومين اللي غيّره."
+ }
+}

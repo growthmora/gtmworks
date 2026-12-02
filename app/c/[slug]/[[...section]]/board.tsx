@@ -176,7 +176,7 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
     </KanbanColumn>;
    })}
   </KanbanBoard>}
-  {open&&<CardWindow key={company} company={company} id={open} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}`} showCard={showCard} onBoard={accept}
+  {open&&<CardWindow key={company} company={company} id={open} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} lines={lines} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} onClose={closeCard}/>}
   {archiving.confirm}
  {making&&<Suspense fallback={null}><NewCard company={company} project={tenantOfKey(filter.line)} projects={lineValues.map(choice=>tenantOfKey(choice.key)).filter(Boolean)} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }}
