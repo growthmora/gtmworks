@@ -6,7 +6,8 @@ import { cardColumns, columnLabel, statusOfColumn } from '@/lib/board-columns.mj
 import { tickTodo } from '@/lib/card-description.mjs';
 import { changeCard, moveCard, type CardChange, type ChangeAnswer } from './card-move';
 import { CardDescription } from './card-description';
-import { CardLineName } from './card-line';
+import { CardLineName, useLineWords } from './card-line';
+import type { BoardLine } from './board-read';
 import type { CardLine } from '@/lib/business-lines-skill.mjs';
 
 // What a Member who may write changes in the Card window (spec #831, #837; design-reference-card: cwHeadHTML's status
@@ -204,14 +205,14 @@ export function WaitsFor({company,card,chips,choices,c,onSaved}:{company:string,
  * Engine's tenant and leaves the counted comment, and the board takes the answer, so the Card moves in its filter at once.
  * A refusal puts the Card's line back and says why.
  */
-export function LineMenu({company,card,line,lines,c,label,onSaved}:{company:string,card:string,line:CardLine,lines:{slug:string,name:string}[],c:Say,label:string,onSaved:Done}) {
- const {t}=useI18n(); const {open,setOpen,buttonRef,menuRef,id,keys,close}=useMenu(); const [said,setSaid]=useState('');
+export function LineMenu({company,card,line,lines,c,label,onSaved}:{company:string,card:string,line:CardLine,lines:BoardLine[],c:Say,label:string,onSaved:Done}) {
+ const {open,setOpen,buttonRef,menuRef,id,keys,close}=useMenu(); const [said,setSaid]=useState('');
  const [chosen,setChosen]=useState<{card:string,line:CardLine}|null>(null);
  const keyOf=(one:CardLine)=>one.kind==='line'?`line:${one.slug}`:one.kind==='whole'?'whole':`other:${one.name}`;
  // A choice shows at once, until the Card's own read says the same.
  if(chosen&&(chosen.card!==card||keyOf(chosen.line)===keyOf(line))) setChosen(null);
  const shown=chosen?.card===card?chosen.line:line;
- const words=(one:CardLine)=>one.kind==='whole'?t('wholeCompany'):one.kind==='other'?t('lineNotALine',one.name):one.name;
+ const words=useLineWords();
  async function choose(next:CardLine) {
   close();
   if(keyOf(next)===keyOf(shown)||next.kind==='other') return;

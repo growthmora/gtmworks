@@ -15,6 +15,8 @@ import { OwnWords, ownDirection } from '@/lib/bidi';
 import { DateRow, DescriptionEdit, LineMenu, StatusMenu, TitleEdit, WaitsFor } from './card-window-edit';
 import { ArchivedCallout, CardMore } from './board-archive';
 import { CardLineName } from './card-line';
+import type { BoardLine } from './board-read';
+import type { ChangeAnswer } from './card-move';
 import en from '@/lib/messages/card-window.en.json';
 import ar from '@/lib/messages/card-window.ar.json';
 import './log.css';
@@ -38,7 +40,7 @@ import './card-window.css';
 type Read={card:CompanyCard|null,state:'reading'|'read'|'failed'|'missing'};
 export type BoardCardSeen={id:string,title:string,column:CardColumn,symbol:CardSymbol|null,agent:{id:string,name:string}|null,person?:{id:string,name:string}|null};
 // A write's answer that carries the board as it now reads (app/api/board/cards/route.ts, #836).
-export type BoardAnswer={cards?:BoardCardSeen[],main?:{id:string,name:string}|null,lines?:{slug:string,name:string}[]};
+export type BoardAnswer={cards?:BoardCardSeen[],main?:{id:string,name:string}|null,lines?:BoardLine[]};
 type Choices={me:string,agents:{id:string,name:string}[],people:{id:string,name:string}[]};
 type Tab='comments'|'activity'|'runs';
 
@@ -181,7 +183,7 @@ function AssigneeMenu({company,card,agent,person,c,onAssigned,control}:{company:
 // the Card, archived and read only, and reads it again once the archive or the restore is done. `board` is the board's
 // Cards, which a Card may wait for (#837).
 export function CardWindow({company,id,seen,writer,reviewer=false,board=[],lines=[],cardHref,fileHref,showCard,onBoard,archive,restore,onClose}:{company:string,id:string,seen:BoardCardSeen|null,writer:boolean,reviewer?:boolean,
- board?:{id:string,title:string,column:string}[],lines?:{slug:string,name:string}[],cardHref:(id:string)=>string,fileHref:(card:string,file:string)=>string,showCard:(id:string)=>void,onBoard:(answer:BoardAnswer)=>void,
+ board?:{id:string,title:string,column:string}[],lines?:BoardLine[],cardHref:(id:string)=>string,fileHref:(card:string,file:string)=>string,showCard:(id:string)=>void,onBoard:(answer:BoardAnswer)=>void,
  archive?:(id:string,done:()=>void)=>void,restore?:(id:string)=>Promise<unknown>,onClose:()=>void}) {
  const {t,language,locale}=useI18n();
  const text:Record<string,string>=language==='ar'?ar:en;
@@ -214,7 +216,7 @@ export function CardWindow({company,id,seen,writer,reviewer=false,board=[],lines
  const waiting=column==='waiting';
  // A change saved from here (#837): the board takes its answer and the Card is read again.
  const editable=writer&&!!card&&!card.archived;
- const saved=(answer:{cards?:unknown[],main?:{id:string,name:string}|null,lines?:{slug:string,name:string}[]})=>{ onBoard(answer as BoardAnswer); read.reread(); };
+ const saved=(answer:ChangeAnswer)=>{ onBoard(answer as BoardAnswer); read.reread(); };
  const columnName=column?t(columnLabel(column,writer)):'';
  const symbolName=(kind:CardSymbol)=>kind.kind==='waits'&&kind.count>1?t('symWaitsN',kind.count):t(symbolKey[kind.kind]);
  const sym=(kind:CardSymbol)=>{ const look=symbols[kind.kind]; const name=symbolName(kind);

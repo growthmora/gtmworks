@@ -222,6 +222,14 @@ test('a Viewer reads a Card\'s line and the server refuses them a change of it',
  expect(answer.status()).toBe(403);
  expect(tenantOf(id)).toBe('rs-learning');
  expect(commentsOf(id)).toEqual([]);
+ // In Arabic the line reads the same way, read only.
+ query(`update public.people set language='ar' where id='20000000-0000-0000-0000-000000000004'`);
+ try {
+  await page.reload();
+  const arabic=page.getByRole('dialog').getByRole('complementary',{name:'تفاصيل البطاقة'});
+  await expect(arabic).toContainText('خط العمل:RS Learning');
+  await expect(arabic.locator('#cw-line')).toHaveCount(0);
+ } finally { query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000004'`); }
 });
 
 test('in Arabic a person changes a Card\'s line, and the comment keeps its fixed form',async({page})=>{
