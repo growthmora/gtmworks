@@ -132,12 +132,6 @@
   "ar": { "title": "أوامر الشغل اتشالت، و/agent فاضل", "body": "الأوامر في مربع الكتابة بقت /agent بس: /campaign و/report و/review و/article كانت بتسمّي وكيل اتعمل من دور جاهز، والوكلاء مبقوش بيتعملوا من دور، فالشات الفاضي لأي وكيل بقى بيقترح الجملة العامة كمان." }
  },
  {
-  "issue": 992,
-  "date": "2026-12-01",
-  "en": { "title": "An agent the main agent makes gets your company’s keys and answers", "body": "An agent the main agent makes for you in a chat is now given your company’s API keys and tool keys by itself, so it answers its first message even when the company runs on an API key alone. Until the keys reach it, it shows as waiting." },
-  "ar": { "title": "الوكيل اللي الوكيل الرئيسي بيعمله بياخد مفاتيح شركتك وبيرد", "body": "الوكيل اللي الوكيل الرئيسي بيعمله لك في الشات بقى بياخد مفاتيح الـAPI ومفاتيح الأدوات بتاعة شركتك لوحده، فبيرد على أول رسالة حتى لو الشركة شغالة بمفتاح API بس. لحد ما المفاتيح توصله بيبان إنه مستني." }
- },
- {
   "issue": 1108,
   "date": "2026-11-30",
   "en": { "title": "A replaced key works from the agent’s next run", "body": "A key you replace on a command server now reaches every agent that has the server on from its next run, with no restart of the Engine, and a run already using the server finishes on the key it started with." },
