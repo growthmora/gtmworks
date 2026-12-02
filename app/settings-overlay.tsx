@@ -33,6 +33,7 @@ import { isolate } from '@/lib/bidi';
 import { roleAtLeast, roleDescription, orderMembers } from '@/lib/member-roles.mjs';
 import AppsSection from './settings-apps';
 import { CompanyKnowledge, readKnowledgeStored } from './company-knowledge';
+import { BusinessLines } from './settings-business-lines';
 import { AgentTabs } from './settings-agent-tabs';
 import { BackupSection } from './settings-backup';
 import { AboutSection } from './settings-about';
@@ -112,6 +113,9 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
   :section==='account'?<AccountSection t={t} theme={theme} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote}/>
   :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} asked={readAt}/></>
   :section==='knowledge'?<><Head title={t('settingsKnowledge')} info={t('settingsKnowledgeSub')}/>{ro}<CompanyKnowledge slug={slug} company={company.id} canManage={canManage} stored={knowledge!} asked={readAt}/></>
+  // The Business lines (#1157) are every Role's to read and an Administrator's alone to add; the lines are the Engine's,
+  // read by the browser after the page is drawn (ADR 0030).
+  :section==='lines'?<><Head title={t('settingsLines')} info={t('settingsLinesSub')}/><BusinessLines company={company.id} owner={owner} asked={readAt}/></>
   // The tools' keys are an Administrator's alone (#1132): pickSection opens them for no other Role.
   :section==='tools'&&owner?<><Head title={t('settingsToolKeys')} info={t('settingsToolKeysSub')}/><ToolKeys company={company.id} asked={readAt}/></>
   // Backup is the Owner's alone (#33): pickSection never opens it for another Role, and the server renders it only here.

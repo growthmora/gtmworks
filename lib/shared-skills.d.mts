@@ -1,4 +1,6 @@
 export const knowledge:string;
+export const lockedSkills:{name:string,content:string}[];
+export const noBusinessLines:string;
 export const sharedSkillNames:string[];
 export const teamLessons:string;
 export function sharedSpace(company:string):string;

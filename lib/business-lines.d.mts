@@ -1,0 +1,4 @@
+export type BusinessLine = { slug: string, name: string, description: string };
+export type BusinessLines = { state: 'found' | 'none', lines: BusinessLine[] } | { state: string, lines: null };
+export function readBusinessLines(db: unknown, company: string): Promise<BusinessLines>;
+export function makeBusinessLine(db: unknown, line: { company: string, name: unknown, description: unknown }): Promise<{ outcome: string, slug?: string }>;

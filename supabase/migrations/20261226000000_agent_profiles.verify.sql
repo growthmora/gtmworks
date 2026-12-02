@@ -15,7 +15,7 @@ select json_build_object(
  'every_run_entry_checks',(select bool_and(position('agent_profile_refusal' in pg_get_functiondef(f::regprocedure))>0) from unnest(array[
   'public.reserve_conversation_run(uuid,uuid,uuid,uuid,text)','public.claim_conversation_turn(uuid)','public.begin_channel_start(bigint)','public.begin_note_start(bigint)']) f),
  -- Since #1057 an Agent's made profile waits for no confirmation, only for its Company's Provider keys (20270508000001);
- -- since #992 its own profile is read from its row (agent_own_profile, 20270530000001), not from agent_profiles.
+ -- since #992 its own profile is read from its row (agent_own_profile, 20270531000001), not from agent_profiles.
  'ready_needs_confirmation',position('tools_confirmed' in pg_get_functiondef('public.agent_profile_refusal(text,uuid,uuid)'::regprocedure))=0
   and (select bool_and(position(t in pg_get_functiondef('public.agent_profile_refusal(text,uuid,uuid)'::regprocedure))>0) from unnest(array['agent_own_profile','agent_key_waits','agentToolsPending']) t),
  'company_work_leaves_agent_profiles',(select bool_and(position('^ag-[0-9a-f]{32}$' in pg_get_functiondef(f::regprocedure))>0) from unnest(array[
