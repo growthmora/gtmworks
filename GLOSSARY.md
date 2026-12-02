@@ -70,6 +70,10 @@ _Avoid_: account, subscription, key, connection
 The model an Agent moves to when every Provider of the model it chose has run out. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator applies one to every Agent of the Company at once, after a confirmation that names each Agent holding another, and an Agent changed alone stays as it is until the next apply. A new Agent starts with the main Agent's. There is none until one is applied, and with none an Agent never moves to another kind of Provider.
 _Avoid_: backup model, failover
 
+**Side job / الشغلانة الجانبية**:
+A small job the Engine runs beside an Agent's work, on a model of its own: a Conversation's title, a summary when a Conversation is compressed, reading a picture, and the others the Engine's description of settings names. Each Agent holds each side job's model in its Engine profile, and gtmworks keeps none: an Administrator applies one model, or the Engine's own choice, to every Agent of the Company at once, from the Models screen. Left to the Engine, a side job runs on the Agent's own model. A new Agent starts with the main Agent's.
+_Avoid_: auxiliary task, background model
+
 **Default model / الموديل الافتراضي**:
 The model an Agent runs on, in every Conversation and on its work; a Conversation has none of its own. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator changes one Agent's on its page, or applies one to every Agent of the Company at once, after a confirmation that names each Agent holding another. It is applied to every Agent, never kept for an Agent to take later: an Agent changed alone stays as it is until the next apply. A new Agent starts with the main Agent's.
 _Avoid_: company model, inherited model, follows the company

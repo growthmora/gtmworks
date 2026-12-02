@@ -920,11 +920,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   else {
    const profile=`ag-${randomUUID().replaceAll('-','')}`; const main=profileOf(run.profile)??{};
    const listed=main.config?.platform_toolsets?.api_server;
-   // As the plugin's _same_tools: the main Agent's tools, its model (provider and model below), its Fallback model (#937)
-   // and its two write approvals (#938).
+   // As the plugin's _same_tools: the main Agent's tools, its model (provider and model below), its Fallback model (#937),
+   // its two write approvals (#938) and its side jobs' models (#1262).
    const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(main.config?.agent?{agent:{...main.config.agent}}:{}),terminal:{cwd:`/work/${profile}`},
     ...Object.fromEntries(['fallback_providers','fallback_model'].filter(key=>main.config?.[key]&&typeof main.config[key]==='object').map(key=>[key,structuredClone(main.config[key])])),
-    ...Object.fromEntries(['memory','skills'].filter(key=>typeof main.config?.[key]?.write_approval==='boolean').map(key=>[key,{write_approval:main.config[key].write_approval}]))};
+    ...Object.fromEntries(['memory','skills'].filter(key=>typeof main.config?.[key]?.write_approval==='boolean').map(key=>[key,{write_approval:main.config[key].write_approval}])),
+    // Each side job's provider and model (#1262), never its address or key.
+    ...(main.config?.auxiliary&&typeof main.config.auxiliary==='object'?{auxiliary:Object.fromEntries(Object.entries(main.config.auxiliary)
+     .map(([job,block])=>[job,Object.fromEntries(['provider','model'].filter(key=>typeof block?.[key]==='string').map(key=>[key,block[key]]))]).filter(([,route])=>Object.keys(route).length))}:{})};
    // As the plugin's _shared_skills (#1057, #1155): the line that reads the Company's shared Skills folder, and the
    // profile's own lock on each locked shared Skill, kept by name.
    config.skills={...(config.skills||{}),external_dirs:[`/opt/data/profiles/cs-${run.profile.slice(3)}/skills`]};
