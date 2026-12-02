@@ -17,7 +17,7 @@ import {profileConfig} from '../../../lib/agent-toolsets.mjs';
 import {lockedSkills,sharedSkillNames} from '../../../lib/shared-skills.mjs';
 import {leadSoul,baselineSoul} from '../../../lib/company-profiles.mjs';
 import {businessLinesName,businessLinesSkill,lineSkill,lineSkillName} from '../../../lib/business-lines-skill.mjs';
-import {countCardLines,shareRight} from './count.mjs';
+import {countCardLines,shareRight,agentMaker,lineOf} from './count.mjs';
 
 const hex=c=>c.repeat(32);
 // Lead, on the Company's own profile, and one Agent of the team, on its own; the Company's shared space.
@@ -37,8 +37,7 @@ const toolAnswers=async(profile,session)=>(await must(`read ${session}`,manage(`
 const board=async()=>(await must('read the board',manage('/api/plugins/kanban/board?include_archived=true'))).columns.flatMap(column=>column.tasks);
 const task=async id=>(await must(`read ${id}`,manage(`/api/plugins/kanban/tasks/${encodeURIComponent(id)}`))).task;
 const titled=async title=>(await board()).filter(one=>one.title===title);
-const tenant=value=>typeof value==='string'&&value?value:null;
-const show=value=>JSON.stringify(tenant(value));
+const show=value=>JSON.stringify(lineOf(value));
 
 // One turn of a person's Conversation with `profile`: the person's words, and what the fake model is told to do with
 // them (its CALL and REPLY lines). The session is the Conversation's, so a second turn continues it.
@@ -96,29 +95,29 @@ await main(async()=>{
 
  // --- 2. Lead makes Cards from a Conversation ------------------------------------------------------------------------
  const stamp=randomUUID().slice(0,6);
- const t={line:`January email to platform subscribers ${stamp}`,whole:`Fix the Odoo invoice sync ${stamp}`,unclear:`Promo video ${stamp}`,weak:`Lift trial-to-paid ${stamp}`};
+ const titles={line:`January email to platform subscribers ${stamp}`,whole:`Fix the Odoo invoice sync ${stamp}`,unclear:`Promo video ${stamp}`,weak:`Lift trial-to-paid ${stamp}`};
  const lineAsk=await turn(LEAD,'Make a card for the writer: the January email to RS Learning\'s platform subscribers.',
-  [call('kanban_create',{title:t.line,body:'Draft the January email to the platform\'s subscribers.',assignee:WRITER,tenant:'rs-learning'}),'REPLY Made it under RS Learning.']);
- const lineCard=await titled(t.line);
+  [call('kanban_create',{title:titles.line,body:'Draft the January email to the platform\'s subscribers.',assignee:WRITER,tenant:'rs-learning'}),'REPLY Made it under RS Learning.']);
+ const lineCard=await titled(titles.line);
  say(`question 2: a line-specific request: Run ${lineAsk.status}; Cards made ${lineCard.length}, tenant ${show(lineCard[0]?.tenant)}, made by ${short(lineCard[0]?.created_by)}`);
  const wholeAsk=await turn(LEAD,'Make a card for the writer: the Odoo invoice sync stopped this morning, it serves every line.',
-  [call('kanban_create',{title:t.whole,body:'Find why the Odoo invoice sync stopped.',assignee:WRITER}),'REPLY Made it for the whole company.']);
- const wholeCard=await titled(t.whole);
+  [call('kanban_create',{title:titles.whole,body:'Find why the Odoo invoice sync stopped.',assignee:WRITER}),'REPLY Made it for the whole company.']);
+ const wholeCard=await titled(titles.whole);
  say(`question 2: whole-Company work: Run ${wholeAsk.status}; Cards made ${wholeCard.length}, tenant ${show(wholeCard[0]?.tenant)}`);
  const question='Which line is this video for: RS Learning (the platform) or the live courses?';
  const unclearAsk=await turn(LEAD,'Make a card for a promo video.',[`REPLY ${question}`]);
- const unclearBefore=await titled(t.unclear);
+ const unclearBefore=await titled(titles.unclear);
  say(`question 2: an unclear request: Run ${unclearAsk.status}, Lead answers "${unclearAsk.output.slice(0,90)}"; Cards made ${unclearBefore.length}`);
- const unclearAnswer=await turn(LEAD,'The live courses.',[call('kanban_create',{title:t.unclear,body:'A promo video for the live courses.',assignee:WRITER,tenant:'live-courses'}),'REPLY Made it under Live courses.'],{session:unclearAsk.session});
- const unclearCard=await titled(t.unclear);
+ const unclearAnswer=await turn(LEAD,'The live courses.',[call('kanban_create',{title:titles.unclear,body:'A promo video for the live courses.',assignee:WRITER,tenant:'live-courses'}),'REPLY Made it under Live courses.'],{session:unclearAsk.session});
+ const unclearCard=await titled(titles.unclear);
  say(`question 2: the person's answer in the same Conversation: Run ${unclearAnswer.status}; Cards made ${unclearCard.length}, tenant ${show(unclearCard[0]?.tenant)}`);
  const weakAsk=await turn(LEAD,'Turn the Diagnosis\'s weak point into a card: RS Learning (rs-learning): trial-to-paid fell from 9% to 5%.',
-  [call('kanban_create',{title:t.weak,body:'Weak point of the Diagnosis, line rs-learning: trial-to-paid fell from 9% to 5%.',assignee:WRITER,tenant:'rs-learning'}),'REPLY Made it.']);
- const weakCard=await titled(t.weak);
+  [call('kanban_create',{title:titles.weak,body:'Weak point of the Diagnosis, line rs-learning: trial-to-paid fell from 9% to 5%.',assignee:WRITER,tenant:'rs-learning'}),'REPLY Made it.']);
+ const weakCard=await titled(titles.weak);
  say(`question 2: a Diagnosis's weak point of a line: Run ${weakAsk.status}; Cards made ${weakCard.length}, tenant ${show(weakCard[0]?.tenant)}`);
  record('question 2',[lineAsk,wholeAsk,unclearAsk,unclearAnswer,weakAsk].every(one=>one.status==='completed')
   &&lineCard.length===1&&lineCard[0].tenant==='rs-learning'&&lineCard[0].created_by===LEAD
-  &&wholeCard.length===1&&tenant(wholeCard[0].tenant)===null
+  &&wholeCard.length===1&&lineOf(wholeCard[0].tenant)===null
   &&unclearBefore.length===0&&unclearAsk.output.includes(question)&&unclearCard.length===1&&unclearCard[0].tenant==='live-courses'
   &&weakCard.length===1&&weakCard[0].tenant==='rs-learning',
   'a Card Lead makes from a Conversation carries the slug it names as its tenant, and none when it names none (whole-Company work); a turn that asks the person first makes no Card, and the answer\'s turn makes it under the line; a weak point\'s Card carries the weak point\'s line');
@@ -128,13 +127,13 @@ await main(async()=>{
  // The Cards it makes finish at once when a worker takes them (their body tells the fake model to complete).
  const finish=call('kanban_complete',{summary:'Done.'});
  const child=(title,extra={})=>call('kanban_create',{title,body:finish,assignee:WRITER,...extra});
- const p={line:`Platform launch plan ${stamp}`,other:`Workshop season plan ${stamp}`,whole:`Shared Facebook Page plan ${stamp}`};
- const c={line:`Platform launch post ${stamp}`,named:`Workshop teaser named ${stamp}`,emptied:`Shared page post emptied ${stamp}`,other:`Workshop post ${stamp}`,whole:`Shared page post ${stamp}`};
+ const parentTitles={line:`Platform launch plan ${stamp}`,other:`Workshop season plan ${stamp}`,whole:`Shared Facebook Page plan ${stamp}`};
+ const childTitles={line:`Platform launch post ${stamp}`,named:`Workshop teaser named ${stamp}`,emptied:`Shared page post emptied ${stamp}`,other:`Workshop post ${stamp}`,whole:`Shared page post ${stamp}`};
  const parents={};
  for(const [key,title,line,lines] of [
-  ['line',p.line,'rs-learning',[child(c.line),child(c.named,{tenant:'live-courses'}),child(c.emptied,{tenant:''}),finish]],
-  ['other',p.other,'live-courses',[child(c.other),finish]],
-  ['whole',p.whole,null,[child(c.whole),finish]]]) {
+  ['line',parentTitles.line,'rs-learning',[child(childTitles.line),child(childTitles.named,{tenant:'live-courses'}),child(childTitles.emptied,{tenant:''}),finish]],
+  ['other',parentTitles.other,'live-courses',[child(childTitles.other),finish]],
+  ['whole',parentTitles.whole,null,[child(childTitles.whole),finish]]]) {
   // Made as gtmworks makes a person's Card (lib/engine/board.mjs makeCard), with the line as its tenant.
   const one=await makeCard(hermes,{title,body:lines.join('\n'),assignee:WRITER,key:`probe-${stamp}-${key}`,project:line});
   if(one.state!=='made') fail(`make ${title}`,one.state);
@@ -146,10 +145,10 @@ await main(async()=>{
  // The three are dispatched together, so their workers run side by side.
  const ends=await worked(Object.values(parents).map(one=>one.id));
  const linesAfter=await mentions(RULE);
- const children=Object.fromEntries(await Promise.all(Object.entries(c).map(async([key,title])=>[key,await titled(title)])));
+ const children=Object.fromEntries(await Promise.all(Object.entries(childTitles).map(async([key,title])=>[key,await titled(title)])));
  const childLine=key=>children[key].length===1?children[key][0].tenant:'(not one Card)';
  // The two line parents' worker Runs, as the Engine recorded them: whether they were open at the same time.
- const span=async id=>{ const run=(await must(`read ${id}`,manage(`/api/plugins/kanban/tasks/${id}`))).runs.at(-1); return [run?.started_at,run?.ended_at]; };
+ const span=async id=>{ const run=(await must(`read ${id}`,manage(`/api/plugins/kanban/tasks/${encodeURIComponent(id)}`))).runs.at(-1); return [run?.started_at,run?.ended_at]; };
  const [lineSpan,otherSpan]=[await span(parents.line.id),await span(parents.other.id)];
  const overlapped=lineSpan[0]<=otherSpan[1]&&otherSpan[0]<=lineSpan[1];
  say(`question 3: the parents' workers ended ${JSON.stringify(ends)}; their sessions carried the picking rule ${linesAfter>linesBefore}; the rs-learning and live-courses workers' Runs were open at the same time ${overlapped} (${JSON.stringify(lineSpan)} and ${JSON.stringify(otherSpan)}, in seconds)`);
@@ -158,7 +157,7 @@ await main(async()=>{
   say(`  a Card made ${what}: tenant ${show(childLine(key))}, made by ${short(children[key][0]?.created_by)}`);
  await worked(Object.values(children).flat().map(one=>one.id));
  record('question 3',ends.every(state=>state==='done')&&linesAfter>linesBefore&&overlapped
-  &&childLine('line')==='rs-learning'&&childLine('named')==='live-courses'&&childLine('emptied')==='rs-learning'&&childLine('other')==='live-courses'&&tenant(childLine('whole'))===null
+  &&childLine('line')==='rs-learning'&&childLine('named')==='live-courses'&&childLine('emptied')==='rs-learning'&&childLine('other')==='live-courses'&&lineOf(childLine('whole'))===null
   &&children.line[0].created_by===WRITER,
   'the worker is started with its Card\'s tenant, and a Card it makes takes that tenant unless it names another; two workers side by side keep their own; a worker on a whole-Company Card makes whole-Company Cards. An empty tenant is no tenant, so a worker on a line\'s Card cannot put a Card under Whole Company');
 
@@ -173,8 +172,8 @@ await main(async()=>{
  const count=await countCardLines({manage:engine.manage,key:engine.key,from:today,to:tomorrow,sample:20,seed:'probe'});
  const again=await countCardLines({manage:engine.manage,key:engine.key,from:today,to:tomorrow,sample:20,seed:'probe'});
  const everything=await board();
- const agentMade=everything.filter(one=>/^(co|ag)-/.test(String(one.created_by)));
- const wholeAgent=agentMade.filter(one=>tenant(one.tenant)===null).map(one=>one.id).sort();
+ const agentMade=everything.filter(one=>agentMaker.test(String(one.created_by)));
+ const wholeAgent=agentMade.filter(one=>lineOf(one.tenant)===null).map(one=>one.id).sort();
  say(`question 4: the board holds ${everything.length} Cards, ${agentMade.length} made by an Agent (Lead's and the worker's), ${everything.length-agentMade.length} made by gtmworks for a person (${JSON.stringify([...new Set(everything.filter(one=>!agentMade.includes(one)).map(one=>one.created_by))])})`);
  say(`question 4: count.mjs from ${today} to ${tomorrow}: made ${count.made}, corrected ${count.corrected} (${count.correctedCards.join(', ')}), whole company ${count.wholeCompany}, sample ${count.sample.length}: ${count.sample.map(one=>one.title).join(' | ')}; the same seed draws the same sample ${JSON.stringify(again.sample)===JSON.stringify(count.sample)}`);
  const right=shareRight(count,0);

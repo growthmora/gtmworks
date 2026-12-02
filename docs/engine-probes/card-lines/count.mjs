@@ -21,29 +21,33 @@ import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 
 export const agentMaker=/^(co|ag)-[0-9a-f]{32}$/;
-export const correction=/^Line changed: (.+) -> (.+), by (.+)$/;
+export const correction=/^Line changed: .+ -> .+, by .+$/;
 export const correctionAuthor='gtmworks';
+
+// A Card's line: its tenant, or null for Whole Company (none, or an empty one, which the Engine treats as none).
+/** @param {unknown} tenant */
+export const lineOf=tenant=>typeof tenant==='string'&&tenant.trim()?tenant:null;
 
 const day=text=>{ if(!/^\d{4}-\d{2}-\d{2}$/.test(String(text))) throw new Error(`a day is YYYY-MM-DD: ${text}`); return Date.parse(`${text}T00:00:00Z`)/1000; };
 
 /** @param {{manage:string,key:string,from:string,to:string,sample?:number,seed?:string,fetch?:typeof fetch}} options */
-export async function countCardLines({manage,key,from,to,sample=20,seed='gtmworks',fetch:get=fetch}) {
- const read=async path=>{
-  const response=await get(`${manage}/api/plugins/kanban${path}`,{headers:{Authorization:`Bearer ${key}`}});
+export async function countCardLines({manage,key,from,to,sample=20,seed='gtmworks',fetch:fetchWith=fetch}) {
+ const route=async path=>{
+  const response=await fetchWith(`${manage}/api/plugins/kanban${path}`,{headers:{Authorization:`Bearer ${key}`}});
   if(!response.ok) throw new Error(`${path}: the Engine answered ${response.status}`);
   return response.json();
  };
  const start=day(from), end=day(to);
- const board=await read('/board?include_archived=true');
+ const board=await route('/board?include_archived=true');
  const tasks=board.columns.flatMap(column=>column.tasks);
  const made=tasks.filter(task=>agentMaker.test(String(task.created_by??''))&&task.created_at>=start&&task.created_at<end);
  const corrected=[];
  for(const task of made) {
   if(!task.comment_count) continue;
-  const {comments}=await read(`/tasks/${encodeURIComponent(task.id)}`);
+  const {comments}=await route(`/tasks/${encodeURIComponent(task.id)}`);
   if(comments.some(one=>one.author===correctionAuthor&&correction.test(String(one.body)))) corrected.push(task.id);
  }
- const whole=made.filter(task=>!corrected.includes(task.id)&&!(typeof task.tenant==='string'&&task.tenant.trim()));
+ const whole=made.filter(task=>!corrected.includes(task.id)&&lineOf(task.tenant)===null);
  // A seeded order: each Card's place is the hash of the seed and its id.
  const order=id=>createHash('sha256').update(`${seed}:${id}`).digest('hex');
  const drawn=[...whole].sort((a,b)=>order(a.id).localeCompare(order(b.id))).slice(0,sample)
@@ -55,8 +59,8 @@ export async function countCardLines({manage,key,from,to,sample=20,seed='gtmwork
 /** @param {{made:number,corrected:number,wholeCompany:number,sample:unknown[]}} count @param {number} wrong */
 export function shareRight(count,wrong) {
  if(!count.made) return null;
- const read=count.sample.length;
- const wrongWhole=read?wrong/read*count.wholeCompany:0;
+ const sampled=count.sample.length;
+ const wrongWhole=sampled?wrong/sampled*count.wholeCompany:0;
  return (count.made-count.corrected-wrongWhole)/count.made;
 }
 
@@ -65,7 +69,7 @@ if(process.argv[1]==='-'||import.meta.url===pathToFileURL(process.argv[1]??'').h
  const arg=name=>{ const at=process.argv.indexOf(`--${name}`); return at>0?process.argv[at+1]:undefined; };
  const manage=process.env.ENGINE_MANAGE, key=process.env.ENGINE_KEY;
  if(!manage||!key||!arg('from')||!arg('to')) { console.error('ENGINE_MANAGE=… ENGINE_KEY=… node count.mjs --from YYYY-MM-DD --to YYYY-MM-DD [--sample 20] [--seed text]'); process.exit(2); }
- const count=await countCardLines({manage,key,from:arg('from'),to:arg('to'),sample:Number(arg('sample')??20),seed:arg('seed')??'gtmworks'});
+ const count=await countCardLines({manage,key,from:arg('from'),to:arg('to'),...(arg('sample')?{sample:Number(arg('sample'))}:{}),...(arg('seed')?{seed:arg('seed')}:{})});
  console.log(`Cards an Agent made from ${count.from} to ${count.to}: ${count.made}`);
  console.log(`corrected (a line-change comment): ${count.corrected}`);
  console.log(`left under Whole Company, not corrected: ${count.wholeCompany}; read these ${count.sample.length} and count the ones that belong to a line:`);
