@@ -3,3 +3,4 @@ export type BusinessLines = { state: 'found' | 'none', lines: BusinessLine[] } |
 export function readBusinessLines(db: unknown, company: string): Promise<BusinessLines>;
 export function readBusinessLinesOn(engine: { profile?: string | null, on: (profile: string) => unknown }, company: string): Promise<BusinessLines>;
 export function makeBusinessLine(db: unknown, line: { company: string, name: unknown, description: unknown }): Promise<{ outcome: string, slug?: string }>;
+export function editBusinessLine(db: unknown, edit: { company: string, slug: unknown, name: unknown, description: unknown }): Promise<{ outcome: string, slug?: string }>;

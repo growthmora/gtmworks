@@ -464,8 +464,16 @@ test('an edit of the Company knowledge names the part by its title, and says whe
 
 test('a Business line made names the line and the slug its Cards carry, in both languages (#1157)', () => {
  const made = describeEntry({ subject: 'company', action: 'business_line_made', details: { slug: 'rs-learning', name: 'RS Learning' } });
- assert.deepEqual([made.act, made.obj, made.to], [['logActBusinessLineMade'], { text: 'RS Learning' }, { text: 'rs-learning' }]);
+ assert.deepEqual([made.act, made.obj, made.to], [['logActBusinessLineMade'], 'RS Learning', { text: 'rs-learning' }]);
  for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t('logActBusinessLineMade'), 'logActBusinessLineMade', language);
+});
+
+test('a Business line edited names the line, and its old and new names when it was renamed, in both languages (#1159)', () => {
+ const renamed = describeEntry({ subject: 'company', action: 'business_line_edited', details: { slug: 'rs-learning', old_name: 'RS Learning', name: 'RS Platform' } });
+ assert.deepEqual([renamed.act, renamed.obj, renamed.from, renamed.to], [['logActBusinessLineEdited'], 'RS Platform', { text: 'RS Learning' }, { text: 'RS Platform' }]);
+ const described = describeEntry({ subject: 'company', action: 'business_line_edited', details: { slug: 'rs-learning', old_name: 'RS Platform', name: 'RS Platform' } });
+ assert.deepEqual([described.act, described.obj, described.from, described.to], [['logActBusinessLineEdited'], 'RS Platform', undefined, undefined]);
+ for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t('logActBusinessLineEdited'), 'logActBusinessLineEdited', language);
 });
 
 test('with no row shown the log says nothing matches while the Company has rows, and that it is empty when it has none', () => {
