@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { checkUpdate, updateSource } from '@/lib/updates.mjs';
+import { shippedWhatsNew } from '@/lib/whats-new.mjs';
 
-// Update ready (#442), for a Company's Owner: the newer gtmworks on this install's channel, if there is one, and the day
-// the reader joined (app/update-ready.tsx reads it for What's new). One check serves every reader: an answer is kept an
-// hour and a failed check five minutes, so GitHub is asked rarely and an offline install does not wait on every page; a
-// failure answers no update and shows nothing. A source the install names (GTMWORKS_UPDATE_SOURCE, the browser suite's
+// Update ready (#442), for a Company's Owner: the newer gtmworks on this install's channel, if there is one, the day the
+// reader joined and what's new as this build ships it (app/update-ready.tsx reads both for What's new; the server reads
+// the list from its files, #1231). One check serves every reader: an answer is kept an hour and a failed check five
+// minutes, so GitHub is asked rarely and an offline install does not wait on every page; a failure answers no update and
+// shows nothing. A source the install names (GTMWORKS_UPDATE_SOURCE, the browser suite's
 // fake) is asked every time, so no answer outlives it.
 export const dynamic = 'force-dynamic';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -16,7 +18,7 @@ let kept:{until:number,update:ReturnType<typeof checkUpdate>}|undefined;
 function newest() {
  const named=!!process.env.GTMWORKS_UPDATE_SOURCE;
  if(!kept||Date.now()>=kept.until) {
-  const checked=checkUpdate({installed:process.env.GTMWORKS_VERSION,source:updateSource(process.env.GTMWORKS_UPDATE_SOURCE)});
+  const checked=checkUpdate({installed:process.env.GTMWORKS_VERSION,local:shippedWhatsNew(),source:updateSource(process.env.GTMWORKS_UPDATE_SOURCE)});
   const mine=kept={until:named?0:Date.now()+hour,update:checked.catch(()=>null)};
   checked.catch(()=>{ mine.until=named?0:Date.now()+fiveMinutes; });
  }
@@ -29,6 +31,6 @@ export async function GET(request:NextRequest) {
   const company=request.nextUrl.searchParams.get('company');
   if(typeof company!=='string'||!uuid.test(company)) return reply({error:'invalid'},400);
   if(!await routeAllowed(db,'app/api/update/route.ts','GET',company,user.id)) return reply({error:'notAllowed'},403);
-  return reply({joined:user.created_at,update:await newest()});
+  return reply({joined:user.created_at,update:await newest(),shipped:shippedWhatsNew()});
  } catch { return reply({error:'failed'},502); }
 }
