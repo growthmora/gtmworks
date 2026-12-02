@@ -222,3 +222,37 @@ test('the shared-folder line and an empty Library, in English and in Arabic',asy
   await expect(librarian.getByRole('tabpanel').locator('.dp-library .lib-hint').nth(1)).toHaveText('كل وكيل في الشركة يقدر يقرا الملفات دي ويغيّرها.');
  } finally { await chooseLanguageInSettings(page,'en'); }
 });
+
+// #1260: in the generated images folder the Owner deletes a picture after saying yes; it is gone from the Library and
+// from the Engine, and one Activity log row names who and the path. The work folder offers no delete (#1263), and a
+// Viewer is refused by the route.
+test('the Owner deletes a generated image after saying yes, and the Activity log names who and the path',async({page})=>{
+ fake.settings.images.set(profile,[...(fake.settings.images.get(profile)??[]).filter(entry=>entry.name!=='old.png'),{name:'old.png',size:png.length,mtime:at}]);
+ fake.settings.fileBytes.set(`${images}/old.png`,{body:png,type:'image/png'});
+ const asked=fake.settings.deleted.length;
+ const {panel}=await openFiles(page,'omar@example.com');
+ const library=panel.locator('.dp-library');
+ await expect(library.getByRole('button',{name:/^Delete /})).toHaveCount(0);
+ await library.getByRole('button',{name:/^Generated images/}).click();
+ await expect(library.getByRole('heading',{name:'Generated images 2'})).toBeVisible();
+ await library.getByRole('button',{name:'Delete old.png',exact:true}).click();
+ await expect(library.getByText('Delete “old.png”? It is deleted from Librarian’s Library for good.')).toBeVisible();
+ await expect(library.getByRole('button',{name:'Cancel'})).toBeFocused();
+ expect(fake.settings.deleted.length).toBe(asked);
+ await library.getByRole('button',{name:'Delete',exact:true}).click();
+ await expect(page.locator('.toast').filter({hasText:'old.png'})).toContainText('Deleted “old.png”');
+ await expect(library.getByRole('heading',{name:'Generated images 1'})).toBeVisible();
+ await expect(library.getByText('old.png')).toHaveCount(0);
+ expect(fake.settings.deleted.slice(asked)).toEqual([{path:`${images}/old.png`,recursive:false}]);
+ expect(fake.settings.fileBytes.has(`${images}/old.png`)).toBe(false);
+ const rows=JSON.parse(query(`select actor_id,details from public.company_log where company_id='${company}' and agent_id='${agent}' and action='agent_library_deleted'`)) as {actor_id:string,details:Record<string,string>}[];
+ expect(rows).toEqual([{actor_id:'20000000-0000-0000-0000-000000000001',details:{agent_name:'Librarian',root:'images',path:'old.png'}}]);
+ // The work folder is refused by the route too, before the Engine is asked.
+ const work=await page.request.delete('/api/agent-files',{data:{company,agent,root:'work',name:'brief.md'}});
+ expect(work.status()).toBe(400);
+ await page.context().clearCookies();
+ await signIn(page,'viewer@example.com',`/c/rs-learning/chat/${agent}`);
+ const viewer=await page.request.delete('/api/agent-files',{data:{company,agent,root:'images',name:'promo.png'}});
+ expect(viewer.status()).toBe(403);
+ expect(fake.settings.deleted.length).toBe(asked+1);
+});
