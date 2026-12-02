@@ -561,9 +561,10 @@ test('a visit to the Engine dashboard, a change made there and a refused action 
  assert.ok(!JSON.stringify(leaky).includes('sk-secret'));
 });
 
-// Spec #1050 (#1165): the word Project leaves the product. An old row that changed where a Card's work goes reads as its line.
-test('an old row that changed a Card\'s project names its line, never the word Project', () => {
+// Spec #1050 (#1165): the word Project leaves the product. An old row from the old board's
+// projects changed where a Card's work went: it says so in plain words, and never calls that name a Business line.
+test('an old row that changed a Card\'s project says where its work went, never the word Project', () => {
  const row = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'project_id', old_name: 'Spring', new_name: null } });
- assert.deepEqual([row.act, row.from, row.to], [['logActChanged', { key: 'logLine' }], { text: 'Spring' }, { key: 'logNone' }]);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActChanged', i18n(language).t('logLine'))), ['changed the business line', 'غيّر خط العمل']);
+ assert.deepEqual([row.act, row.from, row.to], [['logActChanged', { key: 'logCardPlace' }], { text: 'Spring' }, { key: 'logNone' }]);
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActChanged', i18n(language).t('logCardPlace'))), ['changed where the card’s work goes', 'غيّر مكان شغل البطاقة']);
 });

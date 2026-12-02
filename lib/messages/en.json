@@ -452,7 +452,7 @@
   "logTo": "to",
   "logSomeone": "Someone",
   "logNone": "None",
-  "logLine": "the business line",
+  "logCardPlace": "where the card’s work goes",
   "logActNote": "wrote a note",
   "logActCardCreated": "created the card",
   "logActCardFromChannel": "added a card from the channel",
