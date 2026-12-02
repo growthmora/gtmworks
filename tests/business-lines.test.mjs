@@ -209,3 +209,15 @@ test('an edit is refused as making a line is, and writes nothing', async () => {
   assert.equal(skillOf(fake,'business-lines'),all); assert.equal(skillOf(fake,'line-rs-learning'),own);
  } finally { await fake.close(); }
 });
+
+test('a line\'s own Skill edited again after a half-done edit, or written with a folded description, CRLF lines or code, keeps its detail as it is', () => {
+ const before={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
+ const line={slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'};
+ const done=renamedLineSkill(lineSkill(before),before,line);
+ assert.equal(renamedLineSkill(done,before,line),done,'an edit sent again after its own Skill was written changes nothing more');
+ const folded='---\nname: line-rs-learning\ndescription: >-\n  Business line:\n  RS Learning\ntags: [line]\n---\n# RS Learning\n\nThe online platform.\n';
+ assert.equal(renamedLineSkill(folded,before,line),'---\nname: line-rs-learning\ndescription: "Business line: RS Platform"\ntags: [line]\n---\n# RS Platform\n\nCourses on demand.\n');
+ assert.equal(renamedLineSkill(lineSkill(before).replace(/\n/g,'\r\n'),before,line),lineSkill(line));
+ const detailed='---\nname: line-rs-learning\ndescription: "Business line: RS Learning"\n---\n```sh\n# RS Learning\n```\n# RS Learning\n\nIntro.\n\n## Pitch\n\nThe online platform.\n';
+ assert.equal(renamedLineSkill(detailed,before,line),'---\nname: line-rs-learning\ndescription: "Business line: RS Platform"\n---\n```sh\n# RS Learning\n```\n# RS Platform\n\nCourses on demand.\n\nIntro.\n\n## Pitch\n\nThe online platform.\n','code and the detail under a later heading stay as written');
+});

@@ -47,7 +47,8 @@ function LineRow({company,line,owner,onChanged}:{company:string,line:BusinessLin
  const toggle=()=>{ setOpen(!open); setName(line.name); setDescription(line.description); setError(''); };
  const save=(event:FormEvent)=>{ event.preventDefault(); if(pending) return; startTransition(async()=>{
   const answer=await editBusinessLine(company,line.slug,name,description).catch(()=>({outcome:'businessLineFailed',slug:undefined}));
-  if(answer.outcome==='businessLineGone') { setError(answer.outcome); onChanged(); return; }
+  // A line gone meanwhile leaves the list once it is read again, so its answer is a toast, not the row's error.
+  if(answer.outcome==='businessLineGone') { toast(t(answer.outcome)); onChanged(); return; }
   if(answer.outcome!=='businessLineEdited'&&answer.outcome!=='businessLineUnchanged') { setError(answer.outcome); return; }
   setError(''); setOpen(false);
   toast(t(answer.outcome,name.trim(),line.slug));
