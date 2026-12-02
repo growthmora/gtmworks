@@ -160,6 +160,17 @@ test('a line the board no longer reads while the dialog is open is Whole company
  expect('line' in sent[0]).toBe(false);
 });
 
+test('the last line gone while the line menu is open closes it and leaves no choice', async () => {
+ engine();
+ const screen = await open('en', { lines });
+ await screen.getByRole('button', { name: 'Business line: Whole company' }).click();
+ await expect.element(screen.getByRole('menu', { name: 'Business line' })).toBeVisible();
+ await screen.rerender(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><NewCard company={company} onClose={() => {}} onMade={() => {}} lines={[]}/></LooksProvider></LanguageProvider>);
+ await expect.element(screen.getByRole('menu', { name: 'Business line' })).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: /^Business line/ })).not.toBeInTheDocument();
+ expect(document.activeElement?.id).toBe('nc-t');
+});
+
 test('a Company with no lines sees no line choice', async () => {
  engine();
  const screen = await open('en', { lines: [] });

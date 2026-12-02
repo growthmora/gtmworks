@@ -33,7 +33,9 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
  const line=lines.some(held=>held.slug===chosenLine)?chosenLine:'';
  const [missing,setMissing]=useState(false); const [failed,setFailed]=useState(''); const [saving,setSaving]=useState(false);
  // The menu open now: the Assignee's, the Business line's, or none.
- const [opened,setOpened]=useState<''|'assignee'|'line'>(''); const open=opened!=='';
+ const [menuFor,setOpened]=useState<''|'assignee'|'line'>('');
+ // The line menu closes when the Company's last line goes while it is open.
+ const opened=menuFor==='line'&&!lines.length?'':menuFor; const open=opened!=='';
  const opener=opened==='line'?linePick:pick;
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); titleField.current?.focus(); },[]);
  useEffect(()=>{
@@ -42,6 +44,9 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
    .then(async response=>response.ok?await response.json() as Choices:null,()=>null).then(found=>{ if(live&&found) setChoices(found); });
   return ()=>{ live=false; };
  },[company]);
+ // ...and the keyboard goes back to the title.
+ const lineMenuGone=menuFor==='line'&&!lines.length;
+ useEffect(()=>{ if(lineMenuGone) titleField.current?.focus(); },[lineMenuGone]);
  useEffect(()=>{
   if(!open) return;
   menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
