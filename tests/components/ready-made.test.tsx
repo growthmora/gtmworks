@@ -4,7 +4,8 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import ReadyMade from '@/app/ready-made';
 import { LanguageProvider } from '@/lib/i18n-client';
-import { readyRoles } from '@/lib/ready-roles';
+import { readyRoleAsk, readyRoles } from '@/lib/ready-roles';
+import { roleTemplates, type RoleId } from '@/lib/role-templates.mjs';
 import type { Language } from '@/lib/i18n.mjs';
 import { untilDrawn, fakeClock } from './fake-clock';
 
@@ -14,7 +15,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, push: vi.fn(), 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 let answer: (response: Response) => void = () => {};
-const sent = vi.fn<(body: { conversation: string, message: string }) => void>();
+const sent = vi.fn<(body: { conversation: string, role?: string, message?: string }) => void>();
 afterEach(() => { vi.useRealTimers(); replace.mockReset(); sent.mockReset(); vi.unstubAllGlobals(); });
 const gallery = async ({ language = 'en' }: { language?: Language } = {}) => {
  vi.stubGlobal('fetch', (_: string, init: RequestInit) => { sent(JSON.parse(String(init.body))); return new Promise<Response>(resolve => { answer = resolve; }); });
@@ -28,10 +29,48 @@ test('Add it asks Lead for the role and opens the Conversation once the message 
  await expect.element(screen.getByRole('button', { name: 'Add SEO content writer' })).toHaveTextContent('Add it');
  await screen.getByRole('button', { name: 'Add SEO content writer' }).click();
  await expect.poll(() => sent.mock.calls.length).toBe(1);
- expect(sent.mock.calls[0][0].message).toBe('Make me a “SEO content writer” agent like the ready-made one');
+ expect(sent.mock.calls[0][0]).toMatchObject({ role: 'writer' });
+ expect(sent.mock.calls[0][0]).not.toHaveProperty('message');
  answer(new Response('{}', { status: 200 }));
  await expect.poll(() => replace.mock.calls.length).toBe(1);
  expect(replace.mock.calls[0][0]).toBe(`/c/rs-learning/conversations/${sent.mock.calls[0][0].conversation}`);
+});
+
+// #993: a pick sends the role's id, and the server sends Lead the role's words with its proven instructions, the
+// Company's name filled in, to be the new Agent's first instructions. The cards hold no instructions: they reach the
+// browser, and the instructions never do.
+const ids = Object.keys(roleTemplates) as RoleId[];
+const filled = (id: RoleId) => roleTemplates[id].instructions.replaceAll('{company}', 'RS Learning');
+
+test('the message a pick sends Lead carries the role\'s words and its instructions, with the Company\'s name filled in', () => {
+ for (const id of ids) {
+  const english = readyRoleAsk('en', id, 'RS Learning');
+  const role = readyRoles('en', false).find(card => card.id === id)!.role;
+  expect(english.startsWith(`Make me a “${role}” agent like the ready-made one\n\n`)).toBe(true);
+  expect(english).toContain(filled(id));
+  expect(english).not.toContain('{company}');
+  const arabic = readyRoleAsk('ar', id, 'RS Learning');
+  expect(arabic).toContain(filled(id));
+  expect(arabic).not.toContain('{company}');
+ }
+ expect(readyRoleAsk('en', 'writer', 'RS Learning')).toBe(`Make me a “SEO content writer” agent like the ready-made one\n\nMake it with these first instructions, as they are:\n\n${filled('writer')}`);
+ expect(readyRoleAsk('ar', 'meta', 'RS Learning')).toBe(`اعملي وكيل «مدير إعلانات Meta» زي اللي في الجاهزين (Meta ads manager)\n\nواعمله بالتعليمات دي كأول تعليمات ليه، زي ما هي:\n\n${filled('meta')}`);
+});
+
+test('every role\'s instructions fit the make tool\'s instructions limit, and hold no limit of their own', () => {
+ // INSTRUCTIONS_LIMIT in lib/engine/gtmworks-plugin/__init__.py.
+ for (const id of ids) {
+  expect(readyRoleAsk('ar', id, 'x'.repeat(200)).length).toBeLessThan(20000);
+  expect(roleTemplates[id]).not.toHaveProperty('limits');
+  expect(roleTemplates[id].instructions).not.toMatch(/never (publish|spend|launch|merge|approve)/i);
+ }
+});
+
+test('the cards the browser gets hold no role\'s instructions', () => {
+ for (const language of ['en', 'ar'] as const) for (const alone of [false, true]) {
+  const cards = JSON.stringify(readyRoles(language, alone));
+  for (const id of ids) for (const paragraph of roleTemplates[id].instructions.split('\n\n')) expect(cards).not.toContain(paragraph.slice(0, 60));
+ }
 });
 
 test('the Owner\'s foot keeps "Start from scratch", which returns to Lead\'s chat', async () => {

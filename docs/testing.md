@@ -303,14 +303,29 @@ cause or closed with the repeat that did not reproduce it. No test was moved, re
 | #746 | `main`'s browser shards, a different spec each run (agent-rules, agent-visibility, conversation-files, channel-archive, conversation-archive, card-select, board, …) | A CI shard runs four lanes on a runner of four CPUs, and every page a test opens renders the ten pages its links prefetch in full and reads each face's state for each (#707): an action answered in 5-6 s there and under 1 s on a lane alone. Two faults turned that into red runs. A file that prepares rows in its `beforeAll` restored the seed on its retry only if it passed `testInfo.retry>0` itself, so most retries met their own rows and failed with a duplicate key; and the archive specs spent their Undo toast's 6 s on slower reads before pressing it. | Fixed: `freshSeed(testInfo)` restores the seed in every worker and repeat that runs a file's `beforeAll`; the reads inside an Undo toast's time use the lane's database at once (`laneRows`), not the Supabase CLI; a toast the board raises as it opens the Card starts its time once the Card's page is shown (`board.spec.ts:124`, whose page took longer than the toast's 2.8 s); an expectation waits 10 s in CI. 10 repeats of every listed spec at four lanes: see #753. The per-render cost of face states is #754. |
 | #755 | `card-select.spec.ts` a selected Card that changed meanwhile is left and named | #746 left one Supabase CLI read inside the Undo toast's time here: the card's title for the "Not archived" alert, read when the expectation was made, after the toast. On a busy shard it took the toast's time, and Undo was gone before its press, twice (run 45678780051). | Fixed: the title is read before Archive is pressed. |
 
+## Recording an unstable test (#1220)
+
+CI retries a failed browser test once (`playwright.config.ts`), and Playwright marks a test that then passes as flaky in
+its report. After the browser suite, in a run on `main`, the `flaky-record` job reads every shard's own JSON report (`scripts/flaky-record.mjs`). For each test that passed only on its retry it
+opens an issue labelled `flaky` and `needs-triage`, titled `Flaky browser test: <file> › <name>`, or uses the open one
+with that title, and adds a comment with the run, each shard and the first line of the failure. The same test met again
+adds another comment to the same issue. A pull request's own run records nothing, so a fault the pull request
+introduced is not filed as the test's. A run for a group of the merge queue records the same way once the queue starts
+the workflow (`merge_group`); the job already accepts it. `check` does not wait for the job, and no step of it can
+change the run's verdict.
+
+The retry stays, and nothing is set aside by itself. Triage reads the issue and chooses: fix the test at its cause, or
+set it aside for 7 days by the rule below.
+
 ## Setting a test aside (#336)
 
 A browser test that fails now and then may be set aside for 7 days at most, so one bad test does not block every pull
 request (decision 0036). To set it aside:
 
-1. Open an issue for the flaky test, or use the one that already names it.
+1. Use the test's `flaky` issue that CI opened (Recording an unstable test, above), or open one for a test it has not
+   recorded.
 2. Skip it with Playwright's own skip, `test.fixme(...)` (or `test.skip(...)`), with a one-line comment naming the
-   issue. No rerun lane, report or automatic issue exists.
+   issue. No rerun lane exists, and nothing sets a test aside by itself.
 3. Add it to `tests/set-aside.json`: its spec file, its full title as Playwright lists it, the issue number and the date
    it was set aside (`"since": "YYYY-MM-DD"`).
 
