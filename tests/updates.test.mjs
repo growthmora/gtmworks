@@ -190,6 +190,10 @@ test('a newer release\'s entries\' own files come with it; a folder that cannot 
  assert.deepEqual((await checkUpdate({ installed: '1.2.0', local, source, fetch }))?.entries, [entry(4, '2026-11-18')]);
  const busy = async url => url.includes('/git/trees/') ? new Response('busy', { status: 500 }) : fetch(url);
  await assert.rejects(checkUpdate({ installed: '1.2.0', local, source, fetch: busy }));
+ // A file the folder lists that cannot be read fails the check, not an update with no lines (a release from before #442
+ // is that, for its missing what's-new file only).
+ const lost = async url => url.endsWith('/lib/whats-new/4.json') ? new Response('not found', { status: 404 }) : fetch(url);
+ await assert.rejects(checkUpdate({ installed: '1.2.0', local, source, fetch: lost }));
  const garbage = async url => url.includes('/git/trees/') ? new Response('{"message":"x"}', { status: 200 }) : fetch(url);
  await assert.rejects(checkUpdate({ installed: '1.2.0', local, source, fetch: garbage }));
 });
