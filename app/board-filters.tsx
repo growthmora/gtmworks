@@ -5,7 +5,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { lineChoices, lineKey } from '@/lib/board-views.mjs';
 import type { CardLine } from '@/lib/business-lines-skill.mjs';
-import { useLineWords } from '@/app/card-line';
+import { CardLineName, useLineWords } from '@/app/card-line';
 
 // The board's filters (spec #831, #837; design-reference-card: renderBoard's #bf-who and #bf-proj, popHTML 'bf-who' and
 // 'bf-proj', bfMatch): by Assignee (everyone, the reader, no one, an Agent or a Member) and by Business line (#1158):
@@ -81,7 +81,7 @@ export function BoardFilters({cards,lines,filter,onFilter}:{cards:FilterCard[],l
   ...agents.length?['sep' as const,{heading:t('ncAgents')},...agents.map(agent=>({value:`agent:${agent.id}`,label:<bdi>{agent.name}</bdi>,lead:<AgentFace agent={agent.id} size={22}/>}))]:[],
   ...people.length?[{heading:t('ncPeople')},...people.map(person=>({value:`member:${person.id}`,label:<bdi>{person.name}</bdi>,lead:<Initial name={person.name} size={22}/>}))]:[]];
  const lineItems:Item[]=[{value:'all',label:t('allBusinessLines')},...lineValues.map(({key,line})=>({value:key,
-  label:line.kind==='whole'?t('wholeCompany'):<><bdi dir="auto">{line.name}</bdi>{line.kind==='other'&&<span className="card-line__not">{t('notALine')}</span>}</>,lead:<ShellIcon name="folder"/>}))];
+  label:<CardLineName line={line} icon={false}/>,lead:<ShellIcon name="folder"/>}))];
  const chosenLine=lineValues.find(choice=>choice.key===filter.line);
  const filtered=filter.who!=='all'||filter.line!=='all';
  return <Fragment>
