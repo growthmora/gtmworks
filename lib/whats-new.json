@@ -6,6 +6,12 @@
   "ar": { "title": "الوكيل اللي بيتعمل من دور جاهز بيبدأ بتعليماته المجرَّبة", "body": "لما تختار دور من الجاهزين، ليد بيوصله تعليمات الدور المجرَّبة وفيها اسم شركتك، ويديها للوكيل الجديد كأول تعليمات ليه." }
  },
  {
+  "issue": 1077,
+  "date": "2026-12-01",
+  "en": { "title": "The main agent’s reply shows after it makes an agent", "body": "When you ask the main agent for a new agent, its reply now always shows in the chat. Before, it could stay on an empty “thinking” reply until you reloaded the page." },
+  "ar": { "title": "رد الوكيل الرئيسي بيظهر بعد ما يعمل وكيل", "body": "لما تطلب من الوكيل الرئيسي وكيل جديد، رده بقى بيظهر في المحادثة على طول. قبل كده كان ممكن يفضل على رد فاضي «بيفكر» لحد ما تعمل ريلود للصفحة." }
+ },
+ {
   "issue": 1139,
   "date": "2026-12-01",
   "en": { "title": "An agent’s request to act shows in the conversation again", "body": "When an agent asks before doing something, like deleting files, the request now shows in the conversation, and Allow once, Always allow and Don’t allow reach the agent." },

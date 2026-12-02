@@ -11,7 +11,8 @@
 # never on a pull request, and `check` does not wait for them (Omar, 2026-11-17, #257, #805): a failure on main opens or
 # updates one issue labelled budget-regression. No job compares screenshots: a screen is held to the design system (#805).
 # The chat's open
-# time runs in its own job (`chat-open`) with a machine to itself, on a pull request too (#421). A push to main runs
+# time runs in its own job (`chat-open`) with a machine to itself, on a pull request too (#421). The walk a cloud session
+# runs before a push runs in its own job (`cloud-verify`) with the browser suite's answer (#1221). A push to main runs
 # every suite unless every file is a document; a manual run starts the browser and install suites only through inputs that
 # default to off. Required `check` (scripts/ci-verdict.mjs) counts a suite nobody asked for as passed when it was
 # skipped, and is red on any failed or cancelled stage.
@@ -672,6 +673,107 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  # The walk a cloud session runs before a push (`npm run cloud:verify`, docs/agents/cloud-verify.md) as a stage of its own
+  # (#1221, vault decision 0100), so main cannot fail it unseen: `./ci.sh cloud-verify` brings the cloud stack up with its fake
+  # Engine and walks first run, sign-in, a message, Numbers, the board and Apps. It is switched by the browser suite's own
+  # answer, as `chat-open` is, and `check` is red when it was asked for and is not green. Its screenshots are kept with
+  # the run, passed or failed.
+  cloud-verify:
+    needs: [changes]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
+    runs-on: ubuntu-latest
+    # 3.4 min measured on run 46774449606, its first (warm dependency, browser and image caches): 6 min is 1.5 times it,
+    # rounded up (#410).
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: reserve the stack's ports
+        if: ${{ runner.environment == 'github-hosted' }}
+        run: |
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports="$(node scripts/ci-runner.mjs reserved-ports)"
+          sysctl net.ipv4.ip_local_reserved_ports
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+      # The dependencies and the browser the fast job already saved, exactly as the shards restore them (#404).
+      - name: restore dependencies
+        id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: install dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        run: npm ci
+      - name: save dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: browser version
+        id: browser-version
+        run: echo "version=$(node -p "require('playwright-core/package.json').version")-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: restore the browser
+        id: browser
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      - name: install the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        run: npx playwright install chromium
+      - name: save the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      # The stack's images from the cache the supabase-images job keeps (#259).
+      - name: Supabase images cache key
+        id: images
+        run: echo "key=$(bash scripts/supabase-images.sh key)" >> "$GITHUB_OUTPUT"
+      - name: restore the Supabase images
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/supabase-images
+          key: ${{ steps.images.outputs.key }}
+      - name: walk the cloud journey
+        env:
+          SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
+        run: ./ci.sh cloud-verify
+      - name: upload the walk's screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-verify-screenshots
+          path: test-results/cloud-verify/
+          if-no-files-found: ignore
+          retention-days: 14
+      # The app, the fake Engine and the stack write their output to files, not the job log (scripts/cloud-up.sh).
+      - name: upload the stack's logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-verify-logs
+          path: |
+            /tmp/gtmworks-cloud/*.log
+            /tmp/gtmworks-local-db.log
+            /tmp/gtmworks-npm-ci.log
+            /tmp/gtmworks-dockerd.log
+            /tmp/gtmworks-playwright-install.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The install proof is one job, one matrix entry per area, each on a fresh isolated Docker machine of its own (#406):
   # the first install and its repeat; Companies and their Engines; Agents on their Engines; an Agent's work in its
   # Company's sandbox (`./ci.sh install agents-sandbox`, split from the agents area by #553); backup and restore; every
@@ -779,7 +881,7 @@ jobs:
         run: bash scripts/ci-install-machine.sh stop
 
   check:
-    needs: [changes, fast, image, database, integration, chat-open, install]
+    needs: [changes, fast, image, database, integration, chat-open, cloud-verify, install]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     # 0.1 min measured on run 44636876755: 3 min is 1.5 times it, floored at 3 (#410).
@@ -802,6 +904,8 @@ jobs:
           INTEGRATION_RESULT: ${{ needs.integration.result }}
           CHAT_OPEN_RUN: ${{ needs.changes.outputs.integration }}
           CHAT_OPEN_RESULT: ${{ needs.chat-open.result }}
+          CLOUD_VERIFY_RUN: ${{ needs.changes.outputs.integration }}
+          CLOUD_VERIFY_RESULT: ${{ needs.cloud-verify.result }}
           INSTALL_RUN: ${{ needs.changes.outputs.install }}
           INSTALL_RESULT: ${{ needs.install.result }}
         run: node scripts/ci-verdict.mjs
