@@ -1,0 +1,6 @@
+{
+ "issue": 1261,
+ "date": "2026-12-02",
+ "en": { "title": "Delete or export a conversation of your own", "body": "From a conversation’s menu, or from its row in All conversations, you can now download it as the Engine exports it, or delete it for good after you confirm. A deleted conversation leaves everywhere, with what waited on it, and the Activity log says who deleted it." },
+ "ar": { "title": "امسح أو نزّل محادثة من محادثاتك", "body": "من قايمة المحادثة، أو من صفّها في كل المحادثات، بقيت تقدر تنزّلها زي ما المحرك بيصدّرها، أو تمسحها نهائياً بعد ما تأكد. المحادثة اللي بتتمسح بتختفي من كل حتة، ومعاها اللي كان مستنيك فيها، وسجل النشاط بيقول مين مسحها." }
+}

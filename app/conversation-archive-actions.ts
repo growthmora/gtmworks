@@ -47,3 +47,17 @@ export const renameConversation=withActionLog('renameConversation',async functio
  if(answer==='marked') return {state:'done',title:name};
  return answer==='invalid'?{state:'invalid'}:{state:'refused'};
 });
+
+// Deleting one of the person's own Conversations (#1261): the Engine's session first, then gtmworks's row, with what
+// waits on it and one Activity log row (lib/conversation-session-marks.ts, deleteConversation). The page names each
+// answer that is not `done`: `busy` a Run still open in it, `kept` one the switched-off record still names, `down` an
+// Engine that did not answer; a Conversation that is not theirs is `refused`, as anything else is.
+export const deleteConversation=withActionLog('deleteConversation',async function deleteConversation(company:string,chat:string):Promise<{state:'done'}|{state:'busy'|'kept'|'down'|'refused'}> {
+ const db=await supabase();
+ if(!uuid.test(String(chat))||!await actionAllowed(db,'deleteConversation',company)) return {state:'refused'};
+ const {deleteConversation:remove}=await import('@/lib/conversation-session-marks');
+ const answer=await remove(db,company,chat).catch(()=>'unreachable' as const);
+ if(answer==='deleted') return {state:'done'};
+ if(answer==='failed') logActionFailure('deleteConversation',new Error('the Engine deleted the session; the row was not removed'));
+ return answer==='busy'||answer==='kept'?{state:answer}:answer==='unreachable'?{state:'down'}:{state:'refused'};
+});
