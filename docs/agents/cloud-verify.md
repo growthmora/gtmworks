@@ -4,6 +4,10 @@ Every Claude Code cloud session that builds a ticket brings the whole app up ins
 would before it pushes (Omar, 2026-11-21; #485). The repo owns every step, so it works on any Claude account with no
 setup of the account's own. Only the local stack's credentials are used: no production key, no outside call.
 
+CI walks the same journey too, in its own `cloud-verify` job (`./ci.sh cloud-verify`, #1221): whenever the browser
+suite runs, it brings this stack up and runs step 2, keeps the screenshots with the run, and the required `check` is red
+when the walk fails. That does not replace the walk here: a session still runs it before every push.
+
 ## What already happened when the session started
 
 `.claude/settings.json` runs `scripts/cloud-session-setup.sh` at every session start. Outside a cloud session
