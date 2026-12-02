@@ -567,3 +567,7 @@
 .gw .sov .adv-choices summary { cursor: pointer; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .sov .adv-held { display: flex; align-items: flex-start; gap: 4px; --od-icon-size: 14px; }
 .gw .sov .adv-row .adv-val { flex: 0 1 40%; min-width: 0; overflow-wrap: anywhere; white-space: normal; text-align: end; }
+/* #1212: an editable setting's control, its "Saving" line and its refusal, at the row's end. */
+.gw .sov .adv-row .adv-edit { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: end; }
+.gw .sov .adv-row .adv-input { width: 100%; max-width: 260px; }
+.gw .sov .adv-row .adv-err { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); white-space: normal; }
