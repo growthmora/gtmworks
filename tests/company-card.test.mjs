@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing, withNoEngine } from './engine-records.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
+import { makeSharedSpace } from '../lib/shared-skills.mjs';
+import { companyEngine } from '../lib/engine/handle.mjs';
+import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
 // Spec #831 (#835): a Card a Member opens is read whole from the Company's Engine (GET /tasks/{id}) through the Engine
 // handle, as the reader may see it: its title, description, Agent, column and symbol, what it waits for, its summary
@@ -53,7 +56,7 @@ test('a done Card is read with its description, summary, comments under their au
   assert.equal(card.column,'done');
   assert.equal(card.description,'## Steps\n- [x] Read the numbers\n- [ ] Send it');
   assert.deepEqual(card.agent,{id:ads,name:'Ads'});
-  assert.equal(card.project,'November');
+  assert.equal(card.line,null,'a Company with no lines reads no line on a Card');
   assert.deepEqual(card.madeBy,{agent:{id:lead,name:'Lead'}});
   assert.equal(card.person,null);
   assert.equal(card.publishOn,null);
@@ -234,5 +237,22 @@ test('a Card of a removed Agent draws it by the name its Look kept, in the Card 
   assert.equal(unread.card.agent,null,'with no kept Look it names no one, as before');
   const hidden=await readCompanyCard(reader(agents,null,[{agent_id:seo,kept_name:'SEO'}]),{company,me:omar,card:kanban.task({title:'SEO',status:'ready',assignee:profileOf(seo)}).id});
   assert.equal(hidden.state,'missing','a profile of the Company the reader does not see stays hidden');
+ } finally { await fake.close(); }
+});
+
+// #1158 (spec #1050): Card details show the Card's Business line, the Engine's tenant read against the Company's lines:
+// a line by its name, Whole Company with no tenant, or a name that is not a line, as it is.
+test('a Card is read under its line, Whole Company or a name that is not a line', async () => {
+ const fake=await engineServing(company);
+ try {
+  assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
+  fake.settings.skills.get(`cs-${company.replaceAll('-','')}`).set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The platform.'}]));
+  const kanban=fake.settings.kanban;
+  const lineOf=async tenant=>(await readCompanyCard(reader(),{company,me:omar,card:kanban.task({title:'A card',status:'todo',assignee:profileOf(ads),...tenant?{tenant}:{}}).id})).card;
+  const platform=await lineOf('rs-learning');
+  assert.deepEqual(platform.line,{kind:'line',slug:'rs-learning',name:'RS Learning'});
+  assert.ok(!('project' in platform));
+  assert.deepEqual((await lineOf(null)).line,{kind:'whole'});
+  assert.deepEqual((await lineOf('November')).line,{kind:'other',name:'November'});
  } finally { await fake.close(); }
 });

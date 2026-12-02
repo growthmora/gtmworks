@@ -16,7 +16,10 @@ import { followBoard } from '@/app/board-live';
 // A Card is what the server's board read answers (lib/company-board.mjs), one type for both.
 export type { BoardCard };
 type Agent={id:string,name:string};
-export type Board={cards:BoardCard[],main:Agent|null};
+// The Company's Business lines come with every board read (#1158): the line filter offers each, Cards or none. An answer
+// that carries none (a write's answer drawn before the board read it) keeps the lines last read.
+export type BoardLine={slug:string,name:string};
+export type Board={cards:BoardCard[],main:Agent|null,lines?:BoardLine[]};
 export type BoardRead={board:Board|null,state:'reading'|'read'|'failed'};
 
 // A read that failed is asked again after a pause, longer each time; a good one is read again when the board's live
@@ -25,7 +28,7 @@ export type BoardRead={board:Board|null,state:'reading'|'read'|'failed'};
 const againAfter=[3000,10000,30000];
 const slowRead=30000;
 
-type Reader={read:BoardRead,listeners:Set<()=>void>,set:(read:BoardRead)=>void,stop?:()=>void};
+type Reader={read:BoardRead,listeners:Set<()=>void>,set:(read:BoardRead)=>void,stop?:()=>void,again?:()=>void};
 const kept=new Map<string,Board>();
 const readers=new Map<string,Reader>();
 const reading=(company:string):BoardRead=>({board:kept.get(company)??null,state:'reading'});
@@ -33,7 +36,9 @@ const reading=(company:string):BoardRead=>({board:kept.get(company)??null,state:
 function readerOf(company:string):Reader {
  let reader=readers.get(company);
  if(!reader) {
-  const made:Reader={read:reading(company),listeners:new Set(),set:read=>{ if(read.board) kept.set(company,read.board); made.read=read; made.listeners.forEach(listener=>listener()); }};
+  const made:Reader={read:reading(company),listeners:new Set(),set:given=>{
+   const read=given.board&&!Array.isArray(given.board.lines)?{...given,board:{...given.board,lines:kept.get(company)?.lines??[]}}:given;
+   if(read.board) kept.set(company,read.board); made.read=read; made.listeners.forEach(listener=>listener()); }};
   readers.set(company,made); reader=made;
  }
  return reader;
@@ -49,12 +54,12 @@ function start(company:string,reader:Reader) {
   asking=true; stale=false;
   void fetch(`/api/board?company=${encodeURIComponent(company)}`,{cache:'no-store',signal:controller.signal})
    // The answer is read whole either way, so a refused read leaves no response open behind it.
-   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,main?:Agent|null}|null; return response.ok?body:null; },()=>null)
+   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,main?:Agent|null,lines?:unknown}|null; return response.ok?body:null; },()=>null)
    .then(body=>{
     asking=false;
     if(stopped) return;
     if(body&&Array.isArray(body.cards)) {
-     tries=0; reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null},state:'read'});
+     tries=0; reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{}},state:'read'});
      if(stale) ask(); else if(live) clearTimeout(timer); else next(slowRead);
      return;
     }
@@ -63,10 +68,11 @@ function start(company:string,reader:Reader) {
    });
  }
  const back=()=>{ if(document.visibilityState==='visible') ask(); };
+ reader.again=ask;
  ask();
  const unfollow=followBoard(company,{changed:()=>ask(),live:on=>{ live=on; if(!on&&!asking&&!tries) next(slowRead); }});
  window.addEventListener('focus',ask); document.addEventListener('visibilitychange',back);
- return ()=>{ stopped=true; clearTimeout(timer); controller.abort(); unfollow(); window.removeEventListener('focus',ask); document.removeEventListener('visibilitychange',back); };
+ return ()=>{ stopped=true; reader.again=undefined; clearTimeout(timer); controller.abort(); unfollow(); window.removeEventListener('focus',ask); document.removeEventListener('visibilitychange',back); };
 }
 
 // The first part that shows a Company's board starts its read, and the last one to go stops it; one that comes later
@@ -85,6 +91,10 @@ function subscribe(company:string,listener:()=>void) {
 }
 
 const serverRead:BoardRead={board:null,state:'reading'};
+
+// A change the board's live stream does not report, made on this page (a Business line made in Settings, #1158), reads
+// the Company's board again at once where a part shows it; a part that starts later reads afresh anyway.
+export function rereadBoard(company:string) { readers.get(company)?.again?.(); }
 
 // `accept` takes the board a write answered with (#836): it is a read like any other, for every part that shows it.
 export function useBoard(company:string):BoardRead&{accept:(board:Board)=>void} {

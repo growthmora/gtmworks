@@ -7,7 +7,7 @@ import { signIn } from './sign-in';
 
 // Spec #831 (#837): a person changes a Card after it is made, on the Company's fake Engine: its title and description,
 // one to-do ticked in place, its publishing date, the Card it waits for and its column, carried on the board or chosen
-// in the Card window's status, with Undo; and the board filters by Project, the Engine's tenant, and by Assignee. In
+// in the Card window's status, with Undo; and the board filters by Assignee (its line filter is kanban-lines.spec.ts). In
 // progress and Waiting on you are the work's own, and a move the Engine does not take leaves the Card where it was with
 // its reason in one line. A Viewer is offered none of this and is refused on the server.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -239,44 +239,6 @@ test('a Card set to wait for another stays out of the dispatcher\'s reach until 
  await details.getByRole('button',{name:'Stop waiting for Follow-up post'}).click();
  await expect(details.getByRole('link',{name:/^Follow-up post/})).toHaveCount(0);
  expect(task(last).status).toBe('ready');
-});
-
-// Restored from projects.spec.ts, which #834 cut with the old board: a Project is the Engine's tenant, a name.
-test('a Project name set on a Card appears in the board\'s filter, and the filter shows only its Cards',async({page})=>{
- const name=`Spring launch ${Date.now()}`;
- await signIn(page,'omar@example.com',board);
- await page.getByRole('button',{name:'New card'}).click();
- const dialog=page.getByRole('dialog',{name:'New card'});
- await dialog.getByPlaceholder('Title').fill('Spring launch ads');
- await dialog.getByLabel('Project',{exact:true}).fill(name);
- await dialog.getByRole('button',{name:'Add card'}).click();
- await expect(dialog).toHaveCount(0);
- const made=kanban().tasks.find(found=>found.title==='Spring launch ads')!;
- expect(made.tenant).toBe(name);
- const all=await page.locator('#board-cols .kcard').count();
- expect(all).toBeGreaterThan(1);
- await page.getByRole('button',{name:'Project',exact:true}).click();
- await page.getByRole('menu',{name:'Project'}).getByRole('menuitemradio',{name}).click();
- await expect(page.locator('#board-cols .kcard')).toHaveCount(1);
- await expect(cardOn(page,made.id)).toBeVisible();
- await expect(page.getByRole('button',{name:`Project: ${name}`})).toBeFocused();
- // A Card made while the board shows a Project is made in it.
- await page.getByRole('button',{name:'New card'}).click();
- await expect(dialog.getByLabel('Project',{exact:true})).toHaveValue(name);
- await dialog.getByPlaceholder('Title').fill('Spring launch email');
- await dialog.getByRole('button',{name:'Add card'}).click();
- await expect(page.locator('#board-cols .kcard')).toHaveCount(2);
- // The Card window names its Project, read only: the Engine takes a Card's Project only when it is made.
- await cardOn(page,made.id).locator('a').click();
- await expect(windowOf(page).getByRole('complementary',{name:'Card details'})).toContainText(`Project:${name}`);
- await windowOf(page).getByRole('button',{name:'Close the card',exact:true}).click();
- await page.getByRole('button',{name:`Project: ${name}`}).click();
- await page.getByRole('menu',{name:'Project'}).getByRole('menuitemradio',{name:'No project'}).click();
- await expect(cardOn(page,made.id)).toHaveCount(0);
- await page.getByRole('button',{name:'Clear filters'}).click();
- await expect(page.locator('#board-cols .kcard')).toHaveCount(all+1);
- for(const width of [1440,390]) { await page.setViewportSize({width,height:900}); await page.screenshot({path:`test-results/screenshots/board-filters-${width}.png`}); }
- await page.setViewportSize({width:1280,height:720});
 });
 
 // Restored from agent-visibility.spec.ts, which #834 cut with the old board's Agent chips: the Assignee filter.

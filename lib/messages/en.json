@@ -219,8 +219,6 @@
   "cardMode": "Mode",
   "somethingWentWrongCheckYourConnectionAndTryAgain": "Something went wrong. Check your connection and try again.",
   "project": "Project",
-  "allProjects": "All projects",
-  "noProject": "No project",
   "hermesNotAllowed": "Only an Administrator of this company can manage the agent engine.",
   "hermesHttpsRequired": "Use https for a public agent engine address to protect your profile API key.",
   "hermesCompanyAgents": "Connected agents",
@@ -688,7 +686,7 @@
   "settingsAdvanced": "Advanced",
   "settingsDelete": "Delete {0}",
   "settingsDeleteD": "There’s no undo. Its memory, Skills, Routines, keys and every chat with it go for good.",
-    "settingsDeleteMain": "The main agent is the company’s own agent. It can’t be removed.",
+  "settingsDeleteMain": "The main agent is the company’s own agent. It can’t be removed.",
   "settingsDeleteButton": "Delete",
   "settingsDeleteConfirm": "This deletes {0} for good: its memory, Skills, Routines and keys in the Engine, and every chat with it. The activity log and cards keep its name and face.",
   "settingsDeleteType": "Type {0} to confirm",
@@ -1781,5 +1779,10 @@
   "businessLineSecret": "This looks like a password, key or token. Every agent reads the lines, so keep secrets out of them.",
   "businessLineNoSpace": "The company’s engine isn’t ready for lines yet. Try again in a minute.",
   "businessLineFailed": "Couldn’t add the line. Try again.",
-  "logActBusinessLineMade": "added the business line"
+  "logActBusinessLineMade": "added the business line",
+  "businessLine": "Business line",
+  "allBusinessLines": "All lines",
+  "wholeCompany": "Whole company",
+  "notALine": "not a line",
+  "lineNotALine": "{0} (not a line)"
 }

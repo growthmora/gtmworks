@@ -14,6 +14,7 @@ import { useCardChanges } from './board-live';
 import { OwnWords, ownDirection } from '@/lib/bidi';
 import { DateRow, DescriptionEdit, StatusMenu, TitleEdit, WaitsFor } from './card-window-edit';
 import { ArchivedCallout, CardMore } from './board-archive';
+import { CardLineName } from './card-line';
 import en from '@/lib/messages/card-window.en.json';
 import ar from '@/lib/messages/card-window.ar.json';
 import './log.css';
@@ -23,7 +24,7 @@ import './card-window.css';
 // cwTabsHTML, cwRunsHTML, cwListHTML): one modal window over the board, two columns, full screen in one column on a
 // phone. It draws at once from what the board already holds of the Card (its title, column, symbol and Agent), and the
 // rest arrives in a read of its own from the Engine (ADR 0030): the description with its to-do items, the summary of a
-// done Card above the tabs, the details (Assignee, Project, the Cards it waits for and those waiting for it, who made
+// done Card above the tabs, the details (Assignee, Business line (#1158), the Cards it waits for and those waiting for it, who made
 // it), and the Comments, Activity and Runs tabs. The last good read stays while the window reads again, and when the
 // Engine does not answer, which the window says in one line; it lives in this browser's memory only.
 //
@@ -31,13 +32,13 @@ import './card-window.css';
 // the callout at the top, and stops or starts its Agent at the end of the Assignee row (#838, app/card-talk.tsx); a Viewer
 // reads the Read only line there instead. For a Member who may write, the status, the title, the description with its
 // to-do items, the publishing date and the Cards it waits for are controls (#837, app/card-window-edit.tsx); a Card's
-// Project is named when it is made, as the Engine takes no other, so here it is read only. Closing lets it leave first;
+// Business line is read only here. Closing lets it leave first;
 // then the board's own address comes back and the keyboard is on the Card.
 
 type Read={card:CompanyCard|null,state:'reading'|'read'|'failed'|'missing'};
 export type BoardCardSeen={id:string,title:string,column:CardColumn,symbol:CardSymbol|null,agent:{id:string,name:string}|null,person?:{id:string,name:string}|null};
 // A write's answer that carries the board as it now reads (app/api/board/cards/route.ts, #836).
-export type BoardAnswer={cards?:BoardCardSeen[],main?:{id:string,name:string}|null};
+export type BoardAnswer={cards?:BoardCardSeen[],main?:{id:string,name:string}|null,lines?:{slug:string,name:string}[]};
 type Choices={me:string,agents:{id:string,name:string}[],people:{id:string,name:string}[]};
 type Tab='comments'|'activity'|'runs';
 
@@ -240,7 +241,7 @@ export function CardWindow({company,id,seen,writer,reviewer=false,board=[],cardH
   {runSaid.id===id&&runSaid.text&&<p className="cw-said is-bad" role="alert">{runSaid.text}</p>}
   {editable&&card&&<DateRow company={company} card={card.id} publishOn={card.publishOn} c={c} label={t('publishingDate')} onSaved={saved}/>}
   {!editable&&card?.publishOn&&row(<ShellIcon name="calendar"/>,t('publishingDate'),<span className="num">{new Date(`${card.publishOn}T12:00:00Z`).toLocaleDateString(locale,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}</span>)}
-  {card?.project&&row(<ShellIcon name="folder"/>,c('cwProject'),<bdi className="od-truncate" dir="auto">{card.project}</bdi>)}
+  {card?.line&&row(<ShellIcon name="folder"/>,t('businessLine'),<CardLineName line={card.line} icon={false}/>)}
   {editable&&card&&<WaitsFor company={company} card={card.id} chips={card.waitsFor.map(other=>({id:other.id,title:other.title,node:chipOpen(other)}))} choices={waitChoices} c={c} onSaved={saved}/>}
   {!editable&&card&&card.waitsFor.length>0&&<div className="cwp cwp--chips">{icon('hourglass',c('cwWaitsFor'))}<span className="sr-only">{c('cwWaitsFor')}:</span><ul className="cw-chips">{card.waitsFor.map(chip)}</ul></div>}
   {card&&card.waitedBy.length>0&&<div className="cwp cwp--chips">{icon('link',c('cwWaitedBy'))}<span className="sr-only">{c('cwWaitedBy')}:</span><ul className="cw-chips">{card.waitedBy.map(chip)}</ul></div>}

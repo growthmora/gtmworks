@@ -115,7 +115,10 @@ test('the window reads the Card from the Engine: its description with its to-dos
  const details=sheet.getByRole('complementary',{name:'Card details'});
  // A Member who may write reads the Assignee on its menu's button (the menu is the next case's).
  await expect(details.getByRole('button',{name:'Assignee: Ads'})).toBeVisible();
- await expect(details).toContainText('Project:December campaign');
+ // A Company with no Business line shows no line, whatever the Card's tenant, and the word Project is gone (#1158).
+ await expect(details).not.toContainText('Business line');
+ await expect(details).not.toContainText('Project');
+ await expect(details).not.toContainText('December campaign');
  // It waits for another Card, which its symbol and its details name; the chip opens that Card.
  await expect(sheet.locator('.cw-status')).toContainText('Planned');
  await expect(sheet.locator('.cw-status').getByRole('img',{name:'Waiting for another card'})).toBeVisible();

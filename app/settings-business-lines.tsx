@@ -7,11 +7,13 @@ import { SettingsIcon } from './settings-icons';
 import { makeBusinessLine } from './business-lines-actions';
 import { partUrl, useSettingsPart, firstReading, PartReading } from './settings-part-read';
 import { toast } from './toast';
+import { rereadBoard } from './board-read';
 
 // Settings → Business lines (#1157, spec #1050): the Company's lines, read from the business-lines Skill of its shared
 // space in the Engine (lib/business-lines.mjs), each with its name, its short description and the slug its Cards carry.
 // Every Role reads them; an Administrator adds one with a name and a short description, and the list is read again from
-// the Engine once it is made, so it shows what every Agent reads. The server checks the Role again.
+// the Engine once it is made, so it shows what every Agent reads, and so is the board behind Settings, whose line filter
+// offers it at once (#1158). The server checks the Role again.
 const good=(data:LinesRead)=>Array.isArray(data?.lines);
 const madeOutcomes=['businessLineMade','businessLineNumbered'];
 
@@ -37,7 +39,7 @@ export function BusinessLines({company,owner,asked}:{company:string,owner:boolea
    {list}
    {read.state==='failed'&&lines&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
   </section>
-  {owner&&<NewLine company={company} onMade={()=>setAgain(value=>value+1)}/>}
+  {owner&&<NewLine company={company} onMade={()=>{ setAgain(value=>value+1); rereadBoard(company); }}/>}
  </>;
 }
 

@@ -2,12 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing, withNoEngine } from './engine-records.mjs';
 import { agentsByProfile, readCompanyBoard } from '../lib/company-board.mjs';
+import { makeSharedSpace } from '../lib/shared-skills.mjs';
+import { companyEngine } from '../lib/engine/handle.mjs';
+import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
 // Spec #831 (#834): the board a Member reads is the Company's Engine's own Kanban board, read through the Engine handle
 // on the management listener, every Card in its column with its title, its Agent and its symbol. The reader's own
 // session says which Agents they see: a Card of an Agent hidden from them is not on their board.
 const company='10000000-0000-0000-0000-000000000001';
 const companyProfile=`co-${company.replaceAll('-','')}`;
+const space=`cs-${company.replaceAll('-','')}`;
 const [lead,ads,seo]=['3b000000-0000-0000-0000-000000000001','3b000000-0000-0000-0000-000000000011','3b000000-0000-0000-0000-000000000021'];
 const profileOf=id=>`ag-${id.replaceAll('-','')}`;
 const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:ads,name:'Ads',profile:profileOf(ads),main:false}];
@@ -101,15 +105,15 @@ test('a Card given to a Member shows that Member, and a Card with an Agent on th
  } finally { await fake.close(); }
 });
 
-test('a Card carries its Project, the Engine\'s tenant, and the publishing date gtmworks keeps beside it, or none (#845)', async () => {
+test('a Card carries the publishing date gtmworks keeps beside it, or none (#845)', async () => {
  const fake=await engineServing(company);
  try {
-  const dated=fake.settings.kanban.task({title:'Launch reel',status:'ready',tenant:'Spring course'}).id;
+  const dated=fake.settings.kanban.task({title:'Launch reel',status:'ready'}).id;
   const undated=fake.settings.kanban.task({title:'Someday',status:'todo'}).id;
   const read=await readCompanyBoard(reader(agents,[{task_id:dated,assignee:null,publish_on:'2026-12-03',people:null}]),{company,me:omar});
   const shown=Object.fromEntries(read.cards.map(found=>[found.id,found]));
-  assert.deepEqual([shown[dated].project,shown[dated].publishOn,shown[dated].person],['Spring course','2026-12-03',null]);
-  assert.deepEqual([shown[undated].project,shown[undated].publishOn],[null,null]);
+  assert.deepEqual([shown[dated].publishOn,shown[dated].person],['2026-12-03',null]);
+  assert.equal(shown[undated].publishOn,null);
  } finally { await fake.close(); }
 });
 
@@ -181,21 +185,60 @@ test('a reader the database answers nothing for gets no board', async () => {
  } finally { await fake.close(); }
 });
 
-// #837: a Card's Project is the Engine's tenant, a name; the board's Project filter is made from the Cards the reader
-// sees, so the name of a Project only a hidden Agent's Cards hold is not in their answer.
-test('each Card carries its Project name, and one only hidden Cards hold is not in the reader\'s answer', async () => {
+// #1158 (spec #1050): a Card's Business line is the Engine's `tenant`. The board reads the Company's lines from the
+// business-lines Skill of its shared space and maps each Card's tenant to a line, to Whole Company (no tenant) or to "not
+// a line" (any other name, shown as it is). The answer carries every line, so the filter offers one no Card holds yet. A
+// name only a hidden Agent's Cards hold is not in the reader's answer.
+const withLines=async(fake,lines)=>{
+ assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
+ fake.settings.skills.get(space).set('business-lines',businessLinesSkill(lines));
+};
+const rsLearning={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
+const courses={slug:'courses',name:'Offline and live courses',description:'Workshops in Cairo.'};
+
+test('each Card is read under its line, Whole Company or a name that is not a line, and the answer carries every line', async () => {
  const fake=await engineServing(company);
  try {
+  await withLines(fake,[rsLearning,courses]);
   const card=fields=>fake.settings.kanban.task(fields).id;
-  const launch=card({title:'Launch ads',status:'todo',tenant:'Spring launch'});
-  const plain=card({title:'Weekly report',status:'todo'});
+  const platform=card({title:'January offer',status:'todo',tenant:'rs-learning'});
+  const whole=card({title:'Odoo invoices',status:'todo'});
+  const old=card({title:'Launch ads',status:'todo',tenant:'Spring launch'});
   card({title:'Seo keywords',status:'ready',assignee:profileOf(seo),tenant:'Secret project'});
   const read=await readCompanyBoard(reader(),{company,me:omar});
   assert.equal(read.state,'found');
   const shown=Object.fromEntries(read.cards.map(found=>[found.id,found]));
-  assert.equal(shown[launch].project,'Spring launch');
-  assert.equal(shown[plain].project,null);
+  assert.deepEqual(shown[platform].line,{kind:'line',slug:'rs-learning',name:'RS Learning'});
+  assert.deepEqual(shown[whole].line,{kind:'whole'});
+  assert.deepEqual(shown[old].line,{kind:'other',name:'Spring launch'});
+  assert.deepEqual(read.lines,[{slug:'rs-learning',name:'RS Learning'},{slug:'courses',name:'Offline and live courses'}]);
   assert.ok(!JSON.stringify(read).includes('Secret project'));
+  assert.ok(!JSON.stringify(read).includes('Workshops in Cairo'),'a line\'s description stays in its Skill');
+  for(const found of read.cards) assert.ok(!('project' in found),'the word Project leaves the board');
+ } finally { await fake.close(); }
+});
+
+test('a Company with no lines reads no line on any Card, whatever its tenant', async () => {
+ for(const made of [false,true]) {
+  const fake=await engineServing(company);
+  try {
+   if(made) await withLines(fake,[]);
+   const old=fake.settings.kanban.task({title:'Launch ads',status:'todo',tenant:'Spring launch'}).id;
+   const read=await readCompanyBoard(reader(),{company,me:omar});
+   assert.equal(read.state,'found');
+   assert.deepEqual(read.lines,[]);
+   assert.equal(read.cards.find(found=>found.id===old).line,null);
+  } finally { await fake.close(); }
+ }
+});
+
+test('a line made in settings is on the next board read, with no Card under it', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withLines(fake,[rsLearning]);
+  assert.deepEqual((await readCompanyBoard(reader(),{company,me:omar})).lines,[{slug:'rs-learning',name:'RS Learning'}]);
+  fake.settings.skills.get(space).set('business-lines',businessLinesSkill([rsLearning,courses]));
+  assert.deepEqual((await readCompanyBoard(reader(),{company,me:omar})).lines.map(line=>line.slug),['rs-learning','courses']);
  } finally { await fake.close(); }
 });
 
