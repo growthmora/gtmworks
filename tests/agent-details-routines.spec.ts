@@ -22,7 +22,7 @@ const [lead,ads,seo]=[randomUUID(),randomUUID(),randomUUID()];
 const own=(agent:string)=>`ag-${agent.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const tomorrowAt9=()=>`${new Date(Date.now()+864e5).toISOString().slice(0,10)}T09:00:00.000Z`;
-const job=(jobId:string,name:string,expr:string,extra:object={})=>({id:jobId,name,prompt:name,skills:[],skill:null,schedule:{kind:'cron',expr,display:expr},schedule_display:expr,
+const job=(jobId:string,name:string,expr:string,extra:object={})=>({id:jobId,name,prompt:name,skills:[],skill:null,model:null,provider:null,schedule:{kind:'cron',expr,display:expr},schedule_display:expr,
  repeat:{times:null,completed:0},enabled:true,state:'scheduled',paused_at:null,paused_reason:null,created_at:'2026-11-20T08:00:00Z',
  next_run_at:tomorrowAt9(),last_run_at:null,last_status:null,last_error:null,deliver:'local',origin:null,timezone:'UTC',...extra});
 const jobs=(agent:string)=>fake.settings.cron.get(agent===lead?profile:own(agent))!;
@@ -86,6 +86,17 @@ test('the Owner sees this Agent\'s Routines alone with #31\'s row, and switches 
  expect(jobs(lead).map(each=>each.state),'Lead\'s Routine untouched').toEqual(['scheduled']);
  expect(logRows('routine_resumed')).toEqual([{actor_id:omar,agent_id:ads,routine:'Spend check',schedule:null}]);
  expect(logRows('routine_run')).toEqual([{actor_id:omar,agent_id:ads,routine:'Ads summary',schedule:null}]);
+ // Its text is edited here as in Settings (#1258): the Engine's job holds the new text, and the change is one log row.
+ // Ads has no model of its own to offer and no Skill, so the form says it runs on the Agent's.
+ const spend=row(page,'Ads','Spend check');
+ await spend.getByRole('button',{name:'Edit “Spend check”'}).click();
+ await expect(spend.getByLabel('Model').locator('option')).toHaveText(['The agent’s model']);
+ await expect(spend.locator('.rt-skills')).toContainText('This agent has no skills yet.');
+ await spend.getByLabel('What to do').fill('Check the spend every hour and say if it is over budget');
+ await spend.getByRole('button',{name:'Save'}).click();
+ await expect(spend.getByLabel('What to do')).toHaveCount(0);
+ expect(jobs(ads)[1]).toMatchObject({name:'Spend check',prompt:'Check the spend every hour and say if it is over budget',model:null,skills:[]});
+ expect(logRows('routine_text_changed')).toEqual([{actor_id:omar,agent_id:ads,routine:'Spend check',schedule:null}]);
  // Lead's details list Lead's alone.
  await page.goto(`/c/rs-learning/chat/${lead}`);
  await expect(titles(page,'Lead')).toHaveText(['Morning brief']);

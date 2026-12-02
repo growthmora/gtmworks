@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withNoEngine, engineServing } from './engine-records.mjs';
-import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult } from '../lib/engine/routines.mjs';
+import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, editRoutine } from '../lib/engine/routines.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
 import { readToolsets } from '../lib/engine/agents.mjs';
-import { readCompanyRoutines, readAgentRoutines, changeAgentRoutine, readRoutineLastResult } from '../lib/agent-routines.mjs';
+import { readCompanyRoutines, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineChoices } from '../lib/agent-routines.mjs';
 import { cronOf, formOf, scheduleLabel, whenOf } from '../lib/routine-schedule.mjs';
 import { profileConfig, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { i18n } from '../lib/i18n.mjs';
@@ -103,6 +103,7 @@ function session({agents,refuse=null,logFails=false,lostAnswers=0}={}) {
  const db={rpc:async(name,args)=>{
   if(name==='company_app_agents') return {data:agents,error:null};
   if(name==='check_routine_change') { checked.push(args); return {data:null,error:refuse?{message:refuse}:null}; }
+  if(name==='log_routine_edit') { tries.push(args); if(logged.some(row=>row.change===args.change)) return {data:null,error:null}; if(logFails&&tries.length<=logFails) return {data:null,error:{message:'connection reset'}}; logged.push(args); return {data:null,error:null}; }
   if(name==='log_routine_change') { tries.push(args); if(lostAnswers&&tries.length<=lostAnswers) { if(!logged.some(row=>row.change===args.change)) logged.push(args); return {data:null,error:{message:'fetch failed'}}; } if(logged.some(row=>row.change===args.change)) return {data:null,error:null}; if(logFails&&tries.length<=logFails) return {data:null,error:{message:'connection reset'}}; logged.push(args); return {data:null,error:null}; }
   return {data:null,error:{message:`unexpected ${name}`}};
  }};
@@ -368,5 +369,164 @@ test('turning the switch on makes the team chat first, is checked and logged as 
   assert.deepEqual(await readRoutineLastResult(db,{company,agent:ads,routine:routine.id}),{state:'found',result:null});
   assert.equal((await readRoutineLastResult(session({agents:[rows[1]]}).db,{company,agent:ads,routine:routine.id})).state,'missing');
   assert.equal((await readRoutineLastResult(db,{company,agent:ads,routine:'../x'})).state,'invalid');
+ } finally { await fake.close(); }
+});
+
+// #1258 (docs/engine-probes/routines.md): a Routine's text and name, its own model and its own Skills are fields of the
+// Engine's job, each written only when given and read back from the Engine's answer; the Agent's model and Skills are no
+// model and no Skill on the job. Another Agent's Routine is never named.
+test('a Routine\'s text, name, model and Skills are written to its own job and read back, and one the Engine did not keep is not kept', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Ads summary',prompt:'Summary',schedule:'0 9 * * *'});
+  const other=(await createRoutine(at(fake,seoProfile),{name:'Rankings',prompt:'Rankings',schedule:'0 11 * * 1'})).routine;
+  assert.equal(routine.model,null); assert.deepEqual(routine.skills,[]);
+  const job=()=>fake.settings.cron.get(adsProfile)[0];
+  const text=await editRoutine(at(fake,adsProfile),{id:routine.id,name:'Weekly ads',prompt:'  Send the weekly ads report  '});
+  assert.equal(text.state,'done'); assert.equal(text.routine.name,'Weekly ads'); assert.equal(text.routine.prompt,'Send the weekly ads report');
+  assert.equal(job().schedule.expr,'0 9 * * *','the schedule is left as it was');
+  const model=await editRoutine(at(fake,adsProfile),{id:routine.id,model:{provider:'anthropic',model:'claude-haiku'}});
+  assert.deepEqual(model.routine.model,{provider:'anthropic',model:'claude-haiku'});
+  assert.deepEqual([job().model,job().provider],['claude-haiku','anthropic']);
+  const skills=await editRoutine(at(fake,adsProfile),{id:routine.id,skills:['meta-ads','weekly-report']});
+  assert.deepEqual(skills.routine.skills,['meta-ads','weekly-report']);
+  assert.equal(skills.routine.model?.model,'claude-haiku','a Skills change leaves the model');
+  // A run uses what the job holds.
+  await triggerRoutine(at(fake,adsProfile),{id:routine.id});
+  assert.deepEqual(fake.settings.cronRunsUsed.at(-1),{id:routine.id,profile:adsProfile,prompt:'Send the weekly ads report',model:'claude-haiku',provider:'anthropic',skills:['meta-ads','weekly-report']});
+  // Back to the Agent's own: no model and no Skill on the job.
+  const back=await editRoutine(at(fake,adsProfile),{id:routine.id,model:null,skills:[]});
+  assert.equal(back.routine.model,null); assert.deepEqual(back.routine.skills,[]);
+  assert.deepEqual([job().model,job().provider,job().skills],[null,null,[]]);
+  // A provider set alone on the job is its own, read as such, and putting it back on the Agent's model clears it.
+  Object.assign(job(),{model:null,provider:'openrouter'});
+  assert.deepEqual((await readRoutines(at(fake,adsProfile))).routines[0].model,{provider:'openrouter',model:''});
+  assert.equal((await editRoutine(at(fake,adsProfile),{id:routine.id,model:null})).routine.model,null);
+  assert.deepEqual([job().model,job().provider],[null,null]);
+  // A job written before with only the legacy `skill` reads as that one Skill.
+  Object.assign(job(),{skills:undefined,skill:'meta-ads'});
+  assert.deepEqual((await readRoutines(at(fake,adsProfile))).routines[0].skills,['meta-ads']);
+  // An Engine that answers without the change: not kept, with what it holds.
+  fake.settings.cronDrops.add('model'); fake.settings.cronDrops.add('provider');
+  const dropped=await editRoutine(at(fake,adsProfile),{id:routine.id,model:{provider:'anthropic',model:'claude-opus'}});
+  assert.equal(dropped.state,'notKept'); assert.equal(dropped.routine.model,null);
+  fake.settings.cronDrops.clear();
+  // A blank text with no Skill is the Engine's refusal; a shape that is not a field is refused before it is asked.
+  const before=cronCalls(fake).filter(request=>request.method==='PUT').length;
+  for(const change of [{name:7},{model:{provider:'x'}},{skills:['../etc']},{skills:'meta-ads'},{skills:['a','a']},{}])
+   assert.equal((await editRoutine(at(fake,adsProfile),{id:routine.id,...change})).state,'failed',JSON.stringify(change));
+  assert.equal(cronCalls(fake).filter(request=>request.method==='PUT').length,before,'nothing was sent');
+  // A blank text goes to the Engine, which refuses it on a job with no Skill (a Skills-only job may hold none).
+  fake.settings.cron.get(adsProfile)[0].skills=[];
+  assert.equal((await editRoutine(at(fake,adsProfile),{id:routine.id,prompt:' '})).state,'refused');
+  assert.equal(job().prompt,'Send the weekly ads report');
+  // Another Agent's Routine is missing here, and never sent.
+  assert.equal((await editRoutine(at(fake,adsProfile),{id:other.id,name:'Mine now'})).state,'missing');
+  assert.ok(!cronCalls(fake).some(request=>request.method==='PUT'&&request.path.includes(other.id)));
+  assert.equal(fake.settings.cron.get(seoProfile)[0].name,'Rankings');
+ } finally { await fake.close(); }
+});
+
+// #1258: in Settings and in the Agent's details, the people who may change a Routine edit its text and name, give it a
+// model of those the Company may use on that Agent or leave it on the Agent's, and give it Skills the Agent has or leave
+// it on the Agent's own. Each is checked, written to the Engine's job, read back and logged once with what changed; one
+// the Agent cannot use is refused before anything is written.
+test('a Routine\'s text, model and Skills are changed as the reader, checked against what the Agent may use, and each change is logged once with what changed', async () => {
+ const fake=await twoAgents();
+ try {
+  fake.settings.profiles.get(adsProfile).credentials={anthropic:{token:'test-only'}};
+  fake.settings.profiles.get(adsProfile).provider='anthropic'; fake.settings.profiles.get(adsProfile).model='claude-sonnet';
+  fake.settings.subscriptionModels.anthropic=['claude-sonnet','claude-haiku','claude-opus'];
+  fake.settings.skills.set(adsProfile,new Map([['meta-ads','---\nname: meta-ads\ndescription: Reads the Meta ads.\n---\n'],['weekly-report','---\nname: weekly-report\ndescription: Writes the week.\n---\n']]));
+  // The Company's Providers offer two of the three.
+  const access=async()=>({entries:[{id:'sub-anthropic',provider:'anthropic',models:['claude-sonnet','claude-haiku']}]});
+  const {db,logged,checked}=session({agents:rows});
+  const {routine}=await changeAgentRoutine(db,{company,agent:ads,action:'create',name:'Ads summary',prompt:'Summary',schedule:'0 9 * * *'});
+  const job=()=>fake.settings.cron.get(adsProfile)[0];
+
+  const choices=await readRoutineChoices(db,{company,agent:ads,access});
+  assert.equal(choices.state,'found');
+  assert.deepEqual(choices.agentModel,{provider:'anthropic',model:'claude-sonnet'});
+  assert.deepEqual(choices.models.map(choice=>`${choice.provider}/${choice.model}`),['anthropic/claude-sonnet','anthropic/claude-haiku']);
+  assert.deepEqual(choices.skills.map(skill=>skill.name).filter(name=>['meta-ads','weekly-report'].includes(name)),['meta-ads','weekly-report']);
+  assert.equal((await readRoutineChoices(session({agents:[rows[1]]}).db,{company,agent:ads,access})).state,'missing');
+  // A profile with its own model for Routines (`cron.model`): a Routine given none runs on that, so the choice names it.
+  fake.settings.profiles.get(adsProfile).config={cron:{model:'claude-haiku',model_provider:'anthropic'}};
+  assert.deepEqual((await readRoutineChoices(db,{company,agent:ads,access})).agentModel,{provider:'anthropic',model:'claude-haiku'});
+  fake.settings.profiles.get(adsProfile).config={};
+
+  const text=await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads',prompt:'Send the weekly ads report',access});
+  assert.equal(text.state,'done'); assert.equal(text.routine.name,'Weekly ads');
+  assert.deepEqual([job().name,job().prompt],['Weekly ads','Send the weekly ads report']);
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_text_changed',routine:'Weekly ads',value:'name text'});
+  // A name saved alone leaves the text another person wrote meanwhile, and a text saved alone leaves the name.
+  job().prompt='Send the weekly ads report, by campaign';
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads report',access})).state,'done');
+  assert.deepEqual([job().name,job().prompt],['Weekly ads report','Send the weekly ads report, by campaign']);
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_text_changed',routine:'Weekly ads report',value:'name'});
+  job().name='Weekly ads';
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,prompt:'Send the weekly ads report',access})).state,'done');
+  assert.deepEqual([job().name,job().prompt],['Weekly ads','Send the weekly ads report']);
+  assert.equal(plain(logged.at(-1)).value,'text');
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,access})).state,'invalid','an edit names a part');
+  const model=await changeAgentRoutine(db,{company,agent:ads,action:'model',routine:routine.id,model:'anthropic/claude-haiku',access});
+  assert.equal(model.state,'done'); assert.deepEqual(model.routine.model,{provider:'anthropic',model:'claude-haiku'});
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_model_changed',routine:'Weekly ads',value:'anthropic/claude-haiku'});
+  const skills=await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:['weekly-report'],access});
+  assert.equal(skills.state,'done'); assert.deepEqual(job().skills,['weekly-report']);
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_skills_changed',routine:'Weekly ads',value:'weekly-report'});
+  // Its next run uses the new text, its model and its Skills.
+  await changeAgentRoutine(db,{company,agent:ads,action:'run',routine:routine.id});
+  assert.deepEqual(fake.settings.cronRunsUsed.at(-1),{id:routine.id,profile:adsProfile,prompt:'Send the weekly ads report',model:'claude-haiku',provider:'anthropic',skills:['weekly-report']});
+  // Back on the Agent's own: the run uses the Agent's model and loads no Skill of its own.
+  await changeAgentRoutine(db,{company,agent:ads,action:'model',routine:routine.id,model:null,access});
+  await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:[],access});
+  assert.deepEqual(logged.slice(-2).map(plain).map(row=>[row.act,row.value]),[['routine_model_changed',null],['routine_skills_changed',null]]);
+  await changeAgentRoutine(db,{company,agent:ads,action:'run',routine:routine.id});
+  assert.deepEqual(fake.settings.cronRunsUsed.at(-1),{id:routine.id,profile:adsProfile,prompt:'Send the weekly ads report',model:'claude-sonnet',provider:'anthropic',skills:[]});
+
+  // A model the Company does not offer this Agent and a Skill it does not have are refused, and nothing is written.
+  const count=logged.length; const puts=()=>cronCalls(fake).filter(request=>request.method==='PUT').length; const before=puts();
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'model',routine:routine.id,model:'anthropic/claude-opus',access})).state,'modelNotOffered');
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'model',routine:routine.id,model:'openai/gpt-x',access})).state,'modelNotOffered');
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:['seo-audit'],access})).state,'skillUnknown');
+  for(const change of [{action:'edit',prompt:'x',name:9},{action:'model',model:'claude-haiku'},{action:'skills',skills:'meta-ads'}])
+   assert.equal((await changeAgentRoutine(db,{company,agent:ads,routine:routine.id,access,...change})).state,'invalid',JSON.stringify(change));
+  // What it holds already writes and logs nothing.
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'model',routine:routine.id,model:null,access})).state,'done');
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads',prompt:'Send the weekly ads report',access})).state,'done');
+  assert.equal(puts(),before); assert.equal(logged.length,count);
+  // A Routine with no Skill left with no text is the Engine's refusal, and nothing is logged.
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,prompt:'',access})).state,'refused');
+  assert.equal(logged.length,count); assert.equal(job().prompt,'Send the weekly ads report');
+  // An answer lost after the Engine changed the job: the job is read again, and the change it holds is done and logged
+  // once; asked again, it holds it already and nothing more is written.
+  fake.settings.loseCronEdits=1;
+  const lost=await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:['meta-ads'],access});
+  assert.equal(lost.state,'done'); assert.deepEqual(job().skills,['meta-ads']);
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_skills_changed',routine:'Weekly ads',value:'meta-ads'});
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:['meta-ads'],access})).state,'done');
+  assert.equal(logged.length,count+1);
+  // A Routine its Skills alone drive is renamed with no text; one with no Skill needs some.
+  const renamed=await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads',prompt:'',access});
+  assert.equal(renamed.state,'done'); assert.equal(job().prompt,'');
+  await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads',prompt:'Send the weekly ads report',access});
+  await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:[],access});
+  const base=logged.length;
+  // A change the Engine answers without is not kept, and logs nothing.
+  fake.settings.cronDrops.add('skills');
+  const dropped=await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:['meta-ads'],access});
+  assert.equal(dropped.state,'notKept'); assert.deepEqual(dropped.routine.skills,[]); assert.equal(logged.length,base);
+  fake.settings.cronDrops.clear();
+  // Every row logged was checked by the database first.
+  for(const row of logged) assert.ok(checked.some(each=>each.act===row.act&&each.routine===row.routine),row.act);
+
+  // A Contributor or a Viewer is refused by the database before the Engine is read or changed.
+  const contributor=session({agents:rows,refuse:'routineNotAllowed'});
+  const reads=fake.settings.managementRequests.length;
+  for(const change of [{action:'edit',prompt:'Mine',name:'Mine'},{action:'model',model:'anthropic/claude-opus'},{action:'skills',skills:['seo-audit']}])
+   assert.equal((await changeAgentRoutine(contributor.db,{company,agent:ads,routine:routine.id,access,...change})).state,'notAllowed',change.action);
+  assert.ok(!fake.settings.managementRequests.slice(reads).some(request=>request.method==='PUT'||String(request.path).startsWith('/api/model')||String(request.path).startsWith('/api/skills')),'nothing of what the Agent may use was read, nothing written');
+  assert.deepEqual(contributor.logged,[]); assert.equal(job().name,'Weekly ads');
  } finally { await fake.close(); }
 });

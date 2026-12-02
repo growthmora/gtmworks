@@ -590,3 +590,19 @@ test('an old row that changed a Card\'s project says where its work went, never 
  assert.deepEqual([row.act, row.from, row.to], [['logActChanged', { key: 'logCardPlace' }], { text: 'Spring' }, { key: 'logNone' }]);
  assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActChanged', i18n(language).t('logCardPlace'))), ['changed where the card’s work goes', 'غيّر مكان شغل البطاقة']);
 });
+
+// #1258: a Routine's text, its own model or its own Skills changed: the Agent is named in the act, the Routine is the
+// object, and what it changed to follows: the parts of its text, the model, the Skills, or the Agent's own put back.
+test('a Routine\'s text, model and Skills changed read with the Routine and what it changed to, in both languages', () => {
+ const lead = '6a000000-0000-0000-0000-000000001258';
+ const entry = (action, value) => describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads', routine: 'Weekly ads', ...(value === undefined ? {} : { new: value }), change: '7a000000-0000-0000-0000-000000001258' } });
+ const read = row => [row.act, row.obj, row.to];
+ assert.deepEqual(read(entry('routine_text_changed', 'name text')), [['logActRoutineTextChanged', { text: 'Ads' }], 'Weekly ads', { key: 'logRoutineChangedNameText' }]);
+ assert.deepEqual(read(entry('routine_text_changed', 'text')).at(2), { key: 'logRoutineChangedText' });
+ assert.deepEqual(read(entry('routine_model_changed', 'anthropic/claude-haiku')), [['logActRoutineModelChanged', { text: 'Ads' }], 'Weekly ads', { text: 'anthropic/claude-haiku' }]);
+ assert.deepEqual(read(entry('routine_model_changed')).at(2), { key: 'logRoutineAgentModel' });
+ assert.deepEqual(read(entry('routine_skills_changed', 'meta-ads, weekly-report')), [['logActRoutineSkillsChanged', { text: 'Ads' }], 'Weekly ads', { text: 'meta-ads, weekly-report' }]);
+ assert.deepEqual(read(entry('routine_skills_changed')).at(2), { key: 'logRoutineAgentSkills' });
+ assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActRoutineModelChanged', 'Ads'), i18n(language).t('logRoutineAgentSkills')]),
+  [['changed the model of a recurring task of Ads', 'the agent’s own skills'], ['غيّر موديل مهمة متكررة لـAds', 'مهارات الوكيل نفسه']]);
+});

@@ -20,7 +20,7 @@ let fake:Awaited<ReturnType<typeof laneHermes>>;
 // Tomorrow at 9:00 UTC, as the Engine works out "0 9 * * *" for a Routine that runs in UTC: one time basis for the fixture
 // and the words it is read back in, whatever the season.
 const tomorrowAt9=()=>`${new Date(Date.now()+864e5).toISOString().slice(0,10)}T09:00:00.000Z`;
-const job=(jobId:string,name:string,expr:string,extra:object={})=>({id:jobId,name,prompt:name,skills:[],skill:null,schedule:{kind:'cron',expr,display:expr},schedule_display:expr,
+const job=(jobId:string,name:string,expr:string,extra:object={})=>({id:jobId,name,prompt:name,skills:[],skill:null,model:null,provider:null,schedule:{kind:'cron',expr,display:expr},schedule_display:expr,
  repeat:{times:null,completed:0},enabled:true,state:'scheduled',paused_at:null,paused_reason:null,created_at:'2026-11-20T08:00:00Z',
  next_run_at:tomorrowAt9(),last_run_at:null,last_status:null,last_error:null,deliver:'local',origin:null,timezone:'UTC',...extra});
 const logRows=(act:string)=>rows(`select actor_id,agent_id,details from public.company_log where company_id='${company}' and action='${act}' order by id`);
@@ -131,10 +131,15 @@ test('a Contributor reads the Routines of the Agents shown to them, On or Off, w
  await expect(row(page,'Ads summary')).toBeVisible();
  await expect(row(page,'Ads summary').locator('.panel-row__meta')).toHaveText('On');
  await expect(overlay.getByRole('switch')).toHaveCount(0);
- await expect(overlay.getByRole('button',{name:/Run|Change|Add a task/})).toHaveCount(0);
+ await expect(overlay.getByRole('button',{name:/Run|Change|Add a task|Edit/})).toHaveCount(0);
  const refused=await page.request.post('/api/agent-routines',{data:{company,agent:ads,action:'pause',routine:'bb00000000b1'}});
  expect(refused.status()).toBe(403);
  expect(fake.settings.cron.get(own(ads))![0].state).toBe('scheduled');
+ // Nor its text, its model or its Skills (#1258), and what it may be given is not read for them.
+ for(const data of [{action:'edit',prompt:'Mine now',name:'Mine'},{action:'model',model:'anthropic/claude-haiku'},{action:'skills',skills:['meta-ads']}])
+  expect((await page.request.post('/api/agent-routines',{data:{company,agent:ads,routine:'bb00000000b1',...data}})).status(),data.action).toBe(403);
+ expect((await page.request.get(`/api/agent-routines/choices?company=${company}&agent=${ads}`)).status()).toBe(403);
+ expect(fake.settings.cron.get(own(ads))![0]).toMatchObject({name:'Ads summary',model:null,skills:[]});
  // A Viewer is not shown the Company's sections at all: the address opens their first section instead.
  await page.context().clearCookies();
  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=routines');
@@ -156,4 +161,78 @@ test('a Routine asked for in the main Agent\'s chat is made in its own profile a
  await page.goto('/c/rs-learning/settings?section=routines');
  await expect(row(page,'Lead summary').locator('.panel-row__d')).toHaveText('Every day · 7:00 AM');
  await expect(section(page).locator('.dp-sec .dp-label').first()).toHaveText(/Lead\s*2/);
+});
+
+// #1258: the Owner edits a Routine's text and name, gives it a model of those the Company may use on Ads and a Skill Ads
+// has, and puts both back on the Agent's own: each is written to the Engine's job, read back and shown, the next run
+// uses it, and each is one row of the log. A change the Engine answers without shows as not kept; a model or a Skill Ads
+// cannot use is refused by the route.
+test('the Owner edits a Routine\'s text, gives it its own model and Skills and puts them back, each kept by the Engine and logged',async({page})=>{
+ // The Company's shared space, where the Engine lists the models its Providers give (lib/provider-models.mjs).
+ const space=`cs-${company.replaceAll('-','')}`;
+ fake.settings.profiles.set(space,{soul:'',provider:'anthropic',model:'claude-sonnet',key:fake.settings.key,config:{},credentials:{}});
+ query(`insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing`);
+ fake.settings.defaultCredentials.anthropic='claude-token-playwright-routines-1258';
+ fake.settings.subscriptionModels.anthropic=['claude-sonnet','claude-haiku'];
+ Object.assign(fake.settings.profiles.get(own(ads))!,{provider:'anthropic',model:'claude-sonnet'});
+ fake.settings.skills.set(own(ads),new Map([['meta-ads','---\nname: meta-ads\ndescription: Reads the Meta ads account.\n---\n\nRead the account.\n']]));
+ const job=()=>fake.settings.cron.get(own(ads))!.find(each=>each.id==='bb00000000b1')!;
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+ const ad=row(page,'Ads summary');
+ await ad.getByRole('button',{name:'Edit “Ads summary”'}).click();
+ await expect(ad.getByLabel('Model')).toBeVisible();
+ await expect(ad.getByLabel('Model').locator('option')).toHaveText(['The agent’s model (anthropic/claude-sonnet)','claude-sonnet','claude-haiku']);
+ await ad.getByLabel('Name').fill('Weekly ads');
+ await ad.getByLabel('What to do').fill('Send me the weekly ads report');
+ await ad.getByLabel('Model').selectOption('anthropic/claude-haiku');
+ await ad.getByRole('checkbox',{name:/meta-ads/}).check();
+ await ad.getByRole('button',{name:'Save'}).click();
+ const weekly=row(page,'Weekly ads');
+ await expect(weekly.locator('.rt-uses > span')).toHaveText(['Model: anthropic/claude-haiku','Skills: meta-ads']);
+ await expect(page.locator('.toast')).toContainText('Saved “Weekly ads”');
+ expect(job()).toMatchObject({name:'Weekly ads',prompt:'Send me the weekly ads report',model:'claude-haiku',provider:'anthropic',skills:['meta-ads']});
+ // Its next run uses its new text, its model and its Skill.
+ await weekly.getByRole('button',{name:'Run “Weekly ads” now'}).click();
+ await expect(page.locator('.toast')).toContainText('“Weekly ads” ran');
+ expect(fake.settings.cronRunsUsed.at(-1)).toMatchObject({id:'bb00000000b1',prompt:'Send me the weekly ads report',model:'claude-haiku',provider:'anthropic',skills:['meta-ads']});
+
+ // Back on the Agent's model and Skills: the job holds none, and the run uses the Agent's.
+ await weekly.getByRole('button',{name:'Edit “Weekly ads”'}).click();
+ await expect(weekly.getByLabel('Model')).toHaveValue('anthropic/claude-haiku');
+ await weekly.getByLabel('Model').selectOption({label:'The agent’s model (anthropic/claude-sonnet)'});
+ await weekly.getByRole('checkbox',{name:/meta-ads/}).uncheck();
+ await weekly.getByRole('button',{name:'Save'}).click();
+ await expect(weekly.locator('.rt-uses')).toHaveCount(0);
+ expect(job()).toMatchObject({model:null,provider:null,skills:[]});
+ await weekly.getByRole('button',{name:'Run “Weekly ads” now'}).click();
+ await expect.poll(()=>fake.settings.cronRunsUsed.at(-1)?.model).toBe('claude-sonnet');
+ expect(fake.settings.cronRunsUsed.at(-1)!.skills).toEqual([]);
+
+ // An Engine that answers without the change: not kept, said in words, and the row shows what it holds.
+ fake.settings.cronDrops.add('model'); fake.settings.cronDrops.add('provider');
+ await weekly.getByRole('button',{name:'Edit “Weekly ads”'}).click();
+ await weekly.getByLabel('Model').selectOption('anthropic/claude-haiku');
+ await weekly.getByRole('button',{name:'Save'}).click();
+ await expect(weekly.getByRole('alert')).toHaveText('Not kept: the Engine answered without this change, so the task shows what it holds.');
+ await expect(weekly.locator('.rt-uses')).toHaveCount(0);
+ fake.settings.cronDrops.clear();
+ await weekly.getByRole('button',{name:'Cancel'}).click();
+
+ // A model the Company does not offer Ads and a Skill Ads does not have are refused, and nothing is written.
+ const model=await page.request.post('/api/agent-routines',{data:{company,agent:ads,action:'model',routine:'bb00000000b1',model:'anthropic/claude-opus'}});
+ expect([model.status(),(await model.json()).error]).toEqual([400,'routineModelNotOffered']);
+ const skill=await page.request.post('/api/agent-routines',{data:{company,agent:ads,action:'skills',routine:'bb00000000b1',skills:['seo-audit']}});
+ expect([skill.status(),(await skill.json()).error]).toEqual([400,'routineSkillUnknown']);
+ expect(job()).toMatchObject({model:null,skills:[]});
+
+ // Each change is one row of the log naming the Owner, Ads, the Routine and what changed.
+ const omar='20000000-0000-0000-0000-000000000001';
+ const change=expect.stringMatching(/^[0-9a-f-]{36}$/);
+ expect(logRows('routine_text_changed')).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',new:'name text',change}}]);
+ expect(logRows('routine_model_changed')).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',new:'anthropic/claude-haiku',change}},
+  {actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',change}}]);
+ expect(logRows('routine_skills_changed')).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',new:'meta-ads',change}},
+  {actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',change}}]);
+ await page.goto('/c/rs-learning/log');
+ await expect(page.getByText('changed the model of a recurring task of Ads').first()).toBeVisible();
 });
