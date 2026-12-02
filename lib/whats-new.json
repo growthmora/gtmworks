@@ -6,6 +6,12 @@
   "ar": { "title": "الأدمن بيضيف خطوط عمل الشركة", "body": "في الإعدادات بقى فيه صفحة خطوط العمل: الأدمن بيضيف خط عمل باسم ووصف قصير، وكل الوكلاء بيقروا خطوط عمل الشركة وطريقة اختيار خط البطاقة من الشغلانة الجاية. الباقيين بيشوفوا الخطوط قراءة بس." }
  },
  {
+  "issue": 1139,
+  "date": "2026-12-01",
+  "en": { "title": "An agent’s request to act shows in the conversation again", "body": "When an agent asks before doing something, like deleting files, the request now shows in the conversation, and Allow once, Always allow and Don’t allow reach the agent." },
+  "ar": { "title": "طلب الوكيل إنه يعمل حاجة بقى يظهر في المحادثة تاني", "body": "لما الوكيل يستأذن قبل ما يعمل حاجة، زي إنه يمسح ملفات، الطلب بقى يظهر في المحادثة، و«اسمح مرة» و«اسمح دايماً» و«متسمحش» بتوصل للوكيل." }
+ },
+ {
   "issue": 966,
   "date": "2026-12-01",
   "en": { "title": "A person whose email invitation was ended joins with the same email", "body": "When an email invitation from before was ended and the Administrator sends that person an Invite link, they can now type the same email and a new password on the link’s page and join, instead of being told the email already has an account." },
