@@ -5,6 +5,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { dialogExit, recordDialogExit, dialogRecords } from './dialog-exit';
+import { roleTemplates } from '../lib/role-templates.mjs';
 
 // #14, the ready-made gallery. Lead is RS Learning's main Agent on the Company's own profile in a fake Hermes. The Owner
 // opens the gallery from "New agent", finds roles, and adds one: Lead gets the role's message as a Run on the new
@@ -52,10 +53,18 @@ async function open(page:Page,email:string,path:string) { await signIn(page,emai
 const conversationOf=(page:Page)=>new URL(page.url()).pathname.split('/').pop()!;
 const gallery=(page:Page)=>page.getByRole('dialog',{name:'Ready-made agents for RS Learning'});
 const roles=(page:Page)=>gallery(page).locator('.tpl__role');
+// What Lead gets from a pick (#993): the role's words, then its instructions with the Company's name, as the new Agent's
+// first instructions.
+const instructionsOf=(id:keyof typeof roleTemplates)=>roleTemplates[id].instructions.replaceAll('{company}','RS Learning');
+const pickOf=(words:string,id:keyof typeof roleTemplates,frame='Make it with these first instructions, as they are:')=>`${words}\n\n${frame}\n\n${instructionsOf(id)}`;
 
-test('the Owner finds a ready-made role and adds it: Lead gets the role\'s message',async({page})=>{
+test('the Owner finds a ready-made role and adds it: Lead gets the role\'s message and its instructions',async({page})=>{
  test.setTimeout(120000);
  await open(page,'omar@example.com','/c/rs-learning/chat?new=agent');
+ // The gallery's page holds no role's instructions: the server adds them to the message a pick sends.
+ const html=await (await page.request.get('/c/rs-learning/chat?new=ready')).text();
+ expect(html).toContain('SEO content writer');
+ for(const role of Object.values(roleTemplates)) expect(html).not.toContain(role.instructions.split('\n\n')[1].slice(0,60));
  const link=page.locator('.new-hint').getByRole('link',{name:'or pick a ready-made one'});
  await link.click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=ready$/);
@@ -101,7 +110,7 @@ test('the Owner finds a ready-made role and adds it: Lead gets the role\'s messa
  const asked='Make me a “SEO content writer” agent like the ready-made one';
  await expect(page.locator('.msg[data-author=person]')).toContainText(asked);
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText(`Reply to: ${asked}`,{timeout:30000});
- expect(sentIn(picked)).toEqual([asked]);
+ expect(sentIn(picked)).toEqual([pickOf(asked,'writer')]);
 });
 
 test('in Arabic the link and the gallery speak Arabic, and the pick names the role in English too',async({page})=>{
@@ -116,7 +125,7 @@ test('in Arabic the link and the gallery speak Arabic, and the pick names the ro
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
   const arabicAsk='اعملي وكيل «مدير إعلانات Meta» زي اللي في الجاهزين (Meta ads manager)';
   await expect(page.locator('.msg[data-author=person]')).toContainText(arabicAsk);
-  await expect.poll(()=>sentIn(conversationOf(page)),{timeout:30000}).toEqual([arabicAsk]);
+  await expect.poll(()=>sentIn(conversationOf(page)),{timeout:30000}).toEqual([pickOf(arabicAsk,'meta','واعمله بالتعليمات دي كأول تعليمات ليه، زي ما هي:')]);
  } finally { query(`update public.people set language='en' where id='${omar}'`); }
 });
 
@@ -183,7 +192,7 @@ for(const [role,email] of [['Manager','manager@example.com'],['Contributor','rev
    const talked=conversationOf(page);
    await expect(page.locator('.msg[data-author=person]')).toContainText(asked);
    await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText(`Reply to: ${asked}`,{timeout:30000});
-   expect(sentIn(talked)).toEqual([asked]);
+   expect(sentIn(talked)).toEqual([pickOf(asked,'numbers')]);
    expect(agentsCount()).toBe(before);
   }
  });
