@@ -42,6 +42,8 @@ function AdvancedValue({company,agent,setting,readAt}:{company:string,agent:stri
  const saved=useSave<unknown>(heldKey(company,agent,setting.key),setting.value,readAt);
  const [problem,setProblem]=useState<unknown>(null);
  const id=`adv-v-${setting.key}`;
+ // A refusal is named by the control it belongs to, for a screen reader coming back to it.
+ const described=saved.error?`${id}-err`:undefined;
  const write=async(value:unknown)=>{
   if(value===saved.value) return;
   const answer=await saved.save(value,()=>send('/api/agent-settings',{company,agent,setting:setting.key,value}),found=>found.data?.value);
@@ -52,21 +54,21 @@ function AdvancedValue({company,agent,setting,readAt}:{company:string,agent:stri
  const value=saved.value;
  // Keyed by the value it shows, so a refused or dropped write puts the field back on the value held before it.
  const control=setting.type==='boolean'
-  ?<button type="button" className="switch" role="switch" id={id} aria-checked={value===true} aria-label={setting.key} aria-busy={saved.saving||undefined} onClick={()=>write(value!==true)}/>
+  ?<button type="button" className="switch" role="switch" id={id} aria-checked={value===true} aria-label={setting.key} aria-describedby={described} aria-busy={saved.saving||undefined} onClick={()=>write(value!==true)}/>
   :setting.type==='select'
-  ?<select className="set-input adv-input" id={id} dir="ltr" aria-label={setting.key} value={typeof value==='string'?value:''} aria-busy={saved.saving||undefined} onChange={event=>write(event.target.value)}>
+  ?<select className="set-input adv-input" id={id} dir="ltr" aria-label={setting.key} aria-describedby={described} value={typeof value==='string'?value:''} aria-busy={saved.saving||undefined} onChange={event=>write(event.target.value)}>
     {/* The value the Engine was read with and the one it now holds stay offered when they are not among the choices. */}
     {[...new Set([...[setting.value,value].filter((held):held is string=>typeof held==='string'&&!setting.choices?.includes(held)),...setting.choices??[]])].map(choice=><option key={choice||'none'} value={choice}>{choice||'—'}</option>)}
    </select>
   :setting.type==='number'
-  ?<input className="set-input adv-input" id={id} key={String(value)} type="number" step="any" dir="ltr" aria-label={setting.key} defaultValue={typeof value==='number'?String(value):''} aria-busy={saved.saving||undefined}
+  ?<input className="set-input adv-input" id={id} key={String(value)} type="number" step="any" dir="ltr" aria-label={setting.key} aria-describedby={described} defaultValue={typeof value==='number'?String(value):''} aria-busy={saved.saving||undefined}
     onKeyDown={onEnter} onBlur={event=>{ const next=event.target.valueAsNumber; if(Number.isFinite(next)) void write(next); else event.target.value=typeof value==='number'?String(value):''; }}/>
-  :<input className="set-input adv-input" id={id} key={String(value)} type="text" dir="ltr" autoComplete="off" aria-label={setting.key} defaultValue={typeof value==='string'?value:value==null?'':String(value)} aria-busy={saved.saving||undefined}
+  :<input className="set-input adv-input" id={id} key={String(value)} type="text" dir="ltr" autoComplete="off" aria-label={setting.key} aria-describedby={described} defaultValue={typeof value==='string'?value:value==null?'':String(value)} aria-busy={saved.saving||undefined}
     onKeyDown={onEnter} onBlur={event=>{ const next=event.target.value; if(!(next===''&&value==null)) void write(next); }}/>;
  return <span className="panel-row__meta adv-val adv-edit">
   {control}
   {saved.saving&&<span className="set-hint is-saving" role="status">{t('settingsSaving')}</span>}
-  {saved.error&&<span className="set-err adv-err" role="alert">{t(refusalKey(saved.error,problem))}</span>}
+  {saved.error&&<span className="set-err adv-err" id={described} role="alert">{t(refusalKey(saved.error,problem))}</span>}
  </span>;
 }
 

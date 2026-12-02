@@ -320,6 +320,9 @@ test('a setting only the Engine describes is written to one Agent\'s profile, ch
   assert.deepEqual(await change('fallback_providers','b'),{state:'invalid',problem:'shape'});
   assert.deepEqual(await change('display.extra','x'),{state:'invalid',problem:'shape'});
   assert.deepEqual(await change('nowhere.at_all','x'),{state:'unknown'});
+  // A described key whose group the profile's values do not hold could be nested or one literal key: it is refused.
+  fake.settings.configSchema.fields['monitoring.other.service.name']={type:'string',description:'Monitoring → Other',category:'monitoring'};
+  assert.deepEqual(await change('monitoring.other.service.name','x'),{state:'unknown'});
   // A refused family and a held key are refused before the Engine is asked.
   assert.deepEqual(await change('auxiliary.vision.api_key','sk-x'),{state:'notAllowed'});
   assert.deepEqual(await change('bot_desktop.auto_start',false),{state:'held'});

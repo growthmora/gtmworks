@@ -200,6 +200,7 @@ test('a value outside a setting\'s choices is refused with why and nothing is wr
  const written=puts(); const rowsBefore=settingRows(['timezone','display.personality']).length;
  await zone.locator('select').selectOption('Mars/Olympus_Mons');
  await expect(zone.locator('.adv-err')).toHaveText(en('advancedNotAChoice'));
+ await expect(zone.locator('select')).toHaveAttribute('aria-describedby',(await zone.locator('.adv-err').getAttribute('id'))!);
  await expect(zone.locator('select')).toHaveValue('Europe/London');
  // A wrong type asked for directly is refused the same way, with the problem named.
  const wrong=await page.request.post('/api/agent-settings',{data:{company,agent:writer,setting:'memory.memory_char_limit',value:'many'}});
