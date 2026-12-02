@@ -3,6 +3,7 @@ import { playwright } from '@vitest/browser-playwright';
 // Offline by default (#266): the runner refuses outside connections and names the host; the browser runs behind a proxy
 // nothing answers (`nowhere`), and each outside address it tried is named.
 import { nowhere, watchOutside } from './tests/offline.mjs';
+import { readWhatsNew } from './lib/whats-new.mjs';
 
 // Outside requests each test browser session made (a session has its own context and runs its files one at a time), read
 // and emptied by tests/components/offline-setup.ts after each test.
@@ -33,6 +34,8 @@ export default defineConfig({
         // One round trip to the page first: Playwright delivers a page's events in order, so each request it had started
         // by then has been named.
         outsideRequests: async ({ context, page }) => { await page.evaluate(() => 0); return outside.get(context)?.splice(0) ?? []; },
+        // What's new as the server reads it from its files (#1231): the browser cannot read a folder.
+        whatsNew: () => readWhatsNew(),
       },
     },
   },

@@ -1,20 +1,21 @@
 import type { I18n, Language } from '@/lib/i18n.mjs';
-import { whatsNew, installedVersion } from '@/lib/updates.mjs';
+import { installedVersion, type WhatsNewEntry } from '@/lib/updates.mjs';
 import { Head, Label } from './settings-overlay-parts';
 import { SettingsIcon } from './settings-icons';
 
-type Entry=(typeof whatsNew)[number];
+type Entry=WhatsNewEntry;
 // The newest changes are shown; the earlier ones open from one row below them.
 const shownNotes=5;
-// Each entry's day, as lib/whats-new.json writes it, in the reader's language. It is a day, not a moment: read in UTC so
+// Each entry's day, as its file in lib/whats-new/ writes it, in the reader's language. It is a day, not a moment: read in UTC so
 // no time zone moves it.
 const day=(date:string,locale:string)=>new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(`${date}T00:00:00Z`));
 
 // Settings › About (#616), for every Role: the installed version as the image knows it (GTMWORKS_VERSION), What's new
-// from the same release notes Update ready reads (lib/whats-new.json) in the interface language, and the licenses, each
-// opened as plain text from the app itself (/licenses/<name>), so an install offline still shows them. It reads nothing
-// from the database and imports no server code, so its component test draws it as the server does.
-export function AboutSection({t,language,locale,version,entries=whatsNew}:{t:I18n['t'],language:Language,locale:string,version?:string,entries?:Entry[]}) {
+// from the same release notes Update ready reads in the interface language, and the licenses, each opened as plain text
+// from the app itself (/licenses/<name>), so an install offline still shows them. The overlay hands in the release notes
+// the server reads from their files (lib/whats-new.mjs, #1231). It reads nothing from the database and imports no server
+// code, so its component test draws it as the server does.
+export function AboutSection({t,language,locale,version,entries}:{t:I18n['t'],language:Language,locale:string,version?:string,entries:Entry[]}) {
  const installed=installedVersion(version);
  const note=(item:Entry)=><li className="panel-row ab-note" key={item.issue}><span className="panel-row__text">
   <span className="panel-row__t">{item[language].title}</span><span className="panel-row__d">{item[language].body}</span></span>
