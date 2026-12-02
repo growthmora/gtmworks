@@ -14,7 +14,7 @@ import { useBoard, useWaitingCards, type BoardCard, type BoardLine } from '@/app
 import { BoardCardBody, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
 import { BoardFilters, everything, shown, type BoardFilter } from '@/app/board-filters';
-import { lineChoices, tenantOfKey } from '@/lib/board-views.mjs';
+import { lineChoices, lineSlugOfKey } from '@/lib/board-views.mjs';
 import { moveCard } from '@/app/card-move';
 import { toast } from '@/app/toast';
 import '@/app/board.css';
@@ -179,7 +179,7 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
   {open&&<CardWindow key={company} company={company} id={open} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} onClose={closeCard}/>}
   {archiving.confirm}
- {making&&<Suspense fallback={null}><NewCard company={company} project={tenantOfKey(filter.line)} projects={lineValues.map(choice=>tenantOfKey(choice.key)).filter(Boolean)} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }}
+ {making&&<Suspense fallback={null}><NewCard company={company} line={lineSlugOfKey(filter.line)} lines={lines} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }}
   onClose={()=>{ setMaking(false); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',`${base}/board`); opener.current?.focus(); }}/></Suspense>}
  </div></div>;
 }

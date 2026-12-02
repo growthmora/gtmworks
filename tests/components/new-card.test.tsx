@@ -103,6 +103,93 @@ test('a refused Card says so and keeps the form, and a retry sends the same key'
  expect(sent.map(body => body.key)).toEqual([sent[0].key, sent[0].key]);
 });
 
+// #1161 (spec #1050): a Card's Business line is a choice, the Company's lines then Whole company, never a typed name. It
+// starts on the line the board is filtered by and sends that line's slug; Whole company sends none. A Company with no
+// lines sees no choice. A line removed while the dialog is open is refused by the server, and the dialog says so.
+const lines = [{ slug: 'rs-learning', name: 'RS Learning' }, { slug: 'courses', name: 'Offline courses' }];
+test('the Business line menu offers the lines and Whole company, starts on the filtered line, and sends its slug', async () => {
+ const sent = engine(); const onMade = vi.fn();
+ const screen = await open('en', { onMade, lines, line: 'courses' });
+ expect(document.querySelector('#nc-proj, input[list]')).toBeNull();
+ await screen.getByRole('button', { name: 'Business line: Offline courses' }).click();
+ const items = screen.getByRole('menu', { name: 'Business line' }).getByRole('menuitemradio');
+ await expect.poll(async () => (await items.all()).map(item => item.element().textContent)).toEqual(['RS Learning', 'Offline courses', 'Whole company']);
+ await expect.element(screen.getByRole('menuitemradio', { name: 'Offline courses' })).toHaveAttribute('aria-checked', 'true');
+ await expect.element(screen.getByRole('menuitemradio', { name: 'Offline courses' })).toHaveFocus();
+ await userEvent.keyboard('{ArrowDown}');
+ await expect.element(screen.getByRole('menuitemradio', { name: 'Whole company' })).toHaveFocus();
+ await userEvent.keyboard('{Escape}');
+ await expect.element(screen.getByRole('menu', { name: 'Business line' })).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('dialog')).toBeVisible();
+ await userEvent.fill(screen.getByPlaceholder('Title'), 'Workshop poster');
+ await screen.getByRole('button', { name: 'Add card' }).click();
+ await expect.poll(() => onMade.mock.calls.length).toBe(1);
+ expect(sent[0]).toMatchObject({ title: 'Workshop poster', line: 'courses' });
+});
+
+test('Whole company sends no line, and a line gone meanwhile is said and kept for another choice', async () => {
+ let tries = 0;
+ const sent = engine(() => ++tries === 1 ? answer({ error: 'cardLineInvalid' }, 400) : answer({ made: 't_0000abcd' }));
+ const onMade = vi.fn();
+ const screen = await open('en', { onMade, lines });
+ await expect.element(screen.getByRole('button', { name: 'Business line: Whole company' })).toBeVisible();
+ await screen.getByRole('button', { name: 'Business line: Whole company' }).click();
+ await screen.getByRole('menuitemradio', { name: 'RS Learning' }).click();
+ await userEvent.fill(screen.getByPlaceholder('Title'), 'Platform reel');
+ await screen.getByRole('button', { name: 'Add card' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('That business line isn’t there any more. Choose another.');
+ await screen.getByRole('button', { name: 'Business line: RS Learning' }).click();
+ await screen.getByRole('menuitemradio', { name: 'Whole company' }).click();
+ await screen.getByRole('button', { name: 'Add card' }).click();
+ await expect.poll(() => onMade.mock.calls.length).toBe(1);
+ expect(sent[0].line).toBe('rs-learning');
+ expect('line' in sent[1]).toBe(false);
+});
+
+test('a line the board no longer reads while the dialog is open is Whole company, shown and sent', async () => {
+ const sent = engine(); const onMade = vi.fn();
+ const screen = await open('en', { onMade, lines, line: 'courses' });
+ await expect.element(screen.getByRole('button', { name: 'Business line: Offline courses' })).toBeVisible();
+ await screen.rerender(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><NewCard company={company} onClose={() => {}} onMade={onMade} lines={lines.slice(0, 1)} line="courses"/></LooksProvider></LanguageProvider>);
+ await screen.getByRole('button', { name: 'Business line: Whole company' }).click();
+ await expect.element(screen.getByRole('menuitemradio', { name: 'Whole company' })).toHaveFocus();
+ await userEvent.keyboard('{Escape}');
+ await userEvent.fill(screen.getByPlaceholder('Title'), 'Poster');
+ await screen.getByRole('button', { name: 'Add card' }).click();
+ await expect.poll(() => onMade.mock.calls.length).toBe(1);
+ expect('line' in sent[0]).toBe(false);
+});
+
+test('the last line gone while the line menu is open closes it and leaves no choice', async () => {
+ engine();
+ const screen = await open('en', { lines });
+ await screen.getByRole('button', { name: 'Business line: Whole company' }).click();
+ await expect.element(screen.getByRole('menu', { name: 'Business line' })).toBeVisible();
+ await screen.rerender(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><NewCard company={company} onClose={() => {}} onMade={() => {}} lines={[]}/></LooksProvider></LanguageProvider>);
+ await expect.element(screen.getByRole('menu', { name: 'Business line' })).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: /^Business line/ })).not.toBeInTheDocument();
+ expect(document.activeElement?.id).toBe('nc-t');
+});
+
+test('a Company with no lines sees no line choice', async () => {
+ engine();
+ const screen = await open('en', { lines: [] });
+ await expect.element(screen.getByRole('button', { name: 'Assignee: No one yet' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: /^Business line/ })).not.toBeInTheDocument();
+ expect(screen.container.ownerDocument.querySelector('.nc-dlg')?.textContent).not.toMatch(/project|line/i);
+});
+
+test('in Arabic the line choice reads «خط العمل» and «الشركة كلها»', async () => {
+ engine();
+ const screen = await open('ar', { lines, line: 'rs-learning' });
+ await screen.getByRole('button', { name: 'خط العمل: RS Learning' }).click();
+ const items = screen.getByRole('menu', { name: 'خط العمل' }).getByRole('menuitemradio');
+ await expect.poll(async () => (await items.all()).map(item => item.element().textContent)).toEqual(['RS Learning', 'Offline courses', 'الشركة كلها']);
+ await screen.getByRole('menuitemradio', { name: 'الشركة كلها' }).click();
+ await expect.element(screen.getByRole('button', { name: 'خط العمل: الشركة كلها' })).toBeVisible();
+ expect(document.querySelector('.nc-dlg')?.textContent).not.toContain('مشروع');
+});
+
 // The list and the calendar read the board (#845); their socket to the board's live stream never opens here.
 for (const view of ['list', 'calendar'] as const) test(`on the ${view}, + New card leads to New card on the board`, async () => {
  engine(); vi.stubGlobal('WebSocket', class extends EventTarget { close() {} });

@@ -135,7 +135,7 @@ await main(async()=>{
   ['other',parentTitles.other,'live-courses',[child(childTitles.other),finish]],
   ['whole',parentTitles.whole,null,[child(childTitles.whole),finish]]]) {
   // Made as gtmworks makes a person's Card (lib/engine/board.mjs makeCard), with the line as its tenant.
-  const one=await makeCard(hermes,{title,body:lines.join('\n'),assignee:WRITER,key:`probe-${stamp}-${key}`,project:line});
+  const one=await makeCard(hermes,{title,body:lines.join('\n'),assignee:WRITER,key:`probe-${stamp}-${key}`,tenant:line});
   if(one.state!=='made') fail(`make ${title}`,one.state);
   parents[key]=one.card;
  }
