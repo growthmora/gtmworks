@@ -13,6 +13,8 @@ import { companyEngine } from '../lib/engine/handle.mjs';
 import { managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { engineRecord } from './engine-records.mjs';
 import { installJob } from './install-job.mjs';
+// A source checkout names its owner in lib/repository.json (#1217), which the installer reads for a source update.
+const copyRepository=directory=>{ mkdirSync(join(directory,'lib'),{recursive:true}); copyFileSync('lib/repository.json',join(directory,'lib/repository.json')); };
 
 // Each Company's Engine is made from the template shipped with the release (ADR 0018): one release of the official Hermes
 // image, pinned by tag and digest, on its own network with its own volume and key. scripts/install.sh makes the first
@@ -333,6 +335,7 @@ function installDirectory(t,installer,env) {
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const folder of ['scripts','bin','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
  copyFileSync(installer,join(directory,'scripts/install.sh'));
+ copyRepository(directory);
  for(const file of ['install-nginx.conf','install-gateway-real-ip.sh','engine-template.yml']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
  // Written without a final newline: an added line must still start a line of its own.
  writeFileSync(join(directory,'.env.install'),envText(env));
