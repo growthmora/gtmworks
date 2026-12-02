@@ -828,6 +828,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    rows.push({id:randomUUID().replaceAll('-','').slice(0,6),label:`${account}@example.com`,auth_type:'oauth',source:first?'device_code':'manual:device_code',priority:rows.length,access_token:token,account});
   }};
  const profileOf=name=>name==='default'?{config:settings.defaultConfig,credentials:settings.defaultCredentials}:settings.profiles.get(name);
+ // The profiles whose Skills a profile reads (hermes_cli/web_routers/skills.py, tools/skill_manager_tool.py _find_skill):
+ // its own, then each profile whose folder its skills.external_dirs names (a profile's folder is its home's `skills`).
+ const skillFolders=name=>[name,...(profileOf(name)?.config?.skills?.external_dirs||[]).map(folder=>/^\/opt\/data\/profiles\/([^/]+)\/skills$/.exec(folder)?.[1]).filter(owner=>settings.profiles.has(owner))];
  const imageProviderOfRow=(home,row)=>home?.config?.image_gen?.provider===row.id;
  const allowlistOf=name=>{ const list=profileOf(name)?.config?.command_allowlist; return Array.isArray(list)?list:[]; };
  // A request in the pinned release's words, with the keys it is reported under and the ones an always answer keeps.
@@ -912,20 +915,22 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    {role:'tool',tool_call_id:call,tool_name:'gtmworks_make_agent',content:JSON.stringify(answer),timestamp:at});
  };
  // The Engine's own skill_manage patch, called inside a Run's turn (#1164, `skillAsks`).
- const skillOwners=profile=>[profile,...(profileOf(profile)?.config?.skills?.external_dirs||[]).map(folder=>/^\/opt\/data\/profiles\/([^/]+)\/skills$/.exec(folder)?.[1]).filter(Boolean)];
- const skillOwner=(profile,name)=>skillOwners(profile).find(owner=>settings.skills.get(owner)?.has(name))??null;
+ const skillOwner=(profile,name)=>skillFolders(profile).find(owner=>settings.skills.get(owner)?.has(name))??null;
  const patchedSkill=(run,turn)=>{
   const asked=run.skillEdit; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
-  const args={action:'patch',name:asked.name,old_string:asked.old_string,new_string:asked.new_string};
+  const args={operations:[{action:'patch',name:asked.name,old_string:asked.old_string,new_string:asked.new_string}]};
   push(run.id,{event:'tool.started',tool:'skill_manage',tool_call_id:call,preview:asked.name});
   const owner=skillOwner(run.profile,asked.name);
   const content=owner?settings.skills.get(owner).get(asked.name):'';
   const found=content.split(asked.old_string).length-1;
+  // The one call shape the release offers is a batch of operations (tools/skill_manager_batch.py): a failed one is
+  // named by its place and rolled back, a done one listed.
+  const failed=error=>({success:false,error:`operations[0] (patch on '${asked.name}') failed: ${error} — batch aborted, all touched skills rolled back.`,failed_index:0,completed_before_failure:0});
   const answer=settings.skillLocks.has(`${run.profile}:${asked.name}`)
-   ?{success:false,error:`Refusing patch: Skill '${asked.name}' is locked by the user, so the agent cannot change it: skill_manage, write_file, patch and terminal all refuse. Don't retry or work around it (no copying it under another name); tell the user what you would change. They can unlock it with \`hermes curator unlock ${asked.name}\` or the lock switch in Desktop.`}
-   :!owner?{success:false,error:`Skill '${asked.name}' not found.`}
-   :!asked.old_string||found!==1?{success:false,error:found?`Found ${found} matches for old_string; provide more context to make it unique.`:'Could not find a match for old_string in the file.'}
-   :(settings.skills.get(owner).set(asked.name,content.replace(asked.old_string,()=>asked.new_string)),{success:true,message:`Patched SKILL.md in skill '${asked.name}' (1 replacement).`});
+   ?failed(`Refusing patch: Skill '${asked.name}' is locked by the user, so the agent cannot change it: skill_manage, write_file, patch and terminal all refuse. Don't retry or work around it (no copying it under another name); tell the user what you would change. They can unlock it with \`hermes curator unlock ${asked.name}\` or the lock switch in Desktop.`)
+   :!owner?failed(`Skill '${asked.name}' not found.`)
+   :!asked.old_string||found!==1?failed(found?`Found ${found} matches for old_string; provide more context to make it unique.`:'Could not find a match for old_string in the file.')
+   :(settings.skills.get(owner).set(asked.name,content.replace(asked.old_string,()=>asked.new_string)),{success:true,operations_applied:1,results:[{name:asked.name,action:'patch',file_path:null,success:true}]});
   push(run.id,{event:'tool.completed',tool:'skill_manage',tool_call_id:call,error:answer.success!==true});
   turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'skill_manage',arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at},
    {role:'tool',tool_call_id:call,tool_name:'skill_manage',content:JSON.stringify(answer),timestamp:at});
@@ -1959,7 +1964,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const skillsPath=url.pathname.match(/^\/api\/skills(?:\/(content|lock|toggle))?$/);
    if(skillsPath) {
     if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
-    const owners=[scoped,...(home.config?.skills?.external_dirs||[]).map(folder=>/^\/opt\/data\/profiles\/([^/]+)\/skills$/.exec(folder)?.[1]).filter(owner=>settings.profiles.has(owner))];
+    const owners=skillFolders(scoped);
     const listed=[
      {name:'hermes-agent',owner:scoped,provenance:'bundled',description:'',category:null},
      ...owners.flatMap((owner,at)=>[...(settings.skills.get(owner)||new Map())].filter(([name])=>name!=='hermes-agent').map(([name,content])=>({

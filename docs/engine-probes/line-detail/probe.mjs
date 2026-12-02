@@ -14,7 +14,7 @@ import {provideCompanySpace,writeSharedSkill} from '../../../lib/engine/skills.m
 import {profileConfig} from '../../../lib/agent-toolsets.mjs';
 import {lockedSkills,sharedSkillNames} from '../../../lib/shared-skills.mjs';
 import {leadSoul} from '../../../lib/company-profiles.mjs';
-import {businessLinesName,businessLinesSkill,indexLimit,lineParts,lineSkill,lineSkillName} from '../../../lib/business-lines-skill.mjs';
+import {businessLinesName,businessLinesSkill,indexLimit,lineParts,lineSkill,lineSkillName,partText} from '../../../lib/business-lines-skill.mjs';
 
 const hex=c=>c.repeat(32);
 const LEAD=`co-${hex('1')}`, SPACE=`cs-${hex('1')}`;
@@ -41,8 +41,8 @@ async function turn(words,lines) {
 }
 // Lead's skill_manage patch of one part of a line's own Skill: the part's heading and what it holds, replaced whole.
 const part=heading=>lineParts.find(one=>one.heading===heading);
-const fill=(line,heading,text)=>call('skill_manage',{operations:[{action:'patch',name:lineSkillName(line.slug),old_string:`## ${heading}\n\n${part(heading).holds}\n`,new_string:`## ${heading}\n\n${text}\n`}]});
-const filled=(content,heading,text)=>content.replace(`## ${heading}\n\n${part(heading).holds}\n`,`## ${heading}\n\n${text}\n`);
+const fill=(line,heading,text)=>call('skill_manage',{operations:[{action:'patch',name:lineSkillName(line.slug),old_string:partText(part(heading)),new_string:partText(part(heading),text)}]});
+const filled=(content,heading,text)=>content.replace(partText(part(heading)),partText(part(heading),text));
 
 await main(async()=>{
  say(`engine ${engine.image}`);

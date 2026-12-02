@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { engineRecord, engineServing } from './engine-records.mjs';
 import { makeSharedSpace, sharedSkillNames } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
-import { businessLinesSkill, freeSlug, indexLimit, lineParts, lineSkill, linesOf, notWritten, slugOf, slugShape } from '../lib/business-lines-skill.mjs';
+import { businessLinesSkill, freeSlug, indexLimit, lineParts, lineSkill, linesOf, notWritten, partText, slugOf, slugShape } from '../lib/business-lines-skill.mjs';
 import { makeBusinessLine, readBusinessLines } from '../lib/business-lines.mjs';
 import { i18n } from '../lib/i18n.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
@@ -162,7 +162,7 @@ const model=(input,read)=>{
  const line=asked&&linesOf(read('business-lines')??'').find(one=>one.name===asked[2]);
  const part=asked&&lineParts.find(one=>one.heading.toLowerCase()===asked[1].toLowerCase());
  if(!line||!part) return null;
- return {name:`line-${line.slug}`,old_string:`## ${part.heading}\n\n${part.holds}\n`,new_string:`## ${part.heading}\n\n${asked[3]}\n`};
+ return {name:`line-${line.slug}`,old_string:partText(part),new_string:partText(part,asked[3])};
 };
 const withLead=async()=>{
  const fake=await withSpace();
@@ -198,14 +198,14 @@ test('Lead\'s edit of a line\'s own Skill is taken, under the part it was asked 
   assert.ok(after.indexOf(audience)>after.indexOf('## Audience')&&after.indexOf(audience)<after.indexOf('## Offerings'));
   assert.equal(skillOf(fake,'line-courses'),lineSkill({slug:'courses',name:'Courses',description:'Offline and live.'}),'the other line is untouched');
 
-  const measure='- Odoo products: RS Learning subscription\n- Ad campaigns: RS Learning Meta campaigns\n- Provisional: yes, until rs-learning #1304';
+  const measure='- Odoo products: RS Learning subscription\n- Ad campaigns: RS Learning Meta campaigns\n- Provisional: yes, until the platform\'s sales number is agreed';
   assert.equal((await asked(fake,`Fill in the measure of RS Learning: ${measure}`))?.success,true);
   assert.ok(skillOf(fake,'line-rs-learning').endsWith(`## Measure\n\n${measure}\n`),'the Analyst reads the measure and the word provisional');
 
   const lines=skillOf(fake,'business-lines');
   const refused=await asked(fake,'Change business-lines');
   assert.equal(refused?.success,false);
-  assert.match(String(refused?.error),/^Refusing patch: Skill 'business-lines' is locked/);
+  assert.match(String(refused?.error),/^operations\[0\] \(patch on 'business-lines'\) failed: Refusing patch: Skill 'business-lines' is locked/);
   assert.equal(skillOf(fake,'business-lines'),lines,'business-lines stays as gtmworks wrote it');
   assert.deepEqual((await readBusinessLines(db,rs)).lines?.map(one=>one.slug),['rs-learning','courses']);
  } finally { await fake.close(); }
