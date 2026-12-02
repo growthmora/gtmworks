@@ -63,6 +63,12 @@ test('the driver searches, reads, installs, updates and removes a hub Skill on o
   fake.settings.hubSearchDown=true;
   assert.deepEqual((await searchHub(at,{query:'decision'})).skills.map(one=>one.identifier),[ID]);
   fake.settings.hubSearchDown=false;
+  // A search request that throws (its connection closed) leaves the catalogue's answer usable, and the other way round.
+  const real=globalThis.fetch;
+  for(const broken of ['/api/skills/hub/search','/api/skills/hub/official']) {
+   globalThis.fetch=(url,options)=>String(url).includes(broken)?Promise.reject(new TypeError('fetch failed')):real(url,options);
+   try { assert.deepEqual((await searchHub(at,{query:'decision'})).skills?.map(one=>one.identifier),[ID],broken); } finally { globalThis.fetch=real; }
+  }
   const read=await readHubSkill(at,{identifier:ID});
   assert.equal(read.state,'found');
   assert.equal(read.skill.text,text('Version one.'));
