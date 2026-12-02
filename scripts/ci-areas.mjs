@@ -42,6 +42,8 @@ const suites = {
       /^scripts\/(web\.sh|local-db\.sh|proxy-stack\.sh|ci-image\.sh|first-run-db\.mjs|local-default-privileges\.sql|supabase-images\.sh)$/,
       // The shards' split by measured time and its times (#653): a change moves spec files between shards.
       /^scripts\/browser-shards\.mjs$/, /^tests\/browser-shard-times\.json$/,
+      // The cloud walk runs in CI with this area (#1221): the stack it brings up, its fake Engine and the walk itself.
+      /^scripts\/cloud-(up\.sh|verify\.mjs|hermes\.mjs|session-setup\.sh)$/,
       /^supabase\/(migrations\/|config\.toml$|seed\.sql$)/, /^public\//,
     ],
   },
