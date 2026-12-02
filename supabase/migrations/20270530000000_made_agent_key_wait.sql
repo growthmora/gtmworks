@@ -1,6 +1,6 @@
 -- #992, the first step (ADR 0023): nothing the previous release calls changes here. An Agent the main Agent's plugin
 -- made (#885) is added waiting for its Company's keys, and a message reaches it once it has them; both changes are the
--- cutover's (20270529000001_made_agent_key_wait_cutover.sql). Both functions are made by
+-- cutover's (20270530000001_made_agent_key_wait_cutover.sql). Both functions are made by
 -- earlier cutovers, which an install applies after every migration that is not one, so only a later cutover changes
 -- them alike on an install and on the local stack (tests/staged-migrations.test.mjs). This step is the one that cutover's
 -- guard names: the cutover never lands in the transaction an installer from before ADR 0023 applied it in.
