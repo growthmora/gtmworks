@@ -112,6 +112,9 @@ All paths are in the pinned image, under `/opt/hermes`.
 every other toolset of the pinned Engine. `browser` and `tts` stay off on the same rule: the first runs the Agent's code
 in the Engine's container, the second writes at a path the Agent names on the Engine's disk.
 
-A generated video is saved on the Engine's disk under the profile's `cache/generated/videos`, where the Library's two
-roots (`work` and `cache/generated/images`) and a reply's `MEDIA:` line do not reach it; giving the person a way to open
-one is #1141, outside this decision.
+A generated video is saved on the Engine's disk under the profile's `cache/generated/videos`. #1141 built the person's
+way to open one, outside this decision: the Library has a `videos` root at that folder, read through the Engine's
+managed files routes with the same guards, size limit and Owner/Manager access as the `images` root
+(`lib/engine/files.mjs`), and a reply's `MEDIA:` line naming a file directly inside the Agent's own generated videos
+folder (`/opt/data/profiles/<profile>/cache/generated/videos/<name>`, the path `video_generate` returns) is attached
+through that root (`lib/reply-files.mjs`); any other Engine path is still refused.
