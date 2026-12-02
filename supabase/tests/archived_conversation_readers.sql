@@ -61,6 +61,8 @@ insert into decisions
  union all select fn,'exempt','a trigger: it runs on a write the table''s own rules admitted and answers no caller; it reads the Conversation only to name its Agent on the log row (#1093)' from unnest(array[
   'public.conversation_reply_card()','public.keep_conversation_newest()','public.log_card_activity()','public.log_card_comment()','public.note_mentions()']) fn
  union all select 'public.remove_agent_for_good(uuid,uuid)','exempt','removes every Conversation with the Agent an Owner removes for good (#1099), archived or not, once the Engine deleted its profile and sessions; it lists none'
+ union all select fn,'exempt','deletes, or asks whether it can delete, the one Conversation of its own its caller names (#1261), archived or not, once the Engine deleted its session; it lists none' from unnest(array[
+  'public.conversation_deletable(uuid,uuid)','public.delete_conversation(uuid,uuid,text,text)']) fn
  union all select 'public.record_main_agent_removal(uuid,text,uuid,uuid,text,double precision)','exempt','removes every Conversation with the Agent the main Agent removed for an Administrator (#1136), archived or not, once the Engine deleted its profile and sessions, as remove_agent_for_good does; it lists none'
  union all select fn,'exempt','the worker''s, callable by the service role only: it answers the worker, never a Member, and reads the Conversation only to name its Agent on the log row (#1093)' from unnest(array[
   'public.channel_reply_card()','public.channel_hand_to_agent(bigint,text,text,text,text,text)','public.close_handover_answer(bigint,text,text,text)',

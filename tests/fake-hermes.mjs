@@ -738,6 +738,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // person renames it; a session with none is listed untitled (title null) and drawn by its preview. A title another
   // session of the profile already holds is refused, as hermes_state set_session_title refuses a duplicate.
   sessionTitles:/** @type {Map<string,string>} */(new Map()),
+  // Each session deleted on a profile (#1261; api_server.py _handle_delete_session): every delete asked, with its key,
+  // the status a delete is answered with instead (an Engine busy or going away), and the sessions ("profile:session")
+  // with a Run still open in them, which the Engine refuses 409 session_active_turn. A deleted session leaves `sessions`.
+  sessionDeletes:/** @type {{profile:string,session:string,authorization?:string}[]} */([]),
+  sessionDeleteStatus:/** @type {number|null} */(null),
+  sessionsBusy:/** @type {Set<string>} */(new Set()),
+  // The status the export of a session answers with instead (#1261): an Engine busy or stopped.
+  sessionExportStatus:/** @type {number|null} */(null),
   // The status the list of a profile's sessions answers with instead (#881): an Engine busy or stopped.
   sessionListStatus:/** @type {number|null} */(null),
   // Sessions the list leaves out while the Engine still holds them (#881): one that moved to a page already read while a
@@ -1264,6 +1272,20 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(body.archived===true) settings.archivedSessions.add(`${owner}:${id}`); else if(body.archived===false) settings.archivedSessions.delete(`${owner}:${id}`);
     return send(response,200,{object:'hermes.session',session:{id,title:settings.sessionTitles.get(`${owner}:${id}`)??null,archived:settings.archivedSessions.has(`${owner}:${id}`)}});
    }
+   // A session deleted (#1261; api_server.py _handle_delete_session, docs/engine-probes/session-delete.md): a profile's own
+   // session goes with its title and marks; one it does not keep is 404 session_not_found, and one with a Run still open
+   // is refused 409 session_active_turn and kept whole.
+   const sessionDelete=request.method==='DELETE'&&request.url.match(/^\/p\/([^/]+)\/api\/sessions\/([^/?]+)$/);
+   if(sessionDelete) {
+    const [owner,id]=[decodeURIComponent(sessionDelete[1]),decodeURIComponent(sessionDelete[2])];
+    settings.sessionDeletes.push({profile:owner,session:id,authorization:request.headers.authorization});
+    if(settings.sessionDeleteStatus) return send(response,settings.sessionDeleteStatus,{error:{message:'Service unavailable'}});
+    if(settings.unknownProfiles.includes(owner)) return send(response,404,{error:'Unknown or unconfigured profile'});
+    if(settings.sessions.get(id)?.profile!==owner) return send(response,404,{error:{message:`Session not found: ${id}`,code:'session_not_found'}});
+    if(settings.sessionsBusy.has(`${owner}:${id}`)) return send(response,409,{error:{message:`session '${id}' (or a delegate child) has an active turn lease or compression lock`,code:'session_active_turn'}});
+    settings.sessions.delete(id); settings.sessionTitles.delete(`${owner}:${id}`); settings.archivedSessions.delete(`${owner}:${id}`);
+    return send(response,200,{object:'hermes.session.deleted',id,deleted:true});
+   }
    // The create-if-missing of a profile's one Bot Chat (#1027; api_server_bot_chat.py create_peer_bot_chat, the create
    // `hermes peer dm` makes): a session titled exactly `Bot Chat`, 201 with its id, refused a second time as
    // invalid_title and refused any field but the title and the source.
@@ -1768,6 +1790,15 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(url.searchParams.get('order')==='recent') rows.sort((a,b)=>b.last_active-a.last_active||b.started_at-a.started_at||(a.id<b.id?1:-1));
     else rows.sort((a,b)=>b.started_at-a.started_at||(a.id<b.id?1:-1));
     return send(response,200,{sessions:rows.slice(offset,offset+limit),total:rows.length,limit,offset,storage:{}});
+   }
+   // A session as the Engine exports it (#1261; hermes_cli/web_routers/sessions.py export_session_endpoint): its fields
+   // and every message, as one JSON document; a session the profile does not keep is 404.
+   const sessionExport=url.pathname.match(/^\/api\/sessions\/([^/]+)\/export$/);
+   if(sessionExport&&request.method==='GET') {
+    if(settings.sessionExportStatus) return send(response,settings.sessionExportStatus,{detail:'Service unavailable'});
+    const id=decodeURIComponent(sessionExport[1]); const found=settings.sessions.get(id); const owner=url.searchParams.get('profile')||'default';
+    if(!found||found.profile!==owner) return send(response,404,{detail:'Session not found'});
+    return send(response,200,{id,title:settings.sessionTitles.get(`${owner}:${id}`)??null,profile_name:owner,model:found.model??null,started_at:found.started_at??null,messages:found.messages});
    }
    const sessionMessages=url.pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);
    if(sessionMessages&&request.method==='GET') {

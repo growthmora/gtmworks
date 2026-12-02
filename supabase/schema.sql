@@ -4753,6 +4753,35 @@ $$;
 ALTER FUNCTION public.conversation_counts(c uuid) OWNER TO postgres;
 
 --
+-- Name: conversation_deletable(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.conversation_deletable(c uuid, chat uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if auth.uid() is null or not public.is_member(c) then raise exception 'conversationDeleteNotAllowed' using errcode='42501'; end if;
+ if not exists(select 1 from public.own_conversations(c) o where o.id=chat) then return false; end if;
+ begin
+  delete from public.waiting_items w where w.conversation_id=chat;
+  delete from public.conversations x where x.id=chat;
+  raise exception 'conversationDeleteTried' using errcode='GW001';
+ exception
+  when foreign_key_violation then return false;
+  when sqlstate 'GW001' then return true;
+ end;
+end $$;
+
+ALTER FUNCTION public.conversation_deletable(c uuid, chat uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION conversation_deletable(c uuid, chat uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.conversation_deletable(c uuid, chat uuid) IS 'Whether one of the person''s own Conversations can be deleted in gtmworks (#1261): its removal tried and undone.';
+
+--
 -- Name: conversation_drift(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5428,6 +5457,39 @@ begin
 end $$;
 
 ALTER FUNCTION public.decide_permission(c uuid, conversation uuid, card bigint, choice text) OWNER TO postgres;
+
+--
+-- Name: delete_conversation(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid:=auth.uid(); talk public.conversations; said text:=left(btrim(regexp_replace(coalesce(title,''),'\s+',' ','g')),200);
+begin
+ if me is null or not public.is_member(c) then raise exception 'conversationDeleteNotAllowed' using errcode='42501'; end if;
+ -- The person's row is locked before it is read, so of two deletes at once the second finds it gone and logs nothing.
+ perform 1 from public.conversations x where x.id=chat and x.company_id=c and x.person_id=me for update;
+ select o.* into talk from public.own_conversations(c) o where o.id=chat;
+ if talk.id is null then return false; end if;
+ if talk.hermes_session_id is distinct from session then raise exception 'conversationSessionChanged' using errcode='GW002'; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
+  values(c,me,'person',coalesce((select p.name from public.people p where p.id=me),''),'agent',null,talk.agent_id,'conversation_deleted',
+   jsonb_build_object('title',coalesce(nullif(said,''),talk.agent_name),'private',true,'teller',me),
+   'conversation_deletes',nextval('public.conversation_delete_log_ids'),now());
+ delete from public.waiting_items w where w.conversation_id=chat;
+ delete from public.conversations x where x.id=chat;
+ return true;
+end $$;
+
+ALTER FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) OWNER TO postgres;
+
+--
+-- Name: FUNCTION delete_conversation(c uuid, chat uuid, title text, session text); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) IS 'Deletes one of the person''s own Conversations once the Engine deleted its session (#1261), with one Activity log row naming who and its title.';
 
 --
 -- Name: discard_channel_files(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -14258,7 +14320,7 @@ CREATE TABLE public.company_log (
     CONSTRAINT company_log_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['person'::text, 'agent'::text, 'system'::text]))),
     CONSTRAINT company_log_check CHECK (((subject = 'card'::text) = (card_id IS NOT NULL))),
     CONSTRAINT company_log_check1 CHECK (((actor_kind = 'system'::text) = (actor_id IS NULL))),
-    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text]))),
+    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text]))),
     CONSTRAINT company_log_subject_check CHECK ((subject = ANY (ARRAY['card'::text, 'member'::text, 'agent'::text, 'company'::text])))
 );
 
@@ -14439,6 +14501,19 @@ ALTER TABLE public.conversation_attachments ALTER COLUMN id ADD GENERATED ALWAYS
     NO MAXVALUE
     CACHE 1
 );
+
+--
+-- Name: conversation_delete_log_ids; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.conversation_delete_log_ids
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.conversation_delete_log_ids OWNER TO postgres;
 
 --
 -- Name: conversation_messages_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
@@ -21719,6 +21794,13 @@ REVOKE ALL ON FUNCTION public.conversation_counts(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.conversation_counts(c uuid) TO authenticated;
 
 --
+-- Name: FUNCTION conversation_deletable(c uuid, chat uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.conversation_deletable(c uuid, chat uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.conversation_deletable(c uuid, chat uuid) TO authenticated;
+
+--
 -- Name: FUNCTION conversation_drift(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21917,6 +21999,13 @@ GRANT ALL ON FUNCTION public.decide_channel_permission(c uuid, request bigint, c
 
 REVOKE ALL ON FUNCTION public.decide_permission(c uuid, conversation uuid, card bigint, choice text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.decide_permission(c uuid, conversation uuid, card bigint, choice text) TO authenticated;
+
+--
+-- Name: FUNCTION delete_conversation(c uuid, chat uuid, title text, session text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) TO authenticated;
 
 --
 -- Name: FUNCTION discard_channel_files(ch uuid, c uuid, message_key uuid); Type: ACL; Schema: public; Owner: postgres

@@ -28,6 +28,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { MoreMenu } from '@/app/more-menu';
 import { useConversationArchive } from '@/app/conversation-archive';
 import { useConversationRename } from '@/app/conversation-rename';
+import { useConversationDelete } from '@/app/conversation-delete';
 import { toast } from '@/app/toast';
 import { useRouter } from 'next/navigation';
 
@@ -68,7 +69,7 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  const fill=useCallback((text:string)=>composer.current?.fill(text),[]);
  return <ChatView value={view}>{first&&<FirstRunToast mode={first} agent={conversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
   <ChatHead panel={panel} agent={agent} conversation={conversation} title={title} titled={titled}/>
-  <ChatMore company={company} conversation={conversation} title={title} archived={isArchived} changed={setArchived}/>
+  <ChatMore slug={slug} company={company} conversation={conversation} title={title} archived={isArchived} changed={setArchived}/>
   <Transcript>{children}</Transcript>
   <ChatComposer company={company} conversation={conversation} writer={writer} box={composer} archived={isArchived} restored={()=>setArchived(false)}/>
  </div>{agent&&details&&<AgentDetails panel={panel} agent={agent} details={details} tab={tab} slug={slug} suggest={writer?fill:undefined}/>}</div></ChatView>;
@@ -90,15 +91,19 @@ function ChatHead({panel,agent,conversation,title,titled}:{panel:DetailsPanel,ag
 }
 
 // The chat head's own menu (#674; design-reference-card: #chat-more, popHTML 'chat'): rename the Conversation (#881),
-// and archive it, or restore it while it is archived. Its person tidies their own, whatever their Role.
-function ChatMore({company,conversation,title,archived,changed}:{company:string,conversation:ThreadConversation,title:string,archived:boolean,changed:(archived:boolean)=>void}) {
- const {t}=useI18n();
+// archive it, or restore it while it is archived, export it and delete it (#1261). Its person tidies their own, whatever
+// their Role. A deleted Conversation leaves for All conversations.
+function ChatMore({slug,company,conversation,title,archived,changed}:{slug:string,company:string,conversation:ThreadConversation,title:string,archived:boolean,changed:(archived:boolean)=>void}) {
+ const {t}=useI18n(); const router=useRouter();
  const chat={id:conversation.id,title};
  const {archive,restore,confirm}=useConversationArchive(company,(_ids,nowArchived)=>changed(nowArchived));
  const {rename,dialog}=useConversationRename(company);
+ const chatActs=useConversationDelete(company,slug,()=>router.replace(`/c/${slug}/conversations`));
  return <div className="chat__start"><MoreMenu label={t('conversationMore')} items={[{key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename(chat)},archived
   ?{key:'restore',icon:'restore',label:t('conversationRestore'),run:()=>void restore([chat])}
-  :{key:'archive',icon:'archive',label:t('conversationArchive'),run:()=>void archive([chat])}]}/>{confirm}{dialog}</div>;
+  :{key:'archive',icon:'archive',label:t('conversationArchive'),run:()=>void archive([chat])},
+  {key:'export',icon:'download',label:t('conversationExport'),run:()=>void chatActs.exportChat(chat)},
+  {key:'delete',icon:'trash',label:t('conversationDelete'),run:()=>chatActs.ask(chat)}]}/>{confirm}{dialog}{chatActs.confirm}</div>;
 }
 
 // The composer, told the record when it is there and given the send made before it as the transcript asks for its reply
