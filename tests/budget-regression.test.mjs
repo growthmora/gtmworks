@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { failures, regressionIssue } from '../scripts/budget-regression.mjs';
+import { failures, logTail, regressionIssue } from '../scripts/budget-regression.mjs';
+import { load } from 'js-yaml';
 
 // When the navigation budgets fail on main, one issue labelled budget-regression names each budget that failed, the
 // commit and the run (#224, #805). No pull request waits for it.
@@ -52,4 +53,45 @@ test('a run that wrote no report, or one that cannot be read, still prints the i
     assert.match(body, /No budget was measured: the run failed before the tests wrote their report/);
     assert.match(body, /actions\/runs\/1\b/);
   }
+});
+
+// The run of 2026-12-01 (#1223) stopped when the stack refused a migration version two pull requests had both taken; the
+// issue said only "Read the run". Its own output's last lines now go with it.
+const stackLog = ['\u001b[36mApplying migration 20270527000000_invite_link_unused_account.sql...\u001b[0m',
+  ...Array.from({ length: 30 }, (_, n) => `Applying migration ${n}.sql...`),
+  'ERROR: duplicate key value violates unique constraint "schema_migrations_pkey" (SQLSTATE 23505)',
+  'Key (version)=(20270527000000) already exists.', 'browser test lane 0 did not start', ''].join('\n');
+
+test('the end of the run\'s output is kept without its colours, and an empty or missing one is nothing', () => {
+  const tail = logTail(stackLog);
+  assert.equal(tail.length, 20);
+  assert.equal(tail.at(-1), 'browser test lane 0 did not start');
+  assert.ok(tail.includes('Key (version)=(20270527000000) already exists.'));
+  assert.deepEqual(logTail(''), []);
+  assert.deepEqual(logTail(undefined), []);
+  assert.equal(logTail('\u001b[36mlane up\u001b[0m')[0], 'lane up');
+});
+
+test('a run that measured no failed budget quotes how its output ended, so nobody has to open the run', t => {
+  const log = reportFile(t, stackLog).replace(/measured\.json$/, 'budgets.log');
+  writeFileSync(log, stackLog);
+  for (const file of [reportFile(t), reportFile(t, JSON.stringify({ suites: [] }))]) {
+    const body = cli(file, '--log', log);
+    assert.match(body, /The run's output ended with:\n\n```\n[^]*Key \(version\)=\(20270527000000\) already exists\.\nbrowser test lane 0 did not start\n```/);
+    assert.doesNotMatch(body, /Read the run/);
+  }
+  assert.doesNotMatch(cli(reportFile(t, JSON.stringify(report)), '--log', log), /output ended with/);
+  assert.match(cli(reportFile(t), '--log', join(tmpdir(), 'gtmworks-no-such-budgets.log')), /Read the run/);
+});
+
+test('the budgets job keeps its output for the issue, and a green run on main closes the open issue', () => {
+  const steps = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs.budgets.steps;
+  const step = name => steps.find(s => s.name === name);
+  const budgets = step('navigation budgets').run;
+  assert.match(budgets, /pipefail/, "tee alone would hide ci.sh's failure");
+  assert.match(budgets, /\.\/ci\.sh budgets 2>&1 \| tee "\$RUNNER_TEMP\/budgets\.log"/);
+  assert.match(step('open or update the budget-regression issue').run, /--log "\$RUNNER_TEMP\/budgets\.log"/);
+  const close = step('close the budget-regression issue');
+  assert.equal(close.if, "${{ success() && github.event_name == 'push' }}");
+  assert.match(close.run, /gh issue close "\$issue" -R "\$GITHUB_REPOSITORY" --comment/);
 });
