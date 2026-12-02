@@ -5451,9 +5451,10 @@ CREATE FUNCTION public.delete_conversation(c uuid, chat uuid, title text) RETURN
 declare me uuid:=auth.uid(); talk public.conversations; said text:=left(btrim(regexp_replace(coalesce(title,''),'\s+',' ','g')),200);
 begin
  if me is null or not public.is_member(c) then raise exception 'conversationDeleteNotAllowed' using errcode='42501'; end if;
+ -- The person's row is locked before it is read, so of two deletes at once the second finds it gone and logs nothing.
+ perform 1 from public.conversations x where x.id=chat and x.company_id=c and x.person_id=me for update;
  select o.* into talk from public.own_conversations(c) o where o.id=chat;
  if talk.id is null then return false; end if;
- perform 1 from public.conversations x where x.id=chat for update;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
   values(c,me,'person',coalesce((select p.name from public.people p where p.id=me),''),'agent',null,talk.agent_id,'conversation_deleted',
    jsonb_build_object('title',coalesce(nullif(said,''),talk.agent_name),'private',true,'teller',me),
