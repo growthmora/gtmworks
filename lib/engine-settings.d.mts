@@ -16,6 +16,7 @@ export function settingsSchemaProblems(list:EngineSetting[],schema:{fields?:Reco
 export function readSettings(connection:{address:string,profile:string,key:string,managementAddress?:string},request?:{list?:EngineSetting[],installProfile?:string}):Promise<SettingsRead>;
 export function writeSetting(connection:{address:string,profile:string,key:string,managementAddress?:string},request:{setting:unknown,value:unknown,list?:EngineSetting[]}):Promise<SettingWrite>;
 export function writeSettings(connection:unknown,request:{pairs:[unknown,unknown][],list?:EngineSetting[]}):Promise<{state:string,problem?:string,values?:{key:string,old:unknown,new?:unknown}[]}>;
+export const refusedWriteStates:ReadonlySet<string>;
 export function checkSetting(connection:unknown,request:{setting:unknown,value:unknown,list?:EngineSetting[]}):Promise<{state:'ok',entry:EngineSetting&{described?:boolean}}|{state:string,problem?:string}>;
 export type ModelOption={provider:string,providerName:string,model:string};
 export type CompanyModelAgent={id:string,name:string,own:boolean,choosable:boolean,model:string|null,subagents:boolean,options:ModelOption[],effort:string|null,learning:LearningMode|null,settings:ListedSetting[],fallback:{model:string|null}|null,sideJobs?:Record<string,string|null>|null};

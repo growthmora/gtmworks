@@ -265,9 +265,11 @@ function SideJobRow({company,owner,agents,job,options,readAt}:{company:string,ow
  const rows=[...options,...(extra?[extra]:[])];
  const id=`md-job-${job.job}`;
  const engine=t('settingsSideJobsEngine');
+ // In a sentence the Engine's choice reads as a value ("Every agent: the Engine's choice."); the picker's row says it chooses.
+ const choice=t('settingsSideJobsEngineChoice');
  return <div className="md-job" id={id} role="group" aria-labelledby={`${id}-name`}>
   <p className="panel-row__t" id={`${id}-name`}><bdi>{job.name}</bdi></p>
-  <ApplyBar apply={apply} id={id} owner={owner} ownerOnly="" nameOf={value=>modelName(value)??engine} textOf={value=>value??engine}
+  <ApplyBar apply={apply} id={id} owner={owner} ownerOnly="" nameOf={value=>modelName(value)??choice} textOf={value=>value??choice}
    words={{all:t('settingsSideJobsAll','{0}'),differ:t('settingsSideJobsDiffer','{0}','{1}','{2}'),unread:t('settingsSideJobsUnread','{0}'),confirm:t('settingsSideJobsConfirm','{0}',job.name),
     confirmOver:t('settingsSideJobsConfirmOver','{0}'),error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsSideJobsOwnerOnly':code==='settingUnknown'?'settingsSideJobsGone':'settingsSideJobsError')}}>
    <label className="set-field"><span className="set-label">{t('settingsSideJobsModelField',job.name)}</span>

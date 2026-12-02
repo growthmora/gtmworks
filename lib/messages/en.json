@@ -1539,6 +1539,7 @@
   "settingsSideJobs": "Side jobs",
   "settingsSideJobsHint": "Beside an agent’s work, the Engine runs small jobs of its own, such as a conversation’s title, a summary or reading a picture. Choose the model each one runs on, for every agent at once, or leave it to the Engine, which uses the agent’s own model. A new agent starts with the main agent’s choices.",
   "settingsSideJobsEngine": "The Engine chooses",
+  "settingsSideJobsEngineChoice": "the Engine’s choice",
   "settingsSideJobsModelField": "Model for {0}",
   "settingsSideJobsAll": "Every agent: {0}.",
   "settingsSideJobsDiffer": "{0} of {1} agents use another model than {2}.",

@@ -127,7 +127,7 @@ test('an Administrator picks a model for a side job the Engine describes, every 
   const side=section(page,'md-h-jobs');
   await expect(side).toBeVisible({timeout:15000});
   for(const [,words] of jobs) await expect(side.getByRole('group',{name:words})).toBeVisible();
-  await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll',en('settingsSideJobsEngine')));
+  await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll',en('settingsSideJobsEngineChoice')));
   // The pick is applied to every Agent, after a confirmation, and the line says what they use now.
   const vision=side.getByRole('group',{name:'Vision'});
   await vision.getByRole('combobox').selectOption('anthropic/claude-sonnet-4-6');
@@ -138,7 +138,7 @@ test('an Administrator picks a model for a side job the Engine describes, every 
   // Read again from the Engine, the screen shows the same; the side jobs left alone still say the Engine chooses.
   await page.reload();
   await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll','anthropic/claude-sonnet-4-6'),{timeout:15000});
-  await expect(page.locator('#md-job-made_up_job-held')).toHaveText(en('settingsSideJobsAll',en('settingsSideJobsEngine')));
+  await expect(page.locator('#md-job-made_up_job-held')).toHaveText(en('settingsSideJobsAll',en('settingsSideJobsEngineChoice')));
   // The Activity log holds who changed it and each value before and after.
   const logged=JSON.parse(query(`select coalesce(jsonb_agg(jsonb_build_object('actor',actor_id,'agent',agent_id,'setting',details->>'setting','old',details->'old','new',details->'new') order by id),'[]') as rows
    from public.company_log where company_id='${company}' and action='agent_setting_changed' and details->>'setting' like 'auxiliary.vision.%'`))[0].rows as {actor:string,agent:string,setting:string,old:unknown,new:unknown}[];
