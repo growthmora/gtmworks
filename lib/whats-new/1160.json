@@ -1,0 +1,6 @@
+{
+ "issue": 1160,
+ "date": "2026-12-02",
+ "en": { "title": "An Administrator removes a business line", "body": "In Settings → Business lines an Administrator removes a line after being told how many cards carry it. While an open card carries it, it can’t be removed: move the card under another line or archive it first. Archived cards keep the line’s short name and show it marked as not a line. The removal is in the Activity log." },
+ "ar": { "title": "الأدمن بيشيل خط العمل", "body": "في الإعدادات ← خطوط العمل الأدمن بيشيل خط عمل بعد ما يعرف كام بطاقة تحته. طول ما فيه بطاقة مفتوحة تحته مينفعش يتشال: انقل البطاقة لخط تاني أو أرشفها الأول. البطاقات المتأرشفة بتفضل شايلة اسمه المختصر وبيبان عليها إنه مش خط عمل. الشيل بيبان في سجل النشاط." }
+}

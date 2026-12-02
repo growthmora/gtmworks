@@ -679,7 +679,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // A sign-in start that fails inside Hermes itself, with its own words (a fault of the Engine, not the vendor's).
   appAuthFailure:/** @type {{status:number,detail:string}|null} */(null),
   // Each profile's own Skills by name (their SKILL.md text), and the Skills each profile locked, as `profile:name`.
-  skills:/** @type {Map<string,Map<string,string>>} */(new Map()),skillLocks:/** @type {Set<string>} */(new Set()),skillsOff:/** @type {Set<string>} */(new Set()),skillLockFail:false,
+  skills:/** @type {Map<string,Map<string,string>>} */(new Map()),skillLocks:/** @type {Set<string>} */(new Set()),skillsOff:/** @type {Set<string>} */(new Set()),skillLockFail:false,lineSkillRemoveFail:false,
   // The provenance `GET /api/skills` reports for a profile's own Skill (`hub`, `bundled` or `agent`), as `profile:name`;
   // the shared folder's are always external. The Skills a profile learned on its own, whose learning graph node says
   // `createdBy:"agent"` (#180).
@@ -1568,6 +1568,21 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const text=`Line changed: ${old===null?'none':old.split(/\s+/).filter(Boolean).join(' ')} -> ${line??'none'}, by ${person}`;
     settings.kanban.comment(task.id,'gtmworks',text);
     return send(response,200,{ok:true,card:task.id,old,new:line,changed:true,comment:{id:settings.kanban.comments.length,author:'gtmworks',body:text}});
+   }
+   // #1160: a removed line's own Skill, deleted from the Company's shared space as the plugin's route deletes it
+   // (gtmworks-plugin/lines.py remove_skill): only `line-<slug>` of a `cs-…` space; one the space lacks is left.
+   if(url.pathname==='/api/plugins/gtmworks/line-skills') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(request.method!=='DELETE') return send(response,405,{detail:'Method Not Allowed'});
+    const space=url.searchParams.get('space')??''; const slug=url.searchParams.get('slug')??'';
+    if(!/^cs-[0-9a-f]{32}$/.test(space)) return send(response,422,{detail:'space must be a Company\'s shared space'});
+    if(slug.length>64||slug==='none'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return send(response,422,{detail:'slug must be a line\'s slug'});
+    if(!settings.profiles.has(space)) return send(response,404,{detail:`Profile '${space}' does not exist.`});
+    if(settings.lineSkillRemoveFail) return send(response,500,{detail:`Skill 'line-${slug}' could not be deleted`});
+    const removed=settings.skills.get(space)?.delete(`line-${slug}`)??false;
+    if(removed) settings.skillLocks.delete(`${space}:line-${slug}`);
+    return send(response,200,{ok:true,space,slug,removed});
    }
    // #1134: what the team tools carried out, as the plugin's own route answers (gtmworks-plugin/dashboard/plugin_api.py
    // /agent-acts): newest first, a session's own when it is named.

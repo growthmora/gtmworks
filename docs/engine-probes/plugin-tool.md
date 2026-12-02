@@ -1,4 +1,4 @@
-# Can a tool an Engine plugin registers know which person it works for? (#828, #829; the plugin's new place, #1056; a Card's line, #1156)
+# Can a tool an Engine plugin registers know which person it works for? (#828, #829; the plugin's new place, #1056; a Card's line, #1156; a removed line's Skill, #1160)
 
 Yes. Measured on 2026-11-26 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
 the image `scripts/engine-template.yml` pins, unmodified, with the Engine's network closed to all but the fake model.
@@ -7,7 +7,7 @@ gtmworks's plugin (`lib/engine/gtmworks-plugin/`) arrives with the install, moun
 bundled plugins, and the managed configuration enables it for every profile (scripts/engine-template.yml,
 scripts/engine-managed.yml; probe #1039, `docs/engine-probes/profile-setup.md`, questions 3 and 4). The Engine loads it for
 every profile at its start: no file and no write lands in a profile, nothing restarts a gateway, and what a release changes
-in the plugin arrives with the update's own start of the Engine. The plugin registers three things: the publishing-and-spending and doing-the-work rules as a section of every session's system prompt, the main Agent's team tools (`gtmworks_make_agent`, and `gtmworks_change_agent_setting` since #1134) on the main Agent's profile only (`co-<company id>`), and its own route on the management listener. gtmworks tells the plugin, through that route, that one session is an Owner's; the tools read that mark from the plugin's data in the Engine's own volume, so they decide with no call out of the Engine. In that session a tool acts; in any other it refuses with a reason the Agent can say. Each act a team tool carried out is kept there too, and gtmworks reads it through the same route and writes the Activity log entry with the Administrator's name. The same route changes a Card's Business line, the Engine's `tenant`, which no route of the Engine's own can change after a Card is made, and leaves one comment in a fixed form that counts the change (#1156, section 11).
+in the plugin arrives with the update's own start of the Engine. The plugin registers three things: the publishing-and-spending and doing-the-work rules as a section of every session's system prompt, the main Agent's team tools (`gtmworks_make_agent`, and `gtmworks_change_agent_setting` since #1134) on the main Agent's profile only (`co-<company id>`), and its own route on the management listener. gtmworks tells the plugin, through that route, that one session is an Owner's; the tools read that mark from the plugin's data in the Engine's own volume, so they decide with no call out of the Engine. In that session a tool acts; in any other it refuses with a reason the Agent can say. Each act a team tool carried out is kept there too, and gtmworks reads it through the same route and writes the Activity log entry with the Administrator's name. The same route changes a Card's Business line, the Engine's `tenant`, which no route of the Engine's own can change after a Card is made, and leaves one comment in a fixed form that counts the change (#1156, section 11). It also deletes a removed line's own Skill from the Company's shared space, which no route of the Engine's own deletes (#1160, section 12).
 
 Run it again with `sh docs/engine-probes/plugin-tool/run.sh` (about five minutes): it stands up the throwaway Engine of
 `docs/engine-probes/engine-stack/` (#823), mounts `lib/engine/gtmworks-plugin/` read-only at
@@ -215,6 +215,7 @@ move. The run above is what says it did not:
 | A Run's `tool.started` and `tool.completed` events naming the tool | gtmworks seeing the tool's call end and adding the Agent it made |
 | The tool deferred behind `tool_search` and called through `tool_call` | the main Agent finding the tool its standing instructions name |
 | `hermes_cli.kanban_db`: `init_db()`, `write_txn(conn)`, `add_comment(conn, task, author, body)` (a savepoint inside the open transaction), `_append_event(conn, task, kind, payload)` and `notify_task_updated(conn, task, fields)`; `hermes_cli.kanban_db_connect.connect()` for the default board; the `tasks.tenant`, `tasks.status` and `task_comments` columns | the line route: a Card's tenant set and its comment added in one transaction, an `edited` event and the board's observers told after it commits (#1156, `lines.py`) |
+| `hermes_cli.web_server_profiles._profile_scope(profile)` (a missing profile answers 404 `Profile '<name>' does not exist.`), `tools.skill_manager_tool._find_skill(name)` and `_delete_skill(name, absorbed_into)`, `hermes_cli.web_routers.skills._clear_skills_prompt_cache()` | the line-skill route: a removed line's own Skill, `line-<slug>`, deleted from the Company's shared space `cs-…` as the dashboard's own Skill routes reach a profile's Skills (#1160, `lines.py`, section 12) |
 
 # 11. A Card's line and the comment that counts it (#1156)
 
@@ -254,3 +255,41 @@ body LIKE 'Line changed: %'`; through the Engine's routes, the same test over ea
 
 No table of gtmworks and no worker loop is added: the line lives in the Engine's own `tasks.tenant` and the count in its
 own `task_comments` (ADR 0033, ADR 0039). The route is part of the check at each Engine pin bump (section 10).
+
+# 12. A removed line's own Skill (#1160)
+
+An Administrator removes a Business line only while no open Card carries it (spec #1050). gtmworks then deletes the
+line's own Skill, `line-<slug>`, from the Company's shared space, and writes the business-lines Skill whole without the
+line. The Engine's dashboard makes (`POST /api/skills`) and rewrites (`PUT /api/skills/content`) a Skill but has no route
+that deletes one; `POST /api/skills/hub/uninstall` is for a Skill the hub installed. gtmworks's plugin answers `DELETE
+/api/plugins/gtmworks/line-skills?space=<cs-…>&slug=<slug>` on the management listener, behind the Engine's key: under the
+space's profile scope, as the dashboard's own Skill routes reach a profile's Skills, it finds `line-<slug>` and deletes it
+with the Engine's own `_delete_skill`, a person's prune (`absorbed_into` empty), then clears the skills prompt cache
+(`lines.py` `remove_skill`). It deletes nothing but a `line-<slug>` Skill of a `cs-<32 hex>` space. gtmworks reaches it
+through the shared space's handle (`skills.removeLine`, `lib/engine/plugin.mjs` `removeLineSkill`).
+
+| Answer | When |
+| --- | --- |
+| 200 `{ok: true, space, slug, removed: true}` | the line's own Skill was deleted |
+| 200 `{ok: true, space, slug, removed: false}` | the space holds no such Skill: a removal sent again answers the same |
+| 401 | no key or a wrong key (the management listener's own check) |
+| 404 `Profile '<space>' does not exist.` | the Engine has no such space |
+| 422 | a space that is no shared space, or a slug that is no slug (`none` included) |
+| 500 | the Engine's `_delete_skill` refused (its message as the detail) |
+
+Measured on 2026-12-02 on the pinned image, with the plugin mounted as section 1 mounts it, by the steps `plugin-tool/probe.mjs`
+runs under this heading, run alone against `stack.sh` (the rest of the probe was not run again for this route):
+
+```
+the line-skill route with no key: 401 {"error":"unauthenticated","detail":"Unauthorized","reason":"no_cookie","login_u
+the line-skill route with a wrong key: 401 {"error":"session_expired","detail":"Unauthorized","reason":"invalid_or_expired_
+the line-skill route for a profile that is no shared space: 422
+the line-skill route for a slug that is no slug: 422
+the line-skill route for none: 422
+the line-skill route for a space the Engine does not have: 404 {"detail":"Profile 'cs-ffffffffffffffffffffffffffffffff' does not exist."}
+the line's own Skill removed: {"ok":true,"space":"cs-6925368d2e004d6a82811716e6228ae8","slug":"probe-line","removed":true}; then its content 404, business-lines 200
+removed again: {"ok":true,"space":"cs-6925368d2e004d6a82811716e6228ae8","slug":"probe-line","removed":false}
+```
+
+No table of gtmworks and no worker loop is added: the line's Skills live in the Engine's shared space (ADR 0033, ADR
+0039). The route is part of the check at each Engine pin bump (section 10).
