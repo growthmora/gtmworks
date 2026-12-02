@@ -1,0 +1,12 @@
+{
+ "issue": 1212,
+ "date": "2026-12-02",
+ "en": {
+  "title": "Change an agent’s settings on its Advanced settings tab",
+  "body": "An administrator changes a text, number, yes/no or choice setting on an agent’s Advanced settings tab, personality, time zone, memory on and memory size among them, and sees the value the engine kept, with a refused value saying why, a change the engine didn’t keep saying so, and every kept change in the activity log with the value before and after."
+ },
+ "ar": {
+  "title": "غيّر إعدادات الوكيل من تبويب الإعدادات المتقدمة",
+  "body": "الأدمن بيغيّر إعداد نص أو رقم أو أيوه/لأ أو اختيار في الإعدادات المتقدمة للوكيل، ومنهم الشخصية والمنطقة الزمنية وتشغيل الذاكرة وحجمها، ويشوف القيمة اللي المحرك احتفظ بيها، والقيمة المرفوضة بتقول السبب، والتغيير اللي المحرك ماحتفظش بيه بيقول كده، وكل تغيير اتحفظ بيتسجّل في سجل النشاط بالقيمة قبل وبعد."
+ }
+}

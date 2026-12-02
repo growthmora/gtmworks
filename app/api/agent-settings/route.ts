@@ -14,6 +14,9 @@ import { applyCompanySetting } from '@/lib/company-apply.mjs';
 // for one Agent, with the same Owner check, read-back and log rows. For the whole Company, the default model and the
 // learning mode are applied to every Agent's profile at once and nothing is stored (#938, lib/company-apply.mjs): the
 // answer names each Agent's outcome (written, unchanged, refused, unreachable). No Agent follows the Company.
+// A setting of one Agent's Advanced settings (#1212) is any other the Engine's description publishes for its profile,
+// written through the same path: a refused family is refused (403) and a key the managed configuration holds is refused
+// (409) here, before any Engine call, whoever asks; the answer's `value` is what the Engine reports after the write.
 const loggedSettings=new Set<unknown>(engineSettings.map(entry=>entry.key));
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -32,6 +35,7 @@ function outcomeReply(result:Record<string,unknown>&{state?:string}) {
  if(state==='notEnabled') return reply({error:'settingModelNotEnabled'},409);
  if(state==='unknown') return reply({error:'settingUnknown'},400);
  if(state==='installOnly') return reply({error:'settingInstallOnly'},409);
+ if(state==='held') return reply({error:'settingHeld'},409);
  if(state==='mismatch') return reply({error:'settingMismatch'},502);
  if(state==='unreachable') return reply({error:'settingFailed'},503);
  return reply({error:'settingFailed'},502);

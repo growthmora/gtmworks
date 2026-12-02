@@ -106,7 +106,8 @@ test('Card, Member and Agent rows say who changed what', () => {
  const toggled = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'memory.memory_enabled', old: true, new: false } });
  assert.deepEqual([toggled.from, toggled.to], [{ key: 'logOn' }, { key: 'logOff' }]);
  const unknown = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'gone.away', old: 'a', new: 'b' } });
- assert.equal(unknown.act[1].key, 'settingUnknown', 'a setting this version does not list is never its raw key');
+ // A setting only the Engine's description names (#1212, the Advanced settings tab) is named as Hermes names it.
+ assert.deepEqual([unknown.act, unknown.from, unknown.to], [['logActSettingChanged', { text: 'gone.away' }, { text: 'Ads' }], { text: 'a' }, { text: 'b' }]);
  // The main Agent changed an Agent's learning mode for an Administrator (#1134): two approvals, one act, in the words
  // the Learning screen uses, a mixed mode included.
  const learning = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'learning_mode', old: 'auto', new: 'ask' } });

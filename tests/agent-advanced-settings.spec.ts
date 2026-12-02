@@ -53,7 +53,7 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${writer}');
  end $$;`);
 });
-test.afterEach(()=>{ fake.settings.managedDelay=null; query(`update public.people set language='en' where id='${owner}'`); });
+test.afterEach(()=>{ fake.settings.managedDelay=null; fake.settings.staleConfig=false; query(`update public.people set language='en' where id='${owner}'`); });
 test.afterAll(async()=>{ await fake?.close(); });
 
 const advanced=`/c/rs-learning/settings?agent=${writer}&tab=advanced`;
@@ -79,12 +79,13 @@ test('an Administrator reads every setting the Engine publishes, the frame first
  // The named categories in the Engine's order, then the rest alphabetically, as its own dashboard draws them.
  await expect(page.locator('.adv-cat h5')).toHaveText(['general','agent','memory','bot_desktop','zeta'],{timeout:30000});
  await expect(row(page,'agent.service_tier').locator('.adv-desc')).toHaveText('Fast mode: fast = always, auto = first N seconds of each turn');
- await expect(row(page,'agent.service_tier').locator('.adv-val')).toHaveText('auto');
+ // A choice setting is editable (#1212): its value is the control's.
+ await expect(row(page,'agent.service_tier').locator('select')).toHaveValue('auto');
  await row(page,'agent.service_tier').locator('.adv-choices summary').click();
  await expect(row(page,'agent.service_tier').locator('.adv-choices .panel-row__d')).toHaveText('—, fast, auto');
  // A setting with a control elsewhere shows here too, with its real value; one only the Engine names shows as well.
- await expect(row(page,'model').locator('.adv-val')).toHaveText('openai/gpt-5.5');
- await expect(row(page,'zeta.made_up_for_1211').locator('.adv-val')).toHaveText('42');
+ await expect(row(page,'model').locator('input')).toHaveValue('openai/gpt-5.5');
+ await expect(row(page,'zeta.made_up_for_1211').locator('input')).toHaveValue('42');
  // The refused families are not drawn, and their values never reach the page.
  await expect(row(page,'terminal.cwd')).toHaveCount(0);
  await expect(row(page,'auxiliary.vision.api_key')).toHaveCount(0);
@@ -139,4 +140,112 @@ test('a Manager is offered no Advanced settings tab, its address opens Settings,
  const answer=await page.request.get(`/api/agent-advanced-settings?company=${company}&agent=${writer}`);
  expect(answer.status()).toBe(403);
  expect(await answer.text()).not.toContain('made_up_for_1211');
+});
+
+// #1212: an Administrator changes a setting on the tab through the one write path for an Engine setting and sees the value
+// the Engine kept. The four settings gtmworks's registry knows and draws nowhere are the text, number, yes/no and choice.
+const editable={...schema,fields:{...schema.fields,
+ 'display.personality':{type:'string',description:'Display → Personality',category:'display'},
+ 'memory.memory_char_limit':{type:'number',description:'Memory → Memory Char Limit',category:'memory'},
+ 'memory.write_approval':{type:'boolean',description:'Memory → Write Approval',category:'memory'},
+ 'timezone':{type:'select',description:'IANA timezone (e.g. America/New_York). Blank uses the system timezone.',category:'general',options:['','Africa/Cairo','Europe/London']},
+}};
+const writerConfig=()=>fake.settings.profiles.get(writerProfile)!.config;
+const startWith=(extra:Record<string,unknown>)=>{ fake.settings.configSchema=editable; fake.settings.profiles.get(writerProfile)!.config={...structuredClone(config),...extra}; };
+const settingRows=(keys:string[])=>JSON.parse(query(`select coalesce(jsonb_agg(jsonb_build_object('setting',details->>'setting','old',details->'old','new',details->'new','agent',agent_id,'name',details->>'agent_name','actor',actor_id) order by id),'[]') as rows
+ from public.company_log where action='agent_setting_changed' and agent_id='${writer}' and details->>'setting' in (${keys.map(key=>`'${key}'`).join(',')})`))[0].rows;
+const saving=(page:Page)=>page.locator('.adv-row .is-saving');
+const puts=()=>fake.settings.managementRequests.filter(request=>request.method==='PUT'&&/^\/api\/config/.test(request.path??'')).length;
+
+test('an Administrator changes a text, a number, a yes/no and a choice setting, sees the value the Engine kept, and each is one Activity log row', async({page})=>{
+ startWith({display:{personality:''},memory:{memory_enabled:false,memory_char_limit:2200},timezone:''});
+ const four=['display.personality','memory.memory_char_limit','memory.memory_enabled','timezone'];
+ const before=settingRows(four).length;
+ await openAdvanced(page,'omar@example.com');
+ await row(page,'display.personality').locator('input').fill('pirate',{timeout:30000});
+ await row(page,'display.personality').locator('input').press('Enter');
+ await expect(page.locator('.toast')).toContainText(en('advancedSaved','display.personality','pirate'));
+ await row(page,'memory.memory_char_limit').locator('input').fill('3100');
+ await row(page,'memory.memory_char_limit').locator('input').press('Enter');
+ await expect(saving(page)).toHaveCount(0);
+ await row(page,'memory.memory_enabled').getByRole('switch').click();
+ await expect(row(page,'memory.memory_enabled').getByRole('switch')).toHaveAttribute('aria-checked','true');
+ await row(page,'timezone').locator('select').selectOption('Africa/Cairo');
+ await expect(saving(page)).toHaveCount(0);
+ // Each value is the Engine's: held in the Agent's own profile, and drawn again from the Engine's read once reloaded.
+ await expect.poll(()=>[writerConfig().display?.personality,writerConfig().memory?.memory_char_limit,writerConfig().memory?.memory_enabled,writerConfig().timezone])
+  .toEqual(['pirate',3100,true,'Africa/Cairo']);
+ await page.reload();
+ await expect(row(page,'display.personality').locator('input')).toHaveValue('pirate',{timeout:30000});
+ await expect(row(page,'memory.memory_char_limit').locator('input')).toHaveValue('3100');
+ await expect(row(page,'memory.memory_enabled').getByRole('switch')).toHaveAttribute('aria-checked','true');
+ await expect(row(page,'timezone').locator('select')).toHaveValue('Africa/Cairo');
+ // One row per kept change: the Administrator, the setting, the Agent and the value before and after.
+ expect(settingRows(four).slice(before)).toEqual([
+  {setting:'display.personality',old:'',new:'pirate',agent:writer,name:'Writer',actor:owner},
+  {setting:'memory.memory_char_limit',old:2200,new:3100,agent:writer,name:'Writer',actor:owner},
+  {setting:'memory.memory_enabled',old:false,new:true,agent:writer,name:'Writer',actor:owner},
+  {setting:'timezone',old:'',new:'Africa/Cairo',agent:writer,name:'Writer',actor:owner},
+ ]);
+});
+
+test('a value outside a setting\'s choices is refused with why and nothing is written; a write the Engine did not keep is shown as not kept and leaves no row', async({page})=>{
+ // The profile holds a time zone the Engine's description does not offer: the tab shows it, and choosing it again is refused.
+ startWith({timezone:'Mars/Olympus_Mons',display:{personality:'concise'}});
+ await openAdvanced(page,'omar@example.com');
+ const zone=row(page,'timezone');
+ await expect(zone.locator('select')).toHaveValue('Mars/Olympus_Mons',{timeout:30000});
+ await zone.locator('select').selectOption('Europe/London');
+ await expect(saving(page)).toHaveCount(0);
+ const written=puts(); const rowsBefore=settingRows(['timezone','display.personality']).length;
+ await zone.locator('select').selectOption('Mars/Olympus_Mons');
+ await expect(zone.locator('.adv-err')).toHaveText(en('advancedNotAChoice'));
+ await expect(zone.locator('select')).toHaveAttribute('aria-describedby',(await zone.locator('.adv-err').getAttribute('id'))!);
+ await expect(zone.locator('select')).toHaveValue('Europe/London');
+ // A wrong type asked for directly is refused the same way, with the problem named.
+ const wrong=await page.request.post('/api/agent-settings',{data:{company,agent:writer,setting:'memory.memory_char_limit',value:'many'}});
+ expect([wrong.status(),await wrong.json()]).toEqual([400,{error:'settingInvalid',problem:'type'}]);
+ expect(puts()).toBe(written);
+ expect(writerConfig().timezone).toBe('Europe/London');
+ // The Engine answers the write and keeps nothing: the row says so and goes back to the value before it.
+ fake.settings.staleConfig=true;
+ const personality=row(page,'display.personality').locator('input');
+ await personality.fill('pirate');
+ await personality.press('Enter');
+ await expect(row(page,'display.personality').locator('.adv-err')).toHaveText(en('advancedNotKept'));
+ await expect(personality).toHaveValue('concise');
+ expect(writerConfig().display.personality).toBe('concise');
+ expect(settingRows(['timezone','display.personality']).length).toBe(rowsBefore);
+});
+
+test('a refused family and a held key asked for directly are refused by the route, and a Member who is not an Administrator is refused', async({page})=>{
+ startWith({});
+ await openAdvanced(page,'omar@example.com');
+ await expect(row(page,'bot_desktop.auto_start').locator('.adv-held')).toBeVisible({timeout:30000});
+ await expect(row(page,'bot_desktop.auto_start').getByRole('switch')).toHaveCount(0);
+ const written=puts();
+ const family=await page.request.post('/api/agent-settings',{data:{company,agent:writer,setting:'auxiliary.vision.api_key',value:'sk-playwright-1212'}});
+ expect([family.status(),await family.json()]).toEqual([403,{error:'settingNotAllowed'}]);
+ const held=await page.request.post('/api/agent-settings',{data:{company,agent:writer,setting:'bot_desktop.auto_start',value:false}});
+ expect([held.status(),await held.json()]).toEqual([409,{error:'settingHeld'}]);
+ expect(puts()).toBe(written);
+ const manager=await page.context().browser()!.newContext();
+ const other=await manager.newPage();
+ try {
+  await signIn(other,'manager@example.com','/c/rs-learning/settings?section=account');
+  const refused=await other.request.post('/api/agent-settings',{data:{company,agent:writer,setting:'display.personality',value:'pirate'}});
+  expect(refused.status()).toBe(403);
+ } finally { await manager.close(); }
+ expect(puts()).toBe(written);
+ expect(writerConfig().display?.personality).not.toBe('pirate');
+});
+
+test('a setting with a control elsewhere still changes from its own screen, and the change shows on the tab', async({page})=>{
+ startWith({memory:{memory_enabled:false,write_approval:false},skills:{write_approval:false}});
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=learning');
+ await page.locator(`#ln-${writer}-ask`).click({timeout:30000});
+ await expect(page.locator(`#ln-${writer}-ask`)).toHaveAttribute('aria-checked','true');
+ await expect.poll(()=>writerConfig().memory?.write_approval).toBe(true);
+ await page.goto(advanced);
+ await expect(row(page,'memory.write_approval').getByRole('switch')).toHaveAttribute('aria-checked','true',{timeout:30000});
 });

@@ -271,3 +271,70 @@ test('a Company-wide write sends every profile\'s write before the first one ans
   assert.equal(arrived,profiles,'every Agent profile and the shared space are written at the same time');
  } finally { await fake.close(); }
 });
+
+// #1212: an Agent's Advanced settings write any setting the Engine's description publishes for its profile through the
+// one write path: checked against that description's type and choices (the Engine keeps any value it is sent,
+// docs/engine-probes/settings-schema.md W2), read back, and logged with the value before and after. A refused family, a
+// held key, a list, a group and a key the description does not name are refused before any write.
+const described={...fixture.schema,
+ 'display.skin':{type:'string',description:'Display → Skin',category:'display'},
+ 'compression.threshold':{type:'number',description:'Compression → Threshold',category:'compression'},
+ 'display.show_reasoning':{type:'boolean',description:'Display → Show Reasoning',category:'display'},
+ 'agent.service_tier':{type:'select',description:'Fast mode',category:'agent',options:['','normal','fast','auto','cold']},
+ 'fallback_providers':{type:'list',description:'Fallback Providers',category:'general'},
+ 'display.extra':{type:'string',description:'Display → Extra',category:'display'},
+ 'bot_desktop.auto_start':{type:'boolean',description:'Bot Desktop → Auto Start',category:'bot_desktop'},
+ 'auxiliary.vision.api_key':{type:'string',description:'Auxiliary → Vision → Api Key',category:'auxiliary'},
+ 'monitoring.attrs.service.name':{type:'string',description:'Monitoring → Attrs → Service Name',category:'monitoring'},
+};
+test('a setting only the Engine describes is written to one Agent\'s profile, checked against the description, read back and logged (#1212)', async () => {
+ const fake=await engineServing(company);
+ try {
+  setup(fake);
+  fake.settings.configSchema={fields:described,category_order:[]};
+  for(const row of rows) profileOn(fake,row.profile);
+  profileOn(fake,agentProfile(writer),{display:{skin:'default',extra:{nested:1}},compression:{threshold:0.5},agent:{service_tier:''},
+   fallback_providers:['a'],monitoring:{attrs:{'service.name':'hermes'}}});
+  const {db,logged}=database();
+  const change=(setting,value,agent=writer)=>withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent,setting,value}));
+  const held=()=>fake.settings.profiles.get(agentProfile(writer)).config;
+  // A text, a number, a yes/no and a choice: each written, its kept value in the answer, one log row with both values.
+  for(const [setting,value] of [['display.skin','slate'],['compression.threshold',0.7],['display.show_reasoning',true],['agent.service_tier','fast']]) {
+   const answer=await change(setting,value);
+   assert.equal(answer.state,'written',`${setting} ${JSON.stringify(answer)}`);
+   assert.equal(answer.value,value,`${setting}: the answer is the value the Engine reports after the write`);
+   assert.equal(at(held(),setting),value,setting);
+   assert.deepEqual(requestsOf(fake,'PUT').at(-1).body,{config:{[setting.split('.')[0]]:{[setting.split('.')[1]]:value}}},`${setting}: one key alone`);
+  }
+  assert.deepEqual(logged.map(entry=>[entry.agent,entry.setting,entry.old_value,entry.new_value]),[
+   [writer,'display.skin','default','slate'],[writer,'compression.threshold',0.5,0.7],[writer,'display.show_reasoning',null,true],[writer,'agent.service_tier','','fast'],
+  ],'one log row per kept change, with the Agent, the setting and the value before and after');
+  // A key with a dot in one of its own parts is written where the config holds it (S1).
+  assert.equal((await change('monitoring.attrs.service.name','gtm')).state,'written');
+  assert.deepEqual(requestsOf(fake,'PUT').at(-1).body,{config:{monitoring:{attrs:{'service.name':'gtm'}}}});
+  // A value of the wrong type or outside the choices is refused, with why, and nothing is written or logged.
+  const puts=requestsOf(fake,'PUT').length; const rowsBefore=logged.length;
+  for(const [setting,value,problem] of [['compression.threshold','many','type'],['display.show_reasoning','no','type'],['display.skin',3,'type'],['agent.service_tier','warp','choice']])
+   assert.deepEqual(await change(setting,value),{state:'invalid',problem},`${setting} ${String(value)}`);
+  // A list and a group stay read-only; a key the description does not name is unknown.
+  assert.deepEqual(await change('fallback_providers','b'),{state:'invalid',problem:'shape'});
+  assert.deepEqual(await change('display.extra','x'),{state:'invalid',problem:'shape'});
+  assert.deepEqual(await change('nowhere.at_all','x'),{state:'unknown'});
+  // A described key whose group the profile's values do not hold could be nested or one literal key: it is refused.
+  fake.settings.configSchema.fields['monitoring.other.service.name']={type:'string',description:'Monitoring → Other',category:'monitoring'};
+  assert.deepEqual(await change('monitoring.other.service.name','x'),{state:'unknown'});
+  // A refused family and a held key are refused before the Engine is asked.
+  assert.deepEqual(await change('auxiliary.vision.api_key','sk-x'),{state:'notAllowed'});
+  assert.deepEqual(await change('bot_desktop.auto_start',false),{state:'held'});
+  // Only a listed setting is written Company-wide; a described one names its Agent.
+  assert.deepEqual(await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,setting:'display.skin',value:'x'})),{state:'unknown'});
+  // A person who is not an Administrator changes nothing.
+  assert.deepEqual(await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(database({owner:false}).db,{company,agent:writer,setting:'display.skin',value:'x'})),{state:'notAllowed'});
+  assert.equal(requestsOf(fake,'PUT').length,puts,'no refused write reached the Engine');
+  assert.equal(logged.length,rowsBefore,'and none was logged');
+  // A write the Engine did not keep is not kept, and leaves no log row.
+  fake.settings.staleConfig=true;
+  assert.equal((await change('display.skin','ember')).state,'mismatch');
+  assert.equal(logged.length,rowsBefore,'a write the Engine dropped is not logged');
+ } finally { await fake.close(); }
+});
