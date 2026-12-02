@@ -136,6 +136,8 @@ function installDirectory(t) {
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const folder of ['scripts','bin','lib','supabase/migrations','state']) mkdirSync(join(directory,folder),{recursive:true});
  for(const file of ['install.sh','install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+ // A source checkout names its owner in lib/repository.json (#1217), which the installer reads for a source update.
+ mkdirSync(join(directory,'lib'),{recursive:true}); copyFileSync('lib/repository.json',join(directory,'lib/repository.json'));
  writeFileSync(join(directory,'bin/docker'),dockerShim,{mode:0o755});
  const commands=join(directory,'commands');
  const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`,INSTALL_ENV:join(process.cwd(),'lib/install-env.mjs'),COMMANDS:commands,GH_TOKEN:'',STATE:join(directory,'state')};

@@ -6,6 +6,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { appOrigin } from './lane.mjs';
 import { apps } from '../lib/app-catalogue.mjs';
+import { repository } from '../lib/repository.mjs';
 
 // #30, Settings, Apps. RS Learning runs on its own profile in a fake Engine whose MCP catalogue and sign-ins answer as the
 // pinned release's do; Lead, its main Agent, keeps that profile. The list and each app's state come from that Engine; the
@@ -209,7 +210,7 @@ test('picking Open Design opens the command card filled in, in English and Arabi
  await expect(page.locator('#own-command')).toHaveValue('node');
  await expect(page.locator('#own-args')).toHaveValue(preset.args.join('\n'));
  await expect(page.locator('#app-guide')).toHaveText('How to put Open Design in the work sandbox and start it');
- await expect(page.locator('#app-guide')).toHaveAttribute('href','https://github.com/omarabdo516/gtmworks/blob/main/docs/open-design.md');
+ await expect(page.locator('#app-guide')).toHaveAttribute('href',`https://github.com/${repository}/blob/main/docs/open-design.md`);
  await page.screenshot({path:test.info().outputPath('open-design-preset.png')});
  await page.locator('#own-add').click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=apps$/);

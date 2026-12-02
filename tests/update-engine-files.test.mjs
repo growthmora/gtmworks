@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, copyF
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { repository } from '../lib/repository.mjs';
 
 // #554: an update copies the target release's files, its Engine files (scripts/engine-*) among them, before it applies
 // its migrations. One that fails before its Engines start leaves the previous release serving, and its own Engine files
@@ -69,13 +70,16 @@ function installFolder(t, mode, { before = 'engines' } = {}) {
   const installer = readFileSync('scripts/install.sh', 'utf8');
   let command;
   if (mode === 'release') {
-    const image = `ghcr.io/omarabdo516/gtmworks:1.2.3@sha256:${'a'.repeat(64)}`;
-    const sandboxImage = `ghcr.io/omarabdo516/gtmworks-sandbox:1.2.3@sha256:${'b'.repeat(64)}`;
+    const image = `ghcr.io/${repository}:1.2.3@sha256:${'a'.repeat(64)}`;
+    const sandboxImage = `ghcr.io/${repository}-sandbox:1.2.3@sha256:${'b'.repeat(64)}`;
     writeFileSync(join(directory, 'install.sh'), installer.replace('release_image=', 'release_image=' + image).replace('sandbox_image=', 'sandbox_image=' + sandboxImage));
     writeFileSync(join(directory, 'docker-compose.install.yml'), `name: gtmworks-install\nservices:\n  db:\n    image: ${image}\n`);
     command = ['install.sh', 'update'];
   } else {
     writeFileSync(join(directory, 'scripts/install.sh'), installer);
+    // A source checkout names its owner in lib/repository.json (#1217), which the installer reads for a source update.
+    mkdirSync(join(directory, 'lib'), { recursive: true });
+    writeFileSync(join(directory, 'lib/repository.json'), readFileSync('lib/repository.json', 'utf8'));
     command = ['scripts/install.sh', 'update', 'main'];
   }
   const commands = join(directory, 'commands');
@@ -172,7 +176,7 @@ for (const mode of ['source', 'release']) {
 for (const before of ['engines', 'hermes']) {
   test(`a release update of ${before === 'hermes' ? 'the release before one Engine per Company' : 'this release'} whose Engine does not start records the previous release again`, t => {
     const install = installFolder(t, 'release', { before });
-    const serving = `ghcr.io/omarabdo516/gtmworks:1.2.2@sha256:${'d'.repeat(64)}\n`;
+    const serving = `ghcr.io/${repository}:1.2.2@sha256:${'d'.repeat(64)}\n`;
     writeFileSync(join(install.directory, '.install-release'), serving);
     const failed = install.run({ ENGINE_EXIT: '1', GTMWORKS_ENGINE_WAIT: '1', OLD_HERMES: before === 'hermes' ? 'old-hermes-1' : '' });
     assert.notEqual(failed.status, 0);
@@ -183,7 +187,7 @@ for (const before of ['engines', 'hermes']) {
 
 test('a release update that fails before its Engines start records no release', t => {
   const install = installFolder(t, 'release');
-  writeFileSync(join(install.directory, '.install-release'), `ghcr.io/omarabdo516/gtmworks:1.2.2@sha256:${'d'.repeat(64)}\n`);
+  writeFileSync(join(install.directory, '.install-release'), `ghcr.io/${repository}:1.2.2@sha256:${'d'.repeat(64)}\n`);
   const failed = install.run({ MIGRATION_EXIT: '3' });
   assert.equal(failed.status, 3, failed.stderr);
   assert.equal(existsSync(join(install.directory, '.install-release')), false);

@@ -71,17 +71,20 @@ elif [ "$operation" = update ]; then
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
   ref=${2:-main}
   case "$ref" in ''|*[!a-zA-Z0-9._/-]*) echo 'Invalid version reference.' >&2; exit 1;; esac
+  # The repository, by the owner its one place names (lib/repository.json in this checkout, #1217).
+  repository=$(sed -n 's/^ *"owner": *"\([a-zA-Z0-9-]*\)".*/\1/p' lib/repository.json 2> /dev/null || true)/gtmworks
+  [ "$repository" != /gtmworks ] || { echo 'lib/repository.json names no owner: this checkout is not whole.' >&2; exit 1; }
   echo "Downloading update source: $ref"
   docker run --rm -e GH_TOKEN -v "$PWD:/install" alpine:3.21 sh -ec '
     if [ -n "${GH_TOKEN:-}" ]; then
       wget -qO /install/.install-lock/source.tgz --header "Authorization: Bearer $GH_TOKEN" \
-        "https://api.github.com/repos/omarabdo516/gtmworks/tarball/$1"
+        "https://api.github.com/repos/$2/tarball/$1"
     else
-      wget -qO /install/.install-lock/source.tgz "https://codeload.github.com/omarabdo516/gtmworks/tar.gz/$1"
+      wget -qO /install/.install-lock/source.tgz "https://codeload.github.com/$2/tar.gz/$1"
     fi
     echo "Extracting update source..."
     tar -xzf /install/.install-lock/source.tgz -C /install --strip-components=1
-  ' sh "$ref"
+  ' sh "$ref" "$repository"
 elif [ "$operation" != install ]; then
   echo 'Usage: sh scripts/install.sh [update [ref] | backup [directory] | restore <archive>]' >&2; exit 1
 fi

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { load } from 'js-yaml';
+import { owner } from '../lib/repository.mjs';
 
 // The tree is published as a public repository (#324); these checks keep it fit to be read by anyone.
 // Patterns naming private places are assembled from pieces so this file does not match itself.
@@ -115,7 +116,7 @@ test('the README install, update, backup and restore are the only way described 
 });
 
 test('no link to a private place', () => {
- for (const pattern of [new RegExp(piece('omarabdo516/', 'aios-saas')), new RegExp(piece('kit', 'chen|hermes-', 'system|rs-', 'aios'), 'i')]) {
+ for (const pattern of [new RegExp(piece(`${owner}/`, 'aios-saas')), new RegExp(piece('kit', 'chen|hermes-', 'system|rs-', 'aios'), 'i')]) {
   assert.deepEqual(offenders(pattern), [], String(pattern));
  }
  // Issues and pull requests numbered below 284 belong to the private archive, whatever repository they are in.

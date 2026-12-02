@@ -7,12 +7,13 @@ import { spawnSync } from 'node:child_process';
 import { load } from 'js-yaml';
 import { releaseCompose, releaseInstaller, writeReleaseAssets } from '../scripts/release-assets.mjs';
 import { installJob } from './install-job.mjs';
+import { repository } from '../lib/repository.mjs';
 
 // Every release publishes one tested image and a GitHub Release whose compose file and install script are all an
 // install needs (#49). The source install keeps building from a checkout until a later ticket switches it.
-const app='ghcr.io/omarabdo516/gtmworks:1.2.3@sha256:'+'a'.repeat(64);
+const app=`ghcr.io/${repository}:1.2.3@sha256:`+'a'.repeat(64);
 // The work sandbox image every Company's sandbox runs (#392): a second image of the same release, pinned the same way.
-const sandbox='ghcr.io/omarabdo516/gtmworks-sandbox:1.2.3@sha256:'+'b'.repeat(64);
+const sandbox=`ghcr.io/${repository}-sandbox:1.2.3@sha256:`+'b'.repeat(64);
 const sourceCompose=readFileSync('docker-compose.install.yml','utf8');
 const sourceInstaller=readFileSync('scripts/install.sh','utf8');
 const pinnedImages=load(sourceCompose).services;
@@ -70,7 +71,7 @@ test('the release compose file pins every image by digest and runs the released 
 });
 
 test('the release compose file refuses an app reference without a digest', () => {
- for(const reference of ['ghcr.io/omarabdo516/gtmworks:1.2.3','ghcr.io/omarabdo516/gtmworks@sha256:abc','x y@sha256:'+'a'.repeat(64)])
+ for(const reference of [`ghcr.io/${repository}:1.2.3`,`ghcr.io/${repository}@sha256:abc`,'x y@sha256:'+'a'.repeat(64)])
   assert.throws(()=>releaseCompose(sourceCompose,reference),/digest/);
  assert.throws(()=>releaseCompose(sourceCompose.replace('build: .','build: ./other'),app),/build/);
 });
@@ -88,8 +89,8 @@ test('the release files are written together from the source files alone', t => 
 // tag and a digest, so a tag pushed again cannot change what every Company's sandbox runs. A source checkout builds it.
 test('a release pins the work sandbox image every Company runs, by tag and digest', t => {
  const script=releaseInstaller(sourceInstaller,app,sandbox);
- assert.match(script,/^sandbox_image=ghcr\.io\/omarabdo516\/gtmworks-sandbox:1\.2\.3@sha256:b{64}$/m);
- assert.throws(()=>releaseInstaller(sourceInstaller,app,'ghcr.io/omarabdo516/gtmworks-sandbox:1.2.3'),/digest/);
+ assert.match(script,new RegExp(`^sandbox_image=ghcr\\.io/${repository}-sandbox:1\\.2\\.3@sha256:b{64}$`,'m'));
+ assert.throws(()=>releaseInstaller(sourceInstaller,app,`ghcr.io/${repository}-sandbox:1.2.3`),/digest/);
  assert.throws(()=>releaseInstaller(sourceInstaller,app),/digest/);
  const local='localhost:5000/gtmworks-sandbox@sha256:'+'d'.repeat(64);
  assert.match(releaseInstaller(sourceInstaller,app,local),new RegExp(`^sandbox_image=${local.replace(/[.]/g,'\\.')}$`,'m'));
@@ -116,7 +117,7 @@ test('the release install script is the source installer with the released image
  assert.match(sourceInstaller,/^sandbox_image=$/m);
  assert.throws(()=>releaseInstaller(sourceInstaller.replace(/^release_image=$/m,''),app,sandbox),/release_image/);
  assert.throws(()=>releaseInstaller(sourceInstaller.replace(/^sandbox_image=$/m,''),app,sandbox),/sandbox_image/);
- assert.throws(()=>releaseInstaller(sourceInstaller,'ghcr.io/omarabdo516/gtmworks:latest',sandbox),/digest/);
+ assert.throws(()=>releaseInstaller(sourceInstaller,`ghcr.io/${repository}:latest`,sandbox),/digest/);
 });
 
 // Every path the source installer and its compose file read from the checkout (relative mounts, the lib folder the
@@ -566,7 +567,7 @@ function promote(t,{releases,tag}) {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-promote-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  const step=workflow.jobs.promote.steps.find(step=>/stable/.test(step.name||''));
- const image='ghcr.io/omarabdo516/gtmworks';
+ const image=`ghcr.io/${repository}`;
  const digestOf=version=>`sha256:${version.replace(/\D/g,'').padStart(64,'0')}`;
  const script=`set -eo pipefail
 digest_of() { printf 'sha256:%064d' "$(printf '%s' "$1" | tr -dc 0-9)"; }
@@ -587,7 +588,7 @@ docker() {
  esac
 }
 ${step.run}`;
- const result=spawnSync('bash',['-c',script],{encoding:'utf8',env:{...process.env,IMAGE:image,GITHUB_REPOSITORY:'omarabdo516/gtmworks',
+ const result=spawnSync('bash',['-c',script],{encoding:'utf8',env:{...process.env,IMAGE:image,GITHUB_REPOSITORY:repository,
   RELEASES:releases.join(' '),TAG_NAME:tag,DIGEST:digestOf(tag),GH_TOKEN:'',STATE:directory}});
  const moved=name=>existsSync(join(directory,name))?readFileSync(join(directory,name),'utf8'):null;
  return {result,stable:moved('stable'),latest:moved('latest'),digestOf};
@@ -837,7 +838,7 @@ test('the release workflow takes nothing from the run that started it but the id
 });
 
 // Runs the provenance step with gh replaced by GitHub's API answers from files; a list answer is a stream of pages.
-const repo='omarabdo516/gtmworks',sha='1'.repeat(40),other='2'.repeat(40);
+const repo=repository,sha='1'.repeat(40),other='2'.repeat(40);
 const ghShim=`gh() {
  [[ $1 == api ]] || return 1; shift
  printf '%s\\n' "$*" >> "$STUB/calls"
@@ -889,7 +890,7 @@ function provenance(t,{path='.github/workflows/release-tag.yml',branch='v1.2.3',
  writeFileSync(output,'');
  const step=workflow.jobs.provenance.steps.find(step=>step.id==='provenance');
  const result=spawnSync('bash',['-c',`set -eo pipefail\n${ghShim}\n${registryShim}\n${step.run}`],{encoding:'utf8',env:{...process.env,STUB:directory,
-  GITHUB_OUTPUT:output,GITHUB_REPOSITORY:repo,GH_TOKEN:'',WORKFLOW_PATH:path,EVENT:'push',HEAD_BRANCH:branch,HEAD_SHA:head,IMAGE:'ghcr.io/omarabdo516/gtmworks'}});
+  GITHUB_OUTPUT:output,GITHUB_REPOSITORY:repo,GH_TOKEN:'',WORKFLOW_PATH:path,EVENT:'push',HEAD_BRANCH:branch,HEAD_SHA:head,IMAGE:`ghcr.io/${repository}`}});
  const outputs=Object.fromEntries(readFileSync(output,'utf8').split('\n').filter(Boolean).map(line=>line.split(/=(.*)/s).slice(0,2)));
  const calls=existsSync(join(directory,'calls'))?readFileSync(join(directory,'calls'),'utf8'):'';
  return {result,outputs,calls};
@@ -907,7 +908,7 @@ test('a tag publishes only its exact commit, reviewed onto main and passed by th
  assert.match(proven.result.stdout,/CI run 7/);
  // Every list is read page by page for this exact commit, and the jobs of the run's latest attempt only.
  assert.match(proven.calls,new RegExp(`--paginate repos/${repo}/actions/workflows/ci\\.yml/runs\\?event=push&branch=main&head_sha=${sha}&per_page=100`));
- assert.match(proven.calls,/--paginate repos\/omarabdo516\/gtmworks\/actions\/runs\/7\/jobs\?filter=latest&per_page=100/);
+ assert.match(proven.calls,new RegExp(`--paginate repos/${repository}/actions/runs/7/jobs\\?filter=latest&per_page=100`));
  assert.match(proven.calls,new RegExp(`compare/${sha}\\.\\.\\.main`));
  // An annotated tag is followed to its commit.
  const annotated=provenance(t,{files:{...reviewedTag(),ref:{object:{type:'tag',sha:other}},annotated:{object:{type:'commit',sha}}}});
@@ -950,7 +951,7 @@ test('main publishes the newest commit whose required CI check passed, even afte
  assert.equal(proven.result.status,0,proven.result.stderr);
  assert.deepEqual(proven.outputs,{sha,tag:'main',release:''});
  assert.match(proven.calls,new RegExp(`compare/${'3'.repeat(40)}\\.\\.\\.${sha}`),'the published commit is compared with this one');
- assert.match(proven.calls,/buildx imagetools inspect --raw ghcr\.io\/omarabdo516\/gtmworks:main/);
+ assert.match(proven.calls,new RegExp(`buildx imagetools inspect --raw ghcr\\.io/${repository}:main`));
  // Nothing published yet, or an image from before the revision was recorded: this commit is published.
  for(const [name,changes] of [['no image',{published:undefined}],['no revision',{published:publishedIndex(null)}]]) {
   const run=provenance(t,{...ci,files:files(changes)});
