@@ -75,5 +75,6 @@
   "hubErrorCurrent": "It has no update now.",
   "hubErrorAbsent": "It is not there any more.",
   "hubErrorNotOwn": "This agent shares its profile with another agent, so a skill for it alone can’t be installed.",
-  "hubErrorFailed": "It could not be done. Try again."
+  "hubErrorFailed": "It could not be done. Try again.",
+  "hubUpdateUnknown": "The hub can’t say now whether it has an update."
 }
