@@ -2,7 +2,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
-import { localeFor } from '@/lib/i18n.mjs';
 import { AgentFace } from '@/components/agent-face';
 import { Greeting } from '@/components/face-moments';
 import { ShellIcon } from '@/components/shell-icon';
@@ -36,14 +35,14 @@ export type ShownAgent={agent:DetailsAgent,empty:EmptyChat,details:AgentDetailsV
 // Conversation with the picked Agent. `newAgent` (design-reference: openLeadForAgent): the composer is focused, its
 // example is an Agent to ask for, and one hint line above it says Lead makes the Agent right away. `isNew`: an Agent Lead
 // made at this person's request, opened by them for the first time (#13). The hint line also links to the ready-made
-// gallery (#14), for every Member who may write (#189), which `gallery` opens over the chat (?new=ready); leaving it gives
-// the focus back to the composer.
-// `askOf`: the Owners a Manager or a Contributor asks for an Agent instead (#17). In a team, a line at the top says the
+// gallery (#14), which `gallery` opens over the chat (?new=ready); leaving it gives the focus back to the composer. Both
+// are the Owner's alone (#1012).
+// `askOf`: the Owners a Manager or a Contributor tells when they want an Agent, named on a fresh Lead's chat (#17). In a team, a line at the top says the
 // chat is between this person and the Agent only (#25). `noModel` (#422): the Company has no model at all, so one line
 // above the composer says so before anyone writes, with the way to Settings for the Owner (`owner`) and the Owner to
 // ask for anyone else.
-export default function AgentChat({slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],first,invites,noModel=null}:{slug:string,company:string,agent:DetailsAgent|null,details:AgentDetailsView|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,alone:boolean,roles:ReadyRole[],owner:boolean,owners:string[]}|null,agents?:ShownAgent[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null}) {
- const {t,language}=useI18n(); const router=useRouter();
+export default function AgentChat({slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],first,invites,noModel=null}:{slug:string,company:string,agent:DetailsAgent|null,details:AgentDetailsView|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,alone:boolean,roles:ReadyRole[]}|null,agents?:ShownAgent[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null}) {
+ const {t}=useI18n(); const router=useRouter();
  // One Conversation per Agent, made the first time it is needed: coming back to an Agent whose send failed keeps the
  // Conversation and its send key, so a retry is the same send and the Engine starts nothing twice (#355 review).
  const conversations=useRef(new Map<string,string>());
@@ -94,9 +93,9 @@ export default function AgentChat({slug,company,agent,details,writer,team=false,
    </div></div>
    <div className="composer-area" ref={composer}>{current&&writer&&noModel&&<div className="new-hint" role="note" data-no-model><ShellIcon name="cpu" className="new-hint__ic"/><p className="new-hint__t">{t('noModelLine')}{!noModel.owner&&` ${t('noModelAskOwner')}`}</p>
     {noModel.owner&&<Link className="link-btn new-hint__alt" href={overlayHref(slug,'models')}>{t('noModelConnect')}</Link>}</div>}
-    {current&&writer&&opening&&<div className="new-hint" role="note"><ShellIcon name="userPlus" className="new-hint__ic"/><p className="new-hint__t">{!askOf?t('newAgentHint',current.name):askOf.length?t('newAgentHintMember',current.name,new Intl.ListFormat(localeFor(language),{type:'conjunction'}).format(askOf)):t('newAgentHintMemberAnyOwner',current.name)}</p>
+    {current&&writer&&opening&&<div className="new-hint" role="note"><ShellIcon name="userPlus" className="new-hint__ic"/><p className="new-hint__t">{t('newAgentHint',current.name)}</p>
     <Link className="link-btn new-hint__alt" href={`/c/${slug}/chat?new=ready`}>{t('newAgentReadyMade')}</Link></div>}
-    {current&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} agent={current.id} companyName={gallery.company} alone={gallery.alone} lead={current.name} roles={gallery.roles} owner={gallery.owner} owners={gallery.owners}/></Suspense>}
+    {current&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} agent={current.id} companyName={gallery.company} alone={gallery.alone} lead={current.name} roles={gallery.roles}/></Suspense>}
     {current&&(writer?<MessageBox key={`${opening}`} ref={box} focus={opening&&!gallery} placeholder={opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files)=>{
     setSending(true);
     let failure:string|null; let run:string|undefined;

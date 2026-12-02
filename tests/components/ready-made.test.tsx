@@ -17,10 +17,10 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 let answer: (response: Response) => void = () => {};
 const sent = vi.fn<(body: { conversation: string, role?: string, message?: string }) => void>();
 afterEach(() => { vi.useRealTimers(); replace.mockReset(); sent.mockReset(); vi.unstubAllGlobals(); });
-const gallery = async ({ owner = true, owners = [], language = 'en' }: { owner?: boolean, owners?: string[], language?: Language } = {}) => {
+const gallery = async ({ language = 'en' }: { language?: Language } = {}) => {
  vi.stubGlobal('fetch', (_: string, init: RequestInit) => { sent(JSON.parse(String(init.body))); return new Promise<Response>(resolve => { answer = resolve; }); });
  const lead = language === 'ar' ? 'ليد' : 'Lead';
- return render(<LanguageProvider language={language}><ReadyMade slug="rs-learning" company="c-1" agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(language, false)} owner={owner} owners={owners}/></LanguageProvider>);
+ return render(<LanguageProvider language={language}><ReadyMade slug="rs-learning" company="c-1" agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(language, false)}/></LanguageProvider>);
 };
 
 test('Add it asks Lead for the role and opens the Conversation once the message is sent', async () => {
@@ -89,24 +89,9 @@ test('the Owner\'s empty search keeps "Start from scratch" too', async () => {
  await expect.poll(() => replace.mock.calls).toEqual([['/c/rs-learning/chat?new=agent']]);
 });
 
-test('a Manager or a Contributor asks for a role: every card says "Ask for it", and the line names Lead and the Owner', async () => {
- const screen = await gallery({ owner: false, owners: ['Omar'] });
- await expect.element(screen.getByText('Pick a role and ask Lead. It prepares a proposal, and the agent is only created when Omar approves. This list is private to the RS Learning workspace.', { exact: true })).toBeVisible();
- for (const role of ['Meta ads manager', 'Ad critic', 'SEO content writer', 'Numbers analyst', 'Website coding agent']) {
-  await expect.element(screen.getByRole('button', { name: `Ask for ${role}` })).toHaveTextContent('Ask for it');
- }
- await screen.getByRole('button', { name: 'Ask for SEO content writer' }).click();
- await expect.poll(() => sent.mock.calls.length).toBe(1);
- expect(sent.mock.calls[0][0]).toMatchObject({ role: 'writer' });
- expect(sent.mock.calls[0][0]).not.toHaveProperty('message');
- answer(new Response('{}', { status: 200 }));
- await expect.poll(() => replace.mock.calls.length).toBe(1);
- expect(replace.mock.calls[0][0]).toBe(`/c/rs-learning/conversations/${sent.mock.calls[0][0].conversation}`);
-});
-
 test('a second press or a retry asks once: the same Conversation and the same message', async () => {
- const screen = await gallery({ owner: false, owners: ['Omar'] });
- const button = screen.getByRole('button', { name: 'Ask for SEO content writer' });
+ const screen = await gallery();
+ const button = screen.getByRole('button', { name: 'Add SEO content writer' });
  const field = button.element() as HTMLButtonElement;
  // Two presses before the first can answer; a press while it is on its way is blocked, and a retry keeps the same ask.
  field.click(); field.click();
@@ -125,27 +110,15 @@ test('a second press or a retry asks once: the same Conversation and the same me
  expect(replace.mock.calls[0][0]).toBe(`/c/rs-learning/conversations/${first.conversation}`);
 });
 
-test('"Ask Lead" in the foot closes the gallery and returns to Lead\'s chat', async () => {
- const screen = await gallery({ owner: false, owners: ['Omar'] });
- await expect.element(screen.getByRole('button', { name: 'Ask Lead', exact: true })).toBeVisible();
- await screen.getByRole('button', { name: 'Ask Lead', exact: true }).click();
- await expect.poll(() => replace.mock.calls).toEqual([['/c/rs-learning/chat?new=agent']]);
- expect(sent).not.toHaveBeenCalled();
-});
-
-test('"Ask Lead" in the empty search closes the gallery too', async () => {
- const screen = await gallery({ owner: false, owners: ['Omar'] });
- await screen.getByRole('searchbox', { name: 'Search ready-made agents' }).fill('zzz');
- await expect.element(screen.getByText('No ready-made agent matches “zzz”', { exact: true })).toBeVisible();
- await screen.getByRole('button', { name: 'Ask Lead', exact: true }).first().click();
- await expect.poll(() => replace.mock.calls).toEqual([['/c/rs-learning/chat?new=agent']]);
-});
-
-test('in Arabic a Member asks for a role and the line names the Owner too', async () => {
- const screen = await gallery({ owner: false, owners: ['عمر'], language: 'ar' });
- await expect.element(screen.getByText('اختار دور واطلبه من ليد. هيجهّز اقتراح، والوكيل بيتعمل بس لما عمر يوافق. القايمة دي خاصة بمساحة RS Learning.', { exact: true })).toBeVisible();
- await expect.element(screen.getByRole('button', { name: 'اطلب كاتب محتوى SEO' })).toHaveTextContent('اطلبه');
- await expect.element(screen.getByRole('button', { name: 'اطلبه من ليد', exact: true }).first()).toBeVisible();
+// #1012: the gallery is the Owner's alone, so nothing in it asks for a role or says a proposal waits for approval.
+test('nothing in the gallery asks for a role, in English or in Arabic', async () => {
+ for (const language of ['en', 'ar'] as const) {
+  const screen = await gallery({ language });
+  const words = document.querySelector('[role="dialog"]')!.textContent!;
+  for (const ask of language === 'en' ? ['Ask for it', 'prepares a proposal', 'Ask Lead'] : ['اطلبه', 'هيجهّز اقتراح']) expect(words).not.toContain(ask);
+  await expect.element(screen.getByRole('button', { name: language === 'en' ? 'Add SEO content writer' : 'ضيف كاتب محتوى SEO' })).toBeVisible();
+  await screen.unmount();
+ }
 });
 
 test('a send still on its way when the gallery closes does not move the page that took its place', async () => {
