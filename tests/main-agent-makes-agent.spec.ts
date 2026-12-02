@@ -50,7 +50,13 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
+// An Enter before React hydrated the server-drawn box sends nothing and leaves the words in it (#1077): the press waits
+// until the box has its handlers.
+const send=async(page:Page,text:string)=>{
+ const box=page.getByLabel('Message',{exact:true});
+ await expect.poll(()=>box.evaluate(node=>Object.getOwnPropertyNames(node).some(name=>name.startsWith('__reactProps$')))).toBe(true);
+ await box.fill(text); await box.press('Enter');
+};
 const tile=(page:Page,name:string)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new)').filter({hasText:name});
 let made='';
 
