@@ -7,6 +7,8 @@
 #   deps     install the dependencies when package-lock.json changed or node_modules is missing
 #   docker   start dockerd if no daemon answers, and wait until one does; a pid file left from before the machine
 #            restarted is removed first (#522)
+#   stamp    record node_modules as the lock file's, so `deps` installs nothing: for CI, which restores node_modules
+#            from a cache keyed by the lock file's hash (#1221)
 #   browser  install the Chromium this checkout's Playwright pins when it is not on the machine yet
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,9 +16,16 @@ stamp=node_modules/.gtmworks-lock-hash
 log_dir=${TMPDIR:-/tmp}
 docker_run_dir=${GTMWORKS_DOCKER_RUN_DIR:-/var/run}
 
+lock_hash() { sha256sum package-lock.json | cut -d' ' -f1; }
+
+stamp() {
+ [[ -d node_modules ]] || { echo 'no node_modules to record as the lock file'"'"'s' >&2; return 1; }
+ lock_hash > "$stamp"
+}
+
 deps() {
  local hash
- hash=$(sha256sum package-lock.json | cut -d' ' -f1)
+ hash=$(lock_hash)
  if [[ -d node_modules && -f $stamp && $(cat "$stamp") == "$hash" ]]; then return 0; fi
  echo 'Installing dependencies (package-lock.json changed)…'
  npm ci --no-audit --no-fund > "$log_dir/gtmworks-npm-ci.log" 2>&1 || { tail -20 "$log_dir/gtmworks-npm-ci.log" >&2; return 1; }
@@ -83,7 +92,8 @@ case ${1:-hook} in
   echo 'Cloud session ready: run `npm run cloud:up` to start the local app (docs/agents/cloud-verify.md).'
   ;;
  deps) deps ;;
+ stamp) stamp ;;
  docker) docker_up wait ;;
  browser) browser ;;
- *) echo 'usage: scripts/cloud-session-setup.sh [hook|deps|docker|browser]' >&2; exit 2 ;;
+ *) echo 'usage: scripts/cloud-session-setup.sh [hook|deps|stamp|docker|browser]' >&2; exit 2 ;;
 esac
