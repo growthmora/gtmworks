@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import { SpeechToText, FallbackModel, ImagesMadeWith, AgentFallbackModel, AgentLearningFact, DefaultModel, EachAgent, AgentModel, DefaultEffort, type AgentModels, type ModelOption, type ImageOption } from '@/app/settings-models';
+import { SpeechToText, FallbackModel, ImagesMadeWith, SideJobs, AgentFallbackModel, AgentLearningFact, DefaultModel, EachAgent, AgentModel, DefaultEffort, type AgentModels, type ModelOption, type ImageOption, type SideJob } from '@/app/settings-models';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
 import en from '@/lib/messages/en.json';
@@ -575,6 +575,72 @@ test('a Company with no image backend is told so, and a member reads what makes 
   const unread = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001135" owner agents={imageTeam([null])} options={null}/>);
   await expect.element(unread.getByText(en.settingsImagesUnreadNow)).toBeVisible();
 });
+// #1262: the models of Hermes's side jobs. The jobs are the ones the Engine describes, named in its words; each says what
+// every Agent uses for it, the Engine's own choice when nobody picked one, and an Administrator applies a model from the
+// Company's choices, or the Engine's choice, to every Agent. A member reads each with no control.
+const jobs: SideJob[] = [{ job: 'vision', name: 'Vision' }, { job: 'title_generation', name: 'Title Generation' }, { job: 'made_up_job', name: 'Made Up Job' }];
+const jobTeam = (held: (Record<string, string | null> | null)[]) => held.map((sideJobs, at) => agent({ id: `job-${at}`, name: ['Lead', 'Writer', 'Ads'][at], sideJobs }));
+const jobLine = (job: string) => document.querySelector(`#md-job-${job}-held`)?.textContent;
+test('the side jobs the Engine describes are listed, each saying the Engine chooses until a model is applied to every Agent', async () => {
+  const engine = heldAnswer();
+  const company = '20000000-0000-0000-0000-000000001262';
+  const none = { vision: null, title_generation: null, made_up_job: null };
+  const screen = await renderNode(<><ToastHost/><SideJobs readAt={Date.now()} company={company} owner agents={jobTeam([none, { ...none, vision: opus }])} jobs={jobs} options={options}/></>);
+  // Every job the description names is listed, a made-up one too, and one nobody picked says the Engine chooses.
+  for (const job of jobs) await expect.element(screen.getByRole('group', { name: job.name })).toBeVisible();
+  await expect.poll(() => jobLine('title_generation')).toBe(en.settingsSideJobsAll.replace('{0}', en.settingsSideJobsEngineChoice));
+  await expect.poll(() => jobLine('vision')).toBe(en.settingsSideJobsDiffer.replace('{0}', '1').replace('{1}', '2').replace('{2}', en.settingsSideJobsEngineChoice));
+  // Picking sends nothing; the apply does, for that one job, once confirmed.
+  const title = screen.getByRole('group', { name: 'Title Generation' });
+  await title.getByRole('combobox', { name: en.settingsSideJobsModelField.replace('{0}', 'Title Generation') }).selectOptions(opus);
+  expect(engine.sent).toEqual([]);
+  await title.getByRole('button', { name: en.settingsApply }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(1);
+  expect(engine.sent[0]).toEqual({ url: '/api/agent-settings', method: 'POST', body: { company, sideJob: 'title_generation', value: opus } });
+  engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'job-0', name: 'Lead', outcome: 'written' }, { agent: 'job-1', name: 'Writer', outcome: 'refused' }] });
+  // The Agent whose write was not kept is named; the others hold it.
+  await expect.element(title.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
+  await expect.poll(() => jobLine('title_generation')).toBe(en.settingsSideJobsDiffer.replace('{0}', '1').replace('{1}', '2').replace('{2}', opus));
+  // Leaving one to the Engine asks first, naming the Agent that holds another, and sends no model.
+  const vision = screen.getByRole('group', { name: 'Vision' });
+  await vision.getByRole('button', { name: en.settingsApply }).click();
+  const dialog = screen.getByRole('dialog', { name: en.settingsSideJobsConfirm.replace('{0}', en.settingsSideJobsEngineChoice).replace('{1}', 'Vision') });
+  await expect.element(dialog.getByText('Writer')).toBeVisible();
+  await dialog.getByRole('button', { name: en.settingsApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(2);
+  expect(engine.sent[1]).toEqual({ url: '/api/agent-settings', method: 'POST', body: { company, sideJob: 'vision', value: null } });
+  engine.answer(200, { value: null, savedAt: Date.now(), agents: [{ agent: 'job-0', name: 'Lead', outcome: 'unchanged' }, { agent: 'job-1', name: 'Writer', outcome: 'written' }] });
+  await expect.element(screen.getByText(en.settingsSideJobsApplied.replace('{0}', 'Vision'))).toBeVisible();
+  await expect.poll(() => jobLine('vision')).toBe(en.settingsSideJobsAll.replace('{0}', en.settingsSideJobsEngineChoice));
+  // A side job the Engine no longer has says so.
+  await screen.getByRole('group', { name: 'Made Up Job' }).getByRole('button', { name: en.settingsApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(3);
+  engine.answer(400, { error: 'settingUnknown' });
+  await expect.element(screen.getByRole('group', { name: 'Made Up Job' }).getByRole('alert')).toHaveTextContent(en.settingsSideJobsGone);
+  expect(refresh).not.toHaveBeenCalled();
+  await screen.unmount();
+});
+
+test('a member reads every side job with no control, and a read that failed or found none says so, in both languages', async () => {
+  const member = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001263" owner={false}
+    agents={jobTeam([{ vision: opus }, { vision: opus }])} jobs={jobs.slice(0, 1)} options={options}/>, 'ar');
+  await expect.poll(() => jobLine('vision')).toBe(ar.settingsSideJobsAll.replace('{0}', opus));
+  expect(document.querySelectorAll('#md-jobs select, #md-jobs .set-actions button')).toHaveLength(0);
+  await expect.element(member.getByText(ar.settingsSideJobsOwnerOnly)).toBeVisible();
+  await member.unmount();
+  const unread = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001264" owner agents={jobTeam([null])} jobs={null} options={options}/>);
+  await expect.element(unread.getByText(en.settingsSideJobsUnreadAll)).toBeVisible();
+  await unread.unmount();
+  const none = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001265" owner agents={jobTeam([{}])} jobs={[]} options={options}/>, 'ar');
+  await expect.element(none.getByText(ar.settingsSideJobsNone)).toBeVisible();
+  await none.unmount();
+  // One Agent's profile not read now is named under each side job, never counted as holding the Engine's choice.
+  const partly = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001266" owner agents={jobTeam([{ vision: null }, null])} jobs={jobs.slice(0, 1)} options={options}/>);
+  await expect.element(partly.getByText(en.settingsSideJobsUnread.replace('{0}', 'Writer'))).toBeVisible();
+  await expect.poll(() => jobLine('vision')).toBe(en.settingsSideJobsAll.replace('{0}', en.settingsSideJobsEngineChoice));
+});
+
 test('after an apply most Agents did not take, the picker keeps the value applied, so applying again retries it', async () => {
   const engine = heldAnswer();
   const screen = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000940" owner agents={team([{ model: null }, { model: null }, { model: null }])} options={options}/>);

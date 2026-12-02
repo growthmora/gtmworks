@@ -20,8 +20,10 @@ export type ModelOption={provider:string,providerName:string,model:string};
 // own `openai_codex` marker for the backend that runs on a ChatGPT sign-in, and the only row gtmworks names in words.
 export type ImageOption={name:string,chatgpt:boolean};
 type ModelSetting={key:string,type:'string'|'number'|'boolean'|'select',choices:string[]|null,default:unknown,value:unknown,limits:{min?:number,max?:number,integer?:boolean}|null,label:string};
-export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,options:ModelOption[],effort:string|null,learning?:'auto'|'ask'|'mixed'|null,settings:ModelSetting[],fallback?:{model:string|null}|null,image?:{name:string|null}|null};
-export type ModelsData={default:{options:ModelOption[]},agents:AgentModels[],images?:{options:ImageOption[]}|null};
+export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,options:ModelOption[],effort:string|null,learning?:'auto'|'ask'|'mixed'|null,settings:ModelSetting[],fallback?:{model:string|null}|null,image?:{name:string|null}|null,sideJobs?:Record<string,string|null>|null};
+// One of Hermes's side jobs (#1262), as the Engine's description names it: its key and its name in the Engine's words.
+export type SideJob={job:string,name:string};
+export type ModelsData={default:{options:ModelOption[]},agents:AgentModels[],images?:{options:ImageOption[]}|null,sideJobs?:{jobs:SideJob[]}|null};
 import type { Named } from './settings-providers';
 
 const modelOf=(option:ModelOption)=>`${option.provider}/${option.model}`;
@@ -235,6 +237,49 @@ export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:st
      </div>
     </ApplyBar>}
  </section>;
+}
+
+// The models of Hermes's side jobs (#1262, spec #1126; vault decisions 0099 and 0101): a Conversation's title, a summary,
+// reading a picture and the others the Engine has. The jobs are the ones the Engine's own description publishes, named in
+// its words (lib/side-jobs.mjs), so one a later Hermes adds shows with no change. Each is applied to every Agent and never
+// stored (app/company-apply.tsx): an Administrator picks one of the models the Company can use, as the default model's
+// choices, or leaves it to the Engine, which runs it on the Agent's own model. A side job nobody picks is never written.
+// The look has no approved design: each job is a row of the section's card with its own picker and apply.
+type HeldSideJob={model:string|null};
+const sideJobKey=(company:string,agent:string,job:string)=>`side-job:${company}:${agent}:${job}`;
+export function SideJobs({company,owner,agents,jobs,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],jobs:SideJob[]|null,options:ModelOption[],readAt:number}) {
+ const {t}=useI18n();
+ return <section className="dp-sec" aria-labelledby="md-h-jobs" id="md-jobs"><Label id="md-h-jobs" info={t('settingsSideJobsHint')}>{t('settingsSideJobs')}</Label>
+  {jobs===null?<div className="panel-card"><p className="panel-empty">{t('settingsSideJobsUnreadAll')}</p></div>
+   :!jobs.length?<div className="panel-card"><p className="panel-empty">{t('settingsSideJobsNone')}</p></div>
+   :<div className="panel-card md-jobs">{jobs.map(job=><SideJobRow key={job.job} company={company} owner={owner} agents={agents} job={job} options={options} readAt={readAt}/>)}</div>}
+  {!owner&&<p className="set-hint">{t('settingsSideJobsOwnerOnly')}</p>}
+ </section>;
+}
+function SideJobRow({company,owner,agents,job,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],job:SideJob,options:ModelOption[],readAt:number}) {
+ const {t}=useI18n();
+ const apply=useCompanyApply<HeldSideJob>({agents,readAt,applied:t('settingsSideJobsApplied',job.name),
+  entries:agents.map(agent=>({key:sideJobKey(company,agent.id,job.job),server:agent.sideJobs?{model:agent.sideJobs[job.job]??null}:null})),
+  valueOf:held=>held.model,heldFor:model=>({model}),request:value=>send('/api/agent-settings',{company,sideJob:job.job,value})});
+ const extra=unlisted(apply.value,options);
+ const rows=[...options,...(extra?[extra]:[])];
+ const id=`md-job-${job.job}`;
+ const engine=t('settingsSideJobsEngine');
+ // In a sentence the Engine's choice reads as a value ("Every agent: the Engine's choice."); the picker's row says it chooses.
+ const choice=t('settingsSideJobsEngineChoice');
+ return <div className="md-job" id={id} role="group" aria-labelledby={`${id}-name`}>
+  <p className="panel-row__t" id={`${id}-name`}><bdi>{job.name}</bdi></p>
+  <ApplyBar apply={apply} id={id} owner={owner} ownerOnly="" nameOf={value=>modelName(value)??choice} textOf={value=>value??choice}
+   words={{all:t('settingsSideJobsAll','{0}'),differ:t('settingsSideJobsDiffer','{0}','{1}','{2}'),unread:t('settingsSideJobsUnread','{0}'),confirm:t('settingsSideJobsConfirm','{0}',job.name),
+    confirmOver:t('settingsSideJobsConfirmOver','{0}'),error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsSideJobsOwnerOnly':code==='settingUnknown'?'settingsSideJobsGone':'settingsSideJobsError')}}>
+   <label className="set-field"><span className="set-label">{t('settingsSideJobsModelField',job.name)}</span>
+    <select className="set-input" id={`${id}-model`} value={apply.value??''} disabled={apply.applying} aria-busy={apply.applying||undefined}
+     onChange={event=>apply.pick(event.target.value||null)}>
+     <option value="">{engine}</option>
+     {rows.map(option=><option key={modelOf(option)} value={modelOf(option)}>{option===extra?modelOf(option):`${option.model} · ${option.providerName}`}</option>)}
+    </select></label>
+  </ApplyBar>
+ </div>;
 }
 
 // One Agent's Fallback model, as its profile holds it (#937): a fact on its page, for every Role. Only the Company's

@@ -20,6 +20,9 @@ import { applyCompanySetting } from '@/lib/company-apply.mjs';
 // The value an Administrator has just changed there is applied to every Agent of the Company with `every: true` and no
 // Agent (#1213): the same Company-wide apply as the default model and the learning mode (lib/company-apply.mjs), its
 // answer naming each Agent's outcome; a refused family, a held key and a value the description refuses write nothing.
+// The model of one of Hermes's side jobs (#1262, lib/side-jobs.mjs) is applied the same way, with `sideJob` and its
+// value (provider/model, or null for the Engine's own choice): only its provider and model are written, never its
+// address or key, which the write path refuses whoever asks.
 const loggedSettings=new Set<unknown>(engineSettings.map(entry=>entry.key));
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -80,6 +83,18 @@ async function save(request:NextRequest,timing:ReturnType<typeof saveClock>,seen
   // Only a setting name this route knows reaches the log line; anything else a caller sent is logged as none.
   seen.company=body.company; seen.setting=body.mode!==undefined?'learning':body.settings!==undefined?'settings':loggedSettings.has(body.setting)?body.setting:null;
   if(body.agent!==undefined&&(typeof body.agent!=='string'||!uuid.test(body.agent))) return reply({error:'settingInvalid'},400);
+  // A side job's model applied to every Agent (#1262): its name and provider/model, or null to leave it to the Engine.
+  // Only its provider and model are ever written; its address and key are not settings this form can name.
+  if(body.sideJob!==undefined) {
+   seen.setting='side_job';
+   if(typeof body.sideJob!=='string'||body.sideJob.length<1||body.sideJob.length>64||!(body.value===null||typeof body.value==='string')
+    ||['agent','setting','every','mode','settings'].some(field=>body[field]!==undefined)) return reply({error:'settingInvalid'},400);
+   if(!await routeAllowed(db,'app/api/agent-settings/route.ts','POST',body.company,user.id)) return reply({error:'settingNotAllowed'},403);
+   timing.mark('allowed');
+   const applied=await applyCompanySetting(db,{company:body.company,setting:'sideJob',key:body.sideJob,value:body.value});
+   if(applied.state!=='applied') return outcomeReply(applied);
+   return outcomeReply({state:'written',sideJob:body.sideJob,value:applied.value,agents:applied.agents});
+  }
   if(body.every!==undefined&&(body.every!==true||body.agent!==undefined||body.mode!==undefined||body.settings!==undefined)) return reply({error:'settingInvalid'},400);
   // A learning mode is "ask" or "auto", for the Company or one Agent (#28, #938).
   if(body.mode!==undefined&&body.mode!=='ask'&&body.mode!=='auto') return reply({error:'settingInvalid'},400);
