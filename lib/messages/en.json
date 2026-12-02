@@ -1832,5 +1832,11 @@
   "businessLineInUse": "Not removed: {0} open cards carry this line. Move them under another line or archive them first.",
   "businessLineInUseOne": "Not removed: one open card carries this line. Move it under another line or archive it first.",
   "businessLineRemoved": "“{0}” is removed. No agent reads it from its next job.",
-  "logActBusinessLineRemoved": "removed the business line"
+  "logActBusinessLineRemoved": "removed the business line",
+  "logActSkillHubInstalledFor": "gave {0} the hub Skill",
+  "logActSkillHubInstalledEvery": "gave every Agent the hub Skill",
+  "logActSkillHubUpdatedFor": "updated {0}’s hub Skill",
+  "logActSkillHubUpdatedEvery": "updated every Agent’s hub Skill",
+  "logActSkillHubRemovedFor": "took from {0} the hub Skill",
+  "logActSkillHubRemovedEvery": "took from every Agent the hub Skill"
 }

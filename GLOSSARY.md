@@ -177,6 +177,10 @@ Recurring work specifying who, what and when; each occurrence creates an ordinar
 **Skill / مهارة**:
 Instructions in SKILL.md, kept only in the Engine (ADR 0017): in an Agent's own profile, or in the Company's shared Skills. An Administrator or a Manager writes one into an Agent's own profile or switches it off or on for that Agent; each change is checked on the server and written in the company's log. The shared Skill's name (`company-knowledge`) is never taken by an Agent's own skill.
 
+**Skills hub / مكتبة المهارات**:
+The Engine's catalogue of Skills other people wrote: its own official ones and the online sources it searches. An Administrator alone searches it on the Skills screen, reads a Skill and the Engine's install check of it before installing, installs it for one Agent or for the Company (into the Company's shared Skills, so every Agent has it), takes its updates and removes it; each change is in the Activity log. An installed hub Skill is the Engine's: gtmworks keeps no list of them (#1259, docs/engine-probes/skills-hub.md).
+_Avoid_: marketplace, store
+
 **Company's shared Skills / مهارات الشركة المشتركة**:
 One folder of Skills per Company, kept in the Company's shared space (`cs-<company id>`), which every Agent of that Company reads. The Company knowledge is kept there: what the whole team shares. No Run ever starts on the shared space.
 _Avoid_: team skills, global skills
