@@ -1,0 +1,151 @@
+import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { fakeHermes } from './fake-hermes.mjs';
+import { laneHermes } from './lane-hermes';
+import { signIn } from './sign-in';
+import { lockedSkills } from '../lib/shared-skills.mjs';
+import { businessLinesSkill, linesOf, lineSkill } from '../lib/business-lines-skill.mjs';
+
+// An Administrator makes a Business line (#1157, spec #1050) in Settings → Business lines, over a fake Engine: the shared
+// space then holds the business-lines Skill with the line and the line's own Skill, and the line is in the Activity log
+// under their name. A Manager, a Contributor and a Viewer read the lines with no way to change them, and the server
+// refuses the change from each. Every refusal reads in both languages.
+const rsLearning='10000000-0000-0000-0000-000000000001';
+const profile=`co-${rsLearning.replaceAll('-','')}`;
+const space=`cs-${rsLearning.replaceAll('-','')}`;
+// Supabase CLI targets the local test database by default; never pass --remote.
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
+const omar=`(select id from auth.users where email='omar@example.com')`;
+let fake:Awaited<ReturnType<typeof fakeHermes>>;
+const skill=(name:string)=>fake.settings.skills.get(space)?.get(name);
+const logged=()=>rows(`select details,actor_id from public.company_log where company_id='${rsLearning}' and action='business_line_made' order by id`);
+// The Administrator's request to make a line, kept to send again with another Role's session.
+let action:{url:string,headers:Record<string,string>};
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({browser},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
+ fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
+ for(const {name} of lockedSkills) fake.settings.skillLocks.add(`${space}:${name}`);
+ const page=await browser.newPage();
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  query(`do $$ begin
+   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${randomUUID()}','${rsLearning}','${randomUUID()}','Lead','General',true,'${profile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${rsLearning}'
+    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+  end $$;`);
+ } finally { await page.close(); }
+});
+test.afterAll(async()=>{ query(`update public.people set language='en' where id=${omar}`); await fake?.close(); });
+
+const section=(page:Page,name='Settings')=>page.getByRole('dialog',{name});
+// Add does nothing until the page has hydrated: the form is filled and sent again until its request leaves, then the
+// toast or the error under the form answers.
+const add=async(page:Page,name:string,description:string,answer:string)=>{
+ const overlay=page.locator('.sov');
+ let sent=false; const seen=(request:{headers:()=>Record<string,string>})=>{ if(request.headers()['next-action']) sent=true; };
+ page.on('request',seen);
+ try {
+  await expect(async()=>{
+   if(!sent) {
+    await overlay.locator('#bl-name').fill(name);
+    await overlay.locator('#bl-description').fill(description);
+    await overlay.locator('#bl-add').click();
+   }
+   await expect(page.locator('.toast, #bl-err').filter({hasText:answer})).toBeVisible({timeout:3000});
+  }).toPass({timeout:30000});
+ } finally { page.off('request',seen); }
+};
+
+test('an Administrator adds a line: the Engine holds the business-lines Skill with it and its own Skill, the list shows it, and the log names who made it',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
+ const overlay=section(page);
+ await expect(overlay.getByRole('heading',{name:'Business lines',exact:true})).toBeVisible();
+ await expect(overlay.locator('#sov-h-info')).toHaveText('The parts of the company\'s business. Every card sits under one line or under the whole company, and every agent reads the lines.');
+ await expect(overlay.locator('#bl-none')).toHaveText('No business lines yet. Every card is work for the whole company.');
+ await expect(overlay.locator('.ro-note')).toHaveCount(0);
+
+ const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),add(page,'  RS Learning ',' The online platform: courses on demand. ','“RS Learning” is added. Every agent reads it from its next job.')]);
+ action={url:request.url(),headers:request.headers()};
+ const row=overlay.locator('#bl-rs-learning');
+ await expect(row.locator('.panel-row__t')).toHaveText('RS Learning');
+ await expect(row).toContainText('The online platform: courses on demand.');
+ await expect(row).toContainText('Its cards carry rs-learning');
+ await expect(overlay.locator('#bl-name')).toHaveValue('');
+ const line={slug:'rs-learning',name:'RS Learning',description:'The online platform: courses on demand.'};
+ expect(skill('business-lines')).toBe(businessLinesSkill([line]));
+ expect(skill('line-rs-learning')).toBe(lineSkill(line));
+ expect(fake.settings.skillLocks.has(`${space}:line-rs-learning`)).toBe(false);
+
+ // A name whose slug another line holds is numbered, and says so; the same name again is refused.
+ await add(page,'RS-Learning!','The same platform, by mistake.','“RS-Learning!” is added. Another line already has its short name, so its cards carry rs-learning-2.');
+ await expect(overlay.locator('#bl-rs-learning-2')).toContainText('Its cards carry rs-learning-2');
+ await add(page,'rs learning','Again.','A line with this name already exists.');
+ // Empty, too long, or holding a secret: refused with the text kept to put right.
+ await add(page,'Courses','   ','Give the line a name and a short description.');
+ await expect(overlay.locator('#bl-name')).toHaveValue('Courses');
+ await add(page,'x'.repeat(41),'Offline and live courses.','Keep the name within 40 characters and the description within 160.');
+ await add(page,'Courses','Our key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every agent reads the lines, so keep secrets out of them.');
+ expect(linesOf(skill('business-lines')!).map(made=>made.slug)).toEqual(['rs-learning','rs-learning-2']);
+ const made=logged();
+ expect(made.map(entry=>entry.details)).toEqual([{slug:'rs-learning',name:'RS Learning'},{slug:'rs-learning-2',name:'RS-Learning!'}]);
+ expect(new Set(made.map(entry=>entry.actor_id))).toEqual(new Set([rows(`select id from auth.users where email='omar@example.com'`)[0].id]));
+
+ await page.goto('/c/rs-learning/log');
+ await expect(page.locator('.lgp-body .lg-row').filter({hasText:'added the business line'})).toHaveCount(2);
+});
+
+test('in Arabic an Administrator adds a line with an Arabic name, and every answer is in Egyptian Arabic',async({page})=>{
+ query(`update public.people set language='ar' where id=${omar}`);
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
+ const overlay=section(page,'الإعدادات');
+ await expect(overlay.getByRole('heading',{name:'خطوط العمل',exact:true})).toBeVisible();
+ await expect(overlay.locator('#bl-rs-learning')).toContainText('بطاقاته بتشيل rs-learning');
+ await expect(overlay.getByLabel('الاسم',{exact:true})).toBeVisible();
+ await expect(overlay.getByLabel('وصف قصير')).toBeVisible();
+ await add(page,'الكورسات الأوفلاين واللايف','ورش في القاهرة ودورات لايف.','«الكورسات الأوفلاين واللايف» اتضاف. كل الوكلاء هيقروه من الشغلانة الجاية.');
+ await expect(overlay.locator('#bl-line')).toContainText('بطاقاته بتشيل line');
+ await add(page,'دورات','','اكتب اسم للخط ووصف قصير.');
+ await add(page,'دورات',`وصف ${'و'.repeat(160)}`,'خلّي الاسم في حدود 40 حرف والوصف في حدود 160.');
+ await add(page,'دورات','sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','ده شكله باسورد أو مفتاح أو توكن. كل الوكلاء بيقروا خطوط العمل، فمتحطش فيها أسرار.');
+ await add(page,'الكورسات  الأوفلاين واللايف','تاني.','فيه خط عمل بالاسم ده بالفعل.');
+ expect(linesOf(skill('business-lines')!).map(made=>made.name)).toEqual(['RS Learning','RS-Learning!','الكورسات الأوفلاين واللايف']);
+ query(`update public.people set language='en' where id=${omar}`);
+});
+
+for(const view of [{role:'Manager',email:'manager@example.com'},{role:'Contributor',email:'reviewer@example.com'},{role:'Viewer',email:'viewer@example.com'}]) {
+ test(`a ${view.role} reads the lines with no way to change them, and the server refuses their change`,async({page})=>{
+  const before={skill:skill('business-lines'),logged:logged().length};
+  await signIn(page,view.email,'/c/rs-learning/settings?section=lines');
+  const overlay=section(page);
+  await expect(overlay.getByRole('heading',{name:'Business lines',exact:true})).toBeVisible();
+  await expect(overlay.locator('.ro-note')).toHaveText('Only an Administrator adds a business line. You see them read only.');
+  await expect(overlay.locator('#bl-list .panel-row')).toHaveCount(3);
+  await expect(overlay.locator('#bl-rs-learning')).toContainText('Its cards carry rs-learning');
+  await expect(overlay.locator('#bl-line .panel-row__t')).toHaveText('الكورسات الأوفلاين واللايف');
+  await expect(overlay.locator('#bl-new, #bl-name, #bl-add')).toHaveCount(0);
+  const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([rsLearning,'Taken over','By someone who may not.'])});
+  expect(await refused.text()).toContain('businessLineNotAllowed');
+  expect(skill('business-lines')).toBe(before.skill);
+  expect(logged().length).toBe(before.logged);
+ });
+}
+
+test('in Arabic a Viewer reads the lines under «خطوط العمل», read only',async({page})=>{
+ const viewer=`(select id from auth.users where email='viewer@example.com')`;
+ query(`update public.people set language='ar' where id=${viewer}`);
+ try {
+  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=lines');
+  const overlay=section(page,'الإعدادات');
+  await expect(overlay.getByRole('heading',{name:'خطوط العمل',exact:true})).toBeVisible();
+  await expect(overlay.locator('.ro-note')).toHaveText('الأدمن بس هو اللي بيضيف خط عمل. انت شايفها قراءة بس.');
+  await expect(overlay.locator('#bl-rs-learning')).toContainText('بطاقاته بتشيل rs-learning');
+  await expect(overlay.locator('#bl-new')).toHaveCount(0);
+ } finally { query(`update public.people set language='en' where id=${viewer}`); }
+});

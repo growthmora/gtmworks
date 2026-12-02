@@ -15,6 +15,7 @@ import { readCompanyLearning } from '@/lib/company-learning.mjs';
 import { readCompanySkillPage } from '@/lib/company-skill-page.mjs';
 import { readCompanyRoutines } from '@/lib/agent-routines.mjs';
 import { readKnowledge } from '@/lib/company-knowledge-skill.mjs';
+import { readBusinessLines } from '@/lib/business-lines.mjs';
 import { readAgentAbout } from '@/lib/agent-about.mjs';
 import { readAgentSkills } from '@/lib/company-skills.mjs';
 import { readAgentInstructions } from '@/lib/agent-instructions.mjs';
@@ -25,7 +26,7 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 // One part of Settings that the Engine backs (#791, #898, ADR 0030), read by the browser after its section is drawn, so
 // no Settings page waits on the Engine: Models' sign-ins, model choices, provider keys, each Provider's models and
-// speech-to-text; the work sandbox, usage, learning, a learned Skill's page, Routines and the Company knowledge text; and
+// speech-to-text; the work sandbox, usage, learning, a learned Skill's page, Routines, the Company knowledge text and the Business lines; and
 // on an Agent's page its About, Skills, How it works, voice, standing permissions, model choices. Each
 // part is its own request, so one the Engine is slow to answer holds up no other, and the browser sends at most four at
 // once (lib/settings-part-queue.mjs); a part that reads every Agent's profile holds a few Engine calls open at most
@@ -59,6 +60,8 @@ const parts:Record<string,{section:string,agent?:boolean,skill?:boolean,read:(as
  skillPage:{section:'learning',agent:true,skill:true,read:({db,company,agent,skill,person})=>readCompanySkillPage(db,{company,agent,name:skill,person}).catch(()=>null)},
  routines:{section:'routines',read:({db,company})=>readCompanyRoutines(db,{company}).catch(()=>({state:'failed',agents:null}))},
  knowledge:{section:'knowledge',read:({db,company})=>readKnowledge(db,company).catch(()=>({state:'failed',parts:null}))},
+ // The Company's Business lines (#1157), from the business-lines Skill of its shared space, for every Role.
+ lines:{section:'lines',read:({db,company})=>readBusinessLines(db,company).catch(()=>({state:'failed',lines:null}))},
  about:{section:'agents',agent:true,read:({db,company,agent})=>readAgentAbout(db,{company,agent})},
  skills:{section:'agents',agent:true,read:({db,company,agent})=>readAgentSkills(db,{company,agent})},
  how:{section:'agents',agent:true,read:({db,company,agent})=>readAgentInstructions(db,{company,agent})},

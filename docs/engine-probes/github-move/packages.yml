@@ -1,0 +1,30 @@
+name: packages
+on:
+  workflow_dispatch:
+    inputs:
+      delete:
+        default: "no"
+permissions:
+  contents: read
+  packages: write
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          for ref in growthmora/move-drill-1216:after growthmora/move-drill-1216:main omarabdo516/move-drill-1216:before; do
+            echo "== $ref: $(docker run --rm ghcr.io/$ref 2>&1 | tail -1)"
+          done
+          echo "== org package: $(gh api orgs/growthmora/packages/container/move-drill-1216 --jq '{visibility,repository:.repository.full_name}' 2>&1)"
+          echo "== user package: $(gh api users/omarabdo516/packages/container/move-drill-1216 --jq '{visibility,repository:.repository.full_name}' 2>&1)"
+      - if: inputs.delete == 'yes'
+        run: |
+          echo "== delete org package: $(gh api -X DELETE orgs/growthmora/packages/container/move-drill-1216 2>&1)"
+          echo "== delete user package: $(gh api -X DELETE users/omarabdo516/packages/container/move-drill-1216 2>&1)"
