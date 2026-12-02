@@ -7,7 +7,8 @@ Rules that apply to some pull requests only. `AGENTS.md` points here by case.
 Add its entry as a file of its own in the same pull request, `lib/whats-new/<issue>.json`: its issue, the merge date,
 and a title with one sentence in English and Egyptian Arabic (`lib/whats-new/README.md` shows one). Two pull requests
 never write the same file to add their entries, so neither puts the other in conflict (#1231). Never add to
-`lib/whats-new.json`: it is closed, kept for installs from before #1231. An Owner reads the entry in Update ready and
+`lib/whats-new.json`: it is closed at #1231's own entry, the one an install from before #1231 reads to find the build
+that reads the folder. An Owner reads the entry in Update ready and
 What's new (#442).
 
 ## A change that builds a line of `ROADMAP.md`

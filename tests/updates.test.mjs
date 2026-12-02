@@ -10,6 +10,7 @@ import { readWhatsNew } from '../lib/whats-new.mjs';
 // The files as written, before the app leaves out an entry it cannot show: each entry's own file (#1231) and the closed
 // list from before them.
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
+// Every JSON file, not only those named as an entry, so one misnamed is caught below, not left out unseen.
 const names = readdirSync('lib/whats-new').filter(name => name.endsWith('.json'));
 const own = names.map(name => ({ name, item: json(`lib/whats-new/${name}`) }));
 const closed = json('lib/whats-new.json');
@@ -48,8 +49,8 @@ test('every what\'s-new entry has an issue, a date, and a title and one sentence
   assert.match(item.ar.title + item.ar.body, /[؀-ۿ]/, `#${item.issue} Arabic is Arabic`);
  }
  for (const { name, item } of own) assert.equal(name, `${item.issue}.json`, `${name} is named after its issue`);
- const dates = whatsNew.map(item => item.date);
- assert.deepEqual(dates, [...dates].sort().reverse(), 'newest first');
+ // Newest first: the closed list as written (the next test); an entry's own file has no place to keep, the list orders
+ // the files by date and issue (the test after).
 });
 
 // #1231: an install of a build from before the folder reads only lib/whats-new.json. Its last entry, #1231, is the one
