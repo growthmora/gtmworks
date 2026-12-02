@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/paperclip/ui/dialog';
 import { ShellIcon } from '@/components/shell-icon';
-import { whatsNew, unseenEntries } from '@/lib/updates.mjs';
+import { unseenEntries, type WhatsNewEntry } from '@/lib/updates.mjs';
 import { CopyCommand } from './settings-backup-copy';
 import InstallUpdate from './install-update';
 
-type Entry=(typeof whatsNew)[number];
+type Entry=WhatsNewEntry;
 type Update={version:string,date:string,entries:Entry[]};
 // Lines shown by title; the rest are counted (#442: "Plus N more").
 const shownLines=5;
@@ -48,12 +48,15 @@ export default function UpdateReady({company,person,owner}:{company:string,perso
  useEffect(()=>{
   if(!owner) return;
   let live=true;
-  fetch(`/api/update?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(response=>response.ok?response.json():null).then((body:{joined?:string,update?:Update|null}|null)=>{
+  fetch(`/api/update?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(response=>response.ok?response.json():null).then((body:{joined?:string,update?:Update|null,shipped?:Entry[]}|null)=>{
    if(!live||!body) return;
    if(body.update&&read(hiddenKey(person))!==keyOf(body.update)) setUpdate(body.update);
-   const fresh=unseenEntries(whatsNew,seenList(person),body.joined);
+   // What's new as this build ships it, read by the server from its files (#1231).
+   const shipped=Array.isArray(body.shipped)?body.shipped:[];
+   if(!shipped.length) return;
+   const fresh=unseenEntries(shipped,seenList(person),body.joined);
    // Shown once: only when the record of having seen it is kept, so a browser that keeps nothing is not shown it each time.
-   if(write(seenKey(person),JSON.stringify(whatsNew.map(item=>item.issue)))&&fresh.length) setArrived(fresh);
+   if(write(seenKey(person),JSON.stringify(shipped.map(item=>item.issue)))&&fresh.length) setArrived(fresh);
   }).catch(()=>{});
   return ()=>{live=false;};
  },[company,person,owner]);
