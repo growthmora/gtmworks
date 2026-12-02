@@ -92,7 +92,9 @@ test('a request says what always keeps, an always answer keeps it on the Run\'s 
 
   const command=/** @type {string} */(await engine.start({conversation:'s',input:'Clean up',idempotencyKey:'k5'}));
   const first=(await engine.read(command)).permission;
-  assert.deepEqual(first?.allows,['recursive delete'],'a flagged command keeps its pattern keys');
+  // The pinned release lists a flagged command's request without its pattern keys (#1139), so what always keeps for it
+  // is not named (#1188); the Engine still keeps it, as the fake does.
+  assert.deepEqual(first?.allows,[],'a flagged command\'s keys are not in the request');
   assert.equal(await engine.permit(command,/** @type {string} */(first?.id),'once'),'answered');
   assert.deepEqual((await engine.read(command)).permission?.allows,[],'a request that offers no always keeps nothing');
  } finally { await fake.close(); }
