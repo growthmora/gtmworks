@@ -21,8 +21,9 @@ const omar=`(select id from auth.users where email='omar@example.com')`;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const skill=(name:string)=>fake.settings.skills.get(space)?.get(name);
 const logged=()=>rows(`select details,actor_id from public.company_log where company_id='${rsLearning}' and action='business_line_made' order by id`);
-// The Administrator's request to make a line, kept to send again with another Role's session.
+// The Administrator's requests to make and to edit a line, kept to send again with another Role's session.
 let action:{url:string,headers:Record<string,string>};
+let editAction:{url:string,headers:Record<string,string>};
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
@@ -98,6 +99,7 @@ test('an Administrator adds a line: the Engine holds the business-lines Skill wi
  expect(new Set(made.map(entry=>entry.actor_id))).toEqual(new Set([rows(`select id from auth.users where email='omar@example.com'`)[0].id]));
 
  await page.goto('/c/rs-learning/log');
+ await expect(page.locator('.lgp-body .lg-row').filter({hasText:'added the business line “RS Learning”'})).toHaveCount(1);
  await expect(page.locator('.lgp-body .lg-row').filter({hasText:'added the business line'})).toHaveCount(2);
 });
 
@@ -119,21 +121,96 @@ test('in Arabic an Administrator adds a line with an Arabic name, and every answ
  query(`update public.people set language='en' where id=${omar}`);
 });
 
+
+// Save does nothing until the page has hydrated: the row's form is opened, filled and sent again until its request
+// leaves, then the toast or the error in the row answers.
+const edit=async(page:Page,slug:string,name:string,description:string,answer:string)=>{
+ const row=page.locator(`.sov #bl-${slug}`);
+ let sent=false; const seen=(request:{headers:()=>Record<string,string>})=>{ if(request.headers()['next-action']) sent=true; };
+ page.on('request',seen);
+ try {
+  await expect(async()=>{
+   if(!sent) {
+    if(!await row.locator(`#bl-${slug}-form`).isVisible()) await row.locator(`#bl-${slug}-edit`).click();
+    await row.locator(`#bl-${slug}-name`).fill(name);
+    await row.locator(`#bl-${slug}-description`).fill(description);
+    await row.locator(`#bl-${slug}-save`).click();
+   }
+   await expect(page.locator(`.toast, #bl-${slug}-err`).filter({hasText:answer})).toBeVisible({timeout:3000});
+  }).toPass({timeout:30000});
+ } finally { page.off('request',seen); }
+};
+
+test('an Administrator edits a line: business-lines is rewritten, the slug stays, the line\'s own Skill keeps Lead\'s detail, and the log names the rename',async({page})=>{
+ const detail='\n## Prices\n\nEvery course is 1,500 EGP.\n';
+ fake.settings.skills.get(space)!.set('line-rs-learning',`${skill('line-rs-learning')}${detail}`);
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
+ const overlay=section(page);
+ const row=overlay.locator('#bl-rs-learning');
+ await expect(row.locator('#bl-rs-learning-edit')).toHaveAccessibleName('Edit RS Learning');
+
+ const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),
+  edit(page,'rs-learning',' RS Platform ','Courses on demand, for working accountants.','“RS Platform” is saved. Its cards still carry rs-learning, so none of them moves.')]);
+ editAction={url:request.url(),headers:request.headers()};
+ await expect(row.locator('.panel-row__t')).toHaveText('RS Platform');
+ await expect(row).toContainText('Courses on demand, for working accountants.');
+ await expect(row).toContainText('Its cards carry rs-learning');
+ await expect(row.locator('#bl-rs-learning-form')).toHaveCount(0);
+ const line={slug:'rs-learning',name:'RS Platform',description:'Courses on demand, for working accountants.'};
+ const lines=linesOf(skill('business-lines')!);
+ expect(lines.map(one=>one.slug)).toEqual(['rs-learning','rs-learning-2','line']);
+ expect(lines[0]).toEqual(line);
+ expect(skill('line-rs-learning')).toBe(`${lineSkill(line)}${detail}`);
+ expect(fake.settings.skills.get(space)!.has('line-rs-platform')).toBe(false);
+ expect(fake.settings.skillLocks.has(`${space}:line-rs-learning`)).toBe(false);
+
+ // The same refusals as making a line, with the text kept to put right; a name another line has is refused.
+ await edit(page,'rs-learning','RS Platform','   ','Give the line a name and a short description.');
+ await expect(row.locator('#bl-rs-learning-name')).toHaveValue('RS Platform');
+ await edit(page,'rs-learning','x'.repeat(41),'Platform.','Keep the name within 40 characters and the description within 160.');
+ await edit(page,'rs-learning','RS Platform','Our key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every agent reads the lines, so keep secrets out of them.');
+ await edit(page,'rs-learning','rs-learning!','Platform.','A line with this name already exists.');
+ await edit(page,'rs-learning','RS Platform','Courses on demand, for working accountants.','Nothing changed.');
+ expect(linesOf(skill('business-lines')!)[0]).toEqual(line);
+ const edits=rows(`select details,actor_id from public.company_log where company_id='${rsLearning}' and action='business_line_edited' order by id`);
+ expect(edits.map(entry=>entry.details)).toEqual([{slug:'rs-learning',old_name:'RS Learning',name:'RS Platform'}]);
+ expect(edits[0].actor_id).toBe(rows(`select id from auth.users where email='omar@example.com'`)[0].id);
+
+ await page.goto('/c/rs-learning/log');
+ const logged=page.locator('.lgp-body .lg-row').filter({hasText:'edited the business line “RS Platform”'});
+ await expect(logged).toHaveCount(1);
+ await expect(logged).toContainText('RS Learning');
+ await expect(logged).toContainText('RS Platform');
+ // In Arabic the rename reads in «سجل النشاط».
+ query(`update public.people set language='ar' where id=${omar}`);
+ try {
+  await page.goto('/c/rs-learning/log');
+  await expect(page.getByRole('heading',{name:'سجل النشاط'}).first()).toBeVisible();
+  await expect(page.locator('.lgp-body .lg-row').filter({hasText:'عدّل خط العمل «RS Platform»'})).toHaveCount(1);
+ } finally { query(`update public.people set language='en' where id=${omar}`); }
+});
+
 for(const view of [{role:'Manager',email:'manager@example.com'},{role:'Contributor',email:'reviewer@example.com'},{role:'Viewer',email:'viewer@example.com'}]) {
- test(`a ${view.role} reads the lines with no way to change them, and the server refuses their change`,async({page})=>{
-  const before={skill:skill('business-lines'),logged:logged().length};
+ test(`a ${view.role} reads the lines with no way to add or edit one, and the server refuses each change`,async({page})=>{
+  const before={skill:skill('business-lines'),own:skill('line-rs-learning'),logged:logged().length,edits:rows(`select id from public.company_log where company_id='${rsLearning}' and action='business_line_edited'`).length};
   await signIn(page,view.email,'/c/rs-learning/settings?section=lines');
   const overlay=section(page);
   await expect(overlay.getByRole('heading',{name:'Business lines',exact:true})).toBeVisible();
-  await expect(overlay.locator('.ro-note')).toHaveText('Only an Administrator adds a business line. You see them read only.');
+  await expect(overlay.locator('.ro-note')).toHaveText('Only an Administrator adds or edits a business line. You see them read only.');
   await expect(overlay.locator('#bl-list .panel-row')).toHaveCount(3);
+  await expect(overlay.locator('#bl-rs-learning .panel-row__t')).toHaveText('RS Platform');
   await expect(overlay.locator('#bl-rs-learning')).toContainText('Its cards carry rs-learning');
   await expect(overlay.locator('#bl-line .panel-row__t')).toHaveText('الكورسات الأوفلاين واللايف');
   await expect(overlay.locator('#bl-new, #bl-name, #bl-add')).toHaveCount(0);
   const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([rsLearning,'Taken over','By someone who may not.'])});
   expect(await refused.text()).toContain('businessLineNotAllowed');
+  const editRefused=await page.request.post(editAction.url,{headers:editAction.headers,data:JSON.stringify([rsLearning,'rs-learning','Taken over','By someone who may not.'])});
+  expect(await editRefused.text()).toContain('businessLineNotAllowed');
+  await expect(overlay.locator('#bl-rs-learning-edit, #bl-rs-learning-form')).toHaveCount(0);
   expect(skill('business-lines')).toBe(before.skill);
+  expect(skill('line-rs-learning')).toBe(before.own);
   expect(logged().length).toBe(before.logged);
+  expect(rows(`select id from public.company_log where company_id='${rsLearning}' and action='business_line_edited'`).length).toBe(before.edits);
  });
 }
 
@@ -144,7 +221,7 @@ test('in Arabic a Viewer reads the lines under «خطوط العمل», read onl
   await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=lines');
   const overlay=section(page,'الإعدادات');
   await expect(overlay.getByRole('heading',{name:'خطوط العمل',exact:true})).toBeVisible();
-  await expect(overlay.locator('.ro-note')).toHaveText('الأدمن بس هو اللي بيضيف خط عمل. انت شايفها قراءة بس.');
+  await expect(overlay.locator('.ro-note')).toHaveText('الأدمن بس هو اللي بيضيف أو بيعدّل خط عمل. انت شايفها قراءة بس.');
   await expect(overlay.locator('#bl-rs-learning')).toContainText('بطاقاته بتشيل rs-learning');
   await expect(overlay.locator('#bl-new')).toHaveCount(0);
  } finally { query(`update public.people set language='en' where id=${viewer}`); }
