@@ -1,0 +1,12 @@
+{
+ "issue": 1211,
+ "date": "2026-12-02",
+ "en": {
+  "title": "Every setting of an agent, on its Advanced settings tab",
+  "body": "An administrator opens an agent’s Advanced settings and reads every setting the engine has for it, grouped as the engine groups them, each with the engine’s own description, its value and its choices, and can search them by name or description; changing them comes next. The group with the voice’s speed, Pause and Delete on the Settings tab is now called More."
+ },
+ "ar": {
+  "title": "كل إعدادات الوكيل، في تبويب الإعدادات المتقدمة",
+  "body": "الأدمن بيفتح الإعدادات المتقدمة للوكيل ويقرا كل إعداد المحرك عنده ليه، متقسمة زي ما المحرك بيقسمها، وكل واحد بوصف المحرك ليه وقيمته واختياراته، ويقدر يدوّر فيهم بالاسم أو الوصف؛ والتغيير جاي بعدين. والمجموعة اللي فيها سرعة الصوت والإيقاف والمسح في تبويب الإعدادات بقى اسمها المزيد."
+ }
+}
