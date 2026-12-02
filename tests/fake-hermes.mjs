@@ -691,7 +691,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // (cron/jobs.py create_job). `cronOutcome` is how a run now ends ('ok' or 'error'). `routineAsks` names the Routine a
   // chat Run's input asks for: the Run makes it with the Engine's own cronjob tool, so only on a profile whose Runs are
   // offered that toolset, in that Run's own profile (tools/cronjob_tools.py).
-  cron:/** @type {Map<string,any[]>} */(new Map()),cronOutcome:/** @type {'ok'|'error'} */('ok'),loseCronCreates:0,
+  cron:/** @type {Map<string,any[]>} */(new Map()),cronOutcome:/** @type {'ok'|'error'} */('ok'),loseCronCreates:0,loseCronEdits:0,
   // What each run now used (#1258), and the job fields a change leaves as they were, as an Engine that did not keep them.
   cronRunsUsed:/** @type {{id:string,profile:string,prompt:string,model:string|null,provider:string|null,skills:string[]}[]} */([]),cronDrops:/** @type {Set<string>} */(new Set()),
   // The Engine's default Kanban board (spec #831): its tasks, links and comments, served on the management listener's
@@ -2280,6 +2280,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      for(const key of ['model','provider']) if(key in updates) job[key]=typeof updates[key]==='string'&&updates[key].trim()?updates[key].trim():null;
      if('skills' in updates) { job.skills=skills; job.skill=skills[0]??null; }
      for(const key of settings.cronDrops) if(key in updates) { job[key]=was[key]; if(key==='skills') job.skill=was.skill; }
+     // An edit whose answer is lost after the job was changed (loseCronEdits of them): the connection closes unanswered.
+     if(settings.loseCronEdits>0) { settings.loseCronEdits--; request.socket.destroy(); return; }
      // Where the job sends its result (_normalize_dashboard_cron_updates): an empty one is `local`.
      if('deliver' in updates) job.deliver=typeof updates.deliver==='string'&&updates.deliver.trim()?updates.deliver.trim():'local';
      return send(response,200,annotated(job,owner));

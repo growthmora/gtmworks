@@ -408,11 +408,13 @@ test('a Routine\'s text, name, model and Skills are written to its own job and r
   fake.settings.cronDrops.clear();
   // A blank text with no Skill is the Engine's refusal; a shape that is not a field is refused before it is asked.
   const before=cronCalls(fake).filter(request=>request.method==='PUT').length;
-  for(const change of [{prompt:''},{name:7},{model:{provider:'x'}},{skills:['../etc']},{skills:'meta-ads'},{skills:['a','a']},{}])
+  for(const change of [{name:7},{model:{provider:'x'}},{skills:['../etc']},{skills:'meta-ads'},{skills:['a','a']},{}])
    assert.equal((await editRoutine(at(fake,adsProfile),{id:routine.id,...change})).state,'failed',JSON.stringify(change));
   assert.equal(cronCalls(fake).filter(request=>request.method==='PUT').length,before,'nothing was sent');
+  // A blank text goes to the Engine, which refuses it on a job with no Skill (a Skills-only job may hold none).
   fake.settings.cron.get(adsProfile)[0].skills=[];
-  assert.equal((await editRoutine(at(fake,adsProfile),{id:routine.id,prompt:' '})).state,'failed');
+  assert.equal((await editRoutine(at(fake,adsProfile),{id:routine.id,prompt:' '})).state,'refused');
+  assert.equal(job().prompt,'Send the weekly ads report');
   // Another Agent's Routine is missing here, and never sent.
   assert.equal((await editRoutine(at(fake,adsProfile),{id:other.id,name:'Mine now'})).state,'missing');
   assert.ok(!cronCalls(fake).some(request=>request.method==='PUT'&&request.path.includes(other.id)));
@@ -475,10 +477,24 @@ test('a Routine\'s text, model and Skills are changed as the reader, checked aga
   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'model',routine:routine.id,model:null,access})).state,'done');
   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads',prompt:'Send the weekly ads report',access})).state,'done');
   assert.equal(puts(),before); assert.equal(logged.length,count);
+  // An answer lost after the Engine changed the job: the job is read again, and the change it holds is done and logged
+  // once; asked again, it holds it already and nothing more is written.
+  fake.settings.loseCronEdits=1;
+  const lost=await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:['meta-ads'],access});
+  assert.equal(lost.state,'done'); assert.deepEqual(job().skills,['meta-ads']);
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_skills_changed',routine:'Weekly ads',value:'meta-ads'});
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:['meta-ads'],access})).state,'done');
+  assert.equal(logged.length,count+1);
+  // A Routine its Skills alone drive is renamed with no text; one with no Skill needs some.
+  const renamed=await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads',prompt:'',access});
+  assert.equal(renamed.state,'done'); assert.equal(job().prompt,'');
+  await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads',prompt:'Send the weekly ads report',access});
+  await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:[],access});
+  const base=logged.length;
   // A change the Engine answers without is not kept, and logs nothing.
   fake.settings.cronDrops.add('skills');
   const dropped=await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:['meta-ads'],access});
-  assert.equal(dropped.state,'notKept'); assert.deepEqual(dropped.routine.skills,[]); assert.equal(logged.length,count);
+  assert.equal(dropped.state,'notKept'); assert.deepEqual(dropped.routine.skills,[]); assert.equal(logged.length,base);
   fake.settings.cronDrops.clear();
   // Every row logged was checked by the database first.
   for(const row of logged) assert.ok(checked.some(each=>each.act===row.act&&each.routine===row.routine),row.act);

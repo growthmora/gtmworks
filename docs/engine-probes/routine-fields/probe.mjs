@@ -15,12 +15,14 @@ const containing=async needle=>(await (await fetch(`${process.env.MODEL_ADDRESS}
 const put=(id,updates)=>manage(`/api/cron/jobs/${id}${q}`,{method:'PUT',body:{updates}});
 const read=id=>must('read the job',manage(`/api/cron/jobs/${id}${q}`));
 let runs=0;
-// Run the job now and give back the model request its run sent (the newest that names this run's mark), and the job.
+// Run the job now and give back the model request its run sent (the newest that names this run's mark, made after the
+// trigger, so an earlier run's request is never taken for this one's), and the job.
 async function runNow(id,mark) {
  runs++;
+ const started=Date.now()-1000;
  await must(`run ${id} now`,manage(`/api/cron/jobs/${id}/trigger${q}`,{method:'POST',timeout:60000}));
  const job=await read(id);
- const sent=(await requests()).filter(entry=>entry.tools?.length&&entry.users.some(text=>text.includes(mark))).at(-1)??null;
+ const sent=(await requests()).filter(entry=>entry.at>=started&&entry.tools?.length&&entry.users.some(text=>text.includes(mark))).at(-1)??null;
  return {job,sent};
 }
 
@@ -71,6 +73,7 @@ await main(async()=>{
  await runNow(job.id,'MARK-B');
  const after2=await containing(SKILL_MARK);
  say(`3. PUT {updates:{skills:[]}}: ${detached.status}, read back skills ${JSON.stringify(detached.json?.skills)}; its run carried the Skill's body: ${after2>before2}`);
+ if(detached.status!==200||JSON.stringify(detached.json?.skills)!=='[]'||after2>before2) fail('a job given no Skill runs with the Agent\'s own',`${detached.status} ${detached.text.slice(0,300)}`);
 
  // 4. What the Engine answers for a model or a Skill the profile does not have.
  const nomodel=await put(job.id,{model:'no-such-model-1258'});

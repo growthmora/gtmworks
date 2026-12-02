@@ -231,6 +231,9 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  const [text,setText]=useState(routine.prompt);
  const [model,setModel]=useState(modelText(routine.model));
  const [skills,setSkills]=useState<string[]>(routine.skills);
+ // What the form opened with: a part the person did not touch is never sent, even when the row was read again under it
+ // (another person's change to it stays).
+ const [opened]=useState(()=>({name:routine.name,prompt:routine.prompt,model:modelText(routine.model),skills:routine.skills}));
  const [empty,setEmpty]=useState(false);
  const [failed,setFailed]=useState<string[]>([]);
  const [choices,setChoices]=useState<Choices>({state:'loading'});
@@ -249,7 +252,7 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  // A model two Providers offer under one name is told apart by its Provider.
  const twice=(model:string)=>(found?.models.filter(choice=>choice.model===model).length??0)>1;
  const models=found?[...found.models.map(choice=>({value:`${choice.provider}/${choice.model}`,label:twice(choice.model)?`${choice.model} · ${choice.providerName}`:choice.model})),
-  ...(held&&!found.models.some(choice=>`${choice.provider}/${choice.model}`===held)?[{value:held,label:routine.model!.model}]:[])]:[];
+  ...(held&&!found.models.some(choice=>`${choice.provider}/${choice.model}`===held)?[{value:held,label:held}]:[])]:[];
  const skillNames=found?[...found.skills.map(skill=>skill.name),...routine.skills.filter(skill=>!found.skills.some(each=>each.name===skill))]:[];
  const describe=(skill:string)=>found?.skills.find(each=>each.name===skill)?.description??'';
  const agentModel=found?.agentModel?t('routineAgentModel',`${found.agentModel.provider}/${found.agentModel.model}`):t('routineAgentModelNone');
@@ -257,21 +260,23 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
   event.preventDefault();
   // The text is checked only when it is changed: a Routine the Engine runs from its Skills alone may hold none, and its
   // model or Skills still change.
-  const textChanged=name.trim()!==routine.name||text.trim()!==routine.prompt;
-  if(textChanged&&!text.trim()) { setEmpty(true); document.getElementById(`${idPrefix}-text`)?.focus(); return; }
+  const textChanged=name.trim()!==opened.name||text.trim()!==opened.prompt;
+  // A Routine its Skills alone drive may have no text; any other needs some.
+  if(textChanged&&!text.trim()&&!routine.skills.length) { setEmpty(true); document.getElementById(`${idPrefix}-text`)?.focus(); return; }
   startTransition(async()=>{
    setFailed([]);
    const changes:[RoutineAction,Record<string,unknown>][]=[];
    if(textChanged) changes.push(['edit',{name:name.trim(),prompt:text.trim()}]);
-   if(found&&model!==held) changes.push(['model',{model:model||null}]);
-   if(found&&(skills.length!==routine.skills.length||skills.some(skill=>!routine.skills.includes(skill)))) changes.push(['skills',{skills}]);
+   if(found&&model!==opened.model) changes.push(['model',{model:model||null}]);
+   if(found&&(skills.length!==opened.skills.length||skills.some(skill=>!opened.skills.includes(skill)))) changes.push(['skills',{skills}]);
    const errors:string[]=[]; let done=0; let unlogged=false;
    for(const [action,fields] of changes) {
     const answer=await send(company,agent,action,{routine:routine.id,...fields});
     if(answer.error) errors.push(answer.error); else { done++; unlogged||=answer.unlogged; }
    }
-   if(done||errors.includes('routineNotKept')) onChanged();
-   if(errors.length) { setFailed([...new Set(errors)]); return; }
+   // Read again after any change asked for, a failed one included: an answer lost on its way may hide one the Engine made.
+   if(changes.length) onChanged();
+   if(errors.length) { setFailed([...new Set(errors)]); warnUnlogged(t,unlogged); return; }
    if(done) toast(t('routineEdited',name.trim()||text.trim().slice(0,40)));
    warnUnlogged(t,unlogged);
    onClose();
