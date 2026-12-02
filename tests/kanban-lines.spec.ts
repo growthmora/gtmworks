@@ -203,5 +203,8 @@ test('a Card made straight on the server carries a line\'s slug or no tenant; a 
   expect(refused.status()).toBe(400);
   expect(await refused.json()).toEqual({error:'cardLineInvalid'});
  }
+ // The old typed Project field is refused too, never made under Whole Company.
+ const typed=await page.request.post('/api/board/cards',{data:{company:rs,key:randomUUID(),title:'Typed project',description:'',assignee:'',publishOn:'',project:'Spring launch'}});
+ expect(typed.status()).toBe(400);
  expect(fake.settings.kanban.tasks.length).toBe(before);
 });

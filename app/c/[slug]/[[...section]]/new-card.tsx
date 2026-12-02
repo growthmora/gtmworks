@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import type { BoardCard } from './board';
+import type { BoardLine } from '@/app/board-read';
 import '@/app/new-card.css';
 
 // New card (spec #831, #836; design-reference-card: ncOpen, ncSave, ncAsgHTML, ncSyncAsg, popHTML 'nc-asg'): one small
@@ -21,13 +22,15 @@ const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`$
 // A Card's Business line is chosen here (#1161, spec #1050), the Engine's tenant, which it takes only when a Card is made:
 // a menu of the Company's lines, as the board read them, then Whole company (no tenant), never a typed name. It starts on
 // the line the board is filtered by (`line`, a slug; '' for Whole company). A Company with no lines sees no choice.
-export default function NewCard({company,line:filteredBy='',lines=[],onClose,onMade}:{company:string,line?:string,lines?:{slug:string,name:string}[],onClose:()=>void,onMade:(answer:MadeBoard)=>void}) {
+export default function NewCard({company,line:filteredBy='',lines=[],onClose,onMade}:{company:string,line?:string,lines?:BoardLine[],onClose:()=>void,onMade:(answer:MadeBoard)=>void}) {
  const {t}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const titleField=useRef<HTMLInputElement>(null); const pick=useRef<HTMLButtonElement>(null); const linePick=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  const menuId=useId(); const lineMenuId=useId();
  const [key]=useState(()=>crypto.randomUUID());
  const [choices,setChoices]=useState<Choices|null>(null);
- const [title,setTitle]=useState(''); const [description,setDescription]=useState(''); const [assignee,setAssignee]=useState(''); const [publishOn,setPublishOn]=useState(''); const [line,setLine]=useState(()=>lines.some(held=>held.slug===filteredBy)?filteredBy:'');
+ const [title,setTitle]=useState(''); const [description,setDescription]=useState(''); const [assignee,setAssignee]=useState(''); const [publishOn,setPublishOn]=useState(''); const [chosenLine,setLine]=useState(filteredBy);
+ // A line the board no longer reads (removed meanwhile) is Whole company here and in what is sent.
+ const line=lines.some(held=>held.slug===chosenLine)?chosenLine:'';
  const [missing,setMissing]=useState(false); const [failed,setFailed]=useState(''); const [saving,setSaving]=useState(false);
  // The menu open now: the Assignee's, the Business line's, or none.
  const [opened,setOpened]=useState<''|'assignee'|'line'>(''); const open=opened!=='';
@@ -54,7 +57,7 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
   return agent?<AgentFace agent={agent.id} size={size}/>:person?<Initial name={person.name} size={size}/>:<NoOne size={size}/>; };
  const shown=nameOf(assignee)||t('ncNoOneYet');
  const starting=agentOf(assignee);
- const choose=(value:string)=>{ setAssignee(value); setOpened(''); pick.current?.focus(); };
+ const choose=(value:string)=>{ setAssignee(value); setOpened(''); setFailed(''); pick.current?.focus(); };
  const chooseLine=(value:string)=>{ setLine(value); setOpened(''); setFailed(''); linePick.current?.focus(); };
  const lineName=lines.find(held=>held.slug===line)?.name;
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{

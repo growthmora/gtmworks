@@ -146,6 +146,20 @@ test('Whole company sends no line, and a line gone meanwhile is said and kept fo
  expect('line' in sent[1]).toBe(false);
 });
 
+test('a line the board no longer reads while the dialog is open is Whole company, shown and sent', async () => {
+ const sent = engine(); const onMade = vi.fn();
+ const screen = await open('en', { onMade, lines, line: 'courses' });
+ await expect.element(screen.getByRole('button', { name: 'Business line: Offline courses' })).toBeVisible();
+ await screen.rerender(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><NewCard company={company} onClose={() => {}} onMade={onMade} lines={lines.slice(0, 1)} line="courses"/></LooksProvider></LanguageProvider>);
+ await screen.getByRole('button', { name: 'Business line: Whole company' }).click();
+ await expect.element(screen.getByRole('menuitemradio', { name: 'Whole company' })).toHaveFocus();
+ await userEvent.keyboard('{Escape}');
+ await userEvent.fill(screen.getByPlaceholder('Title'), 'Poster');
+ await screen.getByRole('button', { name: 'Add card' }).click();
+ await expect.poll(() => onMade.mock.calls.length).toBe(1);
+ expect('line' in sent[0]).toBe(false);
+});
+
 test('a Company with no lines sees no line choice', async () => {
  engine();
  const screen = await open('en', { lines: [] });

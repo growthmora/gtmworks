@@ -5,7 +5,7 @@ import { reading, reply, withBoard, writing } from '../guard';
 
 // New card and a Card's Assignee (spec #831, #836): GET is whom a Card may be given to (the Agents the reader sees, the
 // Company's Members and the reader for "Assign to me"), POST makes a Card on the Company's Engine, under one of the Company's
-// Business lines (`line`, its slug) or Whole Company (#1161), and PATCH gives one to
+// Business lines (`line`, its slug; a typed `project` name is refused, #1161) or Whole Company, and PATCH gives one to
 // an Agent, a Member or nobody (`assignee`), or sets or clears its publishing date (`publishOn`, #845), one of the two. An Owner, a Manager or a Contributor; a Viewer is refused here, before anything reaches
 // the Engine, and a person who is no Member finds no such board. The request runs as the signed-in person, so the
 // database checks the row's Role again (ADR 0004). A write answers with the board as it now reads, so the Card is drawn
@@ -26,6 +26,7 @@ export async function POST(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'POST',company,person)); if('answer' in who) return who.answer;
   const {db,company,person,sent}=who;
+  if(Object.hasOwn(sent,'project')) return reply({error:'cardLineInvalid'},400);
   const made=await makeCompanyCard(db,{company,person,key:sent.key,title:sent.title,description:sent.description,assignee:sent.assignee,publishOn:sent.publishOn,line:sent.line});
   if(made.state==='made') return await withBoard(who,{made:made.id});
   const [error,status]=failures[made.state]; return reply({error},status);
