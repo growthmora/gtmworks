@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1157,
+  "date": "2026-12-01",
+  "en": { "title": "An Administrator adds the company’s business lines", "body": "Settings has a Business lines page: an Administrator adds a line with a name and a short description, and every agent reads the company’s lines and the rule for picking a card’s line from its next job. Everyone else sees the lines, read only." },
+  "ar": { "title": "الأدمن بيضيف خطوط عمل الشركة", "body": "في الإعدادات بقى فيه صفحة خطوط العمل: الأدمن بيضيف خط عمل باسم ووصف قصير، وكل الوكلاء بيقروا خطوط عمل الشركة وطريقة اختيار خط البطاقة من الشغلانة الجاية. الباقيين بيشوفوا الخطوط قراءة بس." }
+ },
+ {
   "issue": 1141,
   "date": "2026-12-01",
   "en": { "title": "A video your agent made opens from its Library", "body": "A video an agent generates now shows in its Library under “Generated videos”, beside its generated images, for the Owner and Managers to download, and a reply that names the video attaches it." },
