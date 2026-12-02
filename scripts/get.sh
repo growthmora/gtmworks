@@ -26,12 +26,12 @@ set +x
 set -eu
 # Read whole before anything runs: a pipe that breaks off, or a copy replaced on disk, cannot run half a script.
 main() {
-# The repository's owner, and the owner it is moving to (#1217): lib/repository.json names them. This file runs alone from
+# The repository's owner on GitHub, and the owner it is moving to (#1217): lib/repository.json names them. This file runs alone from
 # a pipe, so `node scripts/repository.mjs write` copies them into these two lines, and tests/repository.test.mjs fails
 # while they differ.
-owner=omarabdo516
+repository_owner=omarabdo516
 moving_to=growthmora
-repository=$owner/gtmworks
+repository=$repository_owner/gtmworks
 image=ghcr.io/$repository
 marker='# gtmworks get.sh: the one-line installer, and the gtmworks command it leaves behind (#51, #52).'
 releases=${GTMWORKS_RELEASES:-}
@@ -311,6 +311,8 @@ main_build() {
     | sed -n "s#^$main_image@\(sha256:[a-f0-9]\{64\}\)\$#\1#p" | head -n 1)
   [ -n "$digest" ] || fail "Could not read the digest of $main_image:main."
 }
+# Whether $1 names a main build by its digest, under either owner's image path.
+main_ref() { case "$1" in ghcr.io/*/gtmworks:main@sha256:*) return 0;; esac; return 1; }
 # When a main build was made, to the second, as the image Docker holds records it (ref is path:main@digest), or nothing
 # when it cannot be read.
 built_at() {
@@ -320,8 +322,7 @@ built_at() {
 # Whether the main build $1 is not newer than the main build this install runs ($running): an install on main never
 # moves back, whichever path it read (#1217). Either build's time unread, it is taken as newer, as before #1217.
 not_newer() {
-  case "$running" in ghcr.io/*/gtmworks:main@sha256:*) ;; *) return 1;; esac
-  [ "$1" != "$running" ] || return 1
+  main_ref "$running" && [ "$1" != "$running" ] || return 1
   ours=$(built_at "$running") theirs=$(built_at "$1")
   [ -n "$ours" ] && [ -n "$theirs" ] && [ "$theirs" -le "$ours" ]
 }
@@ -636,11 +637,11 @@ update_to() {
   cp install.sh "$stage/previous-install.sh"
   # A main build is named by its digest to go back to it, so its two files are kept: main moves on.
   back=$previous
-  case "$running" in ghcr.io/*/gtmworks:main@sha256:*)
+  if main_ref "$running"; then
     back=main@${running##*@}
     mkdir -p ".gtmworks-main/${running##*@sha256:}"
-    cp install.sh docker-compose.install.yml ".gtmworks-main/${running##*@sha256:}/";;
-  esac
+    cp install.sh docker-compose.install.yml ".gtmworks-main/${running##*@sha256:}/"
+  fi
   pin=$target
   [ "$target" != main ] || pin=main@${release_ref##*@}
   save_pending "$pin" "$stage"
@@ -933,10 +934,8 @@ updates() {
 }
 # The version running, as the updater reports it: a release's tag, or a main build by its digest.
 running_version() {
-  case "$(cat .install-release 2> /dev/null || true)" in
-    ghcr.io/*/gtmworks:main@sha256:*) printf 'main@%s\n' "$(sed -n 's/.*@//p' .install-release)";;
-    *) recorded;;
-  esac
+  if main_ref "$(cat .install-release 2> /dev/null || true)"; then printf 'main@%s\n' "$(sed -n 's/.*@//p' .install-release)"
+  else recorded; fi
 }
 op_updater() {
   in_install

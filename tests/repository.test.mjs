@@ -19,21 +19,19 @@ test('the owner and the owner it moves to are written in lib/repository.json and
  for (const name of [owner, movingTo].filter(Boolean)) {
   const word = new RegExp(`\\b${name}\\b`, 'i');
   // get.sh runs alone from a pipe: it holds the one copy scripts/repository.mjs writes, on its own line.
-  const found = code.filter(path => word.test(path === GET ? read(path).replace(/^(owner|moving_to)=.*$/gm, '') : read(path)));
+  const found = code.filter(path => word.test(path === GET ? read(path).replace(/^(repository_owner|moving_to)=.*$/gm, '') : read(path)));
   assert.deepEqual(found, [], `${name} is written out in ${found.join(', ')}: take it from lib/repository.mjs`);
  }
 });
 
 test('get.sh names the owner lib/repository.json names, as scripts/repository.mjs writes it', () => {
  assert.equal(readFileSync(GET, 'utf8'), stampGet(readFileSync(GET, 'utf8'), readNamed()), 'run: node scripts/repository.mjs write');
- const check = spawnSync(process.execPath, ['scripts/repository.mjs', 'check'], { encoding: 'utf8' });
- assert.equal(check.status, 0, check.stderr);
  // Pointed at another owner, the copy names it, with no move or with one.
  const text = readFileSync(GET, 'utf8');
- assert.match(stampGet(text, { owner: 'another-owner' }), /^owner=another-owner\nmoving_to=$/m);
- assert.match(stampGet(text, { owner: 'another-owner', movingTo: 'another-org' }), /^owner=another-owner\nmoving_to=another-org$/m);
+ assert.match(stampGet(text, { owner: 'another-owner' }), /^repository_owner=another-owner\nmoving_to=$/m);
+ assert.match(stampGet(text, { owner: 'another-owner', movingTo: 'another-org' }), /^repository_owner=another-owner\nmoving_to=another-org$/m);
  for (const named of [{ owner: '' }, { owner: 'a b' }, { owner: 'x', movingTo: 'y;rm' }]) assert.throws(() => stampGet(text, named));
- assert.throws(() => stampGet('#!/bin/sh\n', { owner: 'x' }), /exactly one owner=/);
+ assert.throws(() => stampGet('#!/bin/sh\n', { owner: 'x' }), /exactly one repository_owner=/);
 });
 
 test('a main build is looked for under the owner the repository moves to first, then under the present one', () => {

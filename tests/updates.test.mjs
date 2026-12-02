@@ -172,8 +172,6 @@ test('what\'s new after an update: the entries this person has not seen, or, wit
 test('the check reads this repository on GitHub unless the install names another source', () => {
  assert.deepEqual(updateSource(undefined), { api: `https://api.github.com/repos/${repository}`, raw: `https://raw.githubusercontent.com/${repository}`, registry: 'https://ghcr.io', images: mainImages });
  assert.deepEqual(updateSource('http://127.0.0.120:8643/'), { api: 'http://127.0.0.120:8643', raw: 'http://127.0.0.120:8643', registry: 'http://127.0.0.120:8643', images: mainImages });
- // A main build is looked for under the owner the repository is moving to first, then under the present one.
- assert.deepEqual(mainImages, [moved, repository]);
 });
 
 // #1217: after the move a main build is published under the new owner's path, and the present owner's :main stays on
