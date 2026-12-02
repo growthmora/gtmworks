@@ -1,5 +1,11 @@
 [
  {
+  "issue": 1231,
+  "date": "2026-12-02",
+  "en": { "title": "Updates keep telling you what they bring", "body": "gtmworks now keeps each change’s note in a file of its own, so update once to this version and Update ready keeps naming what every newer version brings." },
+  "ar": { "title": "التحديثات لسه بتقولك فيها إيه", "body": "gtmworks بقى بيحفظ ملاحظة كل تغيير في ملف لوحده، فحدّث للنسخة دي مرة واحدة، و«في تحديث جاهز» هيفضل يقولك كل نسخة أحدث جايبة إيه." }
+ },
+ {
   "issue": 1157,
   "date": "2026-12-01",
   "en": { "title": "An Administrator adds the company’s business lines", "body": "Settings has a Business lines page: an Administrator adds a line with a name and a short description, and every agent reads the company’s lines and the rule for picking a card’s line from its next job. Everyone else sees the lines, read only." },

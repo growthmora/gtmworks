@@ -1,10 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { whatsNew, checkUpdate, latestStableRelease, unseenEntries, updateSource, installedVersion } from '../lib/updates.mjs';
+import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { checkUpdate, latestStableRelease, unseenEntries, updateSource, installedVersion, ordered } from '../lib/updates.mjs';
+import { readWhatsNew } from '../lib/whats-new.mjs';
 
-// The file as written, before the app leaves out an entry it cannot show.
-const written = JSON.parse(readFileSync('lib/whats-new.json', 'utf8'));
+// The files as written, before the app leaves out an entry it cannot show: each entry's own file (#1231) and the closed
+// list from before them.
+const json = file => JSON.parse(readFileSync(file, 'utf8'));
+const names = readdirSync('lib/whats-new').filter(name => name.endsWith('.json'));
+const own = names.map(name => ({ name, item: json(`lib/whats-new/${name}`) }));
+const closed = json('lib/whats-new.json');
+const written = [...own.map(file => file.item), ...closed];
+const whatsNew = readWhatsNew();
 
 // #442: an install tells its Owners when a newer gtmworks exists on its channel, and what it brings.
 const entry = (issue, date = '2026-11-20') => ({ issue, date, en: { title: `T${issue}`, body: `B${issue}.` }, ar: { title: `ع${issue}`, body: `ج${issue}.` } });
@@ -37,8 +47,51 @@ test('every what\'s-new entry has an issue, a date, and a title and one sentence
   }
   assert.match(item.ar.title + item.ar.body, /[؀-ۿ]/, `#${item.issue} Arabic is Arabic`);
  }
- const dates = written.map(item => item.date);
+ for (const { name, item } of own) assert.equal(name, `${item.issue}.json`, `${name} is named after its issue`);
+ const dates = whatsNew.map(item => item.date);
  assert.deepEqual(dates, [...dates].sort().reverse(), 'newest first');
+});
+
+// #1231: an install of a build from before the folder reads only lib/whats-new.json. Its last entry, #1231, is the one
+// it lacks, so it is offered the build that reads the folder; any entry added to it after would conflict again.
+test('the closed list ends at #1231 and nothing is added to it: a new entry is a file of its own', () => {
+ assert.equal(closed[0]?.issue, 1231, 'lib/whats-new.json is closed: add lib/whats-new/<issue>.json instead');
+ const dates = closed.map(item => item.date);
+ assert.deepEqual(dates, [...dates].sort().reverse(), 'the closed list stays newest first');
+ // About and Update ready keep its entries in its own order, after the newer files.
+ assert.deepEqual(whatsNew.slice(whatsNew.length - closed.length).map(item => item.issue), closed.map(item => item.issue));
+});
+
+test('the list is newest first by date: on one day an entry\'s own file before the closed list, the higher issue first', () => {
+ const closedList = [entry(5, '2026-12-02'), entry(3, '2026-12-01'), entry(4, '2026-12-01')];
+ const files = [entry(7, '2026-12-01'), entry(9, '2026-12-03'), entry(8, '2026-12-01'), { issue: 10, date: '2026-12-04' }];
+ assert.deepEqual(ordered(files, closedList).map(item => item.issue), [9, 5, 8, 7, 3, 4], 'one that cannot be shown is left out');
+ assert.deepEqual(ordered([entry(5, '2026-12-09')], closedList).map(item => item.issue), [5, 3, 4], 'an issue is listed once');
+ assert.deepEqual(ordered([], 'not a list'), []);
+});
+
+// #1231's first acceptance: two pull requests that each add an entry, the way docs/agents/pull-requests.md says, merge one
+// after the other with no conflict, and the list then holds both.
+test('two pull requests that each add a what\'s-new entry merge one after the other with no conflict', () => {
+ const root = mkdtempSync(path.join(tmpdir(), 'whats-new-'));
+ try {
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
+  mkdirSync(path.join(root, 'lib/whats-new'), { recursive: true });
+  writeFileSync(path.join(root, 'lib/whats-new.json'), readFileSync('lib/whats-new.json'));
+  writeFileSync(path.join(root, 'lib/whats-new/README.md'), readFileSync('lib/whats-new/README.md'));
+  git('init', '-q', '-b', 'main'); git('add', '.'); git('commit', '-qm', 'base');
+  const add = (branch, item) => {
+   git('checkout', '-q', '-b', branch, 'main');
+   writeFileSync(path.join(root, `lib/whats-new/${item.issue}.json`), `${JSON.stringify(item, null, 1)}\n`);
+   git('add', '.'); git('commit', '-qm', branch);
+  };
+  add('first', entry(5001, '2026-12-03')); add('second', entry(5002, '2026-12-03'));
+  git('checkout', '-q', 'main');
+  git('merge', '-q', '--no-edit', 'first');
+  git('merge', '-q', '--no-edit', 'second');
+  assert.equal(git('status', '--porcelain'), '', 'merged clean');
+  assert.deepEqual(readWhatsNew(root).slice(0, 3).map(item => item.issue), [5002, 5001, 1231]);
+ } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test('a stable install on an older release gets the newest release, its date and the entries it lacks', async () => {
@@ -104,6 +157,40 @@ test('a main install gets what the published main image brings since its build, 
  const fetch = answering({ ...published(sha), [`https://raw.test/${sha}/lib/whats-new.json`]: [entry(4, '2026-11-21'), entry(3, '2026-11-19'), ...local] });
  const update = await checkUpdate({ installed: 'main', local, source, fetch });
  assert.deepEqual(update, { version: 'main', date: '2026-11-21', entries: [entry(4, '2026-11-21'), entry(3, '2026-11-19')] });
+});
+
+// #1231: a newer build keeps each entry in a file of its own. Its folder's names are read from GitHub's tree of it, and
+// only the files of issues this build lacks are read.
+test('a main install reads the entries\' own files the published build holds, only those it lacks', async () => {
+ const seen = [];
+ const table = {
+  ...published(sha),
+  [`https://raw.test/${sha}/lib/whats-new.json`]: [entry(3, '2026-11-19'), ...local],
+  [`https://api.test/git/trees/${sha}:lib/whats-new`]: { tree: [
+   { path: '2.json', type: 'blob' }, { path: '6.json', type: 'blob' }, { path: '5.json', type: 'blob' },
+   { path: 'README.md', type: 'blob' }, { path: '7.json', type: 'tree' },
+  ] },
+  [`https://raw.test/${sha}/lib/whats-new/6.json`]: entry(6, '2026-11-22'),
+  [`https://raw.test/${sha}/lib/whats-new/5.json`]: entry(5, '2026-11-22'),
+ };
+ const fetch = async url => { seen.push(url); return answering(table)(url); };
+ assert.deepEqual(await checkUpdate({ installed: 'main', local, source, fetch }),
+  { version: 'main', date: '2026-11-22', entries: [entry(6, '2026-11-22'), entry(5, '2026-11-22'), entry(3, '2026-11-19')] });
+ assert.ok(!seen.some(url => /\/(2|7)\.json$|README/.test(url)), 'a file this build has, or no entry, is not read');
+});
+
+test('a newer release\'s entries\' own files come with it; a folder that cannot be read fails the check', async () => {
+ const releases = { 'https://api.test/releases?per_page=100&page=1': [{ tag_name: 'v1.3.0', published_at: '2026-11-18T10:00:00Z' }] };
+ const fetch = answering({ ...releases,
+  'https://raw.test/v1.3.0/lib/whats-new.json': local,
+  'https://api.test/git/trees/v1.3.0:lib/whats-new': { tree: [{ path: '4.json', type: 'blob' }] },
+  'https://raw.test/v1.3.0/lib/whats-new/4.json': entry(4, '2026-11-18'),
+ });
+ assert.deepEqual((await checkUpdate({ installed: '1.2.0', local, source, fetch }))?.entries, [entry(4, '2026-11-18')]);
+ const busy = async url => url.includes('/git/trees/') ? new Response('busy', { status: 500 }) : fetch(url);
+ await assert.rejects(checkUpdate({ installed: '1.2.0', local, source, fetch: busy }));
+ const garbage = async url => url.includes('/git/trees/') ? new Response('{"message":"x"}', { status: 200 }) : fetch(url);
+ await assert.rejects(checkUpdate({ installed: '1.2.0', local, source, fetch: garbage }));
 });
 
 test('a merge the published main image does not carry yet offers nothing, whatever the branch holds', async () => {

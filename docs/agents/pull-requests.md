@@ -4,8 +4,11 @@ Rules that apply to some pull requests only. `AGENTS.md` points here by case.
 
 ## A change a person can see
 
-Add its entry to `lib/whats-new.json` in the same pull request: its issue, the merge date, and a bold title with one
-sentence in English and Egyptian Arabic, newest first. An Owner reads it in Update ready and What's new (#442).
+Add its entry as a file of its own in the same pull request, `lib/whats-new/<issue>.json`: its issue, the merge date,
+and a title with one sentence in English and Egyptian Arabic (`lib/whats-new/README.md` shows one). Two pull requests
+never write the same file to add their entries, so neither puts the other in conflict (#1231). Never add to
+`lib/whats-new.json`: it is closed, kept for installs from before #1231. An Owner reads the entry in Update ready and
+What's new (#442).
 
 ## A change that builds a line of `ROADMAP.md`
 
