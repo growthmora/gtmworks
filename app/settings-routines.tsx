@@ -255,11 +255,14 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  const agentModel=found?.agentModel?t('routineAgentModel',`${found.agentModel.provider}/${found.agentModel.model}`):t('routineAgentModelNone');
  const save=(event:React.FormEvent)=>{
   event.preventDefault();
-  if(!text.trim()) { setEmpty(true); document.getElementById(`${idPrefix}-text`)?.focus(); return; }
+  // The text is checked only when it is changed: a Routine the Engine runs from its Skills alone may hold none, and its
+  // model or Skills still change.
+  const textChanged=name.trim()!==routine.name||text.trim()!==routine.prompt;
+  if(textChanged&&!text.trim()) { setEmpty(true); document.getElementById(`${idPrefix}-text`)?.focus(); return; }
   startTransition(async()=>{
    setFailed([]);
    const changes:[RoutineAction,Record<string,unknown>][]=[];
-   if(name.trim()!==routine.name||text.trim()!==routine.prompt) changes.push(['edit',{name:name.trim(),prompt:text.trim()}]);
+   if(textChanged) changes.push(['edit',{name:name.trim(),prompt:text.trim()}]);
    if(found&&model!==held) changes.push(['model',{model:model||null}]);
    if(found&&(skills.length!==routine.skills.length||skills.some(skill=>!routine.skills.includes(skill)))) changes.push(['skills',{skills}]);
    const errors:string[]=[]; let done=0; let unlogged=false;
