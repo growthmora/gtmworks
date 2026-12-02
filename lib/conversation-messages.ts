@@ -6,7 +6,7 @@ import type { SessionMessage, SessionUsage } from './engine.mjs';
 import { agentEngine, companyEngine, seenAgents, stepsBetween } from './engine/handle.mjs';
 import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
-import { ownWorkFile, readAgentWorkFile } from './reply-files.mjs';
+import { ownReplyFile, readReplyFile } from './reply-files.mjs';
 import { pictureType } from './file-preview.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
@@ -78,15 +78,16 @@ const hasReply=(message?:SessionMessage)=>{ const {body,paths}=messageParts(mess
 // image, `f<message>-<n>` the n-th file the Agent's reply names. The address names no path; each read finds the message
 // again in the Engine's session and reads the file from there.
 const fileKey=/^([if])(\d{1,15})-(\d{1,2})$/;
-// A file an Agent named is read from its own work folder in the Company's work sandbox (lib/reply-files.mjs
-// ownWorkFile): one a tag names anywhere else is told as not attached, by its name, and never read.
+// A file an Agent named is read from its own work folder in the Company's work sandbox, or its own generated videos
+// folder on the Engine (lib/reply-files.mjs ownReplyFile): one a tag names anywhere else is told as not attached, by its
+// name, and never read.
 /** @param {SessionMessage} message @param {number} id @param {string} profile */
 function namedFiles(message:SessionMessage,id:number,profile:string):{files:MessageFile[],missed:string[]} {
  const {paths,images}=messageParts(message);
  const files:MessageFile[]=Array.from({length:images},(_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
  const missed:string[]=[];
  paths.forEach((path,n)=>{ const name=fileTagName(path);
-  if(!ownWorkFile(path,profile)) { missed.push(name); return; }
+  if(!ownReplyFile(path,profile)) { missed.push(name); return; }
   files.push({id:n,name,...(pictureType(name)?{image:true as const}:{}),key:`f${id}-${n}`});
  });
  return {files,missed};
@@ -236,5 +237,5 @@ export async function readConversationFile(db:Database,{company,person,conversat
  const reply=await sessions.find(session,(each:SessionMessage)=>each.role==='assistant'&&idOf(each)===id);
  if(reply.state!=='found') return {state:reply.state==='missing'?'missing':'notNow'};
  const path=messageParts(reply.message).paths[n];
- return path?readAgentWorkFile(target.engine,path):{state:'missing'};
+ return path?readReplyFile(target.engine,path):{state:'missing'};
 }

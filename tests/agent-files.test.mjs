@@ -25,6 +25,8 @@ const work=`/opt/data/work/${profile}`;
 const sandbox=`/work/${profile}`;
 // The folder the Engine writes a generated image into (#353; agent/provider_media.py, GENERATED_SUBDIR, cache_dir).
 const images=`${home}/cache/generated/images`;
+// The folder the Engine writes a generated video into (#1141; agent/video_gen_provider.py save_url_video).
+const videos=`${home}/cache/generated/videos`;
 const mtime=1763500000;
 const clock=new Date(mtime*1000).toISOString();
 
@@ -364,6 +366,115 @@ test('a generated images folder that is a link somewhere else is missing for the
  } finally { await fake.close(); }
 });
 
+test('the generated videos folder is the Library\'s third root, listed, downloaded and previewed from the Agent\'s own profile', async () => {
+ const {fake,at}=await engine();
+ try {
+  // A profile with no generated video has the empty folder, as the images root does: the Engine makes it with the first.
+  assert.deepEqual(await listAgentFiles(at,'','videos'),{state:'found',entries:[]});
+  assert.ok(fake.settings.managementRequests.some(request=>request.path===`/api/files?path=${encodeURIComponent(videos)}`),'the Engine was asked, and answered 404');
+  assert.deepEqual(await listAgentFiles(at,'gone','videos'),{state:'missing',entries:null});
+  const mp4=new Uint8Array([0,0,0,24,102,116,121,112]);
+  fake.settings.videos.set(profile,[{name:'openrouter_20261201_015352_6f76a9be.mp4',size:mp4.length,mtime}]);
+  fake.settings.fileBytes.set(`${videos}/openrouter_20261201_015352_6f76a9be.mp4`,{body:mp4,type:'video/mp4'});
+  // The root is a name gtmworks chooses: it builds `<profile home>/cache/generated/videos` and answers no path.
+  const listed=await listAgentFiles(at,'','videos');
+  assert.deepEqual(listed,{state:'found',entries:[{name:'openrouter_20261201_015352_6f76a9be.mp4',isFolder:false,size:mp4.length,time:clock}]});
+  assert.ok(!JSON.stringify(listed).includes('/opt/'),'no Engine path in the answer');
+  const file=await downloadAgentFile(at,{root:'videos',name:'openrouter_20261201_015352_6f76a9be.mp4'});
+  assert.equal(file.state,'found');
+  if(file.state!=='found') return;
+  assert.deepEqual([file.name,file.type,file.size,[...file.body]],['openrouter_20261201_015352_6f76a9be.mp4','video/mp4',mp4.length,[...mp4]]);
+  // A generated video is on the Engine's own disk, where no Agent writes: it is read there, never in the sandbox.
+  assert.ok(fake.settings.managementRequests.some(request=>request.path===`/api/files/download?path=${encodeURIComponent(`${videos}/openrouter_20261201_015352_6f76a9be.mp4`)}`));
+  assert.ok(!fake.settings.managementRequests.some(request=>String(request.path).startsWith('/api/fs/')),'no generated video is asked of the sandbox');
+  // Its first part is asked for as a range, as an image's is, and a video carries no text.
+  assert.deepEqual(await readAgentFile(at,{root:'videos',name:'openrouter_20261201_015352_6f76a9be.mp4'}),{state:'found',name:'openrouter_20261201_015352_6f76a9be.mp4',type:'video/mp4',byteSize:mp4.length,truncated:false,text:null});
+  // The roots are read apart: neither the images root nor the work folder carries the video.
+  assert.deepEqual(await listAgentFiles(at,'','images'),{state:'found',entries:[]});
+  assert.deepEqual(await listAgentFiles(at),{state:'found',entries:[]});
+  assert.equal(libraryRoot('videos'),'videos');
+  for(const bad of ['Videos','cache/generated/videos','work/../videos']) assert.equal(libraryRoot(bad),null,bad);
+ } finally { await fake.close(); }
+});
+
+test('the videos root refuses a link, a name that resolves elsewhere, a `..` and an over-size file exactly as the images root does', async () => {
+ const {fake,at}=await engine();
+ try {
+  const big=new Uint8Array(25*1024*1024+1);
+  for(const [root,folder,store] of /** @type {const} */([['images',images,fake.settings.images],['videos',videos,fake.settings.videos]])) {
+   store.set(profile,[{name:'clip.mp4',size:4,mtime},{name:'big.mp4',size:big.length,mtime},
+    {name:'memory.mp4',size:9,mtime,resolves:`/opt/data/profiles/${otherProfile}/memories/MEMORY.md`},{name:'dangling.mp4',broken:true}]);
+   fake.settings.fileBytes.set(`${folder}/clip.mp4`,{body:new Uint8Array([1,2,3,4])});
+   fake.settings.fileBytes.set(`${folder}/big.mp4`,{body:big});
+   // A link out of the folder and a broken link are neither listed nor read; an over-size file is listed by its name.
+   assert.deepEqual((await listAgentFiles(at,'',root)).entries?.map(entry=>entry.name),['clip.mp4','big.mp4'],root);
+   const before=downloaded(fake).length;
+   for(const name of ['memory.mp4','dangling.mp4']) {
+    assert.deepEqual(await downloadAgentFile(at,{root,name}),{state:'missing'},`${root} ${name}`);
+    assert.deepEqual(await readAgentFile(at,{root,name}),{state:'missing'},`${root} ${name}`);
+   }
+   // A path with `..`, or a folder or name that could leave the root, is refused before the Engine is asked.
+   for(const file of [{name:'../images/clip.mp4'},{name:'..'},{folder:'..',name:'clip.mp4'},{name:`${otherProfile}/clip.mp4`}])
+    assert.deepEqual(await downloadAgentFile(at,{root,...file}),{state:'invalid'},`${root} ${JSON.stringify(file)}`);
+   assert.equal(downloaded(fake).length,before,'no bytes were asked for');
+   // An over-size file is listed and not served.
+   assert.deepEqual(await downloadAgentFile(at,{root,name:'big.mp4'}),{state:'tooLarge'},root);
+   assert.equal((await downloadAgentFile(at,{root,name:'clip.mp4'})).state,'found',root);
+   // A root folder the Engine resolved somewhere else is not this Agent's: missing for the list, the download and the preview.
+   fake.settings.resolved.set(folder,'/etc');
+   assert.deepEqual(await listAgentFiles(at,'',root),{state:'missing',entries:null},root);
+   const asked=downloaded(fake).length;
+   assert.deepEqual(await downloadAgentFile(at,{root,name:'clip.mp4'}),{state:'missing'},root);
+   assert.deepEqual(await readAgentFile(at,{root,name:'clip.mp4'}),{state:'missing'},root);
+   assert.equal(downloaded(fake).length,asked,'no bytes were asked for through a linked folder');
+   fake.settings.resolved.delete(folder);
+  }
+ } finally { await fake.close(); }
+});
+
+test('the generated videos root is opened by an Owner and a Manager through the list and download routes, and by no one else', async () => {
+ const {fake}=await engine();
+ try {
+  fake.settings.videos.set(profile,[{name:'promo.mp4',size:3,mtime}]);
+  fake.settings.fileBytes.set(`${videos}/promo.mp4`,{body:new Uint8Array([7,8,9])});
+  process.env.BUNDLED_HERMES_URL=fake.address; process.env.HERMES_API_KEY='test-only-key';
+  const {NextRequest}=require('next/server');
+  const drivers={agentLibrary:(/** @type {any} */ db,/** @type {any} */ request)=>service.agentLibrary(db,{...request}),
+   agentFileDownload:(/** @type {any} */ db,/** @type {any} */ request)=>service.agentFileDownload(db,{...request})};
+  const list=(/** @type {any} */ db)=>load('app/api/agent-files/route.ts',{'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/agent-files.mjs':drivers}).GET;
+  const download=(/** @type {any} */ db)=>load('app/c/[slug]/agent-files/[agent]/route.ts',{'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/agent-files.mjs':drivers,'@/lib/attachments.mjs':attachments}).GET;
+  const listed=(/** @type {any} */ db,/** @type {Record<string,string>} */ query)=>list(db)(new NextRequest(`http://app.test/api/agent-files?${new URLSearchParams(query)}`));
+  const fetched=(/** @type {any} */ db,/** @type {Record<string,string>} */ query)=>download(db)(new NextRequest(`http://app.test/c/rs-learning/agent-files/${agent}?${new URLSearchParams(query)}`),{params:Promise.resolve({slug:'rs-learning',agent})});
+  for(const role of ['owner','manager']) {
+   const response=await listed(database({role}).db,{company,agent,root:'videos'});
+   assert.equal(response.status,200,role);
+   const body=await response.json();
+   assert.deepEqual(body,{folder:'',entries:[{name:'promo.mp4',isFolder:false,size:3,time:clock,files:null,latest:null}]});
+   assert.ok(!JSON.stringify(body).includes('/opt/'),'no path in the videos answer');
+   const file=await fetched(database({role}).db,{name:'promo.mp4',root:'videos'});
+   assert.equal(file.status,200,role);
+   // A video is no raster image: it is handed on as an attachment, never drawn as a page.
+   assert.equal(file.headers.get('content-disposition'),"attachment; filename*=UTF-8''promo.mp4");
+   assert.equal(file.headers.get('content-type'),'application/octet-stream');
+   assert.deepEqual([...new Uint8Array(await file.arrayBuffer())],[7,8,9]);
+  }
+  const before=downloaded(fake).length;
+  for(const role of ['contributor','viewer']) assert.equal((await listed(database({role}).db,{company,agent,root:'videos'})).status,403,role);
+  assert.equal((await fetched(database({role:'viewer'}).db,{name:'promo.mp4',root:'videos'})).status,403);
+  // A person of another Company finds nothing, and another Company's Agent of the same id is not this one.
+  assert.equal((await fetched(database({role:null}).db,{name:'promo.mp4',root:'videos'})).status,404);
+  const elsewhere=database({companyRow:{id:otherCompany},agents:[{agent,name:'Elsewhere',connection:'c',profile:otherProfile,main:true,own:true}]});
+  assert.equal((await fetched(elsewhere.db,{name:'promo.mp4',root:'videos'})).status,404);
+  assert.equal((await listed(database({agents:[]}).db,{company,agent,root:'videos'})).status,404);
+  assert.equal(downloaded(fake).length,before,'no bytes were asked for anyone refused');
+  // The over-size answer is the download route's own, as for any root.
+  fake.settings.videos.set(profile,[{name:'long.mp4',size:25*1024*1024+1,mtime}]);
+  fake.settings.fileBytes.set(`${videos}/long.mp4`,{body:new Uint8Array(25*1024*1024+1)});
+  assert.equal((await fetched(database().db,{name:'long.mp4',root:'videos'})).status,413);
+  assert.equal((await listed(database().db,{company,agent,root:'cache/generated/videos'})).status,400,'a path is never a root');
+ } finally { await fake.close(); }
+});
+
 test('the list route answers an Owner and a Manager, refuses a Contributor and a Viewer, and does not find a hidden Agent or another Company\'s', async () => {
  const {fake}=await engine();
  try {
@@ -409,7 +520,7 @@ test('the list route answers an Owner and a Manager, refuses a Contributor and a
   assert.ok(!JSON.stringify(await (await ask(route(database().db),{company,agent,root:'images'})).json()).includes('/opt/'),'no path in the images answer');
   const before=fake.settings.managementRequests.length;
   assert.equal((await ask(route(database().db),{company,agent,folder:'../secret'})).status,400);
-  assert.equal((await ask(route(database().db),{company,agent,root:'elsewhere'})).status,400,'a root that is neither work nor images');
+  assert.equal((await ask(route(database().db),{company,agent,root:'elsewhere'})).status,400,'a root that is not one of the Library\'s');
   assert.equal((await ask(route(database().db),{company,agent,root:'cache/generated/images'})).status,400,'a path is never a root');
   assert.equal((await ask(route(database().db),{agent})).status,400);
   assert.equal(fake.settings.managementRequests.length,before,'the Engine was never asked');
