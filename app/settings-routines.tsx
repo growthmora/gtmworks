@@ -262,9 +262,10 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
   const base=opened.current;
   const textChanged=name.trim()!==base.name||text.trim()!==base.prompt;
   const skillsChanged=!!found&&(skills.length!==base.skills.length||skills.some(skill=>!base.skills.includes(skill)));
-  // The Routine as it will be is what is checked: one its Skills alone drive may have no text, any other needs some.
+  // Clearing the text asks for Skills in its place; a Routine that had no text already (its Skills or a script drive it)
+  // keeps none, and the Engine refuses a job left with nothing to run.
   const finalSkills=found?skills:routine.skills;
-  if((textChanged||skillsChanged)&&!text.trim()&&!finalSkills.length) { setEmpty(true); document.getElementById(`${idPrefix}-text`)?.focus(); return; }
+  if(text.trim()!==base.prompt&&!text.trim()&&!finalSkills.length) { setEmpty(true); document.getElementById(`${idPrefix}-text`)?.focus(); return; }
   startTransition(async()=>{
    setFailed([]);
    const textChange:[RoutineAction,Record<string,unknown>][]=textChanged?[['edit',{name:name.trim(),prompt:text.trim()}]]:[];

@@ -471,12 +471,15 @@ test('a Routine\'s text, model and Skills are changed as the reader, checked aga
   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'model',routine:routine.id,model:'anthropic/claude-opus',access})).state,'modelNotOffered');
   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'model',routine:routine.id,model:'openai/gpt-x',access})).state,'modelNotOffered');
   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:['seo-audit'],access})).state,'skillUnknown');
-  for(const change of [{action:'edit',prompt:''},{action:'edit',prompt:'x',name:9},{action:'model',model:'claude-haiku'},{action:'skills',skills:'meta-ads'}])
+  for(const change of [{action:'edit',prompt:'x',name:9},{action:'model',model:'claude-haiku'},{action:'skills',skills:'meta-ads'}])
    assert.equal((await changeAgentRoutine(db,{company,agent:ads,routine:routine.id,access,...change})).state,'invalid',JSON.stringify(change));
   // What it holds already writes and logs nothing.
   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'model',routine:routine.id,model:null,access})).state,'done');
   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads',prompt:'Send the weekly ads report',access})).state,'done');
   assert.equal(puts(),before); assert.equal(logged.length,count);
+  // A Routine with no Skill left with no text is the Engine's refusal, and nothing is logged.
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,prompt:'',access})).state,'refused');
+  assert.equal(logged.length,count); assert.equal(job().prompt,'Send the weekly ads report');
   // An answer lost after the Engine changed the job: the job is read again, and the change it holds is done and logged
   // once; asked again, it holds it already and nothing more is written.
   fake.settings.loseCronEdits=1;
