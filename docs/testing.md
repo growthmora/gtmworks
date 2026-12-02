@@ -222,7 +222,7 @@ the table changing.
 | `database` | 2.1 min | 4 min |
 | `integration` | 10.6 min, its slowest shard | 12 min |
 | `chat-open` | 5 min, an estimate until its first run | 8 min |
-| `cloud-verify` | 8 min, measured on run 0 (#1221) | 12 min |
+| `cloud-verify` | 3.4 min, measured on run 46774449606, its first (#1221) | 6 min |
 | `install` | 9.5 min, its slowest area (backup) | 12 min |
 | `check` | 0.1 min | 3 min |
 

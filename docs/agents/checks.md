@@ -26,7 +26,7 @@ Every job of the full check — `changes`, `fast`, `supabase-images`, `image`, `
 | `database` | 2.1 min | 4 min |
 | `integration` | 11.6 min, its slowest of eight shards (run 45664486098), and 12.3 min, cancelled, once eight were split again from runs after #753 (run 45673930434): a shard spends about 4 min before its first test and one file's minutes vary by half between runs, so the suite runs as ten since #755, whose first run's slowest shard took 10.1 min (run 45678780051); 10.0 min of seven on run 45088411177 when #653 first split it by measured time (from 12 min and cancelled with six split by test count, run 45065303461) | 12 min |
 | `chat-open` | 5 min, an estimate until its first run | 8 min |
-| `cloud-verify` | 8 min, measured on run 0 (#1221) | 12 min |
+| `cloud-verify` | 3.4 min, measured on run 46774449606, its first (#1221) | 6 min |
 | `install` | 10.0 min, its slowest area (updater, run 44967491326; agents-sandbox 9.5, agents 8.1, backup-engines 8.0 and backup 7.0 min once #553 split agents and backup in two, from 11.3 min for backup on run 44897434186) | 12 min |
 | `check` | 0.1 min | 3 min |
 

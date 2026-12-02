@@ -682,8 +682,9 @@ jobs:
     needs: [changes]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
     runs-on: ubuntu-latest
-    # 8 min measured on run 0: 12 min is 1.5 times it, capped at 12 (#410).
-    timeout-minutes: 12
+    # 3.4 min measured on run 46774449606, its first (warm dependency, browser and image caches): 6 min is 1.5 times it,
+    # rounded up (#410).
+    timeout-minutes: 6
     permissions:
       contents: read
     steps:

@@ -18,7 +18,7 @@ const budgets = {
   // the run that starts it; the job says its measured minutes in the pull request that adds it.
   'chat-open': { limit: 8, measured: 5 },
   // The cloud walk with the stack it brings up (#1221), measured on the run its comment in the workflow names.
-  'cloud-verify': { limit: 12, measured: 8, run: 0 },
+  'cloud-verify': { limit: 6, measured: 3.4, run: 46774449606 },
   check: { limit: 3, measured: 0.1 },
 };
 const MAX = 12;
