@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { updateHostOf } from './lane.mjs';
 import { signIn } from './sign-in';
-import { whatsNew } from '../lib/updates.mjs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 // #442: a lane's app is gtmworks 0.0.1 and reads the newest release from its lane's address (scripts/web.sh). This
 // spec starts a fake release source there with a newer release that brings one entry: the Owner sees Update ready with
@@ -13,7 +13,10 @@ const arrived={issue:999999,date:'2026-11-21',en:{title:'Faster boards',body:'Th
 const fakeSource=()=>new Promise<Server>(resolve=>{
  const server=createServer((request,response)=>{
   const body=request.url==='/releases?per_page=100&page=1'?[{tag_name:'v9.9.9',published_at:new Date(Date.now()-2*86400000).toISOString()}]
-   :request.url==='/v9.9.9/lib/whats-new.json'?[arrived,...whatsNew]:null;
+   // The release's closed list and its entries' own files (#1231): this build's, and one more it brings.
+   :request.url==='/v9.9.9/lib/whats-new.json'?JSON.parse(readFileSync('lib/whats-new.json','utf8'))
+   :request.url==='/git/trees/v9.9.9:lib/whats-new'?{tree:[...readdirSync('lib/whats-new'),`${arrived.issue}.json`].map(path=>({path,type:'blob'}))}
+   :request.url===`/v9.9.9/lib/whats-new/${arrived.issue}.json`?arrived:null;
   response.writeHead(body?200:404,{'content-type':'application/json'}).end(JSON.stringify(body));
  });
  server.listen(8643,updateHostOf(),()=>resolve(server));

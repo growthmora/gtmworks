@@ -38,6 +38,7 @@ import { AgentTabs } from './settings-agent-tabs';
 import { AdvancedSettingsPart } from './settings-agent-advanced';
 import { BackupSection } from './settings-backup';
 import { AboutSection } from './settings-about';
+import { shippedWhatsNew } from '@/lib/whats-new.mjs';
 import { addablePeople } from '@/lib/addable-people.mjs';
 import { markSettingsOpen } from '@/lib/settings-open-timing';
 import { readStoredLearning } from '@/lib/company-learning.mjs';
@@ -122,7 +123,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
   // Backup is the Owner's alone (#33): pickSection never opens it for another Role, and the server renders it only here.
   :section==='backup'&&owner?<BackupSection t={t}/>
   // About (#616) is every Role's: the version this image was built as, and the notes and licenses it ships.
-  :section==='about'?<AboutSection t={t} language={language} locale={locale} version={process.env.GTMWORKS_VERSION}/>
+  :section==='about'?<AboutSection t={t} language={language} locale={locale} version={process.env.GTMWORKS_VERSION} entries={shippedWhatsNew()}/>
   :<SoonSection t={t} section={section} ro={ro} models={<ModelsParts company={company.id} companyName={company.name} owner={owner} names={names} order={order} asked={readAt}/>}/>;
  // Nothing is left to wait for: the page's first bytes leave next.
  markSettingsOpen('firstByte');
