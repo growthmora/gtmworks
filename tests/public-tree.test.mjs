@@ -66,7 +66,8 @@ test('the public tree deploys nothing of ours', () => {
  assert.deepEqual(ci.jobs.check.needs, ['changes', 'fast', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', 'install']);
 });
 
-// Playwright's own reporters and retries replace our CI tooling around it (#81).
+// Playwright's own reporters and retries replace our CI tooling around it (#81). The one exception records a test
+// Playwright's own report marks flaky (#1220).
 test('CI keeps no tooling of its own around Playwright', () => {
  const ci = load(texts.get('.github/workflows/ci.yml'));
  for (const job of ['compare-failures', 'flaky-tests']) assert.equal(ci.jobs[job], undefined, job);
@@ -74,6 +75,26 @@ test('CI keeps no tooling of its own around Playwright', () => {
   'scripts/playwright-journal-reporter.mjs', 'docs/ci-test-journal.md']) assert.equal(existsSync(path), false, path);
  const upload = ci.jobs.integration.steps.find(step => step.name === 'upload Playwright report');
  assert.equal(upload.with.path, 'playwright-report/html/');
+});
+
+// A test that passed only on its retry is recorded on main and in the merge queue, never from a pull request's own run,
+// and the recording cannot change the required check: `check` does not wait for it and its step may fail (#1220).
+test('a flaky browser test is recorded outside a pull request and outside the required check', () => {
+ const ci = load(texts.get('.github/workflows/ci.yml'));
+ const job = ci.jobs['flaky-record'];
+ assert.ok(job, 'the flaky-record job');
+ assert.deepEqual(job.needs, ['integration']);
+ assert.match(job.if, /github\.event_name == 'push' \|\| github\.event_name == 'merge_group'/);
+ assert.doesNotMatch(job.if, /pull_request/);
+ assert.deepEqual(ci.on.push.branches, ['main']);
+ assert.ok(!ci.jobs.check.needs.includes('flaky-record'));
+ assert.equal(job['continue-on-error'], true);
+ const record = job.steps.find(step => step.name === 'open or comment on each flaky test\'s issue');
+ assert.equal(record['continue-on-error'], true);
+ assert.match(record.run, /node scripts\/flaky-record\.mjs/);
+ assert.match(record.run, /labels\[\]=flaky' -f 'labels\[\]=needs-triage'/);
+ // The retry stays.
+ assert.match(readFileSync('playwright.config.ts', 'utf8'), /retries: process\.env\.CI \? 1 : 0/);
 });
 
 test('no identifier of our own hosted instance', () => {

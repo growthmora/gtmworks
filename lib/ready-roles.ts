@@ -9,24 +9,32 @@ type Text=Record<string,string>;
 const catalogues:Record<Language,Text>={en,ar};
 const fill=(text:string,value:string)=>text.replace('{0}',()=>value);
 
-export type ReadyRole={id:RoleId,category:(typeof roleTemplates)[RoleId]['category'],name:string,role:string,line:string,handoff:string|null,apps:{key:string,name:string,mark:string}[],ask:string,search:string,look:AgentLook};
+export type ReadyRole={id:RoleId,category:(typeof roleTemplates)[RoleId]['category'],name:string,role:string,line:string,handoff:string|null,apps:{key:string,name:string,mark:string}[],search:string,look:AgentLook};
 
 // The cards of the ready-made gallery (#14), built on the server so the roles' instructions never reach the browser:
 // each role's words in the reader's language, the line saying what it hands to a person (the alone wording when the
-// Company is worked alone), its apps, the message that asks Lead for it, what a search finds it by in either language,
-// and the face the Agent made from it will have (readyRoleLooks).
+// Company is worked alone), its apps, what a search finds it by in either language, and the face the Agent made from it
+// will have (readyRoleLooks). A pick sends the role's id; the server builds the message (readyRoleAsk).
 export function readyRoles(language:Language,alone:boolean,looks:Partial<Record<string,AgentLook>>={}):ReadyRole[] {
  const text=catalogues[language];
  return (Object.keys(roleTemplates) as RoleId[]).map(id=>{
   const {category,name}=roleTemplates[id];
   const apps=roleTemplates[id].apps.map(key=>({key,name:roleApps[key].name,mark:markOf(roleApps[key].name)}));
-  const role=text[`role.${id}`], english=en[`role.${id}`];
+  const role=text[`role.${id}`];
   const words=Object.values(catalogues).flatMap(other=>[`role.${id}`,`line.${id}`,`category.${category}`,`hand.${id}`,`handAlone.${id}`].map(key=>other[key]));
   return {id,category,name,role,line:text[`line.${id}`],handoff:(alone&&text[`handAlone.${id}`])||text[`hand.${id}`]||null,apps,
-   // Lead hears the role in the reader's words and, when those are not English, also by its English name.
-   ask:role===english?fill(text.ask,role):`${fill(text.ask,role)} (${english})`,
    search:[...words,name,...apps.map(app=>app.name)].filter(Boolean).join(' ').toLowerCase(),look:looks[id]??plainLook};
  });
+}
+
+// The message a pick sends Lead (#993), built on the server from the role's id: the role in the reader's words (and, when
+// those are not English, also by its English name), and the role's proven instructions with the Company's name filled
+// in, asked for as the new Agent's first instructions. Lead makes the Agent with them through the Engine plugin's tool.
+export const isRoleId=(value:unknown):value is RoleId=>typeof value==='string'&&Object.hasOwn(roleTemplates,value);
+export function readyRoleAsk(language:Language,id:RoleId,company:string):string {
+ const text=catalogues[language], role=text[`role.${id}`], english=en[`role.${id}`];
+ const ask=role===english?fill(text.ask,role):`${fill(text.ask,role)} (${english})`;
+ return `${ask}\n\n${text.askInstructions}\n\n${roleTemplates[id].instructions.replaceAll('{company}',()=>company)}`;
 }
 
 // Each role's face in the gallery (public.ready_role_looks, #697): its role's temperament and the colour its Company uses
