@@ -128,6 +128,13 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([woken.act, woken.obj, woken.to], [['logActScreenWoken', { text: 'Ads' }], undefined, undefined]);
  assert.equal(i18n('en').t('logActScreenWoken', 'Ads'), 'woke the screen of Ads');
  assert.equal(i18n('ar').t('logActScreenWoken', 'Ads'), 'صحّى شاشة Ads');
+ // A file deleted from an Agent's generated images or videos (#1260): the Agent is named, the path in the folder is the
+ // object, and a folder this version has no words for reads as a change to the Agent.
+ const [image, video] = ['images', 'videos'].map(root => describeEntry({ subject: 'agent', action: 'agent_library_deleted', agent_id: lead, details: { agent_name: 'Ads', root, path: 'drafts/promo.png' } }));
+ assert.deepEqual([image.act, image.obj, video.act], [['logActLibraryDeletedImages', { text: 'Ads' }], 'drafts/promo.png', ['logActLibraryDeletedVideos', { text: 'Ads' }]]);
+ assert.equal(i18n('en').t('logActLibraryDeletedImages', 'Ads'), 'deleted from the images Ads generated');
+ assert.equal(i18n('ar').t('logActLibraryDeletedVideos', 'Ads'), 'مسح من الفيديوهات اللي عملها Ads');
+ assert.notEqual(describeEntry({ subject: 'agent', action: 'agent_library_deleted', agent_id: lead, details: { agent_name: 'Ads', root: 'cache', path: 'x' } }).act[0], 'logActLibraryDeletedImages');
  // Control of its Screen taken and given back (#713).
  const [taken, given] = ['agent_screen_taken', 'agent_screen_given_back'].map(action => describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads' } }));
  assert.deepEqual([taken.act, given.act], [['logActScreenTaken', { text: 'Ads' }], ['logActScreenGivenBack', { text: 'Ads' }]]);

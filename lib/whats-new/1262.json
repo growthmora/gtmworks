@@ -1,0 +1,12 @@
+{
+ "issue": 1262,
+ "date": "2026-12-02",
+ "en": {
+  "title": "Choose the models for side jobs",
+  "body": "On the models screen, an administrator chooses the model each of the Engine’s side jobs runs on, such as a conversation’s title, a summary or reading a picture, for every agent at once, or leaves it to the Engine."
+ },
+ "ar": {
+  "title": "اختار موديلات الشغلانات الجانبية",
+  "body": "من شاشة الموديلات، الأدمن يختار الموديل اللي كل شغلانة جانبية للمحرك بتشتغل بيه، زي عنوان المحادثة أو الملخص أو قراية صورة، لكل الوكلاء مرة واحدة، أو يسيبها للمحرك."
+ }
+}

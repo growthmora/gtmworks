@@ -19,3 +19,6 @@ export function downloadAgentFile(connection:import('../engine.mjs').EngineConne
 export type LibraryPreview={name:string,type:string,byteSize:number,truncated:boolean,text:string|null};
 export type LibraryPreviewRead={state:'found',name:string,type:string,byteSize:number,truncated:boolean,text:string|null}|{state:'missing'|'refused'|'unreachable'|'invalid'|'tooLarge'|'failed'};
 export function readAgentFile(connection:import('../engine.mjs').EngineConnection,file:{folder?:unknown,name?:unknown,root?:unknown}):Promise<LibraryPreviewRead>;
+// One file or one empty folder of a generated root deleted (#1260): never the work folder, which the Engine cannot write.
+export type LibraryDelete={state:'deleted'|'invalid'|'missing'|'notEmpty'|'refused'|'unreachable'};
+export function deleteAgentFile(connection:import('../engine.mjs').EngineConnection,file:{folder?:unknown,name?:unknown,root?:unknown}):Promise<LibraryDelete>;
