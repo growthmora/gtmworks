@@ -6,7 +6,7 @@ import { installCompanySkillHub, readCompanySkillHub, readCompanySkillHubSkill, 
 
 // The Skills screen's hub (#1259): an Administrator searches the Engine's skills hub (`search`), reads one Skill with the
 // Engine's scan before any install (`skill`), and reads which hub Skills the Company and each Agent hold, with their
-// updates (no `search` and no `skill`); and installs one for an Agent or for the Company, takes its update, or removes it
+// updates (no `search` and no `skill`; `check=false` reads each place's own record alone, at once); and installs one for an Agent or for the Company, takes its update, or removes it
 // (POST `action`). lib/company-skill-hub.mjs asks the database again whether the person is an Administrator before the
 // Engine is asked, and logs each change the Engine confirms. A Member who is not an Administrator is refused here.
 const file='app/api/skill-hub/route.ts';
@@ -34,14 +34,14 @@ export async function GET(request:NextRequest) {
   const search=asked.get('search'); const skill=asked.get('skill');
   return answer(search!==null?await searchCompanySkillHub(db,{company:company!,query:search})
    :skill!==null?await readCompanySkillHubSkill(db,{company:company!,identifier:skill})
-   :await readCompanySkillHub(db,{company:company!}));
+   :await readCompanySkillHub(db,{company:company!,check:asked.get('check')!=='false'}));
  } catch { return reply({error:'skillHubFailed'},502); }
 }
 export async function POST(request:NextRequest) {
  try {
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'skillHubNotAllowed'},403);
   const raw=await request.text(); if(raw.length>2000) return reply({error:'skillHubInvalid'},400);
-  const body=JSON.parse(raw);
+  let body; try { body=JSON.parse(raw); } catch { return reply({error:'skillHubInvalid'},400); }
   const {db,refused}=await signedIn(body?.company,'POST');
   if(refused) return refused;
   const place={company:body.company as string,agent:body.agent};
@@ -49,5 +49,5 @@ export async function POST(request:NextRequest) {
   if(body.action==='update') return answer(await updateCompanySkillHub(db,{...place,name:body.name,force:body.force??false}));
   if(body.action==='remove') return answer(await removeCompanySkillHub(db,{...place,name:body.name}));
   return reply({error:'skillHubInvalid'},400);
- } catch { return reply({error:'skillHubInvalid'},400); }
+ } catch { return reply({error:'skillHubFailed'},502); }
 }

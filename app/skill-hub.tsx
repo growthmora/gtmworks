@@ -11,7 +11,7 @@ import { toast } from './toast';
 type Listing={name:string,description:string,identifier:string,source:string,trust:string,tags:string[]};
 type Finding={severity:string,category:string,file:string,line:number|null,description:string};
 type HubSkill=Listing&{text:string,files:string[],scan:{verdict:string,policy:string,findings:Finding[]}|null};
-type Held={name:string,identifier:string,trust:string,update:boolean,edited:boolean};
+type Held={name:string,identifier:string,trust:string,update:boolean,edited:boolean,status:string};
 type Place={id:string,name:string|null,skills:Held[]|null};
 const errors:Record<string,string>={skillHubExists:'hubErrorExists',skillHubRefused:'hubErrorRefused',skillHubNotAllowed:'hubErrorNotAllowed',
  skillHubNoEngine:'hubErrorNoEngine',skillHubEdited:'hubErrorEdited',skillHubCurrent:'hubErrorCurrent',skillHubAbsent:'hubErrorAbsent',skillHubNotOwn:'hubErrorNotOwn'};
@@ -37,7 +37,9 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
 
  useEffect(()=>{
   let live=true;
-  read<{places:Place[]}>(base).then(answer=>{ if(!live) return; setPlaces(answer.data?.places??null); setPlacesFailed(!answer.ok); });
+  // Each place's own record first, drawn at once; then the hub's sources are asked which Skill has an update.
+  read<{places:Place[]}>(`${base}&check=false`).then(answer=>{ if(live&&answer.ok) setPlaces(answer.data?.places??null); });
+  read<{places:Place[]}>(base).then(answer=>{ if(!live) return; if(answer.ok) setPlaces(answer.data?.places??null); setPlacesFailed(!answer.ok); });
   return ()=>{ live=false; };
  },[base,again]);
 
@@ -113,7 +115,7 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
      <strong dir="auto">{placeName(one.id)}</strong>
      {one.skills===null?<p>{s('hubPlaceNotRead')}</p>:<ul>{one.skills.map(held=>{
       const key=`${one.id}:${held.name}`;
-      return <li key={held.name}><span dir="ltr">{held.name}</span>{' · '}{held.update?s('hubUpdateAvailable'):s('hubUpToDate')}
+      return <li key={held.name}><span dir="ltr">{held.name}</span>{held.status!=='unchecked'&&<>{' · '}{held.update?s('hubUpdateAvailable'):s('hubUpToDate')}</>}
        {held.update&&held.edited&&<>{' '}{s('hubEdited')}</>}
        {held.update&&<>{' '}<button type="button" className="button" disabled={!!busy} aria-label={s('hubUpdateLabel',held.name,placeName(one.id))}
         onClick={()=>change(`update:${key}`,{action:'update',agent:one.id,name:held.name,force:held.edited},name=>s('hubUpdated',name||held.name))}>{busy===`update:${key}`?s('hubWorking'):held.edited?s('hubUpdateAnyway'):s('hubUpdate')}</button></>}

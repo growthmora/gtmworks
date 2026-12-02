@@ -119,7 +119,10 @@ test('installed for one Agent, a hub Skill is that Agent\'s alone; for the Compa
   assert.deepEqual(await installCompanySkillHub(db,{company,agent:'company',identifier:ID}),{state:'installed',name:'one-three-one-rule',logged:true});
   profileOn(fake,agentProfile(later));
   for(const profile of [lead_,agentProfile(writer),agentProfile(later)]) assert.ok((await agentSkills(profile)).includes('one-three-one-rule'),`${profile} reads the Company's hub Skill`);
+  assert.deepEqual(await installCompanySkillHub(db,{company,agent:writer,identifier:ID}),{state:'exists'},'an Agent reads the Company\'s copy already');
   fake.settings.hubCatalogue.get(ID).version=2;
+  const quick=await readCompanySkillHub(db,{company,check:false});
+  assert.deepEqual(quick.places[0].skills.map(one=>[one.name,one.status]),[['one-three-one-rule','unchecked']],'the record alone, without asking the hub');
   const read=await readCompanySkillHub(db,{company});
   assert.equal(read.state,'found');
   assert.deepEqual(read.places.map(place=>[place.id,place.name,place.skills?.map(one=>[one.name,one.update])]),[
