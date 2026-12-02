@@ -132,8 +132,9 @@ select lives_ok($$select public.begin_provider_key_change('10000000-0000-0000-00
 select is(public.finish_provider_key_change('10000000-0000-0000-0000-000000000001','openrouter',false,'{}'),'{}'::text[],'and finishes it as not held');
 reset role;
 select is(public.company_holds_provider_key('10000000-0000-0000-0000-000000000001'),false,'so the Company holds no key');
-select is((select count(*)::int from public.agent_key_waits where company_id='10000000-0000-0000-0000-000000000001'),0,
- 'and no Agent waits for one: each runs on its own profile without it, never on Lead''s');
+select is((select count(*)::int from public.agent_key_waits where company_id='10000000-0000-0000-0000-000000000001'),1,
+ 'the wait on an Agent''s own profile stays, for the worker to take a key a pass wrote after the removal (#1152)');
+delete from public.agent_key_waits where company_id='10000000-0000-0000-0000-000000000001';
 set local role service_role;
 select is(public.lead_create_agent(conversation=>'e2991000-0000-0000-0000-000000000001',run=>'run-1',call=>'call-1',agent_name=>'SEO',job=>'Writes for search.',apps=>'{}',
   own_profile=>true,own_answers=>false)->>'agent',(select agent::text from made where name='lead'),'with no key held, a profile with no model makes the Agent');
@@ -183,7 +184,8 @@ set local role service_role;
 select lives_ok($$select public.settle_provider_key_holds('10000000-0000-0000-0000-000000000001','{}')$$,'the Owner''s read settles it to a space holding no key');
 reset role;
 select results_eq($$select held,changing from public.company_key_holds where company_id='10000000-0000-0000-0000-000000000001' and provider='openrouter'$$,$$values (false,false)$$,'so no key is held and none is changing');
-select is((select count(*)::int from public.agent_key_waits where company_id='10000000-0000-0000-0000-000000000001'),0,'and no Agent waits for one');
+select is((select count(*)::int from public.agent_key_waits where company_id='10000000-0000-0000-0000-000000000001'),1,'and its Agent''s wait stays only as a clean-up (#1152)');
+delete from public.agent_key_waits where company_id='10000000-0000-0000-0000-000000000001';
 -- A wait that outlived the Company's hold: its Agent's tools are recorded, as the worker would, so only the wait could
 -- hold its Runs.
 insert into public.agent_key_waits(agent_id,company_id) select agent,'10000000-0000-0000-0000-000000000001' from made where name='bare';

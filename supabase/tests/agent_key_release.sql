@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(20);
 -- #660. RS Learning (1) holds a key; Lead on the Company's own profile; two Agents on profiles of their own waiting for a
 -- model. R&S Consultations (2) holds no key. Since #1097 an Agent's profile is named in its row alone, written once the
 -- Engine made it, so no set-up flag holds a wait back: every waiting Agent on a profile of its own is listed.
@@ -57,6 +57,25 @@ update public.hermes_agents set profile='co-10000000000000000000000000000001' wh
 set local role service_role;
 select is((select count(*)::int from public.agent_key_wait_work()),0,'an Agent on its Company''s profile has no profile of its own to give keys to');
 reset role;
+
+-- #1152: R&S Consultations (2) holds no key, so its Agent's wait is a clean-up: the worker takes from its own profile any
+-- key a pass wrote after the removal, then ends it the same way.
+set local role authenticated;
+select throws_ok($$select * from public.agent_key_clean_work()$$,'42501',null,'a signed-in person cannot list the clean-ups');
+reset role;
+set local role service_role;
+select results_eq($$select company_id,agent_id,profile,space,seen from public.agent_key_clean_work()$$,
+ $$values ('10000000-0000-0000-0000-000000000002'::uuid,'e6600000-0000-0000-0000-000000000003'::uuid,'ag-e6600000000000000000000000000003',
+  'cs-10000000000000000000000000000002',0::bigint)$$,
+ 'the worker lists each wait on an Agent''s own profile in a Company holding no key, with its space and the change count');
+reset role;
+insert into public.company_key_holds(company_id,provider,held,version) values ('10000000-0000-0000-0000-000000000002','openrouter',false,1);
+set local role service_role;
+select is(public.release_agent_key_wait('e6600000-0000-0000-0000-000000000003','ag-e6600000000000000000000000000003',0),false,'a removal since the count read leaves the clean-up');
+select is(public.release_agent_key_wait('e6600000-0000-0000-0000-000000000003','ag-e6600000000000000000000000000003',1),true,'once the profile holds no removed key, its wait ends');
+select is((select count(*)::int from public.agent_key_clean_work()),0,'and it is no longer listed');
+reset role;
+select is((select count(*)::int from public.agent_key_waits where company_id='10000000-0000-0000-0000-000000000001'),1,'a Company holding a key is never listed for a clean-up');
 
 select * from finish();
 rollback;
