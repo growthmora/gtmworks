@@ -1,0 +1,410 @@
+// Probe of #1313: one profile's chat driven over the management listener's JSON-RPC socket (/api/ws, tui_gateway/ws.py),
+// as Hermes Desktop drives a chat, on a throwaway Engine of the pinned image with the fake model. Run it through run.sh
+// beside it. The socket is opened with gtmworks's own engineSocket (lib/engine/transport.mjs), the path the Screen and the
+// Team chat's marking already open, with the key gtmworks already holds. It prints one line per answer, with nothing in it
+// that changes from one run to the next (no ids, no times), so two runs print the same lines.
+import {randomUUID} from 'node:crypto';
+import {engine,main,fail,must,manage,api,runs,makeProfile,startRun,waitRun,sleep,restartEngine,docker} from '../engine-stack/engine.mjs';
+import {engineSocket} from '../../../lib/engine/transport.mjs';
+
+const PROFILE='chat';
+const connection={address:engine.run,key:engine.key,managementAddress:engine.manage};
+const modelAddress=process.env.MODEL_ADDRESS;
+const say=line=>console.log(line);
+const answer=(id,label,value)=>say(`${id} ${label}: ${value}`);
+const methodsCalled=new Set();
+
+// --- the socket ---------------------------------------------------------------------------------------------------------
+// One socket: the Engine's `gateway.ready` event first, then calls and their answers by id, the Engine's events (each with
+// the live session's id and a sequence number) and its requests to the client (an approval), which `onRequest` answers.
+function openSocket({token=engine.key,capabilities=true,onRequest=null}={}) {
+ const ws=engineSocket(connection,{path:'/api/ws',search:token===null?{}:{token}});
+ const waiting=new Map(); const events=[]; const requests=[]; let id=0;
+ const ready=new Promise((resolve,reject)=>{
+  ws.addEventListener('error',()=>reject(new Error('socket error')));
+  ws.addEventListener('close',event=>reject(new Error(`socket closed ${event.code}`)));
+  ws.addEventListener('message',message=>{
+   const frame=JSON.parse(message.data);
+   if(frame.method==='event') { events.push(frame.params); if(frame.params?.type==='gateway.ready') resolve(frame.params); return; }
+   if(frame.method&&frame.id!==undefined) {
+    requests.push(frame);
+    onRequest?.(frame,result=>ws.send(JSON.stringify({jsonrpc:'2.0',id:frame.id,result})));
+    return;
+   }
+   waiting.get(frame.id)?.(frame); waiting.delete(frame.id);
+  });
+ });
+ const call=(method,params={},timeout=60000)=>new Promise((resolve,reject)=>{
+  methodsCalled.add(method);
+  const at=++id; waiting.set(at,resolve);
+  ws.send(JSON.stringify({jsonrpc:'2.0',id:at,method,params}));
+  setTimeout(()=>{ if(waiting.delete(at)) reject(new Error(`${method}: no answer in ${timeout/1000} s`)); },timeout);
+ });
+ const socket={ws,events,requests,call,
+  must:async(method,params,timeout)=>{ const got=await call(method,params,timeout); if(got.error) fail(method,JSON.stringify(got.error)); return got.result; },
+  close:()=>new Promise(resolve=>{
+  if(ws.readyState===WebSocket.CLOSED) return resolve();
+  ws.addEventListener('close',()=>resolve(),{once:true}); setTimeout(resolve,3000); ws.close();
+ })};
+ socket.ready=ready.then(async ready=>{ if(capabilities) await socket.must('client.capabilities',{server_requests:true}); return ready; });
+ return socket;
+}
+// The end of a turn is its `message.complete`: the next one for the live session after those already seen.
+async function waitTurn(socket,session,before,{timeout=120000}={}) {
+ const until=Date.now()+timeout;
+ for(;;) {
+  const done=socket.events.filter(event=>event.session_id===session&&event.type==='message.complete');
+  if(done.length>before) return done[before].payload;
+  if(Date.now()>until) fail(`a turn of ${session} ends`,`no message.complete in ${timeout/1000} s`);
+  await sleep(100);
+ }
+}
+async function turn(socket,session,text) {
+ const before=socket.events.filter(event=>event.session_id===session&&event.type==='message.complete').length;
+ const submitted=await socket.must('prompt.submit',{session_id:session,text});
+ return {submitted,complete:await waitTurn(socket,session,before)};
+}
+const create=socket=>socket.must('session.create',{profile:PROFILE});
+// The stored session and its messages, read with the routes docs/engine-probes/conversation-read.md reads.
+const storedRow=session=>must(`read session ${session}`,manage(`/api/sessions/${encodeURIComponent(session)}?profile=${PROFILE}`));
+const storedMessages=async session=>(await must(`read the messages of ${session}`,manage(`/api/sessions/${encodeURIComponent(session)}/messages?profile=${PROFILE}&order=oldest&limit=100`))).messages;
+// What the fake model was asked: the first request that holds a turn's own marker is that turn's first model call.
+async function modelRequest(marker) {
+ const kept=await (await fetch(`${modelAddress}/requests`)).json();
+ const found=kept.find(request=>request.tools.length&&request.users.some(text=>text.includes(marker)));
+ if(!found) fail(`the fake model was asked for ${marker}`,'no request holds it');
+ return found;
+}
+// The reasoning a live session reports: its newest session.info event, and its stored row's model_config.
+const infoReasoning=(sock,session)=>sock.events.filter(event=>event.session_id===session&&event.type==='session.info').at(-1)?.payload?.reasoning_effort||'none';
+async function storedReasoning(session) {
+ const row=await storedRow(session);
+ try { return JSON.parse(row.model_config||'{}').reasoning_config?.effort??'none'; } catch { return 'unreadable'; }
+}
+const mark=()=>`m-${randomUUID().slice(0,8)}`;
+// One line of what the Engine said, with this run's own markers and session ids taken out.
+const short=text=>String(text??'').replace(/\bm-[0-9a-f]{8}\b/g,'<marker>').replace(/"session_id": "[^"]*"/g,'"session_id": "<id>"')
+ .replace(/\s+/g,' ').trim().slice(0,140);
+
+await main(async()=>{
+ say(`engine ${engine.image}`);
+ // A stack kept up for another try (KEEP=1) already has the profile.
+ const have=await must('list profiles',manage('/api/profiles'));
+ if(!(Array.isArray(have)?have:have.profiles).some(row=>row.name===PROFILE)) await makeProfile(PROFILE);
+
+ // --- 1. A turn, start to end -------------------------------------------------------------------------------------------
+ say('--- 1. a turn, start to end');
+ for(const [label,token] of [['no token',null],['a wrong token','probe-wrong']]) {
+  const refused=openSocket({token,capabilities:false});
+  const outcome=await refused.ready.then(()=>'opened',error=>error.message.replace(/ \d+$/,'').replace('socket error','refused'));
+  answer('1.1',`a socket with ${label}`,outcome);
+  await refused.close().catch(()=>{});
+ }
+ const socket=openSocket();
+ const ready=await socket.ready;
+ answer('1.2','gtmworks\'s engineSocket with the Engine key (token=) opens',`yes, first frame ${ready.type}`);
+ const capabilities=await socket.must('client.capabilities',{server_requests:true});
+ answer('1.3','client.capabilities {server_requests:true} answers the requests the Engine may send',capabilities.server_requests.join(', '));
+ const first=await create(socket);
+ answer('1.4','session.create {profile} answers',`${Object.keys(first).join(', ')}; info.profile_name ${first.info.profile_name}, info.model ${first.info.model}`);
+ const firstMarker=mark();
+ const one=await turn(socket,first.session_id,`${firstMarker}\nCALL skills_list {"category":"none"}\nREPLY Hi from the socket.`);
+ answer('1.5','prompt.submit {session_id, text} answers',JSON.stringify({...one.submitted,user_row_id:typeof one.submitted.user_row_id}));
+ const own=socket.events.filter(event=>event.session_id===first.session_id).map(event=>event.type);
+ // Sorted, and without session.usage: that event comes in some runs before message.complete and in others not by
+ // then; message.complete carries the same usage (1.9).
+ answer('1.6','the turn\'s own events (session_id set), by name, besides session.usage',[...new Set(own)].filter(type=>type!=='session.usage').sort().join(', '));
+ // What follows message.complete (a new title, the session's info) varies from run to run; the text and the tools do not.
+ const end=own.indexOf('message.complete');
+ const after=own.slice(end+1).filter(type=>/^(message\.delta|tool\.)/.test(type));
+ answer('1.6','the order',`${own[0]} first, then message.start; message.complete comes after every message.delta and tool event: ${after.length===0}`);
+ // Which of them arrive depends on what else the Engine did meanwhile; sessions.changed comes with every new session.
+ const global=new Set(socket.events.filter(event=>!event.session_id&&event.type!=='gateway.ready').map(event=>event.type));
+ answer('1.7','events with no session arrive on the same socket',global.has('sessions.changed')?'yes, sessions.changed among them':[...global].join(', ')||'none');
+ const toolDone=socket.events.find(event=>event.session_id===first.session_id&&event.type==='tool.complete')?.payload;
+ answer('1.8','tool.complete carries',`name ${toolDone?.name}, args, result ${toolDone?.result?.success===true?'(the tool\'s own answer, parsed)':JSON.stringify(toolDone?.result)}`);
+ answer('1.9','message.complete carries',`text "${one.complete.text}", usage with ${Object.keys(one.complete.usage??{}).length} fields`);
+ answer('1.10','every event of the turn carries a seq',socket.events.filter(event=>event.session_id===first.session_id).every(event=>Number.isInteger(event.seq))?'yes':'no');
+
+ // --- 2. Stop and steer -------------------------------------------------------------------------------------------------
+ say('--- 2. stop and steer');
+ const steered=await create(socket);
+ const steerMarker=mark();
+ const steerBefore=socket.events.filter(event=>event.session_id===steered.session_id&&event.type==='message.complete').length;
+ await socket.must('prompt.submit',{session_id:steered.session_id,text:`${steerMarker}\nCALL skills_list {"category":"none"}\nDELAY 4\nREPLY not steered`});
+ await sleep(1500);
+ const steer=await socket.must('session.steer',{session_id:steered.session_id,text:'Answer this instead.\nREPLY steered'});
+ answer('2.1','session.steer during a turn that calls a tool answers',JSON.stringify({status:steer.status}));
+ const steerEnd=await waitTurn(socket,steered.session_id,steerBefore);
+ answer('2.2','the turn ends with',`"${steerEnd.text}"`);
+ const steerRows=(await storedMessages(steered.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
+ answer('2.3','the session holds afterwards',steerRows.join(', '));
+ // A steer while the model is answering with no tool to come: there is no tool result to put it after.
+ const late=await create(socket);
+ const lateBefore=socket.events.filter(event=>event.session_id===late.session_id&&event.type==='message.complete').length;
+ await socket.must('prompt.submit',{session_id:late.session_id,text:`${mark()}\nDELAY 4\nREPLY answered first`});
+ await sleep(1500);
+ const lateSteer=await socket.must('session.steer',{session_id:late.session_id,text:'A steer with no tool to follow.\nREPLY steered late'});
+ const lateEnd=await waitTurn(socket,late.session_id,lateBefore);
+ await sleep(1500);
+ const lateRows=(await storedMessages(late.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''} "${short(row.content).slice(0,60)}"`);
+ answer('2.4','session.steer during a turn with no tool call',`${lateSteer.status}; the turn ends "${lateEnd.text}"; the session holds ${lateRows.join(', ')}`);
+ // Stop.
+ const stopped=await create(socket);
+ const stopBefore=socket.events.filter(event=>event.session_id===stopped.session_id&&event.type==='message.complete').length;
+ await socket.must('prompt.submit',{session_id:stopped.session_id,text:`${mark()}\nDELAY 30\nREPLY never seen`});
+ await sleep(1500);
+ const interrupt=await socket.must('session.interrupt',{session_id:stopped.session_id});
+ const stopEnd=await waitTurn(socket,stopped.session_id,stopBefore,{timeout:20000});
+ answer('2.5','session.interrupt during a held turn answers',`${JSON.stringify(interrupt)}; message.complete text "${stopEnd.text}"`);
+ const afterStop=await turn(socket,stopped.session_id,`${mark()}\nREPLY after the stop`);
+ const stopRows=(await storedMessages(stopped.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''} "${short(row.content).slice(0,60)}"`);
+ answer('2.6','the next turn after a stop',`"${afterStop.complete.text}"; the session holds ${stopRows.join(', ')}`);
+
+ // --- 3. A model of the session's own -----------------------------------------------------------------------------------
+ say('--- 3. a model of the session\'s own');
+ const profileModel=async()=>{ const listed=await must('list profiles',manage('/api/profiles')); return (Array.isArray(listed)?listed:listed.profiles).find(row=>row.name===PROFILE)?.model; };
+ const a=await create(socket), b=await create(socket);
+ const setModel=await socket.must('config.set',{session_id:a.session_id,key:'model',value:'fake-model-b'});
+ answer('3.1','config.set {session_id, key: model, value: fake-model-b} answers',JSON.stringify({value:setModel.value,scope:setModel.scope,warning:setModel.warning?'a warning that the model is not in the endpoint\'s listing':''}));
+ const setReasoning=await socket.must('config.set',{session_id:a.session_id,key:'reasoning',value:'high'});
+ answer('3.2','config.set {session_id, key: reasoning, value: high} answers',JSON.stringify(setReasoning));
+ const modelsOf=async(label)=>{
+  const out=[];
+  for(const [name,session] of [['A',a],['B',b]]) {
+   const marker=mark();
+   await turn(socket,session.session_id,`${marker}\nREPLY ${name}`);
+   const asked=await modelRequest(marker);
+   const usage=await socket.must('session.usage',{session_id:session.session_id});
+   const row=await storedRow(session.stored_session_id);
+   out.push(`${name}: the fake model was asked for ${asked.model}, session.usage ${usage.model}, the stored row ${row.model}; reasoning in session.info ${infoReasoning(socket,session.session_id)}, in the stored row ${await storedReasoning(session.stored_session_id)}`);
+  }
+  answer('3.3',label,`${out.join('; ')}; the profile's model ${await profileModel()}`);
+ };
+ await modelsOf('the next turn of each session');
+ // The note the Engine adds to the model's view of the chat when its model changes.
+ const kept=await (await fetch(`${modelAddress}/requests`)).json();
+ const note=kept.flatMap(request=>request.users).find(text=>text.startsWith('[System: The active model'));
+ answer('3.4','the model\'s view of A after the change holds a note',note?`"${short(note).replace(/fake-model-b/g,'<model>').slice(0,100)}…"`:'none');
+ // The socket closes; a new one resumes each session by its stored id.
+ await socket.close();
+ const resumed=openSocket(); await resumed.ready;
+ for(const session of [a,b]) {
+  const again=await resumed.must('session.resume',{session_id:session.stored_session_id,profile:PROFILE});
+  session.session_id=again.session_id;
+ }
+ const modelsOn=async(sock,label)=>{
+  const out=[];
+  for(const [name,session] of [['A',a],['B',b]]) {
+   const marker=mark();
+   await turn(sock,session.session_id,`${marker}\nREPLY ${name}`);
+   out.push(`${name} ${(await modelRequest(marker)).model}`);
+  }
+  answer('3.5',label,out.join(', '));
+ };
+ await modelsOn(resumed,'after the socket closed and session.resume {session_id: stored id}, the next turn runs on');
+ await resumed.close();
+ await restartEngine();
+ const afterRestart=openSocket(); await afterRestart.ready;
+ const infos=[];
+ for(const [name,session] of [['A',a],['B',b]]) {
+  const again=await afterRestart.must('session.resume',{session_id:session.stored_session_id,profile:PROFILE});
+  session.session_id=again.session_id;
+  infos.push(`${name} info.model ${again.info?.model}, reasoning ${again.info?.reasoning_effort||'none'}`);
+ }
+ answer('3.6','after the Engine restarted, session.resume answers',infos.join('; '));
+ const restartModels=[];
+ for(const [name,session] of [['A',a],['B',b]]) {
+  const marker=mark();
+  await turn(afterRestart,session.session_id,`${marker}\nREPLY ${name}`);
+  restartModels.push(`${name} ${(await modelRequest(marker)).model} (reasoning in session.info ${infoReasoning(afterRestart,session.session_id)}, in the stored row ${await storedReasoning(session.stored_session_id)})`);
+ }
+ answer('3.7','after the Engine restarted, the next turn runs on',`${restartModels.join(', ')}; the profile's model ${await profileModel()}`);
+ const fresh=await create(afterRestart);
+ answer('3.8','a new session of the profile starts on',fresh.info.model);
+ const sessionless=await afterRestart.call('config.set',{profile:PROFILE,key:'model',value:'fake-model-b'});
+ answer('3.9','config.set of model with no session answers',sessionless.error?`error ${sessionless.error.code}: ${short(sessionless.error.message).slice(0,90)}`:JSON.stringify(sessionless.result));
+ await afterRestart.close();
+
+ // --- 4. An approval ----------------------------------------------------------------------------------------------------
+ say('--- 4. an approval');
+ const asked=[];
+ let reply=null;
+ const approving=openSocket({onRequest:(frame,respond)=>{ asked.push(frame); if(frame.method==='approval'&&reply) reply(frame,respond); }});
+ await approving.ready;
+ const guarded=await create(approving);
+ const guardedCall=`CALL tool_call ${JSON.stringify({name:'probe_guarded',arguments:{note:'socket'}})}`;
+ const guardedTurn=async(how)=>{
+  reply=how;
+  const before=asked.length;
+  await turn(approving,guarded.session_id,`${mark()}\n${guardedCall}\nREPLY ok`);
+  const rows=await storedMessages(guarded.stored_session_id);
+  const tool=rows.findLast(row=>row.role==='tool');
+  return {request:asked[before],tool:short(tool?.content)};
+ };
+ // Once, answered as the Desktop answers: the reply to the Engine's own request.
+ const once=await guardedTurn((frame,respond)=>respond({choice:'once'}));
+ const params=once.request?.params??{};
+ answer('4.1','a turn that needs an approval is announced as',`the Engine's request "${once.request?.method}" to the client, params ${Object.keys(params).sort().join(', ')}; choices ${params.choices?.join(', ')}; timeout_s ${params.timeout_s}`);
+ answer('4.2','once (the reply to the request)',once.tool);
+ const hookSession=JSON.parse((await storedMessages(guarded.stored_session_id)).findLast(row=>row.role==='tool')?.content||'{}').session_id;
+ answer('4.2','the session id the plugin\'s tool was given is the stored one',String(hookSession===guarded.stored_session_id));
+ // Deny, answered with approval.respond, after approval.pending reads it.
+ let pending=null;
+ const deny=await guardedTurn(async frame=>{
+  pending=await approving.must('approval.pending',{session_id:guarded.session_id});
+  await approving.must('approval.respond',{session_id:guarded.session_id,request_id:frame.params.request_id,choice:'deny'});
+ });
+ const pendingRows=pending?.pending??pending?.approvals??pending;
+ answer('4.3','approval.pending while it waits answers',short(JSON.stringify(Array.isArray(pendingRows)?pendingRows.map(row=>Object.keys(row).sort().join('/')):Object.keys(pending??{}))));
+ answer('4.4','deny (approval.respond {session_id, request_id, choice: deny})',deny.tool);
+ const session=await guardedTurn(async frame=>{ await approving.must('approval.respond',{session_id:guarded.session_id,request_id:frame.params.request_id,choice:'session'}); });
+ answer('4.5','allow for the rest of the session (choice: session)',session.tool);
+ const next=await guardedTurn((frame,respond)=>respond({choice:'once'}));
+ answer('4.6','the next call in the same session',next.request?`asked again (the probe plugin's hook gives each call a new rule key)`:'not asked');
+ // A socket that never said it answers the Engine's requests.
+ const silent=openSocket({capabilities:false}); await silent.ready;
+ const unsaid=await create(silent);
+ await turn(silent,unsaid.session_id,`${mark()}\n${guardedCall}\nREPLY ok`);
+ answer('4.7','a socket that never sent client.capabilities',`${silent.requests.length} requests reached it; the tool answered ${short((await storedMessages(unsaid.stored_session_id)).findLast(row=>row.role==='tool')?.content)}`);
+ await silent.close();
+ // gtmworks's plugin gate: the rule in the system prompt, and the connections hook in a session no Administrator marked.
+ const gateMarker=mark();
+ await turn(approving,guarded.session_id,`${gateMarker}\nCALL manage_connections {"action":"authorize","connectors":[{"name":"probe","mcp":true}]}\nREPLY ok`);
+ const socketTool=short((await storedMessages(guarded.stored_session_id)).findLast(row=>row.role==='tool')?.content);
+ const socketHeadings=(await modelRequest(gateMarker)).headings.filter(line=>/gtmworks|Publishing|Doing the work|Connecting/.test(line));
+ const runSession=`probe-gate-${randomUUID().slice(0,8)}`;
+ const runMarker=mark();
+ const run=await startRun(PROFILE,`${runMarker}\nCALL manage_connections {"action":"authorize","connectors":[{"name":"probe","mcp":true}]}\nREPLY ok`,{session_id:runSession});
+ await waitRun(PROFILE,run.run_id);
+ const runTool=short((await storedMessages(runSession)).findLast(row=>row.role==='tool')?.content);
+ const runHeadings=(await modelRequest(runMarker)).headings.filter(line=>/gtmworks|Publishing|Doing the work|Connecting/.test(line));
+ answer('4.8','gtmworks\'s rule in the socket turn\'s system prompt',socketHeadings.join(' | '));
+ answer('4.9','the same in a Run of the same profile',JSON.stringify(runHeadings)===JSON.stringify(socketHeadings)?'the same headings':runHeadings.join(' | '));
+ answer('4.10','manage_connections authorize, unmarked, on the socket',socketTool);
+ answer('4.11','the same in a Run',runTool===socketTool?'the same refusal':runTool);
+
+ // --- 5. The commands list ----------------------------------------------------------------------------------------------
+ say('--- 5. the commands list');
+ const listed=await create(approving);
+ const catalog=await approving.must('commands.catalog',{session_id:listed.session_id});
+ answer('5.1','commands.catalog answers',`${Object.keys(catalog).join(', ')}; ${catalog.pairs.length} pairs, skill_count ${catalog.skill_count}`);
+ const slash=await approving.must('complete.slash',{session_id:listed.session_id,text:'/'});
+ const kinds={}; for(const item of slash.items) kinds[item.kind]=(kinds[item.kind]||0)+1;
+ answer('5.2','complete.slash {text: "/"} answers',`${slash.items.length} items by kind ${JSON.stringify(kinds)}`);
+ const help=await approving.must('slash.exec',{session_id:listed.session_id,command:'/help'});
+ answer('5.3','slash.exec {command: /help} answers',`${Object.keys(help).join(', ')}; the output ${/Available Commands/.test(help.output)?'lists the commands':short(help.output)}`);
+ const skill='probe-socket-skill';
+ const content=`---\nname: ${skill}\ndescription: A Skill the probe adds while the Engine runs.\n---\n\n# Probe\n\nSay that the Skill was read.\n`;
+ await must('add a Skill to the profile',manage(`/api/skills?profile=${PROFILE}`,{method:'POST',body:{name:skill,content}}));
+ const catalogAfter=await approving.must('commands.catalog',{session_id:listed.session_id});
+ const slashAfter=await approving.must('complete.slash',{session_id:listed.session_id,text:'/probe-socket'});
+ answer('5.4','a Skill added on the management listener, with no restart',`commands.catalog ${JSON.stringify(catalogAfter).includes(skill)?'lists it':'does not list it'} (skill_count ${catalogAfter.skill_count}); complete.slash "/probe-socket" gives ${slashAfter.items.map(item=>`${item.display} (${item.kind})`).join(', ')||'nothing'}`);
+ const ranSkill=await approving.call('slash.exec',{session_id:listed.session_id,command:`/${skill}`});
+ answer('5.5','slash.exec of the Skill answers',ranSkill.error?`error ${ranSkill.error.code}: ${short(ranSkill.error.message).slice(0,120)}`:short(JSON.stringify(ranSkill.result)).slice(0,140));
+
+ // --- 6. Read-outs ------------------------------------------------------------------------------------------------------
+ say('--- 6. read-outs');
+ const usage=await approving.must('session.usage',{session_id:guarded.session_id});
+ answer('6.1','session.usage answers',Object.keys(usage).join(', '));
+ const breakdown=await approving.must('session.context_breakdown',{session_id:guarded.session_id});
+ answer('6.2','session.context_breakdown answers',`${Object.keys(breakdown).join(', ')}; categories ${breakdown.categories.map(row=>row.id).join(', ')}; context files ${breakdown.context_files.map(row=>row.label).join(', ')}`);
+ const history=await approving.must('session.history',{session_id:guarded.session_id});
+ answer('6.3','session.history answers',`${Object.keys(history).join(', ')}; a message has ${Object.keys(history.messages[0]).join(', ')}`);
+
+ // --- 7. The record gtmworks keeps --------------------------------------------------------------------------------------
+ say('--- 7. the record gtmworks keeps');
+ const row=await storedRow(first.stored_session_id);
+ answer('7.1','a socket session\'s stored row',`id is session.create's stored_session_id: ${row.id===first.stored_session_id}; source ${row.source}`);
+ const rows=await storedMessages(first.stored_session_id);
+ answer('7.2','GET /api/sessions/<id>/messages?profile= gives its turn as',rows.map(message=>`${message.role}${message.tool_name?` ${message.tool_name}`:''}`).join(', '));
+ const list=await must('list the profile\'s sessions',manage(`/api/sessions?profile=${PROFILE}&order=recent&limit=100`));
+ answer('7.3','the profile\'s session list holds it',list.sessions.some(one=>one.id===first.stored_session_id)?'yes':'no');
+ const onSocket=await api(runs(PROFILE),{method:'POST',body:{input:`${mark()}\nREPLY by a Run`,session_id:guarded.stored_session_id}});
+ answer('7.4','POST /p/<profile>/v1/runs with a socket session\'s id, its socket open',`${onSocket.status} ${onSocket.json?.error?.code??onSocket.text.slice(0,80)}`);
+ const closedSession=first.stored_session_id;
+ await approving.close();
+ await sleep(2000);
+ const onClosed=await api(runs(PROFILE),{method:'POST',body:{input:`${mark()}\nREPLY by a Run`,session_id:closedSession}});
+ let closedOutcome=`${onClosed.status} ${onClosed.json?.error?.code??''}`;
+ if(onClosed.status===200||onClosed.status===202) closedOutcome+=`, the Run ${(await waitRun(PROFILE,onClosed.json.run_id)).status}`;
+ answer('7.5','the same after the socket closed',closedOutcome);
+ // A session a Run made, then a turn on the socket.
+ const byRun=`probe-run-${randomUUID().slice(0,8)}`;
+ const madeRun=await startRun(PROFILE,`${mark()}\nREPLY by the Run API`,{session_id:byRun});
+ await waitRun(PROFILE,madeRun.run_id);
+ const crossing=openSocket(); await crossing.ready;
+ const takeOver=await crossing.call('session.resume',{session_id:byRun,profile:PROFILE});
+ if(takeOver.error) answer('7.6','session.resume of a session a Run made',`error ${takeOver.error.code}: ${short(takeOver.error.message)}`);
+ else {
+  const socketTurn=await turn(crossing,takeOver.result.session_id,`${mark()}\nREPLY by the socket`);
+  const both=(await storedMessages(byRun)).filter(message=>message.role!=='tool').map(message=>`${message.role} "${short(message.content).split(' ').slice(-3).join(' ')}"`);
+  answer('7.6','session.resume of a session a Run made, then prompt.submit',`"${socketTurn.complete.text}"; the session holds ${both.join(', ')}`);
+  const runAfter=await api(runs(PROFILE),{method:'POST',body:{input:`${mark()}\nREPLY by a Run again`,session_id:byRun}});
+  answer('7.7','then a Run on it again, the socket open',`${runAfter.status} ${runAfter.json?.error?.code??''}`.trim());
+  if(runAfter.json?.run_id) await waitRun(PROFILE,runAfter.json.run_id);
+  // The route that keeps the Run API for the turn: a model set on the socket, then a Run of the same session.
+  const live=takeOver.result.session_id;
+  await crossing.must('config.set',{session_id:live,key:'model',value:'fake-model-b'});
+  const runMarker2=mark();
+  const modelRun=await api(runs(PROFILE),{method:'POST',body:{input:`${runMarker2}\nREPLY model by a Run`,session_id:byRun}});
+  let modelRunOutcome=`${modelRun.status} ${modelRun.json?.error?.code??''}`.trim();
+  if(modelRun.json?.run_id) modelRunOutcome+=`, the Run ${(await waitRun(PROFILE,modelRun.json.run_id)).status}, the fake model was asked for ${(await modelRequest(runMarker2)).model}`;
+  answer('7.8','config.set of model on the socket, then a Run of the same session',`${modelRunOutcome}; the stored row's model ${(await storedRow(byRun)).model}`);
+  // And a Run's turn stopped from the socket.
+  const held=await api(runs(PROFILE),{method:'POST',body:{input:`${mark()}\nDELAY 20\nREPLY never seen by a Run`,session_id:byRun}});
+  if(held.json?.run_id) {
+   await sleep(2000);
+   const stop=await crossing.call('session.interrupt',{session_id:live});
+   const until=Date.now()+8000; let read;
+   for(;;) { read=await must('read the held Run',api(`${runs(PROFILE)}/${held.json.run_id}`)); if(!['queued','started','running','claimed'].includes(read.status)||Date.now()>until) break; await sleep(250); }
+   answer('7.9','session.interrupt on the socket while a Run of the same session is held',`${stop.error?`error ${stop.error.code}`:JSON.stringify(stop.result)}; within 8 s the Run reads ${read.status}`);
+   await api(`${runs(PROFILE)}/${held.json.run_id}/stop`,{method:'POST'});
+   await waitRun(PROFILE,held.json.run_id).catch(()=>{});
+  } else answer('7.9','a held Run of the same session',`${held.status} ${held.json?.error?.code??''}`);
+ }
+ await crossing.close();
+
+ // --- 8. A dropped socket -----------------------------------------------------------------------------------------------
+ say('--- 8. a dropped socket');
+ const dropping=openSocket(); await dropping.ready;
+ const dropped=await create(dropping);
+ await dropping.must('prompt.submit',{session_id:dropped.session_id,text:`${mark()}\nDELAY 6\nREPLY after the drop`});
+ await sleep(1500);
+ const lastSeen=Math.max(0,...dropping.events.filter(event=>event.session_id===dropped.session_id).map(event=>event.seq||0));
+ await dropping.close();
+ const back=openSocket(); await back.ready;
+ const resumedDrop=await back.must('session.resume',{session_id:dropped.stored_session_id,profile:PROFILE});
+ answer('8.1','session.resume after the drop, mid-turn',`the same live session id: ${resumedDrop.session_id===dropped.session_id}; info.running ${resumedDrop.info?.running}`);
+ await sleep(7000);
+ const since=await back.must('session.events.since',{session_id:dropped.session_id,last_seen:lastSeen});
+ answer('8.2','session.events.since {session_id, last_seen} after the turn ended',`${Object.keys(since).join(', ')}; truncated ${since.truncated}; the missed events, by name, ${[...new Set(since.events.map(event=>event.type??event.params?.type))].sort().join(', ')}`);
+ const missed=since.events.find(event=>(event.type??event.params?.type)==='message.complete');
+ answer('8.3','the missed message.complete holds',`"${(missed?.payload??missed?.params?.payload)?.text}"; the stored reply "${(await storedMessages(dropped.stored_session_id)).findLast(message=>message.role==='assistant')?.content}"`);
+ // Several sessions on one socket, several sockets at once.
+ const many=[];
+ for(let i=0;i<4;i++) many.push(await create(back));
+ const all=await Promise.all(many.map((one,i)=>turn(back,one.session_id,`${mark()}\nDELAY 2\nREPLY session ${i}`)));
+ answer('8.4','four sessions on one socket, a turn in each at once',all.map(one=>`"${one.complete.text}"`).join(', '));
+ await back.close();
+ const sockets=Array.from({length:16},()=>openSocket());
+ const opened=await Promise.allSettled(sockets.map(one=>one.ready));
+ answer('8.5','sixteen sockets opened at once',`${opened.filter(one=>one.status==='fulfilled').length} got gateway.ready`);
+ await Promise.all(sockets.map(one=>one.close().catch(()=>{})));
+
+ // --- 9. What the pinned Engine lacks -----------------------------------------------------------------------------------
+ say('--- 9. what the pinned Engine lacks');
+ const asking=openSocket(); await asking.ready;
+ const probeSession=await create(asking);
+ for(const name of ['session.model','session.rewind']) {
+  const got=await asking.call(name,{session_id:probeSession.session_id});
+  answer('9.1',`${name}`,got.error?`error ${got.error.code} ${short(got.error.message)}`:`answers ${short(JSON.stringify(got.result))}`);
+ }
+ await asking.close();
+ const table=docker('exec','-u','10000',engine.container,'/opt/hermes/.venv/bin/python','-c',
+  'import os,sys,tempfile; os.environ["HERMES_HOME"]=tempfile.mkdtemp(); import tui_gateway.server as s; sys.__stdout__.write(str(len(s._methods)))');
+ answer('9.2','the socket\'s method table in the pinned Engine holds (read in its own table)',`${table.trim().split('\n').at(-1)} methods`);
+ answer('9.3','the methods this probe called, each answered',[...methodsCalled].filter(name=>!['session.model','session.rewind'].includes(name)).sort().join(', '));
+});
+// A socket the Engine still holds open would keep the probe running.
+process.exit(0);
