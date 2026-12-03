@@ -3,7 +3,6 @@ import { getI18n } from '@/lib/i18n-server';
 import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
-import { uuid } from '@/lib/conversations';
 import { isNewFor, orderAgents } from '@/lib/sidebar.mjs';
 import { madeColumns, madeOf } from '@/lib/agent-made';
 import { newAgentStart, readyRoleLooks, readyRoles } from '@/lib/ready-roles';
@@ -16,6 +15,7 @@ import { supabaseConfig } from '@/lib/supabase-config';
 import AgentChat from './agent-chat';
 import type { EmptyChat } from '@/app/agent-empty-chat';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // One of the Company's Agents as this page reads it, the details' `made` columns included.
 type AgentRow={id:string,connection_id:string,name:string,speciality:string,is_default:boolean,created_at?:string|null,requested_by?:string|null,requester?:unknown};
@@ -31,7 +31,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  const db=await supabase(); const reader=await companyReader(slug);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/chat${parts?.length?`/${parts.join('/')}`:''}`)}`);
  const {user,company,person,role}=reader;
- if(!company||(parts&&(parts.length!==1||!uuid.test(parts[0])))) notFound();
+ if(!company||(parts&&(parts.length!==1||!isUuid(parts[0])))) notFound();
  const {data:agents}=await db.from('hermes_agents').select(`id,connection_id,name,speciality,is_default,${madeColumns}`).eq('company_id',company.id).order('name');
  const visible=orderAgents((agents||[]) as AgentRow[]);
  const agent=parts?visible.find(a=>a.id===parts[0]):visible.find(a=>a.is_default)||visible[0];

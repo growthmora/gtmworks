@@ -4,8 +4,8 @@ import { supabase } from '@/lib/supabase';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
 import { appUrl } from '@/lib/app-origin.mjs';
 import { generateLinkSecret, linkSecretHash, passwordLink } from '@/lib/company-link.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // An Administrator or a Manager makes a password link for a Member from the Team page (#954, ADR 0019). The secret is
 // made here and its hash alone goes to the database, with the maker's own session, so make_password_link checks who
@@ -14,7 +14,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const makePasswordLink=withActionLog('makePasswordLink',async function makePasswordLink(company:string,person:string):Promise<{link?:string,error?:string}> {
  const db=await supabase();
  if(!await actionAllowed(db,'makePasswordLink',company)) return {error:'passwordLinkFailed'};
- if(typeof person!=='string' || !uuid.test(person)) return {error:'passwordLinkFailed'};
+ if(!isUuid(person)) return {error:'passwordLinkFailed'};
  const secret=generateLinkSecret();
  const {error}=await db.rpc('make_password_link',{c:company,person,link_hash:linkSecretHash(secret)});
  if(error) {

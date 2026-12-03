@@ -1,8 +1,8 @@
 import { supabase } from '@/lib/supabase';
 import { attachmentHeaders } from '@/lib/attachments.mjs';
 import { permitted, routeAllowed } from '@/lib/route-permissions.mjs';
-import { uuid } from '@/lib/conversations';
 import { exportConversation } from '@/lib/conversation-session-marks';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // One of the person's own Conversations as the Engine exports its session (#1261; docs/engine-probes/session-delete.md):
 // the Engine's own JSON file, fetched by gtmworks and never by an address the browser holds, named by the Conversation's
@@ -13,7 +13,7 @@ import { exportConversation } from '@/lib/conversation-session-marks';
 export async function GET(_request:Request,{params}:{params:Promise<{slug:string,id:string}>}) {
  const {slug,id}=await params;
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
- if(!user||!uuid.test(id)) return new Response('Not found',{status:404});
+ if(!user||!isUuid(id)) return new Response('Not found',{status:404});
  const {data:company}=await db.from('companies').select('id').eq('slug',slug).maybeSingle();
  if(!company||!await permitted(db,'viewer',company.id,user.id)) return new Response('Not found',{status:404});
  if(!await routeAllowed(db,'app/c/[slug]/conversations/[id]/export/route.ts','GET',company.id,user.id)) return new Response('Forbidden',{status:403});

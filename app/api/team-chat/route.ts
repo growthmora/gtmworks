@@ -2,9 +2,9 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
-import { uuid } from '@/lib/conversations';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { recordTeamChatWriter, sawTeamChat, sendTeamChat, teamChatPage } from '@/lib/team-chat';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // An Agent's team chat (#1027, ADR 0037): the page reads it (GET) while the Agent is writing, and one person's message
 // goes to the Engine's Bot Chat as one Run (POST). The page's own render reads it too; neither keeps a message.
@@ -19,7 +19,7 @@ export async function GET(request:NextRequest) {
   const company=params.get('company'); const agent=params.get('agent');
   const offset=Number(params.get('offset')??0);
   const run=params.get('run');
-  if(!company||!uuid.test(company)||!agent||!uuid.test(agent)||!Number.isSafeInteger(offset)||offset<0||run!==null&&!/^[\w.:-]{1,200}$/.test(run)) return refuse('teamChatFailed',400);
+  if(!isUuid(company)||!isUuid(agent)||!Number.isSafeInteger(offset)||offset<0||run!==null&&!/^[\w.:-]{1,200}$/.test(run)) return refuse('teamChatFailed',400);
   if(!await routeAllowed(db,'app/api/team-chat/route.ts','GET',company,user.id)) return refuse('teamChatNotAllowed',403);
   const page=await teamChatPage(db,{company,agent,make:false,offset,...(run?{run}:{})});
   if(page.state==='missing') return refuse('teamChatNotFound',404);
@@ -36,8 +36,8 @@ export async function POST(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return refuse('teamChatNotFound',401);
   let body; try { body=await request.json() as Record<string,unknown>; } catch { return refuse('teamChatFailed',400); }
-  if(typeof body.company!=='string'||!uuid.test(body.company)||typeof body.agent!=='string'||!uuid.test(body.agent)
-   ||typeof body.sendKey!=='string'||!uuid.test(body.sendKey)||typeof body.message!=='string'||!body.message.trim()||body.message.length>20000)
+  if(!isUuid(body.company)||!isUuid(body.agent)
+   ||!isUuid(body.sendKey)||typeof body.message!=='string'||!body.message.trim()||body.message.length>20000)
    return refuse('teamChatFailed',400);
   const company=body.company, agent=body.agent;
   if(!await routeAllowed(db,'app/api/team-chat/route.ts','POST',company,user.id)) return refuse('teamChatNotAllowed',403);

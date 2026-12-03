@@ -5,6 +5,7 @@ import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { settingSaveLine } from '@/lib/diagnostics.mjs';
 import { changeCompanySetting, changeCompanySettings, changeLearningMode, engineSettings, readAgentSettings } from '@/lib/engine-settings.mjs';
 import { applyCompanySetting } from '@/lib/company-apply.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // The Engine settings gtmworks shows and changes (#125). Any active Member reads the listed settings of one Agent (or of
 // every Agent); only an active Owner writes one, which lib/engine-settings.mjs checks again on the server and writes
@@ -24,7 +25,6 @@ import { applyCompanySetting } from '@/lib/company-apply.mjs';
 // value (provider/model, or null for the Engine's own choice): only its provider and model are written, never its
 // address or key, which the write path refuses whoever asks.
 const loggedSettings=new Set<unknown>(engineSettings.map(entry=>entry.key));
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 // The service answers an outcome, and this route decides its status and error code: a refused Role, an Agent not there,
 // a shared profile, an Engine away, or a read-back that did not match.
@@ -51,9 +51,9 @@ export async function GET(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'settingNotAllowed'},401);
   const company=request.nextUrl.searchParams.get('company');
-  if(typeof company!=='string'||!uuid.test(company)) return reply({error:'settingInvalid'},400);
+  if(!isUuid(company)) return reply({error:'settingInvalid'},400);
   const agent=request.nextUrl.searchParams.get('agent');
-  if(agent!==null&&!uuid.test(agent)) return reply({error:'settingInvalid'},400);
+  if(agent!==null&&!isUuid(agent)) return reply({error:'settingInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-settings/route.ts','GET',company,user.id)) return reply({error:'settingNotAllowed'},403);
   // `readAt` is when this read started, so the page lets it stand over a save it held from before (app/settings-saved.ts).
   const readAt=Date.now();
@@ -79,10 +79,10 @@ async function save(request:NextRequest,timing:ReturnType<typeof saveClock>,seen
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'settingNotAllowed'},403);
   const raw=await request.text(); if(raw.length>8000) return reply({error:'settingInvalid'},400);
   const body=JSON.parse(raw);
-  if(typeof body?.company!=='string'||!uuid.test(body.company)) return reply({error:'settingInvalid'},400);
+  if(!isUuid(body?.company)) return reply({error:'settingInvalid'},400);
   // Only a setting name this route knows reaches the log line; anything else a caller sent is logged as none.
   seen.company=body.company; seen.setting=body.mode!==undefined?'learning':body.settings!==undefined?'settings':loggedSettings.has(body.setting)?body.setting:null;
-  if(body.agent!==undefined&&(typeof body.agent!=='string'||!uuid.test(body.agent))) return reply({error:'settingInvalid'},400);
+  if(body.agent!==undefined&&!isUuid(body.agent)) return reply({error:'settingInvalid'},400);
   // A side job's model applied to every Agent (#1262): its name and provider/model, or null to leave it to the Engine.
   // Only its provider and model are ever written; its address and key are not settings this form can name.
   if(body.sideJob!==undefined) {

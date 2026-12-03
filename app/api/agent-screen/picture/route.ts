@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { uuid } from '@/lib/company-apps.mjs';
 import { supabase } from '@/lib/supabase';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { agentScreenPicture } from '@/lib/agent-screen.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // One picture of an Agent's Screen (#712), for its card and its large view: the Engine's own grab, fetched by gtmworks
 // and handed on from gtmworks's own address (ADR 0011), never cached. Any Member who is shown the Agent reads it; a
@@ -15,7 +15,7 @@ export async function GET(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'agentScreenNotAllowed'},401);
   const company=request.nextUrl.searchParams.get('company')??''; const agent=request.nextUrl.searchParams.get('agent')??'';
-  if(!uuid.test(company)||!uuid.test(agent)) return reply({error:'agentScreenInvalid'},400);
+  if(!isUuid(company)||!isUuid(agent)) return reply({error:'agentScreenInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-screen/picture/route.ts','GET',company,user.id)) return reply({error:'agentScreenNotAllowed'},403);
   const picture=await agentScreenPicture(db,{company,agent});
   if(picture.state==='found') return new Response(Buffer.from(picture.body),{headers:{'Content-Type':picture.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});

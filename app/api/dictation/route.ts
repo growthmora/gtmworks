@@ -4,6 +4,7 @@ import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { agentEngine } from '@/lib/engine/handle.mjs';
 import { bodyLengthRefused } from '@/lib/attachments.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // Voice dictation (#160): one recording becomes text on the Engine, for the Agent the Member is writing to, on that
 // Agent's own profile. The recording is the only thing this route receives
@@ -12,14 +13,13 @@ import { bodyLengthRefused } from '@/lib/attachments.mjs';
 // a hidden Agent or another Company's Agent is not found, and so is any place that is not an Agent: a Channel left with
 // Channels (#923).
 const file = 'app/api/dictation/route.ts';
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const maxBody=Math.ceil(25*1024*1024/3)*4+2048;
 
 // The Agent whose profile listens: the one named, as the reader sees it under their own session (the Engine handle), so
 // an Agent they cannot see reads as absent.
 async function spokenFor(db:Awaited<ReturnType<typeof supabase>>,company:string,{agent}:{agent?:unknown}) {
- if(typeof agent!=='string'||!uuid.test(agent)) return null;
+ if(!isUuid(agent)) return null;
  return agentEngine(db,{company,agent});
 }
 
@@ -35,7 +35,7 @@ async function respond(request:NextRequest) {
   const raw=writing?await request.text():'';
   if(raw.length>maxBody) return reply({error:'dictationTooLarge'},413);
   const body=writing?JSON.parse(raw):Object.fromEntries(request.nextUrl.searchParams);
-  if(typeof body.company!=='string'||!uuid.test(body.company)) return reply({error:'dictationNotFound'},404);
+  if(!isUuid(body.company)) return reply({error:'dictationNotFound'},404);
   const {data:company}=await db.from('companies').select('id,slug').eq('id',body.company).maybeSingle();
   if(!company) return reply({error:'dictationNotFound'},404);
   const agent=await spokenFor(db,body.company,body);

@@ -4,12 +4,12 @@ import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { agentFaceStates } from '@/lib/agent-face-states';
 import { refreshCompanyRoutines } from '@/lib/routine-runs.mjs';
-import { uuid } from '@/lib/conversations';
 import type { SidebarNow } from '@/app/sidebar-live';
 import { ReadFailed } from '@/lib/read-failed';
 import { recentChats } from '@/lib/sidebar-chats';
 import { approvalQueue } from '@/lib/approval-queue';
 import { teamChatMarks } from '@/lib/team-chat';
+import { isUuid } from '@/lib/uuid.mjs';
 
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 
@@ -22,7 +22,7 @@ export async function GET(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'sidebarRefused'},401);
   const company=request.nextUrl.searchParams.get('company');
-  if(!company||!uuid.test(company)) return reply({error:'sidebarInvalid'},400);
+  if(!isUuid(company)) return reply({error:'sidebarInvalid'},400);
   // A poll for another reader than the one signed in now (another tab changed the account) gets nothing: their page
   // keeps what it shows until it is drawn again for the reader who is signed in.
   const person=request.nextUrl.searchParams.get('person');
