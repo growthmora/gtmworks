@@ -143,7 +143,7 @@ test('a skill is switched off and on for one Agent\'s own profile, checked and l
   assert.equal(toggles.length,2);
   for(const request of toggles) assert.equal(request.path,`/api/skills/toggle?profile=${agentProfile(writer)}`);
   assert.deepEqual(await toggle(writer,'company-knowledge',false),{state:'shared',name:'company-knowledge'},'the team\'s skill reaches every Agent');
-  assert.deepEqual(await toggle(writer,'line-paid-ads',false),{state:'shared',name:'line-paid-ads'},'a line\'s own skill is the team\'s');
+  assert.deepEqual(await toggle(writer,'line-paid-ads',false),{state:'shared',name:'line-paid-ads'},'a Business line\'s own skill is one of the Company\'s shared Skills');
   assert.deepEqual(await toggle(helper,'weekly-recap',false),{state:'notOwn',name:null});
   assert.deepEqual(await toggle(writer,'missing',false),{state:'failed',name:'missing'},'a skill the profile does not have');
   // The Engine's essential skill is always on, and is never asked about (#180).
