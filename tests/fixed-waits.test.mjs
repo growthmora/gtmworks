@@ -15,6 +15,8 @@ test('a fixed wait is a waitForTimeout call, a timer with a delay inside a new P
     await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
     await Promise.race([gate, new Promise(resolve => setTimeout(resolve, drawnWithin))]);
     await setTimeout(800);
+    await page.evaluate(() => new Promise(resolve => window.setTimeout(resolve, 700)));
+    await new Promise(resolve => globalThis.setTimeout(resolve, 900));
   `), [
     'page.waitForTimeout(1500)',
     'other.waitForTimeout(30000 - Date.now() % 30000 + 500)',
@@ -22,6 +24,8 @@ test('a fixed wait is a waitForTimeout call, a timer with a delay inside a new P
     'setTimeout(r, 300)',
     'setTimeout(resolve, drawnWithin)',
     'setTimeout(800)',
+    'window.setTimeout(resolve, 700)',
+    'globalThis.setTimeout(resolve, 900)',
   ]);
 });
 

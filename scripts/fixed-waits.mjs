@@ -5,6 +5,12 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
 
+// The global timer, bare or through `window` or `globalThis`; a test's own `test.setTimeout` is its time limit, no wait.
+const timerHosts = new Set(['window', 'globalThis']);
+/** @param {ts.Expression} callee */
+const isTimer = callee => ts.isIdentifier(callee)
+  || (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && timerHosts.has(callee.expression.text));
+
 /**
  * The fixed waits one file's text holds, each as its call is written: a `waitForTimeout` call (Playwright's fixed wait),
  * a `setTimeout` given a delay inside a `new Promise` (a timer sleep), and an awaited `setTimeout` (`node:timers/promises`).
@@ -22,8 +28,8 @@ export function fixedWaits(text, file = 'test.ts') {
       const callee = node.expression;
       const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : '';
       if (name === 'waitForTimeout' && ts.isPropertyAccessExpression(callee)) found.push(node.getText(source));
-      else if (name === 'setTimeout' && ts.isIdentifier(callee) && inPromise && node.arguments.length >= 2) found.push(node.getText(source));
-      else if (name === 'setTimeout' && ts.isIdentifier(callee) && ts.isAwaitExpression(node.parent)) found.push(node.getText(source));
+      else if (name === 'setTimeout' && isTimer(callee) && inPromise && node.arguments.length >= 2) found.push(node.getText(source));
+      else if (name === 'setTimeout' && isTimer(callee) && ts.isAwaitExpression(node.parent)) found.push(node.getText(source));
     }
     ts.forEachChild(node, child => visit(child, inPromise));
   };

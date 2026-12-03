@@ -282,6 +282,13 @@ test('a main install reads the repository\'s own image path and no other', async
  await assert.rejects(checkUpdate({ installed: 'main', local, source, fetch: answering({ ...published(after, 'another-owner/gtmworks') }) }));
 });
 
+test('a main build older than the installed one is never offered', async () => {
+ const older = '6'.repeat(40);
+ // It lacks an entry this install has: nothing it carries is new here.
+ const fetch = answering({ ...published(older), [`https://raw.test/${older}/lib/whats-new.json`]: [entry(1)] });
+ assert.equal(await checkUpdate({ installed: 'main', local, source, fetch }), null);
+});
+
 // #616: About names the installed version as the image knows it: a release by its tag, a main build as main, and a
 // source checkout or test image, which carries none, as built from source.
 test('the installed version reads as a release tag, a main build or a source build', () => {
