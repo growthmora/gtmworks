@@ -156,9 +156,9 @@ test('three quick sends: each Run is followed live in the order it was started, 
  await expect.poll(()=>fake.settings.following(runs[1]),{timeout:20000}).toBe(true);
  fake.settings.release(runs[1]);
  await expect(writing).toHaveText(/^Reply to:/,{timeout:20000});
- await expect(page.locator('.msg[data-author=agent]').nth(1)).toHaveText(/Reply to: Two/,{timeout:30000});
+ await expect(page.locator('.turns .msg[data-author=agent]:not([data-live])').nth(1)).toHaveText(/Reply to: Two/,{timeout:30000});
  fake.settings.release(runs[2]);
- await expect(page.locator('.msg[data-author=agent]').nth(2)).toHaveText(/Reply to: Three/,{timeout:30000});
+ await expect(page.locator('.turns .msg[data-author=agent]:not([data-live])').nth(2)).toHaveText(/Reply to: Three/,{timeout:30000});
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(3);
  expect(counted()).toEqual(before);
 });
