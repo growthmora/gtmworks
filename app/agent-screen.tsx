@@ -27,8 +27,8 @@ import { useScreenLive } from '@/app/screen-live';
 // scr-take-cancel, scr-take-go and scr-giveback cases): "Take control" asks first, with the keyboard on "Allow for this
 // session"; then the chip, the foot, the frame's outline and the card's line say they have control, and their mouse and
 // keyboard work the Screen. "Done" gives it back; closing the view, leaving the page, the Screen sleeping or going, or
-// losing the connection gives it back too, each with the reference's toast, said once by the live stream (#1184). Anyone else watching meanwhile sees "Watching only" with who has
-// control, and no picture of what is typed.
+// losing the connection gives it back too, each with the reference's toast, said once by the live stream (#1184).
+// Anyone else watching meanwhile sees "Watching only" with who has control, and no picture of what is typed.
 //
 type Read=Screen|'unreadable'|null|undefined;
 const leaveMs=190;
