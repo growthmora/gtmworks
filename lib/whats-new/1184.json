@@ -1,0 +1,6 @@
+{
+ "issue": 1184,
+ "date": "2026-12-03",
+ "en": { "title": "You’re told when control of an agent’s screen goes back", "body": "If you had control of an agent’s screen and the screen fell asleep, went away or you left the page while the connection was coming back, a message now says control went back to the agent." },
+ "ar": { "title": "بيتقال لك لما التحكم في شاشة الوكيل يرجع له", "body": "لو كنت ماسك التحكم في شاشة وكيل والشاشة نامت أو اختفت أو سبت الصفحة والاتصال لسه بيرجع، بتظهر لك رسالة إن التحكم رجع للوكيل." }
+}
