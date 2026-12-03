@@ -298,7 +298,7 @@ async function loadRoute(fake,owner=true) {
   '@/lib/company-speech.mjs':{readCompanySpeech:(db,request)=>withDriver(DRIVER,pointedAt(fake),()=>readCompanySpeech(db,{...request})),
    changeCompanySpeech:(db,request)=>withDriver(DRIVER,pointedAt(fake),()=>changeCompanySpeech(db,{...request}))},
  };
- runInNewContext(outputText,{exports,require:name=>imports[name]??require(name),URL,URLSearchParams,Error,Response,Request,Headers,process});
+ runInNewContext(outputText,{exports,require:name=>imports[name]??require(name.replace(/^@\//,'../')),URL,URLSearchParams,Error,Response,Request,Headers,process});
  return exports;
 }
 const {NextRequest}=require('next/server');

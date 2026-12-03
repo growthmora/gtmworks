@@ -814,7 +814,7 @@ test('the own-servers route answers the browser with the Engine’s reason the s
   '@/lib/app-origin.mjs':{crossSiteWrite:()=>false},
   '@/lib/route-permissions.mjs':{routeAllowed:async()=>true},
   '@/lib/company-servers.mjs':{changeCompanyServer:async(db,request)=>{ sent.push(request); return {status:200,body:{key:'my-crm',state:'attention',reason}}; }}};
- runInNewContext(outputText,{exports,require:name=>imports[name]??require(name),URL,URLSearchParams,Error,Response,Request,Headers,process});
+ runInNewContext(outputText,{exports,require:name=>imports[name]??require(name.replace(/^@\//,'../')),URL,URLSearchParams,Error,Response,Request,Headers,process});
  const {NextRequest}=require('next/server');
  const response=await exports.POST(new NextRequest('http://app.test/api/company-servers',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({company,agent:lead,action:'add',name:'My CRM',url:'https://crm.example/mcp',kind:'none'})}));
  assert.deepEqual(await response.json(),{key:'my-crm',state:'attention',reason});

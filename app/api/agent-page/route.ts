@@ -8,6 +8,7 @@ import { changeAgentInstructions } from '@/lib/agent-instructions.mjs';
 import { changeAgentVoice } from '@/lib/agent-voice.mjs';
 import { changeAgentEffort } from '@/lib/agent-effort.mjs';
 import { changeCompanySkillEnabled } from '@/lib/company-skills.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // One Agent's settings page (#161, #162, #176, #179, #180): every changed field is saved at once on the Agent's own Engine
 // profile. The request runs as the signed-in person; the route accepts an Owner or a Manager, and each field is checked
@@ -18,7 +19,6 @@ import { changeCompanySkillEnabled } from '@/lib/company-skills.mjs';
 // Owner's alone (check_agent_owner_setting / log_engine_setting, with old and new); and `skill:<name>` is one Skill's
 // switch, "on" or "off" (hold_agent_change, one row per Skill). Good morning is a Routine since #1030, changed where every
 // Routine is. Later fields join with their own checks. Nothing in this body reaches a log, and the Engine's answer is what the page shows.
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const skillName=/^[a-z0-9][a-z0-9_-]{0,63}$/;
 // The largest body this page may send: How it works can reach the Engine's own 500,000-character son cap, with the rest
 // of the draft beside it.
@@ -38,7 +38,7 @@ export async function POST(request:NextRequest) {
  let body:{company?:unknown,agent?:unknown,changes?:unknown}|null=null;
  try { body=JSON.parse(raw) as {company?:unknown,agent?:unknown,changes?:unknown}|null; } catch { return reply({error:'agentPageInvalid'},400); }
  const changes=body?.changes&&typeof body.changes==='object'&&!Array.isArray(body.changes)?body.changes as Record<string,unknown>:null;
- if(typeof body?.company!=='string'||!uuid.test(body.company)||typeof body.agent!=='string'||!uuid.test(body.agent)||!changes||!Object.keys(changes).length) return reply({error:'agentPageInvalid'},400);
+ if(!isUuid(body?.company)||!isUuid(body.agent)||!changes||!Object.keys(changes).length) return reply({error:'agentPageInvalid'},400);
  // Every field is read before any write: one malformed key saves nothing.
  const about=typeof changes.about==='string'?changes.about:undefined;
  const instructions=typeof changes.instructions==='string'?changes.instructions:undefined;

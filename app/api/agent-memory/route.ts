@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { editAgentMemory, forgetAgentMemory, readAgentMemory, resetAgentMemory } from '@/lib/agent-memory.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // An Agent's memory (#350): the notes of its own Engine profile, read for any Member who is shown the Agent, and the
 // Owner's reset of them. The request runs as the signed-in person: company_app_agents lists only the Agents they see, so
@@ -12,7 +13,6 @@ import { editAgentMemory, forgetAgentMemory, readAgentMemory, resetAgentMemory }
 // told as made and writes one row of the Company log with no note text, a late one by the worker's pass (#370).
 // A body that is not JSON, or not the shape asked for, is the caller's (400); a note over the limit is a refusal (400,
 // `agentMemoryRefused`) so the screen shows its own "That note is too long" line; anything else that throws is ours (500).
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // One note's text is at most this long, and a body over the raw limit below cannot hold a note under it even with every
 // character escaped: both are refused before anything is parsed or kept.
 const memoryTextLimit=12000;
@@ -33,7 +33,7 @@ function parsed(raw:string):Record<string,unknown>|null {
  catch { return null; }
 }
 function identified<T extends {company?:unknown,agent?:unknown}>(body:T|null):body is T&{company:string,agent:string} {
- return typeof body?.company==='string'&&uuid.test(body.company)&&typeof body.agent==='string'&&uuid.test(body.agent);
+ return isUuid(body?.company)&&isUuid(body.agent);
 }
 export async function GET(request:NextRequest) {
  try {

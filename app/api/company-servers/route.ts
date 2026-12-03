@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { changeCompanyServer } from '@/lib/company-servers.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // The Owner's own MCP server (#458): add it by name, address and sign-in kind, or by name and a command that runs in the
 // Company's work sandbox (#459), or test the tools it lists. Only an Owner reaches it (route-permissions), and
@@ -10,7 +11,6 @@ import { changeCompanyServer } from '@/lib/company-servers.mjs';
 // is asked. A token and a declared field are passed straight to the Engine and are
 // never logged, never written by gtmworks and never put in a response. The body is larger than an app step's because a
 // pasted token can be a long JWT; it is still capped.
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function POST(request:NextRequest) {
  try {
@@ -19,8 +19,8 @@ export async function POST(request:NextRequest) {
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'appsNotAllowed'},403);
   const raw=await request.text(); if(raw.length>32768) return reply({error:'appsInvalid'},400);
   const body=JSON.parse(raw);
-  if(typeof body?.company!=='string'||!uuid.test(body.company)) return reply({error:'appsInvalid'},400);
-  if(typeof body.agent!=='string'||!uuid.test(body.agent)) return reply({error:'appsInvalid'},400);
+  if(!isUuid(body?.company)) return reply({error:'appsInvalid'},400);
+  if(!isUuid(body.agent)) return reply({error:'appsInvalid'},400);
   if(typeof body.name!=='string'||typeof body.kind!=='string'||(body.kind==='command'?typeof body.command!=='string'||!Array.isArray(body.args)||body.keys!==undefined&&!Array.isArray(body.keys):typeof body.url!=='string')) return reply({error:'appsServerInvalid'},400);
   if(!await routeAllowed(db,'app/api/company-servers/route.ts','POST',body.company,user.id)) return reply({error:'appsNotAllowed'},403);
   const result=await changeCompanyServer(db,{company:body.company,person:user.id,agent:body.agent,action:body.action,name:body.name,url:body.url,kind:body.kind,token:body.token,command:body.command,args:body.args,keys:body.keys});

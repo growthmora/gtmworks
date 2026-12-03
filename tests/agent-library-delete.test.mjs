@@ -29,7 +29,7 @@ const [permissions,service,appOrigin]=[await import('../lib/route-permissions.mj
 function load(file,imports) {
  const exports={};
  const {outputText}=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
- runInNewContext(outputText,{exports,require:name=>imports[name] ?? require(name),URL,URLSearchParams,Error,Response,Request,Headers,process,console,JSON});
+ runInNewContext(outputText,{exports,require:name=>imports[name]??require(name.replace(/^@\//,'../')),URL,URLSearchParams,Error,Response,Request,Headers,process,console,JSON});
  return exports;
 }
 

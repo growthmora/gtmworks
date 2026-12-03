@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { uuid } from '@/lib/conversations';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // A made Agent is born once for the person who asked for it (#701): its card and its sidebar tile ask after they have
 // mounted, and the database answers true only for the first call from that Agent's requester (mark_agent_born). A
@@ -14,7 +14,7 @@ export async function POST(request:NextRequest) {
  if(!user) return reply({error:'Session unavailable'},401);
  if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'Not allowed'},403);
  const body=await request.json().catch(()=>null) as {agent?:unknown}|null;
- if(typeof body?.agent!=='string'||!uuid.test(body.agent)) return reply({error:'Invalid request'},400);
+ if(!isUuid(body?.agent)) return reply({error:'Invalid request'},400);
  const {data:agent}=await db.from('hermes_agents').select('company_id').eq('id',body.agent).maybeSingle();
  if(!agent) return reply({born:false});
  if(!await routeAllowed(db,'app/api/agent-born/route.ts','POST',agent.company_id,user.id)) return reply({error:'Not allowed'},403);

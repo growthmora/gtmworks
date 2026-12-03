@@ -5,9 +5,9 @@ import { actionAllowed } from '@/lib/route-permissions.mjs';
 import { appUrl } from '@/lib/app-origin.mjs';
 import { generateLinkSecret, inviteLink, linkSecretHash } from '@/lib/company-link.mjs';
 import { inviteRoleKeys } from '@/lib/member-roles.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 const roles=new Set(inviteRoleKeys);
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const refusals:Record<string,string>={inviteLinkLabel:'inviteLinkNameEmpty'};
 
 // An Administrator makes an Invite link from the Team page (#950, ADR 0019). The secret is made here and its hash alone
@@ -17,7 +17,7 @@ export const makeInviteLink=withActionLog('makeInviteLink',async function makeIn
  const db=await supabase();
  if(!await actionAllowed(db,'makeInviteLink',company)) return {error:'inviteLinkFailed'};
  if(!String(label??'').trim()) return {error:'inviteLinkNameEmpty'};
- if(!roles.has(role) || !Array.isArray(agents) || agents.some(agent=>typeof agent!=='string' || !uuid.test(agent))) return {error:'inviteLinkFailed'};
+ if(!roles.has(role) || !Array.isArray(agents) || agents.some(agent=>!isUuid(agent))) return {error:'inviteLinkFailed'};
  const secret=generateLinkSecret();
  const {error}=await db.rpc('make_invite_link',{c:company,label,link_role:role,agents,link_hash:linkSecretHash(secret)});
  if(error) {
@@ -34,7 +34,7 @@ export const makeInviteLink=withActionLog('makeInviteLink',async function makeIn
 export const cancelInviteLink=withActionLog('cancelInviteLink',async function cancelInviteLink(company:string,link:string):Promise<string> {
  const db=await supabase();
  if(!await actionAllowed(db,'cancelInviteLink',company)) return 'inviteLinkCancelFailed';
- if(!uuid.test(link)) return 'inviteLinkCancelFailed';
+ if(!isUuid(link)) return 'inviteLinkCancelFailed';
  const {error}=await db.rpc('cancel_invite_link',{c:company,link});
  if(error) {
   logActionFailure('cancelInviteLink',{code:error.code,message:'cancel_invite_link refused'});

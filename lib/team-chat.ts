@@ -5,10 +5,10 @@ import type { ConversationMessage } from './conversations';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from './engine/handle.mjs';
-import { uuid } from './conversations';
 import { openAgentTeamChat } from './team-chat-open.mjs';
 import { teamChatTimes } from './conversation-list';
 import { teamChatNews } from './team-chat-news.mjs';
+import { isUuid } from './uuid.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type AgentEngine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
@@ -167,7 +167,7 @@ async function openChat(db:Database,engine:AgentEngine,{company,agent,name}:{com
  * found for them is `missing`; an Engine that cannot answer is `unread`.
  * @param {Database} db @param {{company:string,agent:string,make?:boolean,offset?:number,run?:string}} target @returns {Promise<TeamChatPage>} */
 export async function teamChatPage(db:Database,{company,agent,make=true,offset=0,run}:{company:string,agent:string,make?:boolean,offset?:number,run?:string}):Promise<TeamChatPage> {
- if(!uuid.test(company)||!uuid.test(agent)||!Number.isSafeInteger(offset)||offset<0) return {state:'missing'};
+ if(!isUuid(company)||!isUuid(agent)||!Number.isSafeInteger(offset)||offset<0) return {state:'missing'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='profileMissing') return {state:'missing'};
  if(target.state!=='found'&&target.state!=='noEngine') return {state:target.state==='failed'?'failed':'missing'};
@@ -214,7 +214,7 @@ export async function openTeamChat(db:Database,{company,agent}:{company:string,a
  * @param {Database} db @param {{company:string,agent:string,person:string,message:string,sendKey:string}} send
  * @returns {Promise<{state:'started',run:string,engine:any}|{state:'notFound'|'notAllowed'|'failed'}>} */
 export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey}:{company:string,agent:string,person:string,message:string,sendKey:string}) {
- if(!uuid.test(company)||!uuid.test(agent)) return {state:'notFound'};
+ if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='invalid'||target.state==='missing') return {state:'notFound'};
  if(target.state!=='found') return {state:'failed'};
@@ -272,7 +272,7 @@ export async function sawTeamChat(db:Database,{company,agent,readAt}:{company:st
  * reads (lib/conversation-list.ts); gtmworks keeps only when each Member opened each chat. Null when either read failed,
  * so the sidebar keeps the marks it shows. @param {Database} db @param {string} company */
 export async function teamChatMarks(db:Database,company:string):Promise<Record<string,string>|null> {
- if(!uuid.test(company)) return null;
+ if(!isUuid(company)) return null;
  const [chats,opens]=await Promise.all([teamChatTimes(db,company).catch(()=>null),db.rpc('team_chat_opened',{c:company})]);
  if(!chats||opens.error||!Array.isArray(opens.data)) return null;
  const opened=new Map((opens.data as {agent:unknown,opened_at:unknown}[]).flatMap(row=>typeof row?.agent==='string'&&typeof row?.opened_at==='string'?[[row.agent,row.opened_at] as [string,string]]:[]));

@@ -47,4 +47,3 @@ export const offeredChoices=(card:Extract<ReplyCard,{kind:'permission'}>,may:rea
 // that Agent is removed (#702), so it keeps the look it had; one detached before that names none, and shows the first
 // letter of the name it keeps.
 export const faceOf=(conversation:{agent_id:string|null,kept_agent_id?:string|null})=>conversation.agent_id||conversation.kept_agent_id||'';
-export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

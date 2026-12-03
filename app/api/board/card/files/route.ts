@@ -1,5 +1,4 @@
 import { NextRequest } from 'next/server';
-import { uuid } from '@/lib/company-apps.mjs';
 import { isTaskId } from '@/lib/task-id.mjs';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
@@ -7,6 +6,7 @@ import { bodyLengthRefused } from '@/lib/attachments.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { addCardFile, cardFileLimit } from '@/lib/company-card-files.mjs';
 import { notAllowed, reply } from '../../guard';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // A person adds a file to a Card (spec #831, #843): one file of a form, `company`, `card` and `file`, made a Kanban
 // attachment on the Company's Engine under the person's name (lib/company-card-files.mjs). An Owner, a Manager or a
@@ -26,7 +26,7 @@ export async function POST(request:NextRequest) {
   if(!request.headers.get('content-type')?.startsWith('multipart/form-data')||crossSiteWrite(request.headers)) return reply({error:'cardNotAllowed'},403);
   if(bodyLengthRefused(request.headers.get('content-length'),cardFileLimit+formRoom)) return reply({error:'cardFileTooLarge'},413);
   const company=request.nextUrl.searchParams.get('company'); const card=request.nextUrl.searchParams.get('card');
-  if(!company||!uuid.test(company)||!isTaskId(card)) return reply({error:'cardInvalid'},400);
+  if(!company||!isUuid(company)||!isTaskId(card)) return reply({error:'cardInvalid'},400);
   const refused=await notAllowed({db,person:user.id,company},await routePermission(db,file,'POST',company,user.id),'card'); if(refused) return refused;
   const chosen=(await request.formData()).get('file');
   if(!(chosen instanceof File)) return reply({error:'cardFileInvalid'},400);

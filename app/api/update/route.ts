@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { checkUpdate, updateSource } from '@/lib/updates.mjs';
 import { shippedWhatsNew } from '@/lib/whats-new.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // Update ready (#442), for a Company's Owner: the newer gtmworks on this install's channel, if there is one, the day the
 // reader joined and what's new as this build ships it (app/update-ready.tsx reads both for What's new; the server reads
@@ -11,7 +12,6 @@ import { shippedWhatsNew } from '@/lib/whats-new.mjs';
 // shows nothing. A source the install names (GTMWORKS_UPDATE_SOURCE, the browser suite's
 // fake) is asked every time, so no answer outlives it.
 export const dynamic = 'force-dynamic';
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const hour=3600_000, fiveMinutes=300_000;
 let kept:{until:number,update:ReturnType<typeof checkUpdate>}|undefined;
@@ -29,7 +29,7 @@ export async function GET(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'notAllowed'},401);
   const company=request.nextUrl.searchParams.get('company');
-  if(typeof company!=='string'||!uuid.test(company)) return reply({error:'invalid'},400);
+  if(!isUuid(company)) return reply({error:'invalid'},400);
   if(!await routeAllowed(db,'app/api/update/route.ts','GET',company,user.id)) return reply({error:'notAllowed'},403);
   return reply({joined:user.created_at,update:await newest(),shipped:shippedWhatsNew()});
  } catch { return reply({error:'failed'},502); }

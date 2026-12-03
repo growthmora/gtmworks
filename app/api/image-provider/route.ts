@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { applyCompanySetting } from '@/lib/company-apply.mjs';
-import { uuid } from '@/lib/conversations';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // An Administrator applies the Company's image backend to every Agent (#1131, spec #1126; vault decision 0099): the
 // Engine's own picker writes it into each Agent's profile and the read-back names the row the Engine kept, and nothing is
@@ -20,7 +20,7 @@ export async function POST(request:NextRequest) {
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'imageNotAllowed'},403);
   const raw=await request.text(); if(raw.length>2000) return reply({error:'imageInvalid'},400);
   const body=JSON.parse(raw);
-  if(typeof body?.company!=='string'||!uuid.test(body.company)||typeof body.value!=='string') return reply({error:'imageInvalid'},400);
+  if(!isUuid(body?.company)||typeof body.value!=='string') return reply({error:'imageInvalid'},400);
   if(!await routeAllowed(db,'app/api/image-provider/route.ts','POST',body.company,user.id)) return reply({error:'imageNotAllowed'},403);
   const result=await applyCompanySetting(db,{company:body.company,setting:'imageProvider',value:body.value});
   if(result.state!=='applied') { const [error,status]=refused[result.state]??['imageFailed',502]; return reply({error},status); }

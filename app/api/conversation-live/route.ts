@@ -3,7 +3,6 @@ import { supabase } from '@/lib/supabase';
 import { agentEngine, companyEngine } from '@/lib/engine/handle.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { liveLines, type LiveDelta, type LiveLine } from '@/lib/live-steps.mjs';
-import { uuid } from '@/lib/conversations';
 import { runEnd, type RunEnd } from '@/lib/run-outcome.mjs';
 import { ranOutAccounts } from '@/lib/ran-out-accounts.mjs';
 import { placedName, readProviderNames } from '@/lib/provider-names.mjs';
@@ -16,6 +15,7 @@ import type { PermissionChoice } from '@/lib/engine.mjs';
 import { adoptMadeAgents, madeAgentTool, type LiveMade } from '@/lib/made-agents.mjs';
 import { connectionsTool, noteToolSignIns } from '@/lib/company-apps.mjs';
 import { adoptAgentActs, agentRemovalTool, agentSettingTool, giveAppsTool } from '@/lib/agent-acts.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // The open Run of a Conversation whose messages are the Engine's, as it happens (#876): gtmworks's web server follows the
 // Run's event stream on the Engine and relays it to the Conversation's own person, one JSON line each, as it carries the
@@ -45,7 +45,7 @@ export async function GET(request:NextRequest) {
   // The open card a reader that comes back still draws (#878), checked against the Run's record on its first read.
   const heldKind=params.get('held'); const heldId=params.get('heldId');
   const held=(heldKind==='question'||heldKind==='permission')&&heldId&&/^[\w@-]{1,120}$/.test(heldId)?{kind:heldKind,id:heldId} as const:null;
-  if(!company||!uuid.test(company)||!conversation||!uuid.test(conversation)) return refuse('conversationFailed',400);
+  if(!company||!isUuid(company)||!conversation||!isUuid(conversation)) return refuse('conversationFailed',400);
   if(!await routeAllowed(db,'app/api/conversation-live/route.ts','GET',company,user.id)) return refuse('conversationNotAllowed',403);
   // Only the Conversation's own person: the row is read with their session and named as theirs.
   const {data:found}=await db.from('conversations').select('id,agent_id,open_runs,unseen_run,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',user.id).maybeSingle<{id:string,agent_id:string|null,open_runs:string[]|null,unseen_run:string|null,hermes_session_id:string|null}>();
