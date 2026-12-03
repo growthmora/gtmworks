@@ -249,8 +249,8 @@ The tests that guard money, sign-in, permissions and Company isolation run as fo
 ## The merge queue (#1219)
 
 `main` is to take pull requests through GitHub's merge queue (vault decision 0100). The repository is owned by the
-`growthmora` organization, where GitHub offers the queue; until Hermes sets the `main` ruleset to require it, with
-squash its only method (a repository setting), pull requests merge as before. Then `main` only
+`growthmora` organization, where GitHub offers the queue; until the `main` ruleset requires it, with squash its only
+method (a repository setting), pull requests merge as before. Then `main` only
 holds a result tested together: two pull requests that each pass alone, such as two migrations with one version (#1071), no longer both
 merge. CI runs for each group (`merge_group`) by a push's rule: every suite unless every file of the group's change is
 a document; `check` and its verdict are the same, and the budgets, the profile-size measurement and the release run on
