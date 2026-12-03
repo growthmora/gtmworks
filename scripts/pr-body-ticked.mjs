@@ -4,7 +4,8 @@
 // box written in one fails, so no comment marker can hide a real box after it. A push or a group of the merge queue has
 // no body, and an empty body passes.
 const quote = /^(?: {0,3}>\s?)*/;
-const opening = /^ {0,3}(`{3,}|~{3,})/;
+// A backtick fence's info string holds no backtick (CommonMark): such a line is inline code.
+const opening = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const unticked = /^\s*(?:[-*+]|\d+[.)])\s+\[ \]/;
 let fence = null;
 const open = [];

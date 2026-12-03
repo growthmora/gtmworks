@@ -44,6 +44,8 @@ test('a fence closes only on its own kind of line, so a box inside stays quoted 
   assert.equal(run('````\n```\n````\n- [ ] real\n').status, 1, 'a shorter run closes nothing');
   assert.equal(run('~~~\n```\n- [ ] quoted\n~~~\n').status, 0, 'the other character closes nothing');
   assert.equal(run('    ```\n- [ ] real\n').status, 1, 'four spaces is indented code, not a fence');
+  assert.equal(run('```echo `date` ```\n\n- [ ] real\n').status, 1, 'a backtick run with a backtick after it is inline code');
+  assert.equal(run('~~~ a `tilde` info\n- [ ] quoted\n~~~\n').status, 0, 'a tilde fence may carry backticks');
   assert.equal(run('> ~~~\n> example\n\n- [ ] real\n').status, 1, 'a fence in a blockquote ends with the quote');
   assert.equal(run('> ```\n> - [ ] quoted\n> ```\n').status, 0, 'a fence in a blockquote still quotes');
 });
