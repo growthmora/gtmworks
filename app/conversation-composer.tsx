@@ -13,6 +13,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { playMoment } from '@/components/face-life';
 import { conversationFilesProblem, imageTypes, maxFiles } from '@/lib/attachments.mjs';
+import { PreviewDialog } from './preview-dialog';
 import { useComposerDictation, type DictationTarget } from './composer-mic';
 import type { Accepted } from '@/lib/sending';
 
@@ -28,8 +29,8 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // (CallableAgentsProvider). Connect apps reads the page's Company (ComposerPlaceProvider, from the Shell); a composer
 // drawn outside it has none. A Conversation has no model of its own (#1095): its Runs run on its Agent's model.
 // Images go with a message (#155; design-reference: plusMenuHTML's attach, filesHTML, syncFiles): "Attach a file" in
-// the "+" menu opens the picker, each chosen image is a chip above the field with a cross that takes it off and gives
-// the focus back, and Send is on with a file and no text. `attach` names whether this composer may carry them. What may
+// the "+" menu opens the picker, each chosen image is a thumbnail of itself above the field (#1327), its chip under it with a
+// cross that takes it off and gives the focus back, and Send is on with a file and no text. `attach` names whether this composer may carry them. What may
 // be attached is decided once for the composer and the route
 // (lib/attachments.mjs, conversationFilesProblem), and a refused pick says why in one line under the box.
 // One send key per typed message, so a double click or a retry runs once; a new text gets a new key.
@@ -240,7 +241,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(failure) setError(failure);
  }
  return <div className={`composer${dictation.recording?' is-rec':''}`}>
-  {files.length>0&&<div className="composer__files">{files.map((file,index)=><span key={`${file.name}:${index}`} className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi><button type="button" onClick={()=>remove(index)} aria-label={t('attachRemove',file.name)}><ShellIcon name="x"/></button></span>)}</div>}
+  {files.length>0&&<div className="composer__files">{files.map((file,index)=><AttachedImage key={attachedKey(file)} file={file} remove={()=>remove(index)}/>)}</div>}
   <input ref={picker} type="file" className="composer__file-input" accept={imageTypes.join(',')} multiple hidden tabIndex={-1} aria-hidden="true" onChange={chose}/>
   {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry}/>}
   <div className="composer__row">
@@ -262,6 +263,36 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  </div>;
 }
 
+// One image chosen for the message (#1327): the thumbnail a message's image is (.file-thumb), read in this browser from
+// the picked file, so nothing is uploaded before Send; its chip under it names it and keeps the cross that takes it off.
+// Pressing the thumbnail opens the image large in the preview dialog a Library file opens in (app/preview-dialog); closing it
+// (its cross, Escape or a press on the backdrop) hands the keyboard back to the thumbnail, the text and the other
+// images untouched. The image read for it is let go once it is taken off or sent.
+// Each picked file keeps its own key while others are taken off, so its thumbnail is not read again.
+const attachedKeys=new WeakMap<File,string>();
+const attachedKey=(file:File)=>{ let key=attachedKeys.get(file); if(!key) { key=newId(); attachedKeys.set(file,key); } return key; };
+function AttachedImage({file,remove}:{file:File,remove:()=>void}) {
+ const {t}=useI18n();
+ // The image opened large: the URL the thumbnail was drawn from.
+ const [shown,setShown]=useState<string|null>(null);
+ const opener=useRef<HTMLButtonElement>(null); const thumb=useRef<HTMLImageElement>(null); const url=useRef<string|null>(null);
+ // The picked file is read through a URL of this page alone, made while the thumbnail is drawn and let go after.
+ useEffect(()=>{
+  const made=URL.createObjectURL(file); url.current=made; if(thumb.current) thumb.current.src=made;
+  return ()=>{ url.current=null; URL.revokeObjectURL(made); };
+ },[file]);
+ return <><span className="file-thumb">
+  <button ref={opener} type="button" className="file-thumb__open" aria-label={t('attachPreview',file.name)} onClick={()=>setShown(url.current)}>
+   {/* eslint-disable-next-line @next/next/no-img-element -- the picked file itself, read in this browser */}
+   <img ref={thumb} alt=""/>
+  </button>
+  <span className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi><button type="button" onClick={remove} aria-label={t('attachRemove',file.name)}><ShellIcon name="x"/></button></span></span>
+  {shown&&<PreviewDialog title={<bdi dir="auto">{file.name}</bdi>} onClosed={()=>{ setShown(null); opener.current?.focus(); }}>
+   {/* eslint-disable-next-line @next/next/no-img-element -- the picked file itself, read in this browser */}
+   <figure className="pv-fig"><img className="pv-img" src={shown} alt={file.name}/></figure>
+  </PreviewDialog>}
+ </>;
+}
 // design-reference: plusMenuHTML, togglePlus, closePlus, closeMenus and the menu's keys. Opening focuses its first entry;
 // Escape and a second press give the focus back to "+"; Tab and a click outside only close it. The label names only
 // what the menu holds for this Member (design-reference: plusLabel). Its open state is the composer's, so opening the
