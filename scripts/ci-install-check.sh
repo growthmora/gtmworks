@@ -2982,6 +2982,9 @@ grep -Fq 'This update drops tables (99999999999999_backup_before_drop_cutover.sq
 grep -Fq "The backup's Engine first has no usable key." update.log || fail_update 'the backup check names why it failed'
 grep -Fq 'did not pass its check (above), so this update stopped before any migration' update.log || fail_update 'the update says its backup failed its check and nothing was migrated'
 if grep -q '^Backup: ' update.log; then fail_update 'an archive that failed its check is never named as the backup'; fi
+[[ -z $(find backups -name 'gtmworks-*.tgz' 2> /dev/null) && -n $(find backups -name 'gtmworks-*.tgz.failed-check') ]] \
+  || fail_update 'the archive that failed its check keeps a name no restore or pruning takes for a backup'
+rm -f backups/*.failed-check
 if grep -Fq 'Applying migration:' update.log; then fail_update 'the update whose backup fails its check applies no migration'; fi
 [[ $(dropped) == f && $(db -c 'select value from public.backup_before_drop') == 'in the backup' ]] || fail_update 'the table stays when the backup fails its check'
 [[ $(compose ps -q web) == "$web" && $(compose ps -q worker) == "$worker" ]] || fail_update 'the release that serves keeps its app and worker when the backup fails its check'

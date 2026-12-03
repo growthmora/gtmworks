@@ -1570,13 +1570,14 @@ backup_before_drop() {
     marked="$marked ${file##*/}"
   done
   [ -n "$marked" ] || return 0
+  unread='Could not read which migrations this database has applied, so nothing was migrated: start gtmworks, then run this again.'
   recorded=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
     "select to_regclass('gtmworks_install.schema_migrations') is not null;") \
-    || { echo 'Could not read which migrations this database has applied, so nothing was migrated: start gtmworks, then run this again.' >&2; return 1; }
+    || { echo "$unread" >&2; return 1; }
   [ "$recorded" = t ] || return 0
   compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
     'select name from gtmworks_install.schema_migrations;' > .install-lock/applied \
-    || { echo 'Could not read which migrations this database has applied, so nothing was migrated: start gtmworks, then run this again.' >&2; return 1; }
+    || { echo "$unread" >&2; return 1; }
   dropping=
   for name in $marked; do grep -Fxq "$name" .install-lock/applied || dropping="$dropping $name"; done
   [ -n "$dropping" ] || return 0
@@ -1600,8 +1601,10 @@ backup_before_drop() {
   compose stop || { echo 'The services did not all stop for the backup, so nothing was migrated; what was stopped starts again.' >&2; return 1; }
   backup_archive "$PWD/backups" || { echo 'The backup could not be written (is the disk full?), so nothing was migrated: what was stopped starts again, and the release you run keeps serving.' >&2; return 1; }
   started_again || return 1
+  # An archive that failed its check keeps a name no restore or pruning of backups/ takes for a backup (gtmworks-*.tgz).
   if ! check_backup "$archive"; then
-    echo "The backup $archive did not pass its check (above), so this update stopped before any migration: nothing was dropped, and the release you run keeps serving. That archive cannot be restored; remove it, then run the update again." >&2
+    mv "$archive" "$archive.failed-check" || true
+    echo "The backup $archive.failed-check did not pass its check (above), so this update stopped before any migration: nothing was dropped, and the release you run keeps serving. That archive cannot be restored; remove it, then run the update again." >&2
     return 1
   fi
   rm -f .install-lock/backup.tgz
@@ -1609,8 +1612,11 @@ backup_before_drop() {
   echo 'The backup passed its check.'
 }
 # What the backup before a drop stopped, started again as it was: `compose start` and `docker start` recreate nothing, so
-# the release that serves keeps its own containers. Each must be running, and healthy where it has a health check.
+# the release that serves keeps its own containers. `compose start` starts the install's services in their order (the
+# database first); each container that ran before must be running again, and healthy where it has a health check. It
+# runs once: a run whose containers did not all come back says so and is not waited on again by the exit handler.
 started_again() {
+  backup_stopped=no
   compose start > /dev/null || true
   status_again=0
   while read -r container; do
@@ -1627,7 +1633,6 @@ started_again() {
     done
   done < .install-lock/backup-stopped
   [ "$status_again" = 0 ] || return 1
-  backup_stopped=no
 }
 # The one check of a backup archive, made before anything stops or changes: only the backup's own entries, none outside
 # it, each of them present, and every Company's Engine with its data and a usable key (#378, T4). It sets engines_layout,

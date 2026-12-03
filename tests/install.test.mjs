@@ -2081,6 +2081,8 @@ esac
  assert.match(refused.stderr,/^Unrecognised backup\.$/m);
  assert.match(refused.stderr,/did not pass its check \(above\), so this update stopped before any migration: nothing was dropped, and the release you run keeps serving\./);
  assert.doesNotMatch(refused.stdout,/^Backup: /m,'an archive that failed its check is never named as the backup');
+ // It keeps a name no restore or pruning of backups/ takes for a backup.
+ assert.deepEqual(archives().map(name=>/^gtmworks-.*\.tgz\.failed-check$/.test(name)),[true]);
  assert.equal(existsSync(migration),false,'no migration ran');
  assert.ok(refused.ran.lastIndexOf('start sandbox-container')>refused.ran.indexOf('tar -czf'),refused.ran);
  assert.doesNotMatch(refused.ran,/ up -d|--force-recreate|build web/);
