@@ -802,6 +802,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   },
   emit(/** @type {string} */ run,/** @type {any} */ event) { push(run,event); },
   forget(/** @type {string} */ run,/** @type {number} */ count) { streams.get(run)?.backlog.splice(0,count); },
+  // Whether a reader follows a run's event stream now, as a page's live read does once it found the run (#1253).
+  following(/** @type {string} */ run) { return (streams.get(run)?.readers.size??0)>0; },
   sweep(/** @type {string} */ run) { const stream=streams.get(run); streams.delete(run); for(const reader of stream?.readers||[]) reader.end(); },
   backlogLimit:1000,runSeconds:41,sessionDelay:0,memoryDelay:0,memoryInFlight:0,memoryAtOnce:0,
   // The folders the dashboard's file routes read (#194), by the Engine's own absolute path: each entry is the folder's
