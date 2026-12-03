@@ -51,14 +51,15 @@ const runOf=(input:string)=>fake.settings.runs.findLast(run=>run.input===input);
 const chosen=(input:string)=>{ const {provider,model}=JSON.parse(runOf(input)!.body!); return {provider,model}; };
 // A Conversation's row lets go of each Run it holds once the open page sees its end. A test leaves the Conversation only
 // after that: a Run left held is let go by the worker's minute pass alone, and Lead's face reads Working until then (#1238).
+const conversationOf=(page:Page)=>page.url().split('/').at(-1)!;
 const letGo=async(conversation:string)=>{ await expect.poll(()=>rows(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{timeout:15000}).toEqual([]); };
-const sendAnswer=(page:Page)=>page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/conversations');
+const sendAnswered=(page:Page)=>page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/conversations');
 
 test('on a new Company the main Agent opens the first Conversation with its own message, and the Owner\'s answer is told it',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
- const conversation=page.url().split('/').at(-1)!;
+ const conversation=conversationOf(page);
  const opening=page.locator('.msg[data-author=agent]');
  await expect(opening).toHaveCount(1,{timeout:20000});
  await expect(opening).toContainText('I’m Lead, and I manage RS Learning’s team of agents.');
@@ -100,7 +101,7 @@ test('every Run of a Conversation names no model, and a send whose answer was lo
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
  await send(page,'Plan the launch');
  await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
- const conversation=page.url().split('/').at(-1)!;
+ const conversation=conversationOf(page);
  await expect(page.locator('.msg').filter({hasText:'Reply to: Plan the launch'})).toBeVisible({timeout:30000});
  expect(chosen('Plan the launch'),'a Run names no model, so it runs on its Agent\'s own').toEqual({provider:undefined,model:undefined});
  // The Engine takes the Run, but every answer to its start is lost: the words stay in the box with Try again.
@@ -111,7 +112,7 @@ test('every Run of a Conversation names no model, and a send whose answer was lo
  fake.settings.loseStarts=0;
  // The lost starts already ran the Run to its end, so its reply can show from the session before Try again is answered;
  // the row holds the Run only with that answer, and lets it go once the page follows it.
- const answered=sendAnswer(page);
+ const answered=sendAnswered(page);
  await field(page).press('Enter');
  expect((await answered).ok(),'Try again is taken').toBe(true);
  await expect(page.locator('.msg').filter({hasText:'Reply to: Draft the agenda'})).toBeVisible({timeout:30000});
