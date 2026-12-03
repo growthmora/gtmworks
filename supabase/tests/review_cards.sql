@@ -1,6 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(13);
+select plan(12);
+-- The old board's part of this test left with its tables (#1296).
 -- #137. Critic in RS Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees
 -- every Agent. One Conversation with Critic each, and in it the message of one run.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values ('f4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f4000000-0000-0000-0000-000000000001','Critic','Reviews','review-test');
@@ -23,10 +24,6 @@ select results_eq($$select public.pin_run(('f5000000-0000-0000-0000-00000000000'
  $$values ('[{"name":"save_rule"},{"name":"show_draft"},{"name":"show_review"}]'),('[{"name":"save_rule"},{"name":"show_draft"},{"name":"show_review"}]'),('[{"name":"suggest_team_rule"},{"name":"show_draft"},{"name":"show_review"}]'),(null)$$,
  'the Owner''s, the Manager''s and the Contributor''s runs are offered show_review after show_draft, and the Viewer''s nothing');
 reset role;
-
--- Nothing else changes when a review is shown: no Approval, no Card move, no Version.
-create temporary table work_before as select (select count(*) from public.work_activity) activity,(select count(*) from public.work_versions) versions,
- (select string_agg(id||':'||stage_id||':'||coalesce(approval_step_id::text,'-'),',' order by id) from public.work_cards) cards;
 
 select set_config('test.review','{"line":"3 نصوص · Meta Ads · قبل ما تطلع","items":[{"text":"من خريج تجارة لمحاسب شغال في 3 شهور","fine":true,"note":"الوعد واضح."},{"text":"أضمن طريق لأول وظيفة محاسبة","fine":false,"note":"«أضمن» وعد مقدرش نثبته."},{"text":"Excel وOdoo والضرايب في كورس واحد","fine":true,"note":"السعر مطابق."}],"decision":"2 جاهزين، و1 رجع لـ Ads بالبديل"}',true);
 set local role service_role;
@@ -60,10 +57,6 @@ reset role;
 select results_eq($$select run_id,kind,title,jsonb_array_length(content->'items') from public.reply_cards where kind='review' order by run_id$$,
  $$values ('review-run-1','review',repeat('t',100),8),('review-run-2','review','Hooks review',1),('review-run-3','review','مراجعة نصوص إعلانات ديسمبر',3)$$,
  'one card for each review that was shown');
-select results_eq($$select (select count(*) from public.work_activity),(select count(*) from public.work_versions),
-  (select string_agg(id||':'||stage_id||':'||coalesce(approval_step_id::text,'-'),',' order by id) from public.work_cards)$$,
- $$select activity,versions,cards from work_before$$,
- 'showing a review records no Approval or Card activity, moves no Card and adds no Version');
 select results_eq($$select actor_id,actor_kind,action,details->'card',details->>'private',details->>'teller' from public.company_log where agent_id='f4000000-0000-0000-0000-000000000002' and source='reply_cards' order by details->>'teller'$$,
  $$values ('f4000000-0000-0000-0000-000000000002'::uuid,'agent','agent_card_shown',jsonb_build_object('kind','review','title',repeat('t',100),'fine',4,'edits',4),'true','20000000-0000-0000-0000-000000000001'),
   ('f4000000-0000-0000-0000-000000000002'::uuid,'agent','agent_card_shown','{"kind":"review","title":"Hooks review","fine":0,"edits":1}'::jsonb,'true','20000000-0000-0000-0000-000000000002'),

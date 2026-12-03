@@ -1,6 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(21);
+-- The old board's part of this test left with its tables (#1296): a channel Run's id is written as its start's answer wrote it.
 -- #708, ADR 0028: an Agent's reply hands its person files. The close stores the reply with them: rows of the place's
 -- files table on the Agent's message, at paths the database builds itself, and the names of the files it could not hand
 -- over. A reply of files alone is a whole reply; a close that stores no message stores no file.
@@ -66,7 +67,9 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001'
 insert into sent values ('ask',public.post_channel_message('69000000-0000-0000-0000-000000000001',gen_random_uuid(),'@Deckmaker send the deck'));
 set local role service_role;
 select is((select attempt from public.begin_channel_start((select id from sent where label='ask'))),1,'the channel''s Run is started');
-select ok(public.answer_channel_start((select id from sent where label='ask'),1,'run_708_channel'),'with its engine run id');
+reset role;
+update public.channel_runs set run_id='run_708_channel' where message_id=(select id from sent where label='ask');
+set local role service_role;
 select is(public.close_channel_run((select id from sent where label='ask'),'run_708_channel','completed','',null,null,
  $json$[{"position":0,"name":"deck.pdf","content_type":"application/pdf","size":900}]$json$::jsonb,array['gone.png']),true,'a channel reply of a file alone closes its Run');
 reset role;
@@ -78,7 +81,10 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 insert into sent values ('broke',public.post_channel_message('69000000-0000-0000-0000-000000000001',gen_random_uuid(),'@Deckmaker one more'));
 set local role service_role;
-select ok((select attempt from public.begin_channel_start((select id from sent where label='broke')))=1 and public.answer_channel_start((select id from sent where label='broke'),1,'run_708_broke'),'a second channel Run is started');
+select is((select attempt from public.begin_channel_start((select id from sent where label='broke'))),1,'a second channel Run is started');
+reset role;
+update public.channel_runs set run_id='run_708_broke' where message_id=(select id from sent where label='broke');
+set local role service_role;
 select is(public.close_channel_run((select id from sent where label='broke'),'run_708_broke','no_credit',null,null,null,'[]'::jsonb,null),true,'and closes as no credit through the close that takes files');
 reset role;
 select * from finish();

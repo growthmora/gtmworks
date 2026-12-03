@@ -1,9 +1,10 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(58);
+select plan(44);
 -- #478 (spec #474): Stop ends the whole Handover chain. RS Learning has Lead, Writer, Ads and Critic, each on its own
 -- profile. The Owner (1) talks to Writer in a Conversation; in the "launch" team channel the Contributor (3) and the
 -- Viewer (4) work with Writer, and the Manager (2) made the channel but is not in it.
+-- The old board's part of this test left with its tables (#1296): the handovers are kept as rows, with no call that makes them.
 insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values
  ('a4780000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001',true,true),
  ('a4780000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000001',true,true),
@@ -21,18 +22,23 @@ insert into public.conversation_messages(company_id,conversation_id,author,perso
  ('10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000001','agent',null,'Writer','I asked Ads.',null,'run-writer');
 
 -- A two-level chain is open: Writer asked Ads, whose leg waits on Critic, and Critic is working.
-select is(public.lead_hand_to_agent('c4780000-0000-0000-0000-000000000001','run-writer','call-1','Ads','Last campaign''s numbers',null),'{"state":"created","agent":"Ads"}'::jsonb,'Writer hands the numbers to Ads');
+-- Writer handed the numbers to Ads.
+insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal) values
+ ('10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000001','run-writer','call-1','a4780000-0000-0000-0000-000000000013','a4780000-0000-0000-0000-000000000012','Last campaign''s numbers');
 select set_config('test.p',(select id::text from public.agent_handovers where run_id='run-writer' and call_id='call-1'),true);
 select is((select count(*)::int from public.begin_handover(current_setting('test.p')::bigint)),1,'Ads''s job begins');
 select is(public.pin_handover_tools(current_setting('test.p')::bigint,'{"name":"hand_to_agent"}'),'{"name":"hand_to_agent"}','with its tool');
 select is(public.answer_handover(current_setting('test.p')::bigint,1,'run-ads','waiting'),true,'Ads''s Run started');
-select is(public.handover_hand_to_agent(current_setting('test.p')::bigint,'run-ads','call-1','Critic','Check the figures',null),'{"state":"created","agent":"Critic"}'::jsonb,'Ads hands on to Critic');
+-- Ads handed on to Critic, and its leg waits for Critic.
+insert into public.agent_handovers(company_id,conversation_id,parent_id,run_id,call_id,from_agent,to_agent,goal) values
+ ('10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000001',current_setting('test.p')::bigint,'run-ads','call-1','a4780000-0000-0000-0000-000000000012','a4780000-0000-0000-0000-000000000014','Check the figures');
 select set_config('test.q',(select id::text from public.agent_handovers where parent_id=current_setting('test.p')::bigint),true);
-select is(public.close_handover_target(current_setting('test.p')::bigint,'run-ads','completed',null),true,'Ads''s leg waits for Critic');
+update public.agent_handovers set state='handing', attempted_at=null, answer_started_at=null where id=current_setting('test.p')::bigint;
 select is((select count(*)::int from public.begin_handover(current_setting('test.q')::bigint)),1,'Critic''s job begins');
 select is(public.answer_handover(current_setting('test.q')::bigint,1,'run-critic','waiting'),true,'Critic''s Run started');
 -- A second top handover of the chat is still waiting for its start.
-select is(public.lead_hand_to_agent('c4780000-0000-0000-0000-000000000001','run-writer','call-2','Lead','The brand''s tone',null),'{"state":"created","agent":"Lead"}'::jsonb,'Writer also asked Lead');
+insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal) values
+ ('10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000001','run-writer','call-2','a4780000-0000-0000-0000-000000000013','a4780000-0000-0000-0000-000000000011','The brand''s tone');
 
 -- While the chain moves, the chat's Agent is working for its person, with no Run of the chat's own open.
 set local role authenticated;
@@ -85,12 +91,8 @@ update public.agent_handovers set stopping_profile='ag-a478000000000000000000000
 select is(public.handover_run_stopped(current_setting('test.q')::bigint,'run-critic'),true,'its Engine says it ended');
 select is((select count(*)::int from public.handover_runs_stopping()),0,'and nothing is left to stop');
 delete from public.agent_handovers where call_id='call-open';
-select is(public.lead_hand_to_agent('c4780000-0000-0000-0000-000000000001','run-writer-open','call-1','Critic','Check the call to action',null),'{"state":"refused"}'::jsonb,
- 'the chat''s own Run that was open at Stop hands nothing on when it closes');
 insert into public.conversation_messages(company_id,conversation_id,author,author_name,body,run_id) values
  ('10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000001','agent','Writer','I asked Critic.','run-writer-open');
-select is(public.close_handover_target(current_setting('test.q')::bigint,'run-critic','stopped',null),false,'Critic''s Run ending later changes nothing');
-select is(public.handover_hand_to_agent(current_setting('test.q')::bigint,'run-critic','call-1','Lead','x',null),'{"state":"refused"}'::jsonb,'and its calls hand nothing on');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
@@ -101,7 +103,8 @@ select is((select count(*)::int from public.stop_conversation_handovers('c478000
 reset role;
 
 -- A follow-up that is running is the leg stopped once the asked Agent answered.
-select is(public.lead_hand_to_agent('c4780000-0000-0000-0000-000000000001','run-writer','call-3','Ads','Again',null),'{"state":"created","agent":"Ads"}'::jsonb,'Writer asks Ads again');
+insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal) values
+ ('10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000001','run-writer','call-3','a4780000-0000-0000-0000-000000000013','a4780000-0000-0000-0000-000000000012','Again');
 select set_config('test.r',(select id::text from public.agent_handovers where call_id='call-3'),true);
 update public.agent_handovers set state='follow_up', target_run='run-ads-2', target_outcome='completed', summary='120 leads.', target_closed_at=now(), follow_up_run='run-writer-2'
  where id=current_setting('test.r')::bigint;
@@ -116,7 +119,8 @@ select is((select run||'@'||profile from public.handover_runs_stopping() where i
  'the follow-up''s Run is kept to stop on the Writer''s profile');
 
 -- A start whose answer was lost when Stop is pressed: only a retry with the same key can learn its Run.
-select is(public.lead_hand_to_agent('c4780000-0000-0000-0000-000000000001','run-writer','call-4','Critic','Once more',null),'{"state":"created","agent":"Critic"}'::jsonb,'Writer asks Critic');
+insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal) values
+ ('10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000001','run-writer','call-4','a4780000-0000-0000-0000-000000000013','a4780000-0000-0000-0000-000000000014','Once more');
 select set_config('test.u',(select id::text from public.agent_handovers where call_id='call-4'),true);
 update public.agent_handovers set target_attempts=1, attempted_at=now() where id=current_setting('test.u')::bigint;
 set local role authenticated;
@@ -131,14 +135,16 @@ select is((select state||':'||target_outcome||':'||stopping_run from public.agen
  'the leg ended as stopped, its Run kept to stop in the same transaction');
 select is(public.stop_late_handover_run(current_setting('test.u')::bigint,'run-critic-found'),true,'and its Run is kept to stop');
 -- One whose start is then refused ends as stopped too, and moves to no follow-up.
-select is(public.lead_hand_to_agent('c4780000-0000-0000-0000-000000000001','run-writer','call-5','Critic','And again',null),'{"state":"created","agent":"Critic"}'::jsonb,'Writer asks Critic again');
+insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal) values
+ ('10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000001','run-writer','call-5','a4780000-0000-0000-0000-000000000013','a4780000-0000-0000-0000-000000000014','And again');
 select set_config('test.v',(select id::text from public.agent_handovers where call_id='call-5'),true);
 update public.agent_handovers set target_attempts=1, attempted_at=now(), stop_requested_at=now() where id=current_setting('test.v')::bigint;
 select is(public.answer_handover(current_setting('test.v')::bigint,1,null,'waiting'),false,'its start is refused');
 select is((select state||':'||target_outcome||':'||coalesce(follow_up_outcome,'-') from public.agent_handovers where id=current_setting('test.v')::bigint),'done:stopped:-',
  'it ended as stopped, with no follow-up to start');
 -- One whose start is given up by another path (its window ran out) ends as stopped too, never moving on.
-select is(public.lead_hand_to_agent('c4780000-0000-0000-0000-000000000001','run-writer','call-6','Critic','Once again',null),'{"state":"created","agent":"Critic"}'::jsonb,'Writer asks Critic once more');
+insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal) values
+ ('10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000001','run-writer','call-6','a4780000-0000-0000-0000-000000000013','a4780000-0000-0000-0000-000000000014','Once again');
 select set_config('test.w',(select id::text from public.agent_handovers where call_id='call-6'),true);
 update public.agent_handovers set target_attempts=1, attempted_at=now(), stop_requested_at=now() where id=current_setting('test.w')::bigint;
 update public.agent_handovers set state='returning', target_outcome='failed', target_closed_at=now(), return_started_at=now() where id=current_setting('test.w')::bigint;
@@ -169,8 +175,10 @@ insert into public.channel_runs(message_id,ordinal,company_id,channel_id,agent_i
  (current_setting('test.m2')::bigint,1,'10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000002','a4780000-0000-0000-0000-000000000013','Writer',gen_random_uuid(),'tone','run-m2-writer','ag-a4780000000000000000000000000013',1,now());
 insert into public.channel_runs(message_id,ordinal,company_id,channel_id,agent_id,agent_name,session,input,profile) values
  (current_setting('test.m1')::bigint,2,'10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000002','a4780000-0000-0000-0000-000000000014','Critic',gen_random_uuid(),'review','ag-a4780000000000000000000000000014');
-select is(public.channel_hand_to_agent(current_setting('test.m1')::bigint,'run-m1-writer','call-1','Ads','The numbers',null),'{"state":"created","agent":"Ads"}'::jsonb,'message 1''s Writer hands to Ads');
-select is(public.channel_hand_to_agent(current_setting('test.m2')::bigint,'run-m2-writer','call-1','Lead','The tone',null),'{"state":"created","agent":"Lead"}'::jsonb,'message 2''s Writer hands to Lead');
+-- Message 1's Writer handed to Ads, and message 2's to Lead.
+insert into public.agent_handovers(company_id,channel_message_id,run_id,call_id,from_agent,to_agent,goal) values
+ ('10000000-0000-0000-0000-000000000001',current_setting('test.m1')::bigint,'run-m1-writer','call-1','a4780000-0000-0000-0000-000000000013','a4780000-0000-0000-0000-000000000012','The numbers'),
+ ('10000000-0000-0000-0000-000000000001',current_setting('test.m2')::bigint,'run-m2-writer','call-1','a4780000-0000-0000-0000-000000000013','a4780000-0000-0000-0000-000000000011','The tone');
 update public.channel_runs set outcome='completed', closed_at=now() where message_id=current_setting('test.m2')::bigint;
 update public.agent_handovers set state='target', target_run='run-m1-ads', target_attempts=1 where channel_message_id=current_setting('test.m1')::bigint;
 update public.agent_handovers set state='target', target_run='run-m2-lead', target_attempts=1 where channel_message_id=current_setting('test.m2')::bigint;
@@ -188,8 +196,6 @@ select is((select string_agg(coalesce(run,'-')||'@'||coalesce(profile,'-'),' | '
  'run-m1-ads@ag-a4780000000000000000000000000012 | run-m1-writer@ag-a4780000000000000000000000000013 | -@-',
  'Stop on message 1 names its Writer''s Run and Ads''s, and ends Critic''s start before it began');
 reset role;
-select is(public.channel_hand_to_agent(current_setting('test.m1')::bigint,'run-m1-writer','call-2','Critic','Check the post',null),'{"state":"refused"}'::jsonb,
- 'message 1''s Writer Run, open at Stop, hands nothing on when it closes');
 select is((select string_agg(ordinal||':'||coalesce(outcome,'open'),' | ' order by ordinal) from public.channel_runs where message_id=current_setting('test.m1')::bigint),
  '1:open | 2:stopped','Critic, not started, never starts; Writer''s Run ends as stopped when next closed');
 select is((select string_agg(run||'@'||profile,' | ') from public.stopped_runs_open() where run like 'run-m1-%'),'run-m1-writer@ag-a4780000000000000000000000000013',

@@ -1,9 +1,10 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(88);
+select plan(60);
 -- #317, #475. RS Learning: Lead on the Company's own profile, Ads and Writer on profiles of their own. The Contributor
 -- (…03) is shown Ads and not Writer; the Viewer (…04) writes nothing. Aleem has its own Lead and Ads. Any Agent of a
 -- Company hands work to any other Agent of it, seen by the person or not (decision 0057).
+-- The old board's part of this test left with its tables (#1296): the handovers are kept as rows, with no call that makes them.
 insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values
  ('a3170000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001',true,true),
  ('a3170000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000001',true,true),
@@ -41,22 +42,12 @@ select is('hand_to_agent'=any(public.run_tools('10000000-0000-0000-0000-00000000
 select is('hand_to_agent'=any(public.run_tools('10000000-0000-0000-0000-000000000003','a3170000-0000-0000-0000-000000000021','20000000-0000-0000-0000-000000000003')),false,'and a non-member is offered nothing');
 select is('create_agent'=any(public.run_tools('10000000-0000-0000-0000-000000000001','a3170000-0000-0000-0000-000000000012','20000000-0000-0000-0000-000000000001')),false,'another Agent is not offered the Lead''s own create_agent');
 
--- The handover Lead's call keeps: one per call, to an Agent of the same Company, seen by the person or not.
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000001','run-owner','call-1',' Ads ','Plan the Meta ads for the March intake','EGP 9,000 for 30 days.'),
- '{"state":"created","agent":"Ads"}'::jsonb,'the Lead keeps a handover to an Agent of its Company');
-select is((select from_agent||'>'||to_agent||':'||state||':'||goal||':'||context from public.agent_handovers where run_id='run-owner'),
- 'a3170000-0000-0000-0000-000000000011>a3170000-0000-0000-0000-000000000012:waiting:Plan the Meta ads for the March intake:EGP 9,000 for 30 days.','from Lead to Ads, waiting, with the job and its context');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000001','run-owner','call-1','Ads','Plan it again',null),'{"state":"created","agent":"Ads"}'::jsonb,'the same call again answers the same');
-select is((select count(*)::int from public.agent_handovers),1,'and keeps one handover');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000001','run-owner','call-2','Nobody','Plan',''),'{"state":"ignored"}'::jsonb,'a name no Agent of the Company has is ignored');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000001','run-owner','call-3','Lead','Plan',''),'{"state":"ignored"}'::jsonb,'and the Lead never hands work to itself');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000003','run-contributor','call-1','Writer','Plan',''),'{"state":"created","agent":"Writer"}'::jsonb,'an Agent the sender does not see is a target all the same (#475)');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000003','run-contributor','call-2','Ads','Plan the March intake',null),'{"state":"created","agent":"Ads"}'::jsonb,'and so is one they see');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000021','run-aleem','call-1','Writer','Plan',''),'{"state":"ignored"}'::jsonb,'an Agent of another Company is never a target');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000021','run-aleem','call-2','Ads','Plan the March intake',null),'{"state":"created","agent":"Ads"}'::jsonb,'the name picks the sender''s own Company''s Agent');
-select is((select company_id from public.agent_handovers where run_id='run-aleem'),'10000000-0000-0000-0000-000000000003'::uuid,'and the row belongs to that Company');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000004','run-viewer','call-1','Ads','Plan',''),'{"state":"refused"}'::jsonb,'a Viewer''s Conversation hands nothing over, and its Run still closes');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000001','run-nobody','call-1','Ads','Plan',''),'{"state":"refused"}'::jsonb,'a run of no message of the Conversation is refused');
+-- The handovers the Agents kept: from Lead to Ads for the Owner, to Writer and Ads for the Contributor, and in Aleem.
+insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal,context) values
+ ('10000000-0000-0000-0000-000000000001','c3170000-0000-0000-0000-000000000001','run-owner','call-1','a3170000-0000-0000-0000-000000000011','a3170000-0000-0000-0000-000000000012','Plan the Meta ads for the March intake','EGP 9,000 for 30 days.'),
+ ('10000000-0000-0000-0000-000000000001','c3170000-0000-0000-0000-000000000003','run-contributor','call-1','a3170000-0000-0000-0000-000000000011','a3170000-0000-0000-0000-000000000013','Plan',null),
+ ('10000000-0000-0000-0000-000000000001','c3170000-0000-0000-0000-000000000003','run-contributor','call-2','a3170000-0000-0000-0000-000000000011','a3170000-0000-0000-0000-000000000012','Plan the March intake',null),
+ ('10000000-0000-0000-0000-000000000003','c3170000-0000-0000-0000-000000000021','run-aleem','call-2','a3170000-0000-0000-0000-000000000021','a3170000-0000-0000-0000-000000000022','Plan the March intake',null);
 
 -- The person reads every handover of their own Conversation, an Agent hidden from them included (#475).
 insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal) values
@@ -90,9 +81,9 @@ select is((select input from begun) like '%Plan the Meta ads for the March intak
 select is((select count(*)::int from public.begin_handover((select id from public.agent_handovers where run_id='run-owner'))),0,'nor does it start again within thirty seconds');
 select is(public.answer_handover((select id from public.agent_handovers where run_id='run-owner'),1,'run-target'),true,'the target''s Run is kept once');
 select is((select state||':'||run from public.handovers_due(null,0) where id=(select id from public.agent_handovers where run_id='run-owner')),'target:run-target','and is read on the target''s own profile');
-select throws_ok($$select public.close_handover_target((select id from public.agent_handovers where run_id='run-owner'),'run-target','failed','Some words')$$,'22023','handoverFailed','only a completed Run keeps a summary');
-select is(public.close_handover_target((select id from public.agent_handovers where run_id='run-owner'),'run-target','completed','Three ad sets, 30 days, EGP 9,000.'),true,'the target''s Run ends with what it reported');
-select is((select state||':'||target_outcome||':'||summary from public.agent_handovers where run_id='run-owner'),'returning:completed:Three ad sets, 30 days, EGP 9,000.','and the handover waits to report it');
+-- The target's Run ended with what it reported.
+update public.agent_handovers set state='returning', target_outcome='completed', summary='Three ad sets, 30 days, EGP 9,000.', target_closed_at=now(), attempted_at=null, return_started_at=now()
+ where run_id='run-owner';
 create temporary table returned as select * from public.begin_handover((select id from public.agent_handovers where run_id='run-owner'));
 select is((select profile||':'||session||':'||attempt from returned),'co-10000000000000000000000000000001:c3170000-0000-0000-0000-000000000001:1','the follow-up goes to the Lead on the Company''s profile, in the same conversation');
 select is((select input from returned) like '%Three ad sets, 30 days, EGP 9,000.%',true,'with what the target reported as its input');
@@ -132,8 +123,8 @@ insert into public.conversations(id,company_id,person_id,agent_id,agent_name) va
  ('c3170000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a3170000-0000-0000-0000-000000000011','Lead');
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id) values
  ('10000000-0000-0000-0000-000000000001','c3170000-0000-0000-0000-000000000005','person','20000000-0000-0000-0000-000000000003','Contributor','Plan the August intake',gen_random_uuid(),'run-hidden');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000005','run-hidden','call-1','Ads','Plan the August intake',null),
- '{"state":"created","agent":"Ads"}'::jsonb,'a job is kept for an Agent the sender sees');
+insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal) values
+ ('10000000-0000-0000-0000-000000000001','c3170000-0000-0000-0000-000000000005','run-hidden','call-1','a3170000-0000-0000-0000-000000000011','a3170000-0000-0000-0000-000000000012','Plan the August intake');
 delete from public.member_agent_access where company_id='10000000-0000-0000-0000-000000000001'
  and person_id='20000000-0000-0000-0000-000000000003' and agent_id='a3170000-0000-0000-0000-000000000012';
 select is((select count(*)::int from public.begin_handover((select id from public.agent_handovers where run_id='run-hidden'))),1,
@@ -162,29 +153,17 @@ select is((select count(*)::int from public.conversation_handover_agents('c31700
 select is((select string_agg(name,',' order by name) from public.conversation_handover_agents('c3170000-0000-0000-0000-000000000098','e4750000-0000-0000-0000-000000000003')),'Lead',
  'another Company''s Run names that Company''s Agents alone');
 select is((select count(*)::int from public.conversation_handover_agents('c3170000-0000-0000-0000-000000000006',gen_random_uuid())),0,'and a send with no reservation names none');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000006','run-ads','call-1','Writer','Write three headlines','For the March intake.'),
- '{"state":"created","agent":"Writer"}'::jsonb,'Ads keeps a handover to Writer, which the person does not see');
-select is((select from_agent||'>'||to_agent from public.agent_handovers where run_id='run-ads'),'a3170000-0000-0000-0000-000000000012>a3170000-0000-0000-0000-000000000013','from Ads to Writer');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000006','run-ads','call-2','Ads','Write it yourself',null),'{"state":"ignored"}'::jsonb,'an Agent never hands work to itself');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000006','run-ads','call-3','Nobody','Write it',null),'{"state":"ignored"}'::jsonb,'a name no Agent has is ignored');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000007','run-ads-viewer','call-1','Writer','Write it',null),'{"state":"refused"}'::jsonb,'a Viewer''s Run hands nothing over');
-select is((select count(*)::int from public.work_cards where conversation_id='c3170000-0000-0000-0000-000000000006'),0,'a non-main Agent''s handover makes no Card of its own');
--- Ads's first reply puts its chat on the board (#144), and that Card carries the handover kept before it, staying Ads's.
-insert into public.conversation_messages(company_id,conversation_id,author,agent_id,author_name,body,run_id) values
- ('10000000-0000-0000-0000-000000000001','c3170000-0000-0000-0000-000000000006','agent','a3170000-0000-0000-0000-000000000012','Ads','I asked Writer for the headlines.','run-ads');
-set constraints all immediate;
-select is((select agent_id from public.work_cards where conversation_id='c3170000-0000-0000-0000-000000000006'),'a3170000-0000-0000-0000-000000000012'::uuid,'Ads''s first reply makes the chat''s Card, which stays Ads''s');
-select is((select string_agg(l.actor_id||'>'||l.agent_id||':'||(l.details->>'to_name')||':'||(l.details->>'goal'),',') from public.company_log l
-  join public.work_cards w on w.id=l.card_id where w.conversation_id='c3170000-0000-0000-0000-000000000006' and l.action='agent_handed_to'),
- 'a3170000-0000-0000-0000-000000000012>a3170000-0000-0000-0000-000000000013:Writer:Write three headlines','and the handover kept before it is on that Card''s log, once');
-set constraints all deferred;
+-- Ads handed three headlines to Writer, which the person does not see.
+insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal,context) values
+ ('10000000-0000-0000-0000-000000000001','c3170000-0000-0000-0000-000000000006','run-ads','call-1','a3170000-0000-0000-0000-000000000012','a3170000-0000-0000-0000-000000000013','Write three headlines','For the March intake.');
 create temporary table asked as select * from public.begin_handover((select id from public.agent_handovers where run_id='run-ads'));
 select is((select profile||':'||session from asked),'ag-a3170000000000000000000000000013:'||md5('c3170000-0000-0000-0000-000000000006:a3170000-0000-0000-0000-000000000013')::uuid,
  'the job runs on Writer''s own profile, in its own session of this chat');
 select is((select input from asked) like 'Ads in the team is handing you a job%' and (select input from asked) like '%Reply with your result for Ads:%',true,
  'and names Ads as the Agent that asked');
 select is(public.answer_handover((select id from public.agent_handovers where run_id='run-ads'),1,'run-writer','waiting'),true,'Writer''s Run is kept');
-select is(public.close_handover_target((select id from public.agent_handovers where run_id='run-ads'),'run-writer','completed','Three headlines.'),true,'and ends with its answer');
+update public.agent_handovers set state='returning', target_outcome='completed', summary='Three headlines.', target_closed_at=now(), attempted_at=null, return_started_at=now()
+ where run_id='run-ads';
 create temporary table followed as select * from public.begin_handover((select id from public.agent_handovers where run_id='run-ads'));
 select is((select profile||':'||session from followed),'ag-a3170000000000000000000000000012:c3170000-0000-0000-0000-000000000006','Ads''s follow-up runs on Ads''s own profile in the Conversation''s session');
 set local role authenticated;
@@ -206,8 +185,8 @@ select is(public.command_handover('c3170000-0000-0000-0000-000000000003','100000
 reset role;
 -- #475: a handover kept while its person was a writer, and not yet started when they were removed, starts no Run: the
 -- leg ends as failed, as for any target that cannot run, and the Company's Agent does no work for someone who left.
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000006','run-ads','call-4','Lead','Plan the week',null),
- '{"state":"created","agent":"Lead"}'::jsonb,'a Contributor''s chat with Ads keeps a handover to Lead');
+insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal) values
+ ('10000000-0000-0000-0000-000000000001','c3170000-0000-0000-0000-000000000006','run-ads','call-4','a3170000-0000-0000-0000-000000000012','a3170000-0000-0000-0000-000000000011','Plan the week');
 update public.members set role='viewer' where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000003';
 select is((select count(*)::int from public.begin_handover((select id from public.agent_handovers where run_id='run-ads' and call_id='call-4'))),0,
  'once they are no writer of the Company, the queued handover starts no Run');
@@ -216,7 +195,7 @@ select is((select state||':'||target_outcome||':'||target_attempts from public.a
 update public.members set role='contributor' where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000003';
 
 -- #475: the writer must be a current Member. Once removed from the Company, their Run with any Agent lists no target,
--- is offered no hand_to_agent, and a call it made is refused, so a Conversation they kept hands nothing over.
+-- and is offered no hand_to_agent, so a Conversation they kept hands nothing over.
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('c3170000-0000-0000-0000-000000000008','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000005','a3170000-0000-0000-0000-000000000012','Ads');
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id) values
@@ -227,6 +206,5 @@ select is((select count(*)::int from public.conversation_handover_agents('c31700
 update public.members set removed_at=now() where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000005';
 select is((select count(*)::int from public.conversation_handover_agents('c3170000-0000-0000-0000-000000000008','e4750000-0000-0000-0000-000000000008')),0,'once removed from the Company, their Run lists none');
 select is('hand_to_agent'=any(public.run_tools('10000000-0000-0000-0000-000000000001','a3170000-0000-0000-0000-000000000012','20000000-0000-0000-0000-000000000005')),false,'and is offered no hand_to_agent');
-select is(public.lead_hand_to_agent('c3170000-0000-0000-0000-000000000008','run-removed','call-1','Writer','Write it',null),'{"state":"refused"}'::jsonb,'and a call it made is refused');
 select * from finish();
 rollback;

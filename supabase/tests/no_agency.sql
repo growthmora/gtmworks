@@ -1,6 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(16);
+-- The old board's part of this test left with its tables (#1296).
 -- Nobody outside a Company's Members enters it (ADR 0012): a signed-in person who is not a Member, even one with a
 -- two-step verified session, reads no row of any Company table. Every public table but the shared ones carries
 -- company_id (foundation.sql), so the list below is every Company table, found rather than written out.
@@ -40,13 +41,13 @@ select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,p
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000001","aal":"aal1"}',true);
 select is((public.readable_company_rows()->>'companies')::int,3,'the Owner reads the companies they own, without two-step verification');
-select ok((public.readable_company_rows()->>'work_cards')::int>0 and (public.readable_company_rows()->>'members')::int>0,'the Owner reads their companies'' rows');
+select ok((public.readable_company_rows()->>'company_log')::int>0 and (public.readable_company_rows()->>'members')::int>0,'the Owner reads their companies'' rows');
 
 -- A Member of one company reads nothing of another.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000003","aal":"aal2"}',true);
 select is((select string_agg(key||'='||value,',') from jsonb_each_text(public.readable_company_rows('10000000-0000-0000-0000-000000000001')) where value<>'0'),null,'a Member of RS Learning reads zero rows of the other companies');
-select ok((public.readable_company_rows()->>'work_cards')::int>0,'and still reads their own company');
+select ok((public.readable_company_rows()->>'company_log')::int>0,'and still reads their own company');
 reset role;
 
 -- Nothing is left that could grant the bypass again.
