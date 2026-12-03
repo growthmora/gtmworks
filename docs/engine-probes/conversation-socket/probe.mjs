@@ -10,8 +10,7 @@ import {engineSocket} from '../../../lib/engine/transport.mjs';
 const PROFILE='chat';
 const connection={address:engine.run,key:engine.key,managementAddress:engine.manage};
 const modelAddress=process.env.MODEL_ADDRESS;
-const said=[];
-const say=line=>{ console.log(line); said.push(line); };
+const say=line=>console.log(line);
 const answer=(id,label,value)=>say(`${id} ${label}: ${value}`);
 const methodsCalled=new Set();
 
@@ -248,6 +247,8 @@ await main(async()=>{
  const params=once.request?.params??{};
  answer('4.1','a turn that needs an approval is announced as',`the Engine's request "${once.request?.method}" to the client, params ${Object.keys(params).sort().join(', ')}; choices ${params.choices?.join(', ')}; timeout_s ${params.timeout_s}`);
  answer('4.2','once (the reply to the request)',once.tool);
+ const hookSession=JSON.parse((await storedMessages(guarded.stored_session_id)).findLast(row=>row.role==='tool')?.content||'{}').session_id;
+ answer('4.2','the session id the plugin\'s tool was given is the stored one',String(hookSession===guarded.stored_session_id));
  // Deny, answered with approval.respond, after approval.pending reads it.
  let pending=null;
  const deny=await guardedTurn(async frame=>{

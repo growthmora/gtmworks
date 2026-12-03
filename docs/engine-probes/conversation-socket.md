@@ -5,13 +5,14 @@ management listener's `/api/ws` the pinned Engine ran a whole chat for a profile
 
 - a turn's live events, each with a sequence number;
 - Stop and steer;
-- a model and a reasoning effort for one session only, kept after the socket closes and after the Engine restarts;
-- its approvals, with once, deny and "for the rest of the session";
+- a model for one session only, kept after the socket closes and after the Engine restarts, and a reasoning effort for
+  one session, kept until the Engine restarts;
+- its approvals, answered once or denied, with "for the rest of the session" offered and accepted;
 - the profile's commands and Skills, including a Skill added while the Engine ran;
 - the session's usage and context;
 - the missed events played back after a dropped socket.
 
-gtmworks's plugin gate holds on a socket turn as it does on a Run. The chat is stored where a Run's chat is stored and
+gtmworks's plugin gate held on a socket turn as on a Run, everywhere the probe tried it. The chat is stored where a Run's chat is stored and
 reads back the same way.
 
 The cost is who owns the turn. A session made on the socket belongs to the socket's host: the Run API refuses a turn on
@@ -35,10 +36,11 @@ profile's chat as Hermes Desktop does: `client.capabilities {server_requests: tr
 same socket. It reads the stored chat with the routes `conversation-read.md` reads, and starts Runs as gtmworks starts a
 Conversation's turn (`POST /p/<profile>/v1/runs` with `session_id`).
 
-Run it again with `sh docs/engine-probes/conversation-socket/run.sh` (about two minutes, one Engine restart among
-them). It stands up the throwaway Engine, runs `conversation-socket/probe.mjs`, prints the lines in section 4, and
-removes every container, volume and network it made. The printed lines hold no ids and no times, so two runs print the
-same answers. On a rootless Docker run it as `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/conversation-socket/run.sh`.
+Run it again with `sh docs/engine-probes/conversation-socket/run.sh` (about two minutes; the probe restarts the Engine
+once). It stands up the throwaway Engine, runs `conversation-socket/probe.mjs`, prints the lines in section 4, and
+removes every container, volume and network it made. The answer lines hold no ids and no times, so two runs print the
+same answers; the stack's header lines, which name its addresses, are left out of section 4. The probe exits non-zero when a step fails, not when an
+answer differs from this record: compare the lines by hand at a pin bump. On a rootless Docker run it as `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/conversation-socket/run.sh`.
 
 The socket's two ids: `session.create` answers a live `session_id` (eight hex characters, the one every method and event
 uses) and a `stored_session_id` (the id of the session row, the one gtmworks's session routes use). `session.resume`
@@ -105,18 +107,21 @@ not come back to the live session after a restart on this Engine.
 | Read it | `approval.pending {session_id}` | The pending approvals, each with `request_id`, `command`, `description`, `pattern_key(s)`, `allow_session`, `allow_permanent`, `timeout_s`. |
 | Allow once | the reply to the request: `{"id": "srq-…", "result": {choice: "once"}}` | The tool ran. |
 | Deny | `approval.respond {session_id, request_id, choice: "deny"}` | The tool did not run: "BLOCKED: Action denied by user. …" |
-| For the rest of the session | `approval.respond {…, choice: "session"}` | The tool ran. The next call asked again, because the probe's hook gives each call a new rule key (`plugin-approval.md`, A6). |
+| For the rest of the session | `approval.respond {…, choice: "session"}` | Accepted, and the tool ran. The next call asked again, because the probe's hook gives each call a new rule key (`plugin-approval.md`, A6). So this run does not show "session" letting a later call through; a rule key that stays the same for a tool would. |
 | No client to ask | a socket that never sent `client.capabilities` | No request reached it, and the tool did not run: "BLOCKED: Action approval was withdrawn before the user answered (the attached client cannot answer approval requests …". |
 
-**The plugin's gate holds on a socket turn exactly as on a Run.** The run that shows it: in a socket session and in a
-Run's session of the same profile, both unmarked, `manage_connections {action: "authorize"}` got the same refusal from
+**The plugin's gate held on a socket turn as on a Run, everywhere the probe tried it.** The run that shows it: in a
+socket session and in a Run's session of the same profile, both unmarked, `manage_connections {action: "authorize"}` got the same refusal from
 gtmworks's `pre_tool_call` hook: "Only an Administrator of this Company can connect an App. Ask an Administrator to
 connect it on the Apps screen." Both turns' system prompts held the same rule section (`## Plugin Context:
-gtmworks-rule`, `## Publishing and spending`, `## Doing the work`, `## Connecting an app`).
+gtmworks-rule`, `## Publishing and spending`, `## Doing the work`, `## Connecting an app`). "An Agent never approves,
+publishes or spends" is that rule section, which a socket turn gets as a Run does; no publishing or spending tool was
+run. An Agent approves nothing on the socket either: the approval is a request to the client, which only the person's
+side answers.
 
-The plugin finds a session's Administrator mark by the session id its hooks are given. In a socket turn that is the
-stored id, as `probe_guarded`'s answer shows. So gtmworks would mark a socket session by its `stored_session_id`. Read,
-not run: the probe marked no session.
+The plugin finds a session's Administrator mark by the session id its tools and hooks are given. In a socket turn that
+is the stored id: `probe_guarded` was given the session's `stored_session_id` (line 4.2 of the run). So gtmworks would
+mark a socket session by its stored id. Not run: the probe marked no session.
 
 ## 5. The commands list
 
@@ -140,7 +145,7 @@ not run: the probe marked no session.
 
 | Step | What the Engine answered |
 | --- | --- |
-| Where a socket session is stored | In the profile's session store, beside a Run's. `GET /api/sessions/<stored id>?profile=` reads it, `source: tui`. It is in the profile's session list. `GET /api/sessions/<id>/messages?profile=` gives its turn as a Run's: `user, assistant (tool call), tool, assistant`, with the same fields. **The read `conversation-read.md` describes returns it the same way.** |
+| Where a socket session is stored | In the profile's session store, beside a Run's. `GET /api/sessions/<stored id>?profile=` reads it, `source: tui`. It is in the profile's session list. `GET /api/sessions/<id>/messages?profile=` gives its turn as a Run's: `user, assistant (tool call), tool, assistant`, rows of the one shape that route gives every message. **The read `conversation-read.md` describes returns it the same way.** |
 | A Run on a session the socket made | `POST /p/<profile>/v1/runs {input, session_id: <stored id>}`: **409 `permission_denied`**, with the socket open and after it closed. |
 | The socket on a session a Run made | `session.resume {session_id: <the Run's session>, profile}`, then `prompt.submit`: the turn ran. The session holds the Run's turn, the Engine's `session_meta` row, then the socket's turn. |
 | Then a Run again | `POST /p/<profile>/v1/runs` on that session: 202, the Run ran. |
@@ -176,11 +181,12 @@ queues at most 256 calls (`_WS_DISPATCH_QUEUE_MAX`). When a socket closes, the s
   `commands.catalog`, `complete.slash`, `config.set`, `prompt.submit`, `session.context_breakdown`, `session.create`,
   `session.events.since`, `session.history`, `session.interrupt`, `session.resume`, `session.steer`, `session.usage` and
   `slash.exec`.
-- v0.23.5, read, not run: its contract (`apps/shared/src/gateway-contract.openrpc.json` at tag `v0.23.5`) declares 265
+- **Not answered as the ticket asks.** Desktop v0.23.5's own calls were not read: Docker Hub refused the image pull
+  (its rate limit), and the tag's Desktop source was not fetched. What was read instead, not run: its contract (`apps/shared/src/gateway-contract.openrpc.json` at tag `v0.23.5`) declares 265
   methods. The four the pinned Engine lacks are `bot_delivery.list`, `client.activity`,
   `shared_metrics.desktop_long_frames` and `vault.preview.fill`, and two events, `groups.changed` and `plugin.card`. None
-  is for items 1 to 8. Desktop v0.23.5's own source was not read here. The pinned image's Desktop (`apps/desktop`) names
-  every method items 1 to 8 use.
+  is for items 1 to 8, so a v0.23.5 Desktop could call nothing for them that the pinned Engine lacks. The pinned image's
+  own Desktop (`apps/desktop`) names every method items 1 to 8 use.
 
 # 2. Read in code, not run
 
@@ -201,19 +207,19 @@ with the key gtmworks already has:
 
 - live text and Steps as they happen;
 - Stop, and a steer that lands mid-turn;
-- a model and a reasoning effort for this Conversation only, kept until changed;
-- approvals with "for the rest of this Conversation";
+- a model for this Conversation only, kept until changed, and a reasoning effort, kept until the Engine restarts;
+- approvals answered from the page, with "for the rest of this Conversation" offered;
 - the slash commands and the Agent's Skills in the box, a new Skill at once;
 - the Conversation's usage and context;
 - a page that drops and comes back without losing a word.
 
-These are the first link of the ten groups of the inventory, 105 things.
+These are the first link of the ten groups of the inventory the ticket names (105 of its 289 things).
 
 **What gtmworks would have to rebuild.**
 
 - **Who holds the turn.** A socket turn's live events and its approvals go to a socket attached at that moment. If gtmworks
-  holds none, nobody sees the Steps, and no approval is answered, so its tool does not run. So a gtmworks process has to hold one socket per Engine
-  for as long as any Conversation turn runs. It replays what it missed with `session.events.since`, and passes events
+  holds none, nobody sees the Steps, and no approval is answered, so its tool does not run. So a gtmworks process has
+  to hold one socket per Engine for as long as any Conversation turn runs. It replays what it missed with `session.events.since`, and passes events
   and approvals on to the person's page, as it does for the Screen's stream. Today the worker follows a Run, and a page
   reads the Run.
 - **The record of the Conversation as people saw it.** Nothing to rebuild. A socket turn is stored in the same session
@@ -237,39 +243,41 @@ published API:
 Each Engine pin bump would need this probe run again, as the other probes are. The Run API has changed less, but it
 carries none of the above.
 
-**Recommendation: keep the Run API for a private Conversation's turns today. Take the socket for the things it alone has
-only where a Conversation can run its turns on it. Specify the move one group at a time, starting with Stop and live
-Steps.**
+**Recommendation: the second route. Keep the Run API for a private Conversation's turns, and use the socket now only
+for what needs no turn of its own: the commands and Skills list in the box (`commands.catalog`, `complete.slash`) and
+the usage and context read-outs (`session.usage`, `session.context_breakdown`).** These work beside Runs today, on the
+path the Screen already opens, with no change to how a Conversation runs.
 
-The middle route, Runs for turns and the socket for the extras on the same session, does not work on the pinned Engine.
-A Run's turn cannot be stopped or steered from the socket, and a socket's model is not the next Run's (section 7). So
-each group the inventory wants needs one of two things:
+The rest of that route, Runs for the turns and the socket for the extras on the same session, does not work on the
+pinned Engine. A Run's turn cannot be stopped or steered from the socket, and a model set on the socket is not the next
+Run's (section 7). So Stop, steer, a model of the Conversation's own, approvals "for this Conversation" and live Steps
+come only with the first route: the Conversation's turns themselves on the socket. That is a larger change, with a
+long-lived socket holder in gtmworks and the bigger break at each Engine update. It is worth its own decision, taken
+group by group, starting with Stop and live Steps. Staying as today gains nothing.
 
-- the turn itself on the socket, for Stop, steer, a session's own model, approvals with "for this session", and live
-  Steps;
-- a read that needs no turn, which works beside Runs today: the commands and Skills list (`commands.catalog`,
-  `complete.slash`), and the usage and context read-outs. These can be built now on the Screen's path, with no change to
-  how a Conversation runs.
+**The recommended route changes no repo ADR.** Its reads go over the one transport of
+[ADR 0031](adr/0031-one-way-to-the-engine-and-one-run-lifecycle.md), where `engineSocket` already is. Hermes still keeps
+the record, and gtmworks still decides what a person's page may reach, as
+[ADR 0033](adr/0033-an-interface-and-a-gatekeeper-over-hermes.md) says. A Conversation's turn stays a Run under
+[ADR 0009](adr/0009-conversations-run-on-engines-behind-one-engine-contract.md).
 
-Moving private Conversations wholly onto the socket gains every group at once. It also costs a long-lived socket holder
-in gtmworks and the four ADR changes below, and it is the larger break at each Engine update. Staying as today gains
-nothing.
-
-The recommended route changes these repo ADRs:
+The first route, if Omar takes it, would change:
 
 - **[ADR 0009](adr/0009-conversations-run-on-engines-behind-one-engine-contract.md)**: a Conversation's turn is no
-  longer only a Run. The contract's start, read, answer, permission and stop gain socket forms for a socket turn.
+  longer a Run. The contract's start, read, Steps, answer, permission and stop become socket methods, and a Conversation
+  the socket made takes no Run.
 - **[ADR 0031](adr/0031-one-way-to-the-engine-and-one-run-lifecycle.md)**: item 3, "the worker alone follows and closes",
-  becomes "a gtmworks process holds the Engine's socket and follows the turn". The one transport stays, and
-  `engineSocket` is already in it.
-- **[ADR 0030](adr/0030-a-screen-never-waits-on-the-engine.md)** and
-  **[ADR 0029](adr/0029-gtmworks-carries-the-screens-live-stream-on-its-own-web-server.md)**: the Conversation's live
-  stream is carried like the Screen's, on gtmworks's own web server.
-- **[ADR 0033](adr/0033-an-interface-and-a-gatekeeper-over-hermes.md)**: no change to its rule that Hermes keeps the
-  record. Its gatekeeping adds the socket: gtmworks lets a person's page reach only the socket methods that person may
-  use.
+  becomes "a gtmworks process holds the Engine's socket and follows the turn". The one transport stays.
+- **[ADR 0029, the Screen's live stream](adr/0029-gtmworks-carries-the-screens-live-stream-on-its-own-web-server.md)**
+  and **[ADR 0030](adr/0030-a-screen-never-waits-on-the-engine.md)**: a Conversation's live stream is carried like the
+  Screen's, on gtmworks's own web server, and a page draws it without waiting on the Engine.
+- **[ADR 0033](adr/0033-an-interface-and-a-gatekeeper-over-hermes.md)**: its gatekeeping adds the socket. gtmworks lets
+  a person's page reach only the socket methods that person may use.
 
-The read-only groups (commands and Skills, usage and context) change no ADR.
+[ADR 0006](adr/0006-agent-identities-company-grants-and-card-scoped-runs.md) and
+[ADR 0008](adr/0008-gtmworks-connects-to-hermes-with-encrypted-profile-keys.md) do not change under either route: an
+Agent still never approves, publishes or spends. Only the way a person's choice reaches the Engine changes, from the Run's
+approval route to `approval.respond`.
 
 # 4. The run
 
@@ -278,8 +286,6 @@ behind. The tables above give the parameters the probe sent and the shape of eac
 
 ```
 engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
-run api: http://172.29.219.10:8642/health 200
-management: http://172.29.219.10:9119/api/profiles 200
 engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
 --- 1. a turn, start to end
 1.1 a socket with no token: refused
@@ -314,6 +320,7 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 --- 4. an approval
 4.1 a turn that needs an approval is announced as: the Engine's request "approval" to the client, params allow_permanent, allow_session, choices, command, description, pattern_key, pattern_keys, request_id, session_id, timeout_s; choices once, session, always, deny; timeout_s 300
 4.2 once (the reply to the request): {"ran": true, "note": "socket", "session_id": "<id>"}
+4.2 the session id the plugin's tool was given is the stored one: true
 4.3 approval.pending while it waits answers: ["allow_permanent/allow_session/command/description/pattern_key/pattern_keys/request_id/timeout_s"]
 4.4 deny (approval.respond {session_id, request_id, choice: deny}): {"error": "BLOCKED: Action denied by user. The user has NOT consented to this action. Do NOT retry it, do NOT rephrase it, and do NOT attemp
 4.5 allow for the rest of the session (choice: session): {"ran": true, "note": "socket", "session_id": "<id>"}

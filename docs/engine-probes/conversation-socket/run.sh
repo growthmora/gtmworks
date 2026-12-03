@@ -5,7 +5,8 @@
 # (lib/engine/gtmworks-plugin), each mounted where scripts/engine-template.yml mounts it, and with the team-tools probe's
 # throwaway plugin (team-tools/plugin, a tool whose hook asks the Engine's approval) enabled beside it. No Work sandbox is
 # started: no turn of the probe runs a command. The probe drives one profile's chat over the management listener's
-# JSON-RPC socket (/api/ws) as Hermes Desktop does. About two minutes, three Engine starts among them.
+# JSON-RPC socket (/api/ws) as Hermes Desktop does. About two minutes; the Engine starts twice as the stack comes up
+# and once more when the probe restarts it.
 #
 #   sh docs/engine-probes/conversation-socket/run.sh
 #   KEEP=1 sh docs/engine-probes/conversation-socket/run.sh   leave the stack up afterwards (stack.sh down conversation-socket)
@@ -30,4 +31,4 @@ $REPO/docs/engine-probes/team-tools/plugin:/opt/hermes/plugins/gtmprobe:ro"
 export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2
 TMPDIR=/opt/data/cache/scratch"
 cd "$REPO"
-sh "$REPO/docs/engine-probes/engine-stack/stack.sh" run conversation-socket node "$HERE/probe.mjs" "$@"
+sh "$REPO/docs/engine-probes/engine-stack/stack.sh" run conversation-socket node "$HERE/probe.mjs"
