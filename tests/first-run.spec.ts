@@ -188,8 +188,7 @@ const choiceNames={en:['Alone','With a team'],ar:['لوحدي','مع تيم']};
 const leadLine={en:'I’m Lead and I run your marketing work with you. Need an agent for any job? Tell me in your own words and I’ll make it.',ar:'أنا Lead، بمسك شغل التسويق معاك. محتاج وكيل لأي شغلانة؟ قولّي بكلامك وأنا أعمله.'};
 const workspace=(baseURL:string)=>localQuery(`select c.work_mode,
  (select string_agg(a.name||':'||a.is_default,',') from public.hermes_agents a where a.company_id=c.id) agents,
- (select count(*)::int from public.conversations v where v.company_id=c.id) conversations,
- (select count(*)::int from public.work_cards w where w.company_id=c.id) cards
+ (select count(*)::int from public.conversations v where v.company_id=c.id) conversations
  from public.companies c`,baseURL);
 // The worker gives a new Company its own profile and its main Agent, Lead (lib/company-profiles.mjs); the browser suite
 // runs without the bundled engine, so the test does that step through the same database function.
@@ -213,7 +212,7 @@ for(const [mode,language] of [['alone','en'],['team','ar']] as const) test(`firs
  for(const [index,name] of choiceNames[language].entries()) await expect(dialog.getByRole('radio').nth(index)).toHaveAccessibleName(name);
  await expect(dialog.getByRole('textbox')).toHaveCount(0);
  await expect(dialog.getByRole('combobox')).toHaveCount(0);
- expect(workspace(baseURL!)).toEqual([{work_mode:null,agents:null,conversations:0,cards:0}]);
+ expect(workspace(baseURL!)).toEqual([{work_mode:null,agents:null,conversations:0}]);
  expect(workerAddsLead(baseURL!)).toEqual([{attached:true}]);
  await page.reload();
  const open=dialog.getByRole('button',{name:language==='ar'?'افتح المساحة':'Open the workspace'});
@@ -232,7 +231,7 @@ for(const [mode,language] of [['alone','en'],['team','ar']] as const) test(`firs
   team:{en:'The workspace is open · start with Lead and ask it for your first agent',ar:'المساحة مفتوحة · ابدأ مع Lead واطلب منه أول وكيل'}} as const;
  await expect(page.locator('.toast')).toHaveText(ready[mode][language]);
  await expect.poll(()=>new URL(page.url()).search).not.toContain('first=');
- expect(workspace(baseURL!)).toEqual([{work_mode:mode,agents:'Lead:true',conversations:1,cards:0}]);
+ expect(workspace(baseURL!)).toEqual([{work_mode:mode,agents:'Lead:true',conversations:1}]);
  await expect(page.getByRole('dialog')).toHaveCount(0);
  // One Agent in the list, one chat in the recents, and Lead's first line, which invites asking for an Agent.
  await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveCount(1);
@@ -264,7 +263,7 @@ for(const [mode,language] of [['alone','en'],['team','ar']] as const) test(`firs
  await page.goto(`/c/${slug}/home`);
  await expect(page.locator('.home-dashboard')).toBeVisible();
  await expect(page.getByRole('dialog')).toHaveCount(0);
- expect(workspace(baseURL!)).toEqual([{work_mode:mode,agents:'Lead:true',conversations:1,cards:0}]);
+ expect(workspace(baseURL!)).toEqual([{work_mode:mode,agents:'Lead:true',conversations:1}]);
 });
 
 // #186: the Owner signs up and answers first run's second question, "Who’s on your team?".
@@ -285,7 +284,7 @@ test('"Open the workspace" with two named rows makes two Invite links with their
  await expect(page.getByRole('dialog',{name:question.en})).toBeVisible();
  // Step 2 names the dialog by its own title (aria-labelledby fr-title), so it is held as the page's one dialog.
  const dialog=page.getByRole('dialog');
- expect(workspace(baseURL!)).toEqual([{work_mode:null,agents:null,conversations:0,cards:0}]);
+ expect(workspace(baseURL!)).toEqual([{work_mode:null,agents:null,conversations:0}]);
  expect(workerAddsLead(baseURL!)).toEqual([{attached:true}]);
  await page.reload();
 
@@ -312,7 +311,7 @@ test('"Open the workspace" with two named rows makes two Invite links with their
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}`));
  await expect(page.locator('.toast')).toHaveText('Made 2 invite links · start with Lead and ask it for your first agent');
  await expect.poll(()=>new URL(page.url()).search).not.toContain('first=');
- expect(workspace(baseURL!)).toEqual([{work_mode:'team',agents:'Lead:true',conversations:1,cards:0}]);
+ expect(workspace(baseURL!)).toEqual([{work_mode:'team',agents:'Lead:true',conversations:1}]);
  // Ordered by label, as the query reads them: Karim before Nour.
  expect(links(baseURL!)).toEqual([{label:labelTwo,role:'viewer'},{label:labelOne,role:'manager'}]);
  expect(linkLog(baseURL!)).toEqual([{label:labelOne,role:'manager'},{label:labelTwo,role:'viewer'}]);
@@ -335,19 +334,19 @@ test('"Back" and Escape return to the question with the team chosen and nothing 
  await dialog.getByRole('button',{name:'Back'}).click();
  await expect(dialog.getByRole('radio',{name:'With a team'})).toBeChecked();
  await expect(dialog.getByRole('button',{name:'Continue'})).toBeVisible();
- expect(workspace(baseURL!)).toEqual([{work_mode:null,agents:'Lead:true',conversations:0,cards:0}]);
+ expect(workspace(baseURL!)).toEqual([{work_mode:null,agents:'Lead:true',conversations:0}]);
 
  await dialog.getByRole('button',{name:'Continue'}).click();
  await page.keyboard.press('Escape');
  await expect(dialog.getByRole('radio',{name:'With a team'})).toBeChecked();
  await expect(dialog.getByRole('button',{name:'Continue'})).toBeVisible();
- expect(workspace(baseURL!)).toEqual([{work_mode:null,agents:'Lead:true',conversations:0,cards:0}]);
+ expect(workspace(baseURL!)).toEqual([{work_mode:null,agents:'Lead:true',conversations:0}]);
 
  await dialog.getByRole('button',{name:'Continue'}).click();
  await dialog.getByRole('button',{name:'Skip'}).click();
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}`));
  await expect(page.locator('.toast')).toHaveText('The workspace is open · start with Lead and ask it for your first agent');
- expect(workspace(baseURL!)).toEqual([{work_mode:'team',agents:'Lead:true',conversations:1,cards:0}]);
+ expect(workspace(baseURL!)).toEqual([{work_mode:'team',agents:'Lead:true',conversations:1}]);
  expect(links(baseURL!)).toEqual([]);
  expect(linkLog(baseURL!)).toEqual([]);
 });

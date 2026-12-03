@@ -16,6 +16,10 @@ import { signIn } from './sign-in';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const rs='10000000-0000-0000-0000-000000000001';
+// A waiting item names what it waits on; since the old board left (#1296) an item of a test kind names a Conversation of
+// its own, so it opens that chat.
+const waitOn=(person:string,title:string,body='')=>query(`with chat as (insert into public.conversations(id,company_id,person_id,agent_name) values (gen_random_uuid(),'${rs}','${person}','Lead') returning id)
+ insert into public.waiting_items(company_id,person_id,kind,title,body,conversation_id) select '${rs}','${person}','test_kind','${title}','${body}',id from chat`);
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const seo=randomUUID(), seoProfile=`ag-${seo.replaceAll('-','')}`;
@@ -85,7 +89,7 @@ test('each reader\'s Waiting on you and bell hold the board\'s Cards that wait o
  const before=rows(`select count(*)::int as n from public.waiting_items where company_id='${rs}'`)[0].n;
  // An item of another kind waits on Omar as before; the old board's approval in review (seed Card 5) is no part of the list.
  const stamp=Date.now();
- query(`select public.add_waiting_item('${rs}','${omar}','test_kind','Another kind ${stamp}','',1)`);
+ waitOn(omar,`Another kind ${stamp}`);
  try {
   for(const who of Object.keys(emails) as Reader[]) {
    const answers:string[]=[];

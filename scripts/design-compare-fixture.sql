@@ -5,8 +5,8 @@
 -- the reference's th-meta), Omar's Conversation with Ads in which it hands him the article to publish (#139; the
 -- reference's th-team t10), Omar's Conversation in which Ads's Run waits on his OK to publish the article (#163; the
 -- reference's th-seo), Omar's Conversation with Analyst in which it asks him to connect an app for the weekly report (#203;
--- the reference's th-report), and the files Ads works from (#21; the reference's ads.files): two on
--- its Card and one in Omar's Conversation with it. Two Cards are tied to those two chats with Ads (#145). Nothing applies it automatically; load it by hand into a throwaway
+-- the reference's th-report), and a file Ads works from in Omar's Conversation with it (#21; the reference's ads.files).
+-- The old board's Cards and their files left with its tables (#1296). Nothing applies it automatically; load it by hand into a throwaway
 -- local database only. The files are named only: their bytes are not in storage, so opening one finds nothing.
 -- Fixed ids (scripts/design-compare-lib.mjs, fixture); running it again adds nothing. The connections point nowhere
 -- and hold no key: they are never called.
@@ -69,7 +69,7 @@ select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000
 from (values (2,2),(2,3),(2,4),(2,5),(3,2),(3,4),(4,3),(4,4),(4,5)) x(person,n)
 on conflict do nothing;
 
--- Omar's Conversation with Ads and the first Contributor's, which the fixture's Cards and a file are tied to (#145). A
+-- Omar's Conversation with Ads and the first Contributor's, which a file of the fixture is tied to. A
 -- rule told in either left with the rule record (#929): the fixture writes none.
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at)
 values ('62000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000002','Ads','2026-11-14T16:39:00Z')
@@ -95,17 +95,6 @@ from (values
 where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000004')
 order by x.n;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-insert into public.work_cards(id,company_id,stage_id,title,agent_id) overriding system value
-select 640001,'10000000-0000-0000-0000-000000000001',id,'حملة Meta للمحاسب الشامل','61000000-0000-0000-0000-000000000002'
-from public.work_stages where company_id='10000000-0000-0000-0000-000000000001' order by position limit 1
-on conflict do nothing;
-insert into public.work_comments(id,company_id,card_id,body,author_id) overriding system value
-values (640002,'10000000-0000-0000-0000-000000000001',640001,'البريف والإعلانات','20000000-0000-0000-0000-000000000001')
-on conflict do nothing;
-insert into public.work_attachments(id,company_id,card_id,comment_id,name,content_type,size,path,created_by,created_at) overriding system value values
- (640003,'10000000-0000-0000-0000-000000000001',640001,640002,'brief-المحاسب-الشامل.pdf','application/pdf',245760,'10000000-0000-0000-0000-000000000001/design-compare/brief.pdf','20000000-0000-0000-0000-000000000001','2026-11-12T09:00:00Z'),
- (640004,'10000000-0000-0000-0000-000000000001',640001,640002,'creatives-dec-v2.zip','application/zip',13002342,'10000000-0000-0000-0000-000000000001/design-compare/creatives-dec-v2.zip','20000000-0000-0000-0000-000000000001','2026-11-13T09:00:00Z')
-on conflict do nothing;
 insert into public.conversation_attachments(id,company_id,conversation_id,name,content_type,size,path,created_at) overriding system value
 values (640005,'10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000003','audiences-oct.csv','text/csv',18432,'10000000-0000-0000-0000-000000000001/conversations/62000000-0000-0000-0000-000000000003/audiences-oct.csv','2026-11-14T16:40:00Z')
 on conflict do nothing;
@@ -121,15 +110,6 @@ select '10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000
  '@Ads محتاجين حملة Meta لكورس «المحاسب الشامل». الدفعة الجديدة بتبدأ 1 ديسمبر، والميزانية 15,000 ج للشهر. الهدف ليدز على واتساب.',
  '63000000-0000-0000-0000-000000000006','design-compare-fixture-question','2026-11-16T10:12:00Z'
 where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000005');
-
--- The Card sheet's Chat tab (#145): the Card of Omar's chat with Ads above (his own: its chat in the sheet), and the
--- Card of the first Contributor's chat with Ads (another Member's: the lock Omar sees); 640001 above is the idea with Ads
--- and no chat. Tied here as the database ties them (only it may), in the first "In progress" stage.
-insert into public.work_cards(id,company_id,stage_id,title,agent_id,conversation_id) overriding system value
-select x.id,'10000000-0000-0000-0000-000000000001',s.id,x.title,'61000000-0000-0000-0000-000000000002',x.conversation
-from (values (640006,'إعلانات Meta: مراجعة قبل العميل','62000000-0000-0000-0000-000000000003'::uuid),(640007,'إعلانات السعودية بلهجة سعودية','62000000-0000-0000-0000-000000000004'::uuid)) x(id,title,conversation)
-cross join lateral (select id from public.work_stages where company_id='10000000-0000-0000-0000-000000000001' and board_column='progress' and kind='before_review' order by position,id limit 1) s
-on conflict do nothing;
 
 -- Omar's Conversation with Ads whose reply shows the tool calls its Run made (#141; the reference's th-meta, message m3,
 -- its four steps and their 41 seconds): his message and Ads's reply. Its steps are read from the Agent's Hermes session

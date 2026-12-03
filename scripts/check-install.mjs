@@ -23,6 +23,7 @@ const ruleProfile='ag-00000000000000000000000000000349';
 const rule='Always close the install check with the line keep this rule.';
 const knowledge='The install check calls its customers partners.';
 const spaceOf=company=>`cs-${String(company).replaceAll('-','')}`;
+const keptFile=company=>`${company}/keep.txt`;
 if(seed) {
  const {user}=await checked(admin.auth.admin.createUser({...credentials,email_confirm:true}));
  await checked(admin.from('people').insert({id:user.id,name:'Restore Person'}));
@@ -35,14 +36,9 @@ if(seed) {
   const created=await checked(admin.from('companies').insert({id:company,slug,name:slug,engine_id:record.id}).select().single());
   companies.push(created.id);
   await checked(admin.from('members').insert({company_id:company,person_id:user.id,role:'contributor'}));
-  // A card waiting on the person, with one stored file, written by the server (the external-agent API is gone, #341). The
-  // old board's stage is the check's own row (#1091): a new Company gets none of them.
-  const stage=await checked(admin.from('work_stages').insert({company_id:company,name:'Ideas',position:1,kind:'ideas',board_column:'ideas'}).select('id').single());
-  const card=await checked(admin.from('work_cards').insert({company_id:company,stage_id:stage.id,title:`Keep ${slug}`,next_actor:user.id}).select('id').single());
-  const path=`${company}/${card.id}/keep.txt`;
-  await checked(admin.storage.from('creatives').upload(path,new Blob([`File for ${slug}`],{type:'text/plain'})));
-  const creative=await checked(admin.from('work_creatives').insert({company_id:company,card_id:card.id,name:'keep.txt'}).select('id').single());
-  await checked(admin.from('work_versions').insert({company_id:company,card_id:card.id,creative_id:creative.id,path}));
+  // One stored file in the Company's own folder, written by the server (the external-agent API is gone, #341; the old
+  // board's Cards that held files left with their tables, #1296).
+  await checked(admin.storage.from('creatives').upload(keptFile(company),new Blob([`File for ${slug}`],{type:'text/plain'})));
  }
  // An Agent with a line of its instructions in its SOUL.md, and each Company's knowledge in its shared space (ADR 0016,
  // #344).
@@ -70,12 +66,10 @@ for(const slug of ['restore-one','restore-two']) {
  assert.equal(found.state,'found',`the Company knowledge of ${slug}: ${found.state}`);
  assert.ok(found.content.includes(knowledge),`the Company knowledge of ${slug} is in the restored volume`);
  assert.equal((await checked(person.from('members').select('role').eq('company_id',company.id).eq('person_id',user.id).single())).role,'contributor');
- const cards=await checked(person.from('work_cards').select('id,title').eq('company_id',company.id).eq('next_actor',user.id));
- assert.equal(cards.length,1); assert.equal(cards[0].title,`Keep ${slug}`);
- const versions=await checked(person.from('work_versions').select('id,path').eq('company_id',company.id).eq('card_id',cards[0].id));
- assert.equal(versions.length,1);
- const {signedUrl}=await checked(admin.storage.from('creatives').createSignedUrl(versions[0].path,3600));
+ const stored=await checked(person.storage.from('creatives').list(company.id));
+ assert.deepEqual(stored.map(file=>file.name),['keep.txt'],`the Member reads the stored file of ${slug}`);
+ const {signedUrl}=await checked(admin.storage.from('creatives').createSignedUrl(keptFile(company.id),3600));
  const response=await fetch(signedUrl); assert.equal(response.status,200);
  assert.equal(await response.text(),`File for ${slug}`);
- console.log(JSON.stringify({person:user.id,company:company.id,card:cards[0].id,version:versions[0].id,rule:ruleProfile,knowledge:found.state}));
+ console.log(JSON.stringify({person:user.id,company:company.id,file:keptFile(company.id),rule:ruleProfile,knowledge:found.state}));
 }
