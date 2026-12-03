@@ -43,24 +43,29 @@ const paragraphs: [EmptyChat, string][] = [
  [{ state: 'main', reader: 'member', owners: ['Omar'] }, 'The team’s main point of contact. Need a new agent? Tell Omar.'],
  [{ state: 'main', reader: 'member', owners: [] }, 'The team’s main point of contact. Need a new agent? Tell an Administrator.'],
 ];
-for (const [empty, paragraph] of paragraphs) test(`the main Agent's empty chat speaks to its reader (${empty.state === 'main' && `${empty.reader}${empty.owners.length ? ' of ' + empty.owners.join(', ') : ''}`}), with three suggestions in two columns, one on a phone`, async () => {
+// Only an Administrator adds an Agent (decision 0074, point 8): a Manager or a Contributor is told whom to ask, and gets
+// no suggestion to ask Lead for one (#1202).
+for (const [empty, paragraph] of paragraphs) test(`the main Agent's empty chat speaks to its reader (${empty.state === 'main' && `${empty.reader}${empty.owners.length ? ' of ' + empty.owners.join(', ') : ''}`}), with its suggestions in two columns, one on a phone`, async () => {
   const wide = await chat({ empty });
+  const member = empty.state === 'main' && empty.reader === 'member';
   await expect.element(wide.getByRole('heading', { level: 2 })).toHaveTextContent('LeadMain');
   await expect.element(wide.getByText(paragraph, { exact: true })).toBeVisible();
-  const [first, second, third] = suggestions(wide);
   expect(suggestions(wide).map(button => button.textContent)).toEqual(['A new SEO articleOn what your customers search for',
-   `${empty.state === 'main' && empty.reader === 'member' ? 'Ask for a new agent' : 'Make a new agent'}In your words: one for social`, 'Who is waiting on what?What is stuck today']);
+   ...member ? [] : ['Make a new agentIn your words: one for social'], 'Who is waiting on what?What is stuck today']);
+  const [first, second, third] = suggestions(wide);
   expect(box(first).top).toBe(box(second).top);
   for (const button of suggestions(wide)) for (const line of button.querySelectorAll('b, span')) expect(box(line).left - box(button).left, 'each line starts at the button\'s start padding').toBe(16);
   expect(box(second).left).toBeGreaterThan(box(first).left);
-  expect(box(third).left).toBe(box(first).left);
-  expect(box(third).top).toBeGreaterThan(box(first).top);
+  if (third) {
+   expect(box(third).left).toBe(box(first).left);
+   expect(box(third).top).toBeGreaterThan(box(first).top);
+  }
   wide.unmount();
   const narrow = await chat({ empty, width: 390 });
   const tops = suggestions(narrow).map(button => box(button).top);
   expect(new Set(suggestions(narrow).map(button => box(button).left)).size).toBe(1);
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
-  expect(new Set(tops).size).toBe(3);
+  expect(new Set(tops).size).toBe(member ? 2 : 3);
 });
 
 for (const reader of ['owner', 'member'] as const) test(`pressing each suggestion as ${reader === 'owner' ? 'the Owner' : 'a Contributor'} puts its sentence in the composer, each on its own line after the last, focused, and sends nothing`, async () => {
@@ -68,7 +73,7 @@ for (const reader of ['owner', 'member'] as const) test(`pressing each suggestio
  const field = screen.getByRole('textbox', { name: 'Message' });
  const sentences = {
   'A new SEO article': 'I need an SEO article on something our customers search for, linking to the right page on our site',
-  [reader === 'owner' ? 'Make a new agent' : 'Ask for a new agent']: 'I want someone to handle our social media: posts and reels for our page',
+  ...reader === 'owner' ? { 'Make a new agent': 'I want someone to handle our social media: posts and reels for our page' } : {},
   'Who is waiting on what?': 'Who is waiting on what today, and is anything stuck?',
  };
  const pressed: string[] = [];
@@ -176,7 +181,7 @@ test('in Arabic the main Agent speaks Egyptian Arabic, its suggestions read righ
  const main = await chat({ empty: { state: 'main', reader: 'member', owners: ['عمر'] }, language: 'ar' });
  await expect.element(main.getByText('نقطة التواصل الأساسية للفريق. ولو محتاج وكيل جديد، قول لـعمر.', { exact: true })).toBeVisible();
  const [first, second] = suggestions(main);
- expect(second.textContent).toBe('اطلب وكيل جديدبكلامك: يمسك السوشيال');
+ expect(suggestions(main).map(button => button.textContent)).toEqual(['مقال SEO جديدعن اللي عملاءك بيدوّروا عليه', 'مين مستني إيه؟ملخص اللي واقف النهارده']);
  expect(box(first).left).toBeGreaterThan(box(second).left);
  main.unmount();
  const fresh = await chat({ agent: metaAds, empty: { ...metaRole, line: null, handoff: null, made: null, example: 'قولي هتساعدني في إيه، وإيه الأدوات اللي محتاجها' }, language: 'ar' });

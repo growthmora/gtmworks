@@ -38,8 +38,10 @@ export function AgentEmptyChat({agent,empty,askOf=null,suggest,picker}:{agent:Ag
  // promises it wait for those parts (gap rows 7 and 4).
  if(empty.state==='main') {
   const line=empty.reader==='alone'?t('mainLineAlone'):empty.reader==='owner'?t('mainLineOwner'):empty.owners.length?t('mainLineMember',new Intl.ListFormat(localeFor(language),{type:'disjunction'}).format(empty.owners)):t('mainLineMemberAnyOwner');
+  // Only an Administrator adds an Agent (decision 0074, point 8): a Manager or a Contributor is told whom to ask in the
+  // line above, and gets no suggestion to ask Lead, which makes none for them and keeps no request (#1202).
   const suggestions=[[t('suggestArticle'),t('suggestArticleD'),t('suggestArticleText')],
-   [empty.reader==='member'?t('suggestAgentMember'):t('suggestAgentOwner'),t('suggestAgentD'),t('suggestAgentText')],
+   ...empty.reader==='member'?[]:[[t('suggestAgentOwner'),t('suggestAgentD'),t('suggestAgentText')]],
    [t('suggestWaiting'),t('suggestWaitingD'),t('suggestWaitingText')]];
   return <div className="empty-chat empty-chat--agent">
    {face}

@@ -48,7 +48,7 @@ test('the Owner gets Connect apps with its count, no Model and no New channel', 
 });
 
 const roles = [
- { who: 'a Member who is not the Owner has only the count, no Model and no New channel', place: role(false), id: 'b1', label: 'More: call someone, commands, attach', sub: '1 connected' },
+ { who: 'a Member who is not the Owner has only the count, no Model and no New channel', place: role(false), id: 'b1', label: 'More: call someone, attach', sub: '1 connected' },
  { who: 'the Owner has the count with its line, no Model and no New channel', place: role(true), id: 'b3', label: 'More: call someone, commands, attach', sub: 'Connect a new tool to an agent · 1 connected' },
 ];
 test.each(roles)('$who', async ({ place, id, label, sub }) => {
@@ -67,6 +67,47 @@ test('in Arabic the lines speak the reference\'s words', async () => {
  expect(screen.getByRole('menuitem', { name: /قناة/ }).elements()).toHaveLength(0);
  await expect.element(screen.getByRole('menuitem', { name: 'ربط التطبيقات وصّل أداة جديدة لوكيل · 1 متوصل' })).toBeVisible();
  expect(screen.getByText('الموديل', { exact: true }).elements()).toHaveLength(0);
+});
+
+// Only an Administrator adds an Agent (decision 0074, point 8), so "/agent" is theirs alone (#1202): Lead makes none for
+// a Manager or a Contributor and keeps no request. The Commands are "/agent" alone, whatever Agents they see (#1097).
+test('the Administrator\'s "Commands" lists /agent "Make a new agent" alone, and picking it puts it in the field', async () => {
+ const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a6' }; engine(place.company);
+ const screen = await composer(place);
+ await screen.getByRole('button', { name: 'More: call someone, commands, attach' }).click();
+ await expect.element(screen.getByText('Commands')).toBeVisible();
+ const items = screen.getByRole('menuitem').elements().map(item => item.textContent);
+ expect(items.filter(text => text?.includes('/'))).toEqual(['Make a new agent/agent']);
+ await screen.getByRole('menuitem', { name: 'Make a new agent /agent' }).click();
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('/agent ');
+});
+
+test('the Administrator\'s Arrow keys move from the Agents to /agent and on to the attach lines', async () => {
+ const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a9' }; engine(place.company);
+ const screen = await composer(place);
+ await screen.getByRole('button', { name: 'More: call someone, commands, attach' }).click();
+ const [lead, command, attach] = [screen.getByRole('menuitem', { name: 'Lead @Lead' }), screen.getByRole('menuitem', { name: 'Make a new agent /agent' }), screen.getByRole('menuitem', { name: 'Attach a file' })];
+ await expect.element(lead).toHaveFocus();
+ await userEvent.keyboard('{ArrowDown}'); await expect.element(command).toHaveFocus();
+ await userEvent.keyboard('{ArrowDown}'); await expect.element(attach).toHaveFocus();
+ await userEvent.keyboard('{ArrowUp}'); await expect.element(command).toHaveFocus();
+});
+
+test('a Member who is not an Administrator has no "Commands" and no /agent in the "+" menu', async () => {
+ const place = { ...role(false), company: '10000000-0000-0000-0000-0000000000a7' }; engine(place.company);
+ const screen = await composer(place);
+ await screen.getByRole('button', { name: 'More: call someone, attach' }).click();
+ await expect.element(screen.getByRole('menuitem', { name: 'Connect apps 1 connected' })).toBeVisible();
+ await expect.element(screen.getByText('Commands')).not.toBeInTheDocument();
+ expect(screen.getByRole('menuitem', { name: /\/agent/ }).elements()).toHaveLength(0);
+});
+
+test('in Arabic the Administrator\'s /agent reads «اعمل وكيل جديد»', async () => {
+ const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a8' }; engine(place.company);
+ const screen = await composer(place, 'ar');
+ await screen.getByRole('button', { name: 'إضافات: نادي حد، الأوامر، إرفاق' }).click();
+ await expect.element(screen.getByText('الأوامر')).toBeVisible();
+ await expect.element(screen.getByRole('menuitem', { name: 'اعمل وكيل جديد /agent' })).toBeVisible();
 });
 
 // #202 (design-reference: the open-apps case and the apps sheet's close): Connect apps opens the sheet over the page,

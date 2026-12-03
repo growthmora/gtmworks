@@ -43,7 +43,8 @@ test('a Contributor\'s "@" in a Conversation offers the Agents they see, with ea
  await box.fill('@hidden');
  await expect(list).toHaveCount(0);
  await expect(box).toHaveAttribute('aria-expanded', 'false');
- // A "/" opens the Commands, as the "+" menu names them.
+ // A "/" opens nothing for a Contributor: only an Administrator adds an Agent, so "/agent" is theirs alone (#1202).
  await box.fill('/a');
- await expect(page.getByRole('option').filter({ hasText: '/agent' })).toBeVisible();
+ await expect(list).toHaveCount(0);
+ await expect(box).toHaveAttribute('aria-expanded', 'false');
 });

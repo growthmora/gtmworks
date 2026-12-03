@@ -18,9 +18,11 @@ const composer = (props: { attach?: boolean, seen?: CallableAgent[], language?: 
  </CallableAgentsProvider></LanguageProvider>
 </div><button type="button">Elsewhere</button></div>);
 
+// A composer with no Company, or a Member who is not an Administrator, has no Commands (#1202): what an Administrator's
+// menu holds is proven in tests/components/plus-menu-items.test.tsx.
 test('the "+" button opens the menu above the composer, focused on its first entry, and closes it again; its label names what the menu holds', async () => {
  const screen = await composer();
- const plus = screen.getByRole('button', { name: 'More: call someone, commands, attach' });
+ const plus = screen.getByRole('button', { name: 'More: call someone, attach' });
  await expect.element(plus).toHaveAttribute('aria-expanded', 'false');
  await expect.element(plus).toHaveAttribute('aria-haspopup', 'menu');
  await plus.click();
@@ -28,6 +30,8 @@ test('the "+" button opens the menu above the composer, focused on its first ent
  const menu = screen.getByRole('menu', { name: 'More' });
  await expect.element(menu).toBeVisible();
  await expect.element(screen.getByRole('menuitem', { name: 'Lead @Lead' })).toHaveFocus();
+ await expect.element(screen.getByText('Commands')).not.toBeInTheDocument();
+ expect(screen.getByRole('menuitem').elements().map(item => item.textContent)).toEqual(['Lead@Lead', 'Reach@Reach', 'Attach a file']);
  const [menuBox, composerBox] = [menu.element().getBoundingClientRect(), menu.element().closest('.composer')!.getBoundingClientRect()];
  expect(menuBox.bottom).toBeLessThanOrEqual(composerBox.top);
  await plus.click();
@@ -36,31 +40,21 @@ test('the "+" button opens the menu above the composer, focused on its first ent
  await expect.element(plus).toHaveFocus();
 });
 
-test('with nobody to call the label names the commands only, and "Commands" lists /agent "Ask for a new agent"', async () => {
+test('with nobody to call and no Commands the label names attach only, and the menu opens on it with no separator before it', async () => {
  const screen = await composer({ seen: [] });
- await screen.getByRole('button', { name: 'More: commands, attach' }).click();
+ await screen.getByRole('button', { name: 'More: attach' }).click();
  await expect.element(screen.getByText('Call an agent')).not.toBeInTheDocument();
- await expect.element(screen.getByText('Commands')).toBeVisible();
- await expect.element(screen.getByRole('menuitem', { name: 'Ask for a new agent /agent' })).toHaveFocus();
+ await expect.element(screen.getByText('Commands')).not.toBeInTheDocument();
+ expect(screen.getByRole('menu').element().querySelector('[role="separator"]')).toBeNull();
+ await expect.element(screen.getByRole('menuitem', { name: 'Attach a file' })).toHaveFocus();
 });
 
 test('in Arabic the menu speaks the reference\'s words', async () => {
  const screen = await composer({ language: 'ar' });
- await screen.getByRole('button', { name: 'إضافات: نادي حد، الأوامر، إرفاق' }).click();
+ await screen.getByRole('button', { name: 'إضافات: نادي حد، إرفاق' }).click();
  await expect.element(screen.getByRole('menu', { name: 'إضافات' })).toBeVisible();
  await expect.element(screen.getByText('نادي وكيل')).toBeVisible();
- await expect.element(screen.getByText('الأوامر')).toBeVisible();
- await expect.element(screen.getByRole('menuitem', { name: 'اطلب وكيل جديد /agent' })).toBeVisible();
-});
-
-test('"Commands" lists /agent alone, whatever Agents this Member sees (#1097), and picking it puts it in the field', async () => {
- const seen: CallableAgent[] = [{ id: 'b1', connection_id: 'e1', name: 'Reach' }, { id: 'b2', connection_id: 'e2', name: 'Ready' }];
- const screen = await composer({ seen });
- await screen.getByRole('button', { name: 'More: call someone, commands, attach' }).click();
- const items = screen.getByRole('menuitem').elements().map(item => item.textContent);
- expect(items.filter(text => text?.includes('/'))).toEqual(['Ask for a new agent/agent']);
- await screen.getByRole('menuitem', { name: 'Ask for a new agent /agent' }).click();
- await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('/agent ');
+ await expect.element(screen.getByText('الأوامر')).not.toBeInTheDocument();
 });
 
 test('picking an entry closes the menu and puts its text at the caret, one space after it and one before when needed, and the field takes the focus', async () => {
@@ -68,34 +62,32 @@ test('picking an entry closes the menu and puts its text at the caret, one space
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, 'hello world');
  (field.element() as HTMLTextAreaElement).setSelectionRange(5, 5);
- await screen.getByRole('button', { name: 'More: call someone, commands, attach' }).click();
+ await screen.getByRole('button', { name: 'More: call someone, attach' }).click();
  await screen.getByRole('menuitem', { name: 'Reach @Reach' }).click();
  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
  await expect.element(field).toHaveValue('hello @Reach  world');
  await expect.element(field).toHaveFocus();
  const area = field.element() as HTMLTextAreaElement;
  expect([area.selectionStart, area.selectionEnd]).toEqual([13, 13]);
- await screen.getByRole('button', { name: 'More: call someone, commands, attach' }).click();
- await screen.getByRole('menuitem', { name: 'Ask for a new agent /agent' }).click();
- await expect.element(field).toHaveValue('hello @Reach /agent  world');
+ await screen.getByRole('button', { name: 'More: call someone, attach' }).click();
+ await screen.getByRole('menuitem', { name: 'Lead @Lead' }).click();
+ await expect.element(field).toHaveValue('hello @Reach @Lead  world');
  await expect.element(field).toHaveFocus();
- expect([area.selectionStart, area.selectionEnd]).toEqual([20, 20]);
+ expect([area.selectionStart, area.selectionEnd]).toEqual([19, 19]);
  await userEvent.keyboard('x');
- await expect.element(field).toHaveValue('hello @Reach /agent x world');
+ await expect.element(field).toHaveValue('hello @Reach @Lead x world');
 });
 
 test('Arrow Down and Up move through the entries and wrap, Home and End jump to the ends, Escape closes and gives the focus back to "+", Tab closes, and a click outside closes', async () => {
  const screen = await composer();
- const plus = screen.getByRole('button', { name: 'More: call someone, commands, attach' });
- const [lead, reach, command, attach] = [screen.getByRole('menuitem', { name: 'Lead @Lead' }), screen.getByRole('menuitem', { name: 'Reach @Reach' }), screen.getByRole('menuitem', { name: 'Ask for a new agent /agent' }), screen.getByRole('menuitem', { name: 'Attach a file' })];
+ const plus = screen.getByRole('button', { name: 'More: call someone, attach' });
+ const [lead, reach, attach] = [screen.getByRole('menuitem', { name: 'Lead @Lead' }), screen.getByRole('menuitem', { name: 'Reach @Reach' }), screen.getByRole('menuitem', { name: 'Attach a file' })];
  await plus.click();
  await expect.element(lead).toHaveFocus();
  await userEvent.keyboard('{ArrowDown}'); await expect.element(reach).toHaveFocus();
- await userEvent.keyboard('{ArrowDown}'); await expect.element(command).toHaveFocus();
  await userEvent.keyboard('{ArrowDown}'); await expect.element(attach).toHaveFocus();
  await userEvent.keyboard('{ArrowDown}'); await expect.element(lead).toHaveFocus();
  await userEvent.keyboard('{ArrowUp}'); await expect.element(attach).toHaveFocus();
- await userEvent.keyboard('{ArrowUp}'); await expect.element(command).toHaveFocus();
  await userEvent.keyboard('{ArrowUp}'); await expect.element(reach).toHaveFocus();
  await userEvent.keyboard('{Home}'); await expect.element(lead).toHaveFocus();
  await userEvent.keyboard('{End}'); await expect.element(attach).toHaveFocus();
