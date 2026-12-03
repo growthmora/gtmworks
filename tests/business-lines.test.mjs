@@ -235,6 +235,8 @@ test('a fenced example holding the old description stays as written; the descrip
  const fenced='---\nname: line-rs-learning\ndescription: "Business line: RS Learning"\n---\n# RS Learning\n\n```text\nThe online platform.\n```\n\nThe online platform.\n\n## Audience\n\nStudents.\n';
  assert.equal(renamedLineSkill(fenced,before,line),'---\nname: line-rs-learning\ndescription: "Business line: RS Platform"\n---\n# RS Platform\n\n```text\nThe online platform.\n```\n\nCourses on demand.\n\n## Audience\n\nStudents.\n');
  const onlyFenced='# RS Learning\n\n~~~\nThe online platform.\n~~~\n';
+ const nested='# RS Learning\n\n````md\n```\nThe online platform.\n```\n````\n\nThe online platform.\n';
+ assert.equal(renamedLineSkill(nested,before,line).split('---\n')[2],'# RS Platform\n\n````md\n```\nThe online platform.\n```\n````\n\nCourses on demand.\n','a fence closes only on its own marker, as long or longer');
  assert.equal(renamedLineSkill(onlyFenced,before,line).split('---\n')[2],'# RS Platform\n\nCourses on demand.\n\n~~~\nThe online platform.\n~~~\n','a description only in code is put under the heading');
 });
 
