@@ -1,28 +1,6 @@
-# As Hermes and T3 Code run CI (#76): the first job (`changes`, scripts/ci-areas.mjs) decides which suites a change
-# needs. The fast job (lint, types, catalogues, unit tests and the screen component tests, #258) runs on every change;
-# its component tests run when the app, its components or its library change. The database tests, the whole-app browser
-# suite (`integration`) and the Docker install run on a pull request only when their own files change, and a draft runs
-# what a ready pull request runs (Omar, 2026-11-19, #405): the suites start on a draft as on a ready one, and marking a
-# draft ready starts nothing by itself. The app image is built once per run by its own job, and the browser suite and the
-# install proof load that build instead of building their own (#403, #406). The install proof is one job, one matrix
-# entry per area, each on a fresh isolated Docker machine of its own (#406). The profile-size measurement
-# (`install-measure`) is no check a pull request needs: it runs on a push to main and on a manual run only, like the
-# navigation budgets (#408). The measured navigation budgets (`budgets`) run on a push to main and on a manual run only,
-# never on a pull request, and `check` does not wait for them (Omar, 2026-11-17, #257, #805): a failure on main opens or
-# updates one issue labelled budget-regression, and a green push to main closes it (#1223). On main and in the merge queue, a browser
-# test that passed only on its retry is recorded in an issue labelled flaky (`flaky-record`, #1220); `check` does not
-# wait for it either. No job compares screenshots: a screen is held to the design system (#805).
-# The chat's open
-# time runs in its own job (`chat-open`) with a machine to itself, on a pull request too (#421). The walk a cloud session
-# runs before a push runs in its own job (`cloud-verify`) with the browser suite's answer (#1221). A push to main runs
-# every suite unless every file is a document, and so does a group of the merge queue (#1219); a manual run starts the browser and install suites only through inputs that
-# default to off. On a pull request, `check` first fails a body that leaves a box unticked (scripts/pr-body-ticked.mjs,
-# #1332): its ticket's acceptance list, the Hermes charter included, is ticked before it opens. Required `check`
-# (scripts/ci-verdict.mjs) counts a suite nobody asked for as passed when it was
-# skipped, and is red on any failed or cancelled stage.
-# Every job runs on a GitHub-hosted ubuntu-latest runner (decision 0038, #334); the measured navigation budgets need a
-# machine no other job shares. The stack's ports lie in Linux's range for outgoing connections, so a job reserves them
-# before it starts the stack (#225).
+# CI (#76). Which check proves what, and when it runs (on a pull request, in the merge queue, on a push to main, on a
+# manual run), is described in one place: docs/testing.md, "What runs when" (#1222). This file sets it, and sets its
+# numbers (each job's time limit beside the run it was measured on, the shard count), which no document copies.
 name: CI
 
 on:
@@ -31,7 +9,7 @@ on:
     types: [opened, synchronize, reopened]
   push:
     branches: [main]
-  # A group of the merge queue (#1219, decision 0100): main only takes a result tested together, so two pull requests that
+  # A group of the merge queue (#1219, vault decision 0100): main only takes a result tested together, so two pull requests that
   # each pass alone cannot merge into a collision (#1071). Such a run follows a push's rule over the group's own change.
   merge_group:
   workflow_dispatch:
@@ -656,7 +634,7 @@ jobs:
 
   # The chat's open time (project `alone`, #346) with a machine to itself (#421), on a pull request too: one browser
   # lane, one build of the app, and the one measured test, in a job no shard shares. The budget is one second
-  # (decision 0042) and is never raised.
+  # (vault decision 0042) and is never raised.
   chat-open:
     needs: [changes]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}

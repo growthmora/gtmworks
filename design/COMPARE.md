@@ -120,8 +120,8 @@ A screen's built steps may also take two actions the reference never has:
 The built side needs the app on the seeded local database. Without one, run the `Design compare` workflow (`.github/workflows/design-compare.yml`). It starts the local database and the production app, runs the command with the owner signed in, and uploads the images as the `design-compare` artifact. Its inputs are `screen`, `width`, `lang` and `theme`, with defaults `home`, `1440`, `ar` and `dark`. It also runs, with those defaults, on every pull request that changes the tool (`scripts/design-compare.mjs`, `scripts/design-compare-lib.mjs`), the workflow itself, or `design-reference/`. Download the `design-compare` artifact from that run.
 
 ```sh
-gh workflow run design-compare.yml --ref <branch> -R omarabdo516/gtmworks
-gh run download <run-id> -n design-compare -R omarabdo516/gtmworks
+gh workflow run design-compare.yml --ref <branch> -R growthmora/gtmworks
+gh run download <run-id> -n design-compare -R growthmora/gtmworks
 ```
 
 ### Representative captures
