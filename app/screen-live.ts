@@ -9,10 +9,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // show what they type. A socket that drops is opened again after a moment while the view stays open; one refused for a
 // session that needs refreshing first reads the Screen's state, which refreshes it. Control held when a socket drops is
 // the person's still when the server has not yet found the old socket dead, which hands it to the new one (#752): the
-// page says control went back only once the new socket says someone else has it, or as the stream ends (`lost`).
+// page says control went back only once the new socket says someone else has it, or as the stream ends (`lost`). `lost`
+// says whether it went back because the person closed the view (`closing`, #1288) or for any other cause.
 export type Control = 'agent' | 'mine' | 'other';
 type Rfb = { viewOnly: boolean, background: string, scaleViewport: boolean, resizeSession: boolean, focusOnClick: boolean, disconnect: () => void, focus: () => void, addEventListener: (type: string, listener: () => void) => void };
-type Events = { taken: () => void, given: () => void, refused: (reason: 'held' | 'notAllowed' | 'failed') => void, lost: () => void };
+type Events = { taken: () => void, given: () => void, refused: (reason: 'held' | 'notAllowed' | 'failed') => void, lost: (closed: boolean) => void };
 
 // The channel noVNC reads one RFB stream from (core/websock.js attach: send, close, binaryType, the on* handlers,
 // protocol and readyState): the binary frames of the gtmworks socket between one {stream:'open'} and the next close.
@@ -40,11 +41,14 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
   const mine = useRef(false);
   // Control this page held when its socket dropped, until the next socket says who has it now.
   const regaining = useRef(false);
+  // The person closed the view: control that goes back as its stream ends goes back for that.
+  const closed = useRef(false);
   const rfb = useRef<Rfb | null>(null);
   const pending = useRef<string[]>([]);
 
   useEffect(() => {
     if (!on) return;
+    closed.current = false;
     let ended = false; let retry: ReturnType<typeof setTimeout> | undefined; let channel: StreamChannel | null = null;
     // noVNC is told first, while it is still connected; it then closes its channel itself.
     const stopStream = () => { const client = rfb.current; rfb.current = null; try { client?.disconnect(); } catch { /* already disconnected */ } channel?.close(); channel = null; setLive(false); };
@@ -77,7 +81,7 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
         else if (message.stream === 'closed') stopStream();
         if (message.control) {
           const was = mine.current, regained = regaining.current; mine.current = message.control === 'mine'; regaining.current = false;
-          if (regained && !mine.current) handlers.current.lost();
+          if (regained && !mine.current) handlers.current.lost(false);
           setControl(message.control); setBy(message.by ?? '');
           if (rfb.current) rfb.current.viewOnly = !mine.current;
           if (mine.current && !was) { if (!regained) handlers.current.taken(); rfb.current?.focus(); }
@@ -94,7 +98,7 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
         // whether it is (#752).
         if (held && event.code !== 4001 && event.code !== 4404 && event.code !== 4401) { regaining.current = true; retry = setTimeout(connect, retryMs); return; }
         setControl('agent'); setBy('');
-        if (held) handlers.current.lost();
+        if (held) handlers.current.lost(false);
         if (event.code === 4001 || event.code === 4404) { onStale(); return; }
         if (event.code === 4401) onStale();
         retry = setTimeout(connect, retryMs);
@@ -109,7 +113,7 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
       const held = mine.current || regaining.current; mine.current = false; regaining.current = false;
       open?.close(1000);
       setControl('agent'); setBy(''); pending.current = [];
-      if (held) handlers.current.lost();
+      if (held) handlers.current.lost(closed.current);
     };
   }, [on, company, agent, target, onStale]);
 
@@ -117,5 +121,5 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
     const text = JSON.stringify(message);
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(text); else pending.current.push(text);
   }, []);
-  return { control, by, live, mine: control === 'mine', take: useCallback(() => ask({ take: true }), [ask]), giveBack: useCallback(() => ask({ giveBack: true }), [ask]) };
+  return { control, by, live, mine: control === 'mine', closing: useCallback(() => { closed.current = true; }, []), take: useCallback(() => ask({ take: true }), [ask]), giveBack: useCallback(() => ask({ giveBack: true }), [ask]) };
 }

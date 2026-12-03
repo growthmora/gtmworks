@@ -177,7 +177,8 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
   taken:()=>{ setAsking(false); toast(t('screenControlToast'),{icon:'hand'}); focusLater(doneButton); },
   given:()=>{ toast(t('screenGaveBackToast',name),{icon:'hand'}); focusLater(takeButton); },
   refused:reason=>{ setAsking(false); if(reason!=='held') toast(t('screenTakeFailed'),{icon:'hand'}); focusLater(takeButton); },
-  lost:()=>toast(t('screenClosedToast',name),{icon:'hand'}),
+  // Closing the view says so in the reference's words; a drop, sleep, a Screen not found or leaving the page names no cause.
+  lost:closed=>toast(t(closed?'screenClosedToast':'screenControlBackToast',name),{icon:'hand'}),
  });
  const mine=screen.control==='mine'; const other=screen.control==='other';
  useEffect(()=>{ onLive(screen.live); },[screen.live,onLive]);
@@ -218,7 +219,7 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
   // Escape closes the view and must not reach the details panel's own Escape listener, which would close it too.
   onKeyDown={event=>{ if(event.key==='Escape') event.stopPropagation(); }}
   onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }}
-  onClose={()=>{ stopLeaving.current(); setLeaving(false); onClosed(); }}
+  onClose={()=>{ stopLeaving.current(); setLeaving(false); screen.closing(); onClosed(); }}
   onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
   <div className="vw">
    <header className="vw__head"><AgentFace agent={agent} size={32}/>

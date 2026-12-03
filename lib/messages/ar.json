@@ -1108,6 +1108,7 @@
   "screenControlToast": "الدفة معاك للجلسة دي بس",
   "screenGaveBackToast": "رجّعت الدفة لـ {0}، وكمّل من مكانه",
   "screenClosedToast": "الدفة رجعت لـ {0} لما قفلت الشاشة",
+  "screenControlBackToast": "الدفة رجعت لـ {0}",
   "screenControlLine": "الدفة معاك · {0} واقف مكانه",
   "screenHeldBy": "الدفة مع {0} دلوقتي، فانت بتتفرج بس.",
   "screenHeldByOther": "حد تاني معاه الدفة دلوقتي، فانت بتتفرج بس.",
