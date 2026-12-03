@@ -16,12 +16,6 @@ prod.env
 .work-sandbox-image
 backups/
 
-# Impeccable: commit PRODUCT.md, DESIGN.md and .impeccable/config.json (plus surfaces/, design.json, live/config.json, critique/ignore.md when they exist); keep the per-developer file and runtime folders out
-.impeccable/config.local.json
-.impeccable/hook.cache.json
-.impeccable/questions/
-.impeccable/mocks/
-.impeccable/review/
 .vitest/
 .ci-tmp/
 ci-ledger/

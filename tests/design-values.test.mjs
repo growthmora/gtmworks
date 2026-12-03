@@ -78,9 +78,9 @@ const lightDark = value => {
 };
 
 // app/tokens.css: the theme-free scales on :root, the reference's light values on .gw, its dark values under a dark
-// theme and again under a device theme in a dark device. The motion tokens are held against the design sidecar by
-// tests/motion-tokens.test.mjs, and an Agent face's four light factors are numbers DESIGN.md's Colors section names.
-const heldElsewhere = new Set(['gw-dur-fast', 'gw-dur', 'gw-dur-slow', 'gw-ease-out', 'gw-ease-in', 'gw-ease-spring', 'gw-glow-k', 'gw-rim-k', 'gw-sh-l', 'gw-sh-d']);
+// theme and again under a device theme in a dark device. An Agent face's four light factors are numbers DESIGN.md's
+// Colors section names.
+const heldElsewhere = new Set(['gw-glow-k', 'gw-rim-k', 'gw-sh-l', 'gw-sh-d']);
 const darkSelector = ':root[data-theme="dark"] .gw';
 const deviceSelector = ':root[data-theme="device"] .gw';
 
@@ -114,8 +114,8 @@ export const cssTokens = text => {
 };
 
 // Where each front-matter section names a gw- token: a colour or a shadow is its value, a dark one the same name with
-// -dark; a typography entry names one property; a radius or a spacing step is its value.
-const sections = /** @type {const} */ (['colors', 'shadows', 'rounded', 'spacing', 'typography']);
+// -dark; a typography entry names one property; a radius, a spacing step or a motion duration or curve is its value.
+const sections = /** @type {const} */ (['colors', 'shadows', 'rounded', 'spacing', 'typography', 'motion']);
 const typographyProperty = (/** @type {string} */ name) => name === 'gw-font' ? 'fontFamily' : name.startsWith('gw-fs-') ? 'fontSize' : name.startsWith('gw-fw-') ? 'fontWeight' : null;
 
 /**
@@ -318,12 +318,14 @@ const cssUnder = dir => readdirSync(dir, { withFileTypes: true })
 
 test('the guard reads a token change on either side and names the token', () => {
   const css = ':root { --gw-fs-xs: 12px; }\n.gw { --gw-text-1: #1C1C1C; --gw-dur: 200ms; }\n:root[data-theme="dark"] .gw { --gw-text-1: #F5F5F5; }\n@media (prefers-color-scheme: dark) { :root[data-theme="device"] .gw { --gw-text-1: #F5F5F5; } }';
-  const design = { colors: { 'gw-text-1': '#1C1C1C', 'gw-text-1-dark': '#F5F5F5' }, typography: { 'gw-fs-xs': { fontSize: '12px' } } };
+  const design = { colors: { 'gw-text-1': '#1C1C1C', 'gw-text-1-dark': '#F5F5F5' }, typography: { 'gw-fs-xs': { fontSize: '12px' } }, motion: { 'gw-dur': '200ms' } };
   assert.deepEqual(tokenDifferences(designTokens(design), cssTokens(css)), []);
+  assert.deepEqual(tokenDifferences(designTokens(design), cssTokens(css.replace('--gw-dur: 200ms', '--gw-dur: 240ms'))), ['--gw-dur is 240ms in app/tokens.css and 200ms in DESIGN.md']);
+  assert.deepEqual(tokenDifferences(designTokens({ ...design, motion: {} }), cssTokens(css)), ['--gw-dur is in app/tokens.css and not in DESIGN.md']);
   assert.deepEqual(tokenDifferences(designTokens(design), cssTokens(css.replace('--gw-fs-xs: 12px', '--gw-fs-xs: 13px'))), ['--gw-fs-xs is 13px in app/tokens.css and 12px in DESIGN.md']);
   assert.deepEqual(tokenDifferences(designTokens({ ...design, colors: { ...design.colors, 'gw-text-1-dark': '#FFFFFF' } }), cssTokens(css)),
     ['--gw-text-1 is #F5F5F5 in app/tokens.css\'s dark theme and #FFFFFF as gw-text-1-dark in DESIGN.md']);
-  assert.deepEqual(tokenDifferences(designTokens({ colors: design.colors }), cssTokens(css)), ['--gw-fs-xs is in app/tokens.css and not in DESIGN.md']);
+  assert.deepEqual(tokenDifferences(designTokens({ colors: design.colors, motion: design.motion }), cssTokens(css)), ['--gw-fs-xs is in app/tokens.css and not in DESIGN.md']);
   assert.deepEqual(tokenDifferences(designTokens({ ...design, rounded: { 'gw-r-xs': '6px' } }), cssTokens(css)), ['gw-r-xs is in DESIGN.md and not in app/tokens.css']);
   assert.throws(() => cssTokens(css.replace('"device"] .gw { --gw-text-1: #F5F5F5', '"device"] .gw { --gw-text-1: #FFFFFF')), /--gw-text-1 is #F5F5F5 under a dark theme and #FFFFFF under a dark device/);
 });
