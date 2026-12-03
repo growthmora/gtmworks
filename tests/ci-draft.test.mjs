@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { load } from 'js-yaml';
 
 // Which CI jobs an event starts (#405, replacing the draft rule of #333): a draft pull request runs the suites its files
@@ -24,7 +25,7 @@ const evaluate = (expression, context) => new Function(
 )(context.github, context.needs, {}, () => true, () => false, () => true, () => false);
 
 function started({ event, draft, files }) {
-  const outputs = areas(files, event === 'push');
+  const outputs = areas(files, event === 'push' || event === 'merge_group');
   const github = { event_name: event, event: event === 'pull_request' ? { pull_request: { draft } } : {} };
   const run = new Set();
   // A job that names no condition is skipped unless each of its needs ran; one that names a status function is judged
@@ -122,6 +123,53 @@ test('a push to main runs every suite for a code change, and none of the heavy o
   const code = started({ event: 'push', files: ['scripts/ci-fast.mjs'] });
   for (const job of ['changes', 'fast', 'check', 'budgets', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', ...installJobs]) assert.ok(code.includes(job), job);
   assert.deepEqual(started({ event: 'push', files: documentFiles }), ['changes', 'check', 'fast']);
+});
+
+// #1219, #1071: main takes pull requests through the merge queue, so the workflow runs for a group of it, by a push's
+// rule: every suite unless every file of the group's change is a document. The first job's real step is run here, over
+// a throwaway repository whose main is the group's base, with the event GitHub sends for a group.
+function classify(event, files) {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-group-'));
+  try {
+    const git = (...args) => execFileSync('git', ['-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid', ...args], { cwd: dir, encoding: 'utf8' }).trim();
+    git('init', '-q', '-b', 'main');
+    mkdirSync(join(dir, 'scripts'));
+    copyFileSync(resolve('scripts/ci-areas.mjs'), join(dir, 'scripts/ci-areas.mjs'));
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    const base = git('rev-parse', 'HEAD');
+    for (const file of files) {
+      mkdirSync(join(dir, dirname(file)), { recursive: true });
+      writeFileSync(join(dir, file), 'changed\n');
+    }
+    git('add', '.');
+    git('commit', '-q', '-m', 'group');
+    const head = git('rev-parse', 'HEAD');
+    const step = ci.jobs.changes.steps.find(s => s.id === 'classify');
+    const output = join(dir, 'output');
+    const env = { PATH: process.env.PATH, GITHUB_OUTPUT: output, RUNNER_TEMP: dir, EVENT_NAME: event, E2E: '', INSTALL: '' };
+    // The step's environment as GitHub fills it for this event: a group gives its base and head, and no pull request.
+    const group = { github: { event: { merge_group: { base_sha: base, head_sha: head } }, sha: head } };
+    for (const name of ['BASE_SHA', 'HEAD_SHA']) env[name] = evaluate(step.env[name], group) ?? '';
+    execFileSync('bash', ['-e', '-o', 'pipefail', '-c', step.run], { cwd: dir, env, encoding: 'utf8' });
+    return Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map(line => line.split('=')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('the workflow runs for a group of the merge queue', () => {
+  assert.ok('merge_group' in ci.on, 'ci.yml is started by merge_group');
+});
+
+test('a group of the merge queue runs every suite for a code change, as a push to main does, and none for documents only', () => {
+  const all = { components: 'true', database: 'true', integration: 'true', install: 'true' };
+  assert.deepEqual(classify('merge_group', ['app/page.tsx']), all, 'a screen alone runs every suite in the queue');
+  assert.deepEqual(classify('merge_group', ['docs/testing.md']), { components: 'false', database: 'false', integration: 'false', install: 'false' });
+  const code = started({ event: 'merge_group', files: ['app/page.tsx'] });
+  for (const job of ['changes', 'fast', 'check', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', ...installJobs]) assert.ok(code.includes(job), job);
+  // Only main measures: the budgets and the profile size stay on a push and a manual run.
+  for (const job of ['budgets', 'install-measure']) assert.equal(code.includes(job), false, job);
 });
 
 // #403: the app image is built once per run, with its layer cache, and the browser suite loads that build: no shard

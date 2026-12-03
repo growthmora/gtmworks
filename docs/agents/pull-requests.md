@@ -21,4 +21,13 @@ the way goes in as ⚪.
 GitHub refuses when the pull request is already in clean status (every requirement met). Read `mergeStateStatus`
 `CLEAN` (or `mergeable_state` `clean` over REST) yourself, then merge it: squash, never `--admin`. `gh` does not enforce
 the check: `gh pr merge <n> --squash`. In a cloud session, where `gh` cannot reach GraphQL, use the GitHub MCP merge
-tool with the head SHA pinned. A green pull request left waiting stalls everything behind it.
+tool with the head SHA pinned. A green pull request left waiting stalls everything behind it. Once the merge queue is
+required (#1219), a clean pull request is added to the queue instead of merged: never merge around it.
+
+## A pull request leaves the merge queue
+
+Once the `main` ruleset requires the merge queue (#1219, `docs/testing.md`), an armed pull request enters it when its requirements are
+met, and GitHub removes it when its group's `check` fails. Read the failed run of the group. A failure in what the pull
+request changed, or in how it meets another pull request of the group (two migrations with one version, #1071), is
+fixed on its branch. A failure in a test it did not touch is an unstable test: queue the pull request again by
+re-arming auto-merge, and open a `flaky` issue for the test unless one is open (`docs/testing.md`, Setting a test aside).
