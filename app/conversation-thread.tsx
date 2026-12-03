@@ -11,7 +11,7 @@ import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReplyFiles } from '@/app/reply-files';
 import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
-import type { ConversationMessage, LeadCard, RunStepCard, RunStepSignIn } from '@/lib/conversations';
+import { isAsked, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn } from '@/lib/conversations';
 import { signInToApp } from '@/app/app-sign-in';
 import { appByKey } from '@/lib/app-catalogue.mjs';
 import { appsChanged } from '@/app/company-apps-read';
@@ -170,7 +170,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // A message just sent sets the Agent working at once (#756), a typed answer to the question it waits on too.
  const working=(pending&&!record.asking)||messages.some(message=>message.kind==='sending'&&!message.ended)||!!engineLive?.working;
  // The reply's wait is measured where the Run's end is seen live (lib/waits useReplyWait, #1066).
- const newest=messages.findLast(message=>message.author==='agent'&&message.kind!=='asked')?.id??null;
+ const newest=messages.findLast(message=>message.author==='agent'&&!isAsked(message))?.id??null;
  // The open Run's steps are its own live read's (#876), which the Conversation's view follows.
  const steps=engineLive.view;
  const landing=useLanding({working,live:steps,newest});
@@ -191,7 +191,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveAt),<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply}>{engineLive?.card}</LiveTurn>,...turns.slice(liveAt)];
  // A question the Agent asked (#1328) is drawn from the session once its live card was, or as the chat opens: it never
  // rises in again, nor does its card.
- const rise=(index:number)=>rises(drawn[index])&&messages[index].kind!=='asked'&&!(messages[index].author==='agent'&&landing.landed(messages[index].id))?' msg-in':'';
+ const rise=(index:number)=>rises(drawn[index])&&!isAsked(messages[index])&&!(messages[index].author==='agent'&&landing.landed(messages[index].id))?' msg-in':'';
  // The sender's face: the Conversation's Agent's, or the one the message itself names — a job command's answer is the
  // target Agent's, drawn with its own face (#358).
  // A file of the Conversation (#880), by its key under its message in the Engine's session.
@@ -243,7 +243,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
        which the Conversation still gave. */}
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
    {message.cards?.map(card=>card.kind==='made'?<Fragment key={card.agent.id}><MadeCard slug={slug} agent={card.agent} fresh={rises(madeArrival(message,card.agent.id))}/>{card.agent.fresh&&<AgentMadeToast company={company} slug={slug} agent={card.agent}/>}</Fragment>
-    :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={message.kind!=='asked'&&!drawnCards.has(card.card.id)} chips={record.lead===true} may={record.permit}/>)}
+    :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!isAsked(message)&&!drawnCards.has(card.card.id)} chips={record.lead===true} may={record.permit}/>)}
   </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}</Fragment>))}
   </ol>
   {working&&!waitsOnPerson&&<WorkingLine view={live} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}

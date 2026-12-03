@@ -1,6 +1,7 @@
 import 'server-only';
 import type { supabase } from './supabase';
 import { conversationMessagesPage } from './conversation-messages';
+import { isAsked } from './conversations';
 import { startConversationRun, type ConversationStart } from './conversation-start.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -27,7 +28,7 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
    if(page.state==='agentMissing') return {state:'refused',error:'conversationAgentMissing',status:409};
    if(page.state!=='found') return {state:'refused',error:page.state==='notSeen'?'conversationNotFound':'conversationUnread',status:page.state==='notSeen'?404:503};
    // A question the Agent asked (#1328) is no message of the person's or reply of the Agent's.
-   said=page.messages.findLast(message=>message.kind!=='asked')??null;
+   said=page.messages.findLast(message=>!isAsked(message))??null;
    if(said||!page.hasMore) break;
    offset=page.nextOffset;
   }

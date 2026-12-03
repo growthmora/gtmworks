@@ -4,22 +4,21 @@
 // (`status` answered or not, `user_response` the words sent; docs/engine-probes/bot-mode.md, question 7). gtmworks keeps
 // nothing of it: the thread draws each from the session as it draws the replies.
 // A question with no result yet is `open` only where the session ends on it, on its newest page: its Run may still wait,
-// and the page's live read then draws it. Anywhere else it was never answered, and is `closed`.
+// and the page's live read then draws it. Anywhere else it was never answered, and is `closed`. The Engine keeps a Run's
+// messages as the Run goes (#647: a Run waiting on its question already holds the call in its session), so a question
+// answered earlier in the Run is read back while the Run waits on the next.
+// shortcut: one call asking several questions gets its one result once all are answered, so until then the first ones
+// are open, and only their live card shows; and a call on an older page whose result lies more than a page after it reads
+// as closed. Upgrade if the Engine records each answer as it comes, or a turn grows past a page.
+import { askedChoices, askedText } from './engine/handle.mjs';
+
 export const questionTool='clarify';
 type SessionMessage={role?:unknown,content?:unknown,tool_calls?:unknown,tool_call_id?:unknown};
 export type AskedQuestion={key:string,question:string,choices:string[],multiple:boolean}&({state:'open'|'closed'}|{state:'answered',answer:string|string[]});
 
-// The words the Engine adds to its own prompt, which the Agent never wrote (lib/engine/runs.mjs questionOf).
-const skipHint=/\n+Reply "skip" to skip this question\.\s*$/;
-const recommended=' (Recommended)';
 const parsed=(raw:unknown):unknown=>{ if(typeof raw!=='string') return raw; try { return JSON.parse(raw); } catch { return null; } };
 const record=(value:unknown):Record<string,unknown>|null=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:null;
 const strings=(value:unknown):string[]|null=>Array.isArray(value)&&value.every(each=>typeof each==='string')?value as string[]:null;
-function cleanChoices(value:unknown) {
- const choices=[...(strings(value)??[])];
- if(choices.length>=2&&choices[0].endsWith(recommended)) choices[0]=choices[0].slice(0,-recommended.length);
- return choices;
-}
 // The questions one call asked, in its order.
 function askedOf(args:unknown) {
  const given=record(parsed(args));
@@ -61,9 +60,9 @@ export function questionsAt(all:readonly SessionMessage[],index:number,newest:bo
   return askedOf(fn.arguments).flatMap((asked,at):AskedQuestion[]=>{
    const response=answers[at]?.response;
    const words=typeof asked?.question==='string'&&asked.question.trim()?asked.question:typeof response?.question==='string'?response.question:'';
-   const question=words.replace(skipHint,'');
+   const question=askedText(words);
    if(!question.trim()) return [];
-   const choices=cleanChoices(strings(asked?.choices)?.length?asked?.choices:response?.choices_offered);
+   const choices=askedChoices(strings(asked?.choices)?.length?asked?.choices:response?.choices_offered);
    const multiple=asked?.multi_select===true&&choices.length>0;
    const answer=answers[at]?.answer??null;
    const base={key:`${id}:${at}`,question,choices,multiple};

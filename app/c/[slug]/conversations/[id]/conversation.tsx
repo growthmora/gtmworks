@@ -20,7 +20,7 @@ import type { LiveDelta, LiveLine } from '@/lib/live-steps.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
 import type { RunEnd } from '@/lib/run-outcome.mjs';
 import { ReplyCard } from '@/app/reply-card';
-import type { ReplyCard as Card } from '@/lib/conversations';
+import { isAsked, type ReplyCard as Card } from '@/lib/conversations';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
 import { ChatPlaceholder, ConversationComposer, ConversationTurns, useConversationRecord, useConversationText, type Steer, type ThreadConversation } from '@/app/conversation-thread';
 import { FirstRunToast } from '@/app/first-run-toast';
@@ -587,23 +587,25 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    kept.add(message.body); return true;
   })}:null;
   // The questions the Agent asked (#1328) are the session's: while a Run is followed, the card it waits on, or settled on,
-  // is its live card, so the session's copy of it is not drawn twice; one the session still waits on at its end is that
-  // live card, or, with no Run followed, closed.
-  const followed=run.following||run.working;
+  // is its live card, so the session's copy of it (its newest question, asked after the person's last message) is not
+  // drawn twice; one the session still waits on at its end is that live card, or, with no Run followed, closed.
+  const runFollowed=run.following||run.working;
   const liveQuestion=run.asking?.card.kind==='question'?run.asking.card.text:null;
-  const lastAsked=page?page.messages.findLastIndex(message=>message.kind==='asked'):-1;
-  if(page) page.messages=page.messages.flatMap((message,at)=>{
-   const card=message.kind==='asked'&&message.cards?.[0]?.kind==='reply'?message.cards[0].card:null;
+  const pageMessages=page?.messages??[];
+  const lastAsked=pageMessages.findLastIndex(isAsked);
+  const liveCopy=lastAsked>pageMessages.findLastIndex(message=>message.author==='person')?lastAsked:-1;
+  const asked=pageMessages.flatMap((message,at)=>{
+   const card=isAsked(message)&&message.cards?.[0]?.kind==='reply'?message.cards[0].card:null;
    if(!card||card.kind!=='question') return [message];
-   if(at===lastAsked&&liveQuestion!==null&&card.question===liveQuestion) return [];
+   if(at===liveCopy&&liveQuestion!==null&&card.question===liveQuestion) return [];
    if(card.state!=='open') return [message];
-   return followed?[]:[{...message,cards:[{kind:'reply' as const,card:{...card,state:'closed' as const}}]}];
+   return runFollowed?[]:[{...message,cards:[{kind:'reply' as const,card:{...card,state:'closed' as const}}]}];
   });
   const keptEnded=sent.waiting.filter(message=>message.ended);
   const activeSends=sent.waiting.filter(message=>!message.ended);
   // A kept message takes its place by its time among the session's own, which keep the Engine's order; active sends are
   // last (#1101).
-  const merged=page?[...page.messages]:[];
+  const merged=page?asked:[];
   for(const message of keptEnded) {
    const at=merged.findIndex(existing=>existing.created_at>message.created_at);
    merged.splice(at<0?merged.length:at,0,message);
@@ -635,7 +637,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // The reply's wait reads the session's messages as read, a retry's own row included (its Run is on it), and those sent
  // here that the session does not hold yet.
  // A question the Agent asked (#1328) is not its reply.
- const waitMessages=useMemo(()=>[...(engine.page?.messages??[]).filter(message=>message.kind!=='asked'),...sent.waiting],[engine.page,sent.waiting]);
+ const waitMessages=useMemo(()=>[...(engine.page?.messages??[]).filter(message=>!isAsked(message)),...sent.waiting],[engine.page,sent.waiting]);
  useEffect(()=>{ replyWait.drawn(waitMessages); },[waitMessages]); // eslint-disable-line react-hooks/exhaustive-deps
  useLayoutEffect(()=>{ store.set({record:shown,asked:()=>run.follow(),sending,engine:true,steer}); },[shown,steer]); // eslint-disable-line react-hooks/exhaustive-deps
  // A message sent from the composer before this transcript was drawn has its Run followed once it is (#876), as the old
@@ -669,12 +671,12 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  },[engine.page?.nextOffset,engine.hasMore,engine.older,engine.moreFailed]); // eslint-disable-line react-hooks/exhaustive-deps
  const welcome=!shown.messages.length&&agent?.main;
  // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876).
- const last=shown.messages.findLast(message=>message.kind!=='asked');
+ const last=shown.messages.findLast(message=>!isAsked(message));
  const stored=!!run.reply&&last?.author==='agent'&&last.body.trim()===run.reply.trim();
  // The session's last message is the person's and no Run of the row works (#877): the Agent gave no reply (its Run was
  // lost, or failed with the Engine). Try again asks it again with those words, as a new Run of their own.
  // A question the Agent asked (#1328) is neither: the person's message before it is still the one left with no reply.
- const said=engine.page?.messages.findLast(message=>message.kind!=='asked');
+ const said=engine.page?.messages.findLast(message=>!isAsked(message));
  // A kept message newer than the session's last one is the one a person means to retry; it was never stored, so the
  // no-reply action on the older message is not offered (#1101).
  const keptNewer=sent.waiting.some(message=>message.ended&&message.created_at>(said?.created_at??''));

@@ -104,7 +104,7 @@ test('the Agent\'s question appears as its card, a pick or typed words reach tha
 });
 
 // #1328: an answered question stays in the thread where it was asked, with its answer, read from the Engine's session.
-test('answered questions stay in the thread with their answers, in order, during the Run, after it and after a reload',async({page})=>{
+test('answered questions stay in the thread with their answers, in order, during the Run, after it, after a reload and in a second tab',async({page,context})=>{
  test.setTimeout(120000);
  const before=counted();
  await opened(page);
@@ -120,19 +120,22 @@ test('answered questions stay in the thread with their answers, in order, during
  await expect(city.locator('.opt.is-chosen')).toHaveText(/Giza/);
  await send(page,'Accounting 101');
  await expect(reply(page)).toHaveText(/Make a plan: Giza, Accounting 101/,{timeout:30000});
- const answered=page.locator('.reply-card--question.is-resolved');
- const shownAfter=async()=>{
-  await expect(answered).toHaveCount(2,{timeout:20000});
-  await expect(answered.nth(0)).toHaveAttribute('aria-label','Which city?: Answered');
-  await expect(answered.nth(0).locator('.opt.is-chosen')).toHaveText(/Giza/);
-  await expect(answered.nth(1)).toHaveAttribute('aria-label','What is the course called?: Answered');
-  await expect(answered.nth(1).locator('.opt.is-chosen')).toHaveText(/Accounting 101/);
+ const shownAfter=async(on=page)=>{
+  const cards=on.locator('.reply-card--question.is-resolved');
+  await expect(cards).toHaveCount(2,{timeout:20000});
+  await expect(cards.nth(0)).toHaveAttribute('aria-label','Which city?: Answered');
+  await expect(cards.nth(0).locator('.opt.is-chosen')).toHaveText(/Giza/);
+  await expect(cards.nth(1)).toHaveAttribute('aria-label','What is the course called?: Answered');
+  await expect(cards.nth(1).locator('.opt.is-chosen')).toHaveText(/Accounting 101/);
  };
  await shownAfter();
  // The question is its card, no longer a step of the reply.
  await expect(reply(page).locator('.steps__toggle')).toHaveCount(0);
  await page.reload();
  await shownAfter();
+ const other=await context.newPage();
+ await other.goto(page.url());
+ await shownAfter(other);
  expect(counted(),'nothing of it was written to the database').toEqual(before);
 });
 
