@@ -30,4 +30,4 @@ Once the `main` ruleset requires the merge queue (#1219, `docs/testing.md`), an 
 met, and GitHub removes it when its group's `check` fails. Read the failed run of the group. A failure in what the pull
 request changed, or in how it meets another pull request of the group (two migrations with one version, #1071), is
 fixed on its branch. A failure in a test it did not touch is an unstable test: queue the pull request again by
-re-arming auto-merge, and `flaky-record` files the test (`docs/testing.md`).
+re-arming auto-merge, and open a `flaky` issue for the test unless one is open (`docs/testing.md`, Setting a test aside).

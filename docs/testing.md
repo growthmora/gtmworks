@@ -253,16 +253,16 @@ it (a repository setting, once gtmworks is owned by an organization), pull reque
 holds a result tested together: two pull requests that each pass alone, such as two migrations with one version (#1071), no longer both
 merge. CI runs for each group (`merge_group`) by a push's rule: every suite unless every file of the group's change is
 a document; `check` and its verdict are the same, and the budgets, the profile-size measurement and the release run on
-a push to `main` only. A pull request's own run is unchanged. The queue's numbers, from the 20 latest green pushes to
-`main` (runs 46756841941 to 47018561618: 39 jobs each, `check` done in 17.5 min at the median and 54.8 min at the
-longest):
+a push to `main` only. A pull request's own run is unchanged. The queue's numbers, from the 15 full runs (39 jobs each) among the 30 latest
+green pushes to `main` (runs 46802213098 to 47022634685), timed from the run's creation to `check` done, so the wait
+for a runner counts as the queue counts it: 19.8 min at the median and 72.9 min at the longest:
 
 | Setting | Value | Why |
 | --- | --- | --- |
 | Merge method | squash | as every pull request merges today |
-| Groups built at once | 2 | a full run is 39 jobs and the free plan runs 20 at once: a third group would only wait for runners and slow the two ahead |
+| Groups built at once | 2 | a full run is 39 jobs and the free plan runs 20 at once, and each merge from the queue starts another full run on `main`: a third group would only wait for runners and slow the two ahead |
 | Group size | 1 to 5, no wait for a fuller group | a lone pull request starts at once; a red group removes the failing pull request and runs again every group built after it, so a larger group costs more reruns than it saves |
-| Status check timeout | 85 min | 1.5 times the longest measured run to `check` (54.8 min), rounded up, as CI's job timeouts are set (#410) |
+| Status check timeout | 110 min | 1.5 times the longest measured run to `check` (72.9 min, its wait for runners included), rounded up, as CI's job timeouts are set (#410) |
 | Only merge non-failing pull requests | on | a group whose `check` is red removes its pull requests |
 | Branches must be up to date | off | the queue tests the combined tree; with 14 pull requests open, each merge would rerun all the others (decision 0100) |
 
