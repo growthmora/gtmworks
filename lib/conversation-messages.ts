@@ -267,8 +267,11 @@ export async function conversationFiles(db:Database,{company,person,conversation
  const read=await engine.sessions.all(found.hermes_session_id);
  if(read.state==='missing') return {state:'found',files:[]};
  if(read.state!=='found') return {state:'notNow'};
+ // A message read twice (a page moved under a Run that wrote meanwhile) is taken once, so its files are listed once.
  const raw=new Map<number,SessionMessage>(read.messages.map((message:SessionMessage)=>[idOf(message),message]));
- const shown=pageMessages(read.messages,[],[],found.agent_name,engine.profile).filter(message=>message.files?.length);
+ const taken=new Set<number>();
+ const once=read.messages.filter((message:SessionMessage)=>{ const id=idOf(message); if(taken.has(id)) return false; taken.add(id); return true; });
+ const shown=pageMessages(once,[],[],found.agent_name,engine.profile).filter(message=>message.files?.length);
  // Each folder an Agent's file lies in is listed once; one that cannot be listed now leaves its files `notNow`.
  const places=new Map<string,{root:import('./engine/files.mjs').LibraryRoot,folder:string}>();
  const placeOf=new Map<string,{place:string,name:string}>();
@@ -284,9 +287,11 @@ export async function conversationFiles(db:Database,{company,person,conversation
  ]);
  const folders=new Map(listed);
  const running=sandbox?.state==='running';
+ // A person's images are numbered through the whole Conversation, oldest first, so no two rows share a name.
+ let images=0;
  const files=shown.flatMap(message=>(message.files??[]).flatMap((file):ConversationFile[]=>{
   if(!file.key) return [];
-  if(message.author==='person') return [{key:file.key,name:`image-${file.id+1}`,author:'person',image:true,size:null,at:message.created_at,state:'found'}];
+  if(message.author==='person') return [{key:file.key,name:`image-${++images}`,author:'person',image:true,size:null,at:message.created_at,state:'found'}];
   const at=placeOf.get(file.key); const list=at?folders.get(at.place):undefined;
   const entry=list?.state==='found'?(list.entries as {name:string,isFolder:boolean,size:number|null}[]).find(each=>!each.isFolder&&each.name===at?.name):undefined;
   const gone=list?.state==='missing'||list?.state==='found'&&!entry;
