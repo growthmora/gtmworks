@@ -43,12 +43,56 @@ export function namedIn(names, text, { word = [] } = {}) {
  return text.split('\n').flatMap((line, at) => patterns.filter(([, pattern]) => pattern.test(line)).map(([name]) => ({ name, line: at + 1 })));
 }
 
+// The words after which a `/` starts a regex literal rather than a division.
+const beforeRegex = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
+
 /**
- * A product text with its comments blanked, their lines kept. A string is kept whole, so the `//` of an address in one
- * does not hide the code after it (#1144). @param {string} text
+ * A product text with its comments blanked, their lines kept. Strings, template literals and regex literals are read as
+ * a tokenizer reads them and kept whole, so a `//` or a quote inside one hides nothing: an address in a string (#1144),
+ * `/\/\//` or `/"/` (#1198), and a template literal nested in another's `${…}`. A `/` starts a regex literal where a
+ * value is expected: after an operator, an opening bracket, a comma, a statement's end or a keyword such as `return`;
+ * after a name, a number or a closing bracket it divides. A `<` is left out of the operators, so a JSX closing tag
+ * (`</p>`) is not read as one; a quote that does not close on its line is read as a plain character, as JSX text's
+ * apostrophe is. @param {string} text
  */
-export const withoutComments = text => text.replace(/(['"`])(?:\\[\s\S]|(?!\1)[^\\])*\1|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
- found => /^['"`]/.test(found) ? found : found.replace(/[^\n]/g, ' '));
+export function withoutComments(text) {
+ const space = /\s+|\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*/y;
+ const quoted = /'(?:\\[\s\S]|[^'\\\n])*'|"(?:\\[\s\S]|[^"\\\n])*"/y;
+ const regex = /\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y;
+ const templatePart = /(?:\\[\s\S]|(?!\$\{)[^`\\])*(?:`|\$\{|$)/y; // a template's text up to its end or its next `${`
+ const other = /[\w$]+|[\s\S]/y;
+ const read = (/** @type {RegExp} */ pattern, /** @type {number} */ at) => { pattern.lastIndex = at; return pattern.exec(text)?.[0]; };
+ /** The open braces inside each template's `${…}` the scanner is in, innermost last. @type {number[]} */
+ const braces = [];
+ let out = '';
+ let at = 0;
+ let previous = ''; // the last token that is not a space or a comment
+ /** Keeps a template's text from `at`, and enters its next `${…}` when it has one. */
+ const template = () => {
+  const part = /** @type {string} */ (read(templatePart, at));
+  out += part; at += part.length; previous = '`';
+  if (part.endsWith('${')) { braces.push(0); previous = '{'; }
+ };
+ while (at < text.length) {
+  const blanked = read(space, at);
+  if (blanked) {
+   out += /^\s/.test(blanked) ? blanked : blanked.replace(/[^\n]/g, ' ');
+   at += blanked.length;
+   continue;
+  }
+  const char = text[at];
+  if (char === '`') { out += char; at += 1; template(); continue; }
+  if (braces.length && char === '}' && braces[braces.length - 1] === 0) { braces.pop(); out += char; at += 1; template(); continue; }
+  if (braces.length && char === '{') braces[braces.length - 1] += 1;
+  if (braces.length && char === '}') braces[braces.length - 1] -= 1;
+  const valueExpected = previous === '' || /[(,=:[!&|?{};~+\-*%^>]$/.test(previous) || beforeRegex.has(previous);
+  const token = read(quoted, at) || (char === '/' && valueExpected && read(regex, at)) || /** @type {string} */ (read(other, at));
+  out += token;
+  at += token.length;
+  previous = token;
+ }
+ return out;
+}
 
 // The lists the six checks hold, kept here so the register of tables (supabase/register.json, #1033) reads the same
 // ones: a table is "off" on the register exactly when one of these checks lists it.
