@@ -1,0 +1,6 @@
+{
+ "issue": 1330,
+ "date": "2026-12-03",
+ "en": { "title": "A reply you stopped stays in the conversation", "body": "When you stop an agent, its turn stays in the conversation with what it did before you stopped it: the tools it used, any words it had written, a card it made, and the stop note, even after your next message or a reload." },
+ "ar": { "title": "الرد اللي وقّفته بيفضل في الشات", "body": "لما توقّف وكيل، دوره بيفضل في المحادثة باللي عمله قبل ما توقّفه: الأدوات اللي استخدمها، والكلام اللي كان كتبه، والبطاقة اللي عملها، وملاحظة الإيقاف، حتى بعد رسالتك الجاية أو لما تعمل تحميل للصفحة." }
+}
