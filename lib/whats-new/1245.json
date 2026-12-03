@@ -1,0 +1,6 @@
+{
+ "issue": 1245,
+ "date": "2026-12-03",
+ "en": { "title": "An agent works in its new time zone right away", "body": "A time zone an administrator changes on an agent’s Advanced settings tab now reaches the agent’s next run and every new conversation with it, instead of only after the engine restarts." },
+ "ar": { "title": "الوكيل بيشتغل بالمنطقة الزمنية الجديدة على طول", "body": "المنطقة الزمنية اللي الأدمن بيغيّرها في الإعدادات المتقدمة للوكيل بقت بتوصل لأول شغلانة بعدها ولكل محادثة جديدة معاه على طول، بدل ما كانت بتوصل بس بعد ما المحرك يعيد التشغيل." }
+}
