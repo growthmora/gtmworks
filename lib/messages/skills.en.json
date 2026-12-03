@@ -69,6 +69,7 @@
   "hubWorking": "Working…",
   "hubErrorExists": "It is installed there already.",
   "hubErrorRefused": "The install check or the hub refused it. It is not installed.",
+  "hubErrorShared": "Its name belongs to a skill shared with the team, so a skill from the hub can’t take it. Nothing is changed.",
   "hubErrorNotAllowed": "Only an Administrator can do this.",
   "hubErrorNoEngine": "This company has no agent engine yet.",
   "hubErrorEdited": "It was changed since it was installed. Replace it with the update, or keep it as it is.",
