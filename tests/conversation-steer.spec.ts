@@ -139,6 +139,23 @@ test('answered questions stay in the thread with their answers, in order, during
  expect(counted(),'nothing of it was written to the database').toEqual(before);
 });
 
+test('a question asked again in the same words keeps the first one answered while the second waits',async({page})=>{
+ test.setTimeout(120000);
+ await opened(page);
+ fake.settings.questions=input=>input.includes('twice')?[{question:'Which city?',choices:['Cairo','Giza']},{question:'Which city?',choices:['Cairo','Giza']}]:[];
+ fake.settings.reply=(input,answers)=>`${input}: ${answers.join(', ')}`;
+ await send(page,'Ask twice');
+ const cards=page.getByRole('group',{name:'Which city?'});
+ await cards.last().getByRole('button',{name:/Giza/}).click({timeout:20000});
+ // The second asking is open, and the first stays above it with its answer.
+ await expect(cards).toHaveCount(2,{timeout:20000});
+ await expect(cards.nth(0)).toHaveAttribute('aria-label','Which city?: Answered');
+ await expect(cards.nth(1)).toHaveAttribute('aria-label','Which city?');
+ await cards.nth(1).getByRole('button',{name:/Cairo/}).click();
+ await expect(reply(page)).toHaveText(/Ask twice: Giza, Cairo/,{timeout:30000});
+ await expect(page.locator('.reply-card--question.is-resolved')).toHaveCount(2,{timeout:20000});
+});
+
 test('a question its Run was stopped on shows as closed, also after a reload',async({page})=>{
  test.setTimeout(120000);
  await opened(page);

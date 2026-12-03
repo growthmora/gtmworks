@@ -590,14 +590,16 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   // is its live card, so the session's copy of it (its newest question, asked after the person's last message) is not
   // drawn twice; one the session still waits on at its end is that live card, or, with no Run followed, closed.
   const runFollowed=run.following||run.working;
-  const liveQuestion=run.asking?.card.kind==='question'?run.asking.card.text:null;
+  // The live card is that copy only while their states agree: a session copy already settled while the live card is still
+  // open is an earlier question in the same words, and stays.
+  const liveQuestion=run.asking?.card.kind==='question'?{text:run.asking.card.text,settled:!!run.asking.settled}:null;
   const pageMessages=page?.messages??[];
   const lastAsked=pageMessages.findLastIndex(isAsked);
   const liveCopy=lastAsked>pageMessages.findLastIndex(message=>message.author==='person')?lastAsked:-1;
   const asked=pageMessages.flatMap((message,at)=>{
    const card=isAsked(message)&&message.cards?.[0]?.kind==='reply'?message.cards[0].card:null;
    if(!card||card.kind!=='question') return [message];
-   if(at===liveCopy&&liveQuestion!==null&&card.question===liveQuestion) return [];
+   if(at===liveCopy&&liveQuestion?.text===card.question&&(liveQuestion.settled||card.state==='open')) return [];
    if(card.state!=='open') return [message];
    return runFollowed?[]:[{...message,cards:[{kind:'reply' as const,card:{...card,state:'closed' as const}}]}];
   });
