@@ -656,7 +656,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const said=engine.page?.messages.at(-1);
  // The person's message the Run that did not finish carried: the last one, or the one before the turn the session holds
  // for it when it was stopped (#1330).
- const asked=said?.author==='agent'&&said.stopped?engine.page?.messages.at(-2):said;
+ const retried=said?.author==='agent'&&said.stopped?engine.page?.messages.at(-2):said;
  // A kept message newer than the session's last one is the one a person means to retry; it was never stored, so the
  // no-reply action on the older message is not offered (#1101).
  const keptNewer=sent.waiting.some(message=>message.ended&&message.created_at>(said?.created_at??''));
@@ -679,13 +679,13 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   } catch { return null; }
  };
  const askAgain=async()=>{
-  if(asked?.author!=='person'||asking) return;
+  if(retried?.author!=='person'||asking) return;
   setAsking(true);
-  const key=againKeys.current.get(asked.id)??crypto.randomUUID(); againKeys.current.set(asked.id,key);
+  const key=againKeys.current.get(retried.id)??crypto.randomUUID(); againKeys.current.set(retried.id,key);
   // The message's images go again with its words (#880), read back from the session that holds them: gtmworks has no copy.
-  const images=await imagesOf(asked);
+  const images=await imagesOf(retried);
   if(!images) { setAsking(false); toast(t('conversationFailed'),{icon:'alert'}); return; }
-  const fields={company,conversation:conversation.id,message:asked.body,messageId:asked.id,sendKey:key,rerun:true};
+  const fields={company,conversation:conversation.id,message:retried.body,messageId:retried.id,sendKey:key,rerun:true};
   const {failure,answer}=images.length?await postMessageWithFilesAnswer(fields,images):await postMessageAnswer(fields);
   setAsking(false);
   if(failure) toast(t(failure),{icon:'alert'});
@@ -710,7 +710,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
   {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>run.follow()} details={!!agent} live={{...(stored?{view:null,reply:'',working:false}:{view:run.view,reply:run.reply,working:run.working,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
-   ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,again:asking||!run.unfinished?.run||asked?.run!==run.unfinished.run?undefined:()=>void askAgain()}}/>}
+   ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,again:asking||!run.unfinished?.run||retried?.run!==run.unfinished.run?undefined:()=>void askAgain()}}/>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}
   {engine.failed&&engine.page&&<p className="note convo-status" role="alert" data-outcome="refresh" data-refresh>{c('conversationNoRefresh')} <button type="button" className="link-btn" onClick={engine.refresh}>{c('conversationTryAgain')}</button></p>}
  </div></div>;

@@ -433,3 +433,15 @@ test('a stopped turn keeps its name, its steps, its words and the stop note, and
  await live.getByRole('button', { name: 'Try again' }).click();
  expect(again).toHaveBeenCalledOnce();
 });
+
+// #1330: a Card the stopped turn made exists, so its row is still under the turn, with its stop note.
+test('a stopped turn that made a Card still shows the Card\'s row and the way to it', async () => {
+ const card = { id: 't_f39fce89', title: 'Plan the March ads', agent: { id: 'a-ads', name: 'Ads', face: 'c-3' } };
+ const stopped = { id: 2, author: 'agent' as const, author_name: 'Mona', body: '', created_at: at, stopped: true as const,
+  steps: { list: [{ tool: 'kanban_create', preview: null, state: 'done' as const, card }, { tool: 'terminal', preview: 'npm test', state: 'failed' as const }], seconds: 540 } };
+ const screen = await render(transcript(talk([sent, stopped])));
+ await expect.element(screen.getByText('Card made for Ads · Plan the March ads')).toBeVisible();
+ await expect.element(screen.getByRole('link', { name: 'Open the card' })).toHaveAttribute('href', '/c/rs-learning/work/board?card=t_f39fce89');
+ await expect.element(screen.getByText('Stopped. Mona stopped before replying')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Used 2 tools · 9 min' })).toBeVisible();
+});
