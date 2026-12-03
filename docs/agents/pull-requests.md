@@ -30,14 +30,16 @@ The `main` ruleset requires the merge queue (#1219, `docs/testing.md`). An armed
 its requirements are met, and GitHub removes it when its group's `check` fails. Nothing tells the session: no comment, no
 review and no activity event; the timeline gets `removed_from_merge_queue` and auto-merge is turned off (the drill,
 `docs/merge-queue-drill.md`, #1342). So while a pull request is queued, read its timeline until it is `merged` or
-removed: `gh api "repos/growthmora/gtmworks/issues/<n>/timeline?per_page=100"`.
+removed: `gh api "repos/growthmora/gtmworks/issues/<n>/timeline?per_page=100&page=<N>"`, the last page (the timeline
+is oldest first).
 
 Once removed, read the failed run of its group: the `merge_group` run whose branch is `gh-readonly-queue/main/pr-<n>-…`
 (`gh api "repos/growthmora/gtmworks/actions/runs?event=merge_group&per_page=20"`).
 
-- A failure in what the pull request changed, or in how it meets a pull request ahead of it in the queue (two
-  migrations with one version, #1071; two rows for one case, the drill): its own run stays green, because it never saw
-  the other change. Once that pull request has merged, merge `main` into the branch so its own run fails the same way,
-  fix it there, push, and arm auto-merge again.
+- A failure in what the pull request changed is fixed on its branch: push, and arm auto-merge again.
+- A failure in how it meets a pull request ahead of it in the queue (two migrations with one version, #1071; two rows
+  for one test case in `tests/rows/`, the drill): its own run stays green, because it never saw the other change. Once
+  that pull request has merged, merge `main` into the branch so its own run fails the same way, fix it there, push,
+  and arm auto-merge again.
 - A failure in a test it did not touch is an unstable test: arm auto-merge again, which queues it again, and open a
   `flaky` issue for the test unless one is open (`docs/testing.md`, Setting a test aside).

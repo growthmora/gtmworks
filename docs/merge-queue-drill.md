@@ -16,8 +16,8 @@ green. Two things go further than the document said, and are now in it:
 
 1. **A group's run decides its suites over its own entry only.** A group's `merge_group` event names as its base the
    head of the group ahead of it, not `main`. So a group stacked on another group's pull request runs the long suites
-   only when its own change needs them; the static checks and node tests (`fast`) always run, on the whole combined
-   tree, which is where both collisions of this kind (#1071 and the drill) are caught.
+   only when its own change needs them; `fast` (the static checks, the node tests and the component tests) always runs,
+   on the whole combined tree, which is where both collisions of this kind (#1071 and the drill) are caught.
 2. **Two groups that pass together move `main` in one push** (#1324, seen): #1340 and #1343 merged in the same second,
    and `main` went from `5f1ea10` to `9f63630` with one push run. #1340's own commit `274be04` has a group run and no
    push run, so no release can be proven for it; the next commit can.
@@ -32,7 +32,7 @@ the queue was turned on and was the first to become green after it. Nobody queue
 | --- | --- |
 | Its group | `gh-readonly-queue/main/pr-1340-5f1ea10…`: #1340 alone on `main` at `5f1ea10` |
 | The group's run | [CI 47176450818](https://github.com/growthmora/gtmworks/actions/runs/47176450818), `merge_group`, 18:40:28Z to 19:05:57Z |
-| Its suites | `changes` answered `components`, `database`, `integration` and `install` all true; 37 jobs passed, the rest are the jobs a push to `main` runs alone (`budgets`, `install-measure`, `flaky-record` only after a failure) |
+| Its suites | `changes` answered `components`, `database`, `integration` and `install` all true; 37 of its 39 jobs passed (`flaky-record` among them, with no retried test to record); the other two, `budgets` and `install-measure`, run on a push to `main` only and were skipped |
 | `check` | success, 19:05:56Z |
 | Merged | 19:06:21Z, squashed as `274be04`; the queue removed the entry with the merge (`removed_from_merge_queue`, `github-merge-queue[bot]`) and the branch was deleted |
 | Time in the queue | 26 min 12 s |
@@ -76,9 +76,10 @@ was clean and failed it with the one message above.
 Times in the queue: #1343, 17 min 23 s to its merge; #1344, 12 min 15 s to its removal.
 
 `main` before: the push run of `5f1ea10`, [CI 47165088033](https://github.com/growthmora/gtmworks/actions/runs/47165088033),
-`check` success (its `install-measure` job failed; it is no stage of `check`, #408). `main` after: the push run of
-`9f63630`, [CI 47181281630](https://github.com/growthmora/gtmworks/actions/runs/47181281630), result under
-**Provenance**.
+had its required `check` green; the run as a whole is marked failed, by its `install-measure` job, which is no stage of
+`check` (#408). `main` after: the push run of `9f63630`,
+[CI 47181281630](https://github.com/growthmora/gtmworks/actions/runs/47181281630), 19:06:23Z to 19:26:33Z, every job
+and `check` green.
 
 What the removal looks like to the pull request's session: no comment and no review; a `removed_from_merge_queue`
 event on the timeline, auto-merge disarmed, and a failed `merge_group` run whose branch names the pull request
@@ -89,9 +90,20 @@ rule in `docs/agents/pull-requests.md` tells a session to read it itself.
 
 #1344 was closed unmerged. #1343's branch was deleted by the merge; #1344's branch
 `claude/merge-queue-collision-0dzc8a-drill-b` could not be deleted from the cloud session (the proxy refuses a branch
-deletion), so it is asked of Omar on #1342. The row #1343 merged is removed by #1342's own pull request, which leaves
+deletion), so it is asked of Omar on #1342 (`ASK-HERMES:`). The row #1343 merged is removed by #1342's own pull request, which leaves
 `tests/rows/frame.spec.ts.md` as it was at `5f1ea10`.
 
 ## Provenance
 
-PROVENANCE_PENDING
+The release workflow followed both CI runs of `9f63630`. The one after its group's run,
+[Release 47181604904](https://github.com/growthmora/gtmworks/actions/runs/47181604904) (19:08:08Z), skipped every job: a
+`merge_group` run proves no release. The one after its push run,
+[Release 47185041447](https://github.com/growthmora/gtmworks/actions/runs/47185041447) (19:26:37Z), passed `provenance`
+at 19:26:49Z:
+
+```
+provenance: 9f63630ab86457908e363fc6fa66d2b028e95129 passed the required check in CI run 47181281630 on a push to main
+```
+
+`9f63630` is #1343's squash, the head of a group that came through the queue. #1340's `274be04`, merged in the same
+push, has no push run and so no provenance of its own (#1324).
