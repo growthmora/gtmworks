@@ -5141,40 +5141,6 @@ end $$;
 ALTER FUNCTION public.guard_alone_mode() OWNER TO postgres;
 
 --
--- Name: guard_card_channel(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.guard_card_channel() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
-begin
- if current_user in ('anon','authenticated','service_role')
-  and (tg_op='INSERT' and new.channel_id is not null or tg_op='UPDATE' and new.channel_id is distinct from old.channel_id) then
-  raise exception 'cardChannelProtected' using errcode='42501'; end if;
- return new;
-end $$;
-
-ALTER FUNCTION public.guard_card_channel() OWNER TO postgres;
-
---
--- Name: guard_card_conversation(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.guard_card_conversation() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
-begin
- if current_user in ('anon','authenticated','service_role')
-  and (tg_op='INSERT' and new.conversation_id is not null or tg_op='UPDATE' and new.conversation_id is distinct from old.conversation_id) then
-  raise exception 'cardConversationProtected' using errcode='42501'; end if;
- return new;
-end $$;
-
-ALTER FUNCTION public.guard_card_conversation() OWNER TO postgres;
-
---
 -- Name: guard_company_profile_agent(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5240,27 +5206,6 @@ end $$;
 ALTER FUNCTION public.guard_member() OWNER TO postgres;
 
 --
--- Name: guard_note_edit(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.guard_note_edit() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
-begin
- if auth.uid() is distinct from old.author_id then raise exception 'noteNotYours' using errcode='42501'; end if;
- if now() >= old.created_at + interval '5 minutes' then raise exception 'noteLocked' using errcode='42501'; end if;
- if to_jsonb(new) - 'body' - 'edited_at' <> to_jsonb(old) - 'body' - 'edited_at'
-  or btrim(coalesce(new.body,''), E' \t\r\n') = '' or length(new.body) > 20000 then
-  raise exception 'noteFailed' using errcode='22023'; end if;
- if new.body = old.body then return null; end if;
- new.edited_at := now();
- return new;
-end $$;
-
-ALTER FUNCTION public.guard_note_edit() OWNER TO postgres;
-
---
 -- Name: guard_shared_space_agent(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5274,35 +5219,6 @@ begin
 end $_$;
 
 ALTER FUNCTION public.guard_shared_space_agent() OWNER TO postgres;
-
---
--- Name: guard_work_assignee(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.guard_work_assignee() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
-begin
- if auth.uid() is not null and public.is_member(new.company_id)
-  and not exists(select 1 from public.members m where m.company_id=new.company_id and m.person_id=new.person_id and m.removed_at is null) then
-  raise exception 'memberNotFound' using errcode='P0002';
- end if;
- return new;
-end $$;
-
-ALTER FUNCTION public.guard_work_assignee() OWNER TO postgres;
-
---
--- Name: guard_work_stage_kind(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.guard_work_stage_kind() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$ begin if new.kind<>old.kind or new.company_id<>old.company_id then raise exception 'stage identity cannot change'; end if; return new; end $$;
-
-ALTER FUNCTION public.guard_work_stage_kind() OWNER TO postgres;
 
 --
 -- Name: hand_turn_message(text, text, text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
@@ -9133,18 +9049,6 @@ end $$;
 ALTER FUNCTION public.refuse_log_change() OWNER TO postgres;
 
 --
--- Name: refuse_note_delete(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.refuse_note_delete() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
-begin raise exception 'noteIsPermanent' using errcode='42501'; end $$;
-
-ALTER FUNCTION public.refuse_note_delete() OWNER TO postgres;
-
---
 -- Name: refuse_run_model(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9904,21 +9808,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.reset_agent_look(c uuid, agent uuid) OWNER TO postgres;
-
---
--- Name: resolve_waiting_on_card(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.resolve_waiting_on_card() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- update public.waiting_items set resolved_at=now() where company_id=new.company_id and card_id=new.card_id and person_id=new.actor_id and resolved_at is null;
- return new;
-end $$;
-
-ALTER FUNCTION public.resolve_waiting_on_card() OWNER TO postgres;
 
 --
 -- Name: resolve_waiting_on_reply(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -10851,36 +10740,6 @@ $$;
 ALTER FUNCTION public.shared_space_profile(c uuid) OWNER TO postgres;
 
 --
--- Name: stamp_card_visit(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.stamp_card_visit() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$ begin
- if tg_op='UPDATE' and (new.company_id,new.person_id,new.card_id) is distinct from (old.company_id,old.person_id,old.card_id) then raise exception 'visit identity cannot change'; end if;
- new.opened_at=clock_timestamp();
- return new;
-end $$;
-
-ALTER FUNCTION public.stamp_card_visit() OWNER TO postgres;
-
---
--- Name: stamp_note_time(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.stamp_note_time() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
-begin
- if current_user = 'authenticated' then new.created_at := now(); end if;
- return new;
-end $$;
-
-ALTER FUNCTION public.stamp_note_time() OWNER TO postgres;
-
---
 -- Name: start_app_sign_in(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11520,32 +11379,6 @@ CREATE FUNCTION public.work_can_edit(c uuid) RETURNS boolean
     AS $$ select exists(select 1 from public.members where company_id=c and person_id=auth.uid() and removed_at is null and role in ('owner','manager','contributor')); $$;
 
 ALTER FUNCTION public.work_can_edit(c uuid) OWNER TO postgres;
-
---
--- Name: work_comment_author(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.work_comment_author() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$ begin if auth.uid() is not null then new.author_id=auth.uid(); end if; return new; end $$;
-
-ALTER FUNCTION public.work_comment_author() OWNER TO postgres;
-
---
--- Name: work_stage_key_guard(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.work_stage_key_guard() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$ begin
- if tg_op='INSERT' then
-  new.stage_key=case new.name when 'كتابة' then 'writing' when 'تصميم ومونتاج' then 'design' when 'معتمد' then 'approved' when 'مجدول للنشر' then 'scheduled' else null end;
- elsif new.stage_key is distinct from old.stage_key then raise exception 'stage identity cannot change'; end if;
- return new; end $$;
-
-ALTER FUNCTION public.work_stage_key_guard() OWNER TO postgres;
 
 --
 -- Name: write_team_chat_writer(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -18730,18 +18563,6 @@ REVOKE ALL ON FUNCTION public.guard_agent_profile_agent() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.guard_alone_mode() FROM PUBLIC;
 
 --
--- Name: FUNCTION guard_card_channel(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.guard_card_channel() FROM PUBLIC;
-
---
--- Name: FUNCTION guard_card_conversation(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.guard_card_conversation() FROM PUBLIC;
-
---
 -- Name: FUNCTION guard_company_profile_agent(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -18762,30 +18583,10 @@ GRANT ALL ON FUNCTION public.guard_member() TO authenticated;
 GRANT ALL ON FUNCTION public.guard_member() TO service_role;
 
 --
--- Name: FUNCTION guard_note_edit(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.guard_note_edit() FROM PUBLIC;
-
---
 -- Name: FUNCTION guard_shared_space_agent(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.guard_shared_space_agent() FROM PUBLIC;
-
---
--- Name: FUNCTION guard_work_assignee(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.guard_work_assignee() FROM PUBLIC;
-
---
--- Name: FUNCTION guard_work_stage_kind(); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.guard_work_stage_kind() TO anon;
-GRANT ALL ON FUNCTION public.guard_work_stage_kind() TO authenticated;
-GRANT ALL ON FUNCTION public.guard_work_stage_kind() TO service_role;
 
 --
 -- Name: FUNCTION hand_turn_message(writer text, title text, app text, at timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
@@ -20078,12 +19879,6 @@ REVOKE ALL ON FUNCTION public.refuse_hidden_agent() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.refuse_log_change() FROM PUBLIC;
 
 --
--- Name: FUNCTION refuse_note_delete(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.refuse_note_delete() FROM PUBLIC;
-
---
 -- Name: FUNCTION refuse_run_model(conversation uuid, message_key uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20290,12 +20085,6 @@ GRANT ALL ON FUNCTION public.reserve_conversation_turn(conversation uuid, c uuid
 
 REVOKE ALL ON FUNCTION public.reset_agent_look(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.reset_agent_look(c uuid, agent uuid) TO authenticated;
-
---
--- Name: FUNCTION resolve_waiting_on_card(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.resolve_waiting_on_card() FROM PUBLIC;
 
 --
 -- Name: FUNCTION resolve_waiting_on_reply(); Type: ACL; Schema: public; Owner: postgres
@@ -20593,20 +20382,6 @@ GRANT ALL ON FUNCTION public.shared_skills_work() TO service_role;
 REVOKE ALL ON FUNCTION public.shared_space_profile(c uuid) FROM PUBLIC;
 
 --
--- Name: FUNCTION stamp_card_visit(); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.stamp_card_visit() TO anon;
-GRANT ALL ON FUNCTION public.stamp_card_visit() TO authenticated;
-GRANT ALL ON FUNCTION public.stamp_card_visit() TO service_role;
-
---
--- Name: FUNCTION stamp_note_time(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.stamp_note_time() FROM PUBLIC;
-
---
 -- Name: FUNCTION start_app_sign_in(c uuid, app_key text, flow text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20770,22 +20545,6 @@ GRANT ALL ON FUNCTION public.words_of(asking jsonb) TO service_role;
 GRANT ALL ON FUNCTION public.work_can_edit(c uuid) TO anon;
 GRANT ALL ON FUNCTION public.work_can_edit(c uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.work_can_edit(c uuid) TO service_role;
-
---
--- Name: FUNCTION work_comment_author(); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.work_comment_author() TO anon;
-GRANT ALL ON FUNCTION public.work_comment_author() TO authenticated;
-GRANT ALL ON FUNCTION public.work_comment_author() TO service_role;
-
---
--- Name: FUNCTION work_stage_key_guard(); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.work_stage_key_guard() TO anon;
-GRANT ALL ON FUNCTION public.work_stage_key_guard() TO authenticated;
-GRANT ALL ON FUNCTION public.work_stage_key_guard() TO service_role;
 
 --
 -- Name: FUNCTION write_team_chat_writer(c uuid, agent uuid, delivery text); Type: ACL; Schema: public; Owner: postgres

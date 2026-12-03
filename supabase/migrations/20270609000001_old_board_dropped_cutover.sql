@@ -9,11 +9,11 @@
 -- keeps every row, including those naming an old Card by its card_id, which is a plain column of company_log.
 --
 -- The functions dropped are every one whose body names one of the 14 tables, the four that only call one of those
--- (agent_write, answer_channel_start, record_good_morning, work_stage_place), and the ten that only ran as a trigger on
--- one of the 14 and name no table (guard_card_conversation, guard_note_edit, guard_work_assignee, guard_work_stage_kind,
--- refuse_note_delete, resolve_waiting_on_card, stamp_card_visit, stamp_note_time, work_comment_author,
--- work_stage_key_guard); none is called by product code. No table
--- outside the group uses one as a default or a check. Four policies outside the group ran can_see_card or
+-- (agent_write, answer_channel_start, record_good_morning, work_stage_place), and the eleven that only ran as a trigger
+-- on one of the 14 and name no table (guard_card_channel, guard_card_conversation, guard_note_edit, guard_work_assignee,
+-- guard_work_stage_kind, refuse_note_delete, resolve_waiting_on_card, stamp_card_visit, stamp_note_time,
+-- work_comment_author, work_stage_key_guard); none is called by product code. No table outside the group uses one as a
+-- default or a check. Four policies outside the group ran can_see_card or
 -- can_see_card_file, which answer true for every Card once none is left: the restrictive note_runs policies
 -- card_agent_visible and card_agent_visible_write, and the restrictive storage policies card_file_visible and
 -- card_file_visible_write. Each restricted nothing more after the drop, so each is dropped with the function it ran.
@@ -98,6 +98,7 @@ drop function
  public.edit_card_note(uuid, bigint, text),
  public.edit_work_card(uuid, bigint, jsonb, text),
  public.good_morning_waits(uuid),
+ public.guard_card_channel(),
  public.guard_card_conversation(),
  public.guard_note_edit(),
  public.guard_work_assignee(),

@@ -14,7 +14,7 @@ insert into dropped(name) select unnest(array[
  'card_chat_person','card_wait','change_work_card','channel_board_card','channel_hand_to_agent','channel_reply_card',
  'channel_run_card','close_handover_answer','close_handover_target','close_note_run','conversation_reply_card',
  'conversation_stamp','create_card_request','create_work_card','crew','decide_approval','edit_card_note','edit_work_card',
- 'good_morning_waits','guard_card_conversation','guard_note_edit','guard_work_assignee','guard_work_stage_kind',
+ 'good_morning_waits','guard_card_channel','guard_card_conversation','guard_note_edit','guard_work_assignee','guard_work_stage_kind',
  'handover_hand_to_agent','lead_hand_to_agent','log_card_activity','log_card_comment','log_note_edit','move_work_card',
  'move_work_card_to_column','note_mentions','place_work_card','record_good_morning','refuse_note_delete',
  'remove_approval_step','reply_card_waits','required_work_stage','resolve_waiting_on_card','restore_cards',
