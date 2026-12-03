@@ -999,6 +999,27 @@ test('a CI run on another branch never enters the main release group, so it neve
  assert.equal(workflow.concurrency['cancel-in-progress'],false);
 });
 
+// #1219: a commit that came through the merge queue has two CI runs: the group's, on a gh-readonly-queue branch with the
+// merge_group event, and the push to main once the queue moved main to it. Only the push run proves it.
+test('a commit that came through the merge queue is proven by its push to main, never by its group\'s run (#1219)', t => {
+ const ci={path:'.github/workflows/ci.yml',branch:'main'};
+ const queue=`gh-readonly-queue/main/pr-12-${other}`;
+ const group=ciRun(9,{event:'merge_group',head_branch:queue});
+ const files=runs=>({...reviewedTag(),compare:{status:'ahead'},published:publishedIndex(other),runs,'jobs-9':{jobs:[{name:'check',conclusion:'success'}]}});
+ const proven=provenance(t,{...ci,files:files(pages({workflow_runs:[group]},{workflow_runs:[ciRun(7)]}))});
+ assert.equal(proven.result.status,0,proven.result.stderr);
+ assert.deepEqual(proven.outputs,{sha,tag:'main',release:''});
+ assert.match(proven.result.stdout,/CI run 7 on a push to main/);
+ assert.doesNotMatch(proven.calls,/actions\/runs\/9\//,'the group\'s run is never read as proof');
+ // The group's green run alone proves nothing.
+ const alone=provenance(t,{...ci,files:files(pages({workflow_runs:[group]}))});
+ assert.notEqual(alone.result.status,0);
+ assert.deepEqual(alone.outputs,{});
+ // The group's run starts no release and takes no place in main's release group.
+ assert.match(workflow.jobs.provenance.if,/workflow_run\.event == 'push'/);
+ assert.notEqual(groupOf({path:'.github/workflows/ci.yml',event:'merge_group',head_branch:queue,head_sha:sha}),'main');
+});
+
 test('the README names the one-time step that makes the private package public, and backing up before an update', () => {
  const releases=readFileSync('README.md','utf8').split(/^## Releases$/m)[1]?.split(/^## /m)[0];
  assert.ok(releases,'README has a Releases section');

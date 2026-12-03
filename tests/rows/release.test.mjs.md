@@ -1,1 +1,1 @@
-| `release.test.mjs` | Releases pin every image, publish one tested image and are proven before publishing. (decision 0015) | 4.8 s | install job | keep (decision 0015) |
+| `release.test.mjs` | Releases pin every image, publish one tested image and are proven before publishing; a commit that came through the merge queue is proven by its push to `main`, never by its group's run (#1219). (decision 0015) | 4.8 s | install job | keep (decision 0015) |
