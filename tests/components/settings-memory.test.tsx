@@ -59,7 +59,7 @@ test('the Settings memory body draws the same rows as the details panel, and a V
  expect(rows(settings)).toEqual(notes.map(note => note.text));
  expect(settings.container.querySelectorAll('button')).toHaveLength(0);
  await settings.unmount();
- const panel = await render(<LanguageProvider language="en"><div className="gw"><div className="dp-sections">{detailsTabs({ t: i18n('en').t, slug: 'rs-learning', agent: agent.id, fileCount: 0, logCount: 0, memory }).memory}</div></div></LanguageProvider>);
+ const panel = await render(<LanguageProvider language="en"><div className="gw"><div className="dp-sections">{detailsTabs({ t: i18n('en').t, slug: 'rs-learning', agent: agent.id, agentName: 'SEO', logCount: 0, memory }).memory}</div></div></LanguageProvider>);
  expect(rows(panel)).toEqual(notes.map(note => note.text));
 });
 

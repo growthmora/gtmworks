@@ -175,3 +175,53 @@ test('only the Conversation\'s own person downloads its files',async({page,brows
  await outside.close();
  expect(list(`select count(*)::int as n from public.conversations where id='${conversation}' and person_id='${omar}'`)[0].n).toBe(1);
 });
+
+// #1331: the Files tab of a Conversation lists that Conversation's files, read from the same session the thread is,
+// newest first, each opening by the thread's own route; nothing new is kept, and another Member reads none of them.
+test('the Files tab of a Conversation lists its files newest first, each opening as in the thread, and another Member reads none',async({page,browser})=>{
+ test.setTimeout(180000);
+ const before=kept();
+ await page.setViewportSize({width:1440,height:900});
+ const url=`data:image/png;base64,${png.toString('base64')}`;
+ const {conversation}=await openConversation(page,[
+  {role:'user',content:[{type:'text',text:'Our logo'},{type:'image_url',image_url:{url}}],timestamp:1000},
+  {role:'assistant',content:'A logo.',finish_reason:'stop',timestamp:1001},
+  {role:'user',content:'Make the plan',timestamp:90000},
+  {role:'assistant',content:`Here is the plan.\nMEDIA:/work/${profile}/report.pdf\nMEDIA:/work/${profile}/cover.png\nMEDIA:/work/${profile}/gone.txt\nMEDIA:/opt/data/secrets.txt`,finish_reason:'stop',timestamp:90001}]);
+ const details=page.getByRole('complementary',{name:'Details: Lead',exact:true});
+ await details.getByRole('tab',{name:'Files',exact:true}).click();
+ const section=details.getByRole('region',{name:/^Files \d+$/});
+ await expect(section).toHaveAccessibleName('Files 4',{timeout:20000});
+ const rows=section.getByRole('listitem');
+ await expect(rows.locator('.panel-row__t')).toHaveText(['report.pdf','cover.png','gone.txt','image-1']);
+ await expect(rows.nth(0).locator('.panel-row__d')).toHaveText(/^PDF · 14 B · \w{3}, Jan 2$/);
+ await expect(rows.nth(1).locator('.panel-row__d')).toHaveText(new RegExp(`^PNG · ${png.length} B · \\w{3}, Jan 2$`));
+ // A file the reply named that its folder no longer holds says so by its name; a tag outside the folder is never listed.
+ await expect(rows.nth(2).locator('.panel-row__d')).toHaveText('gone.txt is no longer in the agent’s folder.');
+ await expect(rows.nth(2).getByRole('link')).toHaveCount(0);
+ await expect(rows.nth(3).locator('.panel-row__d')).toHaveText(/^Image · \w{3}, Jan 1$/);
+ expect(await section.innerHTML()).not.toMatch(/\/work\/|\/opt\/data|secrets|co-/);
+ // Each row is the thread's own address for the same file, with the same bytes.
+ const thread=await page.locator('.msg [data-file]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-file')));
+ const listed=await rows.getByRole('link').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('href')));
+ const gone=await rows.nth(2).getAttribute('data-file');
+ expect(listed.map(href=>href?.split('/').at(-1)).sort()).toEqual(thread.filter(key=>key!==gone).sort());
+ const pdf=await page.request.get(listed[0]!);
+ expect(pdf.headers()['content-disposition']).toMatch(/^attachment;/);
+ expect(await pdf.text()).toBe('%PDF the plan');
+ const image=await page.request.get(listed.at(-1)!);
+ expect(Buffer.from(await image.body())).toEqual(png);
+ expect(kept(),'nothing new is kept').toEqual(before);
+ // Another Member's own Conversation with the same Agent lists none of these, and theirs is not found for them.
+ const manager='20000000-0000-0000-0000-000000000002';
+ const theirs=randomUUID(); const session=`gtmworks-${randomUUID()}`;
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${theirs}','${company}','${manager}','${lead}','Lead','${session}')`);
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi.',finish_reason:'stop',timestamp:2}]});
+ const context=await browser.newContext(); const other=await context.newPage();
+ await signIn(other,'manager@example.com','/c/rs-learning/home');
+ expect((await other.request.get(`/c/rs-learning/files/conversation/${conversation}`)).status()).toBe(404);
+ const own=await other.request.get(`/c/rs-learning/files/conversation/${theirs}`);
+ expect(own.status()).toBe(200);
+ expect(await own.json()).toEqual({files:[]});
+ await context.close();
+});
