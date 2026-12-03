@@ -49,19 +49,21 @@ export function namedIn(names, text, { word = [] } = {}) {
  * reads it, so strings, template literals, regex literals and JSX text are kept whole: a `//` or a quote inside one hides
  * nothing, as an address in a string (#1144), `/\/\//` or `/"/` (#1198), or an apostrophe in JSX text (#1291). A
  * comment is what lies in the trivia between two tokens: `{/* … *\/}` and a comment inside a tag are blanked too.
- * `file` names the text's kind: a `.ts` file is read without JSX, so its `<T>value` stays a cast; any other is read
- * with it.
+ * `file` names the text's kind: a `.ts` file is read without JSX, so its `<T>value` stays a cast; any other, a plain
+ * `.js` or `.mjs` among them, is read with it. A text that does not parse throws.
  * @param {string} text @param {string} [file]
  */
 export function withoutComments(text, file = 'code.tsx') {
  const kind = /\.[cm]?ts$/.test(file) ? ts.ScriptKind.TS : /\.tsx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.JSX;
  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
+ // A text the parser cannot read could hide a comment from it: the check fails on it rather than pass it.
+ const error = /** @type {{parseDiagnostics?: ts.Diagnostic[]}} */ (source).parseDiagnostics?.[0];
+ if (error) throw new Error(`${file} does not parse: ${ts.flattenDiagnosticMessageText(error.messageText, ' ')}`);
  const chars = text.split('');
- /** Blanks every comment in the trivia from `pos` to `end`, its newlines kept. @param {number} pos @param {number} end */
- const blank = (pos, end) => {
+ /** Blanks every comment in the trivia that starts at `pos`, its newlines kept. @param {number} pos */
+ const blank = pos => {
   // A comment on the previous token's line is its trailing one; the rest lead the next token.
   for (const comment of [...ts.getTrailingCommentRanges(text, pos) || [], ...ts.getLeadingCommentRanges(text, pos) || []]) {
-   if (comment.end > end) break;
    for (let at = comment.pos; at < comment.end; at += 1) if (text[at] !== '\n') chars[at] = ' ';
   }
  };
@@ -70,7 +72,7 @@ export function withoutComments(text, file = 'code.tsx') {
   // JSX text has no trivia: what looks like a comment in it is text. A JSDoc node lies inside a comment.
   if (node.kind === ts.SyntaxKind.JsxText || (node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode)) return;
   const children = node.getChildren(source);
-  if (children.length === 0) blank(node.pos, node.getStart(source));
+  if (children.length === 0) blank(node.pos);
   else children.forEach(visit);
  };
  visit(source);

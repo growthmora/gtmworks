@@ -40,6 +40,9 @@ test('the check finds the archive mark\'s columns and functions named in code, a
  assert.deepEqual(archiveNames("const a = <p>see http://x</p>;\ndb.rpc('archive_conversations') // archived_at"), [{ name: 'archive_conversations', line: 2 }]);
  // A comment inside JSX, in braces or a tag, is still blanked.
  assert.deepEqual(archiveNames("const a = <p>{/* archived_at */}<b /* archive_conversations */ x={1} /></p>;"), []);
+ // A `.ts` file is read without JSX: its `<T>value` is a cast, and the comment after it is blanked.
+ assert.deepEqual(archiveNames("const a = <T>b; // archived_at\ndb.rpc('archive_conversations')", 'x.ts'), [{ name: 'archive_conversations', line: 2 }]);
+ assert.throws(() => archiveNames('const a = (;', 'x.ts'), /x\.ts does not parse/);
  // The Engine's own flag, a word that only ends in a name, and a comment are not the columns.
  assert.deepEqual(archiveNames("set_session_archived(); session.archived; log_conversations_archived; // archived_at of a row"), []);
 });
