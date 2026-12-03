@@ -126,6 +126,10 @@ test('a path or a name that leaves the Agent\'s folder is refused for upload, ne
   }
   // A new folder the Library could not open (a ninth name) is refused too.
   assert.deepEqual(await makeAgentFolder(at,{folder:Array(8).fill('a').join('/'),name:'x'}),{state:'invalid'});
+  // Nor one whose whole path is longer than the Library opens, though its parent and its name each pass (Codex, #1283).
+  const long=Array(5).fill('a'.repeat(100)).join('/');
+  assert.equal(long.length,504);
+  assert.deepEqual(await makeAgentFolder(at,{folder:long,name:'b'.repeat(100)}),{state:'invalid'});
   assert.equal(fake.settings.managementRequests.length,before,'the Engine was never asked');
   assert.deepEqual(fake.settings.libraryWrites,[]);
   // The plugin refuses the same on its own (gtmworks-plugin/library.py), for a caller that skipped this guard.
