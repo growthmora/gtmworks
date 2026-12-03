@@ -29,4 +29,4 @@ A session starts with only `/implement issue #<n>: <title>` (Omar, 2026-11-26):
 - Tests, CI, `ci.sh` (`./ci.sh fast` is the quick loop): `docs/agents/checks.md`.
 - Reviewing a PR: `docs/agents/code-review-rules.md`.
 - A change a person can see, a `ROADMAP.md` line, or GitHub refusing to arm auto-merge: `docs/agents/pull-requests.md`.
-- Issues and labels (GitHub Issues on `omarabdo516/gtmworks`): `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, `docs/agents/domain.md`. Matt's skills, vendored in `.claude/skills/`: `docs/agents/matt-pocock-skills.md`.
+- Issues and labels (GitHub Issues on `growthmora/gtmworks`): `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, `docs/agents/domain.md`. Matt's skills, vendored in `.claude/skills/`: `docs/agents/matt-pocock-skills.md`.
