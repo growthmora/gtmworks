@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { load } from 'js-yaml';
 import { installJob } from './install-job.mjs';
-import { repository, movingTo } from '../lib/repository.mjs';
+import { repository } from '../lib/repository.mjs';
 import { stampGet } from '../scripts/repository.mjs';
 
 // The one line (#51) and the gtmworks command it leaves (#52), run with docker and curl replaced: GitHub Releases is a
@@ -15,9 +15,6 @@ import { stampGet } from '../scripts/repository.mjs';
 const getScript=resolve('scripts/get.sh');
 const getText=readFileSync(getScript,'utf8');
 const repo=repository;
-// The path a main build is published under after the repository moves (#1217); the fake registry has no image there
-// unless a test puts one (NEW_MAIN: a build's hex, or private).
-const moved=`${movingTo}/gtmworks`;
 const hex=letter=>letter.repeat(64);
 const releases={
  'v1.2.3':{hex:hex('a'),migrations:['001.sql']},
@@ -105,18 +102,12 @@ case "$*" in
   [ "$8" = supabase/postgres:17@sha256:${'f'.repeat(64)} ] || exit 8
   cat > /dev/null; [ -z "\${ARCHIVE_UNREADABLE:-}" ] || { echo 'ERROR:  relation "gtmworks_install.schema_migrations" does not exist'; exit 0; }
   printf '\\t 1: migrations = "%s"\\t(typeid = 25, len = -1, typmod = -1, byval = f)\\n' "\${ARCHIVE_MIGRATIONS-001.sql}"; exit 0;;
- "pull ghcr.io/\${MOVED:-${moved}}:main")
-  case "\${NEW_MAIN:-}" in
-   '') echo "Error response from daemon: manifest unknown" >&2; exit 1;;
-   private) echo "Error response from daemon: denied" >&2; exit 1;;
-  esac; echo "Digest: sha256:$NEW_MAIN"; exit 0;;
  pull\\ *) echo "Digest: \${2##*@}"; exit 0;;
  'image inspect --format {{.Created}} '*)
   # When each build was made: a fixture file per digest, written by the test; none reads as no time.
   [ -f "$FIXTURE/built/\${5##*sha256:}" ] || exit 1; cat "$FIXTURE/built/\${5##*sha256:}"; exit 0;;
  'image inspect'*)
   case "$*" in
-   *"ghcr.io/\${MOVED:-${moved}}:main") printf 'ghcr.io/%s@sha256:%s\\n' "\${MOVED:-${moved}}" "$NEW_MAIN";;
    *-sandbox*) printf 'ghcr.io/${repo}-sandbox@sha256:%s\\n' "$SANDBOX_HEX";;
    *) printf 'mirror.example/gtmworks@sha256:%s\\nghcr.io/%s@sha256:%s\\n' "$MAIN_HEX" "\${PRESENT:-${repo}}" "$MAIN_HEX";;
   esac; exit 0;;
@@ -945,98 +936,69 @@ test('a main install goes back to the exact main build it ran, by its digest and
  assert.match(unknown.stderr,/are not kept in .*Nothing was changed\./);
 });
 
-// #1217: after the repository moves, a main build is published under the new owner's path, while the present owner's
-// :main stays for ever on the last build before the move (#1216). The fake registry stands in for GitHub's: NEW_MAIN puts
-// an image under the new path (a build's hex, or private), MAIN_HEX is the present path's :main, and each build's time is
-// a fixture file.
+// #1222: the move to the organization is done (#1218), so an install on main pulls the repository's own image path and
+// no other. Each build's time is a fixture file.
 const built=(m,hexes)=>{ mkdirSync(join(m.env.FIXTURE,'built'),{recursive:true}); for(const [build,at] of Object.entries(hexes)) writeFileSync(join(m.env.FIXTURE,'built',build),`${at}\n`); };
-const movedRef=build=>`ghcr.io/${moved}:main@sha256:${build}`;
+const mainPulls=m=>m.docker().split('\n').filter(line=>/^pull \S+:main$/.test(line));
 
-test('an install on main updates from the present path while the new owner has no main image, or only a private one, with no error', t => {
- for(const newMain of ['','private']) {
-  const m=machine(t);
-  ok(m.line(['--channel','main']));
-  const newer=hex('9');
-  writeFileSync(join(m.env.FIXTURE,'migrations',newer),'001.sql\n002.sql\n003.sql\n004.sql\n');
-  built(m,{[mainHex]:'2026-12-01T10:00:00.5Z',[newer]:'2026-12-02T10:00:00Z'});
-  m.clear();
-  const updated=m.gtmworks(['update'],{extra:{MAIN_HEX:newer,NEW_MAIN:newMain}});
-  ok(updated,newMain);
-  assert.match(m.docker(),new RegExp(`^pull ghcr\\.io/${moved}:main\\npull ghcr\\.io/${repo}:main$`,'m'),newMain);
-  assert.equal(m.file('.install-release'),`ghcr.io/${repo}:main@sha256:${newer}\n`,newMain);
-  assert.equal(updated.stderr,'',`${newMain}: the path passed over reports no error`);
- }
-});
-
-test('an install on main installs a newer public build under the new owner, and then keeps to it', t => {
+test('an install on main pulls the repository\'s own image path and no other, to install and to update', t => {
  const m=machine(t);
  ok(m.line(['--channel','main']));
- const after=hex('7');
- writeFileSync(join(m.env.FIXTURE,'migrations',after),'001.sql\n002.sql\n003.sql\n004.sql\n');
- built(m,{[mainHex]:'2026-12-01T10:00:00Z',[after]:'2026-12-03T09:00:00.123Z'});
+ assert.deepEqual(mainPulls(m),[`pull ghcr.io/${repo}:main`]);
+ const newer=hex('9');
+ writeFileSync(join(m.env.FIXTURE,'migrations',newer),'001.sql\n002.sql\n003.sql\n004.sql\n');
+ built(m,{[mainHex]:'2026-12-01T10:00:00.5Z',[newer]:'2026-12-02T10:00:00Z'});
  m.clear();
- const updated=m.gtmworks(['update'],{extra:{NEW_MAIN:after}});
+ const updated=m.gtmworks(['update'],{extra:{MAIN_HEX:newer}});
  ok(updated);
- assert.match(updated.stdout,new RegExp(`^Pulled the newest main build: ghcr\\.io/${moved}:main$`,'m'));
- assert.doesNotMatch(m.docker(),new RegExp(`^pull ghcr\\.io/${repo}:main$`,'m'),'the present path is not read once the new one answers');
- assert.equal(m.file('.install-release'),`${movedRef(after)}\n`);
- // Its install script pins the image it was pulled from, and it is still a main build: kept by its digest to go back.
- assert.match(m.file('install.sh'),new RegExp(`^release_image=${movedRef(after).replace(/[.]/g,'\\.')}$`,'m'));
- assert.equal(m.file('.gtmworks-version'),'main\n');
- assert.ok(existsSync(join(m.dir,`.gtmworks-main/${mainHex}/install.sh`)),'the build before is kept to go back to');
- assert.equal(updated.stdout.trim().split('\n').at(-1),`To go back to main@sha256:${mainHex}: gtmworks update --version main@sha256:${mainHex}`);
- // The updater reports it by its digest, whichever path it came from.
- m.setRow('button=t auto=f state=requested due=t');
- m.clearUpdates();
- ok(m.gtmworks(['updater'],{extra:{NEW_MAIN:after}}));
- assert.deepEqual(m.updates().at(-1),`current main@sha256:${after}`);
+ assert.deepEqual(mainPulls(m),[`pull ghcr.io/${repo}:main`]);
+ assert.match(updated.stdout,new RegExp(`^Pulling the newest main build: ghcr\\.io/${repo}:main$`,'m'));
+ assert.equal(m.file('.install-release'),`ghcr.io/${repo}:main@sha256:${newer}\n`);
 });
 
-test('an install on main never installs a build older than its own, from either path', t => {
+test('an install made before the move, recorded under the owner it came from, updates from the repository\'s own path and never to an older build', t => {
  const m=machine(t);
  ok(m.line(['--channel','main']));
- const after=hex('7'), stale=hex('6');
- for(const build of [after,stale]) writeFileSync(join(m.env.FIXTURE,'migrations',build),'001.sql\n002.sql\n003.sql\n004.sql\n');
- built(m,{[stale]:'2026-11-30T23:59:59Z',[mainHex]:'2026-12-01T10:00:00Z',[after]:'2026-12-03T09:00:00Z'});
- // An older build under the new owner is not installed over the present one's.
+ // The install as a main build of the earlier owner left it: its record and its install script name that owner's path.
+ const before=`ghcr.io/an-earlier-owner/gtmworks:main@sha256:${mainHex}`;
+ writeFileSync(join(m.dir,'.install-release'),`${before}\n`);
+ writeFileSync(join(m.dir,'install.sh'),m.file('install.sh').replace(/^release_image=.*$/m,`release_image=${before}`));
+ const stale=hex('6'), newer=hex('9');
+ for(const build of [stale,newer]) writeFileSync(join(m.env.FIXTURE,'migrations',build),'001.sql\n002.sql\n003.sql\n004.sql\n');
+ built(m,{[stale]:'2026-11-30T23:59:59Z',[mainHex]:'2026-12-01T10:00:00Z',[newer]:'2026-12-03T09:00:00Z'});
+ // An older build under the repository's own path is not installed over it.
  m.clear();
- const fromNew=m.gtmworks(['update'],{extra:{NEW_MAIN:stale}});
- ok(fromNew);
- assert.match(fromNew.stdout,/is not newer than the one .* runs .*: nothing to update\./);
- assert.equal(m.file('.install-release'),`${mainRef}\n`);
+ const older=m.gtmworks(['update'],{extra:{MAIN_HEX:stale}});
+ ok(older);
+ assert.match(older.stdout,/is not newer than the one .* runs .*: nothing to update\./);
+ assert.equal(m.file('.install-release'),`${before}\n`);
  assert.deepEqual(m.installer(),[],'nothing was backed up or installed');
- // After the move: running the new owner's build, with the new path out of reach (private again, or the registry
- // refusing), the present path's :main is the last build before the move, and is never installed over it.
- ok(m.gtmworks(['update'],{extra:{NEW_MAIN:after}}));
- assert.equal(m.file('.install-release'),`${movedRef(after)}\n`);
- for(const newMain of ['private','']) {
-  m.clear();
-  const back=m.gtmworks(['update'],{extra:{NEW_MAIN:newMain}});
-  ok(back,newMain);
-  assert.match(back.stdout,new RegExp(`The newest main build this machine can read, ghcr\\.io/${repo}:main@sha256:${mainHex}, is not newer`),newMain);
-  assert.equal(m.file('.install-release'),`${movedRef(after)}\n`,newMain);
-  assert.deepEqual(m.installer(),[],newMain);
- }
+ // A newer one is, from the repository's own path, the earlier owner's never read.
+ m.clear();
+ ok(m.gtmworks(['update'],{extra:{MAIN_HEX:newer}}));
+ assert.deepEqual(mainPulls(m),[`pull ghcr.io/${repo}:main`]);
+ assert.doesNotMatch(m.docker(),/^(pull|run)\b.*an-earlier-owner/m,'the earlier owner\'s path is pulled from nowhere');
+ assert.equal(m.file('.install-release'),`ghcr.io/${repo}:main@sha256:${newer}\n`);
 });
 
 test('with its one place pointed at another owner, the installer, the updater and the files it installs name that owner', t => {
- const named={owner:'another-owner',movingTo:'another-org'};
+ const named={owner:'another-owner'};
  const m=machine(t);
  const stamped=join(m.root,'get.sh');
  writeFileSync(stamped,stampGet(getText,named));
- const extra={GET_SOURCE:stamped,MOVED:'another-org/gtmworks',PRESENT:'another-owner/gtmworks'};
+ const extra={GET_SOURCE:stamped,PRESENT:'another-owner/gtmworks'};
  // The line it prints is the new owner's raw address.
  assert.ok(spawnSync('sh',[stamped,'--help'],{encoding:'utf8'}).stderr.includes('curl -fsSL https://raw.githubusercontent.com/another-owner/gtmworks/main/scripts/get.sh | sh'));
- // The updater on main reads the owner it is moving to first, then the present one; the files it installs pin that image.
+ // The updater on main reads that owner's path alone; the files it installs pin that image.
  ok(m.spawnIn(['sh',stamped,'--channel','main'],{extra}));
- assert.match(m.docker(),/^pull ghcr\.io\/another-org\/gtmworks:main\npull ghcr\.io\/another-owner\/gtmworks:main$/m);
+ assert.deepEqual(mainPulls(m),['pull ghcr.io/another-owner/gtmworks:main']);
  assert.equal(m.file('.install-release'),`ghcr.io/another-owner/gtmworks:main@sha256:${mainHex}\n`);
  assert.match(m.file('install.sh'),new RegExp(`^release_image=ghcr\\.io/another-owner/gtmworks:main@sha256:${mainHex}$`,'m'));
  assert.equal(m.file('gtmworks.sh'),readFileSync(stamped,'utf8'),'the command kept is the get.sh that names it');
  const newer=hex('9');
  writeFileSync(join(m.env.FIXTURE,'migrations',newer),'001.sql\n002.sql\n003.sql\n004.sql\n');
- ok(m.gtmworks(['update'],{extra:{...extra,NEW_MAIN:newer}}));
- assert.equal(m.file('.install-release'),`ghcr.io/another-org/gtmworks:main@sha256:${newer}\n`);
+ ok(m.gtmworks(['update'],{extra:{...extra,MAIN_HEX:newer}}));
+ assert.equal(m.file('.install-release'),`ghcr.io/another-owner/gtmworks:main@sha256:${newer}\n`);
  assert.doesNotMatch(m.docker(),new RegExp(repo),'the owner of lib/repository.json is named nowhere');
 });
 

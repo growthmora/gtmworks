@@ -26,11 +26,9 @@ set +x
 set -eu
 # Read whole before anything runs: a pipe that breaks off, or a copy replaced on disk, cannot run half a script.
 main() {
-# The repository's owner on GitHub, and the owner it is moving to (#1217): lib/repository.json names them. This file runs alone from
-# a pipe, so `node scripts/repository.mjs write` copies them into these two lines, and tests/repository.test.mjs fails
-# while they differ.
-repository_owner=omarabdo516
-moving_to=growthmora
+# The repository's owner on GitHub (#1217): lib/repository.json names it. This file runs alone from a pipe, so
+# `node scripts/repository.mjs write` copies it into this line, and tests/repository.test.mjs fails while they differ.
+repository_owner=growthmora
 repository=$repository_owner/gtmworks
 image=ghcr.io/$repository
 marker='# gtmworks get.sh: the one-line installer, and the gtmworks command it leaves behind (#51, #52).'
@@ -290,28 +288,18 @@ check_assets() {
   grep -qF "image: $release_ref" "$1/docker-compose.install.yml" \
     || fail "The downloaded docker-compose.install.yml is not from the release of $release_ref."
 }
-# The newest main build (#1217). The repository is moving to $moving_to: a main build made after the move is published
-# under that owner's image path, while the present owner's :main stays for ever on the last build before the move. So an
-# install on main pulls from the new path first, and from the present one when the new one has no image this machine can
-# read (none yet, or still private), with no error. Sets main_image, the path it pulled from, and digest.
+# The newest main build, from the repository's own image path (#1222: the move to the organization is done, #1218, so no
+# other owner's path is read). Sets main_image, the path it pulled from, and digest.
 main_build() {
-  main_image=
-  for path in ${moving_to:+ghcr.io/$moving_to/gtmworks} "$image"; do
-    if [ "$path" = "$image" ]; then
-      say "Pulling the newest main build: $path:main"
-      docker pull "$path:main"
-    else
-      docker pull "$path:main" > /dev/null 2>&1 || continue
-      say "Pulled the newest main build: $path:main"
-    fi
-    main_image=$path
-    break
-  done
+  main_image=$image
+  say "Pulling the newest main build: $main_image:main"
+  docker pull "$main_image:main"
   digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$main_image:main" \
     | sed -n "s#^$main_image@\(sha256:[a-f0-9]\{64\}\)\$#\1#p" | head -n 1)
   [ -n "$digest" ] || fail "Could not read the digest of $main_image:main."
 }
-# Whether $1 names a main build by its digest, under either owner's image path.
+# Whether $1 names a main build by its digest, under any owner's image path: an install made before the move (#1218)
+# records the owner it was installed from.
 main_ref() { case "$1" in ghcr.io/*/gtmworks:main@sha256:*) return 0;; esac; return 1; }
 # When a main build was made, to the second, as the image Docker holds records it (ref is path:main@digest), or nothing
 # when it cannot be read.
