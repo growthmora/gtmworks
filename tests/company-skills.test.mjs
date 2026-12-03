@@ -106,8 +106,9 @@ test('a write is checked and logged by the database, keeps Unix line endings, an
   assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanySkill(db,{company,agent:writer,content:skillMd('weekly-recap').replaceAll('\n','\r\n')})),{state:'written',name:'weekly-recap'});
   assert.equal(fake.settings.skills.get(agentProfile(writer))?.get('weekly-recap'),skillMd('weekly-recap'));
   assert.deepEqual(session.logged,[{c:company,agent:writer,skill:'weekly-recap',act:'written'}],'the write is in the Company log');
-  // The two shared skills' names are reserved, even before the shared folder holds them.
-  for(const name of ['company-knowledge','company-knowledge']) {
+  // The locked shared skills' names are reserved, even before the shared folder holds them, and so is every Business
+  // line's own skill, `line-<slug>`, whether the line is made yet or not (#1206): a profile's own copy would hide it.
+  for(const name of ['company-knowledge','business-lines','line-paid-ads','line-line']) {
    assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanySkill(db,{company,agent:lead,content:skillMd(name)})),{state:'shared',name});
   }
   assert.equal(fake.settings.skills.get(companyProfile(company)),undefined,'no reserved name is written');
@@ -142,6 +143,7 @@ test('a skill is switched off and on for one Agent\'s own profile, checked and l
   assert.equal(toggles.length,2);
   for(const request of toggles) assert.equal(request.path,`/api/skills/toggle?profile=${agentProfile(writer)}`);
   assert.deepEqual(await toggle(writer,'company-knowledge',false),{state:'shared',name:'company-knowledge'},'the team\'s skill reaches every Agent');
+  assert.deepEqual(await toggle(writer,'line-paid-ads',false),{state:'shared',name:'line-paid-ads'},'a line\'s own skill is the team\'s');
   assert.deepEqual(await toggle(helper,'weekly-recap',false),{state:'notOwn',name:null});
   assert.deepEqual(await toggle(writer,'missing',false),{state:'failed',name:'missing'},'a skill the profile does not have');
   // The Engine's essential skill is always on, and is never asked about (#180).
