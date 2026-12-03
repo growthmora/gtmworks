@@ -1,0 +1,62 @@
+import type { SessionMessage } from './engine.mjs';
+
+// A turn its person stopped (#1330), as the Engine keeps it in the Conversation's session and gtmworks reads it back on
+// every read: nothing of it is stored here. The pinned release closes a stopped turn with one assistant row of its own
+// (docs/engine-probes/stopped-turn.md):
+// - stopped while the model wrote, or waited on the model after a step: `display_metadata.interrupted`, with the words
+//   written so far, or the Engine's own "Operation interrupted: …" line when none were;
+// - stopped while a step ran: the same mark on an empty row the Engine hides (`display_kind: hidden`);
+// - stopped before any step: the Engine's failed-turn boundary ("Your request was not processed. …"), which names no
+//   error, as a turn that failed does.
+// The Engine's own lines are never the Agent's words.
+type Meta={interrupted?:unknown,error?:unknown,error_surface?:unknown};
+const metaOf=(message:SessionMessage):Meta=>{
+ const meta=message.display_metadata;
+ if(meta&&typeof meta==='object') return meta as Meta;
+ if(typeof meta!=='string') return {};
+ try { const read=JSON.parse(meta) as unknown; return read&&typeof read==='object'?read as Meta:{}; } catch { return {}; }
+};
+/** Whether a session message is the row the Engine closes a stopped turn with. */
+export function isStopRow(message?:SessionMessage):boolean {
+ if(message?.role!=='assistant') return false;
+ const meta=metaOf(message);
+ if(meta.interrupted===true) return true;
+ return message.display_kind==='failed_turn'&&!meta.error&&!meta.error_surface;
+}
+// The Engine's words when a turn is interrupted (agent/conversation_loop.py INTERRUPT_WAITING_FOR_MODEL_PREFIX and the
+// other "Operation interrupted: …" lines, agent_runtime_helpers_placeholders.py, repetition_guard.py), and its
+// failed-turn boundary, are its own.
+const engineLine=/^(?:Operation interrupted\b|\[(?:interrupt: no assistant output for this turn|response interrupted|the reply degenerated into a repetition loop and was interrupted)\]$)/;
+const textOf=(content:unknown)=>typeof content==='string'?content:Array.isArray(content)?content.flatMap(part=>part&&typeof part==='object'&&typeof (part as {text?:unknown}).text==='string'?[(part as {text:string}).text]:[]).join(''):'';
+const agentWords=(message:SessionMessage)=>message.role==='assistant'&&message.display_kind!=='failed_turn'&&message.display_kind!=='hidden'&&!!textOf(message.content).trim()&&!engineLine.test(textOf(message.content).trim());
+const parsed=(raw:unknown):unknown=>{ if(typeof raw!=='string') return raw; try { return JSON.parse(raw); } catch { return raw; } };
+
+export type StoppedQuestion={key:string,question:string,choices:string[],multiple:boolean};
+/** What a stopped turn left, read from its messages (its person's message first, its stop row last): the message whose
+ * words the Agent had written by then (its partial reply, else the last words it wrote beside a step), and each question
+ * it asked with the Engine's question tool that nobody answered, which the Conversation draws closed. */
+export function stoppedTurn(turn:SessionMessage[]):{words:SessionMessage|null,questions:StoppedQuestion[]} {
+ const words=turn.findLast(agentWords)??null;
+ const answers=new Map<string,unknown>();
+ for(const message of turn) if(message.role==='tool'&&typeof message.tool_call_id==='string') answers.set(message.tool_call_id,parsed(message.content));
+ const questions:StoppedQuestion[]=[];
+ for(const message of turn) {
+  if(message.role!=='assistant') continue;
+  const calls=parsed(message.tool_calls);
+  for(const call of Array.isArray(calls)?calls as {id?:unknown,function?:{name?:unknown,arguments?:unknown}}[]:[]) {
+   if(call?.function?.name!=='clarify') continue;
+   const asked=parsed(call.function.arguments) as {questions?:unknown,question?:unknown,choices?:unknown}|null;
+   const list=Array.isArray(asked?.questions)?asked.questions as unknown[]:asked&&typeof asked==='object'?[asked]:[];
+   const answer=typeof call.id==='string'?answers.get(call.id) as {responses?:unknown}|undefined:undefined;
+   const responses=Array.isArray(answer?.responses)?answer.responses as {status?:unknown}[]:[];
+   list.forEach((each,at)=>{
+    const one=each as {question?:unknown,choices?:unknown,multi_select?:unknown}|null;
+    const question=typeof one?.question==='string'?one.question.trim():'';
+    if(!question||responses[at]?.status==='answered') return;
+    const choices=Array.isArray(one?.choices)?one.choices.flatMap(choice=>typeof choice==='string'&&choice.trim()?[choice.trim()]:[]):[];
+    questions.push({key:`${typeof call.id==='string'?call.id:''}:${at}`,question,choices,multiple:one?.multi_select===true&&choices.length>0});
+   });
+  }
+ }
+ return {words,questions};
+}

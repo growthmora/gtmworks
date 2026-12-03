@@ -411,3 +411,25 @@ for (const [language, waits, works, signIn] of [['en', 'Notion waits for your si
  expect(asked.map(body => [body.agent, body.app, body.action])).toEqual([['a-analyst', 'notion', 'connect'], ['a-analyst', 'notion', 'poll']]);
  expect(opened.location.href).toBe('https://vendor.example/sign-in');
 });
+
+// #1330: a turn its person stopped is drawn as a finished turn is, with the stop note under what it did: its name, its
+// steps and the words it had written, in English and in Arabic; one stopped before it wrote says so. While the live line
+// for the Run just stopped would say the same, the stopped turn's own note is the one note, and it offers Try again.
+test('a stopped turn keeps its name, its steps, its words and the stop note, and the live line is not drawn twice', async () => {
+ const steps = { list: [{ tool: 'web_search', preview: 'last week', state: 'done' as const }, { tool: 'terminal', preview: 'npm test', state: 'done' as const }], seconds: 372 };
+ const stopped = { id: 2, author: 'agent' as const, author_name: 'Mona', body: 'Here is the plan so', created_at: at, stopped: true as const, steps };
+ const screen = await render(transcript(talk([sent, stopped])));
+ const turn = screen.getByRole('list', { name: 'Messages' }).getByRole('listitem').filter({ hasText: 'Here is the plan so' });
+ await expect.element(turn.getByRole('button', { name: 'Used 2 tools · 6 min 12 sec' })).toBeVisible();
+ await expect.element(turn.getByText('Stopped. Mona stopped mid-reply')).toBeVisible();
+ const before = await render(transcript(talk([sent, { ...stopped, id: 3, body: '' }]), 'ar'));
+ expect(before.container.querySelector('[data-outcome=stopped]')?.textContent).toBe('وقّفته. Mona وقف قبل ما يرد');
+ expect(before.container.querySelectorAll('.bubble--agent')).toHaveLength(0);
+ // The Run just stopped here: its turn's note is the only one, with Try again.
+ const again = vi.fn();
+ const live = await render(<LanguageProvider language="en"><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, stopped], { failed: true })} writer asked={() => {}}
+  live={{ view: null, reply: 'Here is the plan so', working: false, ending: 'unfinished', stopped: 'reply', again }}/></div></LanguageProvider>);
+ expect(live.container.querySelectorAll('[data-outcome=stopped]')).toHaveLength(1);
+ await live.getByRole('button', { name: 'Try again' }).click();
+ expect(again).toHaveBeenCalledOnce();
+});

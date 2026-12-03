@@ -1068,6 +1068,21 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   sessionTurns.set(run.sessionId,turn);
   return turn;
  };
+ // A stopped Run's turn is closed as the pinned release closes it (#1330, docs/engine-probes/stopped-turn.md): the
+ // question it waited on is its clarify call with no answer, then one assistant row of the Engine's marked
+ // interrupted: the words written so far, an empty hidden row after a step it stopped in or a question, the Engine's
+ // "Operation interrupted" line after a step that ended, or its failed-turn boundary before any step. (This fake keeps
+ // no clarify call for a question that was answered, nor for a Run that was not stopped.)
+ const closeStopped=(found,{waiting,stepped,written})=>{
+  const at=Date.now()/1000;
+  if(waiting) found.messages.push({role:'assistant',content:'',finish_reason:'tool_calls',timestamp:at,
+   tool_calls:[{id:`call_${waiting.prompt_id}`,type:'function',function:{name:'clarify',arguments:JSON.stringify({questions:[{question:waiting.question,choices:waiting.choices,multi_select:waiting.multi_select}]})}}]});
+  const interrupted={interrupted:true};
+  if(written.trim()) found.messages.push({role:'assistant',content:written.trim(),display_metadata:interrupted,timestamp:at});
+  else if(waiting||stepped==='open') found.messages.push({role:'assistant',content:'',display_kind:'hidden',display_metadata:interrupted,timestamp:at});
+  else if(stepped) found.messages.push({role:'assistant',content:'Operation interrupted: waiting for model response (0.4s elapsed).',display_metadata:interrupted,timestamp:at});
+  else found.messages.push({role:'assistant',content:'Your request was not processed. Send it again if you still want me to carry it out.',display_kind:'failed_turn',timestamp:at});
+ };
  const playTurn=async run=>{
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const found=settings.sessions.get(run.sessionId)??{profile:run.profile,messages:[]};
@@ -1085,11 +1100,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // Its questions, then its requests to act (#878), one at a time, each waiting until it is answered, its time limit
   // passes (expire, expireApproval) or the Run is stopped; a request whose kept key the profile already allows is not
   // asked. Its record names the one it waits on (`live`) while it waits.
+  // What a stop leaves in the session (#1330): the question it waited on, the step it was in, the words written.
+  let waiting=null; let stepped=null; let written='';
   for(const asked of run.asked) {
    if(run.stopped) break;
    asked.live=true;
    while(!asked.settled&&!run.stopped) await wait(20);
    asked.live=false;
+   if(!asked.settled) waiting=asked;
   }
   for(const asking of run.approvals) {
    if(run.stopped) break;
@@ -1104,6 +1122,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    push(run.id,{event:'tool.started',tool:step.tool,preview:step.preview??null,tool_call_id:call});
    found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:step.tool,arguments:'{}'}}],finish_reason:'tool_calls',timestamp:at()});
    await wait(settings.livePace);
+   stepped='done';
+   if(run.stopped) { stepped='open'; found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"output": "[Command interrupted]", "exit_code": 130, "error": null}',timestamp:at()}); break; }
    push(run.id,{event:'tool.completed',tool:step.tool,tool_call_id:call,error:step.failed===true});
    found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"success": true}',timestamp:at()});
   }
@@ -1116,14 +1136,17 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // person's message and the calls made, and the Run's record names the failure.
   // So does a Run every account of whose ran out (#622, `outOfQuota`): its record names the Engine's own usage words.
   if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{}); return; }
+  if(run.stopped) { if(!run.botChat) closeStopped(found,{waiting,stepped,written}); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
   const reply=settings.reply(inputText(run.input),run.asked.map(asked=>asked.answer??null),run.approvals.map(asking=>asking.choice??null),run.told??[]);
   run.output=reply;
   for(const piece of run.stopped||run.botChat?[]:reply.match(/\S+\s*/g)??[]) {
    if(run.stopped) break;
    await wait(settings.livePace);
+   if(run.stopped) break;
    push(run.id,{event:'message.delta',delta:piece});
+   written+=piece;
   }
-  if(run.stopped) { run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
+  if(run.stopped) { if(!run.botChat) closeStopped(found,{waiting,stepped,written}); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
   found.messages.push({role:'assistant',content:reply,finish_reason:'stop',timestamp:at()});
   run.liveEnded=true;
   run.liveDone=true;

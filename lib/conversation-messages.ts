@@ -10,6 +10,7 @@ import { ownReplyFile, readReplyFile } from './reply-files.mjs';
 import { pictureType } from './file-preview.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
+import { isStopRow, stoppedTurn } from './stopped-turn';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
@@ -96,6 +97,9 @@ function namedFiles(message:SessionMessage,id:number,profile:string):{files:Mess
 // last assistant message with words, the interim narration dropped — with the tool calls that turn made beside it (never
 // matched by time), and the Engine's compaction summary as the Engine's. Tool results are read for their step's end and
 // drawn under the reply. `prefix` is the page before, when the page starts in the middle of a turn.
+// A turn its person stopped (#1330) is the Agent's turn all the same, drawn where the Engine's row that closed it is
+// (lib/stopped-turn.ts): `stopped`, with its steps, the words the Agent had written by then and the files they name, and
+// each question it asked that nobody answered, closed. The Engine's own line in that row is never the Agent's words.
 /** @param {SessionMessage[]} page @param {SessionMessage[]} prefix @param {SessionMessage[]} suffix @param {string} agentName @param {string} profile */
 function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,profile:string):PageMessage[] {
  const all=[...prefix,...page,...suffix];
@@ -105,10 +109,13 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
  // The last message of each turn that has words is its reply: Hermes keeps the interim narration ("Let me check…")
  // beside the call it made, and the old record showed the Run's final output alone.
  const lastText=new Map<number,number>();
+ // The row that closed a stopped turn, unless the turn replied after it.
+ const stopRow=new Map<number,number>();
  let turn=0;
  for(let index=0;index<all.length;index++) {
   if(startsTurn(all[index])) turn=index;
-  if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&hasReply(all[index])) lastText.set(turn,index);
+  if(isStopRow(all[index])) stopRow.set(turn,index);
+  else if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&hasReply(all[index])) lastText.set(turn,index);
  }
  turn=0;
  for(let index=0;index<prefix.length;index++) if(startsTurn(all[index])) turn=index;
@@ -123,7 +130,17 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
    if(body.trim()||files.length) { const run=runOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{})}); }
    continue;
   }
-  if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message)) {
+  if(stopRow.get(turn)===index&&!((lastText.get(turn)??-1)>index)) {
+   const {words,questions}=stoppedTurn(all.slice(turn,index+1));
+   const steps=stepsBetween(all,turn,index);
+   const {files,missed}=words?namedFiles(words,idOf(words),profile):{files:[],missed:[]};
+   const cards=questions.map(asked=>({kind:'reply' as const,card:{id:Number.parseInt(createHash('sha1').update(`stopped-question:${turnKey(turn)}:${asked.key}`).digest('hex').slice(0,10),16),
+    kind:'question' as const,title:asked.question,question:asked.question,choices:asked.choices,multiple:asked.multiple,state:'closed' as const}}));
+   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:words?replyText(words):'',created_at:atOf(message),turn:turnKey(turn),stopped:true,
+    steps:{list:steps?.list??[],seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(cards.length?{cards}:{})});
+   continue;
+  }
+  if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message)&&!((stopRow.get(turn)??-1)>index)) {
    const steps=stepsBetween(all,turn,index);
    const {files,missed}=namedFiles(message,idOf(message),profile);
    shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),steps:{list:steps?.list??[],seconds:steps?.seconds??null},
