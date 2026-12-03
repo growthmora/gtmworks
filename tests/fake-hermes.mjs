@@ -332,6 +332,10 @@ function kanbanBoard() {
   // A PATCH /tasks/{id} this names is made, then its answer is lost (the connection closed), as a network drop would.
   /** @type {((id:string,body:any)=>boolean)|null} */
   loseAnswer:null,
+  // Runs right after a reclaim the Engine made, before its answer, as a dispatcher tick landing between a person's Stop
+  // and the caller's next call would (#1178).
+  /** @type {((id:string)=>void)|null} */
+  afterReclaim:null,
   // One dispatcher tick (dispatch_once): every `ready` Card with an Agent is claimed and its worker spawned, so it is
   // `running`; a Card with no Agent is never claimed. `ticks` counts the ticks asked for. The Engine's own tick runs
   // every 60 s; the fake runs one only when it is asked, through POST /dispatch or a test calling this. Each claim is a
@@ -2513,8 +2517,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const kanbanReclaim=url.pathname.match(/^\/api\/plugins\/kanban\/tasks\/([^/]+)\/reclaim$/);
    if(kanbanReclaim&&request.method==='POST') {
     const id=decodeURIComponent(kanbanReclaim[1]);
-    return settings.kanban.reclaim(id,typeof body?.reason==='string'?body.reason:null)?send(response,200,{ok:true,task_id:id})
-     :send(response,409,{detail:`cannot reclaim ${id}: not in a claimable state (not running, or unknown id)`});
+    if(!settings.kanban.reclaim(id,typeof body?.reason==='string'?body.reason:null)) return send(response,409,{detail:`cannot reclaim ${id}: not in a claimable state (not running, or unknown id)`});
+    settings.kanban.afterReclaim?.(id);
+    return send(response,200,{ok:true,task_id:id});
    }
    if(url.pathname==='/api/plugins/kanban/dispatch'&&request.method==='POST') return send(response,200,settings.kanban.dispatch());
    // A Card's files (#843; plugin_api.py list_task_attachments, upload_task_attachment, download_attachment): the upload is

@@ -308,8 +308,8 @@ in Waiting on you.
 ## 11. A Card a person stopped, and one its Agent scheduled (#906)
 
 Read in the pinned image's source (`hermes_cli/kanban_db.py` schedule_task, `tools/kanban_tools.py` kanban_schedule,
-`plugins/kanban/dashboard/plugin_api.py` get_board), not measured. Both a person's Stop (reclaim, then `PATCH status:
-scheduled`) and an Agent's own `kanban_schedule` leave a Card `scheduled`, with a `scheduled` event whose payload is
+`plugins/kanban/dashboard/plugin_api.py` get_board), not measured. Both a person's Stop (reclaim, then the park of
+section 12) and an Agent's own `kanban_schedule` leave a Card `scheduled`, with a `scheduled` event whose payload is
 `{reason}`. An Agent's tool ends the Run it is in (`expected_run_id` is its own), so the event's `run_id` names that Run;
 gtmworks parks a Card only once no Run is open (the reclaim ended it, or a restore holds a Card with none), and the
 event names none. The Engine records no time a scheduled Card is due. So gtmworks reads a `scheduled` Card as stopped
@@ -318,3 +318,34 @@ only when its latest `scheduled` event has no Run (`lib/engine/board.mjs` parked
 `GET /board` counts every link of a Card (`link_counts.parents`), done and archived parents included, and carries no
 event. A `scheduled` Card, and a `todo` Card with a link, are read whole (`GET /tasks/{id}`) for the parents it still
 waits for and how it was parked.
+
+## 12. A person's Stop when the dispatcher claims the Card again (#1178)
+
+Measured on 2026-12-03 on the same pinned image by `kanban-board/stop.py`, which the install proof's proxy area also
+runs in the install's Engine, after `restore.py`. The dispatcher's claim (`claim_task`) is called where a tick would
+land between two of gtmworks's calls.
+
+The Engine has no one move that ends a Run with its worker and parks the Card. Its reclaim (`POST /tasks/{id}/reclaim`,
+reclaim_task) stops the worker and ends the Run, and puts the Card back to `ready`, where the dispatcher may claim it
+again before the park. A plain park then (`PATCH status: scheduled`, schedule_task, which takes `running`) ends the new
+Run as `scheduled`, its `scheduled` event naming it, as an Agent's own schedule does, and clears its claim and worker
+without stopping the worker; a reclaim after that is refused (409), so nothing reaches that worker again.
+
+| After the reclaim | `PATCH {assignee: <its Agent>, status: scheduled}` | Then |
+| --- | --- | --- |
+| `ready`, claimed again | 409: `assign_task` refuses a Card running under a claim, nothing changed | a reclaim stops the new Run, and the park is asked again |
+| `ready` | 200: `scheduled` with its Agent, the event naming no Run, not started | Continue (`PATCH status: ready`) starts it |
+| `review` (a reviewer's Run) | 409, nothing changed | a reclaim finds no Run (409): the Card stays in review |
+
+Naming the Agent the Card already has is no handoff (`kanban_db_dispatch._is_handoff_event`: the `assigned` event's
+`from` is its assignee), so the dispatcher's respawn guard for an Agent's open pull request (`active_pr`) still holds,
+and `assign_task` keeps the failure count. Taking the Agent off and giving it back would be a handoff (`from` none),
+which lifts that guard, so gtmworks never parks that way. So gtmworks's Stop (`lib/engine/board.mjs` holdTask) is the
+reclaim and that park; a refused park is followed by the reclaim again, which tells a Run claimed meanwhile (stopped, and
+the park asked again, up to three times) from a Card the park cannot take (no Run, left where it is). The Card's
+Activity leaves out an `assigned` to the Agent it already had (`withoutSameAgentAgain`).
+
+What is left is narrower than the race it closes: the PATCH writes the Agent (`assign_task`) and then parks
+(schedule_task), each in its own transaction, so a tick that claims the Card in the moment between the two would still
+be parked by it. The issue's race needs a tick in the milliseconds between two HTTP calls; this needs one in the
+microseconds inside one.
