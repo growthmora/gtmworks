@@ -1,0 +1,49 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { isStopRow, stoppedTurn } from '../lib/stopped-turn.ts';
+
+// #1330: a turn its person stopped stays in the Conversation, read back from the Engine's session as the pinned release
+// keeps it (docs/engine-probes/stopped-turn.md): the row that closes it, the words the Agent had written by then, and a
+// question nobody answered.
+const person={role:'user',content:'Write the plan',display_kind:'internal_notification',timestamp:1};
+const call=(id,name,args={})=>({role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id,type:'function',function:{name,arguments:JSON.stringify(args)}}],timestamp:2});
+const result=(id,name,content)=>({role:'tool',tool_call_id:id,tool_name:name,content:typeof content==='string'?content:JSON.stringify(content),timestamp:3});
+
+test('the row the Engine closes a stopped turn with is told from a reply and from a failed turn', () => {
+ // Stopped while a step ran, while the model wrote, while it waited on the model, and before any step.
+ assert.equal(isStopRow({role:'assistant',content:'',display_kind:'hidden',display_metadata:{interrupted:true}}),true);
+ assert.equal(isStopRow({role:'assistant',content:'Here is the',display_metadata:{interrupted:true}}),true);
+ assert.equal(isStopRow({role:'assistant',content:'Operation interrupted: waiting for model response (3.0s elapsed).',display_metadata:'{"interrupted": true}'}),true);
+ assert.equal(isStopRow({role:'assistant',content:'Your request was not processed. Send it again if you still want me to carry it out.',display_kind:'failed_turn',display_metadata:null}),true);
+ // A turn that failed names its error; a reply and a person's message are no stop.
+ assert.equal(isStopRow({role:'assistant',content:'Your request was not processed.',display_kind:'failed_turn',display_metadata:{error:'402 credit'}}),false);
+ assert.equal(isStopRow({role:'assistant',content:'Done.',finish_reason:'stop'}),false);
+ assert.equal(isStopRow({role:'user',content:'Stop',display_metadata:{interrupted:true}}),false);
+});
+
+test('the Agent\'s words are its partial reply, else what it wrote beside a step, never the Engine\'s own line', () => {
+ const partial={role:'assistant',content:'Here is the plan so',display_metadata:{interrupted:true}};
+ assert.equal(stoppedTurn([person,call('c1','web_search'),result('c1','web_search',{ok:1}),partial]).words,partial);
+ const narration={...call('c2','terminal'),content:'Let me check the numbers.'};
+ const hidden={role:'assistant',content:'',display_kind:'hidden',display_metadata:{interrupted:true}};
+ assert.equal(stoppedTurn([person,narration,result('c2','terminal','{"output": "[Command interrupted]"}'),hidden]).words,narration);
+ const waited={role:'assistant',content:'Operation interrupted: waiting for model response (3.0s elapsed).',display_metadata:{interrupted:true}};
+ assert.equal(stoppedTurn([person,call('c3','skills_list'),result('c3','skills_list',{}),waited]).words,null);
+ const before={role:'assistant',content:'Your request was not processed. Send it again if you still want me to carry it out.',display_kind:'failed_turn'};
+ assert.equal(stoppedTurn([person,before]).words,null);
+});
+
+test('a question the turn asked that nobody answered is given back to be drawn closed, an answered one is not', () => {
+ const asked=call('q1','clarify',{questions:[{question:'Which plan?',choices:['Starter','Team']},{question:'Which city?',choices:['Cairo','Giza'],multi_select:true}]});
+ const hidden={role:'assistant',content:'',display_kind:'hidden',display_metadata:{interrupted:true}};
+ // Stopped while it waited: no answer came at all.
+ assert.deepEqual(stoppedTurn([person,asked,hidden]).questions,[
+  {key:'q1:0',question:'Which plan?',choices:['Starter','Team'],multiple:false},
+  {key:'q1:1',question:'Which city?',choices:['Cairo','Giza'],multiple:true},
+ ]);
+ // The first was answered, the second was not, before the stop.
+ const answered=result('q1','clarify',{responses:[{question:'Which plan?',status:'answered',user_response:'Team'},{question:'Which city?',status:'unanswered',user_response:null}],outcome:'interrupted'});
+ assert.deepEqual(stoppedTurn([person,asked,answered,hidden]).questions.map(each=>each.question),['Which city?']);
+ // A question with no choices is asked in words.
+ assert.deepEqual(stoppedTurn([person,call('q2','clarify',{questions:[{question:'What is it called?'}]}),hidden]).questions,[{key:'q2:0',question:'What is it called?',choices:[],multiple:false}]);
+});
