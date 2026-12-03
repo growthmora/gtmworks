@@ -4,10 +4,13 @@
 // a wrapper hands to `.rpc()`), or a trigger or policy of a table that stays runs it, or every function those call in turn. Every other function leaves with the group, or groups, of the switched-off tables it names, or
 // whose trigger or policy on a switched-off table runs it. A function, trigger or policy that stays and names a
 // switched-off table or column is a fault in the tree; the list of known offenders, tests/database-offenders.json, is
-// empty and refuses an entry (#1094, #1100). docs/database-functions.md is this check's page.
+// empty and refuses an entry (#1094, #1100). docs/database-functions.md is this check's index, and each group, the
+// unreached functions and the known offenders have a page of their own under docs/database-functions/. The index holds
+// no total, so a ticket that adds a function product code calls changes no page, and tickets that touch different groups
+// never meet in one generated file (#1271).
 //
 // Usage: node scripts/database-functions.mjs write|--print
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { productCode, productFiles, switchOffGroups } from '../tests/switched-off.mjs';
 
@@ -15,6 +18,7 @@ export const SCHEMA = 'supabase/schema.sql';
 export const REGISTER = 'supabase/register.json';
 export const OFFENDERS = 'tests/database-offenders.json';
 export const PAGE = 'docs/database-functions.md';
+export const PAGES = 'docs/database-functions';
 export const SPEC_TICKETS = [1091, 1092, 1093, 1094, 1095, 1096, 1097, 1098, 1099, 1100];
 
 const escape = (/** @type {string} */ name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -331,44 +335,64 @@ export function databaseFaults(/** @type {ReturnType<typeof databaseState>} */ s
 const cell = (/** @type {string} */ text) => text.replace(/\|/g, '\\|');
 const list = (/** @type {string[]} */ names) => names.length ? names.map(name => `\`${name}\``).join(', ') : '—';
 
-/** docs/database-functions.md, made from the schema, the register and the check's list. */
-export function databasePage(/** @type {ReturnType<typeof databaseState>} */ state, /** @type {{kind:string,name:string,ticket:number}[]} */ known) {
- const { counts, staying, leaving } = state;
- const lines = [
+const generatedNote = `Generated from \`${SCHEMA}\`, \`${REGISTER}\` and \`${OFFENDERS}\` by \`node scripts/database-functions.mjs write\`; never edit it by hand.`;
+/** A page's link from the index, and the index's link from a page: both folders sit side by side under docs/. */
+const linkFromIndex = (/** @type {string} */ path) => path.slice(PAGE.lastIndexOf('/') + 1);
+const backLink = `Back to [the index](../${linkFromIndex(PAGE)}).`;
+
+/**
+ * The index and every page of its own, as paths and their text, made from the schema, the register and the check's list.
+ * The index holds no count: a total of the functions that stay would move with every ticket that adds one, and every
+ * such ticket would meet the others in it (#1271). Each group's page moves only when that group does.
+ * @param {ReturnType<typeof databaseState>} state
+ * @param {{kind:string,name:string,ticket:number}[]} known
+ * @returns {Map<string,string>}
+ */
+export function databasePages(state, known) {
+ /** @type {Map<string,string>} */ const pages = new Map();
+ const index = [
   '# What each switched-off group takes with it',
   '',
-  `Generated from \`${SCHEMA}\`, \`${REGISTER}\` and \`${OFFENDERS}\` by \`node scripts/database-functions.mjs write\`; never edit it by hand. \`tests/database-functions.test.mjs\` fails when a function is neither staying nor leaving, when something that stays names a switched-off table or column, when product code calls a function that leaves, or when the list of known offenders holds an entry (#1090, #1094, #1100, spec #1089).`,
+  `${generatedNote} \`tests/database-functions.test.mjs\` fails when a function is neither staying nor leaving, when something that stays names a switched-off table or column, when product code calls a function that leaves, or when the list of known offenders holds an entry (#1090, #1094, #1100, spec #1089).`,
   '',
   'A database function **stays** when product code calls it, or a trigger or policy of a table that stays runs it, and so does every function those call in turn. Every other function **leaves** with the group, or groups, of the switched-off tables it names, or whose trigger or policy on a switched-off table runs it. A trigger or policy of a table that stays stays; one of a switched-off table leaves. The list of known offenders is empty: no function, trigger or policy that stays names a switched-off table or column, and the check refuses an entry added to it (#1094, #1100). A function and its overloads are one name, a table is switched off when the register puts it in the group `off`, and a function that names tables of more than one group appears under each.',
   '',
-  '## Counts',
+  'Each group has a page of its own, and this index holds no count, so a ticket that adds a function product code calls changes no page, and tickets that touch different groups meet in no generated file (#1271). The totals of what stays and what leaves are the diagnostic of `node --test tests/database-functions.test.mjs`.',
   '',
-  `| | All | Stay | Leave |`,
-  '|---|---|---|---|',
-  `| Functions | ${counts.functions} | ${staying.functions.length} | ${leaving.functions.length} |`,
-  `| Triggers | ${counts.triggers} | ${staying.triggers.length} | ${leaving.triggers.length} |`,
-  `| Policies | ${counts.policies} | ${staying.policies.length} | ${leaving.policies.length} |`,
-  `| Switched-off columns | ${counts.columns} | | |`,
-  `| Known offenders | ${known.length} | | |`,
+  '## Groups',
   '',
  ];
  for (const group of state.groupView) {
+  const path = `${PAGES}/${group.key}.md`;
+  index.push(`- [${group.label}](${linkFromIndex(path)})${group.check ? `: guarded by \`${group.check}\`` : ''}`);
   const count = group.leavingTables.length + group.leavingColumns.length + group.leavingFunctions.length + group.leavingTriggers.length + group.leavingPolicies.length;
-  lines.push(`## ${group.label} (${count})`, '', group.check ? `Guarded by \`${group.check}\`.` : 'No switched-off table, check, trigger or policy names these functions: they leave on their own when a clean-up drops them.', '');
+  const lines = [`# ${group.label} (${count})`, '', `${generatedNote} ${backLink}`, '',
+   group.check ? `Guarded by \`${group.check}\`.` : 'No switched-off table, check, trigger or policy names these functions: they leave on their own when a clean-up drops them.', ''];
   if (group.leavingTables.length) lines.push(`**Tables (${group.leavingTables.length}):** ${list(group.leavingTables)}`, '');
   if (group.leavingColumns.length) lines.push(`**Columns (${group.leavingColumns.length}):** ${list(group.leavingColumns)}`, '');
   if (group.leavingFunctions.length) lines.push(`**Functions (${group.leavingFunctions.length}):**`, '', ...group.leavingFunctions.map(name => `- \`${name}\``), '');
   if (group.leavingTriggers.length) lines.push(`**Triggers (${group.leavingTriggers.length}):** ${list(group.leavingTriggers)}`, '');
   if (group.leavingPolicies.length) lines.push(`**Policies (${group.leavingPolicies.length}):** ${list(group.leavingPolicies)}`, '');
+  pages.set(path, `${lines.join('\n').trimEnd()}\n`);
  }
- lines.push(`## Known offenders (${known.length})`, '', '| Kind | Name | Names | Cleared by |', '|---|---|---|---|');
+ const offendersPath = `${PAGES}/known-offenders.md`;
+ index.push(`- [Known offenders](${linkFromIndex(offendersPath)}): the list in \`${OFFENDERS}\``);
+ const offenders = [`# Known offenders (${known.length})`, '', `${generatedNote} ${backLink}`, '', '| Kind | Name | Names | Cleared by |', '|---|---|---|---|'];
  const byKey = new Map(state.offenders.map(offender => [`${offender.kind} ${offender.name}`, offender]));
  for (const entry of [...known].sort((a, b) => `${a.kind} ${a.name}`.localeCompare(`${b.kind} ${b.name}`))) {
   const offender = byKey.get(`${entry.kind} ${entry.name}`);
   const names = offender ? [...offender.tables, ...offender.columns] : [];
-  lines.push(`| ${entry.kind} | \`${cell(entry.name)}\` | ${cell(names.join(', '))} | #${entry.ticket} |`);
+  offenders.push(`| ${entry.kind} | \`${cell(entry.name)}\` | ${cell(names.join(', '))} | #${entry.ticket} |`);
  }
- return `${lines.join('\n')}\n`;
+ pages.set(offendersPath, `${offenders.join('\n')}\n`);
+ return new Map([[PAGE, `${index.join('\n')}\n`], ...pages]);
+}
+
+/** Writes every page, and removes a page of a group the generator no longer makes. */
+function writePages(/** @type {Map<string,string>} */ pages) {
+ mkdirSync(PAGES, { recursive: true });
+ for (const name of readdirSync(PAGES)) if (!pages.has(`${PAGES}/${name}`)) rmSync(`${PAGES}/${name}`);
+ for (const [path, text] of pages) writeFileSync(path, text);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -380,8 +404,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
  const faults = databaseFaults(state, known);
  if (process.argv[2] === 'write') {
   if (faults.length) { console.error(faults.join('\n')); process.exit(1); }
-  writeFileSync(PAGE, databasePage(state, known));
-  console.log(`${PAGE}: ${state.counts.functions} functions, ${state.counts.triggers} triggers, ${state.counts.policies} policies, ${known.length} known offenders`);
- } else if (process.argv[2] === '--print') process.stdout.write(databasePage(state, known));
+  const pages = databasePages(state, known);
+  writePages(pages);
+  console.log(`${PAGE} and ${pages.size - 1} pages: ${state.counts.functions} functions, ${state.counts.triggers} triggers, ${state.counts.policies} policies, ${known.length} known offenders`);
+ } else if (process.argv[2] === '--print') for (const [path, text] of databasePages(state, known)) process.stdout.write(`<!-- ${path} -->\n${text}\n`);
  else { console.error('usage: node scripts/database-functions.mjs write|--print'); process.exit(2); }
 }
