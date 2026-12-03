@@ -22,8 +22,11 @@ const people = `insert into auth.users(id,email,last_sign_in_at) values
 insert into public.people(id,name) values ('${agent}','الكاتب'),('${keyed}','المصمم'),('${person}','Hermes Person'),('${unsure}','الناقد');`;
 const sql = `begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(27);
 ${roleAgentsAsTheyStood}
+-- The old board's comments and assignees as far as the first step reads them; the tables were dropped since (#1296).
+create table public.work_comments(company_id uuid not null, card_id bigint not null, body text not null, author_id uuid);
+create table public.work_assignees(company_id uuid not null, card_id bigint not null, person_id uuid not null);
 
 -- An install with none: the first step changes no membership.
 create temporary table members_before as select company_id,person_id,role,removed_at from public.members;
@@ -38,7 +41,7 @@ ${people}
 insert into public.members(company_id,person_id,role,agent_role) values ('${rs}','${agent}','contributor','writer'),('${rs}','${keyed}','contributor','designer'),('${rs}','${person}','contributor','account_manager');
 insert into public.agents(id,role) values ('${agent}','writer');
 insert into public.agent_grants(company_id,agent_id) values ('${rs}','${agent}');
-insert into public.work_comments(company_id,card_id,body,author_id) select '${rs}',min(id),'old agent note 695','${agent}' from public.work_cards where company_id='${rs}';
+insert into public.work_comments(company_id,card_id,body,author_id) values ('${rs}',1,'old agent note 695','${agent}');
 select lives_ok($$select public.settle_legacy_role_agents()$$,'the rows are settled');
 select ok((select removed_at is not null from public.members where company_id='${rs}' and person_id='${agent}')
  and (select removed_at is not null from public.members where company_id='${rs}' and person_id='${keyed}'),'an old agent''s membership is marked removed, shared or keyed');
@@ -54,8 +57,6 @@ select is((select count(*)::int from public.conversation_addressee('${rs}','@ا�
 select is(public.log_actor_kind('${rs}','${person}'),'person','the person''s new log rows are a person''s');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','${owner}',true);
-select throws_ok($$insert into public.work_assignees(company_id,card_id,person_id) select '${rs}',min(id),'${agent}' from public.work_cards where company_id='${rs}'$$,'P0002','memberNotFound','an old agent cannot be assigned');
-select lives_ok($$insert into public.work_assignees(company_id,card_id,person_id) select '${rs}',min(id),'${person}' from public.work_cards where company_id='${rs}'$$,'the person can');
 select is((select name from public.former_member_names('${rs}') where person_id='${agent}'),'الكاتب','a Member reads an old agent''s name, for what it wrote');
 reset role;
 select set_config('request.jwt.claim.sub','',true);

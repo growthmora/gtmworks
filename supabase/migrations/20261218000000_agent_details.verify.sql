@@ -1,11 +1,7 @@
+-- The old board's Card table this checked was dropped by 20270609000001_old_board_dropped_cutover.sql (#1296), whose own
+-- check proves it gone.
 select json_build_object(
- 'card_agent_optional',(select not attnotnull from pg_attribute where attrelid='public.work_cards'::regclass and attname='agent_id' and not attisdropped)
-  and has_column_privilege('authenticated','public.work_cards','agent_id','select'),
- 'card_agent_same_company',(select confrelid='public.hermes_agents'::regclass and confdeltype='n'
-   and conkey=array[(select attnum from pg_attribute where attrelid='public.work_cards'::regclass and attname='company_id'),(select attnum from pg_attribute where attrelid='public.work_cards'::regclass and attname='agent_id')]::int2[]
-   and confdelsetcols=array[(select attnum from pg_attribute where attrelid='public.work_cards'::regclass and attname='agent_id')]::int2[]
-  from pg_constraint where conname='work_cards_agent_fkey' and conrelid='public.work_cards'::regclass),
- 'indexed',to_regclass('public.work_cards_agent') is not null and to_regclass('public.conversations_agent') is not null,
+ 'indexed',to_regclass('public.conversations_agent') is not null,
  'open_run_for_people',has_function_privilege('authenticated','public.agent_open_run(uuid,uuid)','execute')
   and not has_function_privilege('anon','public.agent_open_run(uuid,uuid)','execute')
   and not has_function_privilege('service_role','public.agent_open_run(uuid,uuid)','execute'),

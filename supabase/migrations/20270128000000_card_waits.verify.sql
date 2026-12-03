@@ -1,19 +1,11 @@
+-- A Card's wait field and the reply cards' wait this checked were dropped by 20270609000001_old_board_dropped_cutover.sql
+-- (#1296), whose own check proves them gone.
 -- A Card reads its chat's wait as a field of its own, answered for the caller's own Company only; the person's list and
 -- the Card wait by one rule; since #1093 the list names no Card, no stored question or hand and no request queue; the
 -- three writers place their rows through log_chat_event, which nobody calls directly; the log stays append-only; grants
 -- are kept.
 select json_build_object(
- 'card_wait_is_a_field',(select prosecdef from pg_proc where oid='public.card_wait(public.work_cards)'::regprocedure)
-  and has_function_privilege('authenticated','public.card_wait(public.work_cards)','execute')
-  and not has_function_privilege('anon','public.card_wait(public.work_cards)','execute')
-  and not has_function_privilege('service_role','public.card_wait(public.work_cards)','execute')
-  and position('can_see_card' in pg_get_functiondef('public.card_wait(public.work_cards)'::regprocedure))>0
-  and position('is_member' in pg_get_functiondef('public.card_wait(public.work_cards)'::regprocedure))>0,
- 'one_rule',position('reply_card_waits' in pg_get_functiondef('public.card_wait(public.work_cards)'::regprocedure))>0
-  and position('reply_card_waits' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0
-  and has_function_privilege('authenticated','public.reply_card_waits(public.reply_cards)','execute')
-  and not has_function_privilege('anon','public.reply_card_waits(public.reply_cards)','execute')
-  and not has_function_privilege('service_role','public.reply_card_waits(public.reply_cards)','execute'),
+ 'one_rule',position('reply_card_waits' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0,
  'list_names_the_card',position('work_cards w where w.company_id=c and w.conversation_id=r.conversation_id' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0
   and position('reply_cards' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0
   and position('agent_request' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0

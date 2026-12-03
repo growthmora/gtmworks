@@ -1,3 +1,5 @@
+-- The Lead's hand-off call and the handover target's close this checked were dropped by
+-- 20270609000001_old_board_dropped_cutover.sql (#1296), whose own check proves them gone.
 -- One handover per Conversation, run and call, moved by the worker only; the Lead alone is offered the tool, and the
 -- Conversation's person reads the rows made with Agents they see.
 select json_build_object(
@@ -6,7 +8,6 @@ select json_build_object(
  'worker_only',has_function_privilege('service_role','public.handovers_due(uuid,bigint,uuid)','execute')
   and has_function_privilege('service_role','public.begin_handover(bigint)','execute')
   and has_function_privilege('service_role','public.answer_handover(bigint,integer,text,text)','execute')
-  and has_function_privilege('service_role','public.close_handover_target(bigint,text,text,text)','execute')
   and has_function_privilege('service_role','public.close_handover_follow_up(bigint,text,text,text)','execute')
   and not has_function_privilege('authenticated','public.handovers_due(uuid,bigint,uuid)','execute')
   and not has_function_privilege('authenticated','public.begin_handover(bigint)','execute')
@@ -17,8 +18,7 @@ select json_build_object(
  'answers_name_their_leg',position('leg' in pg_get_functiondef('public.answer_handover(bigint,integer,text,text)'::regprocedure))>0
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='agent_handovers'
    and column_name='return_started_at'),
- 'unread_by_people',not has_function_privilege('authenticated','public.lead_hand_to_agent(uuid,text,text,text,text,text)','execute')
-  and has_column_privilege('authenticated','public.agent_handovers','goal','select')
+ 'unread_by_people',has_column_privilege('authenticated','public.agent_handovers','goal','select')
   and not has_column_privilege('authenticated','public.agent_handovers','summary','select')
   and not has_column_privilege('authenticated','public.agent_handovers','target_run','select'),
  'readable',exists(select 1 from pg_policy where polrelid='public.agent_handovers'::regclass and polname='agent_handovers_read')

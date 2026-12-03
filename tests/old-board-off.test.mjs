@@ -47,3 +47,12 @@ test('the old Card tables are gone from the schema, dropped by one cutover that 
  const tables = /drop table ([^;]+);/.exec(sql)?.[1].split(',').map(name => name.trim().replace(/^public\./, '')).sort();
  assert.deepEqual(tables, [...oldCardTables].sort());
 });
+
+test('the database test that nothing names the old board lists every table and function the cutover drops (#1296)', () => {
+ const sql = readFileSync(`supabase/migrations/${dropped}`, 'utf8').replace(/--[^\n]*/g, '');
+ const functions = [...sql.matchAll(/^drop function\s([^;]+);/gm)].flatMap(match => [...match[1].matchAll(/public\.(\w+)\(/g)].map(name => name[1]));
+ assert.ok(functions.includes('work_stage_place') && functions.includes('board_cards'), 'the cutover\'s functions are read');
+ const test = readFileSync('supabase/tests/old_board_dropped.sql', 'utf8');
+ const listed = [...(/select unnest\(array\[([\s\S]*?)\]\);/.exec(test)?.[1] || '').matchAll(/'(\w+)'/g)].map(match => match[1]);
+ assert.deepEqual([...listed].sort(), [...new Set([...oldCardTables, ...functions])].sort());
+});

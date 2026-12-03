@@ -1,1 +1,3 @@
-select json_build_object('card_visits_rls',(select relrowsecurity from pg_class where oid='public.work_card_visits'::regclass),'own_person_policies',(select count(*)=3 from pg_policies where schemaname='public' and tablename='work_card_visits' and coalesce(qual,with_check) like '%auth.uid()%'),'visit_timestamp_trigger',exists(select 1 from pg_trigger where tgname='stamp_card_visit' and not tgisinternal));
+-- The Card visits table and its trigger function this checked were dropped by
+-- 20270609000001_old_board_dropped_cutover.sql (#1296), whose own check proves them gone.
+select json_build_object('old_board_dropped',to_regclass('public.work_card_visits') is null and to_regprocedure('public.stamp_card_visit()') is null);

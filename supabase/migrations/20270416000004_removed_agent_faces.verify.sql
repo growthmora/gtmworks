@@ -1,8 +1,10 @@
 -- A removed Agent keeps its face (#702, ADR 0027): its name is kept beside its look as it is removed, each record keeps
 -- its Agent's id, a finished Handover outlives its Agents, and only the triggers write what is kept.
+-- The old board's table and its trigger this checked were dropped by 20270609000001_old_board_dropped_cutover.sql (#1296),
+-- whose own check proves them gone.
 select json_build_object(
  'name_kept_on_removal',exists(select 1 from pg_trigger where tgrelid='public.hermes_agents'::regclass and tgname='agent_removed_keeps_face' and tgenabled<>'D'),
- 'records_keep_their_agent',(select count(*)=3 from pg_trigger where tgname in ('conversations_keep_agent','channel_runs_keep_agent','work_cards_keep_agent') and tgenabled<>'D'),
+ 'records_keep_their_agent',(select count(*)=2 from pg_trigger where tgname in ('conversations_keep_agent','channel_runs_keep_agent') and tgenabled<>'D'),
  'handovers_outlive_their_agents',not exists(select 1 from pg_constraint where conrelid='public.agent_handovers'::regclass and contype='f' and confrelid='public.hermes_agents'::regclass),
  'kept_inside_only',not has_function_privilege('authenticated','public.keep_record_agent()','execute')
   and not has_function_privilege('authenticated','public.keep_removed_agent()','execute'),

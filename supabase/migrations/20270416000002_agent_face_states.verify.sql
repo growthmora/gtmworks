@@ -3,6 +3,8 @@
 -- The worker alone keeps which Routines run now; no Member reads them, and since #1092 the state read works out what
 -- waits on the reader from the one wait that names an Agent, the keys a profile still waits for, and reads no waiting
 -- list of its own: the Routines a profile runs are the web server's held read, merged over this answer.
+-- The old board's functions this checked were dropped by 20270609000001_old_board_dropped_cutover.sql (#1296), whose own
+-- check proves them gone.
 select json_build_object(
  'states_for_people',has_function_privilege('authenticated','public.agent_face_states(uuid)','execute')
   and not has_function_privilege('anon','public.agent_face_states(uuid)','execute')
@@ -11,8 +13,6 @@ select json_build_object(
   from pg_proc where oid='public.agent_face_states(uuid)'::regprocedure),
  'work_for_the_reader',(select prosecdef and position('can_see_agent' in pg_get_functiondef(oid))>0 and position('auth.uid()' in pg_get_functiondef(oid))>0
   from pg_proc where oid='public.agent_work(uuid)'::regprocedure),
- 'run_facts_inside',not has_function_privilege('authenticated','public.agent_run_facts(uuid,uuid)','execute')
-  and not has_function_privilege('anon','public.agent_run_facts(uuid,uuid)','execute'),
  'marks_for_people',has_function_privilege('authenticated','public.see_agent_failure(uuid,uuid,uuid,bigint)','execute')
   and has_function_privilege('authenticated','public.wake_agent(uuid,uuid)','execute')
   and not has_function_privilege('anon','public.wake_agent(uuid,uuid)','execute')
@@ -21,14 +21,10 @@ select json_build_object(
   and not has_table_privilege('authenticated','public.agent_reader_marks','select')
   and not has_table_privilege('authenticated','public.agent_reader_marks','insert')
   and not has_table_privilege('service_role','public.agent_reader_marks','select'),
- 'previous_read_kept',pg_get_function_result('public.agent_states(uuid)'::regprocedure)='TABLE(agent uuid, running boolean, waiting_mine boolean)',
  'routines_worker_only',has_function_privilege('service_role','public.keep_running_routines(uuid,text,uuid,jsonb)','execute')
   and not has_function_privilege('authenticated','public.keep_running_routines(uuid,text,uuid,jsonb)','execute')
   and not has_function_privilege('anon','public.keep_running_routines(uuid,text,uuid,jsonb)','execute'),
  'routines_no_member_reads',not has_table_privilege('authenticated','public.routine_runs_open','select')
   and not has_table_privilege('anon','public.routine_runs_open','select'),
- 'routines_rls',(select relrowsecurity from pg_class where oid='public.routine_runs_open'::regclass),
- 'facts_read_routines',(select prosecdef and position('routine_runs_open' in pg_get_functiondef(oid))>0
-  from pg_proc where oid='public.agent_run_facts(uuid,uuid)'::regprocedure),
- 'facts_inside',not has_function_privilege('authenticated','public.agent_run_facts(uuid,uuid)','execute')
+ 'routines_rls',(select relrowsecurity from pg_class where oid='public.routine_runs_open'::regclass)
 );
