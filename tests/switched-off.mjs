@@ -45,28 +45,35 @@ export function namedIn(names, text, { word = [] } = {}) {
 
 // The words after which a `/` starts a regex literal rather than a division.
 const beforeRegex = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
+// The statements whose `(…)` a value follows: a `/` after `if (ok)` starts a regex literal.
+const beforeCondition = new Set(['if', 'while', 'for', 'with']);
 
 /**
  * A product text with its comments blanked, their lines kept. Strings, template literals and regex literals are read as
  * a tokenizer reads them and kept whole, so a `//` or a quote inside one hides nothing: an address in a string (#1144),
  * `/\/\//` or `/"/` (#1198), and a template literal nested in another's `${…}`. A `/` starts a regex literal where a
- * value is expected: after an operator, an opening bracket, a comma, a statement's end or a keyword such as `return`;
- * after a name, a number or a closing bracket it divides. A `<` is left out of the operators, so a JSX closing tag
- * (`</p>`) is not read as one; a quote that does not close on its line is read as a plain character, as JSX text's
- * apostrophe is. @param {string} text
+ * value is expected: after an operator, an opening bracket, a comma, a statement's end, a keyword such as `return` or
+ * an `if (…)`; after a name, a number, `++`, `--`, a `)` or a `]` it divides; after a `}` it starts one, as a
+ * statement after a block does. A `<` is left out of the
+ * operators, so a JSX closing tag (`</p>`) is not read as one; a quote or a `/*` that does not close is read as a plain
+ * character. JSX text is read as code, so an apostrophe in it can still pair with a later quote on its line (#1291).
+ * @param {string} text
  */
 export function withoutComments(text) {
- const space = /\s+|\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*/y;
+ const spaceOrComment = /\s+|\/\*[\s\S]*?\*\/|\/\/[^\n]*/y;
  const quoted = /'(?:\\[\s\S]|[^'\\\n])*'|"(?:\\[\s\S]|[^"\\\n])*"/y;
  const regex = /\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y;
  const templatePart = /(?:\\[\s\S]|(?!\$\{)[^`\\])*(?:`|\$\{|$)/y; // a template's text up to its end or its next `${`
- const other = /[\w$]+|[\s\S]/y;
+ const nameOrChar = /[\w$]+|\+\+|--|[\s\S]/y;
  const read = (/** @type {RegExp} */ pattern, /** @type {number} */ at) => { pattern.lastIndex = at; return pattern.exec(text)?.[0]; };
  /** The open braces inside each template's `${…}` the scanner is in, innermost last. @type {number[]} */
  const braces = [];
+ /** For each open `(`, whether it is an `if`'s, `while`'s, `for`'s or `with`'s, innermost last. @type {boolean[]} */
+ const parens = [];
  let out = '';
  let at = 0;
  let previous = ''; // the last token that is not a space or a comment
+ let afterCondition = false; // the last token closed an `if (…)`
  /** Keeps a template's text from `at`, and enters its next `${…}` when it has one. */
  const template = () => {
   const part = /** @type {string} */ (read(templatePart, at));
@@ -74,19 +81,21 @@ export function withoutComments(text) {
   if (part.endsWith('${')) { braces.push(0); previous = '{'; }
  };
  while (at < text.length) {
-  const blanked = read(space, at);
+  const blanked = read(spaceOrComment, at);
   if (blanked) {
    out += /^\s/.test(blanked) ? blanked : blanked.replace(/[^\n]/g, ' ');
    at += blanked.length;
    continue;
   }
   const char = text[at];
-  if (char === '`') { out += char; at += 1; template(); continue; }
-  if (braces.length && char === '}' && braces[braces.length - 1] === 0) { braces.pop(); out += char; at += 1; template(); continue; }
-  if (braces.length && char === '{') braces[braces.length - 1] += 1;
-  if (braces.length && char === '}') braces[braces.length - 1] -= 1;
-  const valueExpected = previous === '' || /[(,=:[!&|?{};~+\-*%^>]$/.test(previous) || beforeRegex.has(previous);
-  const token = read(quoted, at) || (char === '/' && valueExpected && read(regex, at)) || /** @type {string} */ (read(other, at));
+  const inTemplate = braces.length > 0;
+  if (char === '`') { out += char; at += 1; template(); afterCondition = false; continue; }
+  if (inTemplate && char === '}' && braces.at(-1) === 0) { braces.pop(); out += char; at += 1; template(); afterCondition = false; continue; }
+  if (inTemplate && (char === '{' || char === '}')) braces[braces.length - 1] += char === '{' ? 1 : -1;
+  const valueExpected = afterCondition || previous === '' || beforeRegex.has(previous) || /^[(,=:[!&|?{};~+\-*%^>]$/.test(previous);
+  const token = read(quoted, at) || (char === '/' && valueExpected && read(regex, at)) || /** @type {string} */ (read(nameOrChar, at));
+  afterCondition = token === ')' && parens.pop() === true;
+  if (token === '(') parens.push(beforeCondition.has(previous));
   out += token;
   at += token.length;
   previous = token;
