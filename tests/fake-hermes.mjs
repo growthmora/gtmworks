@@ -1069,14 +1069,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   return turn;
  };
  // A stopped Run's turn is closed as the pinned release closes it (#1330, docs/engine-probes/stopped-turn.md): the
- // question it waited on is its clarify call with no answer, then one assistant row of the Engine's marked
+ // question it waited on is its clarify call with no answer (pushed when it was asked), then one assistant row of the Engine's marked
  // interrupted: the words written so far, an empty hidden row after a step it stopped in or a question, the Engine's
- // "Operation interrupted" line after a step that ended, or its failed-turn boundary before any step. (This fake keeps
- // no clarify call for a question that was answered, nor for a Run that was not stopped.)
+ // "Operation interrupted" line after a step that ended, or its failed-turn boundary before any step.
  const closeStopped=(found,{waiting,stepped,written})=>{
   const at=Date.now()/1000;
-  if(waiting) found.messages.push({role:'assistant',content:'',finish_reason:'tool_calls',timestamp:at,
-   tool_calls:[{id:`call_${waiting.prompt_id}`,type:'function',function:{name:'clarify',arguments:JSON.stringify({questions:[{question:waiting.question,choices:waiting.choices,multi_select:waiting.multi_select}]})}}]});
   const interrupted={interrupted:true};
   if(written.trim()) found.messages.push({role:'assistant',content:written.trim(),display_metadata:interrupted,timestamp:at});
   else if(waiting||stepped==='open') found.messages.push({role:'assistant',content:'',display_kind:'hidden',display_metadata:interrupted,timestamp:at});
@@ -1100,14 +1097,22 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // Its questions, then its requests to act (#878), one at a time, each waiting until it is answered, its time limit
   // passes (expire, expireApproval) or the Run is stopped; a request whose kept key the profile already allows is not
   // asked. Its record names the one it waits on (`live`) while it waits.
+  // The session keeps each question as the Engine does (#1328; docs/engine-probes/bot-mode.md, question 7): the clarify
+  // call while it waits, then its result, the answer given or none once the Engine stopped waiting. A stopped Run leaves
+  // the call with no result.
   // What a stop leaves in the session (#1330): the question it waited on, the step it was in, the words written.
   let waiting=null; let stepped=null; let written='';
   for(const asked of run.asked) {
    if(run.stopped) break;
    asked.live=true;
+   const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
+   found.messages.push({role:'assistant',content:asked.said??'',tool_calls:[{id:call,type:'function',function:{name:'clarify',arguments:JSON.stringify({questions:[{question:asked.question,choices:asked.choices,...(asked.multi_select?{multi_select:true}:{})}]})}}],finish_reason:'tool_calls',timestamp:at()});
    while(!asked.settled&&!run.stopped) await wait(20);
    asked.live=false;
-   if(!asked.settled) waiting=asked;
+   if(!asked.settled) { waiting=asked; continue; }
+   const said=asked.settled==='answered'?asked.answer:null;
+   found.messages.push({role:'tool',tool_call_id:call,tool_name:'clarify',timestamp:at(),content:JSON.stringify({responses:[{question:asked.question,choices_offered:asked.choices,
+    status:said===null?'unanswered':'answered',user_response:said}],outcome:said===null?'timeout':'submitted'})});
   }
   for(const asking of run.approvals) {
    if(run.stopped) break;
