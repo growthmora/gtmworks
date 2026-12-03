@@ -391,7 +391,13 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
         if(end==='ended'&&seen&&!told) runEndedRef.current(readRun);
        }
        else if('delta' in line) { said+=line.delta; seen=true; setReply(said); setWorking(true); }
-       else if('asking' in line) { const card=line.asking; setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null}); }
+       else if('asking' in line) {
+        const card=line.asking;
+        // A new question replaces the card the Run asked before (#1328): the session then holds that one with its answer,
+        // and is read again, so it stays in the thread where it was asked.
+        if(heldRef.current&&heldRef.current.card.id!==card.id) void endedRef.current();
+        setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null});
+       }
        else if('settled' in line) settle(line.settled);
        else if('made' in line) routerRef.current.refresh();
        else { readRun=line.run; namedRunRef.current(line.run); if(line.steps.length||line.now) seen=true; setView(line); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run])); }
@@ -580,6 +586,19 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    if(kept.has(message.body)) return false;
    kept.add(message.body); return true;
   })}:null;
+  // The questions the Agent asked (#1328) are the session's: while a Run is followed, the card it waits on, or settled on,
+  // is its live card, so the session's copy of it is not drawn twice; one the session still waits on at its end is that
+  // live card, or, with no Run followed, closed.
+  const followed=run.following||run.working;
+  const liveQuestion=run.asking?.card.kind==='question'?run.asking.card.text:null;
+  const lastAsked=page?page.messages.findLastIndex(message=>message.kind==='asked'):-1;
+  if(page) page.messages=page.messages.flatMap((message,at)=>{
+   const card=message.kind==='asked'&&message.cards?.[0]?.kind==='reply'?message.cards[0].card:null;
+   if(!card||card.kind!=='question') return [message];
+   if(at===lastAsked&&liveQuestion!==null&&card.question===liveQuestion) return [];
+   if(card.state!=='open') return [message];
+   return followed?[]:[{...message,cards:[{kind:'reply' as const,card:{...card,state:'closed' as const}}]}];
+  });
   const keptEnded=sent.waiting.filter(message=>message.ended);
   const activeSends=sent.waiting.filter(message=>!message.ended);
   // A kept message takes its place by its time among the session's own, which keep the Engine's order; active sends are
@@ -592,7 +611,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const base=page?{...record,messages:[...merged,...activeSends],pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
- },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,retryRuns]);
+ },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,retryRuns]);
  // Stop and a typed answer go to the Run the page follows (#878): only its person writes here (`writer`).
  const followed=run.view?.run??run.asking?.card.run??null;
  const waiting=run.asking&&!run.asking.settled?run.asking.card:null;
@@ -615,7 +634,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  },[writer,followed,run.working,waiting,company,conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
  // The reply's wait reads the session's messages as read, a retry's own row included (its Run is on it), and those sent
  // here that the session does not hold yet.
- const waitMessages=useMemo(()=>[...(engine.page?.messages??[]),...sent.waiting],[engine.page,sent.waiting]);
+ // A question the Agent asked (#1328) is not its reply.
+ const waitMessages=useMemo(()=>[...(engine.page?.messages??[]).filter(message=>message.kind!=='asked'),...sent.waiting],[engine.page,sent.waiting]);
  useEffect(()=>{ replyWait.drawn(waitMessages); },[waitMessages]); // eslint-disable-line react-hooks/exhaustive-deps
  useLayoutEffect(()=>{ store.set({record:shown,asked:()=>run.follow(),sending,engine:true,steer}); },[shown,steer]); // eslint-disable-line react-hooks/exhaustive-deps
  // A message sent from the composer before this transcript was drawn has its Run followed once it is (#876), as the old
@@ -649,11 +669,12 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  },[engine.page?.nextOffset,engine.hasMore,engine.older,engine.moreFailed]); // eslint-disable-line react-hooks/exhaustive-deps
  const welcome=!shown.messages.length&&agent?.main;
  // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876).
- const last=shown.messages.at(-1);
+ const last=shown.messages.findLast(message=>message.kind!=='asked');
  const stored=!!run.reply&&last?.author==='agent'&&last.body.trim()===run.reply.trim();
  // The session's last message is the person's and no Run of the row works (#877): the Agent gave no reply (its Run was
  // lost, or failed with the Engine). Try again asks it again with those words, as a new Run of their own.
- const said=engine.page?.messages.at(-1);
+ // A question the Agent asked (#1328) is neither: the person's message before it is still the one left with no reply.
+ const said=engine.page?.messages.findLast(message=>message.kind!=='asked');
  // A kept message newer than the session's last one is the one a person means to retry; it was never stored, so the
  // no-reply action on the older message is not offered (#1101).
  const keptNewer=sent.waiting.some(message=>message.ended&&message.created_at>(said?.created_at??''));

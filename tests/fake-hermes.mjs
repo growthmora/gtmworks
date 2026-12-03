@@ -1085,11 +1085,20 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // Its questions, then its requests to act (#878), one at a time, each waiting until it is answered, its time limit
   // passes (expire, expireApproval) or the Run is stopped; a request whose kept key the profile already allows is not
   // asked. Its record names the one it waits on (`live`) while it waits.
+  // The session keeps each question as the Engine does (#1328; docs/engine-probes/bot-mode.md, question 7): the clarify
+  // call while it waits, then its result, the answer given or none once the Engine stopped waiting. A stopped Run leaves
+  // the call with no result.
   for(const asked of run.asked) {
    if(run.stopped) break;
    asked.live=true;
+   const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
+   found.messages.push({role:'assistant',content:asked.said??'',tool_calls:[{id:call,type:'function',function:{name:'clarify',arguments:JSON.stringify({questions:[{question:asked.question,choices:asked.choices,...(asked.multi_select?{multi_select:true}:{})}]})}}],finish_reason:'tool_calls',timestamp:at()});
    while(!asked.settled&&!run.stopped) await wait(20);
    asked.live=false;
+   if(!asked.settled) continue;
+   const said=asked.settled==='answered'?asked.answer:null;
+   found.messages.push({role:'tool',tool_call_id:call,tool_name:'clarify',timestamp:at(),content:JSON.stringify({responses:[{question:asked.question,choices_offered:asked.choices,
+    status:said===null?'unanswered':'answered',user_response:said}],outcome:said===null?'timeout':'submitted'})});
   }
   for(const asking of run.approvals) {
    if(run.stopped) break;

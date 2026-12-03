@@ -10,6 +10,7 @@ import { ownReplyFile, readReplyFile } from './reply-files.mjs';
 import { pictureType } from './file-preview.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
+import { questionTool, questionsAt } from './conversation-questions';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
@@ -96,8 +97,11 @@ function namedFiles(message:SessionMessage,id:number,profile:string):{files:Mess
 // last assistant message with words, the interim narration dropped — with the tool calls that turn made beside it (never
 // matched by time), and the Engine's compaction summary as the Engine's. Tool results are read for their step's end and
 // drawn under the reply. `prefix` is the page before, when the page starts in the middle of a turn.
-/** @param {SessionMessage[]} page @param {SessionMessage[]} prefix @param {SessionMessage[]} suffix @param {string} agentName @param {string} profile */
-function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,profile:string):PageMessage[] {
+// A question the Agent asked (#1328) is a turn of the thread of its own, where it was asked: its card, answered with the
+// answer given, closed when it never was, or open where the session ends on it (lib/conversation-questions.ts). Its call
+// is then no step of the reply. `newest`: the page is the session's newest.
+/** @param {SessionMessage[]} page @param {SessionMessage[]} prefix @param {SessionMessage[]} suffix @param {string} agentName @param {string} profile @param {boolean} newest */
+function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,profile:string,newest:boolean):PageMessage[] {
  const all=[...prefix,...page,...suffix];
  const shown:PageMessage[]=[];
  // The turn a message belongs to, by its first message's own key, so a page read later names the same turn.
@@ -123,10 +127,16 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
    if(body.trim()||files.length) { const run=runOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{})}); }
    continue;
   }
+  for(const asked of questionsAt(all,index,newest)) {
+   const {key,question,choices,multiple,...state}=asked;
+   const id=Number.parseInt(createHash('sha1').update(`question:${key}`).digest('hex').slice(0,10),16);
+   shown.push({id,author:'agent',author_name:agentName,body:'',created_at:atOf(message),turn:turnKey(turn),kind:'asked',
+    cards:[{kind:'reply',card:{id,kind:'question',title:question,question,choices,multiple,...state}}]});
+  }
   if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message)) {
    const steps=stepsBetween(all,turn,index);
    const {files,missed}=namedFiles(message,idOf(message),profile);
-   shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),steps:{list:steps?.list??[],seconds:steps?.seconds??null},
+   shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
     ...(files.length?{files}:{}),...(missed.length?{missed}:{})});
   }
  }
@@ -182,7 +192,7 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // A turn longer than a page starts inside one (`startsTurn` false on its first message), which may hold the answer too.
   if(offset===0&&(read.messages.some(message=>message.tool_name===connectionsTool)||(read.messages.length>0&&!startsTurn(read.messages[0]))))
    await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session:found.hermes_session_id,person:found.person_id,on:target.engine}).catch(()=>[]);
-  let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,target.engine.profile);
+  let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,target.engine.profile,offset===0);
   // A file an Agent named is listed whether or not its work sandbox runs; while it is stopped the file says it cannot be
   // read now. The sandbox is asked once, and only for a page that names one.
   if(messages.some(message=>message.author==='agent'&&message.files?.length)&&(await target.engine.files.sandbox().catch(()=>null))?.state!=='running')

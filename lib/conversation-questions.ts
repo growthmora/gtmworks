@@ -1,0 +1,74 @@
+// The questions an Agent asked in a Conversation (#1328), read back from its Engine session, which keeps each one: the
+// Agent's call to the Engine's own question tool (`clarify`, its `questions`, or the older one `question` and its
+// `choices`), and once its person answered, or the Engine stopped waiting, the tool's result with one response per question
+// (`status` answered or not, `user_response` the words sent; docs/engine-probes/bot-mode.md, question 7). gtmworks keeps
+// nothing of it: the thread draws each from the session as it draws the replies.
+// A question with no result yet is `open` only where the session ends on it, on its newest page: its Run may still wait,
+// and the page's live read then draws it. Anywhere else it was never answered, and is `closed`.
+export const questionTool='clarify';
+type SessionMessage={role?:unknown,content?:unknown,tool_calls?:unknown,tool_call_id?:unknown};
+export type AskedQuestion={key:string,question:string,choices:string[],multiple:boolean}&({state:'open'|'closed'}|{state:'answered',answer:string|string[]});
+
+// The words the Engine adds to its own prompt, which the Agent never wrote (lib/engine/runs.mjs questionOf).
+const skipHint=/\n+Reply "skip" to skip this question\.\s*$/;
+const recommended=' (Recommended)';
+const parsed=(raw:unknown):unknown=>{ if(typeof raw!=='string') return raw; try { return JSON.parse(raw); } catch { return null; } };
+const record=(value:unknown):Record<string,unknown>|null=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:null;
+const strings=(value:unknown):string[]|null=>Array.isArray(value)&&value.every(each=>typeof each==='string')?value as string[]:null;
+function cleanChoices(value:unknown) {
+ const choices=[...(strings(value)??[])];
+ if(choices.length>=2&&choices[0].endsWith(recommended)) choices[0]=choices[0].slice(0,-recommended.length);
+ return choices;
+}
+// The questions one call asked, in its order.
+function askedOf(args:unknown) {
+ const given=record(parsed(args));
+ if(!given) return [];
+ const list=Array.isArray(given.questions)?given.questions:[given];
+ return list.map(item=>record(item));
+}
+// The answers its result holds, by question: the words, or several picks as their list (the Engine takes them as one
+// JSON array, lib/engine/runs.mjs answerRun); null for a question it no longer waits on unanswered.
+function answersOf(content:unknown) {
+ const result=record(parsed(content));
+ if(!result) return [];
+ const list=Array.isArray(result.responses)?result.responses:[result];
+ return list.map(item=>{
+  const response=record(item);
+  if(!response||response.status!==undefined&&response.status!=='answered') return {response,answer:null};
+  const said=response.user_response;
+  const picks=strings(said)??(typeof said==='string'&&said.trim().startsWith('[')?strings(parsed(said)):null);
+  if(picks?.length) return {response,answer:picks};
+  return {response,answer:typeof said==='string'&&said.trim()?said:null};
+ });
+}
+
+// The questions the session message at `index` of `all` asked, in order. `newest`: no message is newer than `all`.
+export function questionsAt(all:readonly SessionMessage[],index:number,newest:boolean):AskedQuestion[] {
+ const message=all[index];
+ if(message?.role!=='assistant') return [];
+ const calls=parsed(message.tool_calls);
+ if(!Array.isArray(calls)) return [];
+ // The session went on past this message: a person wrote again or the Agent said more.
+ const after=all.slice(index+1);
+ const movedOn=!newest||after.some(each=>each?.role==='user'||each?.role==='assistant');
+ return calls.flatMap(each=>{
+  const call=record(each); const fn=record(call?.function);
+  if(fn?.name!==questionTool||typeof call?.id!=='string') return [];
+  const id=call.id;
+  const result=after.find(one=>one?.role==='tool'&&one.tool_call_id===id);
+  const answers=result?answersOf(result.content):[];
+  return askedOf(fn.arguments).flatMap((asked,at):AskedQuestion[]=>{
+   const response=answers[at]?.response;
+   const words=typeof asked?.question==='string'&&asked.question.trim()?asked.question:typeof response?.question==='string'?response.question:'';
+   const question=words.replace(skipHint,'');
+   if(!question.trim()) return [];
+   const choices=cleanChoices(strings(asked?.choices)?.length?asked?.choices:response?.choices_offered);
+   const multiple=asked?.multi_select===true&&choices.length>0;
+   const answer=answers[at]?.answer??null;
+   const base={key:`${id}:${at}`,question,choices,multiple};
+   if(answer!==null) return [{...base,state:'answered' as const,answer}];
+   return [{...base,state:result||movedOn?'closed' as const:'open' as const}];
+  });
+ });
+}

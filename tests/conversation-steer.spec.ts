@@ -103,6 +103,53 @@ test('the Agent\'s question appears as its card, a pick or typed words reach tha
  expect(counted(),'nothing of it was written to the database').toEqual(before);
 });
 
+// #1328: an answered question stays in the thread where it was asked, with its answer, read from the Engine's session.
+test('answered questions stay in the thread with their answers, in order, during the Run, after it and after a reload',async({page})=>{
+ test.setTimeout(120000);
+ const before=counted();
+ await opened(page);
+ fake.settings.questions=input=>input.includes('plan')?[{question:'Which city?',choices:['Cairo','Giza']},{question:'What is the course called?'}]:[];
+ fake.settings.reply=(input,answers)=>`${input}: ${answers.join(', ')}`;
+ await send(page,'Make a plan');
+ const city=page.getByRole('group',{name:'Which city?'});
+ await city.getByRole('button',{name:/Giza/}).click({timeout:20000});
+ // While the Run waits on its second question, the first stays answered above it.
+ const course=page.getByRole('group',{name:'What is the course called?'});
+ await expect(course).toBeVisible({timeout:20000});
+ await expect(city).toHaveAttribute('aria-label','Which city?: Answered');
+ await expect(city.locator('.opt.is-chosen')).toHaveText(/Giza/);
+ await send(page,'Accounting 101');
+ await expect(reply(page)).toHaveText(/Make a plan: Giza, Accounting 101/,{timeout:30000});
+ const answered=page.locator('.reply-card--question.is-resolved');
+ const shownAfter=async()=>{
+  await expect(answered).toHaveCount(2,{timeout:20000});
+  await expect(answered.nth(0)).toHaveAttribute('aria-label','Which city?: Answered');
+  await expect(answered.nth(0).locator('.opt.is-chosen')).toHaveText(/Giza/);
+  await expect(answered.nth(1)).toHaveAttribute('aria-label','What is the course called?: Answered');
+  await expect(answered.nth(1).locator('.opt.is-chosen')).toHaveText(/Accounting 101/);
+ };
+ await shownAfter();
+ // The question is its card, no longer a step of the reply.
+ await expect(reply(page).locator('.steps__toggle')).toHaveCount(0);
+ await page.reload();
+ await shownAfter();
+ expect(counted(),'nothing of it was written to the database').toEqual(before);
+});
+
+test('a question its Run was stopped on shows as closed, also after a reload',async({page})=>{
+ test.setTimeout(120000);
+ await opened(page);
+ fake.settings.questions=input=>input.includes('city')?[{question:'Which city?',choices:['Cairo','Giza']}]:[];
+ await send(page,'Pick a city');
+ const card=page.getByRole('group',{name:'Which city?'});
+ await expect(card).toBeVisible({timeout:20000});
+ await page.getByRole('button',{name:'Stop Ads'}).click();
+ await expect(page.locator('[data-outcome=stopped]')).toBeVisible({timeout:20000});
+ await page.reload();
+ await expect(card).toContainText('This question can no longer be answered',{timeout:20000});
+ await expect(card.getByRole('button')).toHaveCount(0);
+});
+
 test('a request to act offers "Allow once" and "Don\'t allow", "Always allow" to an Owner; each reaches the Run',async({page})=>{
  test.setTimeout(120000);
  await opened(page);

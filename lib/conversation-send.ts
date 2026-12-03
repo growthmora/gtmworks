@@ -26,7 +26,8 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
    const page=await conversationMessagesPage(db,company,target,{offset,limit:50});
    if(page.state==='agentMissing') return {state:'refused',error:'conversationAgentMissing',status:409};
    if(page.state!=='found') return {state:'refused',error:page.state==='notSeen'?'conversationNotFound':'conversationUnread',status:page.state==='notSeen'?404:503};
-   said=page.messages.at(-1)??null;
+   // A question the Agent asked (#1328) is no message of the person's or reply of the Agent's.
+   said=page.messages.findLast(message=>message.kind!=='asked')??null;
    if(said||!page.hasMore) break;
    offset=page.nextOffset;
   }
