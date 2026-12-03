@@ -12,7 +12,7 @@ import { detailsTabs } from '@/app/agent-details-tabs';
 import { ConnectedTools } from '@/app/connected-tools';
 import { AgentLibrary } from '@/app/agent-library';
 import { AgentScreen } from '@/app/agent-screen';
-import { AgentMemoryPart, AgentPermissionsPart } from '@/app/agent-details-parts';
+import { AgentMemoryPart, AgentPermissionsPart, ConversationFilesPart } from '@/app/agent-details-parts';
 import { AgentRoutines } from '@/app/agent-routines';
 import { companyKnowledgeHref } from '@/lib/settings-overlay.mjs';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
@@ -22,9 +22,10 @@ type Db=Awaited<ReturnType<typeof supabase>>;
 export type AgentDetailsView={status:AgentFaceState,tab:DetailsTab,tabs:Record<DetailsTab,ReactNode>};
 const logShown=50;
 
+// Opened from a Conversation (`conversation`), the Files tab lists that Conversation's files (#1331).
 // The Agent's name and the reader's role may still be on their way: a page can start the details' reads beside its own
 // (the chat does) and they are awaited with the first of them.
-export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:roled,tab}:{company:string,agent:string,name:string|PromiseLike<string>,slug:string,me:string,role:string|PromiseLike<string>,tab?:string}):Promise<AgentDetailsView> {
+export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:roled,tab,conversation}:{company:string,agent:string,name:string|PromiseLike<string>,slug:string,me:string,role:string|PromiseLike<string>,tab?:string,conversation?:string}):Promise<AgentDetailsView> {
  // The Agent's state for the reader (#699), the sidebar's own read; the open Run above says only what it is doing.
  const stateRead=agentFaceStates(db,company);
  const [{t,language},name,role,{data:logRows,count},{data:runs}]=await Promise.all([getI18n(),named,roled,
@@ -61,15 +62,15 @@ export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:
 
  return {status:faceOf(agent).state,tab:pickTab(tab),
   // The Agent's Screen (#712): read in the browser after the panel is drawn; Wake it is for a Member who is not a Viewer.
-  tabs:detailsTabs({t,slug,agent,screen:<AgentScreen key={`screen-${agent}`} company={company} agent={agent} name={name} canWake={writer}/>,activity,tools:<ConnectedTools company={company} agent={agent} name={name} owner={roleAtLeast(role,'owner')}/>,
+  tabs:detailsTabs({t,slug,agent,agentName:name,screen:<AgentScreen key={`screen-${agent}`} company={company} agent={agent} name={name} canWake={writer}/>,activity,tools:<ConnectedTools company={company} agent={agent} name={name} owner={roleAtLeast(role,'owner')}/>,
    // The Agent's Routines (#205): read in the browser too; the Owner and Managers change them, as in Settings (#31).
    routines:<AgentRoutines key={agent} company={company} agent={agent} name={name} canManage={roleAtLeast(role,'manager')} canWrite={writer}/>,
    // Its standing permissions (#166) and its memory (#350) are its own Engine profile's: each is read from the browser
    // when shown (#769, ADR 0030), so the details never wait on the Engine and no part holds another.
    permissions:<AgentPermissionsPart key={`standing-${agent}`} company={company} agent={agent} canRevoke={roleAtLeast(role,'manager')}/>,tasks:tasksTab,library,
-   // The files it handed over in a channel left with Channels (#922), and a Conversation's open in the Conversation
-   // (#880): the list holds none, and #923 decides what it lists.
-   fileCount:0,
+   // The files of the Conversation it is opened from (#1331): read from the browser when shown, from the Conversation's
+   // Engine session, as the thread's own files are (#880).
+   files:conversation?<ConversationFilesPart key={`files-${conversation}`} slug={slug} conversation={conversation} agentName={name}/>:undefined,
    memory:<AgentMemoryPart key={agent} company={company} agent={{id:agent,name}} canReset={roleAtLeast(role,'owner')} canEdit={roleAtLeast(role,'manager')} canForget={roleAtLeast(role,'owner')} knowledgeHref={companyKnowledgeHref(slug,role)}/>,
    log,logCount:count??rows.length})};
 }

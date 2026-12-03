@@ -137,7 +137,7 @@ test('below 1024px "N" pressed in the details over the new chat closes them and 
 });
 
 const nothingYet = () => page.viewport(1440, 900).then(() => render(<div className="gw"><LanguageProvider language="en">
- <AgentChat slug="rs-learning" company="co-1" agent={seo} details={{ status: 'idle', tab: 'activity', tabs: detailsTabs({ t: i18n('en').t, slug: 'rs-learning', agent: seo.id, fileCount: 0, logCount: 0 }) }} writer/>
+ <AgentChat slug="rs-learning" company="co-1" agent={seo} details={{ status: 'idle', tab: 'activity', tabs: detailsTabs({ t: i18n('en').t, slug: 'rs-learning', agent: seo.id, agentName: seo.name, logCount: 0 }) }} writer/>
 </LanguageProvider></div>));
 
 test('the Activity tab starts with the Agent\'s screen, asleep: the engine shows none, and nothing on it can be pressed', async () => {
@@ -159,7 +159,7 @@ test('an Agent with nothing yet shows the reference\'s empty line on every tab',
  expect(panel.getByRole('heading').elements()).toHaveLength(0);
  await details.getByRole('tab', { name: 'Files', exact: true }).click();
  await expect.element(panel.getByRole('heading', { name: 'Files 0' })).toBeVisible();
- await expect.element(panel.getByText('No files yet. Files from its cards and from your chats with it show here.')).toBeVisible();
+ await expect.element(panel.getByText('No files in this conversation yet. Files you or SEO send in it show up here.')).toBeVisible();
  await details.getByRole('tab', { name: 'Memory', exact: true }).click();
  await expect.element(panel.getByText('Its memory can’t be read right now.')).toBeVisible();
  await details.getByRole('tab', { name: 'Log', exact: true }).click();
