@@ -1,6 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(82);
+select plan(66);
+-- The old board's part of this test left with its tables (#1296).
 -- #150. RS Learning: Lead on the Company's own profile, Ads and Writer on profiles of their own. The "scripts" team
 -- channel holds the Owner (1), the Manager (2), the Contributor (3) and the Viewer (4), and only Lead and Ads: Writer is
 -- the Company's third Agent, outside it. Member 5 is in the Company but not in the channel; Karim belongs to Aleem only.
@@ -70,27 +71,10 @@ select ok(public.pin_channel_run(current_setting('test.ads')::bigint,current_set
 select is(public.pin_channel_run(current_setting('test.viewer')::bigint,current_setting('test.specs')::jsonb)->>'tools',null,'a Viewer''s call is offered nothing');
 reset role;
 
--- The handover Lead's call keeps: once per message, run and call. A target outside the channel and an asking Agent
--- that is not the main one are proved in channel_any_agent_handovers.sql (#476).
-select is(public.channel_hand_to_agent(current_setting('test.owner')::bigint,'run-lead','call-1',' Ads ','Plan the Meta ads for the March intake','EGP 9,000 for 30 days.'),
- '{"state":"created","agent":"Ads"}'::jsonb,'the Lead keeps a handover to an Agent of its channel');
-select is((select from_agent||'>'||to_agent||':'||state||':'||goal||':'||context||':'||channel_message_id||':'||(conversation_id is null)::text
- from public.agent_handovers where run_id='run-lead'),
- 'a1500000-0000-0000-0000-000000000011>a1500000-0000-0000-0000-000000000012:waiting:Plan the Meta ads for the March intake:EGP 9,000 for 30 days.:'
- ||current_setting('test.owner')||':true','from the Lead to Ads, waiting, linked to the channel message and no Conversation');
-select is(public.channel_hand_to_agent(current_setting('test.owner')::bigint,'run-lead','call-1','Ads','Plan it again',null),'{"state":"created","agent":"Ads"}'::jsonb,'the same call again answers the same');
-select is((select count(*)::int from public.agent_handovers),1,'and keeps one handover');
-select is(public.channel_hand_to_agent(current_setting('test.owner')::bigint,'run-lead','call-3','Lead','Plan',''),'{"state":"ignored"}'::jsonb,'and the Lead never hands work to itself');
-select is(public.channel_hand_to_agent(current_setting('test.owner')::bigint,'run-lead','call-4','Nobody','Plan',''),'{"state":"ignored"}'::jsonb,'a name no Agent of the Company has is ignored');
-select is(public.channel_hand_to_agent(current_setting('test.viewer')::bigint,'run-viewer','call-1','Ads','Plan',''),'{"state":"refused"}'::jsonb,'a Viewer''s message hands nothing over, and its Run still closes');
-select is(public.channel_hand_to_agent(current_setting('test.owner')::bigint,'run-elsewhere','call-1','Ads','Plan',''),'{"state":"refused"}'::jsonb,'a run that is not this message''s is refused');
-
--- One row in the log, read by the channel's members alone.
-select is((select actor_id||'|'||agent_id||'|'||action||'|'||(details->>'to_name')||'|'||(details->>'goal')||'|'||source||'|'||source_id
- from public.company_log where source='agent_handovers'),
- 'a1500000-0000-0000-0000-000000000011|a1500000-0000-0000-0000-000000000012|agent_handed_to|Ads|Plan the Meta ads for the March intake|agent_handovers|'
- ||(select id::text from public.agent_handovers where run_id='run-lead'),'one log row names the Agent it went to and the job');
-select is((select count(*)::int from public.company_log where source='agent_handovers'),1,'a repeat of the call writes no second row');
+-- The handover Lead's Run keeps, written as channel_hand_to_agent wrote it before that left with the old board.
+insert into public.agent_handovers(company_id,channel_message_id,run_id,call_id,from_agent,to_agent,goal,context) values
+ ('10000000-0000-0000-0000-000000000001',current_setting('test.owner')::bigint,'run-lead','call-1','a1500000-0000-0000-0000-000000000011','a1500000-0000-0000-0000-000000000012',
+  'Plan the Meta ads for the March intake','EGP 9,000 for 30 days.');
 
 -- The worker moves the two Runs in the channel's own sessions.
 select is((select count(*)::int from public.handovers_due(null,0,'c1500000-0000-0000-0000-000000000001')),1,'the channel''s pass sees its handover');
@@ -108,9 +92,8 @@ select ok((select input from begun) like '%Plan the Meta ads for the March intak
 select is((select count(*)::int from public.begin_handover((select id from public.agent_handovers where run_id='run-lead'))),0,'nor does it start again within thirty seconds');
 select is(public.answer_handover((select id from public.agent_handovers where run_id='run-lead'),1,'run-target'),true,'the target''s Run is kept once');
 select is((select state||':'||run from public.handovers_due(null,0,'c1500000-0000-0000-0000-000000000001')),'target:run-target','and is read on the target''s profile');
-select is(public.close_handover_target((select id from public.agent_handovers where run_id='run-lead'),'run-target','completed','Three ad sets, 30 days, EGP 9,000.'),true,'the target''s Run ends with what it reported');
-select is((select state||':'||target_outcome||':'||summary||':'||(target_closed_at is not null)::text from public.agent_handovers where run_id='run-lead'),
- 'returning:completed:Three ad sets, 30 days, EGP 9,000.:true','and the handover keeps when the answer came in');
+update public.agent_handovers set state='returning', target_outcome='completed', summary='Three ad sets, 30 days, EGP 9,000.', target_closed_at=now(),
+ attempted_at=null, return_started_at=now() where run_id='run-lead';
 create temporary table returned as select * from public.begin_handover((select id from public.agent_handovers where run_id='run-lead'));
 select is((select profile||':'||session||':'||attempt from returned),
  'co-10000000000000000000000000000001:'||md5('c1500000-0000-0000-0000-000000000001:'||'a1500000-0000-0000-0000-000000000011')::uuid||':1',
@@ -123,7 +106,7 @@ select is((select state||':'||follow_up_outcome||':'||reply from public.agent_ha
 select is((select count(*)::int from public.channel_messages where channel_id='c1500000-0000-0000-0000-000000000001'),4,'no message of it is written: the channel draws the record');
 select is(public.close_handover_follow_up((select id from public.agent_handovers where run_id='run-lead'),'run-return','completed','Again'),false,'closing it again stores nothing');
 
--- What the channel's members read: the whole handover, the row in the table and its line in the log, each per Role and
+-- What the channel's members read: the whole handover and the row in the table, each per Role and
 -- never outside the channel or the Company.
 create temporary table seen(who int, reads int, drawn text, logged int);
 grant insert on seen to authenticated;
@@ -156,7 +139,6 @@ select is((select reads from seen where who=3),1,'the Contributor reads it');
 select is((select reads from seen where who=4),1,'the Viewer reads it too');
 select is((select reads from seen where who=5),0,'a Member of the Company outside the channel reads none of it');
 select is((select reads from seen where who=6),0,'and another Company reads none');
-select is((select string_agg(who::text||':'||logged,',' order by who) from seen),'1:1,2:0,3:0,4:0,5:0,6:0','its log row follows its Agents: only the Owner who sees both reads it (#1093)');
 
 -- The table itself answers none of it: a channel's handover is read through channel_handovers alone, so no channel member
 -- reads its row (and the Engine run id it keeps) from the table. Only one place is a handover's.
@@ -180,9 +162,8 @@ select throws_ok($$insert into public.agent_handovers(company_id,conversation_id
 
 -- Grants: the worker moves and keeps a handover, a Member reads the channel''s record, and nobody else calls the rest.
 select is((select bool_and(has_function_privilege('service_role',f,'execute') and not has_function_privilege('authenticated',f,'execute')
-  and not has_function_privilege('anon',f,'execute')) from unnest(array['public.channel_hand_to_agent(bigint,text,text,text,text,text)',
-  'public.channel_handover_agents(bigint)','public.handovers_due(uuid,bigint,uuid)','public.begin_handover(bigint)',
-  'public.close_handover_target(bigint,text,text,text)','public.close_handover_follow_up(bigint,text,text,text)',
+  and not has_function_privilege('anon',f,'execute')) from unnest(array['public.channel_handover_agents(bigint)','public.handovers_due(uuid,bigint,uuid)','public.begin_handover(bigint)',
+  'public.close_handover_follow_up(bigint,text,text,text)',
   'public.pin_channel_run(bigint,jsonb)']) f),true,'the worker''s functions are the service role''s alone');
 select is(has_function_privilege('authenticated','public.channel_handovers(uuid)','execute')
  and not has_function_privilege('anon','public.channel_handovers(uuid)','execute')
@@ -221,8 +202,8 @@ select set_config('test.removed',(select max(id)::text from public.channel_messa
 insert into public.channel_runs(message_id,ordinal,company_id,channel_id,agent_id,agent_name,session,input,run_id,profile,attempts,attempted_at)
  values (current_setting('test.removed')::bigint,1,'10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001',
   'a1500000-0000-0000-0000-000000000011','Lead',gen_random_uuid(),'@Lead plan the July ads','run-removed','co-10000000000000000000000000000001',1,now());
-select is(public.channel_hand_to_agent(current_setting('test.removed')::bigint,'run-removed','call-1','Ads','Plan the July ads',null),
- '{"state":"created","agent":"Ads"}'::jsonb,'a job is kept for an Agent of the channel');
+insert into public.agent_handovers(company_id,channel_message_id,run_id,call_id,from_agent,to_agent,goal) values
+ ('10000000-0000-0000-0000-000000000001',current_setting('test.removed')::bigint,'run-removed','call-1','a1500000-0000-0000-0000-000000000011','a1500000-0000-0000-0000-000000000012','Plan the July ads');
 delete from public.channel_agents where channel_id='c1500000-0000-0000-0000-000000000001' and agent_id='a1500000-0000-0000-0000-000000000012';
 select is((select count(*)::int from public.begin_handover((select id from public.agent_handovers where run_id='run-removed'))),1,
  'an Agent since removed from the channel still starts its Run');
@@ -255,12 +236,9 @@ select is((select count(*)::int from public.begin_handover((select id from publi
 -- record says so for a handover that ended with no reply from Lead, never for one Lead still answered.
 select is(public.close_channel_run(current_setting('test.ads')::bigint,'run-ads','no_model',null,null,null),true,'a channel Run with no model closes');
 select is((select outcome from public.channel_runs where run_id='run-ads'),'no_model','as no_model, which the channel reads');
-insert into public.agent_handovers(company_id,channel_message_id,run_id,call_id,from_agent,to_agent,goal,state,target_run) values
- ('10000000-0000-0000-0000-000000000001',current_setting('test.writer')::bigint,'run-writer','call-no-model','a1500000-0000-0000-0000-000000000011','a1500000-0000-0000-0000-000000000012','Plan the June reels','target','run-target-no-model'),
- ('10000000-0000-0000-0000-000000000001',current_setting('test.writer')::bigint,'run-writer','call-answered','a1500000-0000-0000-0000-000000000011','a1500000-0000-0000-0000-000000000012','Plan the July reels','target','run-target-answered');
-select is(public.close_handover_target((select id from public.agent_handovers where call_id='call-no-model'),'run-target-no-model','no_model',null)
- and public.close_handover_target((select id from public.agent_handovers where call_id='call-answered'),'run-target-answered','no_model',null),true,
- 'a target with no model ends its leg');
+insert into public.agent_handovers(company_id,channel_message_id,run_id,call_id,from_agent,to_agent,goal,state,target_run,target_outcome,target_closed_at) values
+ ('10000000-0000-0000-0000-000000000001',current_setting('test.writer')::bigint,'run-writer','call-no-model','a1500000-0000-0000-0000-000000000011','a1500000-0000-0000-0000-000000000012','Plan the June reels','returning','run-target-no-model','no_model',now()),
+ ('10000000-0000-0000-0000-000000000001',current_setting('test.writer')::bigint,'run-writer','call-answered','a1500000-0000-0000-0000-000000000011','a1500000-0000-0000-0000-000000000012','Plan the July reels','returning','run-target-answered','no_model',now());
 update public.agent_handovers set state='follow_up', follow_up_run='run-return-'||call_id where call_id in ('call-no-model','call-answered');
 select is(public.close_handover_follow_up((select id from public.agent_handovers where call_id='call-no-model'),'run-return-call-no-model','no_model',null)
  and public.close_handover_follow_up((select id from public.agent_handovers where call_id='call-answered'),'run-return-call-answered','completed','Ads could not plan July.'),true,
@@ -284,12 +262,9 @@ reset role;
 update public.channel_runs set outcome=null, closed_at=null where run_id='run-ads';
 select is(public.close_channel_run(current_setting('test.ads')::bigint,'run-ads','key_refused',null,null,null),true,'a channel Run whose key was refused closes');
 select is((select outcome from public.channel_runs where run_id='run-ads'),'key_refused','as key_refused, which the channel reads');
-insert into public.agent_handovers(company_id,channel_message_id,run_id,call_id,from_agent,to_agent,goal,state,target_run) values
- ('10000000-0000-0000-0000-000000000001',current_setting('test.writer')::bigint,'run-writer','call-credit','a1500000-0000-0000-0000-000000000011','a1500000-0000-0000-0000-000000000012','Plan the August reels','target','run-target-credit'),
- ('10000000-0000-0000-0000-000000000001',current_setting('test.writer')::bigint,'run-writer','call-missing','a1500000-0000-0000-0000-000000000011','a1500000-0000-0000-0000-000000000012','Plan the September reels','target','run-target-missing');
-select is(public.close_handover_target((select id from public.agent_handovers where call_id='call-credit'),'run-target-credit','no_credit',null)
- and public.close_handover_target((select id from public.agent_handovers where call_id='call-missing'),'run-target-missing','completed','The September plan.'),true,
- 'a target out of credit ends its leg');
+insert into public.agent_handovers(company_id,channel_message_id,run_id,call_id,from_agent,to_agent,goal,state,target_run,target_outcome,summary,target_closed_at) values
+ ('10000000-0000-0000-0000-000000000001',current_setting('test.writer')::bigint,'run-writer','call-credit','a1500000-0000-0000-0000-000000000011','a1500000-0000-0000-0000-000000000012','Plan the August reels','returning','run-target-credit','no_credit',null,now()),
+ ('10000000-0000-0000-0000-000000000001',current_setting('test.writer')::bigint,'run-writer','call-missing','a1500000-0000-0000-0000-000000000011','a1500000-0000-0000-0000-000000000012','Plan the September reels','returning','run-target-missing','completed','The September plan.',now());
 update public.agent_handovers set state='follow_up', follow_up_run='run-return-'||call_id where call_id in ('call-credit','call-missing');
 select is(public.close_handover_follow_up((select id from public.agent_handovers where call_id='call-credit'),'run-return-call-credit','completed','Ads ran out of credit.')
  and public.close_handover_follow_up((select id from public.agent_handovers where call_id='call-missing'),'run-return-call-missing','model_missing',null),true,

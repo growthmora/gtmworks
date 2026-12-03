@@ -1,7 +1,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(12);
+select plan(10);
 -- Exercise the installed function against the same empty state as the browser, without recreating it as the test caller.
+-- The old board's part of this test left with its tables (#1296).
 do $$ declare tables text; begin
  select string_agg(format('%I.%I',schemaname,tablename),',') into tables from pg_tables where schemaname='public';
  execute 'truncate '||tables||' restart identity cascade';
@@ -24,8 +25,6 @@ select ok((select language='ar' and name='First owner' from public.people where 
 select ok((select slug ~ '^first-company-[a-f0-9]{8}$' and name='First Company' from public.companies),'the first company has its Home slug');
 select ok((select count(*)=1 from public.companies c join public.company_engines e on e.id=c.engine_id where c.name='First Company'),'first run names the Engine record the installer registered');
 select ok((select role='owner' and not grant_publishing and not grant_money_figures and not grant_customer_data and removed_at is null from public.members where person_id='90000000-0000-0000-0000-000000000238'),'the new owner has the Role, and nothing from the switched-off Grants');
-select is((select count(*)::int from public.work_stages),0,'a new Company gets none of the old board''s stages (#1091)');
-select is((select count(*)::int from public.approval_steps),0,'nor an approval step (#1091)');
 select is((select count(*)::int from public.member_audit where person_id='90000000-0000-0000-0000-000000000238' and action='INSERT'),1,'the membership trigger records the first owner');
 select * from finish();
 rollback;

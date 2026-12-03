@@ -1,25 +1,10 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(17);
 -- One log for the Company (#11). Seed people: Omar owns every Company; 0004 is a Viewer of RS Learning only; 0005 is a
--- Contributor of RS Learning and Aleem; 30000000-…-0001 is a role Agent (the writer) in RS Learning.
+-- Contributor of RS Learning and Aleem.
+-- The old board's part of this test left with its tables (#1296).
 set local role authenticated;
-select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-
--- A Card change writes a row: who, what, on which Card, when.
-update public.work_cards set title='عنوان من السجل' where id=(select min(id) from public.work_cards where company_id='10000000-0000-0000-0000-000000000001');
-select is((select concat_ws('|',actor_kind,actor_id::text,actor_name,subject,action,details->>'field',details->>'new')
-  from public.company_log where source='work_activity' and card_id=(select min(id) from public.work_cards where company_id='10000000-0000-0000-0000-000000000001') order by id desc limit 1),
- 'person|20000000-0000-0000-0000-000000000001|عمر|card|card_changed|title|عنوان من السجل','a Card change writes a log row naming the Member, the Card and the change');
--- A comment on a Card is a note in the log, once, with its text.
-insert into public.work_comments(company_id,card_id,body) values('10000000-0000-0000-0000-000000000001',(select min(id) from public.work_cards where company_id='10000000-0000-0000-0000-000000000001'),'ملاحظة للسجل');
-select is((select concat_ws('|',actor_id::text,action,body) from public.company_log where source='work_comments' order by id desc limit 1),'20000000-0000-0000-0000-000000000001|note|ملاحظة للسجل','a Card comment is logged as a note with its author and text');
-select is((select count(*)::int from public.company_log where body='ملاحظة للسجل'),1,'a comment is logged once, not again as activity');
--- Spec #695: a Member once named for a role agent is a person, and so is every change it makes; an old row keeps the
--- actor kind it was stored with.
-select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000001',true);
-update public.work_cards set hook='خطاف الوكيل' where id=(select min(id) from public.work_cards where company_id='10000000-0000-0000-0000-000000000001');
-select is((select actor_kind from public.company_log where details->>'field'='hook' order by id desc limit 1),'person','a Card change by a Member once named for a role agent is logged as a person''s');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 
 -- A Member change writes a row with the Member and what changed.
@@ -56,7 +41,7 @@ select is((select count(*)::int from public.company_log where company_id='100000
 -- Nothing in the log is ever deleted or rewritten, not even by the Owner.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select throws_ok($$delete from public.company_log where company_id='10000000-0000-0000-0000-000000000001'$$,'42501',null,'the Owner cannot delete a log row');
-select throws_ok($$update public.company_log set body='rewritten' where source='work_comments'$$,'42501',null,'the Owner cannot rewrite a log row');
+select throws_ok($$update public.company_log set body='rewritten' where source='work_activity'$$,'42501',null,'the Owner cannot rewrite a log row');
 select throws_ok($$insert into public.company_log(company_id,actor_kind,subject,action,source,source_id,created_at) values('10000000-0000-0000-0000-000000000001','system','member','forged','member_audit',999999,now())$$,'42501',null,'no Member writes a log row by hand');
 reset role;
 select throws_ok($$delete from public.company_log$$,'42501','logIsPermanent','even the database owner cannot delete a row');

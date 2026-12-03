@@ -1,6 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(6);
+-- The old board's part of this test left with its tables (#1296).
 -- #754's state read, read once for all the reader's Agents, and #996: the failure it used to find where only some readers
 -- see it is a row a removed feature left, and it names none of them any more (#1092, spec #1089). The Contributor (…03)
 -- is shown Maker, Helper, Planner and Scout; Hidden is hidden from them.
@@ -19,9 +20,6 @@ grant select on named to authenticated;
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003',agent from named
  where name in ('Maker','Helper','Planner','Scout');
-insert into public.work_cards(id,company_id,stage_id,title,agent_id) overriding system value
- select x.id,'10000000-0000-0000-0000-000000000001',(select id from public.work_stages where company_id='10000000-0000-0000-0000-000000000001' order by position limit 1),x.title,n.agent
- from (values (-7541::bigint,'Maker card','Maker'),(-7542,'Hidden card','Hidden')) x(id,title,owner) join named n on n.name=x.owner;
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('b7540000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',(select agent from named where name='Lead'),'Lead');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,open_runs,last_message_at)
@@ -29,9 +27,6 @@ insert into public.conversations(id,company_id,person_id,agent_id,agent_name,ope
  from named where name='Lead';
 
 set local session_replication_role=replica;
-insert into public.work_comments(id,company_id,card_id,body,author_id,created_at) overriding system value values
- (-7541,'10000000-0000-0000-0000-000000000001',-7541,'@Maker go','20000000-0000-0000-0000-000000000001',now()-interval '2 hours'),
- (-7542,'10000000-0000-0000-0000-000000000001',-7542,'@Helper go','20000000-0000-0000-0000-000000000001',now()-interval '2 hours');
 insert into public.note_runs(note_id,company_id,card_id,agent_id,agent_name,session,input,created_at,outcome,closed_at)
  select x.note,'10000000-0000-0000-0000-000000000001',x.note,n.agent,n.name,gen_random_uuid(),'go',now()-interval '2 hours','failed',now()-interval '1 hour'
  from (values (-7541::bigint,'Maker'),(-7542,'Helper')) x(note,who) join named n on n.name=x.who;

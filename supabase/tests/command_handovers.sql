@@ -1,6 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(46);
+select plan(30);
+-- The old board's part of this test left with its tables (#1296).
 -- #358. RS Learning: Lead on the Company's own profile, Reach (made from the meta role) and Faye on profiles of their
 -- own. The Owner and the Manager see every Agent; the Contributor (…03) sees only the ones given to them; the Viewer
 -- (…04) writes nothing.
@@ -96,66 +97,13 @@ select is((select count(*)::int from public.begin_handover((select id from publi
 select is(public.answer_handover((select id from public.agent_handovers where call_id='d3580000-0000-0000-0000-000000000001'),1,'run-target'),true,
  'its Run is kept once');
 
--- Its end is the chat's answer: the target's words are its message in the chat, kept from that Agent.
-select is(public.close_handover_target((select id from public.agent_handovers where call_id='d3580000-0000-0000-0000-000000000001'),'run-target','completed','Three ad sets, 30 days, EGP 9,000.'),true,
- 'the target''s Run ends with what it wrote');
-select is((select author||':'||author_name||':'||agent_id||':'||body||':'||run_id from public.conversation_messages where run_id='run-target'),
- 'agent:Reach:a3580000-0000-0000-0000-000000000012:Three ad sets, 30 days, EGP 9,000.:run-target','kept as that Agent''s message in the chat');
-select is((select state||':'||target_outcome||':'||(closed_at is not null)::text||':'||(return_started_at is null)::text from public.agent_handovers where call_id='d3580000-0000-0000-0000-000000000001'),
- 'done:completed:true:true','and the handover done at once, with no Lead follow-up to wait for');
-select is((select outcome from public.conversation_run_ends where run_id='command:'||'d3580000-0000-0000-0000-000000000001'),'completed',
- 'the person''s own Run ended with it, so the chat waits no more');
-select is((select count(*)::int from public.handovers_due(null,0,null) where id=(select id from public.agent_handovers where call_id='d3580000-0000-0000-0000-000000000001')),0,
- 'and the worker no longer sees it');
-select is(public.close_handover_target((select id from public.agent_handovers where call_id='d3580000-0000-0000-0000-000000000001'),'run-target','completed','Again'),false,
- 'closing it again keeps nothing');
-
 -- The job is the person's own message, so a brief longer than the handover row's 500-character label reaches its Agent
 -- whole, with the command itself dropped since it names the job and not the work.
+-- The first job ends first, as close_handover_target ended it before that left with the old board.
+update public.agent_handovers set state='done', target_outcome='completed', summary='Three ad sets.', closed_at=now() where call_id='d3580000-0000-0000-0000-000000000001';
 create temporary table long_job as select * from public.begin_handover((select id from public.agent_handovers where call_id='d3580000-0000-0000-0000-000000000002'));
 select is((select input from long_job) like '%'||repeat('x',600)||'%' and (select input from long_job) not like '%/campaign%',true,
  'the whole job reaches its Agent, without the command');
-
-
--- A target that fails still ends the person's Run, so the chat says the reply did not come, and keeps no message.
-insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal,answers_person,state,target_run)
- values('10000000-0000-0000-0000-000000000001','c3580000-0000-0000-0000-000000000001','command:'||'d3580000-0000-0000-0000-000000000006',
- 'd3580000-0000-0000-0000-000000000006','a3580000-0000-0000-0000-000000000011','a3580000-0000-0000-0000-000000000012','Launch',true,'target','run-failed');
-select is(public.close_handover_target((select id from public.agent_handovers where call_id='d3580000-0000-0000-0000-000000000006'),'run-failed','failed',null),true,
- 'a target that failed ends its handover');
-select is((select state||':'||target_outcome from public.agent_handovers where call_id='d3580000-0000-0000-0000-000000000006'),'done:failed',
- 'as done, with what it ended as');
-select is((select count(*)::int from public.conversation_messages where run_id='run-failed'),0,'and no reply is kept for it');
-select is((select outcome from public.conversation_run_ends where run_id='command:'||'d3580000-0000-0000-0000-000000000006'),'failed',
- 'while the person''s Run ends as failed, the line the chat draws');
-
--- #428: a target the Engine failed for want of any model provider ends the person's Run as no_model, so the chat says
--- the Company has no model connected instead of that the reply did not come.
-insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal,answers_person,state,target_run)
- values('10000000-0000-0000-0000-000000000001','c3580000-0000-0000-0000-000000000001','command:d3580000-0000-0000-0000-000000000008',
- 'd3580000-0000-0000-0000-000000000008','a3580000-0000-0000-0000-000000000011','a3580000-0000-0000-0000-000000000012','Launch',true,'target','run-no-model');
-select is(public.close_handover_target((select id from public.agent_handovers where call_id='d3580000-0000-0000-0000-000000000008'),'run-no-model','no_model',null),true,
- 'a target with no model ends its handover');
-select is((select h.state||':'||h.target_outcome||':'||e.outcome from public.agent_handovers h join public.conversation_run_ends e on e.run_id=h.run_id
- where h.call_id='d3580000-0000-0000-0000-000000000008'),'done:no_model:no_model','and the person''s Run ends as no_model, the line the chat draws');
-
--- #530: a target whose model call cannot succeed on a retry ends the person's Run with that cause, so the chat says what
--- to fix instead of offering a retry that cannot work.
-insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal,answers_person,state,target_run)
- values('10000000-0000-0000-0000-000000000001','c3580000-0000-0000-0000-000000000001','command:d3580000-0000-0000-0000-000000000013',
- 'd3580000-0000-0000-0000-000000000013','a3580000-0000-0000-0000-000000000011','a3580000-0000-0000-0000-000000000012','Launch again',true,'target','run-no-credit');
-select is(public.close_handover_target((select id from public.agent_handovers where call_id='d3580000-0000-0000-0000-000000000013'),'run-no-credit','no_credit',null),true,
- 'a target out of credit ends its handover');
-select is((select h.state||':'||h.target_outcome||':'||e.outcome from public.agent_handovers h join public.conversation_run_ends e on e.run_id=h.run_id
- where h.call_id='d3580000-0000-0000-0000-000000000013'),'done:no_credit:no_credit','and the person''s Run ends as no_credit, the line the chat draws');
-
--- The reply is the chat's message from that Agent and holds more than a #317 summary does.
-insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal,answers_person,state,target_run)
- values('10000000-0000-0000-0000-000000000001','c3580000-0000-0000-0000-000000000001','command:d3580000-0000-0000-0000-000000000007',
- 'd3580000-0000-0000-0000-000000000007','a3580000-0000-0000-0000-000000000011','a3580000-0000-0000-0000-000000000012','Launch',true,'target','run-many');
-select is(public.close_handover_target((select id from public.agent_handovers where call_id='d3580000-0000-0000-0000-000000000007'),'run-many','completed',repeat('y',9000)),true,
- 'a long reply closes its handover');
-select is((select length(body) from public.conversation_messages where run_id='run-many'),9000,'and is kept whole in the chat, past a summary''s length');
 
 -- A target hidden since the job was kept starts no Run, and the handover ends so the person is told.
 delete from public.member_agent_access where company_id='10000000-0000-0000-0000-000000000001'

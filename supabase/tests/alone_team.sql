@@ -1,6 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(11);
+-- The old board's part of this test left with its tables (#1296).
 -- #10: a second active Member turns an alone Company into a team with nothing moved; a team cannot go back to alone
 -- while another Member exists, and can once it is the Owner alone again.
 -- RS Learning has many Members; RS Consultations has only its Owner, Omar.
@@ -28,7 +29,6 @@ update public.companies set work_mode='alone' where id='10000000-0000-0000-0000-
 insert into public.conversations(id,company_id,person_id,agent_name) values (gen_random_uuid(),'10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001','Lead');
 create temporary table before_counts as select
  (select count(*) from public.conversations where company_id='10000000-0000-0000-0000-000000000002') conversations,
- (select count(*) from public.work_cards where company_id='10000000-0000-0000-0000-000000000002') cards,
  (select jsonb_agg(l order by l.id) from public.company_log l where company_id='10000000-0000-0000-0000-000000000002') log;
 insert into auth.users(id,email) values ('a1000000-0000-0000-0000-000000000010','joiner@example.test');
 insert into public.member_invitations(company_id,email,role) values ('10000000-0000-0000-0000-000000000002','Joiner@example.test','contributor');
@@ -38,8 +38,7 @@ select lives_ok($$select public.claim_invitations()$$,'the invited person accept
 reset role;
 select is((select work_mode from public.companies where id='10000000-0000-0000-0000-000000000002'),'team','the accepted invitation makes the Company a team');
 select ok((select conversations=(select count(*) from public.conversations where company_id='10000000-0000-0000-0000-000000000002')
- and cards=(select count(*) from public.work_cards where company_id='10000000-0000-0000-0000-000000000002')
  and log=(select jsonb_agg(l order by l.id) from public.company_log l where company_id='10000000-0000-0000-0000-000000000002' and l.id<=(select max((r->>'id')::bigint) from jsonb_array_elements(log) r))
- from before_counts),'every Conversation, Card and earlier log row is unchanged');
+ from before_counts),'every Conversation and earlier log row is unchanged');
 select * from finish();
 rollback;

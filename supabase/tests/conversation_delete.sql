@@ -1,10 +1,11 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(21);
 -- #1261. A Member deletes a Conversation of their own once the Engine deleted its session. RS Learning's Dina is shown to
 -- the Manager (…02) and a Contributor (…03). The Manager has "Fresh" (an Engine session only, with a line in Waiting on
--- you, a Card that names it and an archive in its history), "Old" (made before #883: the switched-off record still holds
--- a message of it) and "Later"; the Contributor has "Theirs".
+-- you and an archive in its history), "Old" (made before #883: the switched-off record still holds a message of it) and
+-- "Later"; the Contributor has "Theirs".
+-- The old board's part of this test left with its tables (#1296).
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('a1261000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c1261000-0000-0000-0000-000000000001','Dina','Writes the posts.',false,'delete-chat');
 insert into public.member_agent_access(company_id,person_id,agent_id)
@@ -20,8 +21,6 @@ insert into public.conversation_messages(company_id,conversation_id,author,perso
 insert into public.waiting_items(company_id,person_id,kind,title,conversation_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','question','Which offer?','e1261000-0000-0000-0000-000000000001'),
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','question','Which colour?','e1261000-0000-0000-0000-000000000004');
-insert into public.work_cards(company_id,stage_id,title,agent_id,conversation_id) values
- ('10000000-0000-0000-0000-000000000001',3,'Fresh card','a1261000-0000-0000-0000-000000000001','e1261000-0000-0000-0000-000000000001');
 insert into public.conversation_archives(company_id,conversation_id,actor_id,action) values
  ('10000000-0000-0000-0000-000000000001','e1261000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','archived');
 create function pg_temp.chat(n int) returns uuid language sql as $$ select ('e1261000-0000-0000-0000-00000000000'||n)::uuid $$;
@@ -72,7 +71,6 @@ select is(public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_t
 select ok(not pg_temp.kept(1),'its row is gone');
 select is(pg_temp.waiting(1),0,'nothing waits on it in Waiting on you');
 select is(pg_temp.history(1),0,'its archive history goes with it');
-select is((select count(*)::int from public.work_cards where title='Fresh card' and conversation_id is null),1,'the Card that named it stays, naming none');
 select is(pg_temp.logged(),'20000000-0000-0000-0000-000000000002 agent a1261000-0000-0000-0000-000000000001 {"title": "Plan the launch", "teller": "20000000-0000-0000-0000-000000000002", "private": true}',
  'one Activity log row: who, where its other events are, and its title alone');
 select is(public.delete_conversation('10000000-0000-0000-0000-000000000001',pg_temp.chat(1),'Again','session-fresh'),false,'a second delete finds nothing and logs nothing more');
