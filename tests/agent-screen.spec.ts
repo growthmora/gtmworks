@@ -277,7 +277,7 @@ test('a Member takes control of the Screen for this session, works it with their
  await expect(done).toBeVisible();
  await view.getByRole('button',{name:'Close the screen'}).click();
  await expect(view).toBeHidden();
- await expect(page.locator('.toast')).toContainText('Control went back to Ads when you closed the screen');
+ await expect(page.locator('.toast').filter({hasText:'Control went back'})).toHaveText('Control went back to Ads when you closed the screen');
  await expect.poll(()=>fake.settings.screens.get(adsProfile)?.holder).toBe('agent');
  await expect.poll(released).toBe(2);
 
@@ -354,7 +354,11 @@ test('a page that loses its connection while in control has it again on reconnec
  // The page has not reconnected yet: it learns the connection is gone only now.
  expect(sockets.at(-1)).toBe(last);
  await last?.page.close({code:1011,reason:'lost'});
- await expect(page.locator('.toast')).toContainText('Control went back to Ads when you closed the screen');
+ // The person closed nothing: the toast names no cause (#1288).
+ const wentBack=page.locator('.toast').filter({hasText:'Control went back'});
+ await expect(wentBack).toHaveText('Control went back to Ads');
+ await page.waitForTimeout(500);
+ await expect(wentBack).toHaveCount(1);
  await expect(view.getByRole('button',{name:'Take control'})).toBeVisible();
 });
 
@@ -393,7 +397,7 @@ test(`a view torn down while its page is regaining control says control went bac
  });
  const stateRead=/\/api\/agent-screen\?/;
  await page.route(stateRead,route=>route.fulfill(answer));
- await expect(wentBack).toHaveText('Control went back to Ads when you closed the screen',{timeout:15000});
+ await expect(wentBack).toHaveText('Control went back to Ads',{timeout:15000});
  await expect(done).toBeHidden();
  await page.waitForTimeout(500);
  expect(await page.evaluate(()=>(window as unknown as {wentBack:number}).wentBack)).toBe(1);
