@@ -248,8 +248,9 @@ The tests that guard money, sign-in, permissions and Company isolation run as fo
 
 ## The merge queue (#1219)
 
-`main` takes pull requests through GitHub's merge queue (vault decision 0100), so it only holds a result tested
-together: two pull requests that each pass alone, such as two migrations with one version (#1071), no longer both
+`main` is to take pull requests through GitHub's merge queue (vault decision 0100); until the `main` ruleset requires
+it (a repository setting, once gtmworks is owned by an organization), pull requests merge as before. Then `main` only
+holds a result tested together: two pull requests that each pass alone, such as two migrations with one version (#1071), no longer both
 merge. CI runs for each group (`merge_group`) by a push's rule: every suite unless every file of the group's change is
 a document; `check` and its verdict are the same, and the budgets, the profile-size measurement and the release run on
 a push to `main` only. A pull request's own run is unchanged. The queue's numbers, from the 20 latest green pushes to

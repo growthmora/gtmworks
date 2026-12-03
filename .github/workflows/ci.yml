@@ -86,12 +86,12 @@ jobs:
             printf '%s\n' components=true database=true "integration=$E2E" "install=$INSTALL" | tee -a "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [[ "$EVENT_NAME" == merge_group ]]; then
-            # A group of the merge queue: every suite, as on main, unless every file of the group's change is a document.
+          # A push to main, and a group of the merge queue over its own change (#1219): every suite unless every file is a
+          # document. A push compares with main's last green push.
+          if [[ "$EVENT_NAME" == push || "$EVENT_NAME" == merge_group ]]; then
             main=--main
           fi
           if [[ "$EVENT_NAME" == push ]]; then
-            main=--main
             BASE_SHA=$(gh run list -R "$GITHUB_REPOSITORY" -w CI -b main -e push -s success -L 1 --json headSha -q '.[0].headSha') || BASE_SHA=
           fi
           if [[ "$BASE_SHA" =~ ^[a-f0-9]{40}$ && ! "$BASE_SHA" =~ ^0+$ && "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]] && git cat-file -e "$BASE_SHA^{commit}"; then
