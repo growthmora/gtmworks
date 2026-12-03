@@ -106,6 +106,26 @@ test('Stop ends the open Run, and the stopped turn keeps its steps, its words an
  expect(counted(),'nothing of it was written to the database').toEqual(before);
 });
 
+test('Try again on a turn that was stopped sends its message again, and the reply comes under the stopped turn',async({page})=>{
+ test.setTimeout(120000);
+ await opened(page);
+ fake.settings.livePace=400;
+ fake.settings.liveSteps=input=>input.includes('plan')?[{tool:'web_search',preview:'last week'},{tool:'read_file',preview:'plan.md'}]:[];
+ await send(page,'Write the plan');
+ await expect(page.locator('li[data-live] .steps__toggle')).toBeVisible({timeout:20000});
+ await page.getByRole('button',{name:'Stop Ads'}).click();
+ const stopped=page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=stopped]')});
+ await expect(stopped.getByRole('button',{name:'Try again'})).toBeVisible({timeout:20000});
+ const starts=fake.settings.counts().runStart??0;
+ fake.settings.liveSteps=()=>[];
+ fake.settings.livePace=10;
+ await stopped.getByRole('button',{name:'Try again'}).click();
+ await expect(reply(page)).toHaveText(/Reply to: Write the plan/,{timeout:30000});
+ expect(fake.settings.counts().runStart??0,'one Run started for the press').toBe(starts+1);
+ await expect(page.locator('[data-outcome=stopped]')).toHaveCount(1);
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Write the plan'})).toHaveCount(1);
+});
+
 test('a turn stopped while its question waits keeps the question, closed, and says it stopped before replying',async({page})=>{
  test.setTimeout(120000);
  await opened(page);
