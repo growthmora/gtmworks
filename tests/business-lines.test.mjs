@@ -229,6 +229,55 @@ test('a line\'s own Skill edited again after a half-done edit, or written with a
  assert.equal(renamedLineSkill(detailed,before,line),'---\nname: line-rs-learning\ndescription: "Business line: RS Platform"\n---\n```sh\n# RS Learning\n```\n# RS Platform\n\nCourses on demand.\n\nIntro.\n\n## Pitch\n\nThe online platform.\n','code and the detail under a later heading stay as written');
 });
 
+test('a fenced example holding the old description stays as written; the description under the heading changes', () => {
+ const before={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
+ const line={slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'};
+ const fenced='---\nname: line-rs-learning\ndescription: "Business line: RS Learning"\n---\n# RS Learning\n\n```text\nThe online platform.\n```\n\nThe online platform.\n\n## Audience\n\nStudents.\n';
+ assert.equal(renamedLineSkill(fenced,before,line),'---\nname: line-rs-learning\ndescription: "Business line: RS Platform"\n---\n# RS Platform\n\n```text\nThe online platform.\n```\n\nCourses on demand.\n\n## Audience\n\nStudents.\n');
+ const onlyFenced='# RS Learning\n\n~~~\nThe online platform.\n~~~\n';
+ assert.equal(renamedLineSkill(onlyFenced,before,line).split('---\n')[2],'# RS Platform\n\nCourses on demand.\n\n~~~\nThe online platform.\n~~~\n','a description only in code is put under the heading');
+});
+
+test('a folded or literal description with a blank line in it is replaced whole, and the front matter stays valid YAML', () => {
+ const before={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
+ const line={slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'};
+ for(const style of ['>','|-']) {
+  const folded=`---\nname: line-rs-learning\ndescription: ${style}\n  Business line:\n\n  RS Learning\n\ntags: [line]\n---\n# RS Learning\n\nThe online platform.\n`;
+  assert.equal(renamedLineSkill(folded,before,line),'---\nname: line-rs-learning\ndescription: "Business line: RS Platform"\ntags: [line]\n---\n# RS Platform\n\nCourses on demand.\n',style);
+ }
+});
+
+test('an edit whose business-lines write fails puts the line\'s own Skill back, so a revised retry gives one description', async () => {
+ const fake=await withSpace();
+ try {
+  const db=session();
+  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  const detail='\n## Prices\n\nEvery course is 1,500 EGP.\n';
+  fake.settings.skills.get(space).set('line-rs-learning',`${skillOf(fake,'line-rs-learning')}${detail}`);
+  const own=skillOf(fake,'line-rs-learning'); const all=skillOf(fake,'business-lines'); db.logged.length=0;
+
+  fake.settings.skillWriteFail.add('business-lines');
+  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
+  assert.equal(skillOf(fake,'line-rs-learning'),own,'the line\'s own Skill is as it was');
+  assert.equal(skillOf(fake,'business-lines'),all);
+  assert.deepEqual(db.logged,[]);
+
+  fake.settings.skillWriteFail.delete('business-lines');
+  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',name:'RS Platform',description:'Courses and live rounds.'}),{outcome:'businessLineEdited',slug:'rs-learning'});
+  const line={slug:'rs-learning',name:'RS Platform',description:'Courses and live rounds.'};
+  assert.equal(skillOf(fake,'line-rs-learning'),`${lineSkill(line)}${detail}`,'one description, the revised one');
+
+  // A line whose own Skill was gone has none again after a failed edit, and the retry makes it once.
+  fake.settings.skills.get(space).delete('line-rs-learning');
+  fake.settings.skillWriteFail.add('business-lines');
+  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
+  assert.equal(skillOf(fake,'line-rs-learning'),undefined);
+  fake.settings.skillWriteFail.delete('business-lines');
+  assert.equal((await editBusinessLine(db,{company:rs,slug:'rs-learning',name:'RS Platform',description:'Live rounds.'})).outcome,'businessLineEdited');
+  assert.equal(skillOf(fake,'line-rs-learning'),lineSkill({slug:'rs-learning',name:'RS Platform',description:'Live rounds.'}));
+ } finally { await fake.close(); }
+});
+
 test('a line\'s own Skill starts with a heading for every part of its detail, each not written yet, and a measure that is provisional', () => {
  const content=lineSkill({slug:'rs-learning',name:'RS Learning',description:'The online platform.'});
  const headings=[...content.matchAll(/^## (.+)$/gm)].map(([,heading])=>heading);
