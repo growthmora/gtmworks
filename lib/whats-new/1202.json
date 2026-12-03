@@ -1,0 +1,6 @@
+{
+ "issue": 1202,
+ "date": "2026-12-03",
+ "en": { "title": "Only an Administrator is offered to make a new agent", "body": "The main agent’s suggestion and the composer’s /agent command now read “Make a new agent” and are offered to an Administrator only; a Manager or a Contributor is told to ask an Administrator, as before." },
+ "ar": { "title": "الأدمن بس هو اللي بيتعرض عليه يعمل وكيل جديد", "body": "اقتراح الوكيل الرئيسي وأمر /agent في خانة الكتابة بقوا بيقولوا «اعمل وكيل جديد» وبيظهروا للأدمن بس؛ والمدير أو المساهم بيتقال له يكلّم الأدمن، زي الأول." }
+}

@@ -103,6 +103,7 @@ export type Engine={
  stop(run:string):Promise<boolean>,
  answer(run:string,question:string,text:QuestionAnswer):Promise<AnsweredQuestion>,
  permit(run:string,permission:string,choice:PermissionChoice):Promise<AnsweredPermission>,
+ permitAlways(run:string,permission:string):Promise<{state:AnsweredPermission,kept:string[]}>,
  session(session:string):Promise<SessionRead>,
  markSession?(session:string,archived:boolean):Promise<SessionMark>,
  steps?(run:string,read?:{signal?:AbortSignal}):AsyncIterable<RunEvent>,

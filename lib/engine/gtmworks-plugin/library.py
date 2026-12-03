@@ -1,0 +1,250 @@
+"""The Library's writes in an Agent's own folder of the Company's work folder (#1263, docs/engine-probes/library-writes.md).
+
+An install mounts the work folder read-only into the Engine (#395), so the Engine's own file routes cannot write it, and
+the profile's ssh workspace, which reaches the work sandbox that holds it, writes only UTF-8 text into a folder that
+already exists (hermes_cli/ssh_workspace_fs.py). The plugin adds the three writes the Library needs, through the same ssh
+workspace the Engine's `/api/fs/*` routes use for that profile (hermes_cli.web_routers.files._fs_backend): the write
+happens in the sandbox, as the profile's own ssh user, and never on the Engine's disk.
+
+- `upload(target, folder, name, size, chunks)`: one file of `size` bytes, at most LIMIT, sent as it arrives into a hidden
+  file beside the target and linked to its name only once every byte is there, so a cut upload leaves nothing;
+- `make(target, folder, name)`: one folder;
+- `remove(target, folder, name)`: one file, or one folder that holds nothing.
+
+Every place is named by the profile, a folder of plain names inside its own folder of the work folder (`/work/<profile>`)
+and one more plain name, never by a path: no `..`, no hidden name, no slash, backslash, colon or control character. In the
+sandbox the folder is entered first and must be exactly the one asked for once every link is resolved (`pwd -P`): a
+folder that is, or lies behind, a link is missing. The write is then made relative to it, so a link swapped in afterwards
+does not move it. A name that is itself a link is never written through, nor deleted."""
+from __future__ import annotations
+
+import asyncio
+import re
+import secrets
+import shlex
+
+# A Company's main Agent or an Agent, by its profile (lib/agent-toolsets.mjs).
+TARGET = re.compile(r"^(co|ag)-[0-9a-f]{32}$")
+# The Company's work folder in its sandbox, as every Agent's start folder is pinned under it (lib/agent-toolsets.mjs
+# workFolder).
+WORK = "/work"
+# The largest file the Library takes, the size it serves a download back at (lib/engine/files.mjs libraryLimit).
+LIMIT = 25 * 1024 * 1024
+# The most names a folder is, as the Library opens one (lib/engine/files.mjs workSegments).
+DEPTH = 8
+NAME = re.compile(r"^[^./\\:\x00-\x1f\x7f][^/\\:\x00-\x1f\x7f]{0,127}$")
+MARK = "__GTMWORKS_LIBRARY__:"
+
+
+class Missing(Exception):
+    """The folder asked for is not there, or is not this Agent's own; or the entry is not there."""
+
+
+class Exists(Exception):
+    """Something of that name is already there."""
+
+
+class NotEmpty(Exception):
+    """The folder still holds something."""
+
+
+class TooLarge(Exception):
+    """The file is larger than LIMIT."""
+
+
+class Unavailable(Exception):
+    """The profile's ssh workspace did not answer: the sandbox is stopped, or the profile has none."""
+
+
+class Cut(Exception):
+    """Fewer or more bytes arrived than the upload said it would send."""
+
+
+def place(target: str, folder: str, name: str, *, depth: int = DEPTH) -> tuple[str, str, str]:
+    """The profile's own folder, the folder asked for under it, and the name, each checked; ValueError otherwise."""
+    if not isinstance(target, str) or not TARGET.match(target):
+        raise ValueError("target must be a Company's or an Agent's profile")
+    parts = [] if folder in (None, "") else str(folder).split("/")
+    if len(parts) > depth or any(not NAME.match(part) for part in parts):
+        raise ValueError("folder must be plain names inside the Agent's folder")
+    if not isinstance(name, str) or not NAME.match(name):
+        raise ValueError("name must be one plain name")
+    return target, "/".join(parts), name
+
+
+def _engine(target: str):
+    """The profile's ssh workspace, as the Engine's own `/api/fs/*` routes reach it."""
+    try:
+        from hermes_cli.web_routers.files import _fs_backend
+        backend = _fs_backend(target)
+    except Exception as error:  # the Engine answers its own 503 here; the plugin says the same
+        raise Unavailable(str(error) or "SSH workspace is unavailable") from error
+    if backend is None:
+        raise Unavailable("the profile has no ssh workspace")
+    return backend
+
+
+def _command(backend) -> list[str]:
+    """The ssh command line to the sandbox, as the Engine streams a file there (SshWorkspaceFs.stream_file)."""
+    return list(backend._env._build_ssh_command())
+
+
+async def _dial(target: str) -> list[str]:
+    """The ssh command line for the profile, off the event loop: an uncached workspace dials the sandbox first."""
+    return await asyncio.to_thread(lambda: _command(_engine(target)))
+
+
+def _enter(work: str, target: str, folder: str, make_root: bool = False) -> str:
+    """Shell that enters the folder asked for, refusing a folder that is, or lies behind, a link."""
+    root = f"{work}/{target}"
+    at = f"{root}/{folder}" if folder else root
+    made = f'[ -e "$root" ] || [ -L "$root" ] || mkdir -- "$root" 2>/dev/null || true\n' if make_root else ""
+    return f"""
+root={shlex.quote(root)}
+at={shlex.quote(at)}
+{made}cd -P -- "$at" 2>/dev/null || {{ printf '{MARK}missing\\n'; exit 44; }}
+[ "$(pwd -P)" = "$at" ] || {{ printf '{MARK}missing\\n'; exit 44; }}
+"""
+
+
+# `ln -T` takes the name as a file always: a folder of that name made while the bytes streamed is `exists`, never a
+# folder the link lands inside (Codex, #1283).
+def upload_script(work: str, target: str, folder: str, name: str, size: int) -> str:
+    # Short and hidden whatever the name: a name of many UTF-8 bytes that fits the disk must not make it too long.
+    temp = f".gtmworks-upload-{secrets.token_hex(8)}"
+    return _enter(work, target, folder, make_root=not folder) + f"""
+name={shlex.quote(name)}
+tmp={shlex.quote(temp)}
+if [ -e "./$name" ] || [ -L "./$name" ]; then printf '{MARK}exists\\n'; exit 45; fi
+trap 'rm -f -- "./$tmp"' EXIT HUP INT TERM
+head -c {int(size) + 1} > "./$tmp" || {{ printf '{MARK}failed\\n'; exit 47; }}
+got=$(wc -c < "./$tmp" | tr -d ' ')
+[ "$got" = {int(size)} ] || {{ printf '{MARK}cut:%s\\n' "$got"; exit 48; }}
+ln -T -- "./$tmp" "./$name" 2>/dev/null || {{ printf '{MARK}exists\\n'; exit 45; }}
+printf '{MARK}done:%s\\n' "$got"
+"""
+
+
+def make_script(work: str, target: str, folder: str, name: str) -> str:
+    return _enter(work, target, folder, make_root=not folder) + f"""
+name={shlex.quote(name)}
+if [ -e "./$name" ] || [ -L "./$name" ]; then printf '{MARK}exists\\n'; exit 45; fi
+mkdir -- "./$name" 2>/dev/null || {{ printf '{MARK}exists\\n'; exit 45; }}
+printf '{MARK}done\\n'
+"""
+
+
+def remove_script(work: str, target: str, folder: str, name: str) -> str:
+    return _enter(work, target, folder) + f"""
+name={shlex.quote(name)}
+if [ -L "./$name" ]; then printf '{MARK}missing\\n'; exit 44; fi
+if [ -d "./$name" ]; then
+  if [ -n "$(ls -A -- "./$name" 2>/dev/null)" ]; then printf '{MARK}notEmpty\\n'; exit 46; fi
+  rmdir -- "./$name" 2>/dev/null || {{ printf '{MARK}notEmpty\\n'; exit 46; }}
+  printf '{MARK}done:folder\\n'
+elif [ -f "./$name" ]; then
+  rm -f -- "./$name" || {{ printf '{MARK}failed\\n'; exit 47; }}
+  printf '{MARK}done:file\\n'
+else printf '{MARK}missing\\n'; exit 44; fi
+"""
+
+
+def _said(output: bytes) -> str:
+    for line in output.decode("utf-8", errors="replace").splitlines():
+        if line.startswith(MARK):
+            return line[len(MARK):].strip()
+    return ""
+
+
+def _answer(said: str):
+    word = said.split(":", 1)[0]
+    if word == "missing":
+        raise Missing()
+    if word == "exists":
+        raise Exists()
+    if word == "notEmpty":
+        raise NotEmpty()
+    if word == "cut":
+        raise Cut()
+    if word != "done":
+        raise Unavailable("the sandbox did not finish the change")
+    return said.split(":", 1)[1] if ":" in said else ""
+
+
+async def _run(command: list[str], script: str, chunks=None, *, timeout: float = 120):
+    """Runs one script in the sandbox, its standard input the chunks given (none: nothing), and answers what it said. A
+    sandbox that stops reading early (a name already there) still says why."""
+    process = await asyncio.create_subprocess_exec(
+        *command, f"bash -c {shlex.quote(script)}",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+
+    # The chunks are read in this task and nowhere else: a request's body, read from another task under the dashboard's
+    # middleware, arrives empty (docs/engine-probes/library-writes.md, section 3). The sandbox's answer is read beside it.
+    answer = asyncio.ensure_future(process.stdout.read())
+    try:
+        async with asyncio.timeout(timeout):
+            try:
+                if chunks is not None:
+                    async for chunk in chunks:
+                        process.stdin.write(chunk)
+                        await process.stdin.drain()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            finally:
+                process.stdin.close()
+            output = await answer
+            await process.wait()
+    except BaseException as error:
+        answer.cancel()
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+        if isinstance(error, asyncio.TimeoutError):
+            raise Unavailable("the sandbox did not answer in time") from error
+        raise
+    return _said(output)
+
+
+async def upload(target: str, folder: str, name: str, size: int, chunks, *, command=None, work: str = WORK) -> dict:
+    """One file into the folder: `size` bytes, read from `chunks` as they arrive. Refused whole when `size` is over
+    LIMIT, before a byte is read."""
+    target, folder, name = place(target, folder, name)
+    if not isinstance(size, int) or size < 0:
+        raise ValueError("size must be the file's length in bytes")
+    if size > LIMIT:
+        raise TooLarge()
+    command = command if command is not None else await _dial(target)
+    stopped = []
+
+    # More bytes than the upload said: the chunk that crosses `size` is still sent, so the sandbox counts more than it
+    # was told and keeps nothing, and nothing after it is read. The upload is cut, not too large: its length was wrong.
+    async def counted():
+        sent = 0
+        async for chunk in chunks:
+            sent += len(chunk)
+            yield chunk
+            if sent > size:
+                stopped.append(True)
+                return
+
+    said = await _run(command, upload_script(work, target, folder, name, size), counted())
+    if stopped:
+        raise Cut()
+    written = _answer(said)
+    return {"path": f"{folder}/{name}" if folder else name, "size": int(written or 0)}
+
+
+async def make(target: str, folder: str, name: str, *, command=None, work: str = WORK) -> dict:
+    """One folder in the folder; a folder that would be deeper than the Library opens is refused."""
+    target, folder, name = place(target, folder, name, depth=DEPTH - 1)
+    command = command if command is not None else await _dial(target)
+    _answer(await _run(command, make_script(work, target, folder, name)))
+    return {"path": f"{folder}/{name}" if folder else name}
+
+
+async def remove(target: str, folder: str, name: str, *, command=None, work: str = WORK) -> dict:
+    """One file, or one folder that holds nothing, of the folder."""
+    target, folder, name = place(target, folder, name)
+    command = command if command is not None else await _dial(target)
+    kind = _answer(await _run(command, remove_script(work, target, folder, name)))
+    return {"path": f"{folder}/{name}" if folder else name, "kind": kind}
