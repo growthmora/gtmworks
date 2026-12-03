@@ -184,11 +184,6 @@
     "agent_rules_agent_id_fkey": "set null"
    }
   },
-  "approval_steps": {
-   "group": "off",
-   "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs"
-  },
   "channel_agents": {
    "group": "off",
    "why": "Channels, switched off (#921, #922).",
@@ -340,74 +335,6 @@
    "group": "off",
    "why": "The Grants, removed by ADR 0033 (#931).",
    "check": "tests/removed-off.test.mjs"
-  },
-  "work_activity": {
-   "group": "off",
-   "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs"
-  },
-  "work_assignees": {
-   "group": "off",
-   "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs"
-  },
-  "work_attachments": {
-   "group": "off",
-   "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs"
-  },
-  "work_card_labels": {
-   "group": "off",
-   "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs"
-  },
-  "work_card_moves": {
-   "group": "off",
-   "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs"
-  },
-  "work_card_visits": {
-   "group": "off",
-   "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs"
-  },
-  "work_cards": {
-   "group": "off",
-   "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs",
-   "agentKeys": {
-    "work_cards_agent_fkey": "set null"
-   }
-  },
-  "work_checklist": {
-   "group": "off",
-   "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs"
-  },
-  "work_comments": {
-   "group": "off",
-   "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs"
-  },
-  "work_creatives": {
-   "group": "off",
-   "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs"
-  },
-  "work_labels": {
-   "group": "off",
-   "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs"
-  },
-  "work_stages": {
-   "group": "off",
-   "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs"
-  },
-  "work_versions": {
-   "group": "off",
-   "why": "The old board, switched off when the board became the Engine's own Kanban board (#846).",
-   "check": "tests/old-board-off.test.mjs"
   },
   "agent_handovers": {
    "group": "off",

@@ -6,12 +6,12 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 97 |
+| Tables | 83 |
 |---|---|
 | people | 22 |
 | install | 8 |
 | exception | 8 |
-| off | 59 |
+| off | 45 |
 | Switched-off columns | 30 |
 
 | Loops | 9 |
@@ -22,7 +22,7 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 | drives Runs | 1 |
 | copies from the Engine | 2 |
 
-## Removing an Agent reaches switched-off tables only through foreign keys (14)
+## Removing an Agent reaches switched-off tables only through foreign keys (13)
 
 gtmworks's own code touches no switched-off table when an Agent is removed (#1091). The database's foreign keys onto `hermes_agents` still do: a `cascade` deletes the removed Agent's rows in that table, a `set null` writes its Agent id to null and keeps the row for the history that reads it. Each key leaves with its table in that table's removal spec (ADR 0036 item 6); none is dropped before (#1107).
 
@@ -41,7 +41,6 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `lead_made_agents` | `lead_made_agents_agent_id_fkey` | set null |
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
-| `work_cards` | `work_cards_agent_fkey` | set null |
 
 ## Tables: people (22)
 
@@ -96,7 +95,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `provider_order` | The Owner's order of a Company's Provider accounts, their switches and names. | When the pinned Engine keeps a "held but not used" state, reorders its pool by a route and takes a name at a sign-in. |
 | `company_shared_spaces` | That a Company's shared Skills space is made, and the profile it names, which the Provider keys' copy reads (company_key_profiles, agent_key_wait_work). Its seen_at is read by no product code since #1057: the space is made once with its Company knowledge, and every profile reads it through what was written into it as it was made. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 
-## Tables: off (59)
+## Tables: off (45)
 
 | Table | Why it exists | Switched-off columns | Guarded by |
 |---|---|---|---|
@@ -104,7 +103,6 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `agent_change_proposals` | The request queues, removed by ADR 0033 (#930). |  | `tests/removed-off.test.mjs` |
 | `agent_requests` | Stopped two clicks on the old board's «ask an Agent» from making two Cards (agent_write); nothing writes it since the old board was switched off (#846). |  | `tests/removed-off.test.mjs` |
 | `agent_rules` | The rule record, removed by ADR 0033 (#929). |  | `tests/removed-off.test.mjs` |
-| `approval_steps` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
 | `channel_agents` | Channels, switched off (#921, #922). |  | `tests/channels-off.test.mjs` |
 | `channel_archives` | Channels, switched off (#921, #922). |  | `tests/channels-off.test.mjs` |
 | `channel_attachments` | Channels, switched off (#921, #922). |  | `tests/channels-off.test.mjs` |
@@ -133,19 +131,6 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `lead_made_agents` | The Conversation an Agent made the old way was asked for in; nothing writes it since the main Agent makes Agents with the Engine's own tool (#884). |  | `tests/removed-off.test.mjs` |
 | `provider_names` | A Company-wide choice that is applied, not stored (#935). |  | `tests/old-company-choices-off.test.mjs` |
 | `role_permissions` | The Grants, removed by ADR 0033 (#931). |  | `tests/removed-off.test.mjs` |
-| `work_activity` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
-| `work_assignees` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
-| `work_attachments` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
-| `work_card_labels` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
-| `work_card_moves` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
-| `work_card_visits` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
-| `work_cards` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
-| `work_checklist` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
-| `work_comments` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
-| `work_creatives` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
-| `work_labels` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
-| `work_stages` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
-| `work_versions` | The old board, switched off when the board became the Engine's own Kanban board (#846). |  | `tests/old-board-off.test.mjs` |
 | `agent_handovers` | The Handover, removed by #1031 (spec #1017): Agents message each other from their team chats. |  | `tests/removed-off.test.mjs` |
 | `agent_morning_leases` | The lease an Owner or a Manager took while the Good morning job was settled on the main Agent, switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent. |  | `tests/removed-off.test.mjs` |
 | `agent_profile_leftovers` | A removed Agent's profile kept in the Engine, by name, so removing a Provider key still reached it, switched off by #1099: removing an Agent deletes its profile in the Engine, and its trigger is gone. |  | `tests/agent-profile-leftovers-off.test.mjs` |

@@ -4,8 +4,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { namedIn, oldCardTables, productCode, productFiles } from './switched-off.mjs';
 
 // Spec #831, #846: the board is the Engine's own Kanban board, and the old board is switched off. No product code reads
-// or writes the old Card tables (listed in tests/switched-off.mjs); the tables stay, untouched, until Omar removes them
-// himself (ADR 0033 item 9).
+// or writes the old Card tables (listed in tests/switched-off.mjs). They were dropped after a checked backup by
+// 20270609000001_old_board_dropped_cutover.sql (spec #1290, #1296; ADR 0036 item 6), and this check stays so no product
+// code names them again.
 
 /** @param {string} text */
 const namedTables = text => namedIn(oldCardTables, text);
@@ -21,9 +22,11 @@ test('no product code names an old Card table (#846)', () => {
  assert.deepEqual(found, []);
 });
 
-// The migrations of spec #831 (from its first, the Run's board brief) drop no table and delete no row of the old board.
+// The migrations of spec #831 (from its first, the Run's board brief) drop no table and delete no row of the old board,
+// up to the cutover of spec #1290 that drops them.
 const first = '20270420084400';
-const specMigrations = () => readdirSync('supabase/migrations').filter(name => name.endsWith('.sql') && name.slice(0, 14) >= first);
+const dropped = '20270609000001_old_board_dropped_cutover.sql';
+const specMigrations = () => readdirSync('supabase/migrations').filter(name => name.endsWith('.sql') && name.slice(0, 14) >= first && name < dropped);
 test('the board spec\'s migrations drop no table and delete no row of the old board', () => {
  assert.ok(specMigrations().includes('20270421000000_kanban_cards.sql'), 'the spec\'s own migration is read');
  for (const name of specMigrations()) {
@@ -34,4 +37,13 @@ test('the board spec\'s migrations drop no table and delete no row of the old bo
    assert.doesNotMatch(sql, new RegExp(`\\b(?:update|alter\\s+table)\\s+(?:only\\s+)?(?:public\\.)?${table}\\b`, 'i'), `${name}: ${table}`);
   }
  }
+});
+
+test('the old Card tables are gone from the schema, dropped by one cutover that backs up first (#1296)', () => {
+ const schema = readFileSync('supabase/schema.sql', 'utf8');
+ assert.deepEqual(oldCardTables.filter(table => new RegExp(`^CREATE TABLE public\\.${table} \\(`, 'm').test(schema)), []);
+ const sql = readFileSync(`supabase/migrations/${dropped}`, 'utf8');
+ assert.equal(sql.split('\n')[0], '-- drops tables');
+ const tables = /drop table ([^;]+);/.exec(sql)?.[1].split(',').map(name => name.trim().replace(/^public\./, '')).sort();
+ assert.deepEqual(tables, [...oldCardTables].sort());
 });

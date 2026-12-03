@@ -30,7 +30,6 @@ insert into off_tables(name) values
  ('agent_profiles'),
  ('agent_requests'),
  ('agent_rules'),
- ('approval_steps'),
  ('channel_agents'),
  ('channel_archives'),
  ('channel_attachments'),
@@ -67,20 +66,7 @@ insert into off_tables(name) values
  ('routine_results'),
  ('routine_runs_open'),
  ('stopped_runs'),
- ('work_activity'),
- ('work_assignees'),
- ('work_attachments'),
- ('work_card_labels'),
- ('work_card_moves'),
- ('work_card_visits'),
- ('work_cards'),
- ('work_checklist'),
- ('work_comments'),
- ('work_creatives'),
- ('work_labels'),
- ('work_projects'),
- ('work_stages'),
- ('work_versions');
+ ('work_projects');
 create function pg_temp.off_rows(t text) returns bigint language plpgsql as $$
 declare n bigint; begin execute format('select count(*) from public.%I',t) into n; return n; end $$;
 create temporary table off_before as select name, pg_temp.off_rows(name) as rows from off_tables;

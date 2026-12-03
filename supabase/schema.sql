@@ -118,32 +118,6 @@ end $$;
 ALTER FUNCTION public.add_company_member(c uuid, person uuid, member_role text, agents uuid[]) OWNER TO postgres;
 
 --
--- Name: add_waiting_item(uuid, uuid, text, text, text, bigint, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.add_waiting_item(c uuid, person uuid, item_kind text, item_title text, item_body text DEFAULT ''::text, card bigint DEFAULT NULL::bigint, conversation uuid DEFAULT NULL::uuid, asker text DEFAULT ''::text) RETURNS bigint
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare result bigint; card_archived timestamptz;
-begin
- if not exists(select 1 from public.members where company_id=c and person_id=person and removed_at is null) then raise exception 'not a member' using errcode='22023'; end if;
- if conversation is not null and not exists(select 1 from public.conversations where id=conversation and company_id=c and person_id=person) then raise exception 'conversation not found' using errcode='P0002'; end if;
- if card is not null then
-  select w.archived_at into card_archived from public.work_cards w where w.company_id=c and w.id=card for key share;
-  if card_archived is not null then return null; end if;
- end if;
- insert into public.waiting_items(company_id,person_id,kind,title,body,asked_by,card_id,conversation_id,card_agent_id,card_conversation_agent_id)
-  values(c,person,item_kind,btrim(item_title),coalesce(item_body,''),coalesce(asker,''),card,conversation,
-   (select w.agent_id from public.work_cards w where w.company_id=c and w.id=card),
-   (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=c and w.id=card))
-  returning id into result;
- return result;
-end $$;
-
-ALTER FUNCTION public.add_waiting_item(c uuid, person uuid, item_kind text, item_title text, item_body text, card bigint, conversation uuid, asker text) OWNER TO postgres;
-
---
 -- Name: adopt_engine(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -808,86 +782,6 @@ $$;
 ALTER FUNCTION public.agent_rules_in_force(agent uuid) OWNER TO postgres;
 
 --
--- Name: agent_run_facts(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.agent_run_facts(c uuid, agent uuid) RETURNS TABLE(working boolean, started_at timestamp with time zone, worked_at timestamp with time zone, ended_at timestamp with time zone, outcome text, at_conversation uuid, at_channel uuid, at_card bigint, followed boolean)
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- with chats as (select cv.id, cv.person_id from public.conversations cv where cv.company_id=c and cv.agent_id=agent),
- -- The reader's ended Runs they can see: their own Conversations', the channels they are in, the notes of the Cards
- -- they see (can_see_card), and the
- -- Handover legs of the Agent in those places. A Conversation's Run another Agent answered by a Handover is that
- -- Agent's leg, not this one's.
- seen as (
-  select e.recorded_at at, e.outcome, cv.id conversation, null::uuid channel, null::bigint card
-   from chats cv join public.conversation_run_ends e on e.conversation_id=cv.id
-   where cv.person_id=auth.uid()
-    and not exists(select 1 from public.agent_handovers h where h.conversation_id=cv.id and h.run_id=e.run_id and h.answers_person)
-  union all
-  select r.closed_at, r.outcome, null, r.channel_id, null from public.channel_runs r
-   where r.company_id=c and r.agent_id=agent and r.outcome is not null and public.in_channel(r.channel_id)
-  union all
-  select n.closed_at, n.outcome, null, null, n.card_id from public.note_runs n
-   where n.company_id=c and n.agent_id=agent and n.outcome is not null and public.can_see_card(c, n.card_id)
-  union all
-  select coalesce(h.target_closed_at, h.closed_at), h.target_outcome, v.id, m.channel_id, null from public.agent_handovers h
-   left join public.conversations v on v.id=h.conversation_id and v.person_id=auth.uid()
-   left join public.channel_messages m on m.id=h.channel_message_id and public.in_channel(m.channel_id)
-   where h.company_id=c and h.to_agent=agent and h.target_outcome is not null and (v.id is not null or m.id is not null)
-  union all
-  select h.closed_at, h.follow_up_outcome, v.id, m.channel_id, null from public.agent_handovers h
-   left join public.conversations v on v.id=h.conversation_id and v.person_id=auth.uid()
-   left join public.channel_messages m on m.id=h.channel_message_id and public.in_channel(m.channel_id)
-   where h.company_id=c and h.from_agent=agent and h.follow_up_outcome is not null and h.closed_at is not null
-    and (v.id is not null or m.id is not null)
- ),
- last_seen as (select * from seen where at is not null order by at desc limit 1),
- starts as (
-  select max(m.created_at) at from chats cv join public.conversation_messages m on m.conversation_id=cv.id
-   where m.author='person' and m.run_id is not null
-  union all select max(r.created_at) from public.channel_runs r where r.company_id=c and r.agent_id=agent
-  union all select max(n.created_at) from public.note_runs n where n.company_id=c and n.agent_id=agent
-  union all select max(greatest(h.created_at, h.return_started_at, h.answer_started_at)) from public.agent_handovers h
-   where h.company_id=c and (h.to_agent=agent or h.from_agent=agent)
-  union all select max(r.started_at) from public.routine_runs_open r where r.company_id=c and r.agent_id=agent
- ),
- ends as (
-  select max(e.recorded_at) at from chats cv join public.conversation_run_ends e on e.conversation_id=cv.id
-  union all select max(r.closed_at) from public.channel_runs r where r.company_id=c and r.agent_id=agent
-  union all select max(n.closed_at) from public.note_runs n where n.company_id=c and n.agent_id=agent
-  union all select max(greatest(h.closed_at, h.target_closed_at)) from public.agent_handovers h
-   where h.company_id=c and (h.to_agent=agent or h.from_agent=agent)
-  union all select max(r.ended_at) from public.routine_results r where r.company_id=c and r.agent_id=agent
- )
- select
-  exists(select 1 from chats cv cross join lateral public.conversation_open_run(cv.id))
-   -- A channel message's Agents go one after another (#152): an Agent whose turn waits behind an earlier open one is
-   -- not working yet.
-   or exists(select 1 from public.channel_runs r where r.company_id=c and r.agent_id=agent and r.outcome is null
-    and not exists(select 1 from public.channel_runs q where q.message_id=r.message_id and q.outcome is null and q.ordinal<r.ordinal))
-   or exists(select 1 from public.note_runs n where n.company_id=c and n.agent_id=agent and n.outcome is null)
-   or exists(select 1 from public.agent_handovers h where h.company_id=c
-    and (h.to_agent=agent and h.state in ('waiting','target') or h.from_agent=agent and h.state in ('returning','follow_up')))
-   or exists(select 1 from public.routine_runs_open r where r.company_id=c and r.agent_id=agent and r.seen_at > now() - interval '2 minutes'),
-  (select max(at) from starts),
-  greatest((select max(at) from starts), (select max(at) from ends)),
-  l.at, l.outcome, l.conversation, l.channel, l.card,
-  case when l.at is null then false
-   when l.conversation is not null then exists(select 1 from public.conversation_messages m
-    where m.conversation_id=l.conversation and m.author='person' and m.created_at>l.at)
-   when l.channel is not null then exists(select 1 from public.channel_messages m
-    where m.channel_id=l.channel and m.author='person' and m.created_at>l.at)
-   else exists(select 1 from public.work_comments w
-    where w.company_id=c and w.card_id=l.card and w.author_id is not null and w.created_at>l.at) end
- from (select 1) one left join last_seen l on true
- where public.can_see_agent(c, agent);
-$$;
-
-ALTER FUNCTION public.agent_run_facts(c uuid, agent uuid) OWNER TO postgres;
-
---
 -- Name: agent_save_rule(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -1004,22 +898,6 @@ $$;
 ALTER FUNCTION public.agent_soul_rules_work() OWNER TO postgres;
 
 --
--- Name: agent_states(uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.agent_states(c uuid) RETURNS TABLE(agent uuid, running boolean, waiting_mine boolean)
-    LANGUAGE sql STABLE
-    SET search_path TO ''
-    AS $$
- with mine as (select distinct w.card_id from public.waiting_list(c) w where w.card_id is not null)
- select h.id,exists(select 1 from public.agent_open_run(c,h.id)),
-  exists(select 1 from public.work_cards k join mine on mine.card_id=k.id where k.company_id=c and k.agent_id=h.id)
- from public.hermes_agents h where h.company_id=c and public.can_see_agent(c,h.id);
-$$;
-
-ALTER FUNCTION public.agent_states(c uuid) OWNER TO postgres;
-
---
 -- Name: agent_to_remove(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -1092,42 +970,6 @@ ALTER FUNCTION public.agent_work(c uuid) OWNER TO postgres;
 --
 
 COMMENT ON FUNCTION public.agent_work(c uuid) IS 'An Agent''s work for the reader: the Run a Conversation''s row holds, when it began, and the reader''s own mark. gtmworks keeps no end of a Run, so no failure is named since #1092.';
-
---
--- Name: agent_write(uuid, text, text, text, bigint, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.agent_write(c uuid, request_key text, fingerprint text, op text, card bigint, payload jsonb) RETURNS jsonb
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
-declare existing public.agent_requests%rowtype; result jsonb; created bigint; ev text := payload->>'evidence'; begin
- if length(request_key)<1 or length(request_key)>200 then raise exception 'invalid idempotency key'; end if;
- -- A run key reaches its one card in the database as well as in the route.
- if auth.jwt()->>'run_card' is not null and card is distinct from (auth.jwt()->>'run_card')::bigint then raise exception 'not permitted'; end if;
- -- A row added to such a Card is refused by its read rule, where one added to a missing Card fails the foreign key. As
- -- id 0, which no Card has, it gets every answer a missing Card gets.
- if card is not null and not public.can_see_card(c,card) then card:=0; end if;
- perform pg_advisory_xact_lock(hashtextextended(c::text || auth.uid()::text || request_key,0));
- select * into existing from public.agent_requests r where r.company_id=c and r.person_id=auth.uid() and r.request_key=agent_write.request_key;
- if found then if existing.fingerprint<>fingerprint then raise exception 'idempotency key reused'; end if; return existing.result; end if;
- case op
- when 'create' then
-  if payload ? 'message' then created=public.create_card_request(c,payload->>'message',(payload->>'agent')::uuid,payload->>'mode');
-  else created=public.create_work_card(c,(payload->>'stage')::bigint,payload->>'title',coalesce(payload->>'template',''),ev); end if;
-  result=jsonb_build_object('id',created);
- when 'idea' then created=public.create_work_card(c,(payload->>'stage')::bigint,payload->>'title',(payload->>'agent')::uuid); result=jsonb_build_object('id',created);
- when 'move' then perform public.move_work_card(c,card,(payload->>'stage')::bigint,ev); result='{}'::jsonb;
- when 'edit' then perform public.edit_work_card(c,card,payload->'fields',ev); result='{}'::jsonb;
- else
-  if op in ('actor','assignee','label','check','comment','version','creative_with_version') then created=public.change_work_card(c,card,op,payload,ev); result=jsonb_build_object('id',created);
-  else raise exception 'operation forbidden'; end if;
- end case;
- insert into public.agent_requests(company_id,person_id,request_key,fingerprint,result) values(c,auth.uid(),request_key,fingerprint,result);
- return result;
-end $$;
-
-ALTER FUNCTION public.agent_write(c uuid, request_key text, fingerprint text, op text, card bigint, payload jsonb) OWNER TO postgres;
 
 --
 -- Name: hermes_agents; Type: TABLE; Schema: public; Owner: postgres
@@ -1334,54 +1176,6 @@ end $$;
 ALTER FUNCTION public.answer_channel_question(c uuid, channel uuid, card bigint, choice integer, answer text, answer_key uuid, picks integer[]) OWNER TO postgres;
 
 --
--- Name: answer_channel_start(bigint, integer, text, smallint); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.answer_channel_start(message bigint, attempt integer, run text, ordinal smallint DEFAULT NULL::smallint) RETURNS boolean
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare r public.channel_runs;
-begin
- if run is not null then
-  select * into r from public.channel_runs where message_id=message and run_id=run for update;
-  if found then return r.outcome is null; end if;
- end if;
- if ordinal is not null then
-  select * into r from public.channel_runs where message_id=message and public.channel_runs.ordinal=answer_channel_start.ordinal for update;
-  if r.message_id is null or r.outcome is not null or r.attempts is distinct from attempt then return false; end if;
-  if run is not null then
-   if r.run_id is not null then return r.run_id=run; end if;
-   update public.channel_runs set run_id=run where message_id=message and public.channel_runs.ordinal=r.ordinal;
-   perform public.stop_named_channel_run(r,run);
-   return true;
-  end if;
-  if attempt = 1 and r.attempts = 1 then
-   return public.close_channel_run(message, null, 'failed', null, null, null);
-  end if;
-  return false;
- end if;
- select * into r from public.channel_runs where message_id=message and outcome is null and run_id is null order by ordinal limit 1 for update;
- if r.message_id is null or r.outcome is not null then return false; end if;
- if exists(select 1 from public.channel_runs o where o.message_id=message and o.ordinal<>r.ordinal and o.attempts>=attempt
-   and (run is null or o.run_id is null)) then
-  return false;
- end if;
- if run is not null then
-  update public.channel_runs set run_id=run where message_id=message and public.channel_runs.ordinal=r.ordinal;
-  perform public.stop_named_channel_run(r,run);
-  return true;
- end if;
- -- A refused first start ends the Run only while no later attempt was made: only a first start can prove nothing started.
- if attempt = 1 and r.attempts = 1 then
-  return public.close_channel_run(message, null, 'failed', null, null, null);
- end if;
- return false;
-end $$;
-
-ALTER FUNCTION public.answer_channel_start(message bigint, attempt integer, run text, ordinal smallint) OWNER TO postgres;
-
---
 -- Name: answer_handover(bigint, integer, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -1428,33 +1222,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.answer_handover(h bigint, attempt integer, run text, leg text) OWNER TO postgres;
-
---
--- Name: answer_note_start(bigint, integer, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.answer_note_start(message bigint, attempt integer, run text) RETURNS boolean
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare r public.note_runs;
-begin
- select * into r from public.note_runs where note_id=message for update;
- if r.note_id is null or r.outcome is not null then return false; end if;
- if run is not null then
-  if r.run_id is not null then return r.run_id = run; end if;
-  update public.note_runs set run_id=run where note_id=message;
-  if r.stop_at_start is not null or exists(select 1 from public.work_cards w where w.company_id=r.company_id and w.id=r.card_id and w.archived_at is not null) then
-   insert into public.stopped_runs(company_id,note_id,run_id) values(r.company_id,message,run) on conflict do nothing; end if;
-  return true;
- end if;
- if attempt = 1 and r.attempts = 1 and r.run_id is null then
-  return public.close_note_run(message, null, 'failed', null, null, null);
- end if;
- return false;
-end $$;
-
-ALTER FUNCTION public.answer_note_start(message bigint, attempt integer, run text) OWNER TO postgres;
 
 --
 -- Name: answer_question(uuid, uuid, bigint, integer, text, uuid, integer[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -1536,87 +1303,6 @@ $_$;
 ALTER FUNCTION public.app_env_names_ok(env_names text[]) OWNER TO postgres;
 
 --
--- Name: approval_actor(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.approval_actor(c uuid, step bigint) RETURNS uuid
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select m.person_id from public.approval_steps s join public.members m on m.company_id=s.company_id and m.removed_at is null and m.role in ('owner','manager') and (m.person_id=s.person_id or (s.person_id is null and m.role=s.role)) where s.company_id=c and s.id=step and s.removed_at is null order by m.person_id limit 1 $$;
-
-ALTER FUNCTION public.approval_actor(c uuid, step bigint) OWNER TO postgres;
-
---
--- Name: approval_card_guard(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.approval_card_guard() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare oldkind text; newkind text; firststep bigint; begin
- select kind into newkind from public.work_stages where company_id=new.company_id and id=new.stage_id;
- if tg_op='UPDATE' then select kind into oldkind from public.work_stages where company_id=old.company_id and id=old.stage_id; end if;
- if current_setting('approval.internal',true) is distinct from 'yes' then
-  if tg_op='INSERT' and (new.approval_step_id is not null or new.review_submitter is not null or new.rejection_reason is not null or new.review_entered_at is not null) then raise exception 'approval fields are protected'; end if;
-  if tg_op='UPDATE' and (new.approval_step_id is distinct from old.approval_step_id or new.review_submitter is distinct from old.review_submitter or new.rejection_reason is distinct from old.rejection_reason or new.review_entered_at is distinct from old.review_entered_at) then raise exception 'approval fields are protected'; end if;
-  if tg_op='UPDATE' and oldkind='review' and new.next_actor is distinct from old.next_actor then raise exception 'current approver controls next actor'; end if;
-  if newkind='after_review' and (tg_op='INSERT' or oldkind is distinct from newkind) then if not public.can_manage_company(new.company_id) then raise exception 'contributors cannot move beyond review'; end if; raise exception 'approval required'; end if;
-  if newkind='review' and (tg_op='INSERT' or oldkind is distinct from 'review') then
-   select id into firststep from public.approval_steps where company_id=new.company_id and removed_at is null order by position,id limit 1;
-   if firststep is null then raise exception 'approval step required'; end if;
-   new.approval_step_id=firststep; new.review_submitter=auth.uid(); new.review_entered_at=now(); new.rejection_reason=null; new.next_actor=public.approval_actor(new.company_id,firststep);
-  elsif tg_op='UPDATE' and oldkind='review' and newkind<>'review' then raise exception 'decision required'; end if;
- end if;
- return new; end $$;
-
-ALTER FUNCTION public.approval_card_guard() OWNER TO postgres;
-
---
--- Name: approval_holds(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.approval_holds(c uuid, step bigint) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select exists(select 1 from public.approval_steps s join public.members m on m.company_id=s.company_id and m.person_id=auth.uid() and m.removed_at is null and m.role in ('owner','manager') and (m.person_id=s.person_id or (s.person_id is null and m.role=s.role)) where s.company_id=c and s.id=step and s.removed_at is null) $$;
-
-ALTER FUNCTION public.approval_holds(c uuid, step bigint) OWNER TO postgres;
-
---
--- Name: archive_cards(uuid, bigint[]); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.archive_cards(c uuid, cards bigint[]) RETURNS TABLE(card bigint, archived_at timestamp with time zone)
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare w public.work_cards; left_column text; stamp timestamptz;
-begin
- if auth.uid() is null or not public.work_can_edit(c) then raise exception 'cardArchiveNotAllowed' using errcode='42501'; end if;
- -- One time for the whole call, the archive's version, taken from the clock and not the transaction, so two archives
- -- of one Card are never the same version.
- stamp:=clock_timestamp();
- for w in select * from public.work_cards x where x.company_id=c and x.id=any(cards) and x.archived_at is null order by x.id for update loop
-  if not public.can_see_card(c,w.id) then continue; end if;
-  select s.board_column into left_column from public.work_stages s where s.company_id=c and s.id=w.stage_id;
-  perform public.stop_card_work(c,w.id);
-  perform set_config('approval.internal','yes',true);
-  update public.work_cards x set archived_at=stamp,archived_by=auth.uid(),approval_step_id=null where x.company_id=c and x.id=w.id;
-  perform set_config('approval.internal','',true);
-  insert into public.work_activity(company_id,card_id,actor_id,action,details)
-   values(c,w.id,auth.uid(),'card_archived',jsonb_build_object('column',left_column)
-    ||case when w.approval_step_id is not null then jsonb_build_object('approval','ended') else '{}'::jsonb end);
-  card:=w.id; archived_at:=stamp;
-  return next;
- end loop;
-end $$;
-
-ALTER FUNCTION public.archive_cards(c uuid, cards bigint[]) OWNER TO postgres;
-
---
 -- Name: archive_channel(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -1673,95 +1359,6 @@ end $$;
 ALTER FUNCTION public.archive_conversations(c uuid, chats uuid[]) OWNER TO postgres;
 
 --
--- Name: archived_card_count(uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.archived_card_count(c uuid) RETURNS integer
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- return (select count(*)::int from public.work_cards w
-  where w.company_id=c and w.archived_at is not null and public.is_member(c) and public.can_see_card(c,w.id));
-end $$;
-
-ALTER FUNCTION public.archived_card_count(c uuid) OWNER TO postgres;
-
---
--- Name: work_cards; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.work_cards (
-    id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    stage_id bigint NOT NULL,
-    title text NOT NULL,
-    offering text DEFAULT ''::text NOT NULL,
-    segment text DEFAULT ''::text NOT NULL,
-    hook text DEFAULT ''::text NOT NULL,
-    channel text DEFAULT ''::text NOT NULL,
-    format text DEFAULT ''::text NOT NULL,
-    go_live timestamp with time zone,
-    goal text DEFAULT ''::text NOT NULL,
-    caption text DEFAULT ''::text NOT NULL,
-    next_actor uuid,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    approval_step_id bigint,
-    review_submitter uuid,
-    rejection_reason text,
-    review_entered_at timestamp with time zone,
-    mode text,
-    project_id bigint,
-    agent_id uuid,
-    conversation_id uuid,
-    board_order numeric NOT NULL,
-    channel_id uuid,
-    archived_at timestamp with time zone,
-    archived_by uuid,
-    kept_agent_id uuid,
-    CONSTRAINT work_cards_archived_by_archived CHECK (((archived_by IS NULL) OR (archived_at IS NOT NULL))),
-    CONSTRAINT work_cards_mode_check CHECK ((mode = ANY (ARRAY['plan'::text, 'do'::text, 'answer'::text]))),
-    CONSTRAINT work_cards_one_place CHECK (((conversation_id IS NULL) OR (channel_id IS NULL)))
-);
-
-ALTER TABLE public.work_cards OWNER TO postgres;
-
---
--- Name: archived_card_list(uuid, text, uuid, bigint, timestamp with time zone, bigint, integer); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.archived_card_list(c uuid, q text DEFAULT NULL::text, agent uuid DEFAULT NULL::uuid, project bigint DEFAULT NULL::bigint, after_at timestamp with time zone DEFAULT NULL::timestamp with time zone, after_id bigint DEFAULT NULL::bigint, lim integer DEFAULT 50) RETURNS SETOF public.work_cards
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- return query select w.* from public.work_cards w, (select nullif(public.search_fold(coalesce(q,'')),'') as fold) wanted
- where w.company_id=c and w.archived_at is not null and public.is_member(c) and public.can_see_card(c,w.id)
-  and (agent is null or w.agent_id=agent) and (project is null or w.project_id=project)
-  and (after_at is null or (w.archived_at,w.id)<(after_at,after_id))
-  and (wanted.fold is null or position(wanted.fold in public.search_fold(w.title))>0)
- order by w.archived_at desc, w.id desc
- limit least(greatest(coalesce(lim,50),1),100);
-end $$;
-
-ALTER FUNCTION public.archived_card_list(c uuid, q text, agent uuid, project bigint, after_at timestamp with time zone, after_id bigint, lim integer) OWNER TO postgres;
-
---
--- Name: archived_cards(uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.archived_cards(c uuid) RETURNS SETOF public.work_cards
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select w.* from public.work_cards w
- where w.company_id=c and w.archived_at is not null and public.is_member(c) and public.can_see_card(c,w.id)
- order by w.archived_at desc, w.id desc;
-$$;
-
-ALTER FUNCTION public.archived_cards(c uuid) OWNER TO postgres;
-
---
 -- Name: archived_channels(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -1803,31 +1400,6 @@ end $$;
 ALTER FUNCTION public.attach_company_profile(c uuid) OWNER TO postgres;
 
 --
--- Name: attach_files(uuid, bigint, bigint, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.attach_files(c uuid, card bigint, message bigint, files jsonb) RETURNS integer
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
-declare target bigint; added integer; begin
- if not public.work_can_edit(c) then raise exception 'not permitted'; end if;
- if jsonb_typeof(files) is distinct from 'array' then raise exception 'invalid files' using errcode='22023'; end if;
- if jsonb_array_length(files) not between 1 and 5 then raise exception 'invalid files' using errcode='22023'; end if;
- select m.id into target from public.work_comments m where m.company_id=c and m.card_id=card and (attach_files.message is null or m.id=attach_files.message) order by m.id limit 1;
- if target is null then raise exception 'card or message not found'; end if;
- insert into public.work_attachments(company_id,card_id,comment_id,name,content_type,size,path)
-  select c, card, target, f.name, f.content_type, f.size, f.path
-  from jsonb_to_recordset(files) as f(name text, content_type text, size bigint, path text)
-  where exists(select 1 from storage.objects o where o.bucket_id='creatives' and o.name=f.path)
-  on conflict (company_id, path) do nothing;
- get diagnostics added = row_count;
- return added;
-end $$;
-
-ALTER FUNCTION public.attach_files(c uuid, card bigint, message bigint, files jsonb) OWNER TO postgres;
-
---
 -- Name: audit_member(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -1841,24 +1413,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.audit_member() OWNER TO postgres;
-
---
--- Name: backfill_review_approvals(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.backfill_review_approvals() RETURNS void
-    LANGUAGE sql
-    SET search_path TO ''
-    AS $$
- update public.work_cards w set
-  approval_step_id=(select s.id from public.approval_steps s where s.company_id=w.company_id and s.removed_at is null order by s.position,s.id limit 1),
-  review_submitter=(select a.actor_id from public.work_activity a where a.company_id=w.company_id and a.card_id=w.id and ((a.action='card_changed' and a.details->>'field'='stage_id' and a.details->>'new'=w.stage_id::text) or (a.action='card_created' and a.details->>'stage_id'=w.stage_id::text)) order by a.id desc limit 1),
-  review_entered_at=coalesce((select a.created_at from public.work_activity a where a.company_id=w.company_id and a.card_id=w.id and ((a.action='card_changed' and a.details->>'field'='stage_id' and a.details->>'new'=w.stage_id::text) or (a.action='card_created' and a.details->>'stage_id'=w.stage_id::text)) order by a.id desc limit 1),w.created_at),
-  next_actor=public.approval_actor(w.company_id,(select s.id from public.approval_steps s where s.company_id=w.company_id and s.removed_at is null order by s.position,s.id limit 1))
- where w.approval_step_id is null and exists(select 1 from public.work_stages st where st.company_id=w.company_id and st.id=w.stage_id and st.kind='review');
-$$;
-
-ALTER FUNCTION public.backfill_review_approvals() OWNER TO postgres;
 
 --
 -- Name: begin_agent_profile_move(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -2140,38 +1694,6 @@ end $_$;
 ALTER FUNCTION public.begin_handover(h bigint) OWNER TO postgres;
 
 --
--- Name: begin_note_start(bigint); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.begin_note_start(message bigint) RETURNS TABLE(attempt integer, company uuid, profile text, session uuid, input text, instructions text, rules text[])
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $_$
-declare r public.note_runs;
-begin
- perform pg_advisory_xact_lock(hashtextextended('hermes_agents',0));
- select * into r from public.note_runs where note_id=message for update;
- if r.note_id is null or r.outcome is not null or r.run_id is not null then return; end if;
- if exists(select 1 from public.work_cards w where w.company_id=r.company_id and w.id=r.card_id and w.archived_at is not null) then
-  perform public.close_note_run(message,null,'stopped',null,null,null); return; end if;
- if r.attempts = 0 and r.created_at < now()-interval '10 minutes' then perform public.close_note_run(message,null,'failed',null,null,null); return; end if;
- if r.attempts > 0 and r.created_at < now()-interval '1 day' then perform public.close_note_run(message,null,'lost',null,null,null); return; end if;
- if r.attempts = 0 then
-  select a.connection_id,a.profile into r.connection_id,r.profile from public.hermes_agents a where a.id=r.agent_id and a.company_id=r.company_id;
-  if r.profile is null then perform public.close_note_run(message,null,'failed',null,null,null); return; end if;
- elsif r.profile is null then
-  perform public.close_note_run(message,null,'lost',null,null,null); return;
- end if;
- if r.profile ~ '^co-[0-9a-f]{32}$' and (r.profile <> public.company_engine_profile(r.company_id) or not public.company_profile_ready(r.company_id)) then return; end if;
- if public.agent_profile_refusal(r.profile,r.company_id,r.agent_id) is not null then return; end if;
- update public.note_runs set attempts=attempts+1, attempted_at=now(), connection_id=r.connection_id, profile=r.profile
-  where note_id=message returning attempts into r.attempts;
- return query select r.attempts, r.company_id, r.profile, r.session, r.input, r.instructions, r.rules;
-end $_$;
-
-ALTER FUNCTION public.begin_note_start(message bigint) OWNER TO postgres;
-
---
 -- Name: begin_permission_delivery(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -2283,19 +1805,6 @@ end $$;
 ALTER FUNCTION public.begin_turn_start(conversation uuid, message_key uuid) OWNER TO postgres;
 
 --
--- Name: board_cards(uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.board_cards(c uuid) RETURNS SETOF public.work_cards
-    LANGUAGE sql STABLE
-    SET search_path TO ''
-    AS $$
- select w.* from public.work_cards w where w.company_id=c and public.can_see_agent(c,w.agent_id);
-$$;
-
-ALTER FUNCTION public.board_cards(c uuid) OWNER TO postgres;
-
---
 -- Name: can_assign_owner(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -2361,37 +1870,6 @@ $$;
 ALTER FUNCTION public.can_see_agent(c uuid, agent uuid) OWNER TO postgres;
 
 --
--- Name: can_see_card(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.can_see_card(c uuid, card bigint) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select coalesce((select public.can_see_conversation_agent(c,w.conversation_id) and (w.agent_id is null or public.can_see_agent(c,w.agent_id))
-  from public.work_cards w where w.company_id=c and w.id=card),true);
-$$;
-
-ALTER FUNCTION public.can_see_card(c uuid, card bigint) OWNER TO postgres;
-
---
--- Name: can_see_card_file(text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.can_see_card_file(object text) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $_$
- select case when coalesce((storage.foldername(object))[1],'') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then true else
-  coalesce((select bool_and(public.can_see_card(f.company,f.card)) from (
-   select (storage.foldername(object))[1]::uuid as company,(storage.foldername(object))[2]::bigint as card where (storage.foldername(object))[2] ~ '^[0-9]{1,18}$'
-   union all select a.company_id,a.card_id from public.work_attachments a where a.path=object
-   union all select v.company_id,v.card_id from public.work_versions v where v.path=object) f),true) end;
-$_$;
-
-ALTER FUNCTION public.can_see_card_file(object text) OWNER TO postgres;
-
---
 -- Name: can_see_conversation_agent(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -2425,77 +1903,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.cancel_invite_link(c uuid, link uuid) OWNER TO postgres;
-
---
--- Name: card_archive_stops(uuid, bigint[]); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.card_archive_stops(c uuid, cards bigint[]) RETURNS TABLE(card bigint, title text, kind text, agent text, agent_id uuid)
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- with chosen as (
-  select w.id, w.title, w.company_id, w.conversation_id, w.channel_id, w.stage_id, w.approval_step_id from public.work_cards w
-  where w.company_id=c and w.id=any(cards) and w.archived_at is null and auth.uid() is not null and public.is_member(c) and public.can_see_card(c,w.id)),
- found(id,title,kind,agent_id,agent_name) as (
-  select w.id, w.title, s.kind, s.agent_id, s.agent_name
-  from chosen w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id
-   cross join lateral public.conversation_work_stops(v.id) s
-  union all
-  select w.id, w.title, s.kind, s.agent_id, s.agent_name
-  from chosen w join public.channels k on k.id=w.channel_id and k.company_id=w.company_id and public.in_channel(k.id)
-   cross join lateral public.channel_work_stops(k.id) s
-  union all
-  select w.id, w.title, 'run', n.agent_id, n.agent_name
-  from chosen w join public.note_runs n on n.company_id=w.company_id and n.card_id=w.id and n.outcome is null
-  union all
-  select w.id, w.title, 'approval', null::uuid, null::text
-  from chosen w join public.work_stages s on s.company_id=w.company_id and s.id=w.stage_id and s.kind='review'
-  where w.approval_step_id is not null)
- -- Each Card's lines in its own order: who stops working, then what it asked, then the approval.
- select d.* from (
-  select distinct f.id, f.title, f.kind, x.agent_name, x.agent_id
-  from found f cross join lateral (select case when seen then f.agent_name end, case when seen then f.agent_id end
-   from (select f.agent_id is not null and public.can_see_agent(c,f.agent_id) as seen) v) x(agent_name,agent_id)) d
- order by d.id, array_position(array['run','question','permission','hand','approval'],d.kind), d.agent_name;
-$$;
-
-ALTER FUNCTION public.card_archive_stops(c uuid, cards bigint[]) OWNER TO postgres;
-
---
--- Name: card_chat_person(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.card_chat_person(c uuid, card bigint) RETURNS text
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select split_part(btrim(p.name),' ',1) from public.work_cards w
-  join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id
-  join public.people p on p.id=v.person_id
- where w.company_id=c and w.id=card and public.is_member(c) and public.can_see_card(c,card);
-$$;
-
-ALTER FUNCTION public.card_chat_person(c uuid, card bigint) OWNER TO postgres;
-
---
--- Name: card_wait(public.work_cards); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.card_wait(card public.work_cards) RETURNS jsonb
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select jsonb_build_object('person',v.person_id,'kind',r.kind,'title',case r.kind when 'question' then r.content->>'question' else r.title end)
- from public.work_cards w
- join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id
- join public.reply_cards r on r.conversation_id=v.id and r.company_id=v.company_id and r.kind in ('question','hand','permission') and r.state='open'
- where w.conversation_id is not null and w.id=card.id and w.company_id=card.company_id and public.is_member(w.company_id)
-  and public.can_see_card(w.company_id,w.id) and public.reply_card_waits(r)
- order by r.created_at desc, r.id desc limit 1;
-$$;
-
-ALTER FUNCTION public.card_wait(card public.work_cards) OWNER TO postgres;
 
 --
 -- Name: change_agent_look(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -2533,32 +1940,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.change_agent_look(c uuid, agent uuid, part text, choice text) OWNER TO postgres;
-
---
--- Name: change_work_card(uuid, bigint, text, jsonb, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.change_work_card(c uuid, card bigint, operation text, payload jsonb, evidence text DEFAULT NULL::text) RETURNS bigint
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$ declare result bigint; begin
- if not public.work_can_edit(c) then raise exception 'not permitted'; end if;
- perform set_config('work.evidence',coalesce(evidence,''),true);
- case operation
- when 'actor' then update public.work_cards set next_actor=nullif(payload->>'person','')::uuid where company_id=c and id=card;
- when 'assignee' then insert into public.work_assignees(company_id,card_id,person_id) values(c,card,(payload->>'person')::uuid) returning id into result;
- when 'label' then insert into public.work_card_labels(company_id,card_id,label_id) values(c,card,(payload->>'label')::bigint) returning id into result;
- when 'check' then update public.work_checklist set done=(payload->>'done')::boolean where company_id=c and card_id=card and id=(payload->>'item')::bigint;
- when 'comment' then insert into public.work_comments(company_id,card_id,body) values(c,card,payload->>'body') returning id into result;
- when 'creative' then insert into public.work_creatives(company_id,card_id,name) values(c,card,payload->>'name') returning id into result;
- when 'creative_with_version' then
-  insert into public.work_creatives(company_id,card_id,name) values(c,card,payload->>'name') returning id into result;
-  insert into public.work_versions(company_id,card_id,creative_id,path) values(c,card,result,payload->>'path');
- when 'version' then insert into public.work_versions(company_id,card_id,creative_id,path) values(c,card,(payload->>'creative')::bigint,payload->>'path') returning id into result;
- else raise exception 'unknown operation'; end case;
- if not found then raise exception 'card or item not found'; end if; return result; end $$;
-
-ALTER FUNCTION public.change_work_card(c uuid, card bigint, operation text, payload jsonb, evidence text) OWNER TO postgres;
 
 --
 -- Name: channel_agent(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -2609,42 +1990,6 @@ $$;
 ALTER FUNCTION public.channel_archive_stops(ch uuid) OWNER TO postgres;
 
 --
--- Name: channel_board_card(uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.channel_board_card(ch uuid) RETURNS jsonb
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare k public.channels; w public.work_cards; s public.work_stages; right_now text; next_item text; total int; done int;
-begin
- if ch is null or auth.uid() is null or not public.channel_member(ch,auth.uid()) then return null; end if;
- select * into k from public.channels where id=ch;
- if k.id is null then return null; end if;
- select * into w from public.work_cards where channel_id=ch and company_id=k.company_id and archived_at is null;
- if w.id is null or not public.can_see_agent(k.company_id,w.agent_id) then return null; end if;
- select * into s from public.work_stages where company_id=k.company_id and id=w.stage_id;
- right_now:=coalesce(s.board_column,'ideas');
- if right_now='waiting' then
-  next_item:=coalesce(public.card_wait(w)->>'title',s.name);
- elsif right_now='progress' then
-  select count(*),count(*) filter (where i.done) into total,done from public.work_checklist i
-   where i.company_id=k.company_id and i.card_id=w.id;
-  if total>0 then
-   select i.title into next_item from public.work_checklist i
-    where i.company_id=k.company_id and i.card_id=w.id and not i.done order by i.id limit 1;
-  end if;
- end if;
- return jsonb_build_object('card',w.id,'title',w.title,'column',right_now,
-  'line',coalesce(case when right_now='progress' and total>0 and next_item is not null then next_item||' · '||round(100.0*done/total)::int||'%'
-   when right_now='progress' and total>0 then round(100.0*done/total)::int||'%'
-   when right_now='waiting' then next_item else s.name end,''),
-  'waiting',right_now='waiting');
-end $$;
-
-ALTER FUNCTION public.channel_board_card(ch uuid) OWNER TO postgres;
-
---
 -- Name: channel_can_hand_over(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -2673,48 +2018,6 @@ CREATE FUNCTION public.channel_can_show_cards(ch uuid, person uuid, agent uuid) 
 $$;
 
 ALTER FUNCTION public.channel_can_show_cards(ch uuid, person uuid, agent uuid) OWNER TO postgres;
-
---
--- Name: channel_hand_to_agent(bigint, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.channel_hand_to_agent(message bigint, run text, call text, agent_name text, goal text, context text) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare m public.channel_messages; r public.channel_runs; target public.hermes_agents; handed public.agent_handovers; card bigint; asker text;
-begin
- select * into m from public.channel_messages where id=message for no key update;
- select * into r from public.channel_runs where message_id=message and run_id=run;
- if m.id is null or m.author<>'person' or r.message_id is null or r.agent_id is null
-  or not public.channel_can_hand_over(m.channel_id,m.person_id,r.agent_id)
-  then return jsonb_build_object('state','refused'); end if;
- if exists(select 1 from public.stopped_runs s where s.channel_message_id=message and s.run_id=run)
-  then return jsonb_build_object('state','refused'); end if;
- if coalesce(agent_name,'')='' or coalesce(goal,'')='' then return jsonb_build_object('state','ignored'); end if;
- select * into target from public.hermes_agents a
-  where a.company_id=r.company_id and a.id<>r.agent_id and a.profile is not null
-   and lower(btrim(a.name))=lower(btrim(agent_name))
-  order by a.id limit 1;
- if not found then return jsonb_build_object('state','ignored'); end if;
- insert into public.agent_handovers(company_id,channel_message_id,run_id,call_id,from_agent,to_agent,goal,context)
-  values(r.company_id,message,run,call,r.agent_id,target.id,btrim(goal),nullif(btrim(coalesce(context,'')),''))
-  on conflict (channel_message_id,run_id,call_id) do nothing returning * into handed;
- if handed.id is not null then
-  select name into asker from public.hermes_agents where id=r.agent_id;
-  select w.id into card from public.work_cards w where w.company_id=r.company_id and w.channel_id=m.channel_id;
-  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
-   values(r.company_id,r.agent_id,'agent',asker,case when card is null then 'agent' else 'card' end,card,target.id,
-    (select w.agent_id from public.work_cards w where w.company_id=r.company_id and w.id=card),
-    (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=r.company_id and w.id=card),
-    'agent_handed_to',
-    jsonb_build_object('agent_name',asker,'to_name',target.name,'goal',handed.goal,'channel_id',m.channel_id),'agent_handovers',handed.id,handed.created_at)
-   on conflict (source,source_id) do nothing;
- end if;
- return jsonb_build_object('state','created','agent',target.name);
-end $$;
-
-ALTER FUNCTION public.channel_hand_to_agent(message bigint, run text, call text, agent_name text, goal text, context text) OWNER TO postgres;
 
 --
 -- Name: channel_handover_agents(bigint); Type: FUNCTION; Schema: public; Owner: postgres
@@ -3128,58 +2431,6 @@ CREATE FUNCTION public.channel_person(c uuid, person uuid) RETURNS boolean
 $$;
 
 ALTER FUNCTION public.channel_person(c uuid, person uuid) OWNER TO postgres;
-
---
--- Name: channel_reply_card(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.channel_reply_card() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
-  select new.company_id,new.agent_id,'agent',new.author_name,'card',w.id,new.agent_id,w.agent_id,
-   (select v.agent_id from public.conversations v where v.id=w.conversation_id and v.company_id=w.company_id),'channel_reply',
-   jsonb_build_object('channel_id',new.channel_id),'channel_replies',new.id,new.created_at
-  from public.work_cards w where w.company_id=new.company_id and w.channel_id=new.channel_id
-  on conflict (source,source_id) do nothing;
- return null;
-end $$;
-
-ALTER FUNCTION public.channel_reply_card() OWNER TO postgres;
-
---
--- Name: channel_run_card(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.channel_run_card() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare k public.channels; stage bigint; made public.work_cards; line bigint;
-begin
- select * into k from public.channels where id=new.channel_id and company_id=new.company_id;
- if k.id is null or k.kind<>'team' then return null; end if;
- select s.id into stage from public.work_stages s
-  where s.company_id=k.company_id and s.board_column='progress' and s.kind='before_review'
-  order by s.position,s.id limit 1;
- if stage is null then return null; end if;
- insert into public.work_cards(company_id,stage_id,title,agent_id,channel_id)
-  values (k.company_id,stage,coalesce(k.name,''),new.agent_id,k.id)
-  on conflict (channel_id) where channel_id is not null do nothing returning * into made;
- if made.id is null then return null; end if;
- insert into public.channel_notes(company_id,channel_id,kind,card_id,actor_name)
-  values (k.company_id,k.id,'card',made.id,'') on conflict (card_id) where card_id is not null do nothing returning id into line;
- insert into public.company_log(company_id,actor_id,actor_kind,subject,card_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
-  values (k.company_id,null,'system','card',made.id,made.agent_id,
-   (select v.agent_id from public.conversations v where v.id=made.conversation_id and v.company_id=made.company_id),
-   'channel_card_added',jsonb_build_object('channel_id',k.id,'channel',k.name),'channel_cards',made.id,now())
-  on conflict (source,source_id) do nothing;
- return null;
-end $$;
-
-ALTER FUNCTION public.channel_run_card() OWNER TO postgres;
 
 --
 -- Name: channel_run_said(bigint, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -4129,40 +3380,6 @@ end $$;
 ALTER FUNCTION public.close_ended_run_questions() OWNER TO postgres;
 
 --
--- Name: close_handover_answer(bigint, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.close_handover_answer(h bigint, run text, run_outcome text, answer text) RETURNS boolean
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare r public.agent_handovers;
-begin
- if run_outcome is null or run_outcome not in ('completed','failed','no_model','no_credit','key_refused','model_missing','no_access','stopped','lost') or (run_outcome='completed') <> (coalesce(btrim(answer),'') <> '')
-  then raise exception 'handoverFailed' using errcode='22023'; end if;
- update public.agent_handovers set state='returning', target_outcome=run_outcome,
-  summary=case when run_outcome='completed' then left(btrim(answer),8000) end, target_closed_at=now(), attempted_at=null,
-  return_started_at=now()
-  where id=h and state='answering' and answer_run=run and target_outcome is null
-  returning * into r;
- if r.id is not null and run_outcome='completed' and r.channel_message_id is not null then
-  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
-   select r.company_id,r.to_agent,'agent',t.name,'card',w.id,r.to_agent,w.agent_id,
-    (select v.agent_id from public.conversations v where v.id=w.conversation_id and v.company_id=w.company_id),'channel_reply',
-    jsonb_build_object('channel_id',(select m.channel_id from public.channel_messages m where m.id=r.channel_message_id)),
-    'channel_handover_replies',r.id,now()
-   from public.hermes_agents t
-   join public.work_cards w on w.company_id=r.company_id
-    and w.channel_id=(select m.channel_id from public.channel_messages m where m.id=r.channel_message_id)
-   where t.id=r.to_agent
-   on conflict (source,source_id) do nothing;
- end if;
- return r.id is not null;
-end $$;
-
-ALTER FUNCTION public.close_handover_answer(h bigint, run text, run_outcome text, answer text) OWNER TO postgres;
-
---
 -- Name: close_handover_follow_up(bigint, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -4193,86 +3410,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.close_handover_follow_up(h bigint, run text, run_outcome text, reply text) OWNER TO postgres;
-
---
--- Name: close_handover_target(bigint, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.close_handover_target(h bigint, run text, run_outcome text, words text) RETURNS boolean
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare r public.agent_handovers; target public.hermes_agents;
-begin
- if run_outcome='completed' and exists(select 1 from public.agent_handovers c where c.parent_id=h and c.run_id=run) then
-  update public.agent_handovers set state='handing', attempted_at=null, answer_started_at=null
-   where id=h and state='target' and target_run=run and target_outcome is null and not answers_person
-   returning * into r;
-  return r.id is not null;
- end if;
- if run_outcome is null or run_outcome not in ('completed','failed','no_model','no_credit','key_refused','model_missing','no_access','stopped','lost') or (run_outcome='completed') <> (coalesce(btrim(words),'') <> '')
-  then raise exception 'handoverFailed' using errcode='22023'; end if;
- update public.agent_handovers set state=case when answers_person then 'done' else 'returning' end, target_outcome=run_outcome,
-  summary=case when run_outcome='completed' then left(btrim(words),8000) end, target_closed_at=now(), attempted_at=null,
-  return_started_at=case when answers_person then null else now() end,
-  closed_at=case when answers_person then now() end
-  where id=h and state='target' and target_run=run and target_outcome is null
-  returning * into r;
- if r.id is not null and r.answers_person and r.conversation_id is not null then
-  insert into public.conversation_run_ends(company_id,conversation_id,run_id,outcome)
-   values(r.company_id,r.conversation_id,r.run_id,run_outcome) on conflict do nothing;
-  if run_outcome='completed' then
-   select * into target from public.hermes_agents where id=r.to_agent;
-   insert into public.conversation_messages(company_id,conversation_id,author,agent_id,author_name,body,run_id)
-    values(r.company_id,r.conversation_id,'agent',target.id,coalesce(target.name,''),left(words,200000),run) on conflict do nothing;
-  end if;
- end if;
- if r.id is not null and run_outcome='completed' and r.channel_message_id is not null then
-  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
-   select r.company_id,r.to_agent,'agent',t.name,'card',w.id,r.to_agent,w.agent_id,
-    (select v.agent_id from public.conversations v where v.id=w.conversation_id and v.company_id=w.company_id),'channel_reply',
-    jsonb_build_object('channel_id',(select m.channel_id from public.channel_messages m where m.id=r.channel_message_id)),
-    'channel_handover_replies',r.id,now()
-   from public.hermes_agents t
-   join public.work_cards w on w.company_id=r.company_id
-    and w.channel_id=(select m.channel_id from public.channel_messages m where m.id=r.channel_message_id)
-   where t.id=r.to_agent
-   on conflict (source,source_id) do nothing;
- end if;
- return r.id is not null;
-end $$;
-
-ALTER FUNCTION public.close_handover_target(h bigint, run text, run_outcome text, words text) OWNER TO postgres;
-
---
--- Name: close_note_run(bigint, text, text, text, bigint, bigint); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.close_note_run(message bigint, run text, run_outcome text, reply text, used_input bigint, used_output bigint) RETURNS boolean
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare r public.note_runs;
-begin
- if run_outcome is null or run_outcome not in ('completed','failed','no_model','no_credit','key_refused','model_missing','no_access','stopped','lost') or (run_outcome='completed') <> (coalesce(btrim(reply),'') <> '') then
-  raise exception 'noteFailed' using errcode='22023'; end if;
- update public.note_runs set outcome=run_outcome, closed_at=now(),
-  reply=case when run_outcome='completed' then left(close_note_run.reply, 200000) end
-  where note_id=message and outcome is null and run_id is not distinct from run returning * into r;
- if r.note_id is null then return false; end if;
- if run_outcome='completed' then
-  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,body,source,source_id,created_at)
-   values (r.company_id, r.agent_id, 'agent', r.agent_name, 'card', r.card_id, r.agent_id,
-    (select w.agent_id from public.work_cards w where w.company_id=r.company_id and w.id=r.card_id),
-    (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=r.company_id and w.id=r.card_id),
-    'note_reply',
-           jsonb_build_object('reply_to', r.note_id), r.reply, 'note_runs', r.note_id, r.closed_at)
-   on conflict (source,source_id) do nothing;
- end if;
- return true;
-end $$;
-
-ALTER FUNCTION public.close_note_run(message bigint, run text, run_outcome text, reply text, used_input bigint, used_output bigint) OWNER TO postgres;
 
 --
 -- Name: command_handover(uuid, uuid, uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -4933,46 +4070,6 @@ $$;
 ALTER FUNCTION public.conversation_open_run(conversation uuid) OWNER TO postgres;
 
 --
--- Name: conversation_reply_card(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.conversation_reply_card() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare chat public.conversations; agent public.hermes_agents; asked public.conversation_messages; stage bigint; card bigint;
-begin
- select * into chat from public.conversations where id=new.conversation_id;
- select * into agent from public.hermes_agents where id=chat.agent_id and company_id=chat.company_id;
- if not found or agent.is_default then return null; end if;
- select * into asked from public.conversation_messages where conversation_id=chat.id and author='person' order by id limit 1;
- if asked.run_id is distinct from new.run_id
-  or exists(select 1 from public.agent_rules where conversation_id=chat.id and run_id=new.run_id)
-  or exists(select 1 from public.lead_made_agents where conversation_id=chat.id and run_id=new.run_id)
-  or exists(select 1 from public.lead_agent_requests where conversation_id=chat.id and run_id=new.run_id) then return null; end if;
- -- A stage after review takes a Card only through an approval (approval_card_guard), which a new Card has not had.
- select id into stage from public.work_stages where company_id=chat.company_id and board_column='progress' and kind='before_review' order by position,id limit 1;
- if stage is null then return null; end if;
- insert into public.work_cards(company_id,stage_id,title,agent_id,conversation_id)
-  values(chat.company_id,stage,public.chat_card_title(asked.body,agent.name),agent.id,chat.id)
-  on conflict (conversation_id) where conversation_id is not null do nothing returning id into card;
- if card is not null then
-  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
-   select h.company_id,h.from_agent,'agent',f.name,'card',card,h.to_agent,agent.id,chat.agent_id,'agent_handed_to',
-    jsonb_build_object('agent_name',f.name,'to_name',t.name,'goal',h.goal),'agent_handovers',h.id,h.created_at
-   from public.agent_handovers h
-    join public.hermes_agents f on f.id=h.from_agent and f.company_id=h.company_id
-    join public.hermes_agents t on t.id=h.to_agent and t.company_id=h.company_id
-   where h.conversation_id=chat.id and h.company_id=chat.company_id
-   order by h.id
-   on conflict (source,source_id) do nothing;
- end if;
- return null;
-end $$;
-
-ALTER FUNCTION public.conversation_reply_card() OWNER TO postgres;
-
---
 -- Name: conversation_run_said(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5056,36 +4153,6 @@ $$;
 ALTER FUNCTION public.conversation_sessions_to_mark() OWNER TO postgres;
 
 --
--- Name: conversation_stamp(uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.conversation_stamp(conversation uuid) RETURNS text
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select md5(concat_ws('|',
-  (select xmin::text from public.conversations where id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.conversation_messages where conversation_id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.conversation_queued_turns where conversation_id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.conversation_run_ends where conversation_id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.conversation_run_resets where conversation_id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.conversation_run_reservations where conversation_id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.conversation_notes where conversation_id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.conversation_attachments where conversation_id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.reply_cards where conversation_id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.agent_rules where conversation_id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.agent_handovers where conversation_id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.agent_change_proposals where conversation_id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.lead_agent_requests where conversation_id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.lead_made_agents where conversation_id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.agent_access_requests where conversation_id=conversation),
-  (select count(*)::text||':'||coalesce(sum(xmin::text::bigint),0)::text from public.work_cards where conversation_id=conversation)))
- where exists(select 1 from public.conversations v where v.id=conversation and v.person_id=auth.uid() and public.is_member(v.company_id));
-$$;
-
-ALTER FUNCTION public.conversation_stamp(conversation uuid) OWNER TO postgres;
-
---
 -- Name: conversation_stop_target(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5154,28 +4221,6 @@ CREATE FUNCTION public.conversation_working_for(conversation uuid) RETURNS TABLE
 $$;
 
 ALTER FUNCTION public.conversation_working_for(conversation uuid) OWNER TO postgres;
-
---
--- Name: create_card_request(uuid, text, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.create_card_request(c uuid, message text, agent uuid, card_mode text) RETURNS bigint
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
-declare result bigint; first_stage bigint; text_body text := btrim(coalesce(message,'')); begin
- if not public.work_can_edit(c) then raise exception 'not permitted'; end if;
- if text_body='' or card_mode is null or card_mode not in ('plan','do','answer') then raise exception 'invalid request' using errcode='22023'; end if;
- if agent is null or not exists(select 1 from public.hermes_agents h where h.company_id=c and h.id=agent)
-  or not public.can_see_agent(c,agent) then raise exception 'agent not found'; end if;
- select id into first_stage from public.work_stages where company_id=c and kind='ideas';
- if first_stage is null then raise exception 'no Ideas stage'; end if;
- insert into public.work_cards(company_id,stage_id,title,mode,agent_id) values (c,first_stage,left(btrim(split_part(text_body,E'\n',1)),80),card_mode,agent) returning id into result;
- insert into public.work_comments(company_id,card_id,body) values (c,result,text_body);
- return result;
-end $$;
-
-ALTER FUNCTION public.create_card_request(c uuid, message text, agent uuid, card_mode text) OWNER TO postgres;
 
 --
 -- Name: create_channel(uuid, uuid, text, uuid[], uuid[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -5275,65 +4320,6 @@ end $_$;
 ALTER FUNCTION public.create_company_with_owner(engine uuid, company_name text, person uuid, person_name text, language text, slug text) OWNER TO postgres;
 
 --
--- Name: create_work_card(uuid, bigint, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.create_work_card(c uuid, s bigint, card_title text, agent uuid) RETURNS bigint
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
-declare result bigint; begin
- if not public.work_can_edit(c) then raise exception 'not permitted'; end if;
- if btrim(coalesce(card_title,''))='' then raise exception 'invalid idea' using errcode='22023'; end if;
- if not exists(select 1 from public.work_stages where company_id=c and id=s and kind='ideas') then raise exception 'no Ideas stage'; end if;
- if agent is null or not exists(select 1 from public.hermes_agents h where h.company_id=c and h.id=agent)
-  or not public.can_see_agent(c,agent) then raise exception 'agent not found'; end if;
- perform set_config('work.idea','yes',true);
- insert into public.work_cards(company_id,stage_id,title,agent_id,board_order) values(c,s,card_title,agent,
-  coalesce((select min(w.board_order) from public.work_cards w join public.work_stages t on t.company_id=w.company_id and t.id=w.stage_id
-   where w.company_id=c and t.board_column='ideas'),1)-1) returning id into result;
- perform set_config('work.idea','',true);
- return result;
-end $$;
-
-ALTER FUNCTION public.create_work_card(c uuid, s bigint, card_title text, agent uuid) OWNER TO postgres;
-
---
--- Name: create_work_card(uuid, bigint, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.create_work_card(c uuid, s bigint, card_title text, template text DEFAULT ''::text, evidence text DEFAULT NULL::text) RETURNS bigint
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$ declare result bigint; label_name text; item text; begin
- if not public.work_can_edit(c) then raise exception 'not permitted'; end if;
- perform set_config('work.evidence',coalesce(evidence,''),true);
- insert into public.work_cards(company_id,stage_id,title,format) values(c,s,card_title,case template when 'reel' then 'ريل' when 'carosel' then 'كاروسيل' when 'static' then 'بوست' else '' end) returning id into result;
- if template in ('reel','carosel','static') then
- insert into public.work_card_labels(company_id,card_id,label_id) select c,result,id from public.work_labels where company_id=c and name=template;
- foreach item in array (case when template='reel' then array['Script Ready','Caption Written','videographer','Video Edited','Review','Approved','ScheduledPublished'] else array['TOV Ready','Caption Written','Design Finished','Review','Approved','ScheduledPublished'] end) loop insert into public.work_checklist(company_id,card_id,title) values(c,result,item); end loop; end if; return result; end $$;
-
-ALTER FUNCTION public.create_work_card(c uuid, s bigint, card_title text, template text, evidence text) OWNER TO postgres;
-
---
--- Name: crew(public.work_cards); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.crew(card public.work_cards) RETURNS uuid[]
-    LANGUAGE sql STABLE
-    SET search_path TO ''
-    AS $$
- select coalesce(array_agg(x.agent_id order by x.first_at,x.agent_id),'{}') from (
-  select l.agent_id,min(l.created_at) first_at from public.company_log l
-  where l.company_id=card.company_id and l.card_id=card.id
-   and (exists(select 1 from public.hermes_agents h where h.id=l.agent_id and h.company_id=l.company_id)
-    or exists(select 1 from public.agent_looks k where k.agent_id=l.agent_id and k.company_id=l.company_id and k.kept_name is not null))
-  group by l.agent_id) x;
-$$;
-
-ALTER FUNCTION public.crew(card public.work_cards) OWNER TO postgres;
-
---
 -- Name: decide_agent_rule(uuid, bigint, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5360,39 +4346,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.decide_agent_rule(c uuid, item bigint, approve boolean) OWNER TO postgres;
-
---
--- Name: decide_approval(uuid, bigint, text, text, boolean, boolean); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.decide_approval(c uuid, card bigint, decision text, reason text DEFAULT NULL::text, caption_marked boolean DEFAULT false, design_marked boolean DEFAULT false) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare w public.work_cards%rowtype; s public.approval_steps%rowtype; nxt bigint; target bigint; begin
- select * into w from public.work_cards where company_id=c and id=card for update;
- if not found or not public.can_see_card(c,card) or not public.approval_holds(c,w.approval_step_id) or not exists(select 1 from public.work_stages where company_id=c and id=w.stage_id and kind='review') then raise exception 'not current approver'; end if;
- select * into s from public.approval_steps where company_id=c and id=w.approval_step_id;
- if decision not in ('approve','reject') then raise exception 'invalid decision'; end if;
- if decision='reject' and (nullif(trim(reason),'') is null or not (caption_marked or design_marked)) then raise exception 'reason and marked part required'; end if;
- insert into public.work_activity(company_id,card_id,actor_id,action,details) values(c,card,auth.uid(),case when decision='approve' then 'approval_approved' else 'approval_rejected' end,jsonb_build_object('step',s.name,'step_id',s.id,'reason',reason,'caption',caption_marked,'design',design_marked));
- perform set_config('approval.internal','yes',true);
- if decision='reject' then
-  target=public.required_work_stage(c,case when caption_marked then 'writing' else 'design' end);
-  update public.work_cards set stage_id=target,approval_step_id=null,next_actor=w.review_submitter,rejection_reason=trim(reason) where company_id=c and id=card;
- else
-  select id into nxt from public.approval_steps where company_id=c and removed_at is null and (position,id)>(s.position,s.id) order by position,id limit 1;
-  if nxt is not null then update public.work_cards set approval_step_id=nxt,next_actor=public.approval_actor(c,nxt) where company_id=c and id=card;
-  else
-   target=public.required_work_stage(c,'approved');
-   update public.work_cards set stage_id=target,approval_step_id=null,next_actor=null where company_id=c and id=card;
-   if w.go_live is not null then target=public.required_work_stage(c,'scheduled'); update public.work_cards set stage_id=target where company_id=c and id=card; end if;
-  end if;
- end if;
- perform set_config('approval.internal','',true);
-end $$;
-
-ALTER FUNCTION public.decide_approval(c uuid, card bigint, decision text, reason text, caption_marked boolean, design_marked boolean) OWNER TO postgres;
 
 --
 -- Name: decide_channel_permission(uuid, bigint, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -5634,40 +4587,6 @@ CREATE FUNCTION public.drop_morning_lease(c uuid, holder uuid) RETURNS void
 $$;
 
 ALTER FUNCTION public.drop_morning_lease(c uuid, holder uuid) OWNER TO postgres;
-
---
--- Name: edit_card_note(uuid, bigint, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.edit_card_note(c uuid, note bigint, note_body text) RETURNS boolean
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare changed bigint;
-begin
- if not public.work_can_edit(c) then raise exception 'noteNotAllowed' using errcode='42501'; end if;
- if not exists(select 1 from public.work_comments where id=note and company_id=c and public.can_see_card(c,card_id)) then raise exception 'noteNotFound' using errcode='P0002'; end if;
- update public.work_comments set body=btrim(coalesce(note_body,''), E' \t\r\n') where id=note and company_id=c returning id into changed;
- return changed is not null;
-end $$;
-
-ALTER FUNCTION public.edit_card_note(c uuid, note bigint, note_body text) OWNER TO postgres;
-
---
--- Name: edit_work_card(uuid, bigint, jsonb, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.edit_work_card(c uuid, card bigint, fields jsonb, evidence text DEFAULT NULL::text) RETURNS void
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$ declare pid bigint; begin
- if fields ? 'project_id' then
-  pid=nullif(fields->>'project_id','')::bigint;
-  if pid is not null and not exists(select 1 from public.work_projects p where p.company_id=c and p.id=pid) then raise exception 'project not found'; end if;
- end if;
- perform set_config('work.evidence',coalesce(evidence,''),true); update public.work_cards set title=coalesce(fields->>'title',title), offering=coalesce(fields->>'offering',offering), segment=coalesce(fields->>'segment',segment), hook=coalesce(fields->>'hook',hook), channel=coalesce(fields->>'channel',channel), format=coalesce(fields->>'format',format), goal=coalesce(fields->>'goal',goal), caption=coalesce(fields->>'caption',caption), project_id=case when fields ? 'project_id' then pid else project_id end, go_live=case when fields ? 'go_live' and date_trunc('minute',go_live) is distinct from date_trunc('minute',nullif(fields->>'go_live','')::timestamptz) then nullif(fields->>'go_live','')::timestamptz else go_live end where company_id=c and id=card; if not found then raise exception 'card not found or not permitted'; end if; end $$;
-
-ALTER FUNCTION public.edit_work_card(c uuid, card bigint, fields jsonb, evidence text) OWNER TO postgres;
 
 --
 -- Name: end_conversation_run(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -6172,22 +5091,6 @@ $_$;
 ALTER FUNCTION public.good_morning_switch_work() OWNER TO postgres;
 
 --
--- Name: good_morning_waits(uuid); Type: FUNCTION; Schema: public; Owner: authenticated
---
-
-CREATE FUNCTION public.good_morning_waits(c uuid) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select exists(select 1 from public.waiting_list(c) x
-  where (x.card_id is null or public.can_see_card(c,x.card_id))
-   and (x.kind<>'approval' or not exists(select 1 from public.work_cards w where w.company_id=c and w.id=x.id
-    and w.agent_id is not null and not public.can_see_agent(c,w.agent_id))));
-$$;
-
-ALTER FUNCTION public.good_morning_waits(c uuid) OWNER TO authenticated;
-
---
 -- Name: good_morning_work(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6414,57 +5317,6 @@ CREATE FUNCTION public.hand_turn_message(writer text, title text, app text, at t
 $$;
 
 ALTER FUNCTION public.hand_turn_message(writer text, title text, app text, at timestamp with time zone) OWNER TO postgres;
-
---
--- Name: handover_hand_to_agent(bigint, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.handover_hand_to_agent(h bigint, run text, call text, agent_name text, goal text, context text) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare r public.agent_handovers; target public.hermes_agents; handed public.agent_handovers; asker text; card bigint; chan uuid;
-begin
- select * into r from public.agent_handovers where id=h;
- if r.conversation_id is not null then perform 1 from public.conversations c where c.id=r.conversation_id for no key update;
- elsif r.channel_message_id is not null then perform 1 from public.channel_messages x where x.id=r.channel_message_id for no key update; end if;
- -- Read again under the lock: a chain Stop ended meanwhile is no longer open.
- select * into r from public.agent_handovers where id=h;
- -- Only a Run that was offered the tool hands on: one started with none pinned (a job command's, or one the previous app
- -- version started) keeps nothing, whatever its reply holds.
- if r.id is null or r.answers_person or r.state<>'target' or r.target_run is distinct from run or coalesce(call,'')=''
-  or coalesce(r.tools,'')='' or not public.handover_writer(h) then return jsonb_build_object('state','refused'); end if;
- if coalesce(agent_name,'')='' or coalesce(goal,'')='' then return jsonb_build_object('state','ignored'); end if;
- select * into target from public.hermes_agents a
-  where a.company_id=r.company_id and a.id<>r.to_agent and a.profile is not null
-   and lower(btrim(a.name))=lower(btrim(agent_name))
-  order by a.id limit 1;
- if not found then return jsonb_build_object('state','ignored'); end if;
- insert into public.agent_handovers(company_id,conversation_id,channel_message_id,parent_id,run_id,call_id,from_agent,to_agent,goal,context)
-  values(r.company_id,r.conversation_id,r.channel_message_id,h,run,call,r.to_agent,target.id,left(btrim(goal),500),nullif(left(btrim(coalesce(context,'')),2000),''))
-  on conflict do nothing returning * into handed;
- if handed.id is not null then
-  select a.name into asker from public.hermes_agents a where a.id=r.to_agent and a.company_id=r.company_id;
-  if r.channel_message_id is not null then
-   select m.channel_id into chan from public.channel_messages m where m.id=r.channel_message_id;
-   select w.id into card from public.work_cards w where w.company_id=r.company_id and w.channel_id=chan;
-  else
-   select w.id into card from public.work_cards w where w.company_id=r.company_id and w.conversation_id=r.conversation_id;
-  end if;
-  if card is not null or r.channel_message_id is not null then
-   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
-    values(r.company_id,r.to_agent,'agent',asker,case when card is null then 'agent' else 'card' end,card,target.id,
-     (select w.agent_id from public.work_cards w where w.company_id=r.company_id and w.id=card),
-     (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=r.company_id and w.id=card),
-     'agent_handed_to',
-     jsonb_build_object('agent_name',asker,'to_name',target.name,'goal',handed.goal,'channel_id',chan),'agent_handovers',handed.id,handed.created_at)
-    on conflict (source,source_id) do nothing;
-  end if;
- end if;
- return jsonb_build_object('state','created','agent',target.name);
-end $$;
-
-ALTER FUNCTION public.handover_hand_to_agent(h bigint, run text, call text, agent_name text, goal text, context text) OWNER TO postgres;
 
 --
 -- Name: handover_in_channel(bigint); Type: FUNCTION; Schema: public; Owner: postgres
@@ -7283,73 +6135,6 @@ end $_$;
 ALTER FUNCTION public.lead_create_agent(conversation uuid, run text, call text, agent_name text, job text, apps text[], template text, instructions text, own_profile boolean, own_answers boolean) OWNER TO postgres;
 
 --
--- Name: lead_hand_to_agent(uuid, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.lead_hand_to_agent(conversation uuid, run text, call text, agent_name text, goal text, context text) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare talk public.conversations; target public.hermes_agents; handed public.agent_handovers; asker text; main boolean;
- card bigint; card_agent uuid; stage bigint; first_words text;
-begin
- select * into talk from public.conversations where id=conversation for no key update;
- -- A call that cannot be carried out answers as a value, never an error: the run that made it still closes.
- if not found or not exists(select 1 from public.conversation_messages m where m.conversation_id=conversation and m.author='person' and m.run_id=run)
-  then return jsonb_build_object('state','refused'); end if;
- if talk.agent_id is null or not public.may_hand_to_agent(talk.company_id,talk.agent_id,talk.person_id)
-  then return jsonb_build_object('state','refused'); end if;
- if exists(select 1 from public.stopped_runs s where s.conversation_id=conversation and s.run_id=run)
-  then return jsonb_build_object('state','refused'); end if;
- if coalesce(agent_name,'') = '' or coalesce(goal,'') = '' then return jsonb_build_object('state','ignored'); end if;
- select * into target from public.hermes_agents a
-  where a.company_id=talk.company_id and a.id<>talk.agent_id and a.profile is not null
-   and lower(btrim(a.name))=lower(btrim(agent_name))
-  order by a.id limit 1;
- if not found then return jsonb_build_object('state','ignored'); end if;
- insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal,context)
-  values(talk.company_id,conversation,run,call,talk.agent_id,target.id,btrim(goal),nullif(btrim(coalesce(context,'')),''))
-  on conflict (conversation_id,run_id,call_id) do nothing returning * into handed;
- -- The same call again keeps nothing twice: one handover, and so one Card and one log row.
- if handed.id is not null then
-  main:=public.is_company_lead(talk.company_id,talk.agent_id);
-  select w.id,w.agent_id into card,card_agent from public.work_cards w where w.company_id=talk.company_id and w.conversation_id=conversation;
-  if card is null and main then
-   -- As #144's Card: the Company's first stage In progress, titled from the person's first message in this chat.
-   select s.id into stage from public.work_stages s where s.company_id=talk.company_id and s.board_column='progress' and s.kind='before_review' order by s.position,s.id limit 1;
-   if stage is not null then
-    select m.body into first_words from public.conversation_messages m where m.conversation_id=conversation and m.author='person' order by m.id limit 1;
-    insert into public.work_cards(company_id,stage_id,title,agent_id,conversation_id)
-     values(talk.company_id,stage,public.chat_card_title(first_words,target.name),target.id,conversation)
-     on conflict (conversation_id) where conversation_id is not null do nothing returning id into card;
-    -- #354: when two handovers race, the second insert finds the first's Card and takes it, giving it the Agent it
-    -- handed the work to as a later handover does, and keeping that Card's stage and title.
-    if card is null then
-     select w.id into card from public.work_cards w where w.company_id=talk.company_id and w.conversation_id=conversation;
-     if card is not null then
-      update public.work_cards set agent_id=target.id
-       where company_id=talk.company_id and id=card and agent_id is distinct from target.id and archived_at is null; end if;
-    end if;
-   end if;
-  elsif card is not null and main and card_agent is distinct from target.id then
-   update public.work_cards set agent_id=target.id where company_id=talk.company_id and id=card and archived_at is null;
-  end if;
-  if card is not null then
-   select a.name into asker from public.hermes_agents a where a.company_id=talk.company_id and a.id=talk.agent_id;
-   -- The one who handed the work is the row's actor and the Agent it went to is the Agent the row is about, so a Member
-   -- who does not see either one reads no row (company_log_read) and no name in the Card's crew (crew).
-   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
-    values(talk.company_id,talk.agent_id,'agent',asker,'card',card,target.id,'agent_handed_to',
-     jsonb_build_object('agent_name',asker,'to_name',target.name,'goal',handed.goal),'agent_handovers',handed.id,handed.created_at)
-    on conflict (source,source_id) do nothing;
-  end if;
- end if;
- return jsonb_build_object('state','created','agent',target.name);
-end $$;
-
-ALTER FUNCTION public.lead_hand_to_agent(conversation uuid, run text, call text, agent_name text, goal text, context text) OWNER TO postgres;
-
---
 -- Name: lead_key_settle(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -7658,48 +6443,6 @@ begin
 end $_$;
 
 ALTER FUNCTION public.log_business_line_removal(c uuid, slug text, name text) OWNER TO postgres;
-
---
--- Name: log_card_activity(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.log_card_activity() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,card_agent_id,card_conversation_agent_id,action,details,source,source_id,created_at)
-  values(new.company_id,new.actor_id,public.log_actor_kind(new.company_id,new.actor_id),(select name from public.people where id=new.actor_id),
-   'card',new.card_id,(select w.agent_id from public.work_cards w where w.company_id=new.company_id and w.id=new.card_id),
-   (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=new.company_id and w.id=new.card_id),
-   new.action,new.details,'work_activity',new.id,new.created_at)
-  on conflict (source,source_id) do nothing;
- return null;
-end;
-$$;
-
-ALTER FUNCTION public.log_card_activity() OWNER TO postgres;
-
---
--- Name: log_card_comment(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.log_card_comment() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,card_agent_id,card_conversation_agent_id,action,body,source,source_id,created_at)
-  values(new.company_id,new.author_id,public.log_actor_kind(new.company_id,new.author_id),(select name from public.people where id=new.author_id),
-   'card',new.card_id,(select w.agent_id from public.work_cards w where w.company_id=new.company_id and w.id=new.card_id),
-   (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=new.company_id and w.id=new.card_id),
-   'note',new.body,'work_comments',new.id,new.created_at)
-  on conflict (source,source_id) do nothing;
- return null;
-end;
-$$;
-
-ALTER FUNCTION public.log_card_comment() OWNER TO postgres;
 
 --
 -- Name: log_chat_event(uuid, uuid, text, text, text, jsonb, uuid, text, bigint, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
@@ -8047,22 +6790,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.log_memory_reset(c uuid, agent uuid) OWNER TO postgres;
-
---
--- Name: log_note_edit(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.log_note_edit() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- update public.company_log set body=new.body, details=details || jsonb_build_object('edited_at',new.edited_at)
-  where source='work_comments' and source_id=new.id;
- return null;
-end $$;
-
-ALTER FUNCTION public.log_note_edit() OWNER TO postgres;
 
 --
 -- Name: log_permission_revoked(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -8743,38 +7470,6 @@ end $_$;
 ALTER FUNCTION public.move_company_profile(c uuid) OWNER TO postgres;
 
 --
--- Name: move_work_card(uuid, bigint, bigint, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.move_work_card(c uuid, card bigint, stage bigint, evidence text DEFAULT NULL::text) RETURNS void
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$ begin perform set_config('work.evidence',coalesce(evidence,''),true); update public.work_cards set stage_id=stage where company_id=c and id=card; if not found then raise exception 'card not found or not permitted'; end if; end $$;
-
-ALTER FUNCTION public.move_work_card(c uuid, card bigint, stage bigint, evidence text) OWNER TO postgres;
-
---
--- Name: move_work_card_to_column(uuid, bigint, text, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.move_work_card_to_column(c uuid, card bigint, target text, evidence text DEFAULT NULL::text) RETURNS bigint
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
-declare current_kind text; current_column text; stage bigint; begin
- if target is null or target not in ('waiting','ideas','planned','progress','live','done') then raise exception 'unknown column' using errcode='22023'; end if;
- select s.kind,s.board_column into current_kind,current_column from public.work_cards w join public.work_stages s on s.company_id=w.company_id and s.id=w.stage_id where w.company_id=c and w.id=card;
- if not found then raise exception 'card not found or not permitted'; end if;
- if current_column=target then return null; end if;
- select s.id into stage from public.work_stages s where s.company_id=c and s.board_column=target order by (s.kind=current_kind) desc,s.position,s.id limit 1;
- if stage is null then raise exception 'column has no stage'; end if;
- perform public.move_work_card(c,card,stage,evidence);
- return stage;
-end $$;
-
-ALTER FUNCTION public.move_work_card_to_column(c uuid, card bigint, target text, evidence text) OWNER TO postgres;
-
---
 -- Name: name_provider(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -8801,41 +7496,6 @@ begin
 end $_$;
 
 ALTER FUNCTION public.name_provider(c uuid, provider text, account text, name text) OWNER TO postgres;
-
---
--- Name: note_mentions(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.note_mentions() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare writer text; card_title text; chosen public.hermes_agents;
-begin
- if public.log_actor_kind(new.company_id, new.author_id) <> 'person' then return null; end if;
- if exists(select 1 from public.work_cards w where w.company_id=new.company_id and w.id=new.card_id and w.archived_at is not null) then return null; end if;
- select coalesce(btrim(name),'') into writer from public.people where id=new.author_id;
- select btrim(title) into card_title from public.work_cards where company_id=new.company_id and id=new.card_id;
- insert into public.waiting_items(company_id, person_id, kind, title, body, asked_by, card_id, note_id, card_agent_id, card_conversation_agent_id)
-  select new.company_id, m.person_id, 'mention', left(coalesce(nullif(card_title,''), '#'||new.card_id), 300), left(new.body, 4000),
-   left(coalesce(writer,''), 120), new.card_id, new.id,
-   (select w.agent_id from public.work_cards w where w.company_id=new.company_id and w.id=new.card_id),
-   (select v.agent_id from public.work_cards w join public.conversations v on v.id=w.conversation_id and v.company_id=w.company_id where w.company_id=new.company_id and w.id=new.card_id)
-  from public.members m join public.people p on p.id=m.person_id
-  where m.company_id=new.company_id and m.removed_at is null and m.person_id <> new.author_id and btrim(p.name) <> ''
-   and (public.mention_at(new.body, p.name) > 0 or public.mention_at(new.body, split_part(btrim(p.name),' ',1)) > 0)
-  on conflict (note_id, person_id) where note_id is not null do nothing;
- select * into chosen from public.hermes_agents where id=public.channel_mention(new.company_id, new.author_id, new.body);
- if chosen.id is not null then
-  insert into public.note_runs(note_id, company_id, card_id, agent_id, agent_name, session, input, instructions, rules)
-   values (new.id, new.company_id, new.card_id, chosen.id, chosen.name, md5('note:'||new.card_id||':'||chosen.id::text)::uuid,
-           split_part(coalesce(writer,''),' ',1)||': '||new.body, nullif(btrim(chosen.instructions),''), public.agent_rules_in_force(chosen.id))
-   on conflict (note_id) do nothing;
- end if;
- return null;
-end $$;
-
-ALTER FUNCTION public.note_mentions() OWNER TO postgres;
 
 --
 -- Name: note_permission_revoked(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -9401,62 +8061,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) OWNER TO postgres;
-
---
--- Name: place_work_card(uuid, bigint, text, bigint, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.place_work_card(c uuid, card bigint, target text, before_card bigint DEFAULT NULL::bigint, evidence text DEFAULT NULL::text) RETURNS bigint
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
-declare current_kind text; current_column text; stage bigint; arrived text; before_place numeric; previous_place numeric; place numeric; begin
- if target is null or target not in ('waiting','ideas','planned','progress','live','done') then raise exception 'unknown column' using errcode='22023'; end if;
- if not public.work_can_edit(c) then raise exception 'not permitted' using errcode='42501'; end if;
- select s.kind,s.board_column into current_kind,current_column from public.work_cards w join public.work_stages s on s.company_id=w.company_id and s.id=w.stage_id
-  where w.company_id=c and w.id=card;
- if not found then raise exception 'card not found or not permitted'; end if;
- if current_column='waiting' or target='waiting' then raise exception 'waiting is not placed by hand' using errcode='42501'; end if;
- if (current_column in ('live','done') or target in ('live','done') or current_kind='after_review') and not public.can_manage_company(c) then
-  raise exception 'not permitted' using errcode='42501'; end if;
- if target<>current_column then
-  select s.id,s.kind into stage,arrived from public.work_stages s where s.company_id=c and s.board_column=target
-   order by (s.kind=current_kind) desc,s.position,s.id limit 1;
-  if stage is null then raise exception 'column has no stage'; end if;
-  if arrived='after_review' and not public.can_manage_company(c) then raise exception 'not permitted' using errcode='42501'; end if;
- end if;
- if before_card is null then
-  select coalesce(max(w.board_order),0)+1 into place from public.work_cards w join public.work_stages s on s.company_id=w.company_id and s.id=w.stage_id
-   where w.company_id=c and s.board_column=target and w.id<>card;
- else
-  -- The column's Cards are locked, so the place read here is still the place when the Card takes it. Two moves at once
-  -- can leave two Cards on one place, and then there is no number between the neighbour above and the Card below: the
-  -- column is numbered again, two apart, in the order the board draws it (place, then id; #174), so the slot is free.
-  perform 1 from public.work_cards w join public.work_stages s on s.company_id=w.company_id and s.id=w.stage_id
-   where w.company_id=c and s.board_column=target and w.id<>card for update of w;
-  if exists(select 1 from public.work_cards w join public.work_stages s on s.company_id=w.company_id and s.id=w.stage_id
-   where w.company_id=c and s.board_column=target and w.id<>card group by coalesce(w.board_order,0) having count(*)>1) then
-   update public.work_cards w set board_order=o.again from (select w2.id,(row_number() over (order by coalesce(w2.board_order,0),w2.id))*2 as again
-    from public.work_cards w2 join public.work_stages s2 on s2.company_id=w2.company_id and s2.id=w2.stage_id
-    where w2.company_id=c and s2.board_column=target and w2.id<>card) o
-    where w.company_id=c and w.id=o.id;
-  end if;
-  select w.board_order into before_place from public.work_cards w join public.work_stages s on s.company_id=w.company_id and s.id=w.stage_id
-   where w.company_id=c and s.board_column=target and w.id=before_card and w.id<>card;
-  if not found then raise exception 'the card it lands above is not in that column' using errcode='22023'; end if;
-  select max(w.board_order) into previous_place from public.work_cards w join public.work_stages s on s.company_id=w.company_id and s.id=w.stage_id
-   where w.company_id=c and s.board_column=target and w.id<>card and w.id<>before_card and w.board_order<before_place;
-  place=case when previous_place is null then before_place-1 else (previous_place+before_place)/2 end;
- end if;
- perform set_config('work.evidence',coalesce(evidence,''),true);
- perform set_config('work.place_exact','yes',true);
- update public.work_cards w set stage_id=coalesce(stage,w.stage_id),board_order=place where w.company_id=c and w.id=card;
- if not found then perform set_config('work.place_exact','',true); raise exception 'card not found or not permitted'; end if;
- perform set_config('work.place_exact','',true);
- return stage;
-end $$;
-
-ALTER FUNCTION public.place_work_card(c uuid, card bigint, target text, before_card bigint, evidence text) OWNER TO postgres;
 
 --
 -- Name: post_channel_message(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -10029,50 +8633,6 @@ exception when check_violation or not_null_violation then
 end $$;
 
 ALTER FUNCTION public.record_fallback_move(c uuid, run text, from_provider text, from_model text, to_provider text, to_model text) OWNER TO postgres;
-
---
--- Name: record_good_morning(uuid, uuid, text, date, timestamp with time zone, text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.record_good_morning(c uuid, agent uuid, session text, greeting_day date, ran timestamp with time zone, greeting text, results jsonb) RETURNS integer
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare morning bigint; main public.hermes_agents; member record; opened integer:=0; talk uuid; reader text;
-begin
- select * into main from public.hermes_agents a where a.id=agent and a.company_id=c;
- if not found then raise exception 'goodMorningInvalid' using errcode='22023'; end if;
- if results is null or jsonb_typeof(results)<>'array' or jsonb_array_length(results)>200 then raise exception 'goodMorningInvalid' using errcode='22023'; end if;
- insert into public.good_mornings(company_id,agent_id,session_id,day,ran_at,greeting) values(c,agent,session,greeting_day,ran,nullif(left(trim(greeting),4000),''))
-  on conflict (company_id,session_id) do nothing returning id into morning;
- if morning is null then return null; end if;
- insert into public.good_morning_results(morning_id,company_id,agent_id,routine,line,ran_at)
-  select morning,c,(r->>'agent')::uuid,left(r->>'routine',200),left(r->>'line',300),(r->>'at')::timestamptz
-  from jsonb_array_elements(results) r
-  where exists(select 1 from public.hermes_agents a where a.id=(r->>'agent')::uuid and a.company_id=c)
-   and coalesce(r->>'routine','')<>'' and coalesce(r->>'line','')<>'';
- if nullif(trim(coalesce(greeting,'')),'') is null then return 0; end if;
- reader:=current_setting('request.jwt.claim.sub',true);
- for member in select m.person_id from public.members m where m.company_id=c and m.removed_at is null order by m.person_id loop
-  -- Each Member's parts are read as that Member, with the very reads their own card makes.
-  perform set_config('request.jwt.claim.sub',member.person_id::text,true);
-  -- What the Member's own card would show: their "Waiting on you" under their own policies, or a result of the night
-  -- from an Agent they see.
-  if public.good_morning_waits(c)
-   or exists(select 1 from public.good_morning_results r where r.morning_id=morning and public.can_see_agent(c,r.agent_id)) then
-   talk:=gen_random_uuid();
-   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,good_morning,good_morning_day)
-    values(talk,c,member.person_id,main.id,main.name,morning,greeting_day);
-   insert into public.conversation_messages(company_id,conversation_id,author,agent_id,author_name,body,run_id,created_at)
-    values(c,talk,'agent',main.id,main.name,left(trim(greeting),4000),'good-morning:'||morning,ran);
-   opened:=opened+1;
-  end if;
- end loop;
- perform set_config('request.jwt.claim.sub',coalesce(reader,''),true);
- return opened;
-end $$;
-
-ALTER FUNCTION public.record_good_morning(c uuid, agent uuid, session text, greeting_day date, ran timestamp with time zone, greeting text, results jsonb) OWNER TO postgres;
 
 --
 -- Name: record_good_morning_switch(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -10847,31 +9407,6 @@ end $$;
 ALTER FUNCTION public.remove_agent_rule(c uuid, rule uuid) OWNER TO postgres;
 
 --
--- Name: remove_approval_step(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.remove_approval_step(c uuid, step bigint) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare s public.approval_steps%rowtype; nxt bigint; w record; target bigint; begin
- if not public.can_manage_company(c) then raise exception 'not permitted'; end if;
- select * into s from public.approval_steps where company_id=c and id=step and removed_at is null for update; if not found then raise exception 'step not found'; end if;
- if (select count(*) from public.approval_steps where company_id=c and removed_at is null)<2 then raise exception 'one step required'; end if;
- select id into nxt from public.approval_steps where company_id=c and removed_at is null and (position,id)>(s.position,s.id) order by position,id limit 1;
- perform set_config('approval.internal','yes',true);
- for w in select * from public.work_cards where company_id=c and approval_step_id=step for update loop
-  insert into public.work_activity(company_id,card_id,actor_id,action,details) values(c,w.id,auth.uid(),'approval_skipped',jsonb_build_object('step',s.name,'step_id',s.id));
-  if nxt is not null then update public.work_cards set approval_step_id=nxt,next_actor=public.approval_actor(c,nxt) where id=w.id;
-  else target=public.required_work_stage(c,'approved'); update public.work_cards set approval_step_id=null,next_actor=null,stage_id=target where id=w.id; if w.go_live is not null then target=public.required_work_stage(c,'scheduled'); update public.work_cards set stage_id=target where id=w.id; end if; end if;
- end loop;
- update public.approval_steps set removed_at=now() where company_id=c and id=step;
- perform set_config('approval.internal','',true);
-end $$;
-
-ALTER FUNCTION public.remove_approval_step(c uuid, step bigint) OWNER TO postgres;
-
---
 -- Name: remove_member(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11011,73 +9546,6 @@ $$;
 ALTER FUNCTION public.reply_card_text(value jsonb, most integer) OWNER TO postgres;
 
 --
--- Name: reply_cards; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.reply_cards (
-    id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    conversation_id uuid,
-    run_id text NOT NULL,
-    call_id text NOT NULL,
-    kind text NOT NULL,
-    title text NOT NULL,
-    content jsonb NOT NULL,
-    state text DEFAULT 'shown'::text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    answered_by uuid,
-    answered_at timestamp with time zone,
-    answer_key uuid,
-    done_by uuid,
-    done_at timestamp with time zone,
-    decided_by uuid,
-    decided_at timestamp with time zone,
-    delivering_at timestamp with time zone,
-    channel_message_id bigint,
-    channel_ordinal smallint,
-    addressed_to uuid,
-    allows text[],
-    said_before text,
-    CONSTRAINT reply_cards_addressed CHECK (((addressed_to IS NULL) OR ((kind = 'question'::text) AND (channel_message_id IS NOT NULL)))),
-    CONSTRAINT reply_cards_allows CHECK ((((allows IS NULL) OR ((kind = 'permission'::text) AND ((content -> 'choices'::text) ? 'always'::text))) AND public.permission_allows_valid(allows))),
-    CONSTRAINT reply_cards_answer CHECK ((((answered_by IS NULL) = (answered_at IS NULL)) AND ((answered_at IS NULL) = (answer_key IS NULL)) AND ((answered_at IS NOT NULL) = ((kind = 'question'::text) AND (content ? 'answer'::text))))),
-    CONSTRAINT reply_cards_channel_ordinal_check CHECK (((channel_ordinal >= 1) AND (channel_ordinal <= 3))),
-    CONSTRAINT reply_cards_decided CHECK ((((decided_by IS NULL) = (decided_at IS NULL)) AND ((decided_at IS NOT NULL) = ((kind = 'permission'::text) AND (content ? 'choice'::text))))),
-    CONSTRAINT reply_cards_done CHECK ((((done_by IS NULL) = (done_at IS NULL)) AND ((done_at IS NOT NULL) = ((kind = 'hand'::text) AND (state = 'done'::text))))),
-    CONSTRAINT reply_cards_kind CHECK (public.reply_card_valid(kind, state, content)),
-    CONSTRAINT reply_cards_one_place CHECK (((conversation_id IS NULL) <> (channel_message_id IS NULL))),
-    CONSTRAINT reply_cards_said_before_check CHECK (((said_before IS NULL) OR ((length(said_before) >= 1) AND (length(said_before) <= 200000)))),
-    CONSTRAINT reply_cards_title CHECK (public.reply_card_text(to_jsonb(title), 100))
-);
-
-ALTER TABLE public.reply_cards OWNER TO postgres;
-
---
--- Name: reply_card_waits(public.reply_cards); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.reply_card_waits(card public.reply_cards) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select exists(
-  select 1 from public.reply_cards r
-  join public.conversations v on v.id=r.conversation_id and v.company_id=r.company_id
-  where r.id=card.id and r.state='open' and public.is_member(v.company_id)
-   and (v.person_id=auth.uid() or exists(select 1 from public.work_cards w where w.company_id=v.company_id and w.conversation_id=v.id and public.can_see_card(w.company_id,w.id)))
-   and case r.kind
-    when 'question' then not exists(select 1 from public.conversation_run_ends u where u.conversation_id=r.conversation_id and u.run_id=r.run_id)
-    when 'hand' then exists(select 1 from public.members m where m.company_id=v.company_id and m.person_id=v.person_id and m.removed_at is null and m.role<>'viewer')
-     and public.agent_visible_to(v.company_id,v.person_id,v.agent_id)
-    when 'permission' then not exists(select 1 from public.conversation_run_ends u where u.conversation_id=r.conversation_id and u.run_id=r.run_id)
-     and exists(select 1 from public.members m where m.company_id=v.company_id and m.person_id=v.person_id and m.removed_at is null and m.role<>'viewer')
-     and public.agent_visible_to(v.company_id,v.person_id,v.agent_id)
-    else false end);
-$$;
-
-ALTER FUNCTION public.reply_card_waits(card public.reply_cards) OWNER TO postgres;
-
---
 -- Name: reply_files_valid(jsonb, text[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11132,20 +9600,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.request_install_update() OWNER TO postgres;
-
---
--- Name: required_work_stage(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.required_work_stage(c uuid, required_key text) RETURNS bigint
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$ declare result bigint; begin
- select id into result from public.work_stages where company_id=c and stage_key=required_key;
- if result is null then raise exception 'required work stage missing: %', required_key; end if;
- return result; end $$;
-
-ALTER FUNCTION public.required_work_stage(c uuid, required_key text) OWNER TO postgres;
 
 --
 -- Name: reserve_channel_files(uuid, uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
@@ -11505,43 +9959,6 @@ end $$;
 ALTER FUNCTION public.restore_agent_rule(c uuid, rule uuid) OWNER TO postgres;
 
 --
--- Name: restore_cards(uuid, bigint[], timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.restore_cards(c uuid, cards bigint[], archived timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS SETOF bigint
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare w public.work_cards; back_column text; back bigint;
-begin
- if auth.uid() is null or not public.work_can_edit(c) then raise exception 'cardRestoreNotAllowed' using errcode='42501'; end if;
- for w in select * from public.work_cards where company_id=c and id=any(cards) and archived_at is not null order by id for update loop
-  if not public.can_see_card(c,w.id) or archived is not null and w.archived_at<>archived then continue; end if;
-  back:=null;
-  if w.approval_step_id is null and exists(select 1 from public.work_stages s where s.company_id=c and s.id=w.stage_id and s.kind='review') then
-   select m.from_stage_id into back from public.work_card_moves m
-    join public.work_stages s on s.company_id=m.company_id and s.id=m.from_stage_id and s.kind in ('ideas','before_review')
-    where m.company_id=c and m.card_id=w.id and m.to_stage_id=w.stage_id order by m.id desc limit 1;
-   if back is null then
-    select s.id into back from public.work_stages s where s.company_id=c and s.kind='before_review' order by s.position desc,s.id desc limit 1;
-   end if;
-  end if;
-  perform set_config('approval.internal','yes',true);
-  update public.work_cards set archived_at=null,archived_by=null,stage_id=coalesce(back,stage_id),
-   review_submitter=case when back is null then review_submitter end,review_entered_at=case when back is null then review_entered_at end,
-   next_actor=case when back is null then next_actor end
-   where company_id=c and id=w.id;
-  perform set_config('approval.internal','',true);
-  select s.board_column into back_column from public.work_stages s join public.work_cards x on x.company_id=s.company_id and x.stage_id=s.id where x.company_id=c and x.id=w.id;
-  insert into public.work_activity(company_id,card_id,actor_id,action,details)
-   values(c,w.id,auth.uid(),'card_restored',jsonb_build_object('column',back_column));
-  return next w.id;
- end loop;
-end $$;
-
-ALTER FUNCTION public.restore_cards(c uuid, cards bigint[], archived timestamp with time zone) OWNER TO postgres;
-
---
 -- Name: restore_channel(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11762,22 +10179,6 @@ $$;
 ALTER FUNCTION public.run_tools(c uuid, agent uuid, person uuid) OWNER TO postgres;
 
 --
--- Name: save_approval_step(uuid, bigint, text, integer, uuid, public.member_role); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.save_approval_step(c uuid, step bigint, step_name text, step_position integer, member uuid, member_role public.member_role) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$ begin
- if not public.can_manage_company(c) then raise exception 'not permitted'; end if;
- if member is not null and not exists(select 1 from public.members where company_id=c and person_id=member and removed_at is null and role in ('owner','manager')) then raise exception 'invalid approver'; end if;
- if step is null then insert into public.approval_steps(company_id,name,position,person_id,role) values(c,step_name,step_position,member,member_role);
- else update public.approval_steps set name=step_name,position=step_position,person_id=member,role=member_role where company_id=c and id=step and removed_at is null; if not found then raise exception 'step not found'; end if; perform set_config('approval.internal','yes',true); update public.work_cards set next_actor=public.approval_actor(c,step) where company_id=c and approval_step_id=step; perform set_config('approval.internal','',true); end if;
-end $$;
-
-ALTER FUNCTION public.save_approval_step(c uuid, step bigint, step_name text, step_position integer, member uuid, member_role public.member_role) OWNER TO postgres;
-
---
 -- Name: save_member_note(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11797,20 +10198,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.save_member_note(c uuid, note text) OWNER TO postgres;
-
---
--- Name: schedule_approved_card(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.schedule_approved_card() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$ begin
- if new.go_live is not null and old.go_live is null and exists(select 1 from public.work_stages where company_id=new.company_id and id=new.stage_id and stage_key='approved') then
-  perform set_config('approval.internal','yes',true); update public.work_cards set stage_id=public.required_work_stage(new.company_id,'scheduled') where id=new.id; perform set_config('approval.internal','',true);
- end if; return new; end $$;
-
-ALTER FUNCTION public.schedule_approved_card() OWNER TO postgres;
 
 --
 -- Name: screen_control_logged(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12529,39 +10916,6 @@ end $_$;
 ALTER FUNCTION public.start_app_sign_in(c uuid, app_key text, flow text, agent uuid) OWNER TO postgres;
 
 --
--- Name: start_card_conversation(uuid, bigint, uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.start_card_conversation(c uuid, card bigint, conversation uuid) RETURNS uuid
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare w public.work_cards; chosen public.hermes_agents; progress bigint;
-begin
- if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
- -- Locked first, so two Members starting at once are served one after the other and the second finds the tie.
- select * into w from public.work_cards where company_id=c and id=card for update;
- if not found or w.archived_at is not null or not public.can_see_card(c,card) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
- if w.conversation_id is not null then
-  if exists(select 1 from public.conversations v where v.id=w.conversation_id and v.company_id=c and v.person_id=auth.uid()) then return w.conversation_id; end if;
-  raise exception 'cardChatTaken' using errcode='42501';
- end if;
- select * into chosen from public.hermes_agents where id=w.agent_id and company_id=c;
- if not found or not public.can_see_agent(c,chosen.id) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
- if conversation is null or exists(select 1 from public.conversations where id=conversation) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
- insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values(conversation,c,auth.uid(),chosen.id,chosen.name);
- -- The column a board move to "In progress" lands in; a stage after review takes a Card only through an approval.
- select id into progress from public.work_stages where company_id=c and board_column='progress' and kind='before_review' order by position,id limit 1;
- perform set_config('work.evidence','',true);
- update public.work_cards set conversation_id=conversation,
-  stage_id=case when progress is not null and exists(select 1 from public.work_stages s where s.company_id=c and s.id=w.stage_id and s.board_column in ('ideas','planned')) then progress else stage_id end
-  where company_id=c and id=card;
- return conversation;
-end $$;
-
-ALTER FUNCTION public.start_card_conversation(c uuid, card bigint, conversation uuid) OWNER TO postgres;
-
---
 -- Name: start_engine_conversation(uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12611,31 +10965,6 @@ ALTER FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent
 --
 
 COMMENT ON FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent uuid, message text) IS 'A send of a Conversation: its session, Agent, note and opening (#1095: no model).';
-
---
--- Name: stop_card_work(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.stop_card_work(c uuid, card bigint) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare w public.work_cards;
-begin
- select * into w from public.work_cards x where x.company_id=c and x.id=card;
- if w.conversation_id is not null then perform public.stop_conversation_work(w.conversation_id); end if;
- if w.channel_id is not null then perform public.stop_channel_work(c,w.channel_id); end if;
- update public.note_runs n set outcome='stopped', closed_at=now()
-  where n.company_id=c and n.card_id=card and n.outcome is null and n.run_id is null and n.attempts=0;
- update public.note_runs n set stop_at_start=now()
-  where n.company_id=c and n.card_id=card and n.outcome is null and n.run_id is null and n.attempts>0;
- insert into public.stopped_runs(company_id,note_id,run_id)
-  select n.company_id,n.note_id,n.run_id from public.note_runs n where n.company_id=c and n.card_id=card and n.outcome is null and n.run_id is not null
-  on conflict do nothing;
- update public.waiting_items i set resolved_at=now() where i.company_id=c and i.card_id=card and i.resolved_at is null;
-end $$;
-
-ALTER FUNCTION public.stop_card_work(c uuid, card bigint) OWNER TO postgres;
 
 --
 -- Name: stop_channel_message(uuid, uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12756,60 +11085,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.stop_late_handover_run(h bigint, run text) OWNER TO postgres;
-
---
--- Name: channel_runs; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.channel_runs (
-    message_id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    channel_id uuid NOT NULL,
-    agent_id uuid,
-    agent_name text NOT NULL,
-    session uuid NOT NULL,
-    input text NOT NULL,
-    instructions text,
-    rules text[] DEFAULT '{}'::text[] NOT NULL,
-    connection_id uuid,
-    attempts integer DEFAULT 0 NOT NULL,
-    attempted_at timestamp with time zone,
-    run_id text,
-    outcome text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    closed_at timestamp with time zone,
-    profile text,
-    tools text,
-    ordinal smallint DEFAULT 1 NOT NULL,
-    first_attempted_at timestamp with time zone,
-    stop_at_start timestamp with time zone,
-    kept_agent_id uuid,
-    started boolean GENERATED ALWAYS AS ((run_id IS NOT NULL)) STORED,
-    CONSTRAINT channel_runs_attempts_check CHECK ((attempts >= 0)),
-    CONSTRAINT channel_runs_check CHECK (((run_id IS NULL) OR (attempts > 0))),
-    CONSTRAINT channel_runs_check1 CHECK (((outcome IS NULL) = (closed_at IS NULL))),
-    CONSTRAINT channel_runs_ordinal_check CHECK (((ordinal >= 1) AND (ordinal <= 3))),
-    CONSTRAINT channel_runs_outcome_check CHECK ((outcome = ANY (ARRAY['completed'::text, 'failed'::text, 'no_model'::text, 'no_credit'::text, 'key_refused'::text, 'model_missing'::text, 'no_access'::text, 'stopped'::text, 'lost'::text])))
-);
-
-ALTER TABLE public.channel_runs OWNER TO postgres;
-
---
--- Name: stop_named_channel_run(public.channel_runs, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.stop_named_channel_run(r public.channel_runs, run text) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- if r.stop_at_start is not null or exists(select 1 from public.channels k where k.id=r.channel_id and k.archived_at is not null)
-  or exists(select 1 from public.work_cards w where w.company_id=r.company_id and w.channel_id=r.channel_id and w.archived_at>=r.created_at) then
-  insert into public.stopped_runs(company_id,channel_message_id,run_id) values(r.company_id,r.message_id,run) on conflict do nothing;
- end if;
-end $$;
-
-ALTER FUNCTION public.stop_named_channel_run(r public.channel_runs, run text) OWNER TO postgres;
 
 --
 -- Name: stop_open_handovers(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13138,47 +11413,6 @@ end $$;
 ALTER FUNCTION public.track_run_question(conversation uuid, run text, asking jsonb, ended boolean, read_started_at timestamp with time zone) OWNER TO postgres;
 
 --
--- Name: undo_work_card_move(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.undo_work_card_move(c uuid, card bigint) RETURNS text
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
-declare moved public.work_card_moves; current_stage bigint; current_place numeric; current_column text; current_kind text;
- from_column text; from_kind text; begin
- if not public.work_can_edit(c) then raise exception 'not permitted' using errcode='42501'; end if;
- -- The Card is locked first, so no move commits between the checks and the way back.
- select w.stage_id,w.board_order,s.board_column,s.kind into current_stage,current_place,current_column,current_kind
-  from public.work_cards w join public.work_stages s on s.company_id=w.company_id and s.id=w.stage_id
-  where w.company_id=c and w.id=card for update of w;
- if not found then raise exception 'card not found or not permitted'; end if;
- select m.* into moved from public.work_card_moves m where m.company_id=c and m.card_id=card and m.person_id=auth.uid()
-  order by m.id desc limit 1;
- if not found then raise exception 'nothing to undo' using errcode='42501'; end if;
- -- The caller's move must still be the Card's latest: a later move by anyone, even one that put it back on the same
- -- stage and place, is not the caller's to undo.
- if moved.id is distinct from public.work_card_latest_move(c,card)
-  or current_stage is distinct from moved.to_stage_id or current_place is distinct from moved.to_place then
-  raise exception 'the card moved on' using errcode='P0001';
- end if;
- select s.board_column,s.kind into from_column,from_kind from public.work_stages s where s.company_id=c and s.id=moved.from_stage_id;
- if from_column is null then raise exception 'card not found or not permitted'; end if;
- if current_column='waiting' or from_column='waiting' then raise exception 'waiting is not placed by hand' using errcode='42501'; end if;
- if (current_column in ('live','done') or from_column in ('live','done') or current_kind='after_review' or from_kind='after_review')
-  and not public.can_manage_company(c) then raise exception 'not permitted' using errcode='42501'; end if;
- perform set_config('work.undo','yes',true);
- perform set_config('work.place_exact','yes',true);
- update public.work_cards w set stage_id=moved.from_stage_id,board_order=moved.from_place where w.company_id=c and w.id=card;
- if not found then perform set_config('work.place_exact','',true); perform set_config('work.undo','',true); raise exception 'card not found or not permitted'; end if;
- perform set_config('work.place_exact','',true);
- perform set_config('work.undo','',true);
- return from_column;
-end $$;
-
-ALTER FUNCTION public.undo_work_card_move(c uuid, card bigint) OWNER TO postgres;
-
---
 -- Name: unshared_profile_work(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13277,39 +11511,6 @@ $$;
 ALTER FUNCTION public.words_of(asking jsonb) OWNER TO postgres;
 
 --
--- Name: work_audit(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.work_audit() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare rowdata jsonb; previous jsonb; cid bigint; company uuid; field text; ev text; details jsonb; action_name text; begin
- rowdata=case when tg_op='DELETE' then to_jsonb(old) else to_jsonb(new) end;
- previous=case when tg_op='UPDATE' then to_jsonb(old) else '{}'::jsonb end;
- company=(rowdata->>'company_id')::uuid; cid=case when tg_table_name='work_cards' then (rowdata->>'id')::bigint else (rowdata->>'card_id')::bigint end;
- ev=nullif(current_setting('work.evidence',true),'');
- if tg_table_name='work_cards' and tg_op='UPDATE' then
-  foreach field in array array['title','stage_id','offering','segment','hook','channel','format','go_live','goal','caption','next_actor','project_id'] loop
-   if rowdata->field is distinct from previous->field then
-    details=jsonb_build_object('field',field,'old',previous->field,'new',rowdata->field);
-    if field='stage_id' then details=details || jsonb_build_object('old_name',(select name from public.work_stages where id=(previous->>'stage_id')::bigint),'new_name',(select name from public.work_stages where id=(rowdata->>'stage_id')::bigint));
-     -- The way back (#168) is told by the board's columns, not the stages: it is the board's own "Undo".
-     if coalesce(current_setting('work.undo',true),'')='yes' then details=details || jsonb_build_object('old_column',(select board_column from public.work_stages where id=(previous->>'stage_id')::bigint),'new_column',(select board_column from public.work_stages where id=(rowdata->>'stage_id')::bigint)); end if; end if;
-    if field='project_id' then details=details || jsonb_build_object('old_name',(select name from public.work_projects where id=(previous->>'project_id')::bigint),'new_name',(select name from public.work_projects where id=(rowdata->>'project_id')::bigint)); end if;
-    insert into public.work_activity(company_id,card_id,actor_id,action,details,evidence) values(company,cid,auth.uid(),
-     case when field='stage_id' and coalesce(current_setting('work.undo',true),'')='yes' then 'card_moved_back' else 'card_changed' end,details,ev);
-   end if;
-  end loop;
- else
-  action_name=case tg_table_name when 'work_cards' then case when current_setting('work.idea',true)='yes' then 'idea_added' else 'card_created' end when 'work_checklist' then 'checklist_changed' when 'work_card_labels' then 'label_changed' when 'work_assignees' then 'assignee_changed' when 'work_creatives' then 'creative_added' when 'work_versions' then 'version_added' when 'work_comments' then 'comment_added' end;
-  if tg_table_name='work_versions' then ev=coalesce(ev,rowdata->>'path'); end if;
-  insert into public.work_activity(company_id,card_id,actor_id,action,details,evidence) values(company,cid,auth.uid(),action_name,rowdata,ev);
- end if; return coalesce(new,old); end $$;
-
-ALTER FUNCTION public.work_audit() OWNER TO postgres;
-
---
 -- Name: work_can_edit(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13321,67 +11522,6 @@ CREATE FUNCTION public.work_can_edit(c uuid) RETURNS boolean
 ALTER FUNCTION public.work_can_edit(c uuid) OWNER TO postgres;
 
 --
--- Name: work_card_latest_move(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.work_card_latest_move(c uuid, card bigint) RETURNS bigint
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select m.id from public.work_card_moves m where public.is_member(c) and m.company_id=c and m.card_id=card order by m.id desc limit 1;
-$$;
-
-ALTER FUNCTION public.work_card_latest_move(c uuid, card bigint) OWNER TO postgres;
-
---
--- Name: work_card_moved(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.work_card_moved() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- if new.stage_id is distinct from old.stage_id and coalesce(current_setting('work.undo',true),'')<>'yes'
-  and coalesce(current_setting('approval.internal',true),'')<>'yes' then
-  insert into public.work_card_moves(company_id,card_id,person_id,from_stage_id,from_place,to_stage_id,to_place)
-   values(new.company_id,new.id,auth.uid(),old.stage_id,old.board_order,new.stage_id,new.board_order);
- end if;
- return null;
-end $$;
-
-ALTER FUNCTION public.work_card_moved() OWNER TO postgres;
-
---
--- Name: work_card_place(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.work_card_place() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare arrived text; left_column text; begin
- if coalesce(current_setting('work.place_exact',true),'')='yes' then return new; end if;
- if tg_op='INSERT' then
-  if new.board_order is null then
-   select s.board_column into arrived from public.work_stages s where s.company_id=new.company_id and s.id=new.stage_id;
-   new.board_order=coalesce((select max(w.board_order) from public.work_cards w join public.work_stages s on s.company_id=w.company_id and s.id=w.stage_id
-    where w.company_id=new.company_id and s.board_column=arrived),0)+1;
-  end if;
- elsif new.stage_id is distinct from old.stage_id then
-  select s.board_column into arrived from public.work_stages s where s.company_id=new.company_id and s.id=new.stage_id;
-  select s.board_column into left_column from public.work_stages s where s.company_id=old.company_id and s.id=old.stage_id;
-  if arrived is distinct from left_column then
-   new.board_order=coalesce((select max(w.board_order) from public.work_cards w join public.work_stages s on s.company_id=w.company_id and s.id=w.stage_id
-    where w.company_id=new.company_id and s.board_column=arrived and w.id<>new.id),0)+1;
-  end if;
- end if;
- return new;
-end $$;
-
-ALTER FUNCTION public.work_card_place() OWNER TO postgres;
-
---
 -- Name: work_comment_author(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13391,42 +11531,6 @@ CREATE FUNCTION public.work_comment_author() RETURNS trigger
     AS $$ begin if auth.uid() is not null then new.author_id=auth.uid(); end if; return new; end $$;
 
 ALTER FUNCTION public.work_comment_author() OWNER TO postgres;
-
---
--- Name: work_guard(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.work_guard() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$ declare stage_kind text; previous_kind text; begin
- if tg_op='UPDATE' and new.company_id<>old.company_id then raise exception 'company cannot change'; end if;
- if current_setting('approval.internal',true) is distinct from 'yes' and (tg_op='INSERT' or new.stage_id<>old.stage_id) and auth.uid() is not null and not public.can_manage_company(new.company_id) then
- select kind into stage_kind from public.work_stages where id=new.stage_id and company_id=new.company_id;
- if tg_op='UPDATE' then select kind into previous_kind from public.work_stages where id=old.stage_id and company_id=old.company_id; end if;
- if stage_kind='after_review' or previous_kind='after_review' then raise exception 'contributors cannot move beyond review'; end if; end if; return new; end $$;
-
-ALTER FUNCTION public.work_guard() OWNER TO postgres;
-
---
--- Name: work_stage_column(uuid, text, text, integer); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.work_stage_column(stage_company uuid, stage_kind text, key text, stage_position integer) RETURNS text
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select case
-  when stage_kind='ideas' then 'ideas'
-  when stage_kind='review' then 'waiting'
-  when key in ('writing','design') then 'progress'
-  when key in ('approved','scheduled') then 'planned'
-  when stage_kind='before_review' and stage_position<coalesce((select w.position from public.work_stages w where w.company_id=stage_company and w.stage_key='writing'),0) then 'planned'
-  when stage_kind='before_review' then 'progress'
-  else 'live' end;
-$$;
-
-ALTER FUNCTION public.work_stage_column(stage_company uuid, stage_kind text, key text, stage_position integer) OWNER TO postgres;
 
 --
 -- Name: work_stage_key_guard(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13442,26 +11546,6 @@ CREATE FUNCTION public.work_stage_key_guard() RETURNS trigger
  return new; end $$;
 
 ALTER FUNCTION public.work_stage_key_guard() OWNER TO postgres;
-
---
--- Name: work_stage_place(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.work_stage_place() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- if tg_op='UPDATE' then
-  if new.board_column is distinct from old.board_column then raise exception 'stage identity cannot change'; end if;
-  return new;
- end if;
- if new.board_column is null then new.board_column=public.work_stage_column(new.company_id,new.kind,new.stage_key,new.position); end if;
- if new.kind in ('ideas','before_review') and new.board_column in ('live','done') then raise exception 'a stage before review cannot be live or done'; end if;
- return new;
-end $$;
-
-ALTER FUNCTION public.work_stage_place() OWNER TO postgres;
 
 --
 -- Name: write_team_chat_writer(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13807,38 +11891,6 @@ CREATE TABLE public.agent_rules (
 ALTER TABLE public.agent_rules OWNER TO postgres;
 
 --
--- Name: approval_steps; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.approval_steps (
-    id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    name text NOT NULL,
-    "position" integer NOT NULL,
-    person_id uuid,
-    role public.member_role,
-    removed_at timestamp with time zone,
-    CONSTRAINT approval_steps_approver_role CHECK (((role IS NULL) OR (role = ANY (ARRAY['owner'::public.member_role, 'manager'::public.member_role])))),
-    CONSTRAINT approval_steps_check CHECK (((person_id IS NULL) <> (role IS NULL))),
-    CONSTRAINT approval_steps_name_check CHECK ((length(TRIM(BOTH FROM name)) > 0))
-);
-
-ALTER TABLE public.approval_steps OWNER TO postgres;
-
---
--- Name: approval_steps_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.approval_steps ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.approval_steps_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
 -- Name: channel_agents; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -14062,6 +12114,43 @@ CREATE TABLE public.channel_reads (
 );
 
 ALTER TABLE public.channel_reads OWNER TO postgres;
+
+--
+-- Name: channel_runs; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.channel_runs (
+    message_id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    channel_id uuid NOT NULL,
+    agent_id uuid,
+    agent_name text NOT NULL,
+    session uuid NOT NULL,
+    input text NOT NULL,
+    instructions text,
+    rules text[] DEFAULT '{}'::text[] NOT NULL,
+    connection_id uuid,
+    attempts integer DEFAULT 0 NOT NULL,
+    attempted_at timestamp with time zone,
+    run_id text,
+    outcome text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    closed_at timestamp with time zone,
+    profile text,
+    tools text,
+    ordinal smallint DEFAULT 1 NOT NULL,
+    first_attempted_at timestamp with time zone,
+    stop_at_start timestamp with time zone,
+    kept_agent_id uuid,
+    started boolean GENERATED ALWAYS AS ((run_id IS NOT NULL)) STORED,
+    CONSTRAINT channel_runs_attempts_check CHECK ((attempts >= 0)),
+    CONSTRAINT channel_runs_check CHECK (((run_id IS NULL) OR (attempts > 0))),
+    CONSTRAINT channel_runs_check1 CHECK (((outcome IS NULL) = (closed_at IS NULL))),
+    CONSTRAINT channel_runs_ordinal_check CHECK (((ordinal >= 1) AND (ordinal <= 3))),
+    CONSTRAINT channel_runs_outcome_check CHECK ((outcome = ANY (ARRAY['completed'::text, 'failed'::text, 'no_model'::text, 'no_credit'::text, 'key_refused'::text, 'model_missing'::text, 'no_access'::text, 'stopped'::text, 'lost'::text])))
+);
+
+ALTER TABLE public.channel_runs OWNER TO postgres;
 
 --
 -- Name: channels; Type: TABLE; Schema: public; Owner: postgres
@@ -15068,6 +13157,48 @@ CREATE TABLE public.provider_order (
 ALTER TABLE public.provider_order OWNER TO postgres;
 
 --
+-- Name: reply_cards; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.reply_cards (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    conversation_id uuid,
+    run_id text NOT NULL,
+    call_id text NOT NULL,
+    kind text NOT NULL,
+    title text NOT NULL,
+    content jsonb NOT NULL,
+    state text DEFAULT 'shown'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    answered_by uuid,
+    answered_at timestamp with time zone,
+    answer_key uuid,
+    done_by uuid,
+    done_at timestamp with time zone,
+    decided_by uuid,
+    decided_at timestamp with time zone,
+    delivering_at timestamp with time zone,
+    channel_message_id bigint,
+    channel_ordinal smallint,
+    addressed_to uuid,
+    allows text[],
+    said_before text,
+    CONSTRAINT reply_cards_addressed CHECK (((addressed_to IS NULL) OR ((kind = 'question'::text) AND (channel_message_id IS NOT NULL)))),
+    CONSTRAINT reply_cards_allows CHECK ((((allows IS NULL) OR ((kind = 'permission'::text) AND ((content -> 'choices'::text) ? 'always'::text))) AND public.permission_allows_valid(allows))),
+    CONSTRAINT reply_cards_answer CHECK ((((answered_by IS NULL) = (answered_at IS NULL)) AND ((answered_at IS NULL) = (answer_key IS NULL)) AND ((answered_at IS NOT NULL) = ((kind = 'question'::text) AND (content ? 'answer'::text))))),
+    CONSTRAINT reply_cards_channel_ordinal_check CHECK (((channel_ordinal >= 1) AND (channel_ordinal <= 3))),
+    CONSTRAINT reply_cards_decided CHECK ((((decided_by IS NULL) = (decided_at IS NULL)) AND ((decided_at IS NOT NULL) = ((kind = 'permission'::text) AND (content ? 'choice'::text))))),
+    CONSTRAINT reply_cards_done CHECK ((((done_by IS NULL) = (done_at IS NULL)) AND ((done_at IS NOT NULL) = ((kind = 'hand'::text) AND (state = 'done'::text))))),
+    CONSTRAINT reply_cards_kind CHECK (public.reply_card_valid(kind, state, content)),
+    CONSTRAINT reply_cards_one_place CHECK (((conversation_id IS NULL) <> (channel_message_id IS NULL))),
+    CONSTRAINT reply_cards_said_before_check CHECK (((said_before IS NULL) OR ((length(said_before) >= 1) AND (length(said_before) <= 200000)))),
+    CONSTRAINT reply_cards_title CHECK (public.reply_card_text(to_jsonb(title), 100))
+);
+
+ALTER TABLE public.reply_cards OWNER TO postgres;
+
+--
 -- Name: reply_cards_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
@@ -15261,289 +13392,6 @@ ALTER TABLE public.waiting_items ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTIT
 );
 
 --
--- Name: work_activity; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.work_activity (
-    id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    card_id bigint NOT NULL,
-    actor_id uuid,
-    action text NOT NULL,
-    details jsonb DEFAULT '{}'::jsonb NOT NULL,
-    evidence text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-ALTER TABLE public.work_activity OWNER TO postgres;
-
---
--- Name: work_activity_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_activity ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.work_activity_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
--- Name: work_assignees; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.work_assignees (
-    id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    card_id bigint NOT NULL,
-    person_id uuid NOT NULL
-);
-
-ALTER TABLE public.work_assignees OWNER TO postgres;
-
---
--- Name: work_assignees_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_assignees ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.work_assignees_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
--- Name: work_attachments; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.work_attachments (
-    id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    card_id bigint NOT NULL,
-    comment_id bigint NOT NULL,
-    name text NOT NULL,
-    content_type text NOT NULL,
-    size bigint NOT NULL,
-    path text NOT NULL,
-    created_by uuid DEFAULT auth.uid() NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT work_attachments_check CHECK ((split_part(path, '/'::text, 1) = (company_id)::text)),
-    CONSTRAINT work_attachments_content_type_check CHECK (((length(content_type) >= 1) AND (length(content_type) <= 127))),
-    CONSTRAINT work_attachments_name_check CHECK (((length(name) >= 1) AND (length(name) <= 255))),
-    CONSTRAINT work_attachments_size_check CHECK (((size >= 1) AND (size <= 20971520)))
-);
-
-ALTER TABLE public.work_attachments OWNER TO postgres;
-
---
--- Name: work_attachments_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_attachments ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.work_attachments_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
--- Name: work_card_labels; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.work_card_labels (
-    id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    card_id bigint NOT NULL,
-    label_id bigint NOT NULL
-);
-
-ALTER TABLE public.work_card_labels OWNER TO postgres;
-
---
--- Name: work_card_labels_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_card_labels ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.work_card_labels_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
--- Name: work_card_moves; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.work_card_moves (
-    id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    card_id bigint NOT NULL,
-    person_id uuid,
-    from_stage_id bigint NOT NULL,
-    from_place numeric,
-    to_stage_id bigint NOT NULL,
-    to_place numeric,
-    moved_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-ALTER TABLE public.work_card_moves OWNER TO postgres;
-
---
--- Name: work_card_moves_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_card_moves ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.work_card_moves_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
--- Name: work_card_visits; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.work_card_visits (
-    company_id uuid NOT NULL,
-    person_id uuid NOT NULL,
-    card_id bigint NOT NULL,
-    opened_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL
-);
-
-ALTER TABLE public.work_card_visits OWNER TO postgres;
-
---
--- Name: work_cards_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_cards ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.work_cards_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
--- Name: work_checklist; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.work_checklist (
-    id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    card_id bigint NOT NULL,
-    title text NOT NULL,
-    done boolean DEFAULT false NOT NULL
-);
-
-ALTER TABLE public.work_checklist OWNER TO postgres;
-
---
--- Name: work_checklist_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_checklist ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.work_checklist_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
--- Name: work_comments; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.work_comments (
-    id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    card_id bigint NOT NULL,
-    body text NOT NULL,
-    author_id uuid DEFAULT auth.uid(),
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    edited_at timestamp with time zone
-);
-
-ALTER TABLE public.work_comments OWNER TO postgres;
-
---
--- Name: work_comments_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_comments ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.work_comments_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
--- Name: work_creatives; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.work_creatives (
-    id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    card_id bigint NOT NULL,
-    name text NOT NULL
-);
-
-ALTER TABLE public.work_creatives OWNER TO postgres;
-
---
--- Name: work_creatives_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_creatives ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.work_creatives_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
--- Name: work_labels; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.work_labels (
-    id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    name text NOT NULL,
-    color text NOT NULL
-);
-
-ALTER TABLE public.work_labels OWNER TO postgres;
-
---
--- Name: work_labels_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_labels ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.work_labels_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
 -- Name: work_projects; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -15566,69 +13414,6 @@ ALTER TABLE public.work_projects OWNER TO postgres;
 
 ALTER TABLE public.work_projects ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     SEQUENCE NAME public.work_projects_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
--- Name: work_stages; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.work_stages (
-    id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    name text NOT NULL,
-    "position" integer NOT NULL,
-    kind text DEFAULT 'before_review'::text NOT NULL,
-    stage_key text,
-    board_column text NOT NULL,
-    CONSTRAINT work_stages_board_column CHECK ((board_column = ANY (ARRAY['waiting'::text, 'ideas'::text, 'planned'::text, 'progress'::text, 'live'::text, 'done'::text]))),
-    CONSTRAINT work_stages_ideas_column CHECK (((kind <> 'ideas'::text) OR (board_column = 'ideas'::text))),
-    CONSTRAINT work_stages_kind_check CHECK ((kind = ANY (ARRAY['ideas'::text, 'before_review'::text, 'review'::text, 'after_review'::text]))),
-    CONSTRAINT work_stages_stage_key_check CHECK (((stage_key IS NULL) OR (stage_key = ANY (ARRAY['writing'::text, 'design'::text, 'approved'::text, 'scheduled'::text])))),
-    CONSTRAINT work_stages_waiting_is_review CHECK (((kind = 'review'::text) = (board_column = 'waiting'::text)))
-);
-
-ALTER TABLE public.work_stages OWNER TO postgres;
-
---
--- Name: work_stages_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_stages ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.work_stages_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
--- Name: work_versions; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.work_versions (
-    id bigint NOT NULL,
-    company_id uuid NOT NULL,
-    card_id bigint NOT NULL,
-    creative_id bigint NOT NULL,
-    path text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT work_versions_check CHECK ((split_part(path, '/'::text, 1) = (company_id)::text))
-);
-
-ALTER TABLE public.work_versions OWNER TO postgres;
-
---
--- Name: work_versions_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_versions ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.work_versions_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -15789,20 +13574,6 @@ ALTER TABLE ONLY public.agent_rules
 
 ALTER TABLE ONLY public.agent_rules
     ADD CONSTRAINT agent_rules_pkey PRIMARY KEY (id);
-
---
--- Name: approval_steps approval_steps_company_id_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.approval_steps
-    ADD CONSTRAINT approval_steps_company_id_id_key UNIQUE (company_id, id);
-
---
--- Name: approval_steps approval_steps_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.approval_steps
-    ADD CONSTRAINT approval_steps_pkey PRIMARY KEY (id);
 
 --
 -- Name: channel_agents channel_agents_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
@@ -16498,139 +14269,6 @@ ALTER TABLE ONLY public.waiting_items
     ADD CONSTRAINT waiting_items_pkey PRIMARY KEY (id);
 
 --
--- Name: work_activity work_activity_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_activity
-    ADD CONSTRAINT work_activity_pkey PRIMARY KEY (id);
-
---
--- Name: work_assignees work_assignees_card_id_person_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_assignees
-    ADD CONSTRAINT work_assignees_card_id_person_id_key UNIQUE (card_id, person_id);
-
---
--- Name: work_assignees work_assignees_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_assignees
-    ADD CONSTRAINT work_assignees_pkey PRIMARY KEY (id);
-
---
--- Name: work_attachments work_attachments_company_id_path_key; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_attachments
-    ADD CONSTRAINT work_attachments_company_id_path_key UNIQUE (company_id, path);
-
---
--- Name: work_attachments work_attachments_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_attachments
-    ADD CONSTRAINT work_attachments_pkey PRIMARY KEY (id);
-
---
--- Name: work_card_labels work_card_labels_card_id_label_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_card_labels
-    ADD CONSTRAINT work_card_labels_card_id_label_id_key UNIQUE (card_id, label_id);
-
---
--- Name: work_card_labels work_card_labels_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_card_labels
-    ADD CONSTRAINT work_card_labels_pkey PRIMARY KEY (id);
-
---
--- Name: work_card_moves work_card_moves_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_card_moves
-    ADD CONSTRAINT work_card_moves_pkey PRIMARY KEY (id);
-
---
--- Name: work_card_visits work_card_visits_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_card_visits
-    ADD CONSTRAINT work_card_visits_pkey PRIMARY KEY (company_id, person_id, card_id);
-
---
--- Name: work_cards work_cards_company_id_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_cards
-    ADD CONSTRAINT work_cards_company_id_id_key UNIQUE (company_id, id);
-
---
--- Name: work_cards work_cards_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_cards
-    ADD CONSTRAINT work_cards_pkey PRIMARY KEY (id);
-
---
--- Name: work_checklist work_checklist_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_checklist
-    ADD CONSTRAINT work_checklist_pkey PRIMARY KEY (id);
-
---
--- Name: work_comments work_comments_card_identity; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_comments
-    ADD CONSTRAINT work_comments_card_identity UNIQUE (company_id, card_id, id);
-
---
--- Name: work_comments work_comments_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_comments
-    ADD CONSTRAINT work_comments_pkey PRIMARY KEY (id);
-
---
--- Name: work_creatives work_creatives_company_id_card_id_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_creatives
-    ADD CONSTRAINT work_creatives_company_id_card_id_id_key UNIQUE (company_id, card_id, id);
-
---
--- Name: work_creatives work_creatives_company_id_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_creatives
-    ADD CONSTRAINT work_creatives_company_id_id_key UNIQUE (company_id, id);
-
---
--- Name: work_creatives work_creatives_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_creatives
-    ADD CONSTRAINT work_creatives_pkey PRIMARY KEY (id);
-
---
--- Name: work_labels work_labels_company_id_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_labels
-    ADD CONSTRAINT work_labels_company_id_id_key UNIQUE (company_id, id);
-
---
--- Name: work_labels work_labels_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_labels
-    ADD CONSTRAINT work_labels_pkey PRIMARY KEY (id);
-
---
 -- Name: work_projects work_projects_company_id_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -16643,27 +14281,6 @@ ALTER TABLE ONLY public.work_projects
 
 ALTER TABLE ONLY public.work_projects
     ADD CONSTRAINT work_projects_pkey PRIMARY KEY (id);
-
---
--- Name: work_stages work_stages_company_id_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_stages
-    ADD CONSTRAINT work_stages_company_id_id_key UNIQUE (company_id, id);
-
---
--- Name: work_stages work_stages_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_stages
-    ADD CONSTRAINT work_stages_pkey PRIMARY KEY (id);
-
---
--- Name: work_versions work_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_versions
-    ADD CONSTRAINT work_versions_pkey PRIMARY KEY (id);
 
 --
 -- Name: agent_access_requests_asked; Type: INDEX; Schema: public; Owner: postgres
@@ -17056,66 +14673,6 @@ CREATE UNIQUE INDEX waiting_items_one_per_note ON public.waiting_items USING btr
 CREATE INDEX waiting_items_open ON public.waiting_items USING btree (company_id, person_id) WHERE (resolved_at IS NULL);
 
 --
--- Name: work_attachments_card; Type: INDEX; Schema: public; Owner: postgres
---
-
-CREATE INDEX work_attachments_card ON public.work_attachments USING btree (company_id, card_id);
-
---
--- Name: work_card_moves_seek; Type: INDEX; Schema: public; Owner: postgres
---
-
-CREATE INDEX work_card_moves_seek ON public.work_card_moves USING btree (company_id, card_id, person_id, moved_at DESC, id DESC);
-
---
--- Name: work_card_visits_recent; Type: INDEX; Schema: public; Owner: postgres
---
-
-CREATE INDEX work_card_visits_recent ON public.work_card_visits USING btree (company_id, person_id, opened_at DESC, card_id DESC);
-
---
--- Name: work_cards_agent; Type: INDEX; Schema: public; Owner: postgres
---
-
-CREATE INDEX work_cards_agent ON public.work_cards USING btree (company_id, agent_id) WHERE (agent_id IS NOT NULL);
-
---
--- Name: work_cards_archived; Type: INDEX; Schema: public; Owner: postgres
---
-
-CREATE INDEX work_cards_archived ON public.work_cards USING btree (company_id, archived_at DESC) WHERE (archived_at IS NOT NULL);
-
---
--- Name: work_cards_one_per_channel; Type: INDEX; Schema: public; Owner: postgres
---
-
-CREATE UNIQUE INDEX work_cards_one_per_channel ON public.work_cards USING btree (channel_id) WHERE (channel_id IS NOT NULL);
-
---
--- Name: work_cards_one_per_conversation; Type: INDEX; Schema: public; Owner: postgres
---
-
-CREATE UNIQUE INDEX work_cards_one_per_conversation ON public.work_cards USING btree (conversation_id) WHERE (conversation_id IS NOT NULL);
-
---
--- Name: work_cards_project; Type: INDEX; Schema: public; Owner: postgres
---
-
-CREATE INDEX work_cards_project ON public.work_cards USING btree (company_id, project_id);
-
---
--- Name: work_stages_company_stage_key; Type: INDEX; Schema: public; Owner: postgres
---
-
-CREATE UNIQUE INDEX work_stages_company_stage_key ON public.work_stages USING btree (company_id, stage_key) WHERE (stage_key IS NOT NULL);
-
---
--- Name: work_stages_one_ideas; Type: INDEX; Schema: public; Owner: postgres
---
-
-CREATE UNIQUE INDEX work_stages_one_ideas ON public.work_stages USING btree (company_id) WHERE (kind = 'ideas'::text);
-
---
 -- Name: agent_handovers agent_handovers_marked_stays_stopped; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -17146,22 +14703,10 @@ CREATE TRIGGER agent_removed_keeps_face BEFORE DELETE ON public.hermes_agents FO
 CREATE TRIGGER alone_mode_guard BEFORE UPDATE OF work_mode ON public.companies FOR EACH ROW EXECUTE FUNCTION public.guard_alone_mode();
 
 --
--- Name: work_cards approval_card_guard; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER approval_card_guard BEFORE INSERT OR UPDATE ON public.work_cards FOR EACH ROW EXECUTE FUNCTION public.approval_card_guard();
-
---
 -- Name: channel_messages channel_messages_append_only; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER channel_messages_append_only BEFORE DELETE OR UPDATE ON public.channel_messages FOR EACH ROW EXECUTE FUNCTION public.refuse_channel_change();
-
---
--- Name: channel_messages channel_messages_card; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER channel_messages_card AFTER INSERT ON public.channel_messages FOR EACH ROW WHEN (((new.author = 'agent'::text) AND (new.reply_to IS NOT NULL))) EXECUTE FUNCTION public.channel_reply_card();
 
 --
 -- Name: channel_messages channel_messages_link_files; Type: TRIGGER; Schema: public; Owner: postgres
@@ -17180,12 +14725,6 @@ CREATE TRIGGER channel_messages_not_archived BEFORE INSERT ON public.channel_mes
 --
 
 CREATE TRIGGER channel_people_not_archived BEFORE INSERT ON public.channel_people FOR EACH ROW EXECUTE FUNCTION public.keep_archived_channel_people();
-
---
--- Name: channel_runs channel_runs_card; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER channel_runs_card AFTER INSERT ON public.channel_runs FOR EACH ROW EXECUTE FUNCTION public.channel_run_card();
 
 --
 -- Name: channel_runs channel_runs_close_permissions; Type: TRIGGER; Schema: public; Owner: postgres
@@ -17284,12 +14823,6 @@ CREATE TRIGGER conversation_queued_turns_restore AFTER INSERT ON public.conversa
 CREATE TRIGGER conversation_queued_turns_visible_agent BEFORE INSERT ON public.conversation_queued_turns FOR EACH ROW EXECUTE FUNCTION public.refuse_hidden_agent();
 
 --
--- Name: conversation_messages conversation_reply_card; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE CONSTRAINT TRIGGER conversation_reply_card AFTER INSERT ON public.conversation_messages DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN ((new.author = 'agent'::text)) EXECUTE FUNCTION public.conversation_reply_card();
-
---
 -- Name: conversation_messages conversation_reply_end; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -17386,178 +14919,16 @@ CREATE TRIGGER member_invitations_log_reopen AFTER UPDATE OF claimed_at ON publi
 CREATE TRIGGER member_turns_team AFTER INSERT OR UPDATE OF removed_at ON public.members FOR EACH ROW WHEN ((new.removed_at IS NULL)) EXECUTE FUNCTION public.member_turns_team();
 
 --
--- Name: work_activity resolve_waiting_on_card; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER resolve_waiting_on_card AFTER INSERT ON public.work_activity FOR EACH ROW WHEN ((new.actor_id IS NOT NULL)) EXECUTE FUNCTION public.resolve_waiting_on_card();
-
---
 -- Name: conversation_messages resolve_waiting_on_reply; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER resolve_waiting_on_reply AFTER INSERT ON public.conversation_messages FOR EACH ROW WHEN ((new.author = 'person'::text)) EXECUTE FUNCTION public.resolve_waiting_on_reply();
 
 --
--- Name: work_cards schedule_approved_card; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER schedule_approved_card AFTER UPDATE OF go_live ON public.work_cards FOR EACH ROW EXECUTE FUNCTION public.schedule_approved_card();
-
---
 -- Name: hermes_agents shared_space_agent; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER shared_space_agent BEFORE INSERT OR UPDATE OF profile ON public.hermes_agents FOR EACH ROW EXECUTE FUNCTION public.guard_shared_space_agent();
-
---
--- Name: work_card_visits stamp_card_visit; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER stamp_card_visit BEFORE INSERT OR UPDATE ON public.work_card_visits FOR EACH ROW EXECUTE FUNCTION public.stamp_card_visit();
-
---
--- Name: work_activity work_activity_company_log; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_activity_company_log AFTER INSERT ON public.work_activity FOR EACH ROW WHEN ((new.action <> 'comment_added'::text)) EXECUTE FUNCTION public.log_card_activity();
-
---
--- Name: work_assignees work_assignee_active; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_assignee_active BEFORE INSERT ON public.work_assignees FOR EACH ROW EXECUTE FUNCTION public.guard_work_assignee();
-
---
--- Name: work_assignees work_audit; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_audit AFTER INSERT OR DELETE OR UPDATE ON public.work_assignees FOR EACH ROW EXECUTE FUNCTION public.work_audit();
-
---
--- Name: work_card_labels work_audit; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_audit AFTER INSERT OR DELETE OR UPDATE ON public.work_card_labels FOR EACH ROW EXECUTE FUNCTION public.work_audit();
-
---
--- Name: work_cards work_audit; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_audit AFTER INSERT OR DELETE OR UPDATE ON public.work_cards FOR EACH ROW EXECUTE FUNCTION public.work_audit();
-
---
--- Name: work_checklist work_audit; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_audit AFTER INSERT OR DELETE OR UPDATE ON public.work_checklist FOR EACH ROW EXECUTE FUNCTION public.work_audit();
-
---
--- Name: work_comments work_audit; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_audit AFTER INSERT ON public.work_comments FOR EACH ROW EXECUTE FUNCTION public.work_audit();
-
---
--- Name: work_creatives work_audit; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_audit AFTER INSERT OR DELETE OR UPDATE ON public.work_creatives FOR EACH ROW EXECUTE FUNCTION public.work_audit();
-
---
--- Name: work_versions work_audit; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_audit AFTER INSERT OR DELETE OR UPDATE ON public.work_versions FOR EACH ROW EXECUTE FUNCTION public.work_audit();
-
---
--- Name: work_cards work_card_channel_guard; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_card_channel_guard BEFORE INSERT OR UPDATE OF channel_id ON public.work_cards FOR EACH ROW EXECUTE FUNCTION public.guard_card_channel();
-
---
--- Name: work_cards work_card_conversation_guard; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_card_conversation_guard BEFORE INSERT OR UPDATE OF conversation_id ON public.work_cards FOR EACH ROW EXECUTE FUNCTION public.guard_card_conversation();
-
---
--- Name: work_cards work_card_guard; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_card_guard BEFORE INSERT OR UPDATE ON public.work_cards FOR EACH ROW EXECUTE FUNCTION public.work_guard();
-
---
--- Name: work_cards work_card_moved; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_card_moved AFTER UPDATE ON public.work_cards FOR EACH ROW EXECUTE FUNCTION public.work_card_moved();
-
---
--- Name: work_cards work_card_place; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_card_place BEFORE INSERT OR UPDATE ON public.work_cards FOR EACH ROW EXECUTE FUNCTION public.work_card_place();
-
---
--- Name: work_cards work_cards_keep_agent; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_cards_keep_agent BEFORE INSERT OR UPDATE ON public.work_cards FOR EACH ROW EXECUTE FUNCTION public.keep_record_agent();
-
---
--- Name: work_comments work_comment_author_guard; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_comment_author_guard BEFORE INSERT ON public.work_comments FOR EACH ROW EXECUTE FUNCTION public.work_comment_author();
-
---
--- Name: work_comments work_comments_company_log; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_comments_company_log AFTER INSERT ON public.work_comments FOR EACH ROW EXECUTE FUNCTION public.log_card_comment();
-
---
--- Name: work_comments work_comments_mentions; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_comments_mentions AFTER INSERT ON public.work_comments FOR EACH ROW WHEN ((strpos(new.body, '@'::text) > 0)) EXECUTE FUNCTION public.note_mentions();
-
---
--- Name: work_comments work_comments_never_deleted; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_comments_never_deleted BEFORE DELETE ON public.work_comments FOR EACH ROW EXECUTE FUNCTION public.refuse_note_delete();
-
---
--- Name: work_comments work_comments_note_edit; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_comments_note_edit BEFORE UPDATE ON public.work_comments FOR EACH ROW EXECUTE FUNCTION public.guard_note_edit();
-
---
--- Name: work_comments work_comments_note_time; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_comments_note_time BEFORE INSERT ON public.work_comments FOR EACH ROW EXECUTE FUNCTION public.stamp_note_time();
-
---
--- Name: work_stages work_stage_key_guard; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_stage_key_guard BEFORE INSERT OR UPDATE ON public.work_stages FOR EACH ROW EXECUTE FUNCTION public.work_stage_key_guard();
-
---
--- Name: work_stages work_stage_kind_guard; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_stage_kind_guard BEFORE UPDATE ON public.work_stages FOR EACH ROW EXECUTE FUNCTION public.guard_work_stage_kind();
-
---
--- Name: work_stages work_stage_place; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER work_stage_place BEFORE INSERT OR UPDATE ON public.work_stages FOR EACH ROW EXECUTE FUNCTION public.work_stage_place();
 
 --
 -- Name: agent_access_requests agent_access_requests_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -17833,20 +15204,6 @@ ALTER TABLE ONLY public.agent_rules
     ADD CONSTRAINT agent_rules_said_by_fkey FOREIGN KEY (said_by) REFERENCES public.people(id);
 
 --
--- Name: approval_steps approval_steps_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.approval_steps
-    ADD CONSTRAINT approval_steps_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
---
--- Name: approval_steps approval_steps_company_id_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.approval_steps
-    ADD CONSTRAINT approval_steps_company_id_person_id_fkey FOREIGN KEY (company_id, person_id) REFERENCES public.members(company_id, person_id);
-
---
 -- Name: channel_agents channel_agents_added_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -17950,13 +15307,6 @@ ALTER TABLE ONLY public.channel_messages
 
 ALTER TABLE ONLY public.channel_notes
     ADD CONSTRAINT channel_notes_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.people(id);
-
---
--- Name: channel_notes channel_notes_card_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.channel_notes
-    ADD CONSTRAINT channel_notes_card_id_fkey FOREIGN KEY (card_id) REFERENCES public.work_cards(id) ON DELETE CASCADE;
 
 --
 -- Name: channel_notes channel_notes_channel_id_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -18666,13 +16016,6 @@ ALTER TABLE ONLY public.members
     ADD CONSTRAINT members_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id);
 
 --
--- Name: note_runs note_runs_company_id_card_id_note_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.note_runs
-    ADD CONSTRAINT note_runs_company_id_card_id_note_id_fkey FOREIGN KEY (company_id, card_id, note_id) REFERENCES public.work_comments(company_id, card_id, id);
-
---
 -- Name: people people_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18890,20 +16233,6 @@ ALTER TABLE ONLY public.waiting_items
     ADD CONSTRAINT waiting_items_channel_message_id_fkey FOREIGN KEY (channel_message_id) REFERENCES public.channel_messages(id);
 
 --
--- Name: waiting_items waiting_items_company_id_card_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.waiting_items
-    ADD CONSTRAINT waiting_items_company_id_card_id_fkey FOREIGN KEY (company_id, card_id) REFERENCES public.work_cards(company_id, id);
-
---
--- Name: waiting_items waiting_items_company_id_card_id_note_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.waiting_items
-    ADD CONSTRAINT waiting_items_company_id_card_id_note_id_fkey FOREIGN KEY (company_id, card_id, note_id) REFERENCES public.work_comments(company_id, card_id, id);
-
---
 -- Name: waiting_items waiting_items_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18925,228 +16254,11 @@ ALTER TABLE ONLY public.waiting_items
     ADD CONSTRAINT waiting_items_conversation_id_company_id_fkey FOREIGN KEY (conversation_id, company_id) REFERENCES public.conversations(id, company_id);
 
 --
--- Name: work_activity work_activity_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_activity
-    ADD CONSTRAINT work_activity_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.people(id);
-
---
--- Name: work_activity work_activity_company_id_card_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_activity
-    ADD CONSTRAINT work_activity_company_id_card_id_fkey FOREIGN KEY (company_id, card_id) REFERENCES public.work_cards(company_id, id);
-
---
--- Name: work_assignees work_assignees_company_id_card_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_assignees
-    ADD CONSTRAINT work_assignees_company_id_card_id_fkey FOREIGN KEY (company_id, card_id) REFERENCES public.work_cards(company_id, id);
-
---
--- Name: work_assignees work_assignees_company_id_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_assignees
-    ADD CONSTRAINT work_assignees_company_id_person_id_fkey FOREIGN KEY (company_id, person_id) REFERENCES public.members(company_id, person_id);
-
---
--- Name: work_attachments work_attachments_company_id_card_id_comment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_attachments
-    ADD CONSTRAINT work_attachments_company_id_card_id_comment_id_fkey FOREIGN KEY (company_id, card_id, comment_id) REFERENCES public.work_comments(company_id, card_id, id);
-
---
--- Name: work_attachments work_attachments_company_id_card_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_attachments
-    ADD CONSTRAINT work_attachments_company_id_card_id_fkey FOREIGN KEY (company_id, card_id) REFERENCES public.work_cards(company_id, id);
-
---
--- Name: work_attachments work_attachments_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_attachments
-    ADD CONSTRAINT work_attachments_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.people(id);
-
---
--- Name: work_card_labels work_card_labels_company_id_card_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_card_labels
-    ADD CONSTRAINT work_card_labels_company_id_card_id_fkey FOREIGN KEY (company_id, card_id) REFERENCES public.work_cards(company_id, id);
-
---
--- Name: work_card_labels work_card_labels_company_id_label_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_card_labels
-    ADD CONSTRAINT work_card_labels_company_id_label_id_fkey FOREIGN KEY (company_id, label_id) REFERENCES public.work_labels(company_id, id);
-
---
--- Name: work_card_moves work_card_moves_company_id_card_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_card_moves
-    ADD CONSTRAINT work_card_moves_company_id_card_id_fkey FOREIGN KEY (company_id, card_id) REFERENCES public.work_cards(company_id, id) ON DELETE CASCADE;
-
---
--- Name: work_card_moves work_card_moves_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_card_moves
-    ADD CONSTRAINT work_card_moves_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
---
--- Name: work_card_visits work_card_visits_company_id_card_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_card_visits
-    ADD CONSTRAINT work_card_visits_company_id_card_id_fkey FOREIGN KEY (company_id, card_id) REFERENCES public.work_cards(company_id, id) ON DELETE CASCADE;
-
---
--- Name: work_card_visits work_card_visits_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_card_visits
-    ADD CONSTRAINT work_card_visits_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
---
--- Name: work_card_visits work_card_visits_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_card_visits
-    ADD CONSTRAINT work_card_visits_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id);
-
---
--- Name: work_cards work_cards_agent_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_cards
-    ADD CONSTRAINT work_cards_agent_fkey FOREIGN KEY (company_id, agent_id) REFERENCES public.hermes_agents(company_id, id) ON DELETE SET NULL (agent_id);
-
---
--- Name: work_cards work_cards_archived_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_cards
-    ADD CONSTRAINT work_cards_archived_by_fkey FOREIGN KEY (archived_by) REFERENCES public.people(id) ON DELETE SET NULL;
-
---
--- Name: work_cards work_cards_channel_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_cards
-    ADD CONSTRAINT work_cards_channel_fkey FOREIGN KEY (channel_id, company_id) REFERENCES public.channels(id, company_id) ON DELETE SET NULL (channel_id);
-
---
--- Name: work_cards work_cards_company_id_approval_step_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_cards
-    ADD CONSTRAINT work_cards_company_id_approval_step_id_fkey FOREIGN KEY (company_id, approval_step_id) REFERENCES public.approval_steps(company_id, id);
-
---
--- Name: work_cards work_cards_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_cards
-    ADD CONSTRAINT work_cards_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
---
--- Name: work_cards work_cards_company_id_next_actor_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_cards
-    ADD CONSTRAINT work_cards_company_id_next_actor_fkey FOREIGN KEY (company_id, next_actor) REFERENCES public.members(company_id, person_id);
-
---
--- Name: work_cards work_cards_company_id_stage_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_cards
-    ADD CONSTRAINT work_cards_company_id_stage_id_fkey FOREIGN KEY (company_id, stage_id) REFERENCES public.work_stages(company_id, id);
-
---
--- Name: work_cards work_cards_conversation_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_cards
-    ADD CONSTRAINT work_cards_conversation_fkey FOREIGN KEY (conversation_id, company_id) REFERENCES public.conversations(id, company_id) ON DELETE SET NULL (conversation_id);
-
---
--- Name: work_cards work_cards_project_fk; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_cards
-    ADD CONSTRAINT work_cards_project_fk FOREIGN KEY (company_id, project_id) REFERENCES public.work_projects(company_id, id);
-
---
--- Name: work_checklist work_checklist_company_id_card_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_checklist
-    ADD CONSTRAINT work_checklist_company_id_card_id_fkey FOREIGN KEY (company_id, card_id) REFERENCES public.work_cards(company_id, id);
-
---
--- Name: work_comments work_comments_author_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_comments
-    ADD CONSTRAINT work_comments_author_id_fkey FOREIGN KEY (author_id) REFERENCES public.people(id);
-
---
--- Name: work_comments work_comments_company_id_card_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_comments
-    ADD CONSTRAINT work_comments_company_id_card_id_fkey FOREIGN KEY (company_id, card_id) REFERENCES public.work_cards(company_id, id);
-
---
--- Name: work_creatives work_creatives_company_id_card_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_creatives
-    ADD CONSTRAINT work_creatives_company_id_card_id_fkey FOREIGN KEY (company_id, card_id) REFERENCES public.work_cards(company_id, id);
-
---
--- Name: work_labels work_labels_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_labels
-    ADD CONSTRAINT work_labels_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
---
 -- Name: work_projects work_projects_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.work_projects
     ADD CONSTRAINT work_projects_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
---
--- Name: work_stages work_stages_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_stages
-    ADD CONSTRAINT work_stages_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
---
--- Name: work_versions work_versions_company_id_card_id_creative_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_versions
-    ADD CONSTRAINT work_versions_company_id_card_id_creative_id_fkey FOREIGN KEY (company_id, card_id, creative_id) REFERENCES public.work_creatives(company_id, card_id, id);
-
---
--- Name: work_versions work_versions_company_id_card_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.work_versions
-    ADD CONSTRAINT work_versions_company_id_card_id_fkey FOREIGN KEY (company_id, card_id) REFERENCES public.work_cards(company_id, id);
 
 --
 -- Name: members active_member_read; Type: POLICY; Schema: public; Owner: postgres
@@ -19289,184 +16401,10 @@ ALTER TABLE public.agent_rules ENABLE ROW LEVEL SECURITY;
 CREATE POLICY agent_rules_read ON public.agent_rules FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_see_agent(company_id, agent_id) AND ((suggestion IS NULL) OR (suggestion = 'approved'::text) OR (said_by = auth.uid()) OR public.can_manage_company(company_id))));
 
 --
--- Name: approval_steps; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.approval_steps ENABLE ROW LEVEL SECURITY;
-
---
--- Name: approval_steps approval_steps_read; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY approval_steps_read ON public.approval_steps FOR SELECT TO authenticated USING (public.is_member(company_id));
-
---
--- Name: work_attachments attachments_insert; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY attachments_insert ON public.work_attachments FOR INSERT TO authenticated WITH CHECK ((public.work_can_edit(company_id) AND (created_by = auth.uid())));
-
---
--- Name: work_attachments attachments_read; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY attachments_read ON public.work_attachments FOR SELECT TO authenticated USING ((public.is_member(company_id) AND (((auth.jwt() ->> 'run_card'::text) IS NULL) OR (card_id = ((auth.jwt() ->> 'run_card'::text))::bigint))));
-
---
 -- Name: member_audit audit_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY audit_read ON public.member_audit FOR SELECT TO authenticated USING (public.is_member(company_id));
-
---
--- Name: note_runs card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.note_runs AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
-
---
--- Name: work_activity card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.work_activity AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
-
---
--- Name: work_assignees card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.work_assignees AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
-
---
--- Name: work_attachments card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.work_attachments AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
-
---
--- Name: work_card_labels card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.work_card_labels AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
-
---
--- Name: work_card_visits card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.work_card_visits AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
-
---
--- Name: work_cards card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.work_cards AS RESTRICTIVE FOR SELECT TO authenticated USING ((public.can_see_conversation_agent(company_id, conversation_id) AND ((agent_id IS NULL) OR public.can_see_agent(company_id, agent_id))));
-
---
--- Name: work_checklist card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.work_checklist AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
-
---
--- Name: work_comments card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.work_comments AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
-
---
--- Name: work_creatives card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.work_creatives AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
-
---
--- Name: work_versions card_agent_visible; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible ON public.work_versions AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_see_card(company_id, card_id));
-
---
--- Name: note_runs card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible_write ON public.note_runs AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
-
---
--- Name: work_activity card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible_write ON public.work_activity AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
-
---
--- Name: work_assignees card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible_write ON public.work_assignees AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
-
---
--- Name: work_attachments card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible_write ON public.work_attachments AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
-
---
--- Name: work_card_labels card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible_write ON public.work_card_labels AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
-
---
--- Name: work_card_visits card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible_write ON public.work_card_visits AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
-
---
--- Name: work_checklist card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible_write ON public.work_checklist AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
-
---
--- Name: work_comments card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible_write ON public.work_comments AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
-
---
--- Name: work_creatives card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible_write ON public.work_creatives AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
-
---
--- Name: work_versions card_agent_visible_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_agent_visible_write ON public.work_versions AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (public.can_see_card(company_id, card_id));
-
---
--- Name: work_cards card_current; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_current ON public.work_cards AS RESTRICTIVE FOR SELECT TO authenticated USING ((archived_at IS NULL));
-
---
--- Name: work_card_visits card_visits_insert; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_visits_insert ON public.work_card_visits FOR INSERT TO authenticated WITH CHECK (((person_id = auth.uid()) AND public.is_member(company_id)));
-
---
--- Name: work_card_visits card_visits_read; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_visits_read ON public.work_card_visits FOR SELECT TO authenticated USING (((person_id = auth.uid()) AND public.is_member(company_id)));
-
---
--- Name: work_card_visits card_visits_update; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY card_visits_update ON public.work_card_visits FOR UPDATE TO authenticated USING (((person_id = auth.uid()) AND public.is_member(company_id))) WITH CHECK (((person_id = auth.uid()) AND public.is_member(company_id)));
 
 --
 -- Name: channel_agents; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -20213,150 +17151,10 @@ ALTER TABLE public.waiting_items ENABLE ROW LEVEL SECURITY;
 CREATE POLICY waiting_items_read ON public.waiting_items FOR SELECT TO authenticated USING (((person_id = auth.uid()) AND public.is_member(company_id) AND public.can_see_conversation_agent(company_id, conversation_id) AND ((card_agent_id IS NULL) OR public.can_see_agent(company_id, card_agent_id)) AND ((card_conversation_agent_id IS NULL) OR public.can_see_agent(company_id, card_conversation_agent_id))));
 
 --
--- Name: work_activity; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_activity ENABLE ROW LEVEL SECURITY;
-
---
--- Name: work_assignees; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_assignees ENABLE ROW LEVEL SECURITY;
-
---
--- Name: work_attachments; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_attachments ENABLE ROW LEVEL SECURITY;
-
---
--- Name: work_card_labels; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_card_labels ENABLE ROW LEVEL SECURITY;
-
---
--- Name: work_card_moves; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_card_moves ENABLE ROW LEVEL SECURITY;
-
---
--- Name: work_card_moves work_card_moves_read; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_card_moves_read ON public.work_card_moves FOR SELECT TO authenticated USING (((person_id = auth.uid()) AND public.is_member(company_id) AND (EXISTS ( SELECT 1
-   FROM public.work_cards w
-  WHERE ((w.company_id = work_card_moves.company_id) AND (w.id = work_card_moves.card_id))))));
-
---
--- Name: work_card_visits; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_card_visits ENABLE ROW LEVEL SECURITY;
-
---
--- Name: work_cards; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_cards ENABLE ROW LEVEL SECURITY;
-
---
--- Name: work_checklist; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_checklist ENABLE ROW LEVEL SECURITY;
-
---
--- Name: work_comments work_comment_insert; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_comment_insert ON public.work_comments FOR INSERT TO authenticated WITH CHECK (public.work_can_edit(company_id));
-
---
--- Name: work_comments; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_comments ENABLE ROW LEVEL SECURITY;
-
---
--- Name: work_creatives; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_creatives ENABLE ROW LEVEL SECURITY;
-
---
--- Name: work_labels; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_labels ENABLE ROW LEVEL SECURITY;
-
---
--- Name: work_labels work_manage; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_manage ON public.work_labels TO authenticated USING (public.can_manage_company(company_id)) WITH CHECK (public.can_manage_company(company_id));
-
---
--- Name: work_stages work_manage; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_manage ON public.work_stages TO authenticated USING (public.can_manage_company(company_id)) WITH CHECK (public.can_manage_company(company_id));
-
---
 -- Name: work_projects; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.work_projects ENABLE ROW LEVEL SECURITY;
-
---
--- Name: work_activity work_read; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_read ON public.work_activity FOR SELECT TO authenticated USING (public.is_member(company_id));
-
---
--- Name: work_assignees work_read; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_read ON public.work_assignees FOR SELECT TO authenticated USING (public.is_member(company_id));
-
---
--- Name: work_card_labels work_read; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_read ON public.work_card_labels FOR SELECT TO authenticated USING (public.is_member(company_id));
-
---
--- Name: work_cards work_read; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_read ON public.work_cards FOR SELECT TO authenticated USING (public.is_member(company_id));
-
---
--- Name: work_checklist work_read; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_read ON public.work_checklist FOR SELECT TO authenticated USING (public.is_member(company_id));
-
---
--- Name: work_comments work_read; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_read ON public.work_comments FOR SELECT TO authenticated USING (public.is_member(company_id));
-
---
--- Name: work_creatives work_read; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_read ON public.work_creatives FOR SELECT TO authenticated USING (public.is_member(company_id));
-
---
--- Name: work_labels work_read; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_read ON public.work_labels FOR SELECT TO authenticated USING (public.is_member(company_id));
 
 --
 -- Name: work_projects work_read; Type: POLICY; Schema: public; Owner: postgres
@@ -20365,70 +17163,10 @@ CREATE POLICY work_read ON public.work_labels FOR SELECT TO authenticated USING 
 CREATE POLICY work_read ON public.work_projects FOR SELECT TO authenticated USING (public.is_member(company_id));
 
 --
--- Name: work_stages work_read; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_read ON public.work_stages FOR SELECT TO authenticated USING (public.is_member(company_id));
-
---
--- Name: work_versions work_read; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_read ON public.work_versions FOR SELECT TO authenticated USING (public.is_member(company_id));
-
---
--- Name: work_stages; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_stages ENABLE ROW LEVEL SECURITY;
-
---
--- Name: work_versions; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.work_versions ENABLE ROW LEVEL SECURITY;
-
---
--- Name: work_assignees work_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_write ON public.work_assignees TO authenticated USING (public.work_can_edit(company_id)) WITH CHECK (public.work_can_edit(company_id));
-
---
--- Name: work_card_labels work_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_write ON public.work_card_labels TO authenticated USING (public.work_can_edit(company_id)) WITH CHECK (public.work_can_edit(company_id));
-
---
--- Name: work_cards work_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_write ON public.work_cards TO authenticated USING (public.work_can_edit(company_id)) WITH CHECK (public.work_can_edit(company_id));
-
---
--- Name: work_checklist work_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_write ON public.work_checklist TO authenticated USING (public.work_can_edit(company_id)) WITH CHECK (public.work_can_edit(company_id));
-
---
--- Name: work_creatives work_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_write ON public.work_creatives TO authenticated USING (public.work_can_edit(company_id)) WITH CHECK (public.work_can_edit(company_id));
-
---
 -- Name: work_projects work_write; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY work_write ON public.work_projects TO authenticated USING (public.work_can_edit(company_id)) WITH CHECK (public.work_can_edit(company_id));
-
---
--- Name: work_versions work_write; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY work_write ON public.work_versions TO authenticated USING (public.work_can_edit(company_id)) WITH CHECK (public.work_can_edit(company_id));
 
 --
 -- Name: SCHEMA public; Type: ACL; Schema: -; Owner: pg_database_owner
@@ -20452,13 +17190,6 @@ GRANT ALL ON FUNCTION public.abandon_conversation_reservations() TO service_role
 
 REVOKE ALL ON FUNCTION public.add_company_member(c uuid, person uuid, member_role text, agents uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.add_company_member(c uuid, person uuid, member_role text, agents uuid[]) TO authenticated;
-
---
--- Name: FUNCTION add_waiting_item(c uuid, person uuid, item_kind text, item_title text, item_body text, card bigint, conversation uuid, asker text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.add_waiting_item(c uuid, person uuid, item_kind text, item_title text, item_body text, card bigint, conversation uuid, asker text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.add_waiting_item(c uuid, person uuid, item_kind text, item_title text, item_body text, card bigint, conversation uuid, asker text) TO service_role;
 
 --
 -- Name: FUNCTION adopt_engine(address text, key_encrypted text); Type: ACL; Schema: public; Owner: postgres
@@ -20676,12 +17407,6 @@ REVOKE ALL ON FUNCTION public.agent_role_temperament(template text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.agent_rules_in_force(agent uuid) FROM PUBLIC;
 
 --
--- Name: FUNCTION agent_run_facts(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.agent_run_facts(c uuid, agent uuid) FROM PUBLIC;
-
---
 -- Name: FUNCTION agent_save_rule(conversation uuid, run text, call text, rule text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20710,13 +17435,6 @@ REVOKE ALL ON FUNCTION public.agent_soul_rules_work() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.agent_soul_rules_work() TO service_role;
 
 --
--- Name: FUNCTION agent_states(c uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.agent_states(c uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.agent_states(c uuid) TO authenticated;
-
---
 -- Name: FUNCTION agent_to_remove(c uuid, a uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20735,14 +17453,6 @@ REVOKE ALL ON FUNCTION public.agent_visible_to(c uuid, person uuid, agent uuid) 
 
 REVOKE ALL ON FUNCTION public.agent_work(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.agent_work(c uuid) TO authenticated;
-
---
--- Name: FUNCTION agent_write(c uuid, request_key text, fingerprint text, op text, card bigint, payload jsonb); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.agent_write(c uuid, request_key text, fingerprint text, op text, card bigint, payload jsonb) TO anon;
-GRANT ALL ON FUNCTION public.agent_write(c uuid, request_key text, fingerprint text, op text, card bigint, payload jsonb) TO authenticated;
-GRANT ALL ON FUNCTION public.agent_write(c uuid, request_key text, fingerprint text, op text, card bigint, payload jsonb) TO service_role;
 
 --
 -- Name: TABLE hermes_agents; Type: ACL; Schema: public; Owner: postgres
@@ -20815,25 +17525,11 @@ REVOKE ALL ON FUNCTION public.answer_channel_question(c uuid, channel uuid, card
 GRANT ALL ON FUNCTION public.answer_channel_question(c uuid, channel uuid, card bigint, choice integer, answer text, answer_key uuid, picks integer[]) TO authenticated;
 
 --
--- Name: FUNCTION answer_channel_start(message bigint, attempt integer, run text, ordinal smallint); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.answer_channel_start(message bigint, attempt integer, run text, ordinal smallint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.answer_channel_start(message bigint, attempt integer, run text, ordinal smallint) TO service_role;
-
---
 -- Name: FUNCTION answer_handover(h bigint, attempt integer, run text, leg text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.answer_handover(h bigint, attempt integer, run text, leg text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.answer_handover(h bigint, attempt integer, run text, leg text) TO service_role;
-
---
--- Name: FUNCTION answer_note_start(message bigint, attempt integer, run text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.answer_note_start(message bigint, attempt integer, run text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.answer_note_start(message bigint, attempt integer, run text) TO service_role;
 
 --
 -- Name: FUNCTION answer_question(c uuid, conversation uuid, card bigint, choice integer, answer text, answer_key uuid, picks integer[]); Type: ACL; Schema: public; Owner: postgres
@@ -20847,37 +17543,6 @@ GRANT ALL ON FUNCTION public.answer_question(c uuid, conversation uuid, card big
 --
 
 REVOKE ALL ON FUNCTION public.app_env_names_ok(env_names text[]) FROM PUBLIC;
-
---
--- Name: FUNCTION approval_actor(c uuid, step bigint); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.approval_actor(c uuid, step bigint) TO anon;
-GRANT ALL ON FUNCTION public.approval_actor(c uuid, step bigint) TO authenticated;
-GRANT ALL ON FUNCTION public.approval_actor(c uuid, step bigint) TO service_role;
-
---
--- Name: FUNCTION approval_card_guard(); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.approval_card_guard() TO anon;
-GRANT ALL ON FUNCTION public.approval_card_guard() TO authenticated;
-GRANT ALL ON FUNCTION public.approval_card_guard() TO service_role;
-
---
--- Name: FUNCTION approval_holds(c uuid, step bigint); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.approval_holds(c uuid, step bigint) TO anon;
-GRANT ALL ON FUNCTION public.approval_holds(c uuid, step bigint) TO authenticated;
-GRANT ALL ON FUNCTION public.approval_holds(c uuid, step bigint) TO service_role;
-
---
--- Name: FUNCTION archive_cards(c uuid, cards bigint[]); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.archive_cards(c uuid, cards bigint[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.archive_cards(c uuid, cards bigint[]) TO authenticated;
 
 --
 -- Name: FUNCTION archive_channel(c uuid, ch uuid); Type: ACL; Schema: public; Owner: postgres
@@ -20894,35 +17559,6 @@ REVOKE ALL ON FUNCTION public.archive_conversations(c uuid, chats uuid[]) FROM P
 GRANT ALL ON FUNCTION public.archive_conversations(c uuid, chats uuid[]) TO authenticated;
 
 --
--- Name: FUNCTION archived_card_count(c uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.archived_card_count(c uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.archived_card_count(c uuid) TO authenticated;
-
---
--- Name: TABLE work_cards; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.work_cards TO anon;
-GRANT ALL ON TABLE public.work_cards TO authenticated;
-GRANT ALL ON TABLE public.work_cards TO service_role;
-
---
--- Name: FUNCTION archived_card_list(c uuid, q text, agent uuid, project bigint, after_at timestamp with time zone, after_id bigint, lim integer); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.archived_card_list(c uuid, q text, agent uuid, project bigint, after_at timestamp with time zone, after_id bigint, lim integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.archived_card_list(c uuid, q text, agent uuid, project bigint, after_at timestamp with time zone, after_id bigint, lim integer) TO authenticated;
-
---
--- Name: FUNCTION archived_cards(c uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.archived_cards(c uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.archived_cards(c uuid) TO authenticated;
-
---
 -- Name: FUNCTION archived_channels(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20937,26 +17573,12 @@ REVOKE ALL ON FUNCTION public.attach_company_profile(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.attach_company_profile(c uuid) TO service_role;
 
 --
--- Name: FUNCTION attach_files(c uuid, card bigint, message bigint, files jsonb); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.attach_files(c uuid, card bigint, message bigint, files jsonb) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.attach_files(c uuid, card bigint, message bigint, files jsonb) TO authenticated;
-
---
 -- Name: FUNCTION audit_member(); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.audit_member() TO anon;
 GRANT ALL ON FUNCTION public.audit_member() TO authenticated;
 GRANT ALL ON FUNCTION public.audit_member() TO service_role;
-
---
--- Name: FUNCTION backfill_review_approvals(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.backfill_review_approvals() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.backfill_review_approvals() TO service_role;
 
 --
 -- Name: FUNCTION begin_agent_profile_move(agent uuid); Type: ACL; Schema: public; Owner: postgres
@@ -20992,13 +17614,6 @@ GRANT ALL ON FUNCTION public.begin_company_tools(c uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.begin_handover(h bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.begin_handover(h bigint) TO service_role;
-
---
--- Name: FUNCTION begin_note_start(message bigint); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.begin_note_start(message bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.begin_note_start(message bigint) TO service_role;
 
 --
 -- Name: FUNCTION begin_permission_delivery(c uuid, conversation uuid); Type: ACL; Schema: public; Owner: postgres
@@ -21043,13 +17658,6 @@ REVOKE ALL ON FUNCTION public.begin_turn_start(conversation uuid, message_key uu
 GRANT ALL ON FUNCTION public.begin_turn_start(conversation uuid, message_key uuid) TO service_role;
 
 --
--- Name: FUNCTION board_cards(c uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.board_cards(c uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.board_cards(c uuid) TO authenticated;
-
---
 -- Name: FUNCTION can_assign_owner(target uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21087,20 +17695,6 @@ REVOKE ALL ON FUNCTION public.can_see_agent(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.can_see_agent(c uuid, agent uuid) TO authenticated;
 
 --
--- Name: FUNCTION can_see_card(c uuid, card bigint); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.can_see_card(c uuid, card bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.can_see_card(c uuid, card bigint) TO authenticated;
-
---
--- Name: FUNCTION can_see_card_file(object text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.can_see_card_file(object text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.can_see_card_file(object text) TO authenticated;
-
---
 -- Name: FUNCTION can_see_conversation_agent(c uuid, conversation uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21115,40 +17709,11 @@ REVOKE ALL ON FUNCTION public.cancel_invite_link(c uuid, link uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cancel_invite_link(c uuid, link uuid) TO authenticated;
 
 --
--- Name: FUNCTION card_archive_stops(c uuid, cards bigint[]); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.card_archive_stops(c uuid, cards bigint[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.card_archive_stops(c uuid, cards bigint[]) TO authenticated;
-
---
--- Name: FUNCTION card_chat_person(c uuid, card bigint); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.card_chat_person(c uuid, card bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.card_chat_person(c uuid, card bigint) TO authenticated;
-
---
--- Name: FUNCTION card_wait(card public.work_cards); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.card_wait(card public.work_cards) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.card_wait(card public.work_cards) TO authenticated;
-
---
 -- Name: FUNCTION change_agent_look(c uuid, agent uuid, part text, choice text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.change_agent_look(c uuid, agent uuid, part text, choice text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.change_agent_look(c uuid, agent uuid, part text, choice text) TO authenticated;
-
---
--- Name: FUNCTION change_work_card(c uuid, card bigint, operation text, payload jsonb, evidence text); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.change_work_card(c uuid, card bigint, operation text, payload jsonb, evidence text) TO anon;
-GRANT ALL ON FUNCTION public.change_work_card(c uuid, card bigint, operation text, payload jsonb, evidence text) TO authenticated;
-GRANT ALL ON FUNCTION public.change_work_card(c uuid, card bigint, operation text, payload jsonb, evidence text) TO service_role;
 
 --
 -- Name: FUNCTION channel_agent(ch uuid, person uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
@@ -21171,13 +17736,6 @@ REVOKE ALL ON FUNCTION public.channel_archive_stops(ch uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.channel_archive_stops(ch uuid) TO authenticated;
 
 --
--- Name: FUNCTION channel_board_card(ch uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.channel_board_card(ch uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.channel_board_card(ch uuid) TO authenticated;
-
---
 -- Name: FUNCTION channel_can_hand_over(ch uuid, person uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21188,13 +17746,6 @@ REVOKE ALL ON FUNCTION public.channel_can_hand_over(ch uuid, person uuid, agent 
 --
 
 REVOKE ALL ON FUNCTION public.channel_can_show_cards(ch uuid, person uuid, agent uuid) FROM PUBLIC;
-
---
--- Name: FUNCTION channel_hand_to_agent(message bigint, run text, call text, agent_name text, goal text, context text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.channel_hand_to_agent(message bigint, run text, call text, agent_name text, goal text, context text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.channel_hand_to_agent(message bigint, run text, call text, agent_name text, goal text, context text) TO service_role;
 
 --
 -- Name: FUNCTION channel_handover_agents(message bigint); Type: ACL; Schema: public; Owner: postgres
@@ -21304,18 +17855,6 @@ GRANT ALL ON FUNCTION public.channel_permission_waits(request public.channel_per
 --
 
 REVOKE ALL ON FUNCTION public.channel_person(c uuid, person uuid) FROM PUBLIC;
-
---
--- Name: FUNCTION channel_reply_card(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.channel_reply_card() FROM PUBLIC;
-
---
--- Name: FUNCTION channel_run_card(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.channel_run_card() FROM PUBLIC;
 
 --
 -- Name: FUNCTION channel_run_said(asked bigint, asking_run text, words text); Type: ACL; Schema: public; Owner: postgres
@@ -21600,32 +18139,11 @@ REVOKE ALL ON FUNCTION public.close_ended_run_permissions() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.close_ended_run_questions() FROM PUBLIC;
 
 --
--- Name: FUNCTION close_handover_answer(h bigint, run text, run_outcome text, answer text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.close_handover_answer(h bigint, run text, run_outcome text, answer text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.close_handover_answer(h bigint, run text, run_outcome text, answer text) TO service_role;
-
---
 -- Name: FUNCTION close_handover_follow_up(h bigint, run text, run_outcome text, reply text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.close_handover_follow_up(h bigint, run text, run_outcome text, reply text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.close_handover_follow_up(h bigint, run text, run_outcome text, reply text) TO service_role;
-
---
--- Name: FUNCTION close_handover_target(h bigint, run text, run_outcome text, words text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.close_handover_target(h bigint, run text, run_outcome text, words text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.close_handover_target(h bigint, run text, run_outcome text, words text) TO service_role;
-
---
--- Name: FUNCTION close_note_run(message bigint, run text, run_outcome text, reply text, used_input bigint, used_output bigint); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.close_note_run(message bigint, run text, run_outcome text, reply text, used_input bigint, used_output bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.close_note_run(message bigint, run text, run_outcome text, reply text, used_input bigint, used_output bigint) TO service_role;
 
 --
 -- Name: FUNCTION command_handover(conversation uuid, c uuid, agent uuid, message_key uuid, message text, role text, goal text); Type: ACL; Schema: public; Owner: postgres
@@ -21849,12 +18367,6 @@ REVOKE ALL ON FUNCTION public.conversation_message_hand_card() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.conversation_open_run(conversation uuid) FROM PUBLIC;
 
 --
--- Name: FUNCTION conversation_reply_card(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.conversation_reply_card() FROM PUBLIC;
-
---
 -- Name: FUNCTION conversation_run_said(talk uuid, asking_run text, words text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21890,13 +18402,6 @@ REVOKE ALL ON FUNCTION public.conversation_sessions_to_mark() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.conversation_sessions_to_mark() TO service_role;
 
 --
--- Name: FUNCTION conversation_stamp(conversation uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.conversation_stamp(conversation uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.conversation_stamp(conversation uuid) TO authenticated;
-
---
 -- Name: FUNCTION conversation_stop_target(conversation uuid, c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21923,13 +18428,6 @@ REVOKE ALL ON FUNCTION public.conversation_working_for(conversation uuid) FROM P
 GRANT ALL ON FUNCTION public.conversation_working_for(conversation uuid) TO authenticated;
 
 --
--- Name: FUNCTION create_card_request(c uuid, message text, agent uuid, card_mode text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.create_card_request(c uuid, message text, agent uuid, card_mode text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.create_card_request(c uuid, message text, agent uuid, card_mode text) TO authenticated;
-
---
 -- Name: FUNCTION create_channel(c uuid, request_key uuid, channel_name text, people uuid[], agents uuid[]); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21951,41 +18449,11 @@ REVOKE ALL ON FUNCTION public.create_company_with_owner(engine uuid, company_nam
 GRANT ALL ON FUNCTION public.create_company_with_owner(engine uuid, company_name text, person uuid, person_name text, language text, slug text) TO service_role;
 
 --
--- Name: FUNCTION create_work_card(c uuid, s bigint, card_title text, agent uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.create_work_card(c uuid, s bigint, card_title text, agent uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.create_work_card(c uuid, s bigint, card_title text, agent uuid) TO authenticated;
-
---
--- Name: FUNCTION create_work_card(c uuid, s bigint, card_title text, template text, evidence text); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.create_work_card(c uuid, s bigint, card_title text, template text, evidence text) TO anon;
-GRANT ALL ON FUNCTION public.create_work_card(c uuid, s bigint, card_title text, template text, evidence text) TO authenticated;
-GRANT ALL ON FUNCTION public.create_work_card(c uuid, s bigint, card_title text, template text, evidence text) TO service_role;
-
---
--- Name: FUNCTION crew(card public.work_cards); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.crew(card public.work_cards) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.crew(card public.work_cards) TO authenticated;
-
---
 -- Name: FUNCTION decide_agent_rule(c uuid, item bigint, approve boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.decide_agent_rule(c uuid, item bigint, approve boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.decide_agent_rule(c uuid, item bigint, approve boolean) TO authenticated;
-
---
--- Name: FUNCTION decide_approval(c uuid, card bigint, decision text, reason text, caption_marked boolean, design_marked boolean); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.decide_approval(c uuid, card bigint, decision text, reason text, caption_marked boolean, design_marked boolean) TO anon;
-GRANT ALL ON FUNCTION public.decide_approval(c uuid, card bigint, decision text, reason text, caption_marked boolean, design_marked boolean) TO authenticated;
-GRANT ALL ON FUNCTION public.decide_approval(c uuid, card bigint, decision text, reason text, caption_marked boolean, design_marked boolean) TO service_role;
 
 --
 -- Name: FUNCTION decide_channel_permission(c uuid, request bigint, choice text); Type: ACL; Schema: public; Owner: postgres
@@ -22049,21 +18517,6 @@ GRANT ALL ON FUNCTION public.drop_agent_change(change uuid) TO authenticated;
 
 REVOKE ALL ON FUNCTION public.drop_morning_lease(c uuid, holder uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.drop_morning_lease(c uuid, holder uuid) TO authenticated;
-
---
--- Name: FUNCTION edit_card_note(c uuid, note bigint, note_body text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.edit_card_note(c uuid, note bigint, note_body text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.edit_card_note(c uuid, note bigint, note_body text) TO authenticated;
-
---
--- Name: FUNCTION edit_work_card(c uuid, card bigint, fields jsonb, evidence text); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.edit_work_card(c uuid, card bigint, fields jsonb, evidence text) TO anon;
-GRANT ALL ON FUNCTION public.edit_work_card(c uuid, card bigint, fields jsonb, evidence text) TO authenticated;
-GRANT ALL ON FUNCTION public.edit_work_card(c uuid, card bigint, fields jsonb, evidence text) TO service_role;
 
 --
 -- Name: FUNCTION end_conversation_run(conversation uuid, run text); Type: ACL; Schema: public; Owner: postgres
@@ -22258,14 +18711,6 @@ REVOKE ALL ON FUNCTION public.good_morning_switch_work() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.good_morning_switch_work() TO service_role;
 
 --
--- Name: FUNCTION good_morning_waits(c uuid); Type: ACL; Schema: public; Owner: authenticated
---
-
-REVOKE ALL ON FUNCTION public.good_morning_waits(c uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.good_morning_waits(c uuid) FROM authenticated;
-GRANT ALL ON FUNCTION public.good_morning_waits(c uuid) TO postgres;
-
---
 -- Name: FUNCTION good_morning_work(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22347,13 +18792,6 @@ GRANT ALL ON FUNCTION public.guard_work_stage_kind() TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.hand_turn_message(writer text, title text, app text, at timestamp with time zone) FROM PUBLIC;
-
---
--- Name: FUNCTION handover_hand_to_agent(h bigint, run text, call text, agent_name text, goal text, context text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.handover_hand_to_agent(h bigint, run text, call text, agent_name text, goal text, context text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.handover_hand_to_agent(h bigint, run text, call text, agent_name text, goal text, context text) TO service_role;
 
 --
 -- Name: FUNCTION handover_in_channel(h bigint); Type: ACL; Schema: public; Owner: postgres
@@ -22700,13 +19138,6 @@ REVOKE ALL ON FUNCTION public.lead_create_agent(conversation uuid, run text, cal
 GRANT ALL ON FUNCTION public.lead_create_agent(conversation uuid, run text, call text, agent_name text, job text, apps text[], template text, instructions text, own_profile boolean, own_answers boolean) TO service_role;
 
 --
--- Name: FUNCTION lead_hand_to_agent(conversation uuid, run text, call text, agent_name text, goal text, context text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.lead_hand_to_agent(conversation uuid, run text, call text, agent_name text, goal text, context text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.lead_hand_to_agent(conversation uuid, run text, call text, agent_name text, goal text, context text) TO service_role;
-
---
 -- Name: FUNCTION lead_key_settle(conversation uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22813,18 +19244,6 @@ REVOKE ALL ON FUNCTION public.log_business_line_removal(c uuid, slug text, name 
 GRANT ALL ON FUNCTION public.log_business_line_removal(c uuid, slug text, name text) TO authenticated;
 
 --
--- Name: FUNCTION log_card_activity(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.log_card_activity() FROM PUBLIC;
-
---
--- Name: FUNCTION log_card_comment(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.log_card_comment() FROM PUBLIC;
-
---
 -- Name: FUNCTION log_chat_event(conversation uuid, actor uuid, actor_kind text, actor_name text, action text, details jsonb, teller uuid, origin text, origin_id bigint, at timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22927,12 +19346,6 @@ GRANT ALL ON FUNCTION public.log_memory_forget(c uuid, agent uuid) TO authentica
 
 REVOKE ALL ON FUNCTION public.log_memory_reset(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_memory_reset(c uuid, agent uuid) TO authenticated;
-
---
--- Name: FUNCTION log_note_edit(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.log_note_edit() FROM PUBLIC;
 
 --
 -- Name: FUNCTION log_permission_revoked(c uuid, agent uuid, permission text, entry text); Type: ACL; Schema: public; Owner: postgres
@@ -23153,32 +19566,11 @@ REVOKE ALL ON FUNCTION public.move_company_profile(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.move_company_profile(c uuid) TO service_role;
 
 --
--- Name: FUNCTION move_work_card(c uuid, card bigint, stage bigint, evidence text); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.move_work_card(c uuid, card bigint, stage bigint, evidence text) TO anon;
-GRANT ALL ON FUNCTION public.move_work_card(c uuid, card bigint, stage bigint, evidence text) TO authenticated;
-GRANT ALL ON FUNCTION public.move_work_card(c uuid, card bigint, stage bigint, evidence text) TO service_role;
-
---
--- Name: FUNCTION move_work_card_to_column(c uuid, card bigint, target text, evidence text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.move_work_card_to_column(c uuid, card bigint, target text, evidence text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.move_work_card_to_column(c uuid, card bigint, target text, evidence text) TO authenticated;
-
---
 -- Name: FUNCTION name_provider(c uuid, provider text, account text, name text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.name_provider(c uuid, provider text, account text, name text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.name_provider(c uuid, provider text, account text, name text) TO authenticated;
-
---
--- Name: FUNCTION note_mentions(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.note_mentions() FROM PUBLIC;
 
 --
 -- Name: FUNCTION note_permission_revoked(c uuid, agent uuid, entry text); Type: ACL; Schema: public; Owner: postgres
@@ -23357,13 +19749,6 @@ GRANT ALL ON FUNCTION public.pin_run_tools(conversation uuid, message_key uuid, 
 REVOKE ALL ON FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) FROM PUBLIC;
 
 --
--- Name: FUNCTION place_work_card(c uuid, card bigint, target text, before_card bigint, evidence text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.place_work_card(c uuid, card bigint, target text, before_card bigint, evidence text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.place_work_card(c uuid, card bigint, target text, before_card bigint, evidence text) TO authenticated;
-
---
 -- Name: FUNCTION post_channel_message(ch uuid, message_key uuid, message text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23536,13 +19921,6 @@ GRANT ALL ON FUNCTION public.record_conversation_turn(conversation uuid, message
 
 REVOKE ALL ON FUNCTION public.record_fallback_move(c uuid, run text, from_provider text, from_model text, to_provider text, to_model text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.record_fallback_move(c uuid, run text, from_provider text, from_model text, to_provider text, to_model text) TO service_role;
-
---
--- Name: FUNCTION record_good_morning(c uuid, agent uuid, session text, greeting_day date, ran timestamp with time zone, greeting text, results jsonb); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.record_good_morning(c uuid, agent uuid, session text, greeting_day date, ran timestamp with time zone, greeting text, results jsonb) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.record_good_morning(c uuid, agent uuid, session text, greeting_day date, ran timestamp with time zone, greeting text, results jsonb) TO service_role;
 
 --
 -- Name: FUNCTION record_good_morning_switch(c uuid); Type: ACL; Schema: public; Owner: postgres
@@ -23790,14 +20168,6 @@ REVOKE ALL ON FUNCTION public.remove_agent_rule(c uuid, rule uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.remove_agent_rule(c uuid, rule uuid) TO authenticated;
 
 --
--- Name: FUNCTION remove_approval_step(c uuid, step bigint); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.remove_approval_step(c uuid, step bigint) TO anon;
-GRANT ALL ON FUNCTION public.remove_approval_step(c uuid, step bigint) TO authenticated;
-GRANT ALL ON FUNCTION public.remove_approval_step(c uuid, step bigint) TO service_role;
-
---
 -- Name: FUNCTION remove_member(target_company uuid, target_person uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23854,19 +20224,6 @@ GRANT ALL ON FUNCTION public.reply_card_in_other_channel(card bigint) TO authent
 REVOKE ALL ON FUNCTION public.reply_card_text(value jsonb, most integer) FROM PUBLIC;
 
 --
--- Name: TABLE reply_cards; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT ON TABLE public.reply_cards TO authenticated;
-
---
--- Name: FUNCTION reply_card_waits(card public.reply_cards); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.reply_card_waits(card public.reply_cards) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.reply_card_waits(card public.reply_cards) TO authenticated;
-
---
 -- Name: FUNCTION reply_files_valid(files jsonb, missed text[]); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23884,14 +20241,6 @@ REVOKE ALL ON FUNCTION public.reply_hands_files(files jsonb, missed text[]) FROM
 
 REVOKE ALL ON FUNCTION public.request_install_update() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.request_install_update() TO authenticated;
-
---
--- Name: FUNCTION required_work_stage(c uuid, required_key text); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.required_work_stage(c uuid, required_key text) TO anon;
-GRANT ALL ON FUNCTION public.required_work_stage(c uuid, required_key text) TO authenticated;
-GRANT ALL ON FUNCTION public.required_work_stage(c uuid, required_key text) TO service_role;
 
 --
 -- Name: FUNCTION reserve_channel_files(ch uuid, c uuid, message_key uuid, files jsonb); Type: ACL; Schema: public; Owner: postgres
@@ -23960,13 +20309,6 @@ REVOKE ALL ON FUNCTION public.resolve_waiting_on_reply() FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.restore_agent_rule(c uuid, rule uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.restore_agent_rule(c uuid, rule uuid) TO authenticated;
-
---
--- Name: FUNCTION restore_cards(c uuid, cards bigint[], archived timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.restore_cards(c uuid, cards bigint[], archived timestamp with time zone) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.restore_cards(c uuid, cards bigint[], archived timestamp with time zone) TO authenticated;
 
 --
 -- Name: FUNCTION restore_channel(c uuid, ch uuid); Type: ACL; Schema: public; Owner: postgres
@@ -24043,26 +20385,11 @@ GRANT ALL ON FUNCTION public.run_offers_tools(conversation uuid, message_key uui
 REVOKE ALL ON FUNCTION public.run_tools(c uuid, agent uuid, person uuid) FROM PUBLIC;
 
 --
--- Name: FUNCTION save_approval_step(c uuid, step bigint, step_name text, step_position integer, member uuid, member_role public.member_role); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.save_approval_step(c uuid, step bigint, step_name text, step_position integer, member uuid, member_role public.member_role) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.save_approval_step(c uuid, step bigint, step_name text, step_position integer, member uuid, member_role public.member_role) TO authenticated;
-
---
 -- Name: FUNCTION save_member_note(c uuid, note text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.save_member_note(c uuid, note text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.save_member_note(c uuid, note text) TO authenticated;
-
---
--- Name: FUNCTION schedule_approved_card(); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.schedule_approved_card() TO anon;
-GRANT ALL ON FUNCTION public.schedule_approved_card() TO authenticated;
-GRANT ALL ON FUNCTION public.schedule_approved_card() TO service_role;
 
 --
 -- Name: FUNCTION screen_control_logged(c uuid, agent uuid, act text); Type: ACL; Schema: public; Owner: postgres
@@ -24294,24 +20621,11 @@ REVOKE ALL ON FUNCTION public.start_app_sign_in(c uuid, app_key text, flow text,
 GRANT ALL ON FUNCTION public.start_app_sign_in(c uuid, app_key text, flow text, agent uuid) TO authenticated;
 
 --
--- Name: FUNCTION start_card_conversation(c uuid, card bigint, conversation uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.start_card_conversation(c uuid, card bigint, conversation uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.start_card_conversation(c uuid, card bigint, conversation uuid) TO authenticated;
-
---
 -- Name: FUNCTION start_engine_conversation(c uuid, conversation uuid, agent uuid, message text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent uuid, message text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agent uuid, message text) TO authenticated;
-
---
--- Name: FUNCTION stop_card_work(c uuid, card bigint); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.stop_card_work(c uuid, card bigint) FROM PUBLIC;
 
 --
 -- Name: FUNCTION stop_channel_message(c uuid, ch uuid, message bigint); Type: ACL; Schema: public; Owner: postgres
@@ -24345,78 +20659,6 @@ REVOKE ALL ON FUNCTION public.stop_conversation_work(conversation uuid) FROM PUB
 
 REVOKE ALL ON FUNCTION public.stop_late_handover_run(h bigint, run text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.stop_late_handover_run(h bigint, run text) TO service_role;
-
---
--- Name: COLUMN channel_runs.message_id; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT(message_id) ON TABLE public.channel_runs TO authenticated;
-
---
--- Name: COLUMN channel_runs.company_id; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT(company_id) ON TABLE public.channel_runs TO authenticated;
-
---
--- Name: COLUMN channel_runs.channel_id; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT(channel_id) ON TABLE public.channel_runs TO authenticated;
-
---
--- Name: COLUMN channel_runs.agent_id; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT(agent_id) ON TABLE public.channel_runs TO authenticated;
-
---
--- Name: COLUMN channel_runs.agent_name; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT(agent_name) ON TABLE public.channel_runs TO authenticated;
-
---
--- Name: COLUMN channel_runs.outcome; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT(outcome) ON TABLE public.channel_runs TO authenticated;
-
---
--- Name: COLUMN channel_runs.created_at; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT(created_at) ON TABLE public.channel_runs TO authenticated;
-
---
--- Name: COLUMN channel_runs.closed_at; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT(closed_at) ON TABLE public.channel_runs TO authenticated;
-
---
--- Name: COLUMN channel_runs.ordinal; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT(ordinal) ON TABLE public.channel_runs TO authenticated;
-
---
--- Name: COLUMN channel_runs.kept_agent_id; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT(kept_agent_id) ON TABLE public.channel_runs TO authenticated;
-
---
--- Name: COLUMN channel_runs.started; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT(started) ON TABLE public.channel_runs TO authenticated;
-
---
--- Name: FUNCTION stop_named_channel_run(r public.channel_runs, run text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.stop_named_channel_run(r public.channel_runs, run text) FROM PUBLIC;
 
 --
 -- Name: FUNCTION stop_open_handovers(conversation uuid, message bigint); Type: ACL; Schema: public; Owner: postgres
@@ -24488,13 +20730,6 @@ REVOKE ALL ON FUNCTION public.track_run_question(conversation uuid, run text, as
 GRANT ALL ON FUNCTION public.track_run_question(conversation uuid, run text, asking jsonb, ended boolean, read_started_at timestamp with time zone) TO service_role;
 
 --
--- Name: FUNCTION undo_work_card_move(c uuid, card bigint); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.undo_work_card_move(c uuid, card bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.undo_work_card_move(c uuid, card bigint) TO authenticated;
-
---
 -- Name: FUNCTION unshared_profile_work(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24529,39 +20764,12 @@ REVOKE ALL ON FUNCTION public.words_of(asking jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.words_of(asking jsonb) TO service_role;
 
 --
--- Name: FUNCTION work_audit(); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.work_audit() TO anon;
-GRANT ALL ON FUNCTION public.work_audit() TO authenticated;
-GRANT ALL ON FUNCTION public.work_audit() TO service_role;
-
---
 -- Name: FUNCTION work_can_edit(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.work_can_edit(c uuid) TO anon;
 GRANT ALL ON FUNCTION public.work_can_edit(c uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.work_can_edit(c uuid) TO service_role;
-
---
--- Name: FUNCTION work_card_latest_move(c uuid, card bigint); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.work_card_latest_move(c uuid, card bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.work_card_latest_move(c uuid, card bigint) TO authenticated;
-
---
--- Name: FUNCTION work_card_moved(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.work_card_moved() FROM PUBLIC;
-
---
--- Name: FUNCTION work_card_place(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.work_card_place() FROM PUBLIC;
 
 --
 -- Name: FUNCTION work_comment_author(); Type: ACL; Schema: public; Owner: postgres
@@ -24572,32 +20780,12 @@ GRANT ALL ON FUNCTION public.work_comment_author() TO authenticated;
 GRANT ALL ON FUNCTION public.work_comment_author() TO service_role;
 
 --
--- Name: FUNCTION work_guard(); Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON FUNCTION public.work_guard() TO anon;
-GRANT ALL ON FUNCTION public.work_guard() TO authenticated;
-GRANT ALL ON FUNCTION public.work_guard() TO service_role;
-
---
--- Name: FUNCTION work_stage_column(stage_company uuid, stage_kind text, key text, stage_position integer); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.work_stage_column(stage_company uuid, stage_kind text, key text, stage_position integer) FROM PUBLIC;
-
---
 -- Name: FUNCTION work_stage_key_guard(); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.work_stage_key_guard() TO anon;
 GRANT ALL ON FUNCTION public.work_stage_key_guard() TO authenticated;
 GRANT ALL ON FUNCTION public.work_stage_key_guard() TO service_role;
-
---
--- Name: FUNCTION work_stage_place(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.work_stage_place() FROM PUBLIC;
 
 --
 -- Name: FUNCTION write_team_chat_writer(c uuid, agent uuid, delivery text); Type: ACL; Schema: public; Owner: postgres
@@ -24643,22 +20831,6 @@ GRANT ALL ON TABLE public.agent_requests TO service_role;
 --
 
 GRANT SELECT ON TABLE public.agent_rules TO authenticated;
-
---
--- Name: TABLE approval_steps; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.approval_steps TO anon;
-GRANT ALL ON TABLE public.approval_steps TO authenticated;
-GRANT ALL ON TABLE public.approval_steps TO service_role;
-
---
--- Name: SEQUENCE approval_steps_id_seq; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON SEQUENCE public.approval_steps_id_seq TO anon;
-GRANT ALL ON SEQUENCE public.approval_steps_id_seq TO authenticated;
-GRANT ALL ON SEQUENCE public.approval_steps_id_seq TO service_role;
 
 --
 -- Name: TABLE channel_agents; Type: ACL; Schema: public; Owner: postgres
@@ -24875,6 +21047,72 @@ GRANT SELECT ON TABLE public.channel_people TO authenticated;
 --
 
 GRANT SELECT ON TABLE public.channel_reads TO authenticated;
+
+--
+-- Name: COLUMN channel_runs.message_id; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(message_id) ON TABLE public.channel_runs TO authenticated;
+
+--
+-- Name: COLUMN channel_runs.company_id; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(company_id) ON TABLE public.channel_runs TO authenticated;
+
+--
+-- Name: COLUMN channel_runs.channel_id; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(channel_id) ON TABLE public.channel_runs TO authenticated;
+
+--
+-- Name: COLUMN channel_runs.agent_id; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(agent_id) ON TABLE public.channel_runs TO authenticated;
+
+--
+-- Name: COLUMN channel_runs.agent_name; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(agent_name) ON TABLE public.channel_runs TO authenticated;
+
+--
+-- Name: COLUMN channel_runs.outcome; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(outcome) ON TABLE public.channel_runs TO authenticated;
+
+--
+-- Name: COLUMN channel_runs.created_at; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(created_at) ON TABLE public.channel_runs TO authenticated;
+
+--
+-- Name: COLUMN channel_runs.closed_at; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(closed_at) ON TABLE public.channel_runs TO authenticated;
+
+--
+-- Name: COLUMN channel_runs.ordinal; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(ordinal) ON TABLE public.channel_runs TO authenticated;
+
+--
+-- Name: COLUMN channel_runs.kept_agent_id; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(kept_agent_id) ON TABLE public.channel_runs TO authenticated;
+
+--
+-- Name: COLUMN channel_runs.started; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(started) ON TABLE public.channel_runs TO authenticated;
 
 --
 -- Name: TABLE channels; Type: ACL; Schema: public; Owner: postgres
@@ -25136,6 +21374,12 @@ GRANT SELECT ON TABLE public.provider_names TO authenticated;
 GRANT SELECT ON TABLE public.provider_order TO authenticated;
 
 --
+-- Name: TABLE reply_cards; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.reply_cards TO authenticated;
+
+--
 -- Name: TABLE role_permissions; Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -25155,146 +21399,6 @@ GRANT ALL ON TABLE public.team_chat_writers TO service_role;
 --
 
 GRANT SELECT ON TABLE public.waiting_items TO authenticated;
-
---
--- Name: TABLE work_activity; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.work_activity TO anon;
-GRANT ALL ON TABLE public.work_activity TO authenticated;
-GRANT ALL ON TABLE public.work_activity TO service_role;
-
---
--- Name: SEQUENCE work_activity_id_seq; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON SEQUENCE public.work_activity_id_seq TO anon;
-GRANT ALL ON SEQUENCE public.work_activity_id_seq TO authenticated;
-GRANT ALL ON SEQUENCE public.work_activity_id_seq TO service_role;
-
---
--- Name: TABLE work_assignees; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.work_assignees TO anon;
-GRANT ALL ON TABLE public.work_assignees TO authenticated;
-GRANT ALL ON TABLE public.work_assignees TO service_role;
-
---
--- Name: SEQUENCE work_assignees_id_seq; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON SEQUENCE public.work_assignees_id_seq TO anon;
-GRANT ALL ON SEQUENCE public.work_assignees_id_seq TO authenticated;
-GRANT ALL ON SEQUENCE public.work_assignees_id_seq TO service_role;
-
---
--- Name: TABLE work_attachments; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT,INSERT ON TABLE public.work_attachments TO authenticated;
-
---
--- Name: TABLE work_card_labels; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.work_card_labels TO anon;
-GRANT ALL ON TABLE public.work_card_labels TO authenticated;
-GRANT ALL ON TABLE public.work_card_labels TO service_role;
-
---
--- Name: SEQUENCE work_card_labels_id_seq; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON SEQUENCE public.work_card_labels_id_seq TO anon;
-GRANT ALL ON SEQUENCE public.work_card_labels_id_seq TO authenticated;
-GRANT ALL ON SEQUENCE public.work_card_labels_id_seq TO service_role;
-
---
--- Name: TABLE work_card_moves; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT ON TABLE public.work_card_moves TO authenticated;
-
---
--- Name: TABLE work_card_visits; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.work_card_visits TO anon;
-GRANT ALL ON TABLE public.work_card_visits TO authenticated;
-GRANT ALL ON TABLE public.work_card_visits TO service_role;
-
---
--- Name: SEQUENCE work_cards_id_seq; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON SEQUENCE public.work_cards_id_seq TO anon;
-GRANT ALL ON SEQUENCE public.work_cards_id_seq TO authenticated;
-GRANT ALL ON SEQUENCE public.work_cards_id_seq TO service_role;
-
---
--- Name: TABLE work_checklist; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.work_checklist TO anon;
-GRANT ALL ON TABLE public.work_checklist TO authenticated;
-GRANT ALL ON TABLE public.work_checklist TO service_role;
-
---
--- Name: SEQUENCE work_checklist_id_seq; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON SEQUENCE public.work_checklist_id_seq TO anon;
-GRANT ALL ON SEQUENCE public.work_checklist_id_seq TO authenticated;
-GRANT ALL ON SEQUENCE public.work_checklist_id_seq TO service_role;
-
---
--- Name: TABLE work_comments; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.work_comments TO anon;
-GRANT ALL ON TABLE public.work_comments TO authenticated;
-GRANT ALL ON TABLE public.work_comments TO service_role;
-
---
--- Name: SEQUENCE work_comments_id_seq; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON SEQUENCE public.work_comments_id_seq TO anon;
-GRANT ALL ON SEQUENCE public.work_comments_id_seq TO authenticated;
-GRANT ALL ON SEQUENCE public.work_comments_id_seq TO service_role;
-
---
--- Name: TABLE work_creatives; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.work_creatives TO anon;
-GRANT ALL ON TABLE public.work_creatives TO authenticated;
-GRANT ALL ON TABLE public.work_creatives TO service_role;
-
---
--- Name: SEQUENCE work_creatives_id_seq; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON SEQUENCE public.work_creatives_id_seq TO anon;
-GRANT ALL ON SEQUENCE public.work_creatives_id_seq TO authenticated;
-GRANT ALL ON SEQUENCE public.work_creatives_id_seq TO service_role;
-
---
--- Name: TABLE work_labels; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.work_labels TO anon;
-GRANT ALL ON TABLE public.work_labels TO authenticated;
-GRANT ALL ON TABLE public.work_labels TO service_role;
-
---
--- Name: SEQUENCE work_labels_id_seq; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON SEQUENCE public.work_labels_id_seq TO anon;
-GRANT ALL ON SEQUENCE public.work_labels_id_seq TO authenticated;
-GRANT ALL ON SEQUENCE public.work_labels_id_seq TO service_role;
 
 --
 -- Name: TABLE work_projects; Type: ACL; Schema: public; Owner: postgres
@@ -25319,38 +21423,6 @@ GRANT UPDATE(goal) ON TABLE public.work_projects TO authenticated;
 --
 
 GRANT UPDATE(status) ON TABLE public.work_projects TO authenticated;
-
---
--- Name: TABLE work_stages; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.work_stages TO anon;
-GRANT ALL ON TABLE public.work_stages TO authenticated;
-GRANT ALL ON TABLE public.work_stages TO service_role;
-
---
--- Name: SEQUENCE work_stages_id_seq; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON SEQUENCE public.work_stages_id_seq TO anon;
-GRANT ALL ON SEQUENCE public.work_stages_id_seq TO authenticated;
-GRANT ALL ON SEQUENCE public.work_stages_id_seq TO service_role;
-
---
--- Name: TABLE work_versions; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.work_versions TO anon;
-GRANT ALL ON TABLE public.work_versions TO authenticated;
-GRANT ALL ON TABLE public.work_versions TO service_role;
-
---
--- Name: SEQUENCE work_versions_id_seq; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON SEQUENCE public.work_versions_id_seq TO anon;
-GRANT ALL ON SEQUENCE public.work_versions_id_seq TO authenticated;
-GRANT ALL ON SEQUENCE public.work_versions_id_seq TO service_role;
 
 --
 -- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: public; Owner: postgres
@@ -25402,8 +21474,6 @@ ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON T
 --
 
 -- Storage policies
-CREATE POLICY card_file_visible ON storage.objects AS RESTRICTIVE FOR SELECT TO authenticated USING (((bucket_id <> 'creatives'::text) OR can_see_card_file(name)));
-CREATE POLICY card_file_visible_write ON storage.objects AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id <> 'creatives'::text) OR can_see_card_file(name)));
 CREATE POLICY channel_file_read ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'creatives'::text) AND ((storage.foldername(name))[2] = 'channels'::text) AND (EXISTS ( SELECT 1
    FROM channels k
   WHERE (((k.id)::text = (storage.foldername(objects.name))[3]) AND ((k.company_id)::text = (storage.foldername(objects.name))[1]) AND in_channel(k.id))))));

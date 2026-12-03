@@ -11,20 +11,10 @@ insert into public.companies (id,slug,name,engine_id) values
 ('10000000-0000-0000-0000-000000000001','rs-learning','RS Learning','e3800000-0000-4000-8000-000000000001'),
 ('10000000-0000-0000-0000-000000000002','rs-consultations','R&S Consultations','e3800000-0000-4000-8000-000000000002'),
 ('10000000-0000-0000-0000-000000000003','aleem','Aleem','e3800000-0000-4000-8000-000000000003');
--- The three seeded Companies are an install that already ran (#1091): the general Channel, the Owner approval step and the
--- old board's stages and labels stay the rows it wrote. A Company made now gets none of them.
+-- The three seeded Companies are an install that already ran (#1091): the general Channel stays the row it wrote. A
+-- Company made now gets none.
 insert into public.channels (company_id,kind) select id,'general' from public.companies;
 update public.channels set id='69000000-0000-0000-0000-000000000001' where company_id='10000000-0000-0000-0000-000000000001' and kind='general';
-insert into public.approval_steps(company_id,name,position,role) select id,'مراجعة',1,'owner' from public.companies order by id;
-insert into public.work_stages(company_id,name,position,kind,board_column)
- select c.id,x.n,x.ord,case when x.ord=1 then 'ideas' when x.ord=5 then 'review' when x.ord>5 then 'after_review' else 'before_review' end,
-  (array['ideas','planned','progress','progress','waiting','planned','planned','live','live','done'])[x.ord]
- from public.companies c cross join unnest(array['أفكار','بريف جاهز','كتابة','تصميم ومونتاج','مراجعة','معتمد','مجدول للنشر','منشور','إعلانات شغالة','خلص']) with ordinality as x(n,ord)
- order by c.id,x.ord;
-insert into public.work_labels(company_id,name,color)
- select c.id,x.n,x.c from public.companies c cross join
-  (values (1,'static','#87bba2'),(2,'reel','#bd8d81'),(3,'carosel','#cdbb78'),(4,'Paid','#a58bc1'),(5,'content','#83a6be'),(6,'Campaign','#d6a76f'),(7,'Urgent','#d78484'),(8,'Website','#8abbb7')) x(ord,n,c)
- order by c.id,x.ord;
 insert into auth.users (instance_id,id,aud,role,email,email_confirmed_at,created_at,updated_at,raw_app_meta_data,raw_user_meta_data,confirmation_token,email_change,email_change_token_new,recovery_token) values
 ('00000000-0000-0000-0000-000000000000','20000000-0000-0000-0000-000000000001','authenticated','authenticated','omar@example.com',now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','',''),
 ('00000000-0000-0000-0000-000000000000','20000000-0000-0000-0000-000000000002','authenticated','authenticated','manager@example.com',now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','',''),
@@ -36,7 +26,6 @@ insert into public.people (id,name) values ('20000000-0000-0000-0000-00000000000
 insert into public.members (company_id,person_id,role,grant_publishing,grant_money_figures,grant_customer_data) select id,'20000000-0000-0000-0000-000000000001','owner',true,true,true from public.companies;
 -- Omar made the install at first-run, so he is its install owner (#915); multi@example.com is never one.
 insert into public.install_owner (person_id) values ('20000000-0000-0000-0000-000000000001');
-update public.approval_steps set person_id='20000000-0000-0000-0000-000000000001',role=null where company_id='10000000-0000-0000-0000-000000000001';
 insert into public.members (company_id,person_id,role) values
 ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','manager'),
 ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','contributor'),
@@ -55,22 +44,37 @@ update auth.users set encrypted_password=extensions.crypt('local-seed-password',
 insert into public.people(id,name) select ('30000000-0000-0000-0000-00000000000'||n)::uuid, name from unnest(array['وكيل المحتوى','المصمم','الناقد','وكيل الإعلانات','ليلى']) with ordinality x(name,n);
 -- Five more Contributors. Their names were the four legacy role agents' and one more (spec #695 made them people).
 insert into public.members(company_id,person_id,role) select '10000000-0000-0000-0000-000000000001',p.id,'contributor' from generate_series(1,5) x(n) join public.people p on p.id=('30000000-0000-0000-0000-00000000000'||x.n)::uuid;
-select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000001',false);
-insert into public.work_cards(company_id,stage_id,title,channel,format,go_live,next_actor) select s.company_id,s.id,x.title,x.channel,x.format,now()+make_interval(days=>x.days),'30000000-0000-0000-0000-000000000001' from (values (1,'أفكار لمحتوى الشهر','Instagram','بوست',4),(2,'دليلك لاختيار المسار المناسب','Facebook','كاروسيل',8),(3,'نصائح للمتعلّمين الجدد','Instagram','ريل',12),(4,'رحلة التعلّم تبدأ هنا','Instagram','بوست',16),(5,'إعلان البرنامج القادم','Facebook','كاروسيل',20)) x(pos,title,channel,format,days) join public.work_stages s on s.position=x.pos and s.company_id='10000000-0000-0000-0000-000000000001';
-select set_config('request.jwt.claim.sub','',false);
--- Seed distinct Members' actions and assignments through the same audit triggers.
-do $$ declare n integer; agent uuid; target bigint; begin
- for n in 1..5 loop
-  agent=('30000000-0000-0000-0000-00000000000'||n)::uuid;
-  select id into target from public.work_cards where company_id='10000000-0000-0000-0000-000000000001' order by id offset n-1 limit 1;
-  perform set_config('request.jwt.claim.sub',agent::text,true);
-  update public.work_cards set next_actor=agent where id=target and approval_step_id is null;
-  insert into public.work_assignees(company_id,card_id,person_id) values ('10000000-0000-0000-0000-000000000001',target,agent);
-  insert into public.work_checklist(company_id,card_id,title,done) values ('10000000-0000-0000-0000-000000000001',target,'Caption Written',n<3);
-  insert into public.work_card_labels(company_id,card_id,label_id) select '10000000-0000-0000-0000-000000000001',target,id from public.work_labels where company_id='10000000-0000-0000-0000-000000000001' and name=case when n=3 then 'reel' when n in (2,5) then 'carosel' else 'static' end;
- end loop;
- perform set_config('request.jwt.claim.sub','',true);
-end $$;
+-- The old board's Cards are gone (#1296), but the Activity log keeps what that install's Contributors did on them, as an
+-- install that ran the old board does: five Cards made, each handed over, assigned, given a checklist item and a label.
+insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,action,details,source,source_id,created_at)
+ select '10000000-0000-0000-0000-000000000001',('30000000-0000-0000-0000-00000000000'||x.actor)::uuid,'person',p.name,'card',x.card,x.action,x.details::jsonb,'work_activity',x.source,now()
+ from (values
+  (1,1,'card_created','{"id":1,"title":"أفكار لمحتوى الشهر","channel":"Instagram","format":"بوست"}',1),
+  (1,2,'card_created','{"id":2,"title":"دليلك لاختيار المسار المناسب","channel":"Facebook","format":"كاروسيل"}',2),
+  (1,3,'card_created','{"id":3,"title":"نصائح للمتعلّمين الجدد","channel":"Instagram","format":"ريل"}',3),
+  (1,4,'card_created','{"id":4,"title":"رحلة التعلّم تبدأ هنا","channel":"Instagram","format":"بوست"}',4),
+  (1,5,'card_created','{"id":5,"title":"إعلان البرنامج القادم","channel":"Facebook","format":"كاروسيل"}',5),
+  (1,1,'assignee_changed','{"id":1,"card_id":1,"person_id":"30000000-0000-0000-0000-000000000001"}',6),
+  (1,1,'checklist_changed','{"id":1,"card_id":1,"title":"Caption Written","done":true}',7),
+  (1,1,'label_changed','{"id":1,"card_id":1,"label_id":1}',8),
+  (2,2,'card_changed','{"field":"next_actor","old":"30000000-0000-0000-0000-000000000001","new":"30000000-0000-0000-0000-000000000002"}',9),
+  (2,2,'assignee_changed','{"id":2,"card_id":2,"person_id":"30000000-0000-0000-0000-000000000002"}',10),
+  (2,2,'checklist_changed','{"id":2,"card_id":2,"title":"Caption Written","done":true}',11),
+  (2,2,'label_changed','{"id":2,"card_id":2,"label_id":3}',12),
+  (3,3,'card_changed','{"field":"next_actor","old":"30000000-0000-0000-0000-000000000001","new":"30000000-0000-0000-0000-000000000003"}',13),
+  (3,3,'assignee_changed','{"id":3,"card_id":3,"person_id":"30000000-0000-0000-0000-000000000003"}',14),
+  (3,3,'checklist_changed','{"id":3,"card_id":3,"title":"Caption Written","done":false}',15),
+  (3,3,'label_changed','{"id":3,"card_id":3,"label_id":2}',16),
+  (4,4,'card_changed','{"field":"next_actor","old":"30000000-0000-0000-0000-000000000001","new":"30000000-0000-0000-0000-000000000004"}',17),
+  (4,4,'assignee_changed','{"id":4,"card_id":4,"person_id":"30000000-0000-0000-0000-000000000004"}',18),
+  (4,4,'checklist_changed','{"id":4,"card_id":4,"title":"Caption Written","done":false}',19),
+  (4,4,'label_changed','{"id":4,"card_id":4,"label_id":1}',20),
+  (5,5,'assignee_changed','{"id":5,"card_id":5,"person_id":"30000000-0000-0000-0000-000000000005"}',21),
+  (5,5,'checklist_changed','{"id":5,"card_id":5,"title":"Caption Written","done":false}',22),
+  (5,5,'label_changed','{"id":5,"card_id":5,"label_id":3}',23)
+ ) x(actor,card,action,details,source)
+ join public.people p on p.id=('30000000-0000-0000-0000-00000000000'||x.actor)::uuid
+ order by x.source;
 
 -- Each seeded Member's read position in the general Channel is a row that install already wrote (#1091); a new Member
 -- gets none.
