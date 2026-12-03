@@ -11,7 +11,8 @@ export type LibraryRoot='work'|'images'|'videos';
 export function workSegments(raw:unknown):string[]|null;
 export function libraryRoot(raw:unknown):LibraryRoot|null;
 // The Engine folder a profile's generated images or videos are saved in, as the path the Engine hands its Agent.
-export function generatedFolder(profile:string,root:'images'|'videos'):string;
+export type GeneratedRoot=Exclude<LibraryRoot,'work'>;
+export function generatedFolder(profile:string,kind:GeneratedRoot):string;
 export function listAgentFiles(connection:import('../engine.mjs').EngineConnection,folder?:unknown,root?:unknown):Promise<LibraryList>;
 export function downloadAgentFile(connection:import('../engine.mjs').EngineConnection,file:{folder?:unknown,name?:unknown,root?:unknown}):Promise<LibraryFile>;
 // A file's first part, for the read-only preview (#195): its type, its whole size, whether more follows, and its text
