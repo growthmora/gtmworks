@@ -65,7 +65,8 @@ const talk=(one:Talk)=>talks([one])[0];
 const sidebar=(page:Page)=>page.locator('#sb-recent .thread-row .thread-item');
 // The lists' own reads of an Agent's sessions: a page of 100 (lib/conversation-list.ts). The worker's check for an Agent's
 // reply reads each Agent's newest 20 every 5 seconds whatever any page does (lib/agent-replies.mjs, #1031), so those are
-// not counted: they landed in the count often enough to fail it (#1244).
+// not counted (#1244). The worker's slow drift check reads the same page of 100, once every five minutes
+// (lib/conversation-drift.mjs), and is counted.
 const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/sessions\?(?=.*[?&]limit=100(&|$))/.test(String(request.path))).length;
 
 test('the sidebar lists the person\'s Conversations by title, newest first, an untitled one by its first words, and never another person\'s',async({page})=>{
@@ -86,6 +87,8 @@ test('moving between two pages of the Company makes no new Engine read for the s
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await expect(page.locator('#sb-recent')).toContainText('Fresh one',{timeout:20000});
  const before=listReads();
+ // The count sees the lists' own reads: the one that drew the sidebar is in it.
+ expect(before).toBeGreaterThan(0);
  await page.locator('#sb-recent').getByRole('link',{name:'Fresh one'}).click();
  await expect(page).toHaveURL(new RegExp(`/conversations/${conversation}$`));
  await page.goto('/c/rs-learning/conversations');
