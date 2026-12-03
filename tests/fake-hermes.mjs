@@ -527,6 +527,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // at the top of its body instead of under `error`. The route takes exactly the body the pinned release takes
   // (respond_run): {request_id, execution_generation, choice}, and refuses any other with 400 invalid_params.
   permits:/** @type {{run:string,status:number,body:any}[]} */([]),flatPermitErrors:false,
+  // With `keptDelay` (ms), always keeps the request's keys after the route answered, one write per key that many ms apart,
+  // as the pinned release does once the waiting Run wakes (tools/approval.py _persist_choice); 0 keeps them at once.
+  keptDelay:0,
   // An approval held open at the Engine (#1125): the next one waits for the promise this gives, called with its Run.
   holdPermit:/** @type {((run:string)=>Promise<void>)|null} */(null),
   expireApproval(run) { const waiting=settings.runs.find(found=>found.id===run)?.approvals.find(asking=>!asking.settled); if(waiting) waiting.settled='expired'; return !!waiting; },
@@ -1453,7 +1456,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      if(!asking.choices.includes(body.choice)) return invalid();
      const choice=body.choice;
      Object.assign(asking,{settled:'answered',choice});
-     if(choice==='always') { const home=profileOf(run.profile); if(home) { home.config={...home.config,command_allowlist:[...new Set([...allowlistOf(run.profile),...asking.kept])]}; if(run.profile==='default') settings.defaultConfig=home.config; } }
+     if(choice==='always') {
+      const keep=key=>{ const home=profileOf(run.profile); if(home) { home.config={...home.config,command_allowlist:[...new Set([...allowlistOf(run.profile),key])]}; if(run.profile==='default') settings.defaultConfig=home.config; } };
+      if(settings.keptDelay>0) asking.kept.forEach((key,index)=>setTimeout(()=>keep(key),settings.keptDelay*(index+1)));
+      else asking.kept.forEach(keep);
+     }
      return permitted(200,{run_id:run.id,status:'resolved',prompt_id:asking.request_id});
     }
     const answered=(status,result)=>{ settings.answers.push({run:runAction[1],status,body}); return send(response,status,result); };

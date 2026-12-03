@@ -1,0 +1,6 @@
+{
+ "issue": 1188,
+ "date": "2026-12-03",
+ "en": { "title": "Always allow on a flagged command shows who allowed it", "body": "When you answer Always allow to a command your agent was stopped to ask about, its standing permission now shows that you allowed it and when, as an app’s tool already did." },
+ "ar": { "title": "«اسمح دايماً» على أمر متعلّم عليه بيبيّن مين سمح بيه", "body": "لما ترد بـ«اسمح دايماً» على أمر وكيلك وقف يسألك عنه، الصلاحية الدايمة بتاعته بقت بتبيّن إنك إنت اللي سمحت بيه وإمتى، زي ما أداة التطبيق كانت بتعمل." }
+}

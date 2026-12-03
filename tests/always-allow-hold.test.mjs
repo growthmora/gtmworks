@@ -151,3 +151,23 @@ test('an Always allow whose delivery may still land keeps its hold, so no revoke
   assert.deepEqual(shared.allowed,[]);
  } finally { globalThis.fetch=engineFetch; await fake.close(); }
 });
+
+test('an Always allow on a flagged command records the entries the Engine kept, though its request names none (#1188)',async()=>{
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,['mcp:notion/create_page']);
+  fake.settings.keptDelay=100;
+  const shared=store();
+  fake.settings.approvals=()=>[{description:'recursive delete',command:'rm -rf /tmp/exports',keys:['recursive delete','delete in root path']}];
+  const target=await agentEngine(database(shared,owner).db,{company,agent:ads});
+  const runs=/** @type {any} */(target.engine).runs;
+  const run=await runs.start({conversation:`gtmworks-${crypto.randomUUID()}`,input:'Clean up',idempotencyKey:crypto.randomUUID()});
+  let permission=null;
+  for(let read=0;read<50&&!permission;read++) { permission=(await runs.read(run)).permission?.id??null; if(!permission) await new Promise(resolve=>setTimeout(resolve,20)); }
+  shared.runs.push(run);
+  const decided=await press(shared,owner,{run,permission},'always');
+  assert.equal('state' in decided&&decided.state,'decided');
+  assert.deepEqual(shared.allowed,['recursive delete','delete in root path'],'the person\'s record names what the Engine kept');
+  assert.equal(shared.hold,null);
+ } finally { await fake.close(); }
+});
