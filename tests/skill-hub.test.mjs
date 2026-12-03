@@ -158,6 +158,7 @@ test('only an Administrator reaches the hub, and nothing is logged for a change 
   const {db,logs}=session(fake);
   assert.deepEqual(await installCompanySkillHub(db,{company,agent:helper,identifier:ID}),{state:'notOwn'},'an Agent sharing another\'s profile is not offered');
   assert.deepEqual(await installCompanySkillHub(db,{company,agent:'company',identifier:'skills-sh/someone/tools/leaky'}),{state:'refused'});
+  assert.deepEqual(await installCompanySkillHub(db,{company,agent:'company',identifier:'official/none/missing'}),{state:'refused'},'one the hub does not have');
   assert.deepEqual(await installCompanySkillHub(db,{company,agent:'company',identifier:'has space'}),{state:'invalid'});
   assert.deepEqual(await removeCompanySkillHub(db,{company,agent:'company',name:'company-knowledge'}),{state:'absent'});
   assert.deepEqual(await searchCompanySkillHub(db,{company,query:'decision'}).then(found=>found.skills.map(one=>one.name)),['one-three-one-rule']);
