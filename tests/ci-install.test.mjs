@@ -318,7 +318,7 @@ test('the release-update area installs the latest published release from its two
   assert.match(area, /stable=\$\(node scripts\/latest-release\.mjs "\$dir"\)/, 'the release is read from the releases list');
   assert.doesNotMatch(area, /git (worktree|fetch|cat-file)|[0-9a-f]{40}|v\d+\.\d+\.\d+/, 'no fixed commit or tag');
   assert.match(area, /sh "\$dir\/install\.sh" \|\| fail/, 'installed from its own install.sh');
-  assert.match(area, /cp "\$root\/release-first\/docker-compose\.install\.yml" "\$root\/release-first\/install\.sh" \. .*\n(?:.*\n)*?\s*sh install\.sh update \|\| fail/, 'updated to this release with its two files');
+  assert.match(area, /cp "\$root\/release-first\/docker-compose\.install\.yml" "\$root\/release-first\/install\.sh" \. .*\n(?:.*\n)*?\s*sh install\.sh update(?: > [\w.-]+ 2>&1)? \|\| /, 'updated to this release with its two files');
   assert.match(readFileSync(resolve('scripts/ci-install-lib.sh'), 'utf8'), /for fixture in [^;]*\bstable-release-install\b/, 'a later area takes its install down');
 });
 

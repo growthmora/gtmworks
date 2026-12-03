@@ -747,6 +747,8 @@ test('backup and restore round-trip every Engine\'s volume and key; failed extra
   'volumes/gtmworks-folder-first/co-first/.cache','volumes/gtmworks-folder-second-company/ag-second/site/node_modules/pkg']) {
   mkdirSync(join(directory,folder),{recursive:true});
  }
+ // Each Company's work disk, as an install of this release has one (#507): the backup mounts it, never makes one.
+ for(const folder of ['first','second-company']) { mkdirSync(join(directory,'.work-disks',folder,'fs'),{recursive:true}); writeFileSync(join(directory,'.work-disks',folder,'fs.img'),''); }
  copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
  copyFileSync('scripts/engine-template.yml',join(directory,'scripts/engine-template.yml'));
  const secrets=Object.entries(generateInstallEnv()).map(([name,value])=>`${name}=${value}`).join('\n');

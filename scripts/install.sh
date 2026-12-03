@@ -1450,7 +1450,17 @@ volumes() {
     if [ "$mode" = rw ]; then docker volume create "$volume" > /dev/null || return 1; fi
     set -- -v "$volume:/engines/$name:$mode" "$@"
     # Each Company's work folder (#399), under its Engine folder's name, beside its Engine's data: on its work disk (#507),
-    # mounted first, so a backup copies what the disk holds and a restore writes within the Company's limit.
+    # mounted first, so a backup copies what the disk holds and a restore writes within the Company's limit. A backup makes
+    # nothing: a Company with no work disk yet, as on an install a release before #507 made (backed up before a drop,
+    # #1295), has its previous work folder read as it is, or an empty folder that goes with the copy.
+    if [ "$mode" = ro ] && [ ! -f "$(work_disk_folder "$name")/fs.img" ]; then
+      if docker volume inspect "$(old_work_volume "$name")" > /dev/null 2>&1; then
+        set -- -v "$(old_work_volume "$name"):/work/$name:ro" "$@"
+      else
+        set -- -v "/work/$name" "$@"
+      fi
+      continue
+    fi
     work_disk_up "$name" || [ $? -eq 4 ] || return 1
     set -- -v "$(work_volume "$name"):/work/$name:$mode" "$@"
   done

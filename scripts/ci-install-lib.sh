@@ -103,11 +103,15 @@ gateway_starts_count() {
   docker exec "$1" sh -ec 'wc -l < /opt/data/gateway-starts.log' 2> /dev/null | tr -d '[:space:]'
 }
 plugin_gateway_no_restart() {
-  local before=$1 after=$2
-  # Same revision: Compose may leave the healthy Engine running (0). A changed service/plugin: it starts once (1). Two or
-  # more, or a count falling, is a restart or a lost ledger.
-  [ -n "$before" ] && [ -n "$after" ] && [ "$after" -ge "$before" ] && [ "$((after-before))" -le 1 ]
+  local before=$1 after=$2 backed_up=${3:-no} most=1
+  # Same revision: Compose may leave the healthy Engine running (0). A changed service/plugin: it starts once (1). An
+  # update that backed the install up before a drop (#1295) stopped every Engine for the copy and started it again as it
+  # was, so it starts once more (2). More, or a count falling, is a restart or a lost ledger.
+  [ "$backed_up" != yes ] || most=2
+  [ -n "$before" ] && [ -n "$after" ] && [ "$after" -ge "$before" ] && [ "$((after-before))" -le "$most" ]
 }
+# Whether an update whose output is in $1 backed the install up before a drop and its backup passed its check (#1295).
+backed_up_before_drop() { if grep -qx 'The backup passed its check.' "$1"; then echo yes; else echo no; fi; }
 # The app image a source install runs, from its compose file's `web` service: CI loads the run's one build under this
 # tag and the release areas tag their test releases from it, so a tag change is made in that file alone (#411).
 web_image_tag() { sed -n '/^  web:$/,/^  [a-z]/s/^    image: //p' docker-compose.install.yml | head -n 1; }

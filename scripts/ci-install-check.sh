@@ -2145,10 +2145,11 @@ fi
 # The update to this release, as a stable install takes it: this release's two files in place of the old ones, then update.
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
 gateway_before=$(gateway_starts_count "$engine_before") || fail "the previous Engine's gateway starts are read before the update"
-sh install.sh update || fail "the update from $stable to this release"
+sh install.sh update > stable-update.log 2>&1 || { cat stable-update.log; fail "the update from $stable to this release"; }
+cat stable-update.log
 main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the update"
 gateway_after=$(gateway_starts_count "$(first_engine_id)") || fail "the updated Engine's gateway starts are read after the update"
-plugin_gateway_no_restart "$gateway_before" "$gateway_after" || fail "gtmworks restarts no gateway after the update"
+plugin_gateway_no_restart "$gateway_before" "$gateway_after" "$(backed_up_before_drop stable-update.log)" || fail "gtmworks restarts no gateway after the update"
 engine_node "$(first_engine_key)" - < "$root/scripts/check-install-update-first-start.mjs" \
   || fail "the update's first start leaves no copy of the plugin, no line enabling it and no section in any profile"
 [[ $(cat .install-release) == "$first" ]] || fail 'the update records this release'
@@ -2980,13 +2981,17 @@ web=$(compose ps -q web) worker=$(compose ps -q worker) engine=$(docker ps -q --
 cp .engines/first/.env engine.env.kept || fail "keep the first Engine's file"
 sed -i 's/^ENGINE_KEY=.*/ENGINE_KEY=damaged/' .engines/first/.env || fail "damage the first Engine's key in its file"
 cp "$root/release-dropping/docker-compose.install.yml" "$root/release-dropping/install.sh" . || fail 'the release files whose cutover drops a table in place'
+# The update to this release before it backed the install up too, if this release drops tables (#1296): only an archive
+# this update writes is read.
+find backups -name 'gtmworks-*' 2> /dev/null | sort > archives.before
 if sh install.sh update > update.log 2>&1; then fail_update 'the update whose backup fails its check must fail'; fi
 cp engine.env.kept .engines/first/.env && rm engine.env.kept || fail "put the first Engine's file back"
 grep -Fq 'This update drops tables (99999999999999_backup_before_drop_cutover.sql)' update.log || fail_update 'the update says it drops tables and backs up first'
 grep -Fq "The backup's Engine first has no usable key." update.log || fail_update 'the backup check names why it failed'
 grep -Fq 'did not pass its check (above), so this update stopped before any migration' update.log || fail_update 'the update says its backup failed its check and nothing was migrated'
 if grep -q '^Backup: ' update.log; then fail_update 'an archive that failed its check is never named as the backup'; fi
-[[ -z $(find backups -name 'gtmworks-*.tgz' 2> /dev/null) && -n $(find backups -name 'gtmworks-*.tgz.failed-check') ]] \
+written=$(find backups -name 'gtmworks-*' 2> /dev/null | sort | comm -13 archives.before -)
+[[ -n $written && -z $(grep -v '\.tgz\.failed-check$' <<< "$written") ]] \
   || fail_update 'the archive that failed its check keeps a name no restore or pruning takes for a backup'
 rm -f backups/*.failed-check
 if grep -Fq 'Applying migration:' update.log; then fail_update 'the update whose backup fails its check applies no migration'; fi
