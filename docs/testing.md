@@ -179,7 +179,10 @@ starts the local Supabase stack first reserves its ports (`scripts/ci-runner.mjs
   and every step must succeed (`scripts/ci-verdict.mjs`). The install proof is one stage (#406): its matrix is red when
   any area failed or was cancelled, and it passes skipped only when the install proof was not asked for. The chat's open
   time is one stage too (#421): it passes skipped only when the browser suite was not asked for. The
-  profile-size measurement is no stage: `check` never waits for it (#408).
+  profile-size measurement is no stage: `check` never waits for it (#408). On a pull request, `check` first fails a
+  body that leaves a box unticked (`scripts/pr-body-ticked.mjs`, #1332): the ticket's acceptance list, the Hermes
+  charter included, is ticked before it opens. It reads the body the event carried, so a body ticked later is read by
+  the next push.
 - Every test runs offline (#266). `tests/offline.mjs` holds one table of what is local: `localhost`, the special-use
   names `.localhost`, `.test`, `.example` and `.invalid` (RFC 6761, never delegated), loopback and unspecified
   addresses, and Unix sockets; everything else is outside, `example.com` and private LAN addresses included. `npm test`

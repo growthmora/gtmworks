@@ -18,6 +18,23 @@ The repo is `omarabdo516/gtmworks`; `gh` infers it from `git remote -v` inside a
 
 File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. In a fork, `gh` can default to the upstream parent, so before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner` and confirm it with the user if it is not their repo.
 
+## The Hermes charter
+
+Every ticket and spec filed in this repo ends with the Hermes charter below, word for word (#1332, [ADR 0044](../adr/0044-hermes-is-never-patched-and-every-ticket-carries-its-charter.md)). Its writer fills in the Home line from the pinned Engine's source or Hermes Desktop's, choosing one of its four answers. A ticket whose writer cannot fill the Home line is not ready: it does not get `ready-for-agent`.
+
+```markdown
+## Hermes charter
+
+Every gtmworks ticket carries these lines, and they are part of its acceptance list.
+
+- [ ] **Home.** <one of: "Hermes has it: <file or route in the pinned Engine or in Hermes Desktop>" · "New work of Agents: built in gtmworks's plugin, beside Hermes's code" · "About people: <what>" · "A removal">
+- [ ] Nothing in the change is a second copy of something Hermes already has, and gtmworks stores nothing that Hermes keeps.
+- [ ] Hermes's own code and image are not changed: no patch, no fork. The Engine stays the pinned release as published.
+- [ ] Anything met on the way that Hermes lacks and that is not about people (who they are, their Role, what they may see, who wrote, who approved) is not built here: it is written on this issue for Omar.
+
+The pull request is opened only when every line of this ticket's acceptance list, these four included, is ticked in the pull request's body with where it was proved (a test, a file and line, a screenshot).
+```
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_

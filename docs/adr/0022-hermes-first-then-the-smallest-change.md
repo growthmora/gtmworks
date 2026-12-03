@@ -1,9 +1,11 @@
 ---
-status: accepted
+status: accepted, item 3 amended by ADR 0044
 date: 2026-11-20
 ---
 
 # Hermes first, then the smallest change
+
+> Amended by [ADR 0044](0044-hermes-is-never-patched-and-every-ticket-carries-its-charter.md) (Omar, 2026-12-03, #1332): item 3's last step is ended. Hermes's own code and image are never patched; what Hermes needs and lacks is a setting, a plugin, a skill or an API call, or it is asked of Hermes's maintainers. Item 4's patch and the consequences about patches no longer apply.
 
 Omar's decision of 2026-11-20. It widens [ADR 0010](0010-hermes-ships-inside-the-gtmworks-install-and-is-the-engine.md) and [ADR 0017](0017-hermes-keeps-skills-knowledge-rules-steps-and-usage.md) from data to every feature: gtmworks is Hermes plus the team layer and the UI, so a feature Hermes already has is reached, not rebuilt.
 
