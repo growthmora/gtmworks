@@ -45,7 +45,7 @@ export async function GET(request:NextRequest) {
   // The open card a reader that comes back still draws (#878), checked against the Run's record on its first read.
   const heldKind=params.get('held'); const heldId=params.get('heldId');
   const held=(heldKind==='question'||heldKind==='permission')&&heldId&&/^[\w@-]{1,120}$/.test(heldId)?{kind:heldKind,id:heldId} as const:null;
-  if(!company||!isUuid(company)||!conversation||!isUuid(conversation)) return refuse('conversationFailed',400);
+  if(!isUuid(company)||!isUuid(conversation)) return refuse('conversationFailed',400);
   if(!await routeAllowed(db,'app/api/conversation-live/route.ts','GET',company,user.id)) return refuse('conversationNotAllowed',403);
   // Only the Conversation's own person: the row is read with their session and named as theirs.
   const {data:found}=await db.from('conversations').select('id,agent_id,open_runs,unseen_run,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',user.id).maybeSingle<{id:string,agent_id:string|null,open_runs:string[]|null,unseen_run:string|null,hermes_session_id:string|null}>();

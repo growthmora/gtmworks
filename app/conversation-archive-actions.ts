@@ -15,7 +15,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 export const archiveConversations=withActionLog('archiveConversations',async function archiveConversations(company:string,intent:ArchiveIntent,chats:string[]):Promise<ArchiveAnswer<string>> {
  const db=await supabase();
  if(!archiveIntents.includes(intent)||!await actionAllowed(db,'archiveConversations',company)) return {state:'refused'};
- const ids=(Array.isArray(chats)?chats:[]).map(String).filter(id=>isUuid(id)).slice(0,500);
+ const ids=(Array.isArray(chats)?chats:[]).filter(isUuid).slice(0,500);
  if(intent==='stops') {
   const {data,error}=await db.rpc('conversation_archive_stops',{c:company,chats:ids});
   if(error) { logActionFailure('archiveConversations',error); return {state:'refused'}; }
@@ -40,7 +40,7 @@ export const archiveConversations=withActionLog('archiveConversations',async fun
 export const renameConversation=withActionLog('renameConversation',async function renameConversation(company:string,chat:string,title:string):Promise<{state:'done',title:string}|{state:'invalid'|'refused'}> {
  const db=await supabase();
  const name=typeof title==='string'?title.replace(/\s+/g,' ').trim():'';
- if(!isUuid(String(chat))||!await actionAllowed(db,'renameConversation',company)) return {state:'refused'};
+ if(!isUuid(chat)||!await actionAllowed(db,'renameConversation',company)) return {state:'refused'};
  if(!name||Array.from(name).length>100) return {state:'invalid'};
  const {titleConversation}=await import('@/lib/conversation-session-marks');
  const answer=await titleConversation(db,company,chat,name);
@@ -55,7 +55,7 @@ export const renameConversation=withActionLog('renameConversation',async functio
 // Conversation that is not theirs is `refused`, as anything else is.
 export const deleteConversation=withActionLog('deleteConversation',async function deleteConversation(company:string,chat:string):Promise<{state:'done'}|{state:'busy'|'kept'|'down'|'half'|'refused'}> {
  const db=await supabase();
- if(!isUuid(String(chat))||!await actionAllowed(db,'deleteConversation',company)) return {state:'refused'};
+ if(!isUuid(chat)||!await actionAllowed(db,'deleteConversation',company)) return {state:'refused'};
  const {deleteConversation:remove}=await import('@/lib/conversation-session-marks');
  const answer=await remove(db,company,chat).catch(()=>'unreachable' as const);
  if(answer==='deleted') return {state:'done'};

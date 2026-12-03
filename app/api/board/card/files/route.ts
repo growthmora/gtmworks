@@ -26,7 +26,7 @@ export async function POST(request:NextRequest) {
   if(!request.headers.get('content-type')?.startsWith('multipart/form-data')||crossSiteWrite(request.headers)) return reply({error:'cardNotAllowed'},403);
   if(bodyLengthRefused(request.headers.get('content-length'),cardFileLimit+formRoom)) return reply({error:'cardFileTooLarge'},413);
   const company=request.nextUrl.searchParams.get('company'); const card=request.nextUrl.searchParams.get('card');
-  if(!company||!isUuid(company)||!isTaskId(card)) return reply({error:'cardInvalid'},400);
+  if(!isUuid(company)||!isTaskId(card)) return reply({error:'cardInvalid'},400);
   const refused=await notAllowed({db,person:user.id,company},await routePermission(db,file,'POST',company,user.id),'card'); if(refused) return refused;
   const chosen=(await request.formData()).get('file');
   if(!(chosen instanceof File)) return reply({error:'cardFileInvalid'},400);

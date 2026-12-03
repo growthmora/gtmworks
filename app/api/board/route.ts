@@ -15,7 +15,7 @@ export async function GET(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'boardNotAllowed'},401);
   const company=request.nextUrl.searchParams.get('company');
-  if(!company||!isUuid(company)) return reply({error:'boardInvalid'},400);
+  if(!isUuid(company)) return reply({error:'boardInvalid'},400);
   const allowed=await routePermission(db,'app/api/board/route.ts','GET',company,user.id);
   if(allowed==='failed') return reply({error:'boardUnreachable'},503);
   if(allowed!=='allowed') return reply({error:'boardNotFound'},404);

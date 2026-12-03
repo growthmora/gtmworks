@@ -22,7 +22,7 @@ export async function GET(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'sidebarRefused'},401);
   const company=request.nextUrl.searchParams.get('company');
-  if(!company||!isUuid(company)) return reply({error:'sidebarInvalid'},400);
+  if(!isUuid(company)) return reply({error:'sidebarInvalid'},400);
   // A poll for another reader than the one signed in now (another tab changed the account) gets nothing: their page
   // keeps what it shows until it is drawn again for the reader who is signed in.
   const person=request.nextUrl.searchParams.get('person');

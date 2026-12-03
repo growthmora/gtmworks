@@ -33,7 +33,7 @@ export async function GET(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'routineNotAllowed'},401);
   const company=request.nextUrl.searchParams.get('company'); const agent=request.nextUrl.searchParams.get('agent');
-  if(!company||!isUuid(company)||!agent||!isUuid(agent)) return reply({error:'routineInvalid'},400);
+  if(!isUuid(company)||!isUuid(agent)) return reply({error:'routineInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-routines/route.ts','GET',company,user.id)) return reply({error:'routineNotAllowed'},403);
   const routine=request.nextUrl.searchParams.get('routine');
   if(routine!==null) {

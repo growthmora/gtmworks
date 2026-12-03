@@ -41,7 +41,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
   const asked=readyRoleAsk((await getI18n()).language,body.role,companyName);
   body={...body,message:asked};
  }
- if(![body.conversation,body.sendKey].every(value=>isUuid(value))||body.agent!==undefined&&!isUuid(body.agent)) return refuse('conversationFailed',400);
+ if(![body.conversation,body.sendKey].every(isUuid)||body.agent!==undefined&&!isUuid(body.agent)) return refuse('conversationFailed',400);
  if(body.card!==undefined) return refuse('conversationFailed',400);
  if(body.rerun!==undefined&&body.rerun!==true&&body.rerun!=='true') return refuse('conversationFailed',400);
  if(body.messageId!==undefined&&!(typeof body.messageId==='number'&&Number.isSafeInteger(body.messageId)&&body.messageId>=0)&&!(typeof body.messageId==='string'&&/^\d{1,15}$/.test(body.messageId))) return refuse('conversationFailed',400);

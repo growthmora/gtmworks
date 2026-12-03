@@ -23,7 +23,7 @@ export async function GET(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'agentPermissionNotAllowed'},401);
   const company=request.nextUrl.searchParams.get('company'); const agent=request.nextUrl.searchParams.get('agent');
-  if(!company||!isUuid(company)||!agent||!isUuid(agent)) return reply({error:'agentPermissionInvalid'},400);
+  if(!isUuid(company)||!isUuid(agent)) return reply({error:'agentPermissionInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-permissions/route.ts','GET',company,user.id)) return reply({error:'agentPermissionNotAllowed'},403);
   const read=await readAgentPermissions(db,{company,agent});
   return read.state==='found'?reply({permissions:read.permissions}):refused(read.state);

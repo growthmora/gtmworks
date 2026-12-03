@@ -19,7 +19,7 @@ export async function GET(request:NextRequest) {
   const company=params.get('company'); const agent=params.get('agent');
   const offset=Number(params.get('offset')??0);
   const run=params.get('run');
-  if(!company||!isUuid(company)||!agent||!isUuid(agent)||!Number.isSafeInteger(offset)||offset<0||run!==null&&!/^[\w.:-]{1,200}$/.test(run)) return refuse('teamChatFailed',400);
+  if(!isUuid(company)||!isUuid(agent)||!Number.isSafeInteger(offset)||offset<0||run!==null&&!/^[\w.:-]{1,200}$/.test(run)) return refuse('teamChatFailed',400);
   if(!await routeAllowed(db,'app/api/team-chat/route.ts','GET',company,user.id)) return refuse('teamChatNotAllowed',403);
   const page=await teamChatPage(db,{company,agent,make:false,offset,...(run?{run}:{})});
   if(page.state==='missing') return refuse('teamChatNotFound',404);

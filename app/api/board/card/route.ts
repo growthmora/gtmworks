@@ -16,7 +16,7 @@ export async function GET(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'cardNotAllowed'},401);
   const company=request.nextUrl.searchParams.get('company'); const card=request.nextUrl.searchParams.get('card');
-  if(!company||!isUuid(company)||!isTaskId(card)) return reply({error:'cardInvalid'},400);
+  if(!isUuid(company)||!isTaskId(card)) return reply({error:'cardInvalid'},400);
   const allowed=await routePermission(db,'app/api/board/card/route.ts','GET',company,user.id);
   if(allowed==='failed') return reply({error:'cardUnreachable'},503);
   if(allowed!=='allowed') return reply({error:'cardNotFound'},404);
