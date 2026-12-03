@@ -40,6 +40,8 @@ rm -rf .install-lock
 mkdir .install-lock
 fi
 resume=no
+# Whether the backup before a drop stopped what serves (backup_before_drop): it starts again however the run ends.
+backup_stopped=no
 worker_stopped=no
 # The Engines that started in this run; a failed run rejoins only their networks after it starts the worker again (#1056).
 started_engines=
@@ -50,6 +52,8 @@ engine_files=
 cleanup() {
   status=$?
   trap - EXIT
+  # A run that stopped the release that serves to back it up before a drop starts it again as it was, never recreated.
+  if [ "$backup_stopped" = yes ]; then started_again || status=1; fi
   # Only an install that had an Engine folder before this run starts its Engines again: a run that refused, or a backup of
   # an install the previous release made, must never write .engines/first/.env itself (#378, C13).
   if [ "$resume" = yes ]; then compose up -d --wait --wait-timeout 300 || status=1; if [ -f "$(engine_folder first)/.env" ]; then engines_up || status=1; fi; fi
@@ -1511,6 +1515,120 @@ apply_migrations() {
     sleep 1
   done
 }
+# The Engines this install's Companies name, read while the database still runs (#378, C4): a restore needs every one of
+# them, so the archive carries their folders in engines.list. The read must succeed: an empty list here would quietly
+# leave the restore's check with nothing to require. An install from before the Engine records is refused before this.
+backup_engines_list() {
+  compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+    'select e.address from public.company_engines e join public.companies c on c.engine_id=e.id order by e.address;' \
+    > .install-lock/addresses || return 1
+  sed -n 's#^http://gtmworks-engine-\([a-z0-9-]*\):8642$#\1#p' .install-lock/addresses | sort -u > .install-lock/engines.list || return 1
+}
+# The archive of the whole install in $1, written once the stack and every Engine with its sandbox are stopped: it sets
+# archive to its path. A copy that fails leaves no archive.
+backup_archive() {
+  mkdir -p "$1" || return 1
+  # BusyBox tar applies the last -C to every entry, so keep all paths under one root. Every Company runs on its own
+  # Engine (ADR 0018), so every Engine's data volume goes in, one folder per Engine under engines/ (#386): each
+  # Company's Agents, profiles, rules, knowledge, skills, memory and history live in its own Engine's volume, and each
+  # Engine's key lives in .engines/ (#385), so a restore brings back an Engine that answers to the same key. An install
+  # that has not run this installer yet has no .engines/; its key is in .env.install. engines.list names the Engines the
+  # Companies name, so a restore can refuse an archive that would leave one of them out (#378, C4).
+  # Every Company's work folder goes in too, under work/ by its Engine folder's name (#399), without the tool caches an
+  # Agent's commands leave in it (`.cache`, `node_modules`, `__pycache__`): each one found under work/ is excluded by its
+  # own path, so a file of the same name anywhere else in the archive (an upload in Storage) is kept. Caches outside the
+  # work folder live on the sandbox's own disk, which nothing keeps. A restore refuses an archive with a link member, so
+  # the links an Agent makes in a work folder stay out too: each symbolic link, and every name of a file with several
+  # but its first, which keeps the file itself. A name inside a cache counts for none, so a file linked from a cache keeps
+  # its name outside it.
+  mkdir -p .engines || return 1
+  volumes ro -v "$PWD/.env.install:/.env.install:ro" -v "$PWD/.engines:/.engines:ro" \
+    -v "$PWD/.install-lock/engines.list:/engines.list:ro" alpine:3.21 sh -ec '
+      cd /
+      {
+        find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -print
+        find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -o -type l -print
+        find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -o -type f -links +1 -exec stat -c "%i %n" {} + \
+          | sort -n | awk "seen[\$1]++ { sub(/^[0-9]+ /, \"\"); print }"
+      } > /tmp/caches
+      tar -czf - -X /tmp/caches -C / var/lib/postgresql/data etc/postgresql-custom var/lib/storage engines work .env.install .engines engines.list
+    ' > .install-lock/backup.tgz || return 1
+  archive="$1/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$.tgz"
+  mv .install-lock/backup.tgz "$archive" || return 1
+}
+# A cutover whose first line is `-- drops tables` drops tables for good: ADR 0036 item 6 drops one only after a full
+# backup that was checked (#1295). So a run that would apply such a cutover the database has not applied yet backs up the
+# whole install before its first migration, as `backup` does and where it puts one (backups/), checks the archive as a
+# restore does, and names it. The containers the copy stops are the release that still serves: they start again as
+# they were, never recreated from this release's files. A backup that is not written, or fails its check, stops the run
+# before any migration, so nothing is dropped and that release keeps serving. A fresh database has nothing to drop, and
+# a run with no such cutover to apply takes no backup.
+backup_before_drop() {
+  marked=
+  for file in supabase/migrations/*_cutover.sql; do
+    [ -f "$file" ] && [ "$(head -n 1 "$file")" = '-- drops tables' ] || continue
+    marked="$marked ${file##*/}"
+  done
+  [ -n "$marked" ] || return 0
+  recorded=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+    "select to_regclass('gtmworks_install.schema_migrations') is not null;") \
+    || { echo 'Could not read which migrations this database has applied, so nothing was migrated: start gtmworks, then run this again.' >&2; return 1; }
+  [ "$recorded" = t ] || return 0
+  compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+    'select name from gtmworks_install.schema_migrations;' > .install-lock/applied \
+    || { echo 'Could not read which migrations this database has applied, so nothing was migrated: start gtmworks, then run this again.' >&2; return 1; }
+  dropping=
+  for name in $marked; do grep -Fxq "$name" .install-lock/applied || dropping="$dropping $name"; done
+  [ -n "$dropping" ] || return 0
+  # An install the previous release made runs its one Engine in the install project, which no backup of this release
+  # holds (#378, C6): it moves to its own Engine with an update that drops nothing first.
+  if previous_release_engine; then
+    echo "This update drops tables (${dropping# }), and its backup cannot hold the Engine this install still runs in its old container. Nothing was migrated, and the release you run keeps serving: update to v0.3.0 first, then run this update again." >&2
+    return 1
+  fi
+  echo "This update drops tables (${dropping# }): it backs up the whole install first, and checks the backup. Every service, Engine and work sandbox stops for the copy and starts again as it was."
+  backup_engines_list || { echo "Could not read this install's Engine records, so nothing was backed up or migrated." >&2; return 1; }
+  # What runs now is what starts again: the install's services and every Engine and work sandbox.
+  { compose ps -q --status running && for name in $(engine_names); do
+      docker ps -q --filter "name=^$(engine_project "$name")$" --filter status=running
+      docker ps -q --filter "name=^$(sandbox_container "$name")$" --filter status=running
+    done; } > .install-lock/backup-stopped \
+    || { echo 'Could not list what runs, so nothing was backed up or migrated.' >&2; return 1; }
+  backup_stopped=yes
+  engine_stop
+  engines_stopped || return 1
+  compose stop || { echo 'The services did not all stop for the backup, so nothing was migrated; what was stopped starts again.' >&2; return 1; }
+  backup_archive "$PWD/backups" || { echo 'The backup could not be written (is the disk full?), so nothing was migrated: what was stopped starts again, and the release you run keeps serving.' >&2; return 1; }
+  started_again || return 1
+  if ! check_backup "$archive"; then
+    echo "The backup $archive did not pass its check (above), so this update stopped before any migration: nothing was dropped, and the release you run keeps serving. That archive cannot be restored; remove it, then run the update again." >&2
+    return 1
+  fi
+  rm -f .install-lock/backup.tgz
+  echo "Backup: $archive"
+  echo 'The backup passed its check.'
+}
+# What the backup before a drop stopped, started again as it was: `compose start` and `docker start` recreate nothing, so
+# the release that serves keeps its own containers. Each must be running, and healthy where it has a health check.
+started_again() {
+  compose start > /dev/null || true
+  status_again=0
+  while read -r container; do
+    [ -n "$container" ] || continue
+    [ "$(docker inspect -f '{{.State.Running}}' "$container" 2> /dev/null)" = true ] || docker start "$container" > /dev/null || status_again=1
+  done < .install-lock/backup-stopped
+  while read -r container; do
+    [ -n "$container" ] || continue
+    seconds=${GTMWORKS_ENGINE_WAIT:-300}
+    until [ "$(docker inspect -f '{{.State.Running}} {{if .State.Health}}{{.State.Health.Status}}{{else}}healthy{{end}}' "$container" 2> /dev/null)" = 'true healthy' ]; do
+      seconds=$((seconds-1))
+      [ "$seconds" -gt 0 ] || { status_again=1; echo "The container $container did not start again after the backup: run the install command again." >&2; break; }
+      sleep 1
+    done
+  done < .install-lock/backup-stopped
+  [ "$status_again" = 0 ] || return 1
+  backup_stopped=no
+}
 # The one check of a backup archive, made before anything stops or changes: only the backup's own entries, none outside
 # it, each of them present, and every Company's Engine with its data and a usable key (#378, T4). It sets engines_layout,
 # hermes_data and engine_keys for the restore that follows. get.sh runs it as `check-restore`, so a restore --version asks
@@ -1641,45 +1759,13 @@ if [ "$operation" = backup ]; then
   # The stack starts again after the copy, every Engine included, and an install the previous release made has its
   # Engine key moved into the Engine's own file then (#385).
   complete_env "$PWD/.env.install"
-  # The Engines this install's Companies name, read while the database still runs (#378, C4): a restore needs every one of
-  # them, so the archive carries their folders in engines.list. The read must succeed: an empty list here would quietly
-  # leave the restore's check with nothing to require. An install from before the Engine records was refused above.
-  compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
-    'select e.address from public.company_engines e join public.companies c on c.engine_id=e.id order by e.address;' \
-    > .install-lock/addresses \
+  backup_engines_list \
     || { echo "Could not read this install's Engine records: start gtmworks (sh scripts/install.sh), then run this again. Nothing was archived." >&2; exit 1; }
-  sed -n 's#^http://gtmworks-engine-\([a-z0-9-]*\):8642$#\1#p' .install-lock/addresses | sort -u > .install-lock/engines.list || exit 1
   resume=yes
   engine_stop
   engines_stopped || exit 1
   compose stop
-  # BusyBox tar applies the last -C to every entry, so keep all paths under one root. Every Company runs on its own
-  # Engine (ADR 0018), so every Engine's data volume goes in, one folder per Engine under engines/ (#386): each
-  # Company's Agents, profiles, rules, knowledge, skills, memory and history live in its own Engine's volume, and each
-  # Engine's key lives in .engines/ (#385), so a restore brings back an Engine that answers to the same key. An install
-  # that has not run this installer yet has no .engines/; its key is in .env.install. engines.list names the Engines the
-  # Companies name, so a restore can refuse an archive that would leave one of them out (#378, C4).
-  # Every Company's work folder goes in too, under work/ by its Engine folder's name (#399), without the tool caches an
-  # Agent's commands leave in it (`.cache`, `node_modules`, `__pycache__`): each one found under work/ is excluded by its
-  # own path, so a file of the same name anywhere else in the archive (an upload in Storage) is kept. Caches outside the
-  # work folder live on the sandbox's own disk, which nothing keeps. A restore refuses an archive with a link member, so
-  # the links an Agent makes in a work folder stay out too: each symbolic link, and every name of a file with several
-  # but its first, which keeps the file itself. A name inside a cache counts for none, so a file linked from a cache keeps
-  # its name outside it.
-  mkdir -p .engines
-  volumes ro -v "$PWD/.env.install:/.env.install:ro" -v "$PWD/.engines:/.engines:ro" \
-    -v "$PWD/.install-lock/engines.list:/engines.list:ro" alpine:3.21 sh -ec '
-      cd /
-      {
-        find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -print
-        find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -o -type l -print
-        find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -o -type f -links +1 -exec stat -c "%i %n" {} + \
-          | sort -n | awk "seen[\$1]++ { sub(/^[0-9]+ /, \"\"); print }"
-      } > /tmp/caches
-      tar -czf - -X /tmp/caches -C / var/lib/postgresql/data etc/postgresql-custom var/lib/storage engines work .env.install .engines engines.list
-    ' > .install-lock/backup.tgz
-  archive="$destination/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$.tgz"
-  mv .install-lock/backup.tgz "$archive"
+  backup_archive "$destination" || exit 1
   echo "Backup: $archive"
   return
 elif [ "$operation" = restore ]; then
@@ -1932,6 +2018,7 @@ fi
 # checkout, and recorded before anything can make a Company's sandbox. It comes before the migrations (#397), so an
 # update whose image cannot be pulled stops with the schema as it was and the release it runs still serving.
 work_sandbox_image || exit 1
+backup_before_drop || exit 1
 apply_migrations
 if [ -z "$release_image" ]; then
   # Tests only (#406): CI's install jobs load the one image the `image` job built, under this compose file's own tag,

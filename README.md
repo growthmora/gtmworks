@@ -376,6 +376,16 @@ makes the install anew with that release, restores the archive and applies that
 release's migrations the archive predates (every Engine's data, now in the
 archive, goes back with it).
 
+An update whose release drops tables for good also backs itself up, with or
+without `--no-backup`: before its first migration it takes a full backup into
+`backups/`, as
+`gtmworks backup` does, checks it as a restore would, and prints `Backup:` and the
+archive's path. Every service, Engine and work sandbox stops for the copy and
+starts again as it was, still on the release you run. A backup that cannot be
+written or fails its check stops the update before any migration: nothing is
+dropped, the release you run keeps serving, and the message says why. An update
+that drops no table takes no backup of its own.
+
 An install made before each Company had its own Engine has every Company on the
 one Engine, and this release has no way to give each of them one. With one
 Company the update keeps that Company's Engine — its data volume and its key,
