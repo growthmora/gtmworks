@@ -27,7 +27,8 @@ starts the local Supabase stack first reserves its ports (`scripts/ci-runner.mjs
 - `changes` decides which suites a change needs (`scripts/ci-areas.mjs`, like Hermes `detect` and T3 Code `Changes`).
   A change to the CI definition itself (`ci.yml`, `ci.sh`, the area, verdict, runner and fast-runner scripts) or to `package.json`
   and its lock runs every suite; an empty, malformed or unreadable change list runs every suite; a push to `main` runs
-  every suite unless every changed file is a document.
+  every suite unless every changed file is a document, and so does a group of the merge queue over the group's own
+  change (#1219).
 - A draft pull request runs what a ready pull request runs (#405, replacing the draft rule of #333): the database,
   browser and install suites start when their own files change, on a draft as on a ready one, and `check` is red when
   one of them failed or was skipped while its files needed it. Marking a draft ready starts nothing by itself.
@@ -245,6 +246,25 @@ The tests that guard money, sign-in, permissions and Company isolation run as fo
   Company.
 - Every push to `main` runs all three, and a manual run with `-f e2e=true` runs the whole browser suite.
 
+## The merge queue (#1219)
+
+`main` takes pull requests through GitHub's merge queue (vault decision 0100), so it only holds a result tested
+together: two pull requests that each pass alone, such as two migrations with one version (#1071), no longer both
+merge. CI runs for each group (`merge_group`) by a push's rule: every suite unless every file of the group's change is
+a document; `check` and its verdict are the same, and the budgets, the profile-size measurement and the release run on
+a push to `main` only. A pull request's own run is unchanged. The queue's numbers, from the 20 latest green pushes to
+`main` (runs 46756841941 to 47018561618: 39 jobs each, `check` done in 17.5 min at the median and 54.8 min at the
+longest):
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Merge method | squash | as every pull request merges today |
+| Groups built at once | 2 | a full run is 39 jobs and the free plan runs 20 at once: a third group would only wait for runners and slow the two ahead |
+| Group size | 1 to 5, no wait for a fuller group | a lone pull request starts at once; a red group removes the failing pull request and runs again every group built after it, so a larger group costs more reruns than it saves |
+| Status check timeout | 85 min | 1.5 times the longest measured run to `check` (54.8 min), rounded up, as CI's job timeouts are set (#410) |
+| Only merge non-failing pull requests | on | a group whose `check` is red removes its pull requests |
+| Branches must be up to date | off | the queue tests the combined tree; with 14 pull requests open, each merge would rerun all the others (decision 0100) |
+
 ## Every suite, before and after (#76)
 
 Minutes are the median job time over the last 10 completed pull request CI runs before this change (runs 43608434472 to
@@ -311,8 +331,7 @@ its report. After the browser suite, in a run on `main`, the `flaky-record` job 
 opens an issue labelled `flaky` and `needs-triage`, titled `Flaky browser test: <file> › <name>`, or uses the open one
 with that title, and adds a comment with the run, each shard and the first line of the failure. The same test met again
 adds another comment to the same issue. A pull request's own run records nothing, so a fault the pull request
-introduced is not filed as the test's. A run for a group of the merge queue records the same way once the queue starts
-the workflow (`merge_group`); the job already accepts it. `check` does not wait for the job, and no step of it can
+introduced is not filed as the test's. A run for a group of the merge queue (`merge_group`) records the same way. `check` does not wait for the job, and no step of it can
 change the run's verdict.
 
 The retry stays, and nothing is set aside by itself. Triage reads the issue and chooses: fix the test at its cause, or
