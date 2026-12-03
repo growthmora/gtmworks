@@ -1,8 +1,9 @@
 // The settings write probe of #1212 (spec #1126, vault decision 0099), on the pinned Engine: what a write of one key of
 // a profile's settings does for a setting of each type (text, number, yes/no, choice), for a value of the wrong type or
 // outside its choices, and for a key the managed configuration holds; and whether the next Run uses the new value with
-// no restart. A key is written as gtmworks writes one (lib/engine-settings.mjs writeSetting): PUT /api/config with the
-// one key alone, then the saved values read back (include_defaults=false). Nothing is written but one profile's settings.
+// no restart (the time zone with gtmworks's plugin clearing the Engine's cached zone for each new prompt, #1245). A key
+// is written as gtmworks writes one (lib/engine-settings.mjs writeSetting): PUT /api/config with the one key alone, then
+// the saved values read back (include_defaults=false). Nothing is written but one profile's settings.
 import {main,makeProfile,manage,must,startRun,waitRun,restartEngine,engine} from '../engine-stack/engine.mjs';
 
 const profile='ag-0000000000000000000000000012120';
@@ -63,6 +64,14 @@ await main(async()=>{
  await step('W4 the next Run after memory off, pirate and Pacific/Kiritimati are written, no restart:','REPLY two');
  await write('memory.memory_enabled',true);
  await step('W4 the next Run after memory on again, no restart:','REPLY three');
+ // #1245: one zone to another after a Run has read the first, which the Engine's per-process cache held before the
+ // plugin cleared it for each new prompt.
+ await write('timezone','Africa/Cairo');
+ const cairo=await sent('Africa/Cairo'); const kiritimati=await sent('Pacific/Kiritimati');
+ await run('REPLY three b');
+ say('W4 the next Run after Africa/Cairo is written over Pacific/Kiritimati, no restart: the Run sent Africa/Cairo',
+  await sent('Africa/Cairo')-cairo,'Pacific/Kiritimati',await sent('Pacific/Kiritimati')-kiritimati);
+ await write('timezone','Pacific/Kiritimati');
  // W5. The time zone after a restart of the Engine, and on a profile whose first Run comes after the write.
  await restartEngine();
  await step('W5 the first Run after a restart:','REPLY four');

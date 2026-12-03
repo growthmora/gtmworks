@@ -84,11 +84,12 @@ part the config holds, both have their value.
 **A write of one key of any type is answered `{"ok":true}` and saved exactly as sent, whatever its type or choices:
 the Engine checks neither, so gtmworks checks a value against the description's type and choices before it writes. A
 key the managed configuration holds is answered the same and not saved. The next Run uses a new value with no restart
-where the Run reads it per Run (memory on); the time zone is read once per Engine process; the personality is not
-read by a Run made through the Run API at all.**
+where the Run reads it per Run (memory on); the time zone is read once per Engine process, so gtmworks's plugin
+clears the Engine's cached zone for each new prompt (#1245) and the next Run reads it with no restart; the personality
+is not read by a Run made through the Run API at all.**
 
 Measured on 2026-12-02 on the same pinned image, on a throwaway Engine with the install's managed configuration and the
-stack's fake model. A key is written as `lib/engine-settings.mjs` writes one: `PUT /api/config?profile=` with the one
+stack's fake model; W4 and W5 again on 2026-12-03 with the plugin of #1245, whose lines are below. A key is written as `lib/engine-settings.mjs` writes one: `PUT /api/config?profile=` with the one
 key alone, then the saved values read back (`include_defaults=false`). Run it again with
 `sh docs/engine-probes/settings-schema/write-run.sh` (about three minutes, one Engine restart).
 
@@ -97,13 +98,14 @@ key alone, then the saved values read back (`include_defaults=false`). Run it ag
 | W1 | What does a write of one key do, for a text, a number, a yes/no and a choice? | Each is answered `200 {"ok":true}`, saved as sent and read back as sent (`display.personality`, `memory.memory_char_limit`, `memory.memory_enabled`, `timezone`). Only the written key is added to the profile's saved values; nothing else is written beside it. |
 | W2 | And a value of the wrong type, or outside a setting's choices? | **Saved as sent, answered as success.** Text for a number (`"many"`), text for a yes/no (`"no"`), a time zone that is not one of the 486 choices, and `warp` for `agent.service_tier` are each kept. The Engine's config route does not check a value against its own description, so gtmworks refuses such a value before any call. |
 | W3 | What does a write do to a key the managed configuration holds? | **Answered `200 {"ok":true}` and not saved**: `bot_desktop.auto_start` written `false` is absent from the saved values and still reads `true`, the managed value. Read back, the write is a value the Engine did not keep; the route refuses a held key before it gets that far. |
-| W4 | Does the next Run use the new value, with no restart? | **Memory on: yes.** Written off, the next Run's prompt says "the built-in notes store is disabled"; written on again, the next says "You have persistent memory". **The time zone: no.** A Run reads it once per Engine process (`hermes_time._timezone_entry`, cached by the config file's path, never cleared by a config write), so after a Run has read it a written zone is not in the next Run's prompt. **The personality: never.** A Run through the Run API takes its system prompt from the Run's own instructions (`gateway/platforms/api_server_runs.py`, `ephemeral_system_prompt=instructions`); `display.personality` is read by the messaging gateway and the Engine's own chat (`gateway/run_config_loaders.py`), so `pirate`'s words are in no Run's prompt. |
-| W5 | When does a written time zone reach a Run? | After the Engine restarts (the first Run after it names the zone), or on a profile whose first Run comes after the write. |
+| W4 | Does the next Run use the new value, with no restart? | **Memory on: yes.** Written off, the next Run's prompt says "the built-in notes store is disabled"; written on again, the next says "You have persistent memory". **The time zone: yes, through gtmworks's plugin (#1245).** The Engine alone reads it once per Engine process (`hermes_time._timezone_entry`, cached by the config file's path, never cleared by a config write), so after a Run had read it a written zone was not in the next Run's prompt. The plugin's prompt section is rendered for each new prompt just before the line that names the zone (`agent/system_prompt.py` `build_system_prompt_parts`) and calls `hermes_time.reset_cache()` first, so the next Run names the zone just written, also one zone written over another. **The personality: never.** A Run through the Run API takes its system prompt from the Run's own instructions (`gateway/platforms/api_server_runs.py`, `ephemeral_system_prompt=instructions`); `display.personality` is read by the messaging gateway and the Engine's own chat (`gateway/run_config_loaders.py`), so `pirate`'s words are in no Run's prompt. |
+| W5 | When does a written time zone reach a Run? | With the plugin, the next Run (W4). Without it, only after the Engine restarts (the first Run after it names the zone), or on a profile whose first Run comes after the write; both still hold. |
 
 What it means for the tab: a change is checked against the description's type and choices before the write, a held key
 and a refused family are refused before the write, and a write is shown as kept only when the saved value reads back
 equal. The time zone and the personality are kept by the Engine and read back as kept; when they reach a Run is the
-Engine's, as W4 and W5 say: #1245 (the time zone) and #1246 (the personality) take those up.
+Engine's, as W4 and W5 say: the time zone reaches the next Run through the plugin (#1245), and #1246 takes up the
+personality.
 
 ```
 engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
@@ -119,8 +121,9 @@ settings-write: W2 select(5 choices) outside its choices agent.service_tier <- "
 settings-write: W3 bot_desktop.auto_start reads before the write: true
 settings-write: W3 held boolean bot_desktop.auto_start <- false | answered 200 {"ok":true} | saved undefined | read true
 settings-write: W4 a Run with memory on, no personality, no time zone: completed | the Run sent: memory on 1 memory off 0 the time zone 0 the personality 0
-settings-write: W4 the next Run after memory off, pirate and Pacific/Kiritimati are written, no restart: completed | the Run sent: memory on 0 memory off 1 the time zone 0 the personality 0
-settings-write: W4 the next Run after memory on again, no restart: completed | the Run sent: memory on 1 memory off 0 the time zone 0 the personality 0
+settings-write: W4 the next Run after memory off, pirate and Pacific/Kiritimati are written, no restart: completed | the Run sent: memory on 0 memory off 1 the time zone 1 the personality 0
+settings-write: W4 the next Run after memory on again, no restart: completed | the Run sent: memory on 1 memory off 0 the time zone 1 the personality 0
+settings-write: W4 the next Run after Africa/Cairo is written over Pacific/Kiritimati, no restart: the Run sent Africa/Cairo 1 Pacific/Kiritimati 0
 settings-write: W5 the first Run after a restart: completed | the Run sent: memory on 1 memory off 0 the time zone 1 the personality 0
 settings-write: W5 a fresh profile given the time zone before its first Run (written 200 ): the Run sent the time zone 1
 settings-write: engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
