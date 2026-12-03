@@ -14,7 +14,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 // Each state the service answers, with its status; the error code is the state's.
 const statuses:Record<string,number>={found:200,installed:200,updated:200,removed:200,invalid:400,notAllowed:403,notOwn:404,absent:404,
- exists:409,current:409,edited:409,noEngine:409,refused:422,unreachable:503};
+ exists:409,shared:409,current:409,edited:409,noEngine:409,refused:422,unreachable:503};
 function answer({state,...body}:{state:string,[key:string]:unknown}) {
  const status=statuses[state]??502;
  return status===200?reply({state,...body}):reply({error:`skillHub${state[0].toUpperCase()}${state.slice(1)}`,...(body.name?{name:body.name}:{})},status);
