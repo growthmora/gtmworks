@@ -4,9 +4,9 @@ Every Claude Code cloud session that builds a ticket brings the whole app up ins
 would before it pushes (Omar, 2026-11-21; #485). The repo owns every step, so it works on any Claude account with no
 setup of the account's own. Only the local stack's credentials are used: no production key, no outside call.
 
-CI walks the same journey too, in its own `cloud-verify` job (`./ci.sh cloud-verify`, #1221): whenever the browser
-suite runs, it brings this stack up and runs step 2, keeps the screenshots with the run, and the required `check` is red
-when the walk fails. That does not replace the walk here: a session still runs it before every push.
+CI walks the same journey too, in its own `cloud-verify` job (`./ci.sh cloud-verify`, #1221); when it runs and what it
+proves is in `docs/testing.md`, "What runs when". That does not replace the walk here: a session still runs it before
+every push.
 
 ## What already happened when the session started
 
@@ -91,7 +91,7 @@ from. Any email goes to the local inbox; a test that must name an outside addres
 
 ## The image and integration jobs
 
-`./ci.sh integration` (the browser suite; `--shard=1/6` for one of CI's shards) and `bash scripts/ci-image.sh` (the
+`./ci.sh integration` (the browser suite; `--shard=<i>/<n>` for shard i of n, as CI's matrix passes it) and `bash scripts/ci-image.sh` (the
 `image` job's build and health check) run in a cloud session as they do on CI's runner, with the stack from step 1 up.
 Every app image build goes through `scripts/docker-build.sh` (#562): the session's network re-signs every TLS connection
 with its own CA, which the VM's Node trusts through `NODE_EXTRA_CA_CERTS` and a container does not, so the helper hands

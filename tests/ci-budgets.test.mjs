@@ -66,3 +66,25 @@ test('the Supabase images cache job is no part of the full check: it never fails
   assert.equal(images['timeout-minutes'], 15, 'a key change has time to pull and save every image');
 });
 
+
+// #1222: CI is described in one place, docs/testing.md, and a number the workflow sets is written only in the workflow,
+// beside the run it was measured on. The places that describe CI copy no time limit and no shard count.
+test('no document that describes CI copies a time limit or the shard count the workflow sets', () => {
+  const docs = ['docs/testing.md', 'docs/agents/checks.md', 'docs/agents/cloud-verify.md', 'AGENTS.md'];
+  const shards = jobs.integration.strategy.matrix.shard.length;
+  const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+  for (const path of docs) {
+    const doc = readFileSync(path, 'utf8');
+    assert.doesNotMatch(doc, /^\|\s*Job\s*\|.*\|\s*Limit\s*\|$/m, `${path} keeps no table of time limits`);
+    assert.doesNotMatch(doc, /timeout-minutes/, `${path} names no job's timeout`);
+    assert.doesNotMatch(doc, new RegExp(`--shard=[^\\s\`]*/${shards}\\b|\\b(${shards}|${words[shards]}) shards\\b|all ${words[shards]} shards`, 'i'), `${path} copies no shard count`);
+    for (const [name, job] of Object.entries(jobs)) {
+      const limit = job['timeout-minutes'];
+      if (limit === undefined) continue;
+      assert.doesNotMatch(doc, new RegExp(`\`${name}\`[^\\n.]*?\\b${limit} min`), `${path} copies ${name}'s limit`);
+    }
+  }
+  // The workflow's header and the other two places point at the one description.
+  assert.match(text.split('\nname: CI\n')[0], /docs\/testing\.md, "What runs when"/);
+  for (const path of ['docs/agents/checks.md', 'docs/agents/cloud-verify.md']) assert.match(readFileSync(path, 'utf8'), /`docs\/testing\.md`, "What runs when"/, path);
+});

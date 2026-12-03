@@ -5,24 +5,40 @@ runs, the other test that also guards that promise, and the decision. `node scri
 rows as two tables, sorted by path, and `./ci.sh static` fails when a test file has no row, a row names no file, or a row
 file keeps two rows for its own file. A test is removed or merged only when another test
 already proves its promise, when it checks only implementation detail or wording nobody depends on, or when it re-proves a
-step every other test walks through. The first-run setup link (#50), the release install and update (decision 0015),
+step every other test walks through. The first-run setup link (#50), the release install and update (vault decision 0015),
 contrast, and the English/Arabic direction checks are never removed.
 
 ## What runs when: how CI runs them
 
-As Hermes and T3 Code run their CI (#76): a first job decides what runs, the fast layers run on every pull request, and
-the whole-app browser and install suites run only when their own area changed, on `main`, or when asked for by hand.
-Every job runs on a GitHub-hosted `ubuntu-latest` runner (decision 0038, #334). The measured navigation budgets run in
-their own `budgets` job, as they need a machine no other job shares; `ci.sh integration` leaves the `measured` project
-empty (`GTMWORKS_HOSTED_ELSEWHERE`). The budgets run on a push to `main` and on a manual run only, never on a pull
-request, and `check` does not wait for them (Omar, 2026-11-17, #257). No job compares a screenshot with an approved
-image: a screen is held to the design system (Omar, 2026-11-25, #805). The chat's open time needs a machine no shard shares too, so it runs in its own `chat-open` job, on a
-pull request too (#421): `ci.sh integration` leaves the `alone` project empty (`GTMWORKS_HOSTED_ELSEWHERE`), and
-`./ci.sh chat-open` runs it with one lane, one build and the one test. When the budgets fail on `main`, the `budgets` job
-opens or updates one issue labelled `budget-regression` that names each failed budget (`scripts/budget-regression.mjs`),
-or, when none failed, quotes the end of the job's output; a green push to `main` closes it (#1223). No pull request is
-blocked by it. A job that
-starts the local Supabase stack first reserves its ports (`scripts/ci-runner.mjs reserved-ports`, #225).
+This section is the one place that says which check proves what and when it runs (#1222, vault decision 0100). The
+workflow's header (`.github/workflows/ci.yml`), `docs/agents/checks.md` and `docs/agents/cloud-verify.md` point here and
+restate none of it. A number the workflow sets (a job's time limit, the shard count, the lanes a shard runs) is written
+only in the workflow, beside the run it was measured on: read it there. As Hermes and T3 Code run their CI (#76), a
+first job decides what runs. Every job runs on a GitHub-hosted `ubuntu-latest` runner (vault decision 0038, #334), and a
+job that starts the local Supabase stack first reserves its ports (`scripts/ci-runner.mjs reserved-ports`, #225).
+
+In the merge queue and on a push to `main`, "yes" means unless every changed file is a document; on a pull request a
+suite runs when its own files change, as the list below the table says.
+
+| Check | What it proves | Pull request | Merge queue | Push to `main` | Nightly | Release |
+|---|---|---|---|---|---|---|
+| `changes` | which suites a change needs | yes | yes | yes | | |
+| `fast` | lint, types, unused code, the catalogues, OpenAPI, the node tests, the screens as components | yes; the component step when screens, `lib/` or their tests change | yes | yes | `Time zones`: the node and component tests in two zones | |
+| `database` | the schema snapshot, row-level security, grants, migrations replayed on legacy data | when `supabase/` or a database test changes | yes | yes | | |
+| `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | with `database` or the browser suite | yes | yes | | |
+| `image` | the app image builds, once for the run | with the browser suite or the install proof | yes | yes | | |
+| `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | when the journeys' area changes | yes | yes | | |
+| `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | with the browser suite | yes | yes | | |
+| `cloud-verify` | the main journey, walked on the dev server a cloud session uses | with the browser suite | yes | yes | | |
+| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | when its own area changes | yes | yes | | |
+| `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the browser suite | after the browser suite | | |
+| `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | with the browser suite | | |
+| `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | with the install proof | | |
+| `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`) | yes, once the body's boxes are ticked | yes | yes | | |
+| `Release` (`release.yml`) | the commit's provenance, the image for both architectures, an install from the two release files alone | never | never | the main build, after CI's green push run | | a `vX.Y.Z` tag (`release-tag.yml`) |
+| `Design compare` | a screen beside its design reference, as an artifact; judges nothing | when the tool or the reference changes | | | | |
+
+A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list below says.
 
 - `changes` decides which suites a change needs (`scripts/ci-areas.mjs`, like Hermes `detect` and T3 Code `Changes`).
   A change to the CI definition itself (`ci.yml`, `ci.sh`, the area, verdict, runner and fast-runner scripts) or to `package.json`
@@ -79,11 +95,10 @@ starts the local Supabase stack first reserves its ports (`scripts/ci-runner.mjs
   first run, on the image the `image` job built, loaded from its artifact (a shard builds nothing, #403). Its dependencies and its browser come from the caches the `fast` job keeps, restored by the same keys (the
   lock file's hash for `node_modules`; Playwright's version and the runner image for the browser), and a miss installs
   Chromium alone: the runner image has its system packages and fonts, so no shard downloads a browser, a package or a
-  font during a run (#404). It runs as 10 shards at the same time (a matrix
-  passing `--shard=<i>/10` to `./ci.sh integration`, #335, which runs the spec files `scripts/browser-shards.mjs` gives
-  shard i, split by measured time, #653), each on a GitHub-hosted runner with stacks of
-  its own; the proxy suite runs in shard 1 only, and each shard uploads its screenshots, report and server logs under
-  its own number. `check` is green only when all ten shards passed: with fail-fast off, the matrix's one result is red
+  font during a run (#404). It runs as shards at the same time, as many as the workflow's matrix names (#335), each
+  running the spec files `scripts/browser-shards.mjs` gives it, split by measured time (#653), on a GitHub-hosted runner
+  with stacks of its own; the proxy suite runs in shard 1 only, and each shard uploads its screenshots, report and server
+  logs under its own number. `check` is green only when every shard passed: with fail-fast off, the matrix's one result is red
   when any shard is (`scripts/ci-verdict.mjs`). All of it runs when the journeys' own area changes: a browser spec or
   its helpers, the fake engines, the Playwright configs, the stacks it runs on (migrations, stack configuration, local
   default privileges, the first-run reset helpers, the image the proxy suite runs in), the seed, `public/`, and the code
@@ -91,7 +106,7 @@ starts the local Supabase stack first reserves its ports (`scripts/ci-runner.mjs
   and server actions, where the server checks permissions), `lib/` outside the catalogues, `worker/` and the root files
   the build and server read. Screens alone (the rest of `app/`, `components/`, the catalogues in `lib/messages/`) start
   no browser job on a pull request (#257). Its suite runs on `GTMWORKS_TEST_LANES`
-  lanes (four in CI), one per Playwright worker:
+  lanes (as many as the workflow sets), one per Playwright worker:
   each lane is a whole local Supabase stack and an app server of its own (`tests/lane.mjs`, `scripts/local-db.sh`,
   `scripts/web.sh`), so spec files run side by side and never share data.
   Each functional spec file starts from the seed (`tests/fresh-seed.ts`); tests inside one file still run in order.
@@ -102,7 +117,7 @@ starts the local Supabase stack first reserves its ports (`scripts/ci-runner.mjs
 - `chat-open` is the chat's open time (#346, #421) with a machine to itself, on a pull request too: `./ci.sh chat-open`
   starts one lane's stack, builds the app, and runs `npx playwright test --project=alone --no-deps`, so the test in
   `tests/chat-steps.spec.ts` measures the click-to-steps time with no other browser, stack or worker beside it. The
-  budget is one second (decision 0042) and is never raised. On the same quiet machine `tests/face-frames.spec.ts`
+  budget is one second (vault decision 0042) and is never raised. On the same quiet machine `tests/face-frames.spec.ts`
   measures sixteen moving faces on a CPU slowed four times: 50 frames a second or more, and no long task of their own
   (#697). A change to it runs it with the browser suite's own area,
   on a draft as on a ready pull request, and `check` is red when its job failed or was cancelled or was skipped while
@@ -119,8 +134,10 @@ starts the local Supabase stack first reserves its ports (`scripts/ci-runner.mjs
   runs it before every push.
 - `budgets` is the measured navigation budgets (project `measured`, `tests/navigation.spec.ts`, #224), on `main` and
   on a manual run only, with a machine no other job shares: `./ci.sh budgets` starts one lane's stack, builds the app
-  and runs `npx playwright test --project=measured --no-deps`. A failure on `main` opens or updates the
-  `budget-regression` issue, and a green push to `main` closes it.
+  and runs `npx playwright test --project=measured --no-deps`. `check` does not wait for it (Omar, 2026-11-17, #257). A
+  failure on `main` opens or updates one issue labelled `budget-regression` that names each failed budget
+  (`scripts/budget-regression.mjs`), or, when none failed, quotes the end of the job's output; a green push to `main`
+  closes it (#1223).
 - No CI job compares a screenshot with an approved image (Omar, 2026-11-25, #805, which removed the visual lane of
   #257). A screen is held to the design system: `DESIGN.md`, the tokens and the approved reference in
   `design-reference/`. Text contrast is still measured, from the drawn styles and not from a picture
@@ -205,31 +222,16 @@ starts the local Supabase stack first reserves its ports (`scripts/ci-runner.mjs
   (`scripts/provider-hosts.mjs`): tests talk to the fake engine, the fake Hermes or the install proof's fake provider.
 - The nightly `Time zones` workflow (`time-zones.yml`, #266) runs the node tests (`npm test`) and `./ci.sh components`
   under `TZ=Africa/Cairo` and `TZ=America/Sao_Paulo`. The day boundary is checked with fixed instants in the runner's
-  zone, so it holds whatever the hour; the run is set for 02:35 UTC, 23:35 in Sao Paulo while Cairo and UTC are on the
-  next day, so code that reads the real clock also meets a date that differs from UTC's. It writes each zone's local start and end, whether the run crossed local midnight and each step's outcome
+  zone, so it holds whatever the hour; the run is set for an hour when Sao Paulo is still on the day before Cairo and
+  UTC, so code that reads the real clock also meets a date that differs from UTC's. It writes each zone's local start and end, whether the run crossed local midnight and each step's outcome
   to the job summary. It holds `contents: read` only and reads no secret. Day boundaries are checked with
   `tests/clock.mjs` in the runner's own zone (`sidebar.test.mjs`), so the same check meets a different midnight in each
   zone. A change to the workflow or its test runs it on its own pull request.
 
-Every job of the full check has a time limit near its budget: one and a half times the minutes measured on run 44636876755,
-the first run with every other ticket of spec #401, kept between 3 and 12 minutes; `chat-open` is new in #421, and its
-first run confirms the 5 minutes estimated for one lane's stack, one build and the one test. `budgets` and `install-measure`
-are no part of it and keep the limits they had. A job that runs past its limit ends as cancelled or failed, and `check` is red
-either way. `tests/ci-budgets.test.mjs` reads the limits from `.github/workflows/ci.yml` and fails when one rises without
-the table changing.
-
-| Job | Measured | Limit |
-|---|---|---|
-| `changes` | 0.2 min | 3 min |
-| `fast` | 2.7 min | 5 min |
-| `supabase-images` | 0.1 min | 3 min |
-| `image` | 3.7 min | 6 min |
-| `database` | 2.1 min | 4 min |
-| `integration` | 10.6 min, its slowest shard | 12 min |
-| `chat-open` | 5 min, an estimate until its first run | 8 min |
-| `cloud-verify` | 3.4 min, measured on run 46774449606, its first (#1221) | 6 min |
-| `install` | 9.5 min, its slowest area (backup) | 12 min |
-| `check` | 0.1 min | 3 min |
+Every job of the full check has a time limit near its budget: one and a half times the minutes measured, kept between 3
+and 12 minutes (#410). Each limit, with the minutes and the run it was measured on, is written beside its job in
+`.github/workflows/ci.yml` and nowhere else, and `tests/ci-budgets.test.mjs` holds each to that rule. A job that runs past
+its limit ends as cancelled or failed, and `check` is red either way.
 
 A pull request that changes only screens runs the fast job with its component tests; its look is held to the design
 system and checked once at delivery, with no screenshot compared in CI (#805). A change to the journeys'
@@ -278,9 +280,36 @@ for a runner counts as the queue counts it: 19.8 min at the median and 72.9 min 
 | Group size | 1 to 5, no wait for a fuller group | a lone pull request starts at once; a red group removes the failing pull request and runs again every group built after it, so a larger group costs more reruns than it saves |
 | Status check timeout | 110 min | 1.5 times the longest measured run to `check` (72.9 min, its wait for runners included), rounded up, as CI's job timeouts are set (#410) |
 | Only merge non-failing pull requests | on | a group whose `check` is red removes its pull requests |
-| Branches must be up to date | off | the queue tests the combined tree; with 14 pull requests open, each merge would rerun all the others (decision 0100) |
+| Branches must be up to date | off | the queue tests the combined tree; with 14 pull requests open, each merge would rerun all the others (vault decision 0100) |
+
+## The stability targets (#1222)
+
+CI is built for stability, not for speed or cost (vault decision 0100). Two targets, each read over the last 7 days
+from GitHub's own runs, with no report, ledger or schedule of its own:
+
+| Target | Read as |
+|---|---|
+| `main` is red in at most 5% of its runs that end with a verdict | the CI runs of a push to `main` that failed, out of those that failed or succeeded; a cancelled run has no verdict |
+| At most 5 re-runs a week go green with no new commit | the CI runs, of any event, whose latest attempt is not their first and succeeded: a re-run runs the same commit |
+
+Both from one listing of the week's CI runs, run from a checkout (`gh api` fills in `{owner}/{repo}` from it):
+
+```sh
+since=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ) page=1
+while out=$(gh api -X GET 'repos/{owner}/{repo}/actions/workflows/ci.yml/runs' -f "created=>=$since" -f per_page=100 -f page=$page \
+  --jq '.workflow_runs[] | "\(.event) \(.head_branch) \(.run_attempt) \(.conclusion)"') && [ -n "$out" ]; do echo "$out"; page=$((page + 1)); done > "${TMPDIR:-/tmp}/ci-week.txt"
+awk '$1 == "push" && $2 == "main" { red += $4 == "failure"; verdict += $4 == "failure" || $4 == "success" }
+  END { printf "main red in %d of %d runs with a verdict: %.1f%%\n", red, verdict, 100 * red / verdict }' "${TMPDIR:-/tmp}/ci-week.txt"
+awk '$3 > 1 && $4 == "success" { n++ } END { printf "re-runs green with no new commit: %d\n", n }' "${TMPDIR:-/tmp}/ci-week.txt"
+```
+
+Each page is read in full before the next, so a page is never left out for holding no match. The first reading, on
+2026-12-03 for the 7 days before, is written on #1222. The 8 minutes from push to green of the older decisions are still
+measured, and no longer decide the shape of CI.
 
 ## Every suite, before and after (#76)
+
+This table is the record of #76; what runs today is the table under "What runs when".
 
 Minutes are the median job time over the last 10 completed pull request CI runs before this change (runs 43608434472 to
 43652702879, 14 November 2026; a cancelled or early-failed run is left out of a job's median). Inside `integration`,
@@ -289,16 +318,16 @@ the parts are timed from run 43642299138.
 | Suite | Layer | What it guards | Before | After | Decision |
 |---|---|---|---|---|---|
 | changes | classification | which suites a change needs | 0.1 min, every run (decided only docs-only and install) | 0.1 min, every run; decides database, browser and install | keep; one area script replaces `docs-only.mjs` and `install-related.mjs` |
-| components: Vitest in headless Chromium, two shards (tests/components/, 10 tests) | screen components | the composer's sending, retry and stop rules in both languages; an Agent's face | none | `app/`, `components/`, `lib/` or its tests; every `main` push | new (#81); with them, screens alone run only the compared screens from the browser suite (#213) |
-| static: lint, types, knip, catalogues, OpenAPI, node --test (about 540 tests) | fast, unit | rules in `lib/`, routes and permissions tables, wording, workflow and release files; no unused file, export or dependency (knip, #81) | 1.6 min, every run | 1.6 min, every run | keep |
+| components: Vitest in headless Chromium (tests/components/) | screen components | the composer's sending, retry and stop rules in both languages; an Agent's face | none | `app/`, `components/`, `lib/` or its tests; every `main` push | new (#81); with them, screens alone run only the compared screens from the browser suite (#213) |
+| static: lint, types, knip, catalogues, OpenAPI, node --test | fast, unit | rules in `lib/`, routes and permissions tables, wording, workflow and release files; no unused file, export or dependency (knip, #81) | 1.6 min, every run | 1.6 min, every run | keep |
 | database: *.verify.sql, check-rls.sql, tests/db.sh (pgTAP, migration replays) | database | row-level security, grants, company isolation, migrations on legacy data | 1.5 min inside `integration` (plus the stack start), every non-document PR | own `database` job, when `supabase/` or a database test changes; every `main` push | moved to its own job; never removed (isolation and permissions) |
-| proxy suite (tests/proxy/, 7 tests) | whole-app browser | sign-in, settings and invitations behind an https proxy | 0.7 min inside `integration`, every non-document PR | inside `integration`: the journeys' area, `main`, or `e2e` input; not for screens alone (#213) | gated |
-| browser suite (playwright test, 225 tests on 4 lanes: screens, functional, measured, first run; the chat's open time in its own `chat-open` job, #421) | whole-app browser | journeys, the 72 approved screens, the chat's open time, navigation budgets, first run | 13.3 min of `integration`'s 22.2 min (stack start 4 min, image 2.7 min), every non-document PR | inside `integration`: the journeys' area, `main`, or `e2e` input; screens alone run only the screens (`visual`, #213); the chat's open time in `chat-open` | gated; screens alone run the comparisons only (#213) |
+| proxy suite (tests/proxy/) | whole-app browser | sign-in, settings and invitations behind an https proxy | 0.7 min inside `integration`, every non-document PR | inside `integration`: the journeys' area, `main`, or `e2e` input; not for screens alone (#213) | gated |
+| browser suite (playwright test on lanes of their own: functional, measured, first run; the chat's open time in its own `chat-open` job, #421) | whole-app browser | journeys, the 72 approved screens, the chat's open time, navigation budgets, first run | 13.3 min of `integration`'s 22.2 min (stack start 4 min, image 2.7 min), every non-document PR | inside `integration`: the journeys' area, `main`, or `e2e` input; screens alone run only the screens (`visual`, #213); the chat's open time in `chat-open` | gated; screens alone run the comparisons only (#213) |
 | image health (scripts/ci-image.sh) | whole-app | the built image serves health and runs its worker | inside `integration` | inside `integration`, not for screens alone (#213) | gated with it |
 | install | install end-to-end | install, repeat, backup, restore, release update, one-line install, rollback, Agents and their profiles | 15.2 min, PRs touching install files, `lib/`, `worker/` or the app build, every `main` push | its own files and `lib/` outside the catalogues, `worker/`, `next.config.mjs`, `server.js` (the code it drives against the real Hermes); every `main` push; or `install` input | gated as before on a PR; `app/` and `components/` alone still skip it |
 | install-measure | install measurement | the disk and memory twenty Agent profiles take, printed for the README | inside `install`, 85 s of every install run | its own job on a push to `main` and on a manual run only, never a pull request, no stage of `check` (#408) | moved off the pull request's path (Omar, 2026-11-19) |
 | compare-failures, flaky-tests | our own CI tooling | names failures inherited from main; files an issue per flaky test | 0.1 to 0.2 min after `integration` | none | removed (#81): Playwright's HTML report (uploaded by `integration`) and GitHub reporter show each failure and mark each flaky test |
-| check | summary | the one required check | 0.1 min | 0.1 min | keep; judges six stages (the lane, #257) |
+| check | summary | the one required check | 0.1 min | 0.1 min | keep; judges every stage asked for |
 | design-compare.yml | design tool | a screen against the design reference | its own paths, or by hand | unchanged | keep |
 | visual-baselines.yml | tool | refreshed the visual lane's approved images | by hand | none | removed with the visual lane (#805) |
 | visual lane (`visual` job: `visual-lane.spec.ts`, its guards, 52 approved images, a pinned renderer) | compared screens | 14 key screens byte for byte, on `main` (#257) | its own job on `main` | none; the navigation budgets keep the job as `budgets`, and contrast moved to `contrast.spec.ts` | removed (Omar, 2026-11-25, #805): screens are held to the design system |
@@ -350,13 +379,15 @@ adds another comment to the same issue. A pull request's own run records nothing
 introduced is not filed as the test's. A run for a group of the merge queue (`merge_group`) records the same way. `check` does not wait for the job, and no step of it can
 change the run's verdict.
 
-The retry stays, and nothing is set aside by itself. Triage reads the issue and chooses: fix the test at its cause, or
-set it aside for 7 days by the rule below.
+The retry stays, and nothing is set aside by itself. Hermes reads every open `flaky` issue at its triage round (the
+system-design thread, 2026-12-03): a test recorded once or twice is labelled `needs-info` and keeps collecting its
+repeats on its issue; at three repeats within 7 days it moves to `ready-for-agent` with a brief, and its build session
+fixes the test at its cause. Triage may also set it aside for 7 days by the rule below.
 
 ## Setting a test aside (#336)
 
 A browser test that fails now and then may be set aside for 7 days at most, so one bad test does not block every pull
-request (decision 0036). To set it aside:
+request (vault decision 0036). To set it aside:
 
 1. Use the test's `flaky` issue that CI opened (Recording an unstable test, above), or open one for a test it has not
    recorded.
