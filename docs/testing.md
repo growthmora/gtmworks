@@ -290,23 +290,28 @@ from GitHub's own runs, with no report, ledger or schedule of its own:
 | Target | Read as |
 |---|---|
 | `main` is red in at most 5% of its runs that end with a verdict | the CI runs of a push to `main` that failed, out of those that failed or succeeded; a cancelled run has no verdict |
-| At most 5 re-runs a week go green with no new commit | the CI runs, of any event, whose latest attempt started in the week, is not their first, and succeeded: a re-run runs the same commit |
+| At most 5 re-runs a week go green with no new commit | the CI runs, of any event, whose latest attempt started in the week, is not their first, and succeeded: a re-run runs the same commit. A run is counted by its latest attempt, so one green attempt run again to red counts as not green |
 
 Both from one listing of CI's runs, run from a checkout (`gh api` fills in `{owner}/{repo}` from it). It lists the runs
 created in the last 37 days, as GitHub allows a run to be run again for 30 days after it was made: the first target
-counts the runs created in the week, the second the runs whose latest attempt started in it. A page that cannot be read
-stops it with no reading, so a part of the listing never reads as the whole:
+counts the runs created in the week, the second the runs whose latest attempt started in it. GitHub returns at most
+1,000 runs for one filtered listing, so the runs are listed one UTC day at a time, and a day past that, or a page that
+cannot be read, stops it with no reading: a part of the listing never reads as the whole.
 
 ```sh
 (
-week=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ) since=$(date -u -d '37 days ago' +%Y-%m-%dT%H:%M:%SZ)
-runs=$(mktemp) page=1
-while :; do
-  out=$(gh api -X GET 'repos/{owner}/{repo}/actions/workflows/ci.yml/runs' -f "created=>=$since" -f per_page=100 -f page=$page \
-    --jq '.workflow_runs[] | "\(.event) \(.head_branch) \(.run_attempt) \(.conclusion) \(.created_at) \(.run_started_at)"') \
-    || { echo "page $page of the runs could not be read: no reading" >&2; exit 1; }
-  [ -n "$out" ] || break
-  echo "$out" >> "$runs"; page=$((page + 1))
+week=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ) runs=$(mktemp)
+for back in $(seq 0 37); do
+  day=$(date -u -d "$back days ago" +%Y-%m-%d) page=1
+  while :; do
+    out=$(gh api -X GET 'repos/{owner}/{repo}/actions/workflows/ci.yml/runs' -f "created=$day" -f per_page=100 -f page=$page \
+      --jq '"\(.total_count)", (.workflow_runs[] | "\(.event) \(.head_branch) \(.run_attempt) \(.conclusion) \(.created_at) \(.run_started_at)")') \
+      || { echo "page $page of $day's runs could not be read: no reading" >&2; exit 1; }
+    [ "${out%%$'\n'*}" -le 1000 ] || { echo "$day holds more runs than one listing returns: no reading" >&2; exit 1; }
+    rows=$(printf '%s\n' "$out" | sed 1d)
+    [ -n "$rows" ] || break
+    printf '%s\n' "$rows" >> "$runs"; page=$((page + 1))
+  done
 done
 awk -v week="$week" '$1 == "push" && $2 == "main" && $5 >= week { red += $4 == "failure"; verdict += $4 == "failure" || $4 == "success" }
   END { printf "main red in %d of %d runs with a verdict: %.1f%%\n", red, verdict, 100 * red / verdict }' "$runs"
