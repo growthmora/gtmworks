@@ -22,6 +22,19 @@ test('the check finds the archive mark\'s columns and functions named in code, a
   [{ name: 'conversation_sessions_to_mark', line: 1 }, { name: 'archived_by', line: 2 }, { name: 'session_mark_after', line: 2 }, { name: 'restore_conversations', line: 3 }]);
  // An address in a string before a call is not a comment: the call after it is still found.
  assert.deepEqual(archiveNames('const url = "https://example.test"; db.rpc("archive_conversations", {});'), [{ name: 'archive_conversations', line: 1 }]);
+ // A regex literal is not a comment or a string either: its `//` hides nothing, and its lone quote opens no string (#1198).
+ assert.deepEqual(archiveNames("const r=/\\/\\//; db.rpc('archive_conversations')"), [{ name: 'archive_conversations', line: 1 }]);
+ assert.deepEqual(archiveNames('const r=/"/; s="http://x"; db.rpc(\'archive_conversations\')'), [{ name: 'archive_conversations', line: 1 }]);
+ assert.deepEqual(archiveNames("const r=/[/'\"]/g; s='http://x'; db.rpc('archive_conversations')"), [{ name: 'archive_conversations', line: 1 }]);
+ assert.deepEqual(archiveNames("if (ok) /\\/\\//.test(s); db.rpc('archive_conversations')"), [{ name: 'archive_conversations', line: 1 }]);
+ // A `/*` inside a regex literal opens no comment.
+ assert.deepEqual(archiveNames("if (ok) /[/*]/.test(s);\ndb.rpc('archive_conversations')"), [{ name: 'archive_conversations', line: 2 }]);
+ // A template literal nested in another's `${…}` ends where it ends: the comment after it is blanked, the call kept.
+ assert.deepEqual(archiveNames("const u=`/a/${f(`/b/${c}`)}/'`; // archived_at\ndb.rpc('archive_conversations')"), [{ name: 'archive_conversations', line: 2 }]);
+ // A division after `++` is not a regex literal: the strings after it stay strings.
+ assert.deepEqual(archiveNames('a++ / 2; u = "x/y"; v = "//"; db.rpc("archive_conversations")'), [{ name: 'archive_conversations', line: 1 }]);
+ // A division is not a regex literal, and a comment after it is still blanked.
+ assert.deepEqual(archiveNames("const half=total/2; // archive_conversations of a row\nconst rate=(a)/b; /* archived_at */"), []);
  // The Engine's own flag, a word that only ends in a name, and a comment are not the columns.
  assert.deepEqual(archiveNames("set_session_archived(); session.archived; log_conversations_archived; // archived_at of a row"), []);
 });
