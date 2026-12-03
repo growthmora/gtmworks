@@ -6,7 +6,7 @@ import { render } from 'vitest-browser-react';
 import { cdp, page, userEvent } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
-import { CallableAgentsProvider, MessageBox, postMessage, type CallableAgent, type MessageBoxHandle } from '@/app/conversation-composer';
+import { CallableAgentsProvider, ComposerPlaceProvider, MessageBox, postMessage, type CallableAgent, type MessageBoxHandle } from '@/app/conversation-composer';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
@@ -16,8 +16,9 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 type Send = (text: string, sendKey: string, files: File[]) => Promise<string | null>;
-const box = (props: { send: Send, stop?: { label: string, run: () => Promise<string | null> }, ref?: Ref<MessageBoxHandle>, seen?: CallableAgent[] }, language: Language = 'en') =>
- render(<LanguageProvider language={language}><CallableAgentsProvider agents={props.seen ?? []}><MessageBox placeholder="Write" {...props}/></CallableAgentsProvider></LanguageProvider>);
+// `administrator`: the composer is in a Company whose Administrator writes, the only one offered Commands (#1202).
+const box = ({ administrator, ...props }: { send: Send, stop?: { label: string, run: () => Promise<string | null> }, ref?: Ref<MessageBoxHandle>, seen?: CallableAgent[], administrator?: boolean }, language: Language = 'en') =>
+ render(<LanguageProvider language={language}><CallableAgentsProvider agents={props.seen ?? []}><ComposerPlaceProvider place={administrator === undefined ? null : { company: 'co-1', owner: administrator }}><MessageBox placeholder="Write" {...props}/></ComposerPlaceProvider></CallableAgentsProvider></LanguageProvider>);
 
 // #154, the "@" and "/" suggestion list (design-reference: tokenAtCaret, updatePop, mentionMenu, the composer's keys).
 const agents: CallableAgent[] = [{ id: 'a1', connection_id: 'c1', name: 'Lead', speciality: 'General' }, { id: 'a2', connection_id: 'c2', name: 'Reach', speciality: 'Runs Meta ads', status: 'working' }];
@@ -311,12 +312,12 @@ test('"@" inside a word opens nothing, and an Arabic name narrows the list', asy
  expect(screen.getByRole('option').elements().map(option => option.textContent)).toEqual(['محتوىالكتابة']);
 });
 
-test('"/" offers the Commands, narrowed by what follows it', async () => {
- const screen = await box({ send: async () => null, seen: agents });
+test('"/" offers an Administrator the Commands, narrowed by what follows it', async () => {
+ const screen = await box({ send: async () => null, seen: agents, administrator: true });
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, '/a');
  await expect.element(list(screen)).toBeVisible();
- expect(screen.getByRole('option').elements().map(option => option.textContent)).toEqual(['Ask for a new agent/agent']);
+ expect(screen.getByRole('option').elements().map(option => option.textContent)).toEqual(['Make a new agent/agent']);
  await userEvent.type(field, 'zz');
  await expect.element(list(screen)).not.toBeInTheDocument();
 });
@@ -325,20 +326,32 @@ test('"/" offers the Commands, narrowed by what follows it', async () => {
 // ready-made role, which no Agent has now.
 const commandsOf = (screen: Awaited<ReturnType<typeof box>>) => screen.getByRole('option').elements().map(option => option.textContent);
 
-test('"/" offers /agent alone, whatever Agents the Member sees, and picks it with one space after', async () => {
- const screen = await box({ send: async () => null, seen: [{ id: 'r1', connection_id: 'd1', name: 'Reach' }, { id: 'r5', connection_id: 'd5', name: 'Lead' }] });
+test('"/" offers an Administrator /agent alone, whatever Agents they see, and picks it with one space after', async () => {
+ const screen = await box({ send: async () => null, seen: [{ id: 'r1', connection_id: 'd1', name: 'Reach' }, { id: 'r5', connection_id: 'd5', name: 'Lead' }], administrator: true });
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, '/');
  await expect.element(list(screen)).toBeVisible();
- expect(commandsOf(screen)).toEqual(['Ask for a new agent/agent']);
+ expect(commandsOf(screen)).toEqual(['Make a new agent/agent']);
  await userEvent.keyboard('{Enter}');
  await expect.element(field).toHaveValue('/agent ');
 });
 
-test('in Arabic "/" offers /agent in the reference\'s words', async () => {
- const screen = await box({ send: async () => null, seen: [{ id: 'r1', connection_id: 'd1', name: 'محتوى' }] }, 'ar');
+test('in Arabic "/" offers an Administrator /agent in the reference\'s words', async () => {
+ const screen = await box({ send: async () => null, seen: [{ id: 'r1', connection_id: 'd1', name: 'محتوى' }], administrator: true }, 'ar');
  await userEvent.type(screen.getByRole('textbox', { name: 'الرسالة' }), '/');
- expect(commandsOf(screen)).toEqual(['اطلب وكيل جديد/agent']);
+ expect(commandsOf(screen)).toEqual(['اعمل وكيل جديد/agent']);
+});
+
+// Only an Administrator adds an Agent (decision 0074, point 8): Lead makes none for a Manager or a Contributor and keeps
+// no request, so "/" offers them nothing, and nothing where the composer knows no Company (#1202).
+for (const administrator of [false, undefined]) test(`"/" opens nothing ${administrator === false ? 'for a Member who is not an Administrator' : 'outside a Company'}`, async () => {
+ const screen = await box({ send: async () => null, seen: agents, administrator });
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(field, '/');
+ await expect.element(list(screen)).not.toBeInTheDocument();
+ await userEvent.type(field, 'agent');
+ await expect.element(list(screen)).not.toBeInTheDocument();
+ await expect.element(field).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('Arrow Down and Up move the marked entry and wrap, Enter picks it with one space after, and Enter does not send while the list is open', async () => {
@@ -361,7 +374,7 @@ test('Arrow Down and Up move the marked entry and wrap, Enter picks it with one 
 });
 
 test('Tab picks the marked entry too, Escape closes the list and keeps the text', async () => {
- const screen = await box({ send: async () => null, seen: agents });
+ const screen = await box({ send: async () => null, seen: agents, administrator: true });
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, '/a');
  await userEvent.keyboard('{Tab}');
@@ -377,7 +390,7 @@ test('Tab picks the marked entry too, Escape closes the list and keeps the text'
 test('opening the list closes the "+" menu, and opening the "+" menu closes the list', async () => {
  const screen = await box({ send: async () => null, seen: agents });
  const field = screen.getByRole('textbox', { name: 'Message' });
- const plus = screen.getByRole('button', { name: 'More: call someone, commands, attach' });
+ const plus = screen.getByRole('button', { name: 'More: call someone, attach' });
  await userEvent.type(field, '@');
  await expect.element(list(screen)).toBeVisible();
  await plus.click();

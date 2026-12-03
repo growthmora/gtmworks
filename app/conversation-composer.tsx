@@ -80,15 +80,15 @@ export function ComposerPlaceProvider({place,children}:{place:ComposerPlace|null
  return <Place value={place}>{children}</Place>;
 }
 // The Commands "/" offers (design-reference: CMDS), the same list the "+" menu names (#159; lib/composer-mentions.mjs
-// commandList).
+// commandList): an Administrator's only, read from the composer's place (#1202).
 type Command={command:string,label:string,agent?:string};
 // `named`: the Agent's name is written after the @, whole or its first word (a token holds no space), so it perks up.
 export type Suggestion={kind:'agents'|'commands',insert:string,agent?:CallableAgent,command?:Command,named?:boolean};
 // design-reference: mentionMenu. A Conversation's "@" offers the Agents the Member sees, "/" their Commands. Each name
 // and command is narrowed by what follows the token.
-function mentionSuggestions(callable:CallableAgent[],token:{type:string,q:string}):Suggestion[] {
+function mentionSuggestions(callable:CallableAgent[],administrator:boolean,token:{type:string,q:string}):Suggestion[] {
  const agents=token.type==='@'?callable.filter(agent=>agent.name.toLowerCase().includes(token.q)):[];
- const matches=token.type==='/'?commandList().filter(item=>item.command.slice(1).toLowerCase().startsWith(token.q)):[];
+ const matches=token.type==='/'?commandList({administrator}).filter(item=>item.command.slice(1).toLowerCase().startsWith(token.q)):[];
  return [
   ...agents.map(agent=>({kind:'agents' as const,insert:`@${agent.name} `,agent,named:!!token.q&&[agent.name,agent.name.split(/\s/)[0]].some(name=>name.toLowerCase()===token.q)})),
   ...matches.map(command=>({kind:'commands' as const,insert:`${command.command} `,command})),
@@ -137,6 +137,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // An empty field, or a sent one, stops it.
  useReportTyping(!text.trim()||!to?[]:[to]);
  const callable=useContext(CallableAgents);
+ const place=useContext(Place);
  // The suggestion list's token, entries and marked entry (#154); the field keeps the keyboard and points at the entry.
  const [list,setList]=useState<SuggestionList|null>(null); const [listId]=useState(()=>`mention-${newId()}`); const [plusOpen,setPlusOpen]=useState(false);
  // Text typed into the server-drawn box before this code arrived is the person's own: it is kept, and Send sends it.
@@ -177,7 +178,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  function updateList(value:string,at:number) {
   const token=tokenAtCaret(value,at);
   if(!token) { setList(null); return; }
-  const items=mentionSuggestions(callable,token);
+  const items=mentionSuggestions(callable,!!place?.owner,token);
   if(!items.length) { setList(null); return; }
   setPlusOpen(false); setList({token,items,index:0});
  }
@@ -289,20 +290,19 @@ function PlusMenu({open,setOpen,agents,attach,pickFile,insert}:{open:boolean,set
   else if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(true); }
   else if(event.key==='Tab') setOpen(false);
  };
- const commands=commandList();
+ const commands=commandList({administrator:!!place?.owner});
  // design-reference: plusLabel. It names only what the menu holds for this Member.
- const label=`${t('chatMore')}: ${[agents.length>0&&t('plusPartCall'),t('plusPartCommands'),attach&&t('plusPartAttach')].filter(Boolean).join(t('plusPartsJoin'))}`;
+ const label=`${t('chatMore')}: ${[agents.length>0&&t('plusPartCall'),commands.length>0&&t('plusPartCommands'),attach&&t('plusPartAttach')].filter(Boolean).join(t('plusPartsJoin'))}`;
  return <>
   {open&&<div className="menu" role="menu" aria-label={t('chatMore')} ref={menu} onKeyDown={keys}>
    {agents.length>0&&<div className="menu__label">{t('plusCallAgent')}</div>}
    {agents.map(agent=><button key={agent.id} type="button" className="menu__item" role="menuitem" onClick={()=>pick(`@${agent.name} `)}>
     <span aria-hidden="true"><AgentFace agent={agent.id} size={20}/></span><bdi className="menu__t">{agent.name}</bdi><bdi className="menu__hint">@{agent.name}</bdi></button>)}
-   <div className="menu__sep" role="separator"/>
-   <div className="menu__label">{t('plusCommands')}</div>
+   {commands.length>0&&<><div className="menu__sep" role="separator"/><div className="menu__label">{t('plusCommands')}</div></>}
    {commands.map(command=><button key={command.command} type="button" className="menu__item" role="menuitem" onClick={()=>pick(`${command.command} `)}>
     <ShellIcon name="slash"/><span className="menu__t">{t(command.label,command.agent)}</span><span className="menu__hint menu__code">{command.command}</span></button>)}
    {/* design-reference: plusMenuHTML. One separator, then Attach a file and Connect apps together. */}
-   {(attach||place)&&<div className="menu__sep" role="separator"/>}
+   {(attach||place)&&(agents.length>0||commands.length>0)&&<div className="menu__sep" role="separator"/>}
    {attach&&<button type="button" className="menu__item" role="menuitem" onClick={()=>{ setOpen(false); pickFile(); }}>
     <ShellIcon name="clip"/><span className="menu__t">{t('plusAttach')}</span></button>}
    {place&&<Suspense fallback={null}><ConnectApps place={place} close={()=>setOpen(false)} opener={()=>button.current}/></Suspense>}
