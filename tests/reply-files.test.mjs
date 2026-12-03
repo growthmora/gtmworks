@@ -53,21 +53,45 @@ test('a video the Engine generated for the Agent is read from its own generated 
   assert.deepEqual(await read(`/opt/data/profiles/${profile}/cache/generated/videos/gone.mp4`,d),{state:'missing'});
   assert.deepEqual(d.asked.map(({profile:p,folder,name,root})=>[p,folder,name,root]),[[profile,'','openrouter_20261201_015352_6f76a9be.mp4','videos'],[profile,'','long.mp4','videos'],[profile,'','gone.mp4','videos']]);
   d.asked.length=0;
-  // Another profile's videos, a folder inside the videos folder, a `..`, a hidden name, the images folder and any other
-  // Engine path are not the Agent's video: nothing is asked for.
+  // Another profile's videos, a folder inside the videos folder, a `..`, a hidden name and any other Engine path are not the Agent's video: nothing is asked for.
   for(const path of [
    '/opt/data/profiles/ag-00000000000000000000000000000000/cache/generated/videos/openrouter_20261201_015352_6f76a9be.mp4',
    `/opt/data/profiles/${profile}/cache/generated/videos/older/clip.mp4`,
    `/opt/data/profiles/${profile}/cache/generated/videos/../../../memories/MEMORY.md`,
    `/opt/data/profiles/${profile}/cache/generated/videos/.hidden.mp4`,
    `/opt/data/profiles/${profile}/cache/generated/videos/`,
-   `/opt/data/profiles/${profile}/cache/generated/images/promo.png`,
    `/opt/data/profiles/${profile}/memories/MEMORY.md`,
    `/opt/data/profiles/${profile}/cache/generated/videos.mp4`,
    '/cache/generated/videos/openrouter_20261201_015352_6f76a9be.mp4',
   ]) assert.deepEqual(await read(path,d),{state:'missing'},path);
   assert.deepEqual(d.asked,[]);
  } finally { delete work['videos::openrouter_20261201_015352_6f76a9be.mp4']; delete work['videos::long.mp4']; }
+});
+
+test('an image the Engine generated for the Agent is read from its own generated images folder, as a video is (#1190)',async()=>{
+ const d=drivers();
+ work['images::fal_20261203_101500_promo.png']={type:'image/png',body:new Uint8Array([137,80,78,71])};
+ work['images::huge.png']='tooLarge';
+ try {
+  // The path the Engine writes a generated image to: the profile's own cache/generated/images, read through the images root.
+  const image=await read(`/opt/data/profiles/${profile}/cache/generated/images/fal_20261203_101500_promo.png`,d);
+  assert.deepEqual([image.state,image.state==='found'&&image.name,image.state==='found'&&image.type],['found','fal_20261203_101500_promo.png','image/png']);
+  assert.deepEqual(await read(`/opt/data/profiles/${profile}/cache/generated/images/huge.png`,d),{state:'tooLarge'});
+  assert.deepEqual(await read(`/opt/data/profiles/${profile}/cache/generated/images/gone.png`,d),{state:'missing'});
+  assert.deepEqual(d.asked.map(({profile:p,folder,name,root})=>[p,folder,name,root]),[[profile,'','fal_20261203_101500_promo.png','images'],[profile,'','huge.png','images'],[profile,'','gone.png','images']]);
+  d.asked.length=0;
+  for(const path of [
+   '/opt/data/profiles/ag-00000000000000000000000000000000/cache/generated/images/fal_20261203_101500_promo.png',
+   `/opt/data/profiles/${profile}/cache/generated/images/older/promo.png`,
+   `/opt/data/profiles/${profile}/cache/generated/images/../../../memories/MEMORY.md`,
+   `/opt/data/profiles/${profile}/cache/generated/images/.hidden.png`,
+   `/opt/data/profiles/${profile}/cache/generated/images/`,
+   `/opt/data/profiles/${profile}/cache/generated/images.png`,
+   `/opt/data/profiles/${profile}/cache/images/promo.png`,
+   '/opt/data/cache/generated/images/promo.png',
+  ]) assert.deepEqual(await read(path,d),{state:'missing'},path);
+  assert.deepEqual(d.asked,[]);
+ } finally { delete work['images::fal_20261203_101500_promo.png']; delete work['images::huge.png']; }
 });
 
 test('a missing file and one over the size served are told apart from a delivered one, and a relative path is the Agent\'s own',async()=>{
@@ -87,20 +111,23 @@ test('a file name with several dots is read whole, and a path with backslashes i
  assert.deepEqual(shownReply(`Here: MEDIA:/work/${profile}/report.v2.pdf.\nAnd MEDIA:C:\\private\\report.pdf`),{body:'Here:.\nAnd',missed:['report.v2.pdf','report.pdf']});
 });
 
-test('a start the release before #1141 sent with its file note is retried with that note, which Hermes replays',async()=>{
+test('a start an earlier release sent with its file note is retried with that note, which Hermes replays',async()=>{
  const { hermesEngine }=await import('../lib/engine/contract.mjs');
- const { withEarlierFileDelivery }=await import('../lib/engine/runs.mjs');
- const bodies=[]; const real=globalThis.fetch;
- // Hermes holds the key for the body the release before sent: its note, with no line on generated videos.
- globalThis.fetch=async(_url,request)=>{
-  const body=JSON.parse(request.body); bodies.push(body);
-  return body.instructions===withEarlierFileDelivery(undefined,profile)?new Response(JSON.stringify({run_id:'run_before'}),{status:202}):new Response(JSON.stringify({error:{code:'idempotency_key_conflict'}}),{status:409});
- };
- try {
-  const engine=hermesEngine({address:'http://hermes:8642',key:'test-only-key',profile});
-  assert.equal(await engine.start({conversation:'c',input:'Plan',idempotencyKey:'c:k',retry:true}),'run_before');
-  assert.equal(bodies.length,2,'the earlier note replays, and no body without one is sent');
- } finally { globalThis.fetch=real; }
+ const { earlierFileDeliveries }=await import('../lib/engine/runs.mjs');
+ const [beforeImages,beforeVideos]=earlierFileDeliveries(undefined,profile);
+ for(const [held,sent] of [[beforeImages,2],[beforeVideos,3]]) {
+  const bodies=[]; const real=globalThis.fetch;
+  // Hermes holds the key for the body that release sent: the note before #1190's image line, or before #1141's video line.
+  globalThis.fetch=async(_url,request)=>{
+   const body=JSON.parse(request.body); bodies.push(body);
+   return body.instructions===held?new Response(JSON.stringify({run_id:'run_before'}),{status:202}):new Response(JSON.stringify({error:{code:'idempotency_key_conflict'}}),{status:409});
+  };
+  try {
+   const engine=hermesEngine({address:'http://hermes:8642',key:'test-only-key',profile});
+   assert.equal(await engine.start({conversation:'c',input:'Plan',idempotencyKey:'c:k',retry:true}),'run_before');
+   assert.equal(bodies.length,sent,'the earlier notes replay newest first, and no body without one is sent');
+  } finally { globalThis.fetch=real; }
+ }
 });
 
 test('a start the previous release sent without the file note is retried with that body, which Hermes replays',async()=>{
@@ -115,12 +142,17 @@ test('a start the previous release sent without the file note is retried with th
   const engine=hermesEngine({address:'http://hermes:8642',key:'test-only-key',profile});
   const start={conversation:'c',input:'Plan',idempotencyKey:'c:k'};
   assert.equal(await engine.start({...start,retry:true}),'run_earlier');
-  // This release's note, then the note before #1141's video line, then none: the one Hermes holds replays the Run.
-  assert.equal(bodies.length,3);
+  // This release's note (a generated video and image), the note before #1190's image line, the note before #1141's video
+  // line, then none: the one Hermes holds replays the Run.
+  assert.equal(bodies.length,4);
   assert.match(bodies[0].instructions,/video_generate/);
-  assert.match(bodies[1].instructions,/MEDIA:\/work\//);
-  assert.doesNotMatch(bodies[1].instructions,/video_generate/);
-  assert.deepEqual(bodies[2],{input:'Plan'});
+  assert.match(bodies[0].instructions,/image_generate/);
+  assert.match(bodies[0].instructions,new RegExp(`/opt/data/profiles/${profile}/cache/generated/images/`));
+  assert.match(bodies[1].instructions,/video_generate/);
+  assert.doesNotMatch(bodies[1].instructions,/image_generate/);
+  assert.match(bodies[2].instructions,/MEDIA:\/work\//);
+  assert.doesNotMatch(bodies[2].instructions,/video_generate/);
+  assert.deepEqual(bodies[3],{input:'Plan'});
   bodies.length=0;
   assert.equal(await engine.start(start),null,'a first start whose key is taken is refused, as before');
   assert.equal(bodies.length,1);
