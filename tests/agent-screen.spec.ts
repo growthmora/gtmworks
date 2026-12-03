@@ -358,6 +358,48 @@ test('a page that loses its connection while in control has it again on reconnec
  await expect(view.getByRole('button',{name:'Take control'})).toBeVisible();
 });
 
+// #1184: a page whose connection dropped while in control is regaining it until its next socket says who has it. A state
+// read that tears the view down meanwhile (the Screen not found, or asleep) still says control went back, once.
+for(const [why,answer] of [['is not found',{status:404,json:{error:'agentScreenNotFound'}}],
+ ['falls asleep',{json:{screen:{state:'asleep',control:'agent',refusal:null}}}]] as const)
+test(`a view torn down while its page is regaining control says control went back: the Screen ${why}`,async({page})=>{
+ fake.settings.screens.set(adsProfile,{running:true}); fake.settings.screens.set(seoProfile,{});
+ // The page's own socket passes through until it drops; the next one reaches no server, so it never says who has control.
+ let reach=true; const sockets:WebSocketRoute[]=[];
+ await page.routeWebSocket(/\/api\/display\/ws/,socket=>{ sockets.push(socket); if(reach) socket.connectToServer(); });
+ const {card}=await openScreen(page,'omar@example.com');
+ await card.getByRole('button',{name:'Watch',exact:true}).click();
+ const view=page.getByRole('dialog',{name:'Ads’s screen'});
+ await view.getByRole('button',{name:'Take control'}).click();
+ await view.getByRole('button',{name:'Allow for this session'}).click();
+ const done=view.getByRole('button',{name:'Done',exact:true});
+ await expect(done).toBeVisible();
+ await expect.poll(()=>fake.settings.screens.get(adsProfile)?.holder).toBe('human');
+
+ reach=false;
+ const count=sockets.length;
+ await sockets.at(-1)?.close({code:1011,reason:'lost'});
+ await expect.poll(()=>sockets.length).toBe(count+1);
+ await expect(done).toBeVisible();
+ const wentBack=page.locator('.toast').filter({hasText:'Control went back'});
+ await expect(wentBack).toHaveCount(0);
+
+ // Each toast raised is a new element: count the ones that say control went back.
+ await page.evaluate(()=>{
+  const seen=window as unknown as {wentBack:number}; seen.wentBack=0;
+  new MutationObserver(changes=>{ for(const change of changes) for(const node of change.addedNodes)
+   if(node instanceof HTMLElement&&node.matches('.toast')&&node.textContent?.includes('Control went back')) seen.wentBack++; })
+   .observe(document.body,{subtree:true,childList:true});
+ });
+ const stateRead=/\/api\/agent-screen\?/;
+ await page.route(stateRead,route=>route.fulfill(answer));
+ await expect(wentBack).toHaveText('Control went back to Ads when you closed the screen',{timeout:15000});
+ await expect(done).toBeHidden();
+ await page.waitForTimeout(500);
+ expect(await page.evaluate(()=>(window as unknown as {wentBack:number}).wentBack)).toBe(1);
+ await page.unroute(stateRead);
+});
+
 // #907: the card reads the Screen's state again every ten seconds, and on a slow machine the Engine can answer one late.
 // A read that fails once the Screen was read keeps what the card and the open view show: the view, its socket and the
 // control in it stay, so a page that then loses its connection still says control went back.

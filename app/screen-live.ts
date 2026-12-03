@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // show what they type. A socket that drops is opened again after a moment while the view stays open; one refused for a
 // session that needs refreshing first reads the Screen's state, which refreshes it. Control held when a socket drops is
 // the person's still when the server has not yet found the old socket dead, which hands it to the new one (#752): the
-// page says control went back only once the new socket says someone else has it.
+// page says control went back only once the new socket says someone else has it, or as the stream ends (`lost`).
 export type Control = 'agent' | 'mine' | 'other';
 type Rfb = { viewOnly: boolean, background: string, scaleViewport: boolean, resizeSession: boolean, focusOnClick: boolean, disconnect: () => void, focus: () => void, addEventListener: (type: string, listener: () => void) => void };
 type Events = { taken: () => void, given: () => void, refused: (reason: 'held' | 'notAllowed' | 'failed') => void, lost: () => void };
@@ -101,11 +101,15 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
       });
     };
     connect();
+    // The stream ends with the view, when the Screen sleeps or goes, or as the page leaves: control this page held, or was
+    // regaining after a drop, goes back with it and is said here, the one place that knows (#1184).
     return () => {
       ended = true; clearTimeout(retry); stopStream();
-      const open = socket.current; socket.current = null; mine.current = false; regaining.current = false;
+      const open = socket.current; socket.current = null;
+      const held = mine.current || regaining.current; mine.current = false; regaining.current = false;
       open?.close(1000);
       setControl('agent'); setBy(''); pending.current = [];
+      if (held) handlers.current.lost();
     };
   }, [on, company, agent, target, onStale]);
 
@@ -113,5 +117,5 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
     const text = JSON.stringify(message);
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(text); else pending.current.push(text);
   }, []);
-  return { control, by, live, mine: control === 'mine', take: useCallback(() => ask({ take: true }), [ask]), giveBack: useCallback(() => ask({ giveBack: true }), [ask]), held: () => mine.current || regaining.current };
+  return { control, by, live, mine: control === 'mine', take: useCallback(() => ask({ take: true }), [ask]), giveBack: useCallback(() => ask({ giveBack: true }), [ask]) };
 }

@@ -26,8 +26,8 @@ import { useScreenLive } from '@/app/screen-live';
 // the refreshing one. A Member who is not a Viewer takes control there for this session (renderViewer, the scr-take,
 // scr-take-cancel, scr-take-go and scr-giveback cases): "Take control" asks first, with the keyboard on "Allow for this
 // session"; then the chip, the foot, the frame's outline and the card's line say they have control, and their mouse and
-// keyboard work the Screen. "Done" gives it back; closing the view, leaving the page or losing the connection gives it
-// back too, the first with the reference's toast. Anyone else watching meanwhile sees "Watching only" with who has
+// keyboard work the Screen. "Done" gives it back; closing the view, leaving the page, the Screen sleeping or going, or
+// losing the connection gives it back too, each with the reference's toast, said once by the live stream (#1184). Anyone else watching meanwhile sees "Watching only" with who has
 // control, and no picture of what is typed.
 //
 type Read=Screen|'unreadable'|null|undefined;
@@ -191,11 +191,9 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
  },[]);
  // Wake it leaves the view once the Screen wakes: the keyboard moves to the close button rather than out of the view.
  useEffect(()=>{ if(state!=='asleep'&&box.current&&!box.current.contains(document.activeElement)) closeButton.current?.focus(); },[state]);
- // Closing while in control gives it back (the socket closes with the view) and says so (the viewer's close handler).
- const heldAtClose=useRef(false);
+ // Closing while in control gives it back: the socket closes with the view, and the live stream says so as it ends.
  const close=()=>{
   const dialog=box.current; if(!dialog?.open||leaving) return;
-  heldAtClose.current=screen.held();
   stopLeaving.current=leave(leaveMs,()=>setLeaving(true),()=>dialog.close());
  };
  const awake=state==='awake';
@@ -220,7 +218,7 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
   // Escape closes the view and must not reach the details panel's own Escape listener, which would close it too.
   onKeyDown={event=>{ if(event.key==='Escape') event.stopPropagation(); }}
   onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }}
-  onClose={()=>{ stopLeaving.current(); setLeaving(false); if(heldAtClose.current||screen.held()) toast(t('screenClosedToast',name),{icon:'hand'}); onClosed(); }}
+  onClose={()=>{ stopLeaving.current(); setLeaving(false); onClosed(); }}
   onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
   <div className="vw">
    <header className="vw__head"><AgentFace agent={agent} size={32}/>
