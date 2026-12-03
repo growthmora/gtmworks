@@ -17,7 +17,8 @@
 # runs before a push runs in its own job (`cloud-verify`) with the browser suite's answer (#1221). A push to main runs
 # every suite unless every file is a document, and so does a group of the merge queue (#1219); a manual run starts the browser and install suites only through inputs that
 # default to off. On a pull request, `check` first fails a body that leaves a box unticked (scripts/pr-body-ticked.mjs,
-# #1332): its ticket's acceptance list, the Hermes charter included, is ticked before it opens. Required `check` (scripts/ci-verdict.mjs) counts a suite nobody asked for as passed when it was
+# #1332): its ticket's acceptance list, the Hermes charter included, is ticked before it opens. Required `check`
+# (scripts/ci-verdict.mjs) counts a suite nobody asked for as passed when it was
 # skipped, and is red on any failed or cancelled stage.
 # Every job runs on a GitHub-hosted ubuntu-latest runner (decision 0038, #334); the measured navigation budgets need a
 # machine no other job shares. The stack's ports lie in Linux's range for outgoing connections, so a job reserves them

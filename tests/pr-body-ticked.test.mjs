@@ -39,6 +39,21 @@ test('a box quoted inside a fenced code block or an HTML comment, or brackets th
   assert.equal(run('<!-- one line --> \n- [ ] after the comment\n').status, 1);
 });
 
+// Fences and comments are read as CommonMark reads them, in one pass: a closing fence is the opener's character, at
+// least as long, with nothing after it, and indented by at most three spaces; a comment opened inside a fence is code.
+test('a fence closes only on its own kind of line, so a box inside stays quoted and a box after it is read', () => {
+  assert.equal(run('```\n```js\n- [ ] quoted\n```\n').status, 0, 'an info string closes nothing');
+  assert.equal(run('````\n```\n````\n- [ ] real\n').status, 1, 'a shorter run closes nothing');
+  assert.equal(run('~~~\n```\n- [ ] quoted\n~~~\n').status, 0, 'the other character closes nothing');
+  assert.equal(run('    ```\n- [ ] real\n').status, 1, 'four spaces is indented code, not a fence');
+  assert.equal(run('```\n<!--\n```\n- [ ] real\n-->\n').status, 1, 'a comment opened inside a fence is code');
+});
+
+test('a box in a blockquote is a box', () => {
+  assert.equal(run('> - [ ] quoted task\n').status, 1);
+  assert.equal(run('> > - [x] done\n').status, 0);
+});
+
 test('an empty or missing body passes: a push or a merge-queue group has no body to read', () => {
   assert.equal(run('').status, 0);
   assert.equal(run(undefined).status, 0);
