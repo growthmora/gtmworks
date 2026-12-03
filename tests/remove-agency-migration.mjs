@@ -53,6 +53,7 @@ create policy card_visits_read on public.work_card_visits for select using (true
 create policy card_visits_update on public.work_card_visits for update using (true); create policy attachments_read on public.work_attachments for select using (true);
 -- A CHECK constraint naming the type in a literal is re-read with the renamed type, so these two go and come back.
 alter table public.members drop constraint members_agent_role_check; alter table public.role_permissions drop constraint no_contributor_viewer_approval;
+drop function if exists public.save_approval_step(uuid,bigint,text,integer,uuid,public.member_role);
 alter type public.member_role rename to member_role_current;
 create type public.member_role as enum ('owner','manager','contributor','reviewer','viewer');
 alter table public.members alter column role type public.member_role using role::text::public.member_role;
