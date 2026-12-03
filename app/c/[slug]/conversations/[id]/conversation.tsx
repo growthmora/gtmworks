@@ -2,7 +2,7 @@
 import { Suspense, createContext, memo, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
-import { useAgentState } from '@/app/sidebar-live';
+import { useAgentState, useSidebarChats } from '@/app/sidebar-live';
 import { Greeting } from '@/components/face-moments';
 import { AgentDetails, HeadPill, useDetailsPanel, type DetailsAgent, type DetailsPanel } from '@/app/agent-details';
 import type { AgentDetailsView } from '@/app/agent-details-server';
@@ -54,8 +54,9 @@ function newLive():LiveStore {
 // message from the start, keeping what was typed, its caret and its focus; a message sent before the record arrives
 // has its reply asked for once it is there. `children` is the transcript (ConversationLoaded), drawn by the server once
 // the record is read. `archived` (#674): the Conversation is archived; its head's menu restores it, and a line
-// over the composer says so, and that writing in it brings it back.
-export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,writer,first,invites,archived=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,writer:boolean,first?:'alone'|'team',invites?:number,archived?:boolean,children:ReactNode}) {
+// over the composer says so, and that writing in it brings it back. `unnamed`: the page's read of the Engine held
+// nothing of the session yet, so `title` is its Agent's name (#1228).
+export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,first,invites,archived=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,first?:'alone'|'team',invites?:number,archived?:boolean,children:ReactNode}) {
  const panel=useDetailsPanel();
  const [isArchived,setArchived]=useState(archived);
  // This chat's own archive and restore show at once; the server's answer, read again after one from elsewhere (the
@@ -68,19 +69,28 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  const view=useMemo(()=>({slug,agent,company,conversation,writer,suggest:(text:string)=>composer.current?.insert(text),live}),[slug,agent,company,conversation,writer,live]);
  const fill=useCallback((text:string)=>composer.current?.fill(text),[]);
  return <ChatView value={view}>{first&&<FirstRunToast mode={first} agent={conversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
-  <ChatHead panel={panel} agent={agent} conversation={conversation} title={title} titled={titled}/>
-  <ChatMore slug={slug} company={company} conversation={conversation} title={title} archived={isArchived} changed={setArchived}/>
+  <ChatHead panel={panel} agent={agent} conversation={conversation} title={title} titled={titled} unnamed={unnamed}/>
+  <ChatMore slug={slug} company={company} conversation={conversation} title={title} unnamed={unnamed} archived={isArchived} changed={setArchived}/>
   <Transcript>{children}</Transcript>
   <ChatComposer company={company} conversation={conversation} writer={writer} box={composer} archived={isArchived} restored={()=>setArchived(false)}/>
  </div>{agent&&details&&<AgentDetails panel={panel} agent={agent} details={details} tab={tab} slug={slug} suggest={writer?fill:undefined}/>}</div></ChatView>;
+}
+
+// The title a chat drawn by its Agent's name shows once the sidebar's poll reads its session (#1228): a Conversation just
+// started is opened before the Engine's list holds it (lib/conversation-list.ts waits only so long for it), and the page
+// is not drawn again, so its head and its menu take the sidebar's title of it, as its row shows. A title the page read
+// is the session's own and stays.
+function useShownTitle(conversation:string,title:string,unnamed:boolean) {
+ const chats=useSidebarChats();
+ return (unnamed&&chats?.find(chat=>chat.id===conversation)?.title)||title;
 }
 
 // The chat's floating title, as the loaded transcript keeps it (#297): it subscribes to the frame's store, so the record
 // arriving redraws it and never the page around the transcript. The reference's corner pill named the chat's Card on the
 // old board, which is switched off (#846); a Card an Agent makes from a chat is its own row in the transcript (#844).
 // `titled`: the title is the session's own (#881, renamed or titled by the Engine), which the record's first words never replace.
-function ChatHead({panel,agent,conversation,title,titled}:{panel:DetailsPanel,agent:DetailsAgent|null,conversation:ThreadConversation,title:string,titled:boolean}) {
- const {live:store}=useView();
+function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed}:{panel:DetailsPanel,agent:DetailsAgent|null,conversation:ThreadConversation,title:string,titled:boolean,unnamed:boolean}) {
+ const {live:store}=useView(); const title=useShownTitle(conversation.id,drawn,unnamed);
  const live=useSyncExternalStore(store.subscribe,store.get,()=>undefined);
  const record=live?.record;
  // The head's face shows the Agent's state as the sidebar's tile does (app/sidebar-live), with what this chat knows.
@@ -93,9 +103,9 @@ function ChatHead({panel,agent,conversation,title,titled}:{panel:DetailsPanel,ag
 // The chat head's own menu (#674; design-reference-card: #chat-more, popHTML 'chat'): rename the Conversation (#881),
 // archive it, or restore it while it is archived, export it and delete it (#1261). Its person tidies their own, whatever
 // their Role. A deleted Conversation leaves for All conversations.
-function ChatMore({slug,company,conversation,title,archived,changed}:{slug:string,company:string,conversation:ThreadConversation,title:string,archived:boolean,changed:(archived:boolean)=>void}) {
+function ChatMore({slug,company,conversation,title,unnamed,archived,changed}:{slug:string,company:string,conversation:ThreadConversation,title:string,unnamed:boolean,archived:boolean,changed:(archived:boolean)=>void}) {
  const {t}=useI18n(); const router=useRouter();
- const chat={id:conversation.id,title};
+ const chat={id:conversation.id,title:useShownTitle(conversation.id,title,unnamed)};
  const {archive,restore,confirm}=useConversationArchive(company,(_ids,nowArchived)=>changed(nowArchived));
  const {rename,dialog}=useConversationRename(company);
  const chatActs=useConversationDelete(company,slug,()=>router.replace(`/c/${slug}/conversations`));
