@@ -27,10 +27,10 @@ required (#1219): a clean pull request is added to the queue instead of merged; 
 ## A pull request leaves the merge queue
 
 The `main` ruleset requires the merge queue (#1219, `docs/testing.md`). An armed pull request enters it by itself when
-its requirements are met, and GitHub removes it when its group's `check` fails. Nothing tells the session: no comment, no
-review and no activity event; the timeline gets `removed_from_merge_queue` and auto-merge is turned off (the drill,
-`docs/merge-queue-drill.md`, #1342). So while a pull request is queued, read its timeline until it is `merged` or
-removed: `gh api "repos/growthmora/gtmworks/issues/<n>/timeline?per_page=100&page=<N>"`, the last page (the timeline
+its requirements are met, and GitHub removes it when its group's `check` fails. GitHub posts no comment and no review:
+the timeline gets `removed_from_merge_queue` and auto-merge is turned off. A subscribed session gets a
+`pull_request.dequeued` notice, but in the drill it arrived 25 minutes late (`docs/merge-queue-drill.md`, #1342). So
+while a pull request is queued, read its timeline until it is `merged` or removed: `gh api "repos/growthmora/gtmworks/issues/<n>/timeline?per_page=100&page=<N>"`, the last page (the timeline
 is oldest first).
 
 Once removed, read the failed run of its group: the `merge_group` run whose branch is `gh-readonly-queue/main/pr-<n>-…`

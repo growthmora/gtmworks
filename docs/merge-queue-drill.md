@@ -83,8 +83,10 @@ and `check` green.
 
 What the removal looks like to the pull request's session: no comment and no review; a `removed_from_merge_queue`
 event on the timeline, auto-merge disarmed, and a failed `merge_group` run whose branch names the pull request
-(`gh-readonly-queue/main/pr-1344-…`). The session watching #1344's activity received no event for the removal, so the
-rule in `docs/agents/pull-requests.md` tells a session to read it itself.
+(`gh-readonly-queue/main/pr-1344-…`). The session subscribed to #1344's activity did get a `pull_request.dequeued`
+notice (reason `CI_FAILURE`, queued 19:08:27Z), but it reached the session about 25 minutes later, in one batch with
+every other notice of the drill, after the session had read the removal from the timeline. The rule in
+`docs/agents/pull-requests.md` therefore has a session read the timeline itself rather than wait for the notice.
 
 ### Cleanup
 
