@@ -117,4 +117,5 @@ way to open one, outside this decision: the Library has a `videos` root at that 
 managed files routes with the same guards, size limit and Owner/Manager access as the `images` root
 (`lib/engine/files.mjs`), and a reply's `MEDIA:` line naming a file directly inside the Agent's own generated videos
 folder (`/opt/data/profiles/<profile>/cache/generated/videos/<name>`, the path `video_generate` returns) is attached
-through that root (`lib/reply-files.mjs`); any other Engine path is still refused.
+through that root (`lib/reply-files.mjs`). Since #1190 a generated image is attached the same way, directly inside
+`/opt/data/profiles/<profile>/cache/generated/images` through the `images` root; any other Engine path is still refused.

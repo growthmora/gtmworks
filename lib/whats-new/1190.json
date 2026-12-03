@@ -1,0 +1,12 @@
+{
+ "issue": 1190,
+ "date": "2026-12-03",
+ "en": {
+  "title": "An image your agent made comes with its reply",
+  "body": "When an agent generates an image and names it in its reply or on a card, the image is now attached for you to open and download, as a video it made already is."
+ },
+ "ar": {
+  "title": "الصورة اللي عملها وكيلك بتيجي مع رده",
+  "body": "لما الوكيل يعمل صورة ويذكرها في رده أو على بطاقة، الصورة بقت بتيجي متشبّكة فيه تفتحها وتنزّلها، زي الفيديو اللي بيعمله بالظبط."
+ }
+}

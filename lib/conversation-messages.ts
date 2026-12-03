@@ -78,8 +78,8 @@ const hasReply=(message?:SessionMessage)=>{ const {body,paths}=messageParts(mess
 // image, `f<message>-<n>` the n-th file the Agent's reply names. The address names no path; each read finds the message
 // again in the Engine's session and reads the file from there.
 const fileKey=/^([if])(\d{1,15})-(\d{1,2})$/;
-// A file an Agent named is read from its own work folder in the Company's work sandbox, or its own generated videos
-// folder on the Engine (lib/reply-files.mjs ownReplyFile): one a tag names anywhere else is told as not attached, by its
+// A file an Agent named is read from its own work folder in the Company's work sandbox, or its own generated videos or
+// images folder on the Engine (lib/reply-files.mjs ownReplyFile): one a tag names anywhere else is told as not attached, by its
 // name, and never read.
 /** @param {SessionMessage} message @param {number} id @param {string} profile */
 function namedFiles(message:SessionMessage,id:number,profile:string):{files:MessageFile[],missed:string[]} {

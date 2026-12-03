@@ -40,3 +40,6 @@ Issue #708. An Agent made a PDF report in its work folder and could only quote i
   `cache/generated/videos` (the path `video_generate` returns), read through the Library's `videos` root with the same
   guards; the instruction says so. A start sent with the note before that line is replayed the same way: the driver
   sends each earlier body in turn, that note first and then none.
+- Since #1190 a tag may name an image the Engine generated for the Agent the same way, directly inside the profile's own
+  `cache/generated/images`, read through the Library's `images` root; the instruction names that folder. A retry sends
+  the earlier notes newest first (the one before #1190's line, then the one before #1141's), then none.
