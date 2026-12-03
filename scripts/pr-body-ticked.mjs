@@ -9,10 +9,14 @@ let fence = null;
 let inComment = false;
 const open = [];
 for (const raw of (process.env.PR_BODY ?? '').split(/\r?\n/)) {
-  let line = raw.replace(quote, '');
+  const prefix = raw.match(quote)[0];
+  const depth = prefix.split('>').length - 1;
+  let line = raw.slice(prefix.length);
+  // A fence ends with its blockquote, as GFM closes it with its container.
+  if (fence && depth < fence.depth) fence = null;
   if (fence) {
     const close = line.match(/^ {0,3}(`{3,}|~{3,})\s*$/)?.[1];
-    if (close && close[0] === fence[0] && close.length >= fence.length) fence = null;
+    if (close && close[0] === fence.marker[0] && close.length >= fence.marker.length) fence = null;
     continue;
   }
   if (inComment) {
@@ -21,10 +25,11 @@ for (const raw of (process.env.PR_BODY ?? '').split(/\r?\n/)) {
     inComment = false;
     line = line.slice(end + 3);
   } else if (opening.test(line)) {
-    fence = line.match(opening)[1];
+    fence = { marker: line.match(opening)[1], depth };
     continue;
   }
-  line = line.replace(/<!--[\s\S]*?-->/g, '');
+  // A comment delimiter inside a code span is text.
+  line = line.replace(/(`+)[\s\S]*?\1/g, '``').replace(/<!--[\s\S]*?-->/g, '');
   const start = line.indexOf('<!--');
   if (start >= 0) {
     inComment = true;
