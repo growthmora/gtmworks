@@ -251,16 +251,24 @@ The tests that guard money, sign-in, permissions and Company isolation run as fo
 
 ## The merge queue (#1219)
 
-`main` is to take pull requests through GitHub's merge queue (vault decision 0100). The repository is owned by the
-`growthmora` organization, where GitHub offers the queue; until the `main` ruleset requires it, with squash its only
-method (a repository setting), pull requests merge as before. Then `main` only
-holds a result tested together: two pull requests that each pass alone, such as two migrations with one version (#1071), no longer both
-merge. CI runs for each group (`merge_group`) by a push's rule: every suite unless every file of the group's change is
-a document; `check` and its verdict are the same, and the budgets, the profile-size measurement and the release run on
-a push to `main` only. A release is proven only by a green push run on `main` for its exact commit, never by a group's run
-(`tests/release.test.mjs`). The push that moves `main` to a group's head runs for that head only, so a commit inside a
-group of several may have no push run to prove it (#1324). A pull request's own run is unchanged. The queue's numbers, from the 15 full runs (39 jobs each) among the 30 latest
-green pushes to `main` (runs 46802213098 to 47022634685), timed from the run's creation to `check` done, so the wait
+`main` takes pull requests through GitHub's merge queue (vault decision 0100): the `main` ruleset requires it since
+2026-12-03, with squash its only method. So `main` only holds a result tested together: two pull requests that each
+pass alone, such as two migrations with one version (#1071), no longer both merge.
+
+- CI runs for each group (`merge_group`) by a push's rule: every suite unless every file of the group's change is a
+  document. A group's change is its own entries only: its base is the head of the group ahead of it.
+- `fast` (the static checks, the node tests and the component tests) runs on every group, on the whole combined tree.
+- `check` and its verdict are the same; the budgets, the profile-size measurement and the release run on a push to
+  `main` only.
+- A release is proven only by a green push run on `main` for its exact commit, never by a group's run
+  (`tests/release.test.mjs`). The push that moves `main` to a group's head runs for that head only, so a commit inside
+  a group of several, or of a group that merges with the group behind it, may have no push run to prove it (#1324).
+- A pull request's own run is unchanged.
+
+The record of the first pull request through the queue, and of the drill that proved two colliding pull requests
+cannot both merge, is `docs/merge-queue-drill.md` (#1342).
+
+The queue's numbers, from the 15 full runs (39 jobs each) among the 30 latest green pushes to `main` (runs 46802213098 to 47022634685), timed from the run's creation to `check` done, so the wait
 for a runner counts as the queue counts it: 19.8 min at the median and 72.9 min at the longest:
 
 | Setting | Value | Why |
