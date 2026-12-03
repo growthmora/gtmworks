@@ -3,7 +3,7 @@
 ## Cases
 
 | `conversation-list.spec.ts` "the sidebar lists the person's Conversations by title, newest first, an untitled one by its first words, and never another person's" | stays | New (#881): the join of the person's rows with each Agent's list, as only the whole app shows it. |
-| `conversation-list.spec.ts` "moving between two pages of the Company makes no new Engine read for the sidebar while its last read is fresh" | stays | New (#881): the last good read (ADR 0030), counted on the fake Engine's list route. |
+| `conversation-list.spec.ts` "moving between two pages of the Company makes no new Engine read for the sidebar while its last read is fresh" | stays | New (#881): the last good read (ADR 0030), counted on the fake Engine's list route as the lists' own page of 100, never the worker's reply check (#1244). |
 | `conversation-list.spec.ts` "renaming writes the title on the Engine, and the list and the chat head show it" | stays | New (#881): the title is the session's, written there; a refused name says why. |
 | `conversation-list.spec.ts` "archiving moves a Conversation to All conversations' Archived list, and writing in it brings it back" | stays | New (#881): the archive is the session's own mark, cleared by a send. |
 | `conversation-list.spec.ts` "All conversations pages by 50 and searches titles and previews" | stays | New (#881): paging and search over the joined list. |
