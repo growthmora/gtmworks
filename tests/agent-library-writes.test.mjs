@@ -291,6 +291,10 @@ async def main():
         yield b'llo'
     await attempt('a folder made meanwhile', lambda: L.upload(T, '', 'race.txt', 5, racing(), command=cmd, work=work), L.Exists)
     said.append('in it: ' + ' '.join(os.listdir(work + '/' + T + '/race.txt')))
+    # A name of many bytes that fits the disk: its hidden upload file is short whatever the name (Codex, #1283).
+    wide = '\U0001F600' * 60 + '.txt'
+    said.append('wide: ' + str((await L.upload(T, '', wide, 2, chunks(b'ok'), command=cmd, work=work))['size']))
+    os.remove(work + '/' + T + '/' + wide)
     refused = 0
     for folder, name in [('..', 'x'), ('', '..'), ('', '.env'), ('a/../..', 'x'), ('', 'a/b'), ('', 'x\\y'), ('', 'x:y'), ('/etc', 'x'), ('', '')]:
         for call in (lambda: L.upload(T, folder, name, 1, chunks(b'x'), command=['false'], work=work), lambda: L.make(T, folder, name, command=['false'], work=work), lambda: L.remove(T, folder, name, command=['false'], work=work)):
@@ -312,6 +316,6 @@ test('the plugin writes, makes a folder and deletes only inside the Agent\'s fol
    "{'path': 'a.txt', 'size': 5}",'hello','again: Exists','cut: Cut','more: Cut','over: TooLarge',
    "{'path': 'made'}","{'path': 'made/x.bin', 'size': 3}",'full: NotEmpty',"{'path': 'made/x.bin', 'kind': 'file'}","{'path': 'made', 'kind': 'folder'}",
    'upload behind a link: Missing','folder behind a link: Missing','delete behind a link: Missing','delete a link: Missing','upload over a link: Exists',
-   'a folder made meanwhile: Exists','in it: ','refused 27','another target: ValueError','theirs','a.txt alias away race.txt']);
+   'a folder made meanwhile: Exists','in it: ','wide: 2','refused 27','another target: ValueError','theirs','a.txt alias away race.txt']);
  } finally { rmSync(work,{recursive:true,force:true}); }
 });

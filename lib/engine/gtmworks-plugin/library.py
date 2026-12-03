@@ -110,7 +110,8 @@ at={shlex.quote(at)}
 # `ln -T` takes the name as a file always: a folder of that name made while the bytes streamed is `exists`, never a
 # folder the link lands inside (Codex, #1283).
 def upload_script(work: str, target: str, folder: str, name: str, size: int) -> str:
-    temp = f".{name[:64]}.gtmworks-{secrets.token_hex(6)}"
+    # Short and hidden whatever the name: a name of many UTF-8 bytes that fits the disk must not make it too long.
+    temp = f".gtmworks-upload-{secrets.token_hex(8)}"
     return _enter(work, target, folder, make_root=not folder) + f"""
 name={shlex.quote(name)}
 tmp={shlex.quote(temp)}
