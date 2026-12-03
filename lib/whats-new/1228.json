@@ -1,0 +1,6 @@
+{
+ "issue": 1228,
+ "date": "2026-12-03",
+ "en": { "title": "A new chat shows its own title at its top", "body": "A chat you just started no longer stays named after its agent at its top and in its menu: within seconds it shows the title your recent chats give it, so archiving it names the right chat." },
+ "ar": { "title": "الشات الجديد بيبان باسمه فوق", "body": "الشات اللي لسه بادئه مبقاش يفضل باسم الوكيل فوق وفي القايمة بتاعته: في ثواني بيبان بالاسم اللي في شاتاتك الأخيرة، فلما تأرشفه بيسمّي الشات الصح." }
+}
