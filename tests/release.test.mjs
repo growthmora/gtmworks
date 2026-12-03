@@ -999,8 +999,8 @@ test('a CI run on another branch never enters the main release group, so it neve
  assert.equal(workflow.concurrency['cancel-in-progress'],false);
 });
 
-// #1219: a commit that came through the merge queue has two CI runs: the group's, on a gh-readonly-queue branch with the
-// merge_group event, and the push to main once the queue moved main to it. Only the push run proves it.
+// #1219: a group's head commit has two CI runs: the group's, on a gh-readonly-queue branch with the merge_group event,
+// and the push that moves main to it. Only the push run proves it; a commit inside a group of several may have none (#1324).
 test('a commit that came through the merge queue is proven by its push to main, never by its group\'s run (#1219)', t => {
  const ci={path:'.github/workflows/ci.yml',branch:'main'};
  const queue=`gh-readonly-queue/main/pr-12-${other}`;
