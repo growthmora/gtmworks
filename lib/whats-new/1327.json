@@ -1,0 +1,6 @@
+{
+ "issue": 1327,
+ "date": "2026-12-03",
+ "en": { "title": "See the image you attached before you send it", "body": "An image you attach in a chat now shows as a small picture of itself above the message box. Press it to see it large and make sure it is the right one before you send." },
+ "ar": { "title": "شوف الصورة اللي ارفقتها قبل ما تبعت", "body": "الصورة اللي بترفقها في الشات بقت بتبان صورة صغيرة فوق مربع الرسالة. دوس عليها تشوفها كبيرة وتتأكد إنها الصح قبل ما تبعت." }
+}

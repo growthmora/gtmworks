@@ -1,8 +1,8 @@
 'use client';
-import { createContext, lazy, Suspense, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { createContext, lazy, Suspense, useContext, useEffect, useImperativeHandle, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { prefersReducedMotion, useLeave } from '@/lib/motion';
+import { prefersReducedMotion } from '@/lib/motion';
 import { onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
 import { commandList, insertToken, tokenAtCaret } from '@/lib/composer-mentions.mjs';
 import { useReportTyping } from '@/lib/live-runs';
@@ -13,6 +13,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { playMoment } from '@/components/face-life';
 import { conversationFilesProblem, imageTypes, maxFiles } from '@/lib/attachments.mjs';
+import { PreviewDialog } from './preview-dialog';
 import { useComposerDictation, type DictationTarget } from './composer-mic';
 import type { Accepted } from '@/lib/sending';
 
@@ -264,7 +265,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
 
 // One image chosen for the message (#1327): the thumbnail a message's image is (.file-thumb), read in this browser from
 // the picked file, so nothing is uploaded before Send; its chip under it names it and keeps the cross that takes it off.
-// Pressing the thumbnail opens the image large in the preview dialog a Library file opens in (.pv, .pv-img); closing it
+// Pressing the thumbnail opens the image large in the preview dialog a Library file opens in (app/preview-dialog); closing it
 // (its cross, Escape or a press on the backdrop) hands the keyboard back to the thumbnail, the text and the other
 // images untouched. The image read for it is let go once it is taken off or sent.
 // Each picked file keeps its own key while others are taken off, so its thumbnail is not read again.
@@ -286,31 +287,12 @@ function AttachedImage({file,remove}:{file:File,remove:()=>void}) {
    <img ref={thumb} alt=""/>
   </button>
   <span className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi><button type="button" onClick={remove} aria-label={t('attachRemove',file.name)}><ShellIcon name="x"/></button></span></span>
-  {shown&&<ImagePreview name={file.name} url={shown} closed={()=>{ setShown(null); opener.current?.focus(); }}/>}
+  {shown&&<PreviewDialog title={<bdi dir="auto">{file.name}</bdi>} onClosed={()=>{ setShown(null); opener.current?.focus(); }}>
+   {/* eslint-disable-next-line @next/next/no-img-element -- the picked file itself, read in this browser */}
+   <figure className="pv-fig"><img className="pv-img" src={shown} alt={file.name}/></figure>
+  </PreviewDialog>}
  </>;
 }
-function ImagePreview({name,url,closed}:{name:string,url:string,closed:()=>void}) {
- const {t}=useI18n();
- const box=useRef<HTMLDialogElement>(null); const leaving=useLeave();
- const [titleId]=useState(()=>`preview-${newId()}`);
- useLayoutEffect(()=>{ if(box.current&&!box.current.open) box.current.showModal(); },[]);
- const close=()=>leaving.close(()=>box.current?.close());
- return <dialog ref={box} className={`pv${leaving.closing?' is-closing':''}`} aria-labelledby={titleId}
-  // Escape belongs to this dialog first: a composer inside another dialog keeps that one open.
-  onKeyDown={event=>{ if(event.key==='Escape') event.stopPropagation(); }}
-  onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }} onClose={closed}
-  onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
-  <div className="pv__inner">
-   <header className="modal__head">
-    <div className="modal__titles"><h2 className="modal__title pv-title" id={titleId}><bdi dir="auto">{name}</bdi></h2></div>
-    <button type="button" className="circle-btn" aria-label={t('sheetClose')} onClick={close}><ShellIcon name="x"/></button>
-   </header>
-   {/* eslint-disable-next-line @next/next/no-img-element -- the picked file itself, read in this browser */}
-   <div className="pv__body"><figure className="pv-fig"><img className="pv-img" src={url} alt={name}/></figure></div>
-  </div>
- </dialog>;
-}
-
 // design-reference: plusMenuHTML, togglePlus, closePlus, closeMenus and the menu's keys. Opening focuses its first entry;
 // Escape and a second press give the focus back to "+"; Tab and a click outside only close it. The label names only
 // what the menu holds for this Member (design-reference: plusLabel). Its open state is the composer's, so opening the
