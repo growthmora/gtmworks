@@ -13,7 +13,7 @@ import { workerLoops } from '../scripts/register.mjs';
 // Every other table that has an archived_at or archived_by is switched off (the old board, Channels), so the two names
 // are found anywhere in product code.
 
-const archiveNames = text => namedIn([...conversationArchiveColumns.conversations, ...conversationArchiveFunctions], withoutComments(text));
+const archiveNames = (text, file) => namedIn([...conversationArchiveColumns.conversations, ...conversationArchiveFunctions], withoutComments(text, file));
 
 test('the check finds the archive mark\'s columns and functions named in code, and passes a name that only holds one', () => {
  assert.deepEqual(archiveNames("const {data}=await db.from('conversations').select('id,archived_at').eq('id',id);\nawait db.rpc('archive_conversations',{c,chats});"),
@@ -35,12 +35,20 @@ test('the check finds the archive mark\'s columns and functions named in code, a
  assert.deepEqual(archiveNames('a++ / 2; u = "x/y"; v = "//"; db.rpc("archive_conversations")'), [{ name: 'archive_conversations', line: 1 }]);
  // A division is not a regex literal, and a comment after it is still blanked.
  assert.deepEqual(archiveNames("const half=total/2; // archive_conversations of a row\nconst rate=(a)/b; /* archived_at */"), []);
+ // JSX text is text: its apostrophe opens no string, and its `//` is no comment (#1291).
+ assert.deepEqual(archiveNames("<p>Don't miss it</p>; s='http://x'; db.rpc('archive_conversations')"), [{ name: 'archive_conversations', line: 1 }]);
+ assert.deepEqual(archiveNames("const a = <p>see http://x</p>;\ndb.rpc('archive_conversations') // archived_at"), [{ name: 'archive_conversations', line: 2 }]);
+ // A comment inside JSX, in braces or a tag, is still blanked.
+ assert.deepEqual(archiveNames("const a = <p>{/* archived_at */}<b /* archive_conversations */ x={1} /></p>;"), []);
+ // A `.ts` file is read without JSX: its `<T>value` is a cast, and the comment after it is blanked.
+ assert.deepEqual(archiveNames("const a = <T>b; // archived_at\ndb.rpc('archive_conversations')", 'x.ts'), [{ name: 'archive_conversations', line: 2 }]);
+ assert.throws(() => archiveNames('const a = (;', 'x.ts'), /x\.ts does not parse/);
  // The Engine's own flag, a word that only ends in a name, and a comment are not the columns.
  assert.deepEqual(archiveNames("set_session_archived(); session.archived; log_conversations_archived; // archived_at of a row"), []);
 });
 
 test('no product code reads the Conversation\'s own archive mark or names the functions that carried it (#1098)', () => {
- const found = productFiles(productCode).flatMap(file => archiveNames(readFileSync(file, 'utf8')).map(({ name, line }) => `${file}:${line} ${name}`));
+ const found = productFiles(productCode).flatMap(file => archiveNames(readFileSync(file, 'utf8'), file).map(({ name, line }) => `${file}:${line} ${name}`));
  assert.deepEqual(found, []);
 });
 

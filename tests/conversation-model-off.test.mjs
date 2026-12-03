@@ -10,11 +10,11 @@ import { conversationModelFunctions, namedIn, productCode, productFiles, without
 // `model` is an ordinary word elsewhere (a Provider's model, an Agent's setting), so only a read or write of the
 // conversations table counts; model_before is specific enough to be found anywhere.
 
-/** Every place a product text reads a Conversation's dead columns, as `name` and its line. @param {string} text */
-export function conversationColumnReads(text) {
+/** Every place a product text reads a Conversation's dead columns, as `name` and its line. @param {string} text @param {string} [file] */
+export function conversationColumnReads(text, file) {
  const found = [];
  const at = index => text.slice(0, index).split('\n').length;
- const clean = withoutComments(text);
+ const clean = withoutComments(text, file);
  for (const match of clean.matchAll(/from\(\s*['"]conversations['"]\s*\)/g)) {
   // The chain up to its first statement end: only a quoted selector or filter, and an object key, name a column.
   const chain = clean.slice(match.index, match.index + 400).split(';')[0];
@@ -29,7 +29,7 @@ export function conversationColumnReads(text) {
  return found;
 }
 
-const conversationModelNames = text => namedIn(conversationModelFunctions, withoutComments(text));
+const conversationModelNames = (text, file) => namedIn(conversationModelFunctions, withoutComments(text, file));
 
 test('the check finds a Conversation\'s dead model columns and functions named in code, and passes a word that only holds one', () => {
  assert.deepEqual(conversationModelNames("await db.rpc('set_conversation_model',{c,conversation,choice});\nawait db.rpc('refuse_conversation_model',{c,conversation,refused})"),
@@ -48,8 +48,8 @@ test('the check finds a Conversation\'s dead model columns and functions named i
 test('no product code reads a Conversation\'s dead model columns or names its two functions (#1095)', () => {
  const found = productFiles(productCode).flatMap(file => {
   const text = readFileSync(file, 'utf8');
-  return [...conversationColumnReads(text).map(({ name, line }) => `${file}:${line} ${name}`),
-   ...conversationModelNames(text).map(({ name, line }) => `${file}:${line} ${name}`)];
+  return [...conversationColumnReads(text, file).map(({ name, line }) => `${file}:${line} ${name}`),
+   ...conversationModelNames(text, file).map(({ name, line }) => `${file}:${line} ${name}`)];
  });
  assert.deepEqual(found, []);
 });

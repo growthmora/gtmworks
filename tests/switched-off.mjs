@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import ts from 'typescript';
 
 // The checks that keep a switched-off feature off (#846, #883, #924): no product code names a table or a database function
 // the feature kept. The tables stay, untouched, until Omar removes them himself (ADR 0033 item 9, ADR 0036 item 6).
@@ -43,64 +44,39 @@ export function namedIn(names, text, { word = [] } = {}) {
  return text.split('\n').flatMap((line, at) => patterns.filter(([, pattern]) => pattern.test(line)).map(([name]) => ({ name, line: at + 1 })));
 }
 
-// The words after which a `/` starts a regex literal rather than a division.
-const beforeRegex = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
-// The statements whose `(…)` a value follows: a `/` after `if (ok)` starts a regex literal.
-const beforeCondition = new Set(['if', 'while', 'for', 'with']);
-
 /**
- * A product text with its comments blanked, their lines kept. Strings, template literals and regex literals are read as
- * a tokenizer reads them and kept whole, so a `//` or a quote inside one hides nothing: an address in a string (#1144),
- * `/\/\//` or `/"/` (#1198), and a template literal nested in another's `${…}`. A `/` starts a regex literal where a
- * value is expected: after an operator, an opening bracket, a comma, a statement's end, a keyword such as `return` or
- * an `if (…)`; after a name, a number, `++`, `--`, a `)` or a `]` it divides; after a `}` it starts one, as a
- * statement after a block does. A `<` is left out of the
- * operators, so a JSX closing tag (`</p>`) is not read as one; a quote or a `/*` that does not close is read as a plain
- * character. JSX text is read as code, so an apostrophe in it can still pair with a later quote on its line (#1291).
- * @param {string} text
+ * A product text with its comments blanked, their lines kept. The text is read by TypeScript's parser, as the build
+ * reads it, so strings, template literals, regex literals and JSX text are kept whole: a `//` or a quote inside one hides
+ * nothing, as an address in a string (#1144), `/\/\//` or `/"/` (#1198), or an apostrophe in JSX text (#1291). A
+ * comment is what lies in the trivia between two tokens: `{/* … *\/}` and a comment inside a tag are blanked too.
+ * `file` names the text's kind: a `.ts` file is read without JSX, so its `<T>value` stays a cast; any other, a plain
+ * `.js` or `.mjs` among them, is read with it. A text that does not parse throws.
+ * @param {string} text @param {string} [file]
  */
-export function withoutComments(text) {
- const spaceOrComment = /\s+|\/\*[\s\S]*?\*\/|\/\/[^\n]*/y;
- const quoted = /'(?:\\[\s\S]|[^'\\\n])*'|"(?:\\[\s\S]|[^"\\\n])*"/y;
- const regex = /\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y;
- const templatePart = /(?:\\[\s\S]|(?!\$\{)[^`\\])*(?:`|\$\{|$)/y; // a template's text up to its end or its next `${`
- const nameOrChar = /[\w$]+|\+\+|--|[\s\S]/y;
- const read = (/** @type {RegExp} */ pattern, /** @type {number} */ at) => { pattern.lastIndex = at; return pattern.exec(text)?.[0]; };
- /** The open braces inside each template's `${…}` the scanner is in, innermost last. @type {number[]} */
- const braces = [];
- /** For each open `(`, whether it is an `if`'s, `while`'s, `for`'s or `with`'s, innermost last. @type {boolean[]} */
- const parens = [];
- let out = '';
- let at = 0;
- let previous = ''; // the last token that is not a space or a comment
- let afterCondition = false; // the last token closed an `if (…)`
- /** Keeps a template's text from `at`, and enters its next `${…}` when it has one. */
- const template = () => {
-  const part = /** @type {string} */ (read(templatePart, at));
-  out += part; at += part.length; previous = '`';
-  if (part.endsWith('${')) { braces.push(0); previous = '{'; }
- };
- while (at < text.length) {
-  const blanked = read(spaceOrComment, at);
-  if (blanked) {
-   out += /^\s/.test(blanked) ? blanked : blanked.replace(/[^\n]/g, ' ');
-   at += blanked.length;
-   continue;
+export function withoutComments(text, file = 'code.tsx') {
+ const kind = /\.[cm]?ts$/.test(file) ? ts.ScriptKind.TS : /\.tsx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.JSX;
+ const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
+ // A text the parser cannot read could hide a comment from it: the check fails on it rather than pass it.
+ const error = /** @type {{parseDiagnostics?: ts.Diagnostic[]}} */ (source).parseDiagnostics?.[0];
+ if (error) throw new Error(`${file} does not parse: ${ts.flattenDiagnosticMessageText(error.messageText, ' ')}`);
+ const chars = text.split('');
+ /** Blanks every comment in the trivia that starts at `pos`, its newlines kept. @param {number} pos */
+ const blank = pos => {
+  // A comment on the previous token's line is its trailing one; the rest lead the next token.
+  for (const comment of [...ts.getTrailingCommentRanges(text, pos) || [], ...ts.getLeadingCommentRanges(text, pos) || []]) {
+   for (let at = comment.pos; at < comment.end; at += 1) if (text[at] !== '\n') chars[at] = ' ';
   }
-  const char = text[at];
-  const inTemplate = braces.length > 0;
-  if (char === '`') { out += char; at += 1; template(); afterCondition = false; continue; }
-  if (inTemplate && char === '}' && braces.at(-1) === 0) { braces.pop(); out += char; at += 1; template(); afterCondition = false; continue; }
-  if (inTemplate && (char === '{' || char === '}')) braces[braces.length - 1] += char === '{' ? 1 : -1;
-  const valueExpected = afterCondition || previous === '' || beforeRegex.has(previous) || /^[(,=:[!&|?{};~+\-*%^>]$/.test(previous);
-  const token = read(quoted, at) || (char === '/' && valueExpected && read(regex, at)) || /** @type {string} */ (read(nameOrChar, at));
-  afterCondition = token === ')' && parens.pop() === true;
-  if (token === '(') parens.push(beforeCondition.has(previous));
-  out += token;
-  at += token.length;
-  previous = token;
- }
- return out;
+ };
+ /** @param {ts.Node} node */
+ const visit = node => {
+  // JSX text has no trivia: what looks like a comment in it is text. A JSDoc node lies inside a comment.
+  if (node.kind === ts.SyntaxKind.JsxText || (node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode)) return;
+  const children = node.getChildren(source);
+  if (children.length === 0) blank(node.pos);
+  else children.forEach(visit);
+ };
+ visit(source);
+ return chars.join('');
 }
 
 // The lists the six checks hold, kept here so the register of tables (supabase/register.json, #1033) reads the same
