@@ -355,7 +355,10 @@ test('a page that loses its connection while in control has it again on reconnec
  expect(sockets.at(-1)).toBe(last);
  await last?.page.close({code:1011,reason:'lost'});
  // The person closed nothing: the toast names no cause (#1288).
- await expect(page.locator('.toast').filter({hasText:'Control went back'})).toHaveText('Control went back to Ads');
+ const wentBack=page.locator('.toast').filter({hasText:'Control went back'});
+ await expect(wentBack).toHaveText('Control went back to Ads');
+ await page.waitForTimeout(500);
+ await expect(wentBack).toHaveCount(1);
  await expect(view.getByRole('button',{name:'Take control'})).toBeVisible();
 });
 
