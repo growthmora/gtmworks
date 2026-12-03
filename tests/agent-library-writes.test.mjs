@@ -283,6 +283,14 @@ async def main():
     await attempt('delete behind a link', lambda: L.remove(T, 'away', 'MEMORY.md', command=cmd, work=work), L.Missing)
     await attempt('delete a link', lambda: L.remove(T, '', 'alias', command=cmd, work=work), L.Missing)
     await attempt('upload over a link', lambda: L.upload(T, '', 'alias', 1, chunks(b'x'), command=cmd, work=work), L.Exists)
+    # A folder of the upload's name made while its bytes stream (Codex, #1283): the link is never made inside it.
+    async def racing():
+        yield b'he'
+        await asyncio.sleep(0.5)
+        os.mkdir(work + '/' + T + '/race.txt')
+        yield b'llo'
+    await attempt('a folder made meanwhile', lambda: L.upload(T, '', 'race.txt', 5, racing(), command=cmd, work=work), L.Exists)
+    said.append('in it: ' + ' '.join(os.listdir(work + '/' + T + '/race.txt')))
     refused = 0
     for folder, name in [('..', 'x'), ('', '..'), ('', '.env'), ('a/../..', 'x'), ('', 'a/b'), ('', 'x\\y'), ('', 'x:y'), ('/etc', 'x'), ('', '')]:
         for call in (lambda: L.upload(T, folder, name, 1, chunks(b'x'), command=['false'], work=work), lambda: L.make(T, folder, name, command=['false'], work=work), lambda: L.remove(T, folder, name, command=['false'], work=work)):
@@ -304,6 +312,6 @@ test('the plugin writes, makes a folder and deletes only inside the Agent\'s fol
    "{'path': 'a.txt', 'size': 5}",'hello','again: Exists','cut: Cut','more: Cut','over: TooLarge',
    "{'path': 'made'}","{'path': 'made/x.bin', 'size': 3}",'full: NotEmpty',"{'path': 'made/x.bin', 'kind': 'file'}","{'path': 'made', 'kind': 'folder'}",
    'upload behind a link: Missing','folder behind a link: Missing','delete behind a link: Missing','delete a link: Missing','upload over a link: Exists',
-   'refused 27','another target: ValueError','theirs','a.txt alias away']);
+   'a folder made meanwhile: Exists','in it: ','refused 27','another target: ValueError','theirs','a.txt alias away race.txt']);
  } finally { rmSync(work,{recursive:true,force:true}); }
 });

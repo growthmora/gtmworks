@@ -107,6 +107,8 @@ at={shlex.quote(at)}
 """
 
 
+# `ln -T` takes the name as a file always: a folder of that name made while the bytes streamed is `exists`, never a
+# folder the link lands inside (Codex, #1283).
 def upload_script(work: str, target: str, folder: str, name: str, size: int) -> str:
     temp = f".{name[:64]}.gtmworks-{secrets.token_hex(6)}"
     return _enter(work, target, folder, make_root=not folder) + f"""
@@ -117,7 +119,7 @@ trap 'rm -f -- "./$tmp"' EXIT HUP INT TERM
 head -c {int(size) + 1} > "./$tmp" || {{ printf '{MARK}failed\\n'; exit 47; }}
 got=$(wc -c < "./$tmp" | tr -d ' ')
 [ "$got" = {int(size)} ] || {{ printf '{MARK}cut:%s\\n' "$got"; exit 48; }}
-ln -- "./$tmp" "./$name" 2>/dev/null || {{ printf '{MARK}exists\\n'; exit 45; }}
+ln -T -- "./$tmp" "./$name" 2>/dev/null || {{ printf '{MARK}exists\\n'; exit 45; }}
 printf '{MARK}done:%s\\n' "$got"
 """
 
