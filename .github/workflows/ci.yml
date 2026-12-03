@@ -16,7 +16,8 @@
 # time runs in its own job (`chat-open`) with a machine to itself, on a pull request too (#421). The walk a cloud session
 # runs before a push runs in its own job (`cloud-verify`) with the browser suite's answer (#1221). A push to main runs
 # every suite unless every file is a document, and so does a group of the merge queue (#1219); a manual run starts the browser and install suites only through inputs that
-# default to off. Required `check` (scripts/ci-verdict.mjs) counts a suite nobody asked for as passed when it was
+# default to off. On a pull request, `check` first fails a body that leaves a box unticked (scripts/pr-body-ticked.mjs,
+# #1332): its ticket's acceptance list, the Hermes charter included, is ticked before it opens. Required `check` (scripts/ci-verdict.mjs) counts a suite nobody asked for as passed when it was
 # skipped, and is red on any failed or cancelled stage.
 # Every job runs on a GitHub-hosted ubuntu-latest runner (decision 0038, #334); the measured navigation budgets need a
 # machine no other job shares. The stack's ports lie in Linux's range for outgoing connections, so a job reserves them
@@ -957,6 +958,13 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      # #1332: a pull request is opened only with its ticket's acceptance list ticked. Its body is read from the event, so
+      # a body ticked later is read again by the next push.
+      - name: every box in the pull request body ticked
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/pr-body-ticked.mjs
       - name: all required stages green
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
