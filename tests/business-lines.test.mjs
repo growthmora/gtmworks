@@ -275,6 +275,14 @@ test('an edit whose business-lines write fails puts the line\'s own Skill back, 
   fake.settings.skillWriteFail.delete('business-lines');
   assert.equal((await editBusinessLine(db,{company:rs,slug:'rs-learning',name:'RS Platform',description:'Live rounds.'})).outcome,'businessLineEdited');
   assert.equal(skillOf(fake,'line-rs-learning'),lineSkill({slug:'rs-learning',name:'RS Platform',description:'Live rounds.'}));
+
+  // A business-lines write the Engine kept but answered as failed is read back as written: the edit is done, both agree.
+  fake.settings.skillWriteLost.add('business-lines'); db.logged.length=0;
+  const kept={slug:'rs-learning',name:'RS Platform',description:'Workshops.'};
+  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',name:'RS Platform',description:'Workshops.'}),{outcome:'businessLineEdited',slug:'rs-learning'});
+  assert.equal(skillOf(fake,'line-rs-learning'),lineSkill(kept));
+  assert.equal(skillOf(fake,'business-lines'),businessLinesSkill([kept]));
+  assert.deepEqual(db.logged,[{c:rs,slug:'rs-learning',old_name:'RS Platform',name:'RS Platform'}]);
  } finally { await fake.close(); }
 });
 
