@@ -1,0 +1,357 @@
+# Can a private Conversation run on the Engine's JSON-RPC socket, as Hermes Desktop drives a chat? (#1313)
+
+**Yes, and gtmworks can already open the socket.** It uses the path and the key it uses for the Screen. Over the
+management listener's `/api/ws` the pinned Engine ran a whole chat for a profile, with:
+
+- a turn's live events, each with a sequence number;
+- Stop and steer;
+- a model and a reasoning effort for one session only, kept after the socket closes and after the Engine restarts;
+- its approvals, with once, deny and "for the rest of the session";
+- the profile's commands and Skills, including a Skill added while the Engine ran;
+- the session's usage and context;
+- the missed events played back after a dropped socket.
+
+gtmworks's plugin gate holds on a socket turn as it does on a Run. The chat is stored where a Run's chat is stored and
+reads back the same way.
+
+The cost is who owns the turn. A session made on the socket belongs to the socket's host: the Run API refuses a turn on
+it. A turn started by a Run cannot be stopped from the socket. A model set on the socket is not the model a later Run of
+that session uses. An approval of a socket turn is asked only of a socket attached at that moment. So gtmworks cannot
+start turns by Run and add the socket's extras around them. The socket's extras come only with turns run on the socket,
+and then gtmworks has to hold the socket open itself.
+
+Measured on 2026-12-03 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
+the image `scripts/engine-template.yml` pins, unmodified. It ran on a throwaway Engine with the fake model of
+`engine-stack/`, on a network with no route out. The Engine had this release's managed configuration
+(`scripts/engine-managed.yml`, its `.env` and the file-sync hook) and gtmworks's plugin (`lib/engine/gtmworks-plugin`),
+mounted where the template mounts them. The team-tools probe's throwaway plugin (`team-tools/plugin`) was enabled beside
+them: its `probe_guarded` tool has a `pre_tool_call` hook that asks the Engine's approval, a new rule key for each call
+(`plugin-approval.md`). Nothing of production was touched, and no install.
+
+The probe opens the socket with gtmworks's own `engineSocket` (`lib/engine/transport.mjs`), with
+`search: {token: <the Engine key>}`, as `lib/engine/bot-chat.mjs` opens it for `profiles.configure`. Then it drives one
+profile's chat as Hermes Desktop does: `client.capabilities {server_requests: true}` on `gateway.ready`, then
+`session.create`, `prompt.submit` and the other methods named below. The Engine's events and requests come back on the
+same socket. It reads the stored chat with the routes `conversation-read.md` reads, and starts Runs as gtmworks starts a
+Conversation's turn (`POST /p/<profile>/v1/runs` with `session_id`).
+
+Run it again with `sh docs/engine-probes/conversation-socket/run.sh` (about two minutes, one Engine restart among
+them). It stands up the throwaway Engine, runs `conversation-socket/probe.mjs`, prints the lines in section 4, and
+removes every container, volume and network it made. The printed lines hold no ids and no times, so two runs print the
+same answers. On a rootless Docker run it as `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/conversation-socket/run.sh`.
+
+The socket's two ids: `session.create` answers a live `session_id` (eight hex characters, the one every method and event
+uses) and a `stored_session_id` (the id of the session row, the one gtmworks's session routes use). `session.resume`
+takes the stored id and answers a live one.
+
+# 1. The nine questions, answered
+
+## 1. A turn, start to end
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| Open | `GET /api/ws?token=<Engine key>` on the management listener (port 9119), through `engineSocket` | First frame `{"method":"event","params":{"type":"gateway.ready", …}}`. With no token, or a wrong one, the socket is refused. |
+| Say it answers questions | `client.capabilities {server_requests: true}` | `{server_requests: [approval, clarify, display.install.sudo, preview.act, preview.read, secret, setup_beat, sudo, terminal.read, theme.apply, theme.pick, tour, vault.code, vault.save_login, vault.unlock_prompt, window.read], …}` |
+| Create | `session.create {profile: "chat"}` | `{session_id, stored_session_id, message_count, messages, info: {model, tools, skills, profile_name, …}}` |
+| Send | `prompt.submit {session_id, text}` | `{status: "streaming", user_row_id: <number>}` at once; the turn runs after it. |
+| Events | none to call: they come on the socket as `{"method":"event","params":{type, session_id, payload, seq}}` | For a turn that called one tool and replied: `session.info`, `message.start` (with `turn_id`), `session.title`, `thinking.delta` (a status line), `tool.generating`, `tool.start` (name and arguments), `tool.complete` (name, arguments, duration and the tool's answer, parsed), `session.usage`, `message.delta` (the text), and the end of the turn: `message.complete {text, usage}`. Every event of the turn has a `seq`. Events with no `session_id` (`sessions.changed` and others) come on the same socket. |
+
+The key is the Engine key gtmworks already holds. The install gives the Engine one key as both `API_SERVER_KEY` and
+`HERMES_DASHBOARD_SESSION_TOKEN` (`scripts/engine-template.yml`). The address is the management listener's. **So the path
+`lib/engine/transport.mjs` opens for the Screen carries a whole chat, with no new secret.**
+
+This socket is not the gateway's socket that `team-chat-viewer.md` found on loopback only. That one is the messaging
+gateway's, where a Bot Chat's turns run. This one is the dashboard's own chat backend (`tui_gateway`), served by the
+management listener. Its sessions run in the dashboard's process, and their row reads `source: tui`.
+
+## 2. Stop and steer
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| Steer a turn that calls a tool | `session.steer {session_id, text}` while the slow fake model holds the turn's first call | `{status: "queued"}`. The text is put after the tool's answer as a user row of its own (`display_kind: steer`), and the turn ends answering it: `"steered"`. The session holds `user, assistant (tool call), tool, user (steer), assistant`. |
+| Steer a turn with no tool | the same, while the model writes its only answer | `{status: "queued"}`. The turn ends with its first answer. The steer is then taken as the next turn of its own and answered. |
+| Stop | `session.interrupt {session_id}` while the fake model holds the turn for 30 s | `{status: "interrupted"}`, then `message.complete` with empty text. The session keeps the person's message and an assistant row `display_kind: failed_turn`, "Your request was not processed. Send it again if you still want me to carry it out." The next turn runs as usual. |
+
+The pinned Engine also has `session.redirect`, which cancels only the model's current call and keeps the work. Read in
+code (`agent/interrupt_control.py`), not run.
+
+## 3. A model of the session's own
+
+Run with two sessions, A and B, of one profile whose model is `fake-model`. Each turn's model was read in three places:
+
+- the fake model's own record of the call;
+- `session.usage`;
+- the stored session row.
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| Set A's model | `config.set {session_id: A, key: "model", value: "fake-model-b"}` | `{value: "fake-model-b", scope: "session", warning: "…not found in this custom endpoint's model listing…"}` |
+| Set A's reasoning | `config.set {session_id: A, key: "reasoning", value: "high"}` | `{key: "reasoning", value: "high"}` |
+| The next turn | `prompt.submit` on each | A ran on `fake-model-b`, in all three places, with reasoning `high` in `session.info` and in the stored row's `model_config`. B ran on `fake-model`. The profile's model stayed `fake-model`. |
+| The model's view | | A's next call carries a note from the Engine: "[System: The active model for this chat has changed to … via provider custom. From this point …". |
+| After the socket closed | a new socket, `session.resume {session_id: <stored id>, profile}` on each | A ran on `fake-model-b`, B on `fake-model`. |
+| After the Engine restarted | the same | `session.resume` answers A `info.model: fake-model-b`, B `fake-model`. The next turns ran on the same models. A's stored row still holds reasoning `high`, but its `session.info` says no reasoning effort after the restart. The fake model does not record which effort a call carried, so this probe cannot say which one the turn used. |
+| A new session | `session.create` | Starts on the profile's `fake-model`. |
+| No session | `config.set {profile, key: "model", …}` | Error `4001`: "config.set model requires a live session; to change the profile default run /setup, or use the Models page…" |
+
+So the model stays with the session after the socket closes and after the Engine restarts. The reasoning effort does
+not come back to the live session after a restart on this Engine.
+
+## 4. An approval
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| Asked | a turn that calls `probe_guarded` (through `tool_call`) | The Engine sends the client a **request**: `{"id": "srq-…", "method": "approval", "params": {session_id, request_id, command, description, pattern_key, pattern_keys, allow_session, allow_permanent, choices: [once, session, always, deny], timeout_s: 300}}`. It is not an event. |
+| Read it | `approval.pending {session_id}` | The pending approvals, each with `request_id`, `command`, `description`, `pattern_key(s)`, `allow_session`, `allow_permanent`, `timeout_s`. |
+| Allow once | the reply to the request: `{"id": "srq-…", "result": {choice: "once"}}` | The tool ran. |
+| Deny | `approval.respond {session_id, request_id, choice: "deny"}` | The tool did not run: "BLOCKED: Action denied by user. …" |
+| For the rest of the session | `approval.respond {…, choice: "session"}` | The tool ran. The next call asked again, because the probe's hook gives each call a new rule key (`plugin-approval.md`, A6). |
+| No client to ask | a socket that never sent `client.capabilities` | No request reached it, and the tool did not run: "BLOCKED: Action approval was withdrawn before the user answered (the attached client cannot answer approval requests …". |
+
+**The plugin's gate holds on a socket turn exactly as on a Run.** The run that shows it: in a socket session and in a
+Run's session of the same profile, both unmarked, `manage_connections {action: "authorize"}` got the same refusal from
+gtmworks's `pre_tool_call` hook: "Only an Administrator of this Company can connect an App. Ask an Administrator to
+connect it on the Apps screen." Both turns' system prompts held the same rule section (`## Plugin Context:
+gtmworks-rule`, `## Publishing and spending`, `## Doing the work`, `## Connecting an app`).
+
+The plugin finds a session's Administrator mark by the session id its hooks are given. In a socket turn that is the
+stored id, as `probe_guarded`'s answer shows. So gtmworks would mark a socket session by its `stored_session_id`. Read,
+not run: the probe marked no session.
+
+## 5. The commands list
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| The list | `commands.catalog {session_id}` | `{pairs, sub, canon, commands, categories, skills, skill_count, warning, plugin_discovery_error, plugin_commands}`: 138 command pairs and the profile's 40 Skills. |
+| Completion | `complete.slash {session_id, text: "/"}` | 110 items of kind `command`, each `{text, display, meta, kind}`. |
+| Run a command | `slash.exec {session_id, command: "/help"}` | `{output}`, the list of commands as text. |
+| A Skill added while the Engine runs | `POST /api/skills?profile=chat {name, content}` on the management listener, then the same two calls | `commands.catalog` lists it (`skill_count` 41), and `complete.slash {text: "/probe-socket"}` gives `/probe-socket-skill` of kind `skill`. **No restart.** |
+| Run a Skill | `slash.exec {command: "/probe-socket-skill"}` | Error `4018`: "skill command: use command.dispatch for /probe-socket-skill". A Skill is sent with `command.dispatch`, which the pinned Engine has and which v0.23.0's Desktop calls. Not run here. |
+
+## 6. Read-outs
+
+| Method and parameters | What the Engine answered |
+| --- | --- |
+| `session.usage {session_id}` | `{model, input, output, reasoning, prompt, completion, total, calls, context_used, context_max, context_percent, context_source, context_estimated, compressions, avg_latency_s, avg_tps, active_subagents}`. The same object comes with each turn's `message.complete` and as a `session.usage` event. |
+| `session.context_breakdown {session_id}` | `{categories, estimated_total, context_max, context_percent, context_used, context_source, context_estimated, model, context_files}`. The categories are `system_prompt`, `tool_definitions`, `subagent_definitions` and `conversation`, each with its tokens. The context file is `SOUL.md`. |
+| `session.history {session_id}` | `{count, messages}`, each `{role, text, timestamp, row_id}` |
+
+## 7. The record gtmworks keeps
+
+| Step | What the Engine answered |
+| --- | --- |
+| Where a socket session is stored | In the profile's session store, beside a Run's. `GET /api/sessions/<stored id>?profile=` reads it, `source: tui`. It is in the profile's session list. `GET /api/sessions/<id>/messages?profile=` gives its turn as a Run's: `user, assistant (tool call), tool, assistant`, with the same fields. **The read `conversation-read.md` describes returns it the same way.** |
+| A Run on a session the socket made | `POST /p/<profile>/v1/runs {input, session_id: <stored id>}`: **409 `permission_denied`**, with the socket open and after it closed. |
+| The socket on a session a Run made | `session.resume {session_id: <the Run's session>, profile}`, then `prompt.submit`: the turn ran. The session holds the Run's turn, the Engine's `session_meta` row, then the socket's turn. |
+| Then a Run again | `POST /p/<profile>/v1/runs` on that session: 202, the Run ran. |
+| A model set on the socket, then a Run | `config.set {session_id, key: "model", value: "fake-model-b"}` on the socket, then a Run of the same session: the Run ran on **`fake-model`**, the profile's model, and the stored row says `fake-model`. A Run does not take the model the socket set. |
+| A Run's turn stopped from the socket | A Run held by the slow fake model, then `session.interrupt` on the socket's live session of the same stored session: `{status: "interrupted"}`, but the Run still reads `running` 8 s later. The socket stops only a turn it runs itself. |
+
+So one session can take one turn by the Run API and the next by the socket, only when a Run made it. A session the
+socket made takes no Run.
+
+## 8. A dropped socket
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| The socket closes mid-turn | | The turn goes on. Its reply is stored. |
+| Back | a new socket, `session.resume {session_id: <stored id>, profile}` | The same live `session_id` as before, `info.running: true`. |
+| The missed events | `session.events.since {session_id, last_seen: <the last seq seen>}` | `{events, latest_seq, truncated: false, count, epoch, open_requests}`. The events are the ones the closed socket missed: `thinking.delta`, `message.delta`, `message.complete` with the reply, `session.title`, `session.info`. `open_requests` holds any question still waiting. |
+| Sessions on one socket | four sessions, a turn in each at once | All four answered. |
+| Sockets at once | sixteen sockets opened together | All sixteen got `gateway.ready`. |
+
+The pinned Engine sets no limit on sockets. Read in code (`tui_gateway/ws.py`), not run beyond sixteen: each socket
+queues at most 256 calls (`_WS_DISPATCH_QUEUE_MAX`). When a socket closes, the sessions it made with
+`close_on_disconnect` are closed. The others are detached until a grace window ends, and a `session.resume` keeps them.
+
+## 9. What the pinned Engine lacks
+
+- The pinned Engine's socket table holds **261 methods** (`tui_gateway.server._methods`, read in the image), and its
+  contract (`apps/shared/src/gateway-contract.openrpc.json`) declares the same 261. The ticket's 286 was not found by
+  either count.
+- `session.model` and `session.rewind` answer `-32601` "unknown method … not available on this Hermes backend". A
+  session's model is `config.set {session_id, key: "model"}` (question 3). The pinned Engine's Desktop goes back in a
+  chat with `prompt.submit`'s `truncate_before_*` parameters and `session.branch`. Read in the contract, not run.
+- Every method this probe called answered: `approval.pending`, `approval.respond`, `client.capabilities`,
+  `commands.catalog`, `complete.slash`, `config.set`, `prompt.submit`, `session.context_breakdown`, `session.create`,
+  `session.events.since`, `session.history`, `session.interrupt`, `session.resume`, `session.steer`, `session.usage` and
+  `slash.exec`.
+- v0.23.5, read, not run: its contract (`apps/shared/src/gateway-contract.openrpc.json` at tag `v0.23.5`) declares 265
+  methods. The four the pinned Engine lacks are `bot_delivery.list`, `client.activity`,
+  `shared_metrics.desktop_long_frames` and `vault.preview.fill`, and two events, `groups.changed` and `plugin.card`. None
+  is for items 1 to 8. Desktop v0.23.5's own source was not read here. The pinned image's Desktop (`apps/desktop`) names
+  every method items 1 to 8 use.
+
+# 2. Read in code, not run
+
+- **The steer's other half.** `session.redirect` is in the pinned Engine and in its Desktop. It cancels only the model's
+  current call (`agent/interrupt_control.py`).
+- **A clarify, a sudo, a secret.** They come as requests like `approval`. `request.answer` answers them. Not run.
+- **"Always".** It is offered (`allow_permanent`). It was not run, for the reason in `plugin-approval.md`, A6.
+- **An approval with no socket attached at all.** Not run, and not settled by reading. `tui_gateway/server.py`
+  withdraws a request that the attached client cannot answer, as in question 4's last row. A session whose socket has
+  gone may instead keep the request in `session.events.since`'s `open_requests` until a socket attaches or the
+  approval's time limit ends. Either way, the tool does not run without a person's answer.
+- **Marking a socket session as an Administrator's.** It is the stored id (section 4). Not run.
+
+# 3. The answer for Omar
+
+**What a private Conversation would gain on the socket.** Everything Hermes Desktop does in a chat, on the pinned Engine,
+with the key gtmworks already has:
+
+- live text and Steps as they happen;
+- Stop, and a steer that lands mid-turn;
+- a model and a reasoning effort for this Conversation only, kept until changed;
+- approvals with "for the rest of this Conversation";
+- the slash commands and the Agent's Skills in the box, a new Skill at once;
+- the Conversation's usage and context;
+- a page that drops and comes back without losing a word.
+
+These are the first link of the ten groups of the inventory, 105 things.
+
+**What gtmworks would have to rebuild.**
+
+- **Who holds the turn.** A socket turn's live events and its approvals go to a socket attached at that moment. If gtmworks
+  holds none, nobody sees the Steps, and no approval is answered, so its tool does not run. So a gtmworks process has to hold one socket per Engine
+  for as long as any Conversation turn runs. It replays what it missed with `session.events.since`, and passes events
+  and approvals on to the person's page, as it does for the Screen's stream. Today the worker follows a Run, and a page
+  reads the Run.
+- **The record of the Conversation as people saw it.** Nothing to rebuild. A socket turn is stored in the same session
+  store and reads back through the same route.
+- **The permission gate.** Nothing to rebuild on the Engine's side: the plugin's rule and hooks apply to a socket turn
+  as to a Run (question 4). gtmworks's own side changes: a person's choice reaches the Engine by `approval.respond`, not
+  by the Run's approval route. The Administrator mark is set on the session's stored id.
+- **The keys.** Nothing new. The socket takes the Engine key that gtmworks already holds for the management listener.
+- **ADR 0009's engine contract.** A Conversation's turn would no longer be a Run. Its start, read, Steps, answer,
+  permission and stop would be socket methods. A Conversation the socket made takes no Run afterwards.
+
+**What breaks when Hermes changes the socket.** The socket is the wire of Hermes's own Desktop and terminal client, not a
+published API:
+
+- Its methods and events are generated from Hermes's code each release. The pinned Desktop speaks
+  `desktop_contract: 8`, and v0.23.5 already added four methods.
+- An unknown parameter key is refused (`4000`), so a renamed field fails loudly, not silently.
+- Its rules have moved inside one release line: who may answer an approval, how a steer lands, when a model change
+  waits for the turn.
+
+Each Engine pin bump would need this probe run again, as the other probes are. The Run API has changed less, but it
+carries none of the above.
+
+**Recommendation: keep the Run API for a private Conversation's turns today. Take the socket for the things it alone has
+only where a Conversation can run its turns on it. Specify the move one group at a time, starting with Stop and live
+Steps.**
+
+The middle route, Runs for turns and the socket for the extras on the same session, does not work on the pinned Engine.
+A Run's turn cannot be stopped or steered from the socket, and a socket's model is not the next Run's (section 7). So
+each group the inventory wants needs one of two things:
+
+- the turn itself on the socket, for Stop, steer, a session's own model, approvals with "for this session", and live
+  Steps;
+- a read that needs no turn, which works beside Runs today: the commands and Skills list (`commands.catalog`,
+  `complete.slash`), and the usage and context read-outs. These can be built now on the Screen's path, with no change to
+  how a Conversation runs.
+
+Moving private Conversations wholly onto the socket gains every group at once. It also costs a long-lived socket holder
+in gtmworks and the four ADR changes below, and it is the larger break at each Engine update. Staying as today gains
+nothing.
+
+The recommended route changes these repo ADRs:
+
+- **[ADR 0009](adr/0009-conversations-run-on-engines-behind-one-engine-contract.md)**: a Conversation's turn is no
+  longer only a Run. The contract's start, read, answer, permission and stop gain socket forms for a socket turn.
+- **[ADR 0031](adr/0031-one-way-to-the-engine-and-one-run-lifecycle.md)**: item 3, "the worker alone follows and closes",
+  becomes "a gtmworks process holds the Engine's socket and follows the turn". The one transport stays, and
+  `engineSocket` is already in it.
+- **[ADR 0030](adr/0030-a-screen-never-waits-on-the-engine.md)** and
+  **[ADR 0029](adr/0029-gtmworks-carries-the-screens-live-stream-on-its-own-web-server.md)**: the Conversation's live
+  stream is carried like the Screen's, on gtmworks's own web server.
+- **[ADR 0033](adr/0033-an-interface-and-a-gatekeeper-over-hermes.md)**: no change to its rule that Hermes keeps the
+  record. Its gatekeeping adds the socket: gtmworks lets a person's page reach only the socket methods that person may
+  use.
+
+The read-only groups (commands and Skills, usage and context) change no ADR.
+
+# 4. The run
+
+The lines below are the first of two runs, which printed the same answers and left no container, volume or network
+behind. The tables above give the parameters the probe sent and the shape of each answer.
+
+```
+engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
+run api: http://172.29.219.10:8642/health 200
+management: http://172.29.219.10:9119/api/profiles 200
+engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+--- 1. a turn, start to end
+1.1 a socket with no token: refused
+1.1 a socket with a wrong token: refused
+1.2 gtmworks's engineSocket with the Engine key (token=) opens: yes, first frame gateway.ready
+1.3 client.capabilities {server_requests:true} answers the requests the Engine may send: approval, clarify, display.install.sudo, preview.act, preview.read, secret, setup_beat, sudo, terminal.read, theme.apply, theme.pick, tour, vault.code, vault.save_login, vault.unlock_prompt, window.read
+1.4 session.create {profile} answers: session_id, stored_session_id, message_count, messages, info; info.profile_name chat, info.model fake-model
+1.5 prompt.submit {session_id, text} answers: {"status":"streaming","user_row_id":"number"}
+1.6 the turn's own events (session_id set), by name, besides session.usage: message.complete, message.delta, message.start, session.info, session.title, thinking.delta, tool.complete, tool.generating, tool.start
+1.6 the order: session.info first, then message.start; message.complete comes after every message.delta and tool event: true
+1.7 events with no session arrive on the same socket: yes, sessions.changed among them
+1.8 tool.complete carries: name skills_list, args, result (the tool's own answer, parsed)
+1.9 message.complete carries: text "Hi from the socket.", usage with 17 fields
+1.10 every event of the turn carries a seq: yes
+--- 2. stop and steer
+2.1 session.steer during a turn that calls a tool answers: {"status":"queued"}
+2.2 the turn ends with: "steered"
+2.3 the session holds afterwards: user, assistant, tool, user(steer), assistant
+2.4 session.steer during a turn with no tool call: queued; the turn ends "answered first"; the session holds user "<marker> DELAY 4 REPLY answered first", assistant "answered first", user "A steer with no tool to follow. REPLY steered late", assistant "steered late"
+2.5 session.interrupt during a held turn answers: {"status":"interrupted"}; message.complete text ""
+2.6 the next turn after a stop: "after the stop"; the session holds user "<marker> DELAY 30 REPLY never seen", assistant(failed_turn) "Your request was not processed. Send it again if you still w", user "<marker> REPLY after the stop", assistant "after the stop"
+--- 3. a model of the session's own
+3.1 config.set {session_id, key: model, value: fake-model-b} answers: {"value":"fake-model-b","scope":"session","warning":"a warning that the model is not in the endpoint's listing"}
+3.2 config.set {session_id, key: reasoning, value: high} answers: {"key":"reasoning","value":"high"}
+3.3 the next turn of each session: A: the fake model was asked for fake-model-b, session.usage fake-model-b, the stored row fake-model-b; reasoning in session.info high, in the stored row high; B: the fake model was asked for fake-model, session.usage fake-model, the stored row fake-model; reasoning in session.info none, in the stored row none; the profile's model fake-model
+3.4 the model's view of A after the change holds a note: "[System: The active model for this chat has changed to <model> via provider custom. From this point …"
+3.5 after the socket closed and session.resume {session_id: stored id}, the next turn runs on: A fake-model-b, B fake-model
+3.6 after the Engine restarted, session.resume answers: A info.model fake-model-b, reasoning none; B info.model fake-model, reasoning none
+3.7 after the Engine restarted, the next turn runs on: A fake-model-b (reasoning in session.info none, in the stored row high), B fake-model (reasoning in session.info none, in the stored row none); the profile's model fake-model
+3.8 a new session of the profile starts on: fake-model
+3.9 config.set of model with no session answers: error 4001: config.set model requires a live session; to change the profile default run /setup, or use
+--- 4. an approval
+4.1 a turn that needs an approval is announced as: the Engine's request "approval" to the client, params allow_permanent, allow_session, choices, command, description, pattern_key, pattern_keys, request_id, session_id, timeout_s; choices once, session, always, deny; timeout_s 300
+4.2 once (the reply to the request): {"ran": true, "note": "socket", "session_id": "<id>"}
+4.3 approval.pending while it waits answers: ["allow_permanent/allow_session/command/description/pattern_key/pattern_keys/request_id/timeout_s"]
+4.4 deny (approval.respond {session_id, request_id, choice: deny}): {"error": "BLOCKED: Action denied by user. The user has NOT consented to this action. Do NOT retry it, do NOT rephrase it, and do NOT attemp
+4.5 allow for the rest of the session (choice: session): {"ran": true, "note": "socket", "session_id": "<id>"}
+4.6 the next call in the same session: asked again (the probe plugin's hook gives each call a new rule key)
+4.7 a socket that never sent client.capabilities: 0 requests reached it; the tool answered {"error": "BLOCKED: Action approval was withdrawn before the user answered (the attached client cannot answer approval requests (update the 
+4.8 gtmworks's rule in the socket turn's system prompt: ## Plugin Context: gtmworks-rule | ## Publishing and spending | ## Doing the work | ## Connecting an app
+4.9 the same in a Run of the same profile: the same headings
+4.10 manage_connections authorize, unmarked, on the socket: {"error": "Only an Administrator of this Company can connect an App. Ask an Administrator to connect it on the Apps screen."}
+4.11 the same in a Run: the same refusal
+--- 5. the commands list
+5.1 commands.catalog answers: pairs, sub, canon, commands, categories, skills, skill_count, warning, plugin_discovery_error, plugin_commands; 138 pairs, skill_count 40
+5.2 complete.slash {text: "/"} answers: 110 items by kind {"command":110}
+5.3 slash.exec {command: /help} answers: output; the output lists the commands
+5.4 a Skill added on the management listener, with no restart: commands.catalog lists it (skill_count 41); complete.slash "/probe-socket" gives /probe-socket-skill (skill)
+5.5 slash.exec of the Skill answers: error 4018: skill command: use command.dispatch for /probe-socket-skill
+--- 6. read-outs
+6.1 session.usage answers: model, input, output, reasoning, prompt, completion, total, calls, context_used, context_max, context_percent, context_source, context_estimated, compressions, avg_latency_s, avg_tps, active_subagents
+6.2 session.context_breakdown answers: categories, estimated_total, context_max, context_percent, context_used, context_source, context_estimated, model, context_files; categories system_prompt, tool_definitions, subagent_definitions, conversation; context files SOUL.md
+6.3 session.history answers: count, messages; a message has role, text, timestamp, row_id
+--- 7. the record gtmworks keeps
+7.1 a socket session's stored row: id is session.create's stored_session_id: true; source tui
+7.2 GET /api/sessions/<id>/messages?profile= gives its turn as: user, assistant, tool skills_list, assistant
+7.3 the profile's session list holds it: yes
+7.4 POST /p/<profile>/v1/runs with a socket session's id, its socket open: 409 permission_denied
+7.5 the same after the socket closed: 409 permission_denied
+7.6 session.resume of a session a Run made, then prompt.submit: "by the socket"; the session holds user "the Run API", assistant "the Run API", session_meta "", user "by the socket", assistant "by the socket"
+7.7 then a Run on it again, the socket open: 202
+7.8 config.set of model on the socket, then a Run of the same session: 202, the Run completed, the fake model was asked for fake-model; the stored row's model fake-model
+7.9 session.interrupt on the socket while a Run of the same session is held: {"status":"interrupted"}; within 8 s the Run reads running
+--- 8. a dropped socket
+8.1 session.resume after the drop, mid-turn: the same live session id: true; info.running true
+8.2 session.events.since {session_id, last_seen} after the turn ended: events, latest_seq, truncated, count, epoch, open_requests; truncated false; the missed events, by name, message.complete, message.delta, session.info, session.title, thinking.delta
+8.3 the missed message.complete holds: "after the drop"; the stored reply "after the drop"
+8.4 four sessions on one socket, a turn in each at once: "session 0", "session 1", "session 2", "session 3"
+8.5 sixteen sockets opened at once: 16 got gateway.ready
+--- 9. what the pinned Engine lacks
+9.1 session.model: error -32601 unknown method: session.model — not available on this Hermes backend
+9.1 session.rewind: error -32601 unknown method: session.rewind — not available on this Hermes backend
+9.2 the socket's method table in the pinned Engine holds (read in its own table): 261 methods
+9.3 the methods this probe called, each answered: approval.pending, approval.respond, client.capabilities, commands.catalog, complete.slash, config.set, prompt.submit, session.context_breakdown, session.create, session.events.since, session.history, session.interrupt, session.resume, session.steer, session.usage, slash.exec
+```
