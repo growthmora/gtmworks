@@ -5,8 +5,8 @@ import { SharedFace } from '@/app/sidebar-live';
 
 // The main Agent's first words in a new workspace (#9; design-reference: mainEmptyHTML for the first run): its face, its
 // name marked Main, one line saying it makes an Agent for any job, and one sentence to try, which fills the composer.
-// `askOf`: the Owners a Manager or a Contributor asks for an Agent instead (#17); with none to name, "the Owner". Only an
-// Administrator adds an Agent (decision 0074, point 8), so that reader gets no sentence asking Lead for one (#1317).
+// `askOf`: the Administrators a Manager or a Contributor asks for an Agent instead (#17); with none to name, "an
+// Administrator". Only an Administrator adds an Agent (decision 0074, point 8), so that reader gets no sentence asking Lead for one (#1317).
 export function LeadWelcome({agent,suggest,askOf=null}:{agent:{id?:string,name:string},suggest?:(text:string)=>void,askOf?:string[]|null}) {
  const {t,language}=useI18n();
  return <div className="empty-chat empty-chat--agent empty-chat--fresh">

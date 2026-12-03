@@ -89,23 +89,24 @@ for (const reader of ['owner', 'member'] as const) test(`pressing each suggestio
 
 // A Manager or a Contributor is never opened Lead's chat for a new Agent (#1012): the first-run line tells them whom to ask,
 // and no sentence to try asks Lead for an Agent, which it makes for an Administrator only (decision 0074, point 8; #1317).
-const fresh = (askOf: string[] | null) => page.viewport(1440, 900).then(() => render(<div className="gw"><LanguageProvider language="en">
+// `askOf` null: the reader is an Administrator, who asks no one.
+const freshChatFor = (askOf: string[] | null) => page.viewport(1440, 900).then(() => render(<div className="gw"><LanguageProvider language="en">
  <AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'fresh' }} askOf={askOf}/>
 </LanguageProvider></div>));
 test('with no Owner to name, the first-run line says to tell an Administrator, and offers no sentence asking Lead for an Agent', async () => {
- const welcome = await fresh([]);
+ const welcome = await freshChatFor([]);
  await expect.element(welcome.getByText('I’m Lead and I run your marketing work with you. Need a new agent? Tell an Administrator, who adds agents to the team.', { exact: true })).toBeVisible();
  expect(welcome.container.querySelector('.try-one')).toBeNull();
 });
 
-test('a Manager or a Contributor told which Owner to ask gets no sentence asking Lead for an Agent', async () => {
- const welcome = await fresh(['Omar']);
+test('a Manager or a Contributor told which Administrator to ask gets no sentence asking Lead for an Agent', async () => {
+ const welcome = await freshChatFor(['Omar']);
  await expect.element(welcome.getByText('I’m Lead and I run your marketing work with you. Need a new agent? Tell Omar, who adds agents to the team.', { exact: true })).toBeVisible();
  expect(welcome.container.querySelector('.try-one')).toBeNull();
 });
 
-test('the Owner of a new workspace is offered the sentence asking Lead for an Agent, and it fills the composer', async () => {
- const welcome = await fresh(null);
+test('the Administrator of a new workspace is offered the sentence asking Lead for an Agent, and it fills the composer', async () => {
+ const welcome = await freshChatFor(null);
  await welcome.getByRole('button', { name: 'I want someone to run our Meta and Google ads' }).click();
  await expect.element(welcome.getByRole('textbox', { name: 'Message' })).toHaveValue('I want someone to run our Meta and Google ads');
  expect(fetches).not.toHaveBeenCalled();

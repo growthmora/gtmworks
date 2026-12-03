@@ -43,10 +43,10 @@ const talk = (messages: ConversationRecord['messages'], more: Partial<Conversati
 // The Conversation's page, its session holding the record's messages. Each is a Conversation of its own, since the page
 // keeps the last read of a Conversation in this browser.
 let opens = 0;
-const view = (initial: ConversationRecord, language: 'en' | 'ar' = 'en', { agent = null, title = '' }: { agent?: ComponentProps<typeof ConversationView>['agent'], title?: string } = {}) => {
+const view = (initial: ConversationRecord, language: 'en' | 'ar' = 'en', { agent = null, title = '', owner = false }: { agent?: ComponentProps<typeof ConversationView>['agent'], title?: string, owner?: boolean } = {}) => {
  const frame = { ...initial, conversation: { ...initial.conversation, id: `${initial.conversation.id}-${++opens}` }, messages: [] };
  sessions.set(frame.conversation.id, initial.messages);
- return <LanguageProvider language={language}><ConversationView slug="rs-learning" agent={agent} details={null} company="co-1" conversation={frame.conversation} title={title} writer><EngineLoaded initial={frame} team={false}/></ConversationView></LanguageProvider>;
+ return <LanguageProvider language={language}><ConversationView slug="rs-learning" agent={agent} details={null} company="co-1" conversation={frame.conversation} title={title} writer><EngineLoaded initial={frame} team={false} owner={owner}/></ConversationView></LanguageProvider>;
 };
 // The transcript alone, drawn from the record with no Run open: what each message, card and line of it looks like.
 const transcript = (record: ConversationRecord, language: 'en' | 'ar' = 'en', working = false): ReactNode => <LanguageProvider language={language}><div className="chat">
@@ -157,14 +157,23 @@ for (const [language, dir, body, own] of [['en', 'ltr', 'خطة إطلاق ال�
  expect(getComputedStyle(screen.getByRole('heading').getByText(body).element()).direction).toBe(own);
 });
 
+const leadAgent = { id: 'ag-1', connection_id: 'c-1', name: 'Lead', speciality: 'General', main: true };
 test('Lead\'s sentence to try in a new workspace keeps the text already typed and follows it on the next line', async () => {
  const empty: ConversationRecord = lead;
- const screen = await render(<div className="gw">{view(empty, 'en', { agent: { id: 'ag-1', connection_id: 'c-1', name: 'Lead', speciality: 'General', main: true } })}</div>);
+ const screen = await render(<div className="gw">{view(empty, 'en', { agent: leadAgent, owner: true })}</div>);
  const field = screen.getByRole('textbox', { name: 'Message' });
  await field.fill('First, the numbers');
  await screen.getByRole('button', { name: 'I want someone to run our Meta and Google ads' }).click();
  await expect.element(field).toHaveValue('First, the numbers\nI want someone to run our Meta and Google ads');
  await expect.element(field).toHaveFocus();
+});
+
+// Only an Administrator adds an Agent (decision 0074, point 8): a Manager or a Contributor in an empty Conversation with
+// Lead is told to ask an Administrator, and offered no sentence asking Lead for one (#1317).
+test('a Manager or a Contributor in an empty Conversation with Lead is told to ask an Administrator, with no sentence asking Lead for an Agent', async () => {
+ const screen = await render(<div className="gw">{view(lead, 'en', { agent: leadAgent })}</div>);
+ await expect.element(screen.getByText('I’m Lead and I run your marketing work with you. Need a new agent? Tell an Administrator, who adds agents to the team.', { exact: true })).toBeVisible();
+ expect(screen.container.querySelector('.try-one')).toBeNull();
 });
 
 // A person's message the tests below start from.
