@@ -31,28 +31,30 @@ test('an unticked box is caught whatever its list marker or indent', () => {
   }
 });
 
-test('a box quoted inside a fenced code block or an HTML comment, or brackets that are no box, pass', () => {
+test('a box quoted inside a fenced code block, or brackets that are no box, pass', () => {
   assert.equal(run('Quoting the charter:\n\n```markdown\n- [ ] **Home.** <one of>\n```\n\n- [x] done\n').status, 0);
   assert.equal(run('~~~\n- [ ] quoted\n~~~\n').status, 0);
   assert.equal(run('A link [ ] in prose, and `- [ ]` inline.\n').status, 0);
-  assert.equal(run('<!-- the template:\n- [ ] Entry added\n-->\n- [x] done\n').status, 0);
-  assert.equal(run('<!-- one line --> \n- [ ] after the comment\n').status, 1);
 });
 
-// Fences and comments are read as CommonMark reads them, in one pass: a closing fence is the opener's character, at
-// least as long, with nothing after it, and indented by at most three spaces; a comment opened inside a fence is code.
+// Fences are read as CommonMark reads them: a closing fence is the opener's character, at least as long, with nothing
+// after it, and indented by at most three spaces; a fence in a blockquote ends with the quote.
 test('a fence closes only on its own kind of line, so a box inside stays quoted and a box after it is read', () => {
   assert.equal(run('```\n```js\n- [ ] quoted\n```\n').status, 0, 'an info string closes nothing');
   assert.equal(run('````\n```\n````\n- [ ] real\n').status, 1, 'a shorter run closes nothing');
   assert.equal(run('~~~\n```\n- [ ] quoted\n~~~\n').status, 0, 'the other character closes nothing');
   assert.equal(run('    ```\n- [ ] real\n').status, 1, 'four spaces is indented code, not a fence');
-  assert.equal(run('```\n<!--\n```\n- [ ] real\n-->\n').status, 1, 'a comment opened inside a fence is code');
   assert.equal(run('> ~~~\n> example\n\n- [ ] real\n').status, 1, 'a fence in a blockquote ends with the quote');
   assert.equal(run('> ```\n> - [ ] quoted\n> ```\n').status, 0, 'a fence in a blockquote still quotes');
-  assert.equal(run('Write `<!--` literally.\n\n- [ ] real\n').status, 1, 'a comment opener in a code span opens nothing');
 });
 
-test('a box in a blockquote is a box', () => {
+// An HTML comment is no exemption: a box in one fails, so no comment marker, however placed, hides a real box after it.
+// A comment-only box costs one edit to delete; a hidden one would let an unticked line through.
+test('a box in a blockquote or an HTML comment is a box, and no comment hides one after it', () => {
+  assert.equal(run('<!-- the template:\n- [ ] Entry added\n-->\n').status, 1);
+  assert.equal(run('Write `<!--\n` literally.\n- [ ] real\n').status, 1);
+  assert.equal(run('<!-- ` --> `note`\n- [ ] real\n').status, 1);
+  assert.equal(run('<!-- open\n- [x] done\n-->\n').status, 0);
   assert.equal(run('> - [ ] quoted task\n').status, 1);
   assert.equal(run('> > - [x] done\n').status, 0);
 });
