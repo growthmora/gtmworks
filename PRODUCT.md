@@ -1,7 +1,5 @@
 # Product
 
-<!-- impeccable:product-schema 1 -->
-
 Source: Omar's init answers of 2026-11-09 (issue #212), updated by his direction change on #184 and the ticket list approved on 2026-11-11 (#246). Product words and existing contracts come from `GLOSSARY.md`, `docs/adr/`, `AGENTS.md` and `DESIGN.md`.
 
 ## Platform

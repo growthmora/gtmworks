@@ -4,26 +4,14 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 // The product's own motion, read from its stylesheets (#127, kept by #271 when the comparison with the frozen design
-// reference retired): the six motion tokens on `.gw` are the ones the design sidecar names, and each keyframe is written
-// once under app/.
-const tokenFile = 'app/tokens.css';
-const tokens = ['gw-dur-fast', 'gw-dur', 'gw-dur-slow', 'gw-ease-out', 'gw-ease-in', 'gw-ease-spring'];
+// reference retired): each keyframe is written once under app/. The six motion tokens on `.gw` are held to DESIGN.md's
+// front matter by tests/design-values.test.mjs (#1293).
 /** @param {string} dir @returns {string[]} every stylesheet under dir, its folders included */
 const cssUnder = dir => readdirSync(dir, { withFileTypes: true })
   .flatMap(entry => (entry.isDirectory() ? cssUnder(join(dir, entry.name)) : entry.name.endsWith('.css') ? [join(dir, entry.name)] : []));
 const stylesheets = cssUnder('app').sort();
 /** @param {string} file */
 const css = file => readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-
-test('the design sidecar names the six motion tokens with the values app/tokens.css carries', () => {
-  const sidecar = JSON.parse(readFileSync('.impeccable/design.json', 'utf8')).extensions.motion;
-  const sheet = css(tokenFile);
-  for (const name of tokens) {
-    const value = sheet.match(new RegExp(`--${name}\\s*:\\s*([^;]+);`))?.[1].trim();
-    assert.ok(value, `${tokenFile} defines --${name}`);
-    assert.equal(sidecar.find((/** @type {{ name: string }} */ entry) => entry.name === name)?.value, value, `.impeccable/design.json motion ${name}`);
-  }
-});
 
 test('every keyframe under app/ is written once, under one name, and no two names hold the same frames', () => {
   /** @type {{ file: string, name: string, frames: string }[]} */
