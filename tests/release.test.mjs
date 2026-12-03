@@ -433,13 +433,15 @@ test('CI updates a release install on a real database, applying a new migration 
   /node scripts\/release-assets\.mjs "\$next" release-next "\$sandbox" \|\|/,
   /\[\[ \$\(ls -A "\$dir" \| wc -l\) == 2 \]\]/,
   /sh "\$dir\/install\.sh" \|\| fail 'the previous release install'/,
-  /sh install\.sh update \|\| fail 'release update'/,
+  // The update from the one-Engine release is refused since this release drops tables (#1296); the next release's
+  // migration through the running bind mount is the one-line and updater areas' own.
+  /fail 'an update of the one-Engine release to a release that drops tables must be refused'/,
   /to_regclass\('gtmworks_install\.release_update_probe'\)/,
   /exec -T db ls \/migrations/,
   /\.install-release/,
   /\/api\/health \/sign-in/,
  ]) assert.match(run,pattern);
- assert.ok(run.indexOf("update || fail 'release update'")>run.indexOf("|| fail 'the previous release install'"));
+ assert.ok(run.indexOf("fail 'an update of the one-Engine release to a release that drops tables must be refused'")>run.indexOf("|| fail 'the previous release install'"));
 });
 
 test('the install proof runs on one Docker machine per area and a GitHub-hosted runner does not wait for its removal', () => {

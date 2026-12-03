@@ -629,7 +629,9 @@ test('the Kanban check runs inside the proxy area, and every Engine made or upda
   assert.match(proxyArea, /for folder in \.engines\/\*\/; do[\s\S]*?sandbox_card_files "\$name"/, 'every Company\'s sandbox of the area holds the Engine\'s attachments folder (#843)');
   // The worker opened the person's file in the sandbox and could not write beside it, read from the host's Docker (#843).
   for (const read of ['docker exec "$sandbox" cat "/work/$kanban_marker-attachment.txt"', '"attachment_write":"refused"', '$kanban_marker-planted']) assert.ok(proxyArea.includes(read), read);
-  for (const [name, update] of [['update', "sh install.sh update || fail 'release update'"], ['engines_update', "sh install.sh update || fail 'update every Company Engine'"]]) {
+  // The update area's one-Engine release is refused before any Engine is brought up (#1296): only engines-update brings
+  // one up by an update.
+  for (const [name, update] of [['engines_update', "sh install.sh update || fail 'update every Company Engine'"]]) {
     const body = area(name, '\n}\n');
     const updated = body.indexOf(update);
     assert.ok(updated > 0 && body.indexOf('engine_board_settings', updated) > updated, `${name}: an Engine the update brought up holds the setting`);
