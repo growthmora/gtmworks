@@ -31,12 +31,12 @@ const mtime=1763500000;
 const clock=new Date(mtime*1000).toISOString();
 
 const require=createRequire(import.meta.url);
-const [permissions,service,attachments,appOrigin]=[await import('../lib/route-permissions.mjs'),await import('../lib/agent-files.mjs'),await import('../lib/attachments.mjs'),await import('../lib/app-origin.mjs')];
+const [permissions,service,attachments,appOrigin,libraryRules]=[await import('../lib/route-permissions.mjs'),await import('../lib/agent-files.mjs'),await import('../lib/attachments.mjs'),await import('../lib/app-origin.mjs'),await import('../lib/library-rules.mjs')];
 // Execute a real route with only its I/O replaced; no server and no database (as first-run-diagnostics.test.mjs does).
 function load(file,imports,globals={}) {
  const exports={};
  const {outputText}=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
- runInNewContext(outputText,{exports,require:name=>imports[name] ?? require(name),URL,URLSearchParams,Error,Response,Request,Headers,process,...globals});
+ runInNewContext(outputText,{exports,require:name=>({'@/lib/library-rules.mjs':libraryRules,...imports})[name] ?? require(name),URL,URLSearchParams,Error,Response,Request,Headers,process,...globals});
  return exports;
 }
 

@@ -7919,7 +7919,8 @@ CREATE FUNCTION public.log_library_change(c uuid, agent uuid, act text, root tex
     AS $_$
 begin
  perform public.check_library_change(c,agent);
- if act is distinct from 'deleted' or root is null or root not in ('images','videos','work')
+ if act is null or act not in ('deleted','uploaded','folder_made') or root is null or root not in ('images','videos','work')
+  or (act<>'deleted' and root<>'work')
   or path is null or char_length(path) not between 1 and 1200 or path ~ '[[:cntrl:]\\:]'
   or path ~ '(^|/)\.' or path ~ '(^/|/$|//)'
   then raise exception 'agentLibraryInvalid' using errcode='22023'; end if;

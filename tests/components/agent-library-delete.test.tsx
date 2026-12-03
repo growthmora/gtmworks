@@ -11,7 +11,8 @@ vi.mock('@/app/toast', () => ({ toast }));
 
 // #1260: inside the Agent's generated images or videos folder each row has a Delete, which asks first, above the list; a
 // yes sends DELETE /api/agent-files with the root, the folder and the name, and the folder is read again. A folder that
-// still holds files says so. The work folder offers no delete (#1263).
+// still holds files says so. In the work folder each file and folder has its Delete too (#1263), but the generated folders
+// drawn at its top are the Engine's own and have none.
 type Row = { name: string, isFolder: boolean, size: number | null, time: string | null, files: number | null, latest: string | null };
 const at = '2026-11-18T09:37:00.000Z';
 const file = (name: string): Row => ({ name, isFolder: false, size: 3, time: at, files: null, latest: null });
@@ -42,11 +43,11 @@ const drawn = (language: 'en' | 'ar' = 'en') => render(<LanguageProvider languag
  </div></div>
 </LanguageProvider>);
 
-test('the work folder offers no delete', async () => {
+test('a file of the work folder offers a delete, and the generated folders drawn at its top offer none', async () => {
  engine();
  const screen = await drawn();
- await expect.element(screen.getByText('brief.md')).toBeVisible();
- expect(screen.container.querySelector('[aria-label^="Delete"]')).toBeNull();
+ await expect.element(screen.getByRole('button', { name: 'Delete brief.md' })).toBeVisible();
+ expect([...screen.container.querySelectorAll('[aria-label^="Delete"]')].map(button => button.getAttribute('aria-label'))).toEqual(['Delete brief.md']);
 });
 
 test('a file of the generated images is deleted after the reader says yes, and the folder is read again', async () => {

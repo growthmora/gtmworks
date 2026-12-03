@@ -13,6 +13,11 @@ export type PreviewKind='image'|'text'|'table'|'none';
 export type LibraryPreviewBody={name:string,kind:PreviewKind,type:string,byteSize:number,truncated:boolean,text:string|null};
 export type PreviewView={state:'found',preview:LibraryPreviewBody}|{state:'missing'|'refused'|'unreachable'|'invalid'|'tooLarge'|'failed'|'sandboxStopped',preview:null};
 export function agentFilePreview(db:SupabaseClient,request:{company:string,agent:string,folder?:unknown,name:unknown,root?:unknown}):Promise<PreviewView>;
-// One file or one empty folder of a generated root deleted, checked and logged (#1260).
-export type LibraryDeleteView={state:'deleted'|'invalid'|'missing'|'notAllowed'|'notEmpty'|'refused'|'unreachable'|'failed'};
+// One file or one empty folder of a Library root deleted, checked and logged (#1260, #1263).
+export type LibraryDeleteView={state:'deleted'|'invalid'|'missing'|'notAllowed'|'notEmpty'|'refused'|'unreachable'|'sandboxStopped'|'failed'};
 export function agentFileDelete(db:SupabaseClient,request:{company:string,agent:unknown,folder?:unknown,name:unknown,root?:unknown}):Promise<LibraryDeleteView>;
+// One file uploaded to the work folder, and one folder made there, checked and logged (#1263).
+export type LibraryUploadView={state:'uploaded'|'invalid'|'missing'|'exists'|'tooLarge'|'notAllowed'|'refused'|'unreachable'|'sandboxStopped'|'failed'};
+export function agentFileUpload(db:SupabaseClient,request:{company:string,agent:unknown,folder?:unknown,name:unknown,body:Uint8Array}):Promise<LibraryUploadView>;
+export type LibraryFolderView={state:'made'|'invalid'|'missing'|'exists'|'notAllowed'|'refused'|'unreachable'|'sandboxStopped'|'failed'};
+export function agentFolderMake(db:SupabaseClient,request:{company:string,agent:unknown,folder?:unknown,name:unknown}):Promise<LibraryFolderView>;

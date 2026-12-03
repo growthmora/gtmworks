@@ -11,7 +11,8 @@ import { routePermissions } from '../lib/route-permissions.mjs';
 
 // #1260: a person who opens an Agent's Library deletes a file or an empty folder of its generated images or videos,
 // through the Engine's own `DELETE /api/files` and never anything else on the Engine's disk. The work folder has no Engine
-// route that writes it (docs/engine-probes/library-writes.md, #1263), so it is refused before the Engine is asked. A path
+// route that writes it (docs/engine-probes/library-writes.md): its delete is gtmworks's plugin's (#1263,
+// tests/agent-library-writes.test.mjs), and the Engine's own delete is never asked there. A path
 // or a name that would leave the folder, and a link the folder holds to somewhere else, are never asked about. The
 // database checks the Role first and logs one row with who and the path.
 const company='10000000-0000-0000-0000-000000000001';
@@ -25,7 +26,7 @@ const videos=`${home}/cache/generated/videos`;
 const mtime=1763500000;
 
 const require=createRequire(import.meta.url);
-const [permissions,service,appOrigin]=[await import('../lib/route-permissions.mjs'),await import('../lib/agent-files.mjs'),await import('../lib/app-origin.mjs')];
+const [permissions,service,appOrigin,rules]=[await import('../lib/route-permissions.mjs'),await import('../lib/agent-files.mjs'),await import('../lib/app-origin.mjs'),await import('../lib/library-rules.mjs')];
 function load(file,imports) {
  const exports={};
  const {outputText}=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
@@ -35,6 +36,8 @@ function load(file,imports) {
 
 async function engine() {
  const fake=await engineServing(company);
+ // gtmworks's plugin is loaded, as the install mounts it (#1056).
+ fake.settings.bundledPlugin=true;
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.files.set(work,[{name:'brief.md',size:4,mtime}]);
  fake.settings.fileBytes.set(`${work}/brief.md`,{body:'kept'});
@@ -87,13 +90,14 @@ test('an empty folder is deleted, and a folder that still holds files is refused
  } finally { await fake.close(); }
 });
 
-test('the work folder offers no delete: the Engine is never asked, and its files are kept', async () => {
+test('the work folder is never deleted in through the Engine\'s own route, and no root named is no root', async () => {
  const {fake,at}=await engine();
  try {
-  assert.deepEqual(await deleteAgentFile(at,{name:'brief.md',root:'work'}),{state:'invalid'});
-  assert.deepEqual(await deleteAgentFile(at,{name:'brief.md'}),{state:'invalid'},'no root is no generated root');
-  assert.deepEqual(fake.settings.deleted,[]);
-  assert.deepEqual(await names(at),['brief.md']);
+  assert.deepEqual(await deleteAgentFile(at,{name:'brief.md'}),{state:'invalid'},'no root is no root');
+  assert.deepEqual(await deleteAgentFile(at,{name:'brief.md',root:'work'}),{state:'deleted'},'the plugin deletes it (#1263)');
+  assert.deepEqual(fake.settings.deleted,[],'the Engine\'s own delete was never asked');
+  assert.deepEqual(fake.settings.libraryWrites.map(write=>write.act),['delete']);
+  assert.deepEqual(await names(at),[]);
  } finally { await fake.close(); }
 });
 
@@ -173,8 +177,8 @@ test('the database is asked first, and a deletion leaves one log row with the fo
   const errors=[]; const error=console.error; console.error=line=>errors.push(String(line));
   try { assert.deepEqual(await agentFileDelete(down.db,{company,agent,name:'promo.png',root:'images'}),{state:'deleted'}); } finally { console.error=error; }
   assert.equal(errors.length,1); assert.ok(!errors[0].includes('promo.png'),'the server log names no path');
-  // The work folder and a path out of the Library are refused before the database or the Engine is asked.
-  for(const request of [{name:'brief.md',root:'work'},{name:'../x',root:'images'},{folder:'..',name:'x',root:'videos'},{name:'promo.png',root:'elsewhere'}]) {
+  // No root, and a path out of the Library, are refused before the database or the Engine is asked.
+  for(const request of [{name:'brief.md'},{name:'../x',root:'images'},{folder:'..',name:'x',root:'videos'},{name:'promo.png',root:'elsewhere'}]) {
    const none=database();
    assert.deepEqual(await agentFileDelete(none.db,{company,agent,...request}),{state:'invalid'},JSON.stringify(request));
    assert.deepEqual(none.asked,[]);
@@ -184,13 +188,13 @@ test('the database is asked first, and a deletion leaves one log row with the fo
  } finally { await fake.close(); }
 });
 
-test('the route deletes for an Owner and a Manager, refuses everyone else, and refuses the work folder and a path out', async () => {
+test('the route deletes for an Owner and a Manager, refuses everyone else, and refuses a path out', async () => {
  const {fake}=await engine();
  try {
   assert.equal(routePermissions['app/api/agent-files/route.ts'].DELETE,'manager','the route table: the Role that opens the Library');
   const {NextRequest}=require('next/server');
   const route=(/** @type {any} */ db)=>load('app/api/agent-files/route.ts',{'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,
-   '@/lib/agent-files.mjs':{agentFileDelete:service.agentFileDelete,agentLibrary:service.agentLibrary},'@/lib/app-origin.mjs':appOrigin}).DELETE;
+   '@/lib/agent-files.mjs':service,'@/lib/app-origin.mjs':appOrigin,'@/lib/library-rules.mjs':rules}).DELETE;
   const ask=(/** @type {any} */ db,/** @type {any} */ body,headers={'content-type':'application/json'})=>route(db)(new NextRequest('http://app.test/api/agent-files',{method:'DELETE',headers,body:JSON.stringify(body)}));
   for(const [role,name] of [['owner','promo.png'],['manager','clip.mp4']]) {
    const given=database({role});
@@ -207,7 +211,7 @@ test('the route deletes for an Owner and a Manager, refuses everyone else, and r
   }
   assert.equal((await ask(database().db,{company,agent,root:'images',name:'old'},{'content-type':'text/plain'})).status,403,'JSON only');
   assert.equal((await ask(database().db,{company,agent,root:'images',name:'old'},{'content-type':'application/json',origin:'https://elsewhere.test'})).status,403,'from this site only');
-  for(const body of [{company,agent,root:'work',name:'brief.md'},{company,agent,name:'old'},{company,agent,root:'images',name:'../../memories/MEMORY.md'},
+  for(const body of [{company,agent,root:'cache',name:'brief.md'},{company,agent,name:'old'},{company,agent,root:'images',name:'../../memories/MEMORY.md'},
    {company,agent,root:'images',folder:'../..',name:'MEMORY.md'},{company,agent,root:'images',name:'/etc/hostname'},{company,agent,root:'images'},{company:'x',agent,root:'images',name:'old'}])
    assert.equal((await ask(database().db,body)).status,400,JSON.stringify(body));
   assert.equal(fake.settings.deleted.length,before,'the Engine was never asked');
