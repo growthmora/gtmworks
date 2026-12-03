@@ -112,6 +112,8 @@ export function fakeEngine() {
    Object.assign(asking,{settled:'answered',choice});
    return 'answered';
   },
+  // An always answer, as permit takes it; this engine keeps no standing permissions, so it names none kept.
+  async permitAlways(id,permission) { return {state:await this.permit(id,permission,'always'),kept:[]}; },
   async apps() {
    appReads.count++;
    const apps=settings.apps;

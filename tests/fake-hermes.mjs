@@ -1458,7 +1458,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      Object.assign(asking,{settled:'answered',choice});
      if(choice==='always') {
       const keep=key=>{ const home=profileOf(run.profile); if(home) { home.config={...home.config,command_allowlist:[...new Set([...allowlistOf(run.profile),key])]}; if(run.profile==='default') settings.defaultConfig=home.config; } };
-      if(settings.keptDelay>0) asking.kept.forEach((key,index)=>setTimeout(()=>keep(key),settings.keptDelay*(index+1)));
+      if(settings.keptDelay>0) asking.kept.forEach((key,index)=>setTimeout(()=>keep(key),settings.keptDelay*(index+1)).unref());
       else asking.kept.forEach(keep);
      }
      return permitted(200,{run_id:run.id,status:'resolved',prompt_id:asking.request_id});
