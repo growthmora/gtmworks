@@ -331,19 +331,21 @@ again before the park. A plain park then (`PATCH status: scheduled`, schedule_ta
 Run as `scheduled`, its `scheduled` event naming it, as an Agent's own schedule does, and clears its claim and worker
 without stopping the worker; a reclaim after that is refused (409), so nothing reaches that worker again.
 
-| After the reclaim | `PATCH {assignee: "", status: scheduled}` | Then |
+| After the reclaim | `PATCH {assignee: <its Agent>, status: scheduled}` | Then |
 | --- | --- | --- |
-| `ready`, claimed again | 409: `assign_task` refuses a Card running under a claim, nothing changed | the new Run is reclaimed, and the park asked again |
-| `ready` | 200: `scheduled` with no Agent, the event naming no Run | `PATCH {assignee}`: `scheduled` with its Agent, not started; Continue (`ready`) starts it |
-| `review` (a reviewer's Run) | 409, after the Agent was taken off (`assign_task` runs first and commits) | `PATCH {assignee}`: in review with its Agent |
+| `ready`, claimed again | 409: `assign_task` refuses a Card running under a claim, nothing changed | a reclaim stops the new Run, and the park is asked again |
+| `ready` | 200: `scheduled` with its Agent, the event naming no Run, not started | Continue (`PATCH status: ready`) starts it |
+| `review` (a reviewer's Run) | 409, nothing changed | a reclaim finds no Run (409): the Card stays in review |
 
-A `ready` Card with no Agent is never claimed (`skipped_unassigned`), and a `scheduled` one never is. So gtmworks's Stop
-(`lib/engine/board.mjs` holdTask) is the reclaim, then that park, then the Agent given back; a park refused because its
-Agent could not be taken off (`PATCH {assignee}` answers 409 too) is a Run claimed meanwhile, which it stops again, up
-to three times. The Card's Activity leaves out the Agent taken off and given back (`withoutHoldSteps`).
+Naming the Agent the Card already has is no handoff (`kanban_db_dispatch._is_handoff_event`: the `assigned` event's
+`from` is its assignee), so the dispatcher's respawn guard for an Agent's open pull request (`active_pr`) still holds,
+and `assign_task` keeps the failure count. Taking the Agent off and giving it back would be a handoff (`from` none),
+which lifts that guard, so gtmworks never parks that way. So gtmworks's Stop (`lib/engine/board.mjs` holdTask) is the
+reclaim and that park; a refused park is followed by the reclaim again, which tells a Run claimed meanwhile (stopped, and
+the park asked again, up to three times) from a Card the park cannot take (no Run, left where it is). The Card's
+Activity leaves out an `assigned` to the Agent it already had (`withoutSameAgentAgain`).
 
-What is left is narrower than the race it closes: `claim_task` checks the status and the claim, not the Agent, so a
-tick that read its `ready` Cards after the reclaim and before the Agent was taken off, and claims this one in the moment
-between the park's two writes (`assign_task`, then schedule_task, each its own transaction), would still be parked by
-it. The issue's race needs a tick in the milliseconds between two HTTP calls; this needs one to have listed the Card in
-them and to claim it in the microseconds inside one.
+What is left is narrower than the race it closes: the PATCH writes the Agent (`assign_task`) and then parks
+(schedule_task), each in its own transaction, so a tick that claims the Card in the moment between the two would still
+be parked by it. The issue's race needs a tick in the milliseconds between two HTTP calls; this needs one in the
+microseconds inside one.

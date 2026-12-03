@@ -51,25 +51,32 @@ expect("plain park: a Run claimed between is parked, not stopped", (patch(task, 
        (200, ("scheduled", "alpha", False), True))
 expect("plain park: the Engine can no longer stop that Run's worker", reclaim(task), 409)
 
-# gtmworks's park: no Agent and `scheduled` in one PATCH. The Engine refuses to take the Agent off a claimed Card, so a Run
-# claimed between is found (409) with nothing changed, and is stopped again by its own reclaim.
+# gtmworks's park: the Card's own Agent and `scheduled` in one PATCH. The Engine refuses to assign a claimed Card, so a Run
+# claimed between is found (409) with nothing changed, and is stopped by a reclaim of its own; the park is asked again.
 task = running(); reclaim(task); kb.claim_task(conn, task)
-expect("park: a Run claimed between is refused, nothing changed", (patch(task, {"assignee": "", "status": "scheduled"}), where(task)),
+expect("park: a Run claimed between is refused, nothing changed", (patch(task, {"assignee": "alpha", "status": "scheduled"}), where(task)),
        (409, ("running", "alpha", True)))
 expect("park: that Run is stopped again", (reclaim(task), where(task)), (200, ("ready", "alpha", False)))
-expect("park: then parked with no Agent", (patch(task, {"assignee": "", "status": "scheduled"}), where(task)), (200, ("scheduled", None, False)))
-expect("park: its Agent back, parked by no Run, not started", (patch(task, {"assignee": "alpha"}), where(task), parked_by(task), startable(task)),
+conn.execute("UPDATE tasks SET consecutive_failures = 1 WHERE id = ?", (task,)); conn.commit()
+expect("park: parked with its Agent, by no Run, not started", (patch(task, {"assignee": "alpha", "status": "scheduled"}), where(task), parked_by(task), startable(task)),
        (200, ("scheduled", "alpha", False), None, False))
+# Naming the Agent the Card already has is no handoff (kanban_db_dispatch._is_handoff_event: `from` equals the assignee),
+# so the respawn guard for an Agent's open pull request (`active_pr`) still holds, and the Engine's failure count is kept.
+assigned = conn.execute("SELECT kind, payload FROM task_events WHERE task_id = ? AND kind = 'assigned' ORDER BY id DESC LIMIT 1", (task,)).fetchone()
+expect("park: the Agent named is no handoff, the failure count kept", (kbd._is_handoff_event(assigned["kind"], assigned["payload"]), kb.get_task(conn, task).consecutive_failures),
+       (False, 1))
 expect("park: Continue lets it go on", (patch(task, {"status": "ready"}), where(task)[0], startable(task)), (200, "ready", True))
-# While a Card has no Agent the dispatcher passes it over, and a Card in review is left as it is.
-task = running(); reclaim(task); patch(task, {"assignee": ""})
-expect("no Agent: a ready Card is not started", startable(task), False)
+# Taking the Agent off and giving it back would be a handoff (`from` none), which lifts that guard.
+task = running(); reclaim(task); patch(task, {"assignee": ""}); patch(task, {"assignee": "alpha"})
+assigned = conn.execute("SELECT kind, payload FROM task_events WHERE task_id = ? AND kind = 'assigned' ORDER BY id DESC LIMIT 1", (task,)).fetchone()
+expect("an Agent given back is a handoff", kbd._is_handoff_event(assigned["kind"], assigned["payload"]), True)
 
-# A reviewer's Run goes back to review on its reclaim; a park there is refused but the Agent is taken off first, so
-# gtmworks reads where the reclaim left the Card and parks only a ready one.
+# A reviewer's Run goes back to review on its reclaim, and the park is refused there with nothing changed; the reclaim
+# asked again finds no Run, so the Card stays in review with its Agent.
 task = running(); kb.request_review(conn, task, summary="Draft ready", expected_run_id=kb.get_task(conn, task).current_run_id)
 kb.claim_review_task(conn, task)
 expect("review: the reviewer's Run stopped goes back to review", (reclaim(task), where(task)), (200, ("review", "alpha", False)))
-expect("review: a park is refused after the Agent is taken off", (patch(task, {"assignee": "", "status": "scheduled"}), where(task)),
-       (409, ("review", None, False)))
+expect("review: the park is refused, nothing changed", (patch(task, {"assignee": "alpha", "status": "scheduled"}), where(task)),
+       (409, ("review", "alpha", False)))
+expect("review: no Run to stop again", reclaim(task), 409)
 sys.exit(1 if failed else 0)
