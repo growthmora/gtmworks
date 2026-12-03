@@ -6,15 +6,17 @@ servers.py); a Card's Business line changed by a person, with the comment that c
 removed line's own Skill deleted from the Company's shared space (#1160, lines.py); and a
 person's answer to a sign-in Hermes's own connections tool started (#1133, connections.py), which the
 Engine's own callback route does not know; and, for one profile, its hub Skills with whether each has an update, and the
-update of one of them (#1259, hub.py), which the Engine's own hub routes do not offer. Only the hub check reaches out of
-the Engine, to the hub's own sources, as the Engine's own hub routes do."""
+update of one of them (#1259, hub.py), which the Engine's own hub routes do not offer; and, for one profile, a file
+uploaded, a folder made and a file or an empty folder deleted in its own folder of the Company's work folder, in the work
+sandbox through the profile's ssh workspace (#1263, library.py), which the Engine mounts read-only. Only the hub check
+reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
 from __future__ import annotations
 
 import importlib.util
 import pathlib
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 # The dashboard imports this file on its own; the plugin's modules sit beside its __init__.py.
@@ -31,6 +33,7 @@ servers = _beside("servers")
 acts = _beside("acts")
 lines = _beside("lines")
 hub = _beside("hub")
+library = _beside("library")
 
 router = APIRouter()
 
@@ -138,6 +141,64 @@ def hub_update(body: HubUpdate):
         raise HTTPException(status_code=404, detail=f"Skill {body.name} is not a hub Skill of {body.target}")
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
+
+
+# The Library's writes in an Agent's own folder of the work folder (#1263, library.py). Each answer names the path inside
+# that folder it changed, never a path of the sandbox; a refusal says which in `detail.code`.
+def _library_refusal(error: Exception) -> HTTPException:
+    if isinstance(error, ValueError):
+        return HTTPException(status_code=422, detail={"code": "invalid", "message": str(error)})
+    if isinstance(error, library.Missing):
+        return HTTPException(status_code=404, detail={"code": "missing"})
+    if isinstance(error, library.Exists):
+        return HTTPException(status_code=409, detail={"code": "exists"})
+    if isinstance(error, library.NotEmpty):
+        return HTTPException(status_code=409, detail={"code": "notEmpty"})
+    if isinstance(error, library.TooLarge):
+        return HTTPException(status_code=413, detail={"code": "tooLarge", "limit": library.LIMIT})
+    if isinstance(error, library.Cut):
+        return HTTPException(status_code=400, detail={"code": "cut"})
+    if isinstance(error, library.Unavailable):
+        return HTTPException(status_code=503, detail={"code": "unavailable"})
+    raise error
+
+
+# One file, its bytes the request's body as they arrive, Content-Length named: one over the limit is refused before a byte
+# is read.
+@router.post("/library-files")
+async def library_upload(request: Request, target: str = Query(min_length=1, max_length=64), name: str = Query(min_length=1, max_length=128),
+                         folder: str = Query(default="", max_length=1200)):
+    try:
+        size = int(request.headers.get("content-length") or "")
+    except ValueError:
+        raise HTTPException(status_code=411, detail={"code": "length"})
+    try:
+        return {"ok": True, **await library.upload(target, folder, name, size, request.stream())}
+    except Exception as error:
+        raise _library_refusal(error)
+
+
+class LibraryFolder(BaseModel):
+    target: str = Field(min_length=1, max_length=64)
+    folder: str = Field(default="", max_length=1200)
+    name: str = Field(min_length=1, max_length=128)
+
+
+@router.post("/library-folders")
+async def library_folder(body: LibraryFolder):
+    try:
+        return {"ok": True, **await library.make(body.target, body.folder, body.name)}
+    except Exception as error:
+        raise _library_refusal(error)
+
+
+@router.delete("/library-files")
+async def library_remove(target: str = Query(min_length=1, max_length=64), name: str = Query(min_length=1, max_length=128),
+                         folder: str = Query(default="", max_length=1200)):
+    try:
+        return {"ok": True, **await library.remove(target, folder, name)}
+    except Exception as error:
+        raise _library_refusal(error)
 
 
 class Restart(BaseModel):

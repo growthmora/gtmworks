@@ -107,7 +107,8 @@ test('a Manager has no New channel, only the count, and no Model; a Contributor 
 
  await page.context().clearCookies();
  await signIn(page,'reviewer@example.com',`/c/rs-learning/chat/${lead}`);
- await expect(plus(page)).toHaveAttribute('aria-label','More: call someone, commands, attach');
+ // Only an Administrator has Commands (#1202).
+ await expect(plus(page)).toHaveAttribute('aria-label','More: call someone, attach');
  await plus(page).click();
  await expect(menu(page).getByRole('menuitem',{name:/^New channel/})).toHaveCount(0);
  await expect(menu(page).getByRole('menuitem',{name:/^Connect apps/}).locator('.menu__d')).toHaveText('1 connected');

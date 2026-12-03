@@ -527,6 +527,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // at the top of its body instead of under `error`. The route takes exactly the body the pinned release takes
   // (respond_run): {request_id, execution_generation, choice}, and refuses any other with 400 invalid_params.
   permits:/** @type {{run:string,status:number,body:any}[]} */([]),flatPermitErrors:false,
+  // With `keptDelay` (ms), always keeps the request's keys after the route answered, one write per key that many ms apart,
+  // as the pinned release does once the waiting Run wakes (tools/approval.py _persist_choice); 0 keeps them at once.
+  keptDelay:0,
   // An approval held open at the Engine (#1125): the next one waits for the promise this gives, called with its Run.
   holdPermit:/** @type {((run:string)=>Promise<void>)|null} */(null),
   expireApproval(run) { const waiting=settings.runs.find(found=>found.id===run)?.approvals.find(asking=>!asking.settled); if(waiting) waiting.settled='expired'; return !!waiting; },
@@ -684,6 +687,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   appAuthFailure:/** @type {{status:number,detail:string}|null} */(null),
   // Each profile's own Skills by name (their SKILL.md text), and the Skills each profile locked, as `profile:name`.
   skills:/** @type {Map<string,Map<string,string>>} */(new Map()),skillLocks:/** @type {Set<string>} */(new Set()),skillsOff:/** @type {Set<string>} */(new Set()),skillLockFail:false,lineSkillRemoveFail:false,
+  // Skills whose rewrite the Engine refuses, by name, as a disk that fills mid-change does.
+  skillWriteFail:/** @type {Set<string>} */(new Set()),
+  // Skills whose rewrite the Engine keeps but answers as failed, as a write whose answer is lost on the way back.
+  skillWriteLost:/** @type {Set<string>} */(new Set()),
   // The provenance `GET /api/skills` reports for a profile's own Skill (`hub`, `bundled` or `agent`), as `profile:name`;
   // the shared folder's are always external. The Skills a profile learned on its own, whose learning graph node says
   // `createdBy:"agent"` (#180).
@@ -816,6 +823,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   filesUnreadable:/** @type {Set<string>} */(new Set()),
   // Every `DELETE /api/files` asked (#1260): the path and whether it asked for the folder whole.
   deleted:/** @type {{path:string,recursive:boolean}[]} */([]),
+  // Every write gtmworks's plugin was asked for in an Agent's own folder of the work folder (#1263, gtmworks-plugin/
+  // library.py): the act (`upload`, `folder` or `delete`), the profile, the folder and the name. The plugin writes in the
+  // sandbox, which is the same volume `files` lists under /opt/data/work.
+  libraryWrites:/** @type {{act:string,target:string,folder:string,name:string}[]} */([]),
+  libraryCut:false,
   // The work sandbox is stopped (#395, #398): the profile's ssh workspace cannot be reached, so `/api/fs/*` answers 503
   // while the Engine's own read-only mount still lists the work folder.
   sandboxDown:false,
@@ -1453,7 +1465,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      if(!asking.choices.includes(body.choice)) return invalid();
      const choice=body.choice;
      Object.assign(asking,{settled:'answered',choice});
-     if(choice==='always') { const home=profileOf(run.profile); if(home) { home.config={...home.config,command_allowlist:[...new Set([...allowlistOf(run.profile),...asking.kept])]}; if(run.profile==='default') settings.defaultConfig=home.config; } }
+     if(choice==='always') {
+      const keep=key=>{ const home=profileOf(run.profile); if(home) { home.config={...home.config,command_allowlist:[...new Set([...allowlistOf(run.profile),key])]}; if(run.profile==='default') settings.defaultConfig=home.config; } };
+      if(settings.keptDelay>0) asking.kept.forEach((key,index)=>setTimeout(()=>keep(key),settings.keptDelay*(index+1)).unref());
+      else asking.kept.forEach(keep);
+     }
      return permitted(200,{run_id:run.id,status:'resolved',prompt_id:asking.request_id});
     }
     const answered=(status,result)=>{ settings.answers.push({run:runAction[1],status,body}); return send(response,status,result); };
@@ -1654,6 +1670,56 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const removed=settings.skills.get(space)?.delete(`line-${slug}`)??false;
     if(removed) settings.skillLocks.delete(`${space}:line-${slug}`);
     return send(response,200,{ok:true,space,slug,removed});
+   }
+   // #1263: a file uploaded, a folder made and a file or an empty folder deleted in a profile's own folder of the work
+   // folder, as the plugin's routes answer (gtmworks-plugin/library.py), on the same entries `/api/files` lists under
+   // /opt/data/work. A folder that is, or lies behind, a link (`resolved`, or an entry that `resolves` elsewhere) is
+   // missing, and a name that is a link is neither written through nor deleted. Refusals carry `detail.code`.
+   if(['/api/plugins/gtmworks/library-files','/api/plugins/gtmworks/library-folders'].includes(url.pathname)) {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    const folders=url.pathname.endsWith('/library-folders');
+    const act=folders?'folder':request.method==='DELETE'?'delete':'upload';
+    if(!(folders&&request.method==='POST')&&!(!folders&&['POST','DELETE'].includes(request.method))) return send(response,405,{detail:'Method Not Allowed'});
+    const given=folders?{target:body?.target,folder:body?.folder??'',name:body?.name}:{target:url.searchParams.get('target'),folder:url.searchParams.get('folder')??'',name:url.searchParams.get('name')};
+    const plain=part=>typeof part==='string'&&/^[^./\\:\u0000-\u001f\u007f][^/\\:\u0000-\u001f\u007f]{0,127}$/.test(part);
+    const parts=given.folder===''?[]:String(given.folder).split('/');
+    if(typeof given.target!=='string'||!/^(co|ag)-[0-9a-f]{32}$/.test(given.target)||parts.length>(folders?7:8)||!parts.every(plain)||!plain(given.name)) return send(response,422,{detail:{code:'invalid'}});
+    settings.libraryWrites.push({act,target:given.target,folder:parts.join('/'),name:given.name});
+    if(settings.sandboxDown) return send(response,503,{detail:{code:'unavailable'}});
+    // An upload whose bytes did not match its Content-Length (library.py Cut).
+    if(settings.libraryCut&&act==='upload') return send(response,400,{detail:{code:'cut'}});
+    const root=`/opt/data/work/${given.target}`; const at=[root,...parts].join('/');
+    // The folder is entered only when it is itself, every name above it a folder of its own.
+    let inside=!parts.length||settings.files.has(root);
+    for(let n=0;inside&&n<parts.length;n++) {
+     const above=[root,...parts.slice(0,n)].join('/'); const entry=(entriesAt(above)||[]).find(one=>one.name===parts[n]);
+     const here=`${above}/${parts[n]}`;
+     inside=!!entry&&entry.isFolder===true&&!entry.broken&&(!entry.resolves||entry.resolves===here)&&!settings.resolved.has(here)&&!!entriesAt(here);
+    }
+    if(!inside) return send(response,404,{detail:{code:'missing'}});
+    if(!parts.length&&!settings.files.has(root)) {
+     if(act==='delete') return send(response,404,{detail:{code:'missing'}});
+     settings.files.set(root,[]);
+    }
+    const held=entriesAt(at)||[]; const entry=held.find(one=>one.name===given.name); const path=parts.length?`${parts.join('/')}/${given.name}`:given.name;
+    const full=`${at}/${given.name}`;
+    if(act==='delete') {
+     if(!entry||entry.broken||entry.resolves&&entry.resolves!==full) return send(response,404,{detail:{code:'missing'}});
+     if(entry.isFolder&&(entriesAt(full)||[]).length) return send(response,409,{detail:{code:'notEmpty'}});
+     settings.files.set(at,held.filter(one=>one!==entry));
+     if(entry.isFolder) settings.files.delete(full); else settings.fileBytes.delete(full);
+     return send(response,200,{ok:true,path,kind:entry.isFolder?'folder':'file'});
+    }
+    if(entry) return send(response,409,{detail:{code:'exists'}});
+    if(act==='folder') { settings.files.set(at,[...held,{name:given.name,isFolder:true}]); settings.files.set(full,[]); return send(response,200,{ok:true,path}); }
+    const size=Number(request.headers['content-length']);
+    if(!Number.isSafeInteger(size)) return send(response,411,{detail:{code:'length'}});
+    if(size>25*1024*1024) return send(response,413,{detail:{code:'tooLarge',limit:25*1024*1024}});
+    if(bytes.length!==size) return send(response,400,{detail:{code:'cut'}});
+    settings.files.set(at,[...held,{name:given.name,size,mtime:Math.floor(Date.now()/1000)}]);
+    settings.fileBytes.set(full,{body:Buffer.from(bytes)});
+    return send(response,200,{ok:true,path,size});
    }
    // #1259: a profile's hub Skills with whether each has an update and was changed where it is installed, and the update
    // of one of them, as the plugin's routes answer (gtmworks-plugin/hub.py).
@@ -2157,7 +2223,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     }
     if(!found) return missing();
     if(skillsPath[1]==='content'&&request.method==='GET') return send(response,200,{name,content:settings.skills.get(found.owner).get(name),path:`/opt/data/profiles/${found.owner}/skills/${name}/SKILL.md`});
-    if(skillsPath[1]==='content'&&request.method==='PUT') { settings.skills.get(found.owner).set(name,body.content); return send(response,200,{success:true,message:`Skill '${name}' updated.`}); }
+    if(skillsPath[1]==='content'&&request.method==='PUT') { if(settings.skillWriteFail.has(name)) return send(response,500,{detail:'No space left on device'}); settings.skills.get(found.owner).set(name,body.content); if(settings.skillWriteLost.has(name)) return send(response,502,{detail:'Bad gateway'}); return send(response,200,{success:true,message:`Skill '${name}' updated.`}); }
     // The lock's sidecar can be unwritable (#1027): the write is refused and the flag stays as it was.
     if(skillsPath[1]==='lock'&&request.method==='PUT') { if(settings.skillLockFail) return send(response,500,{detail:'Could not lock it: skills/.usage.json is not writable.'}); settings.skillLocks[body.locked?'add':'delete'](`${scoped}:${name}`); return send(response,200,{ok:true,name,locked:body.locked}); }
    }

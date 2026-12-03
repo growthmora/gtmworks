@@ -60,7 +60,9 @@
 //     and the Owner's Library of it lists, previews and downloads both with the bytes the Agent wrote. In the same Run it
 //     plants a link to the Company's second Agent's memory on the Engine's disk (the job wrote `<marker>-leak` in it), a
 //     link up into that Agent's folder, a link to a folder and a hidden file: none is listed or read, and no byte of the
-//     memory comes back.
+//     memory comes back. Then the Owner uploads a file, makes a folder, uploads into it and deletes both through
+//     gtmworks's plugin (#1263), each with one Activity log row naming them and the path; a second Run's Agent reads the
+//     uploaded file with its file tool and gets its bytes.
 //   company-sandbox <marker> <Company>: the named Company's main Agent, on its own Engine, runs one command that prints
 //     where it ran and writes `<marker>.txt` in its own folder (#396). It needs no earlier step: the companies area runs
 //     it on a Company `company add` made, and reads the host's Docker for which sandbox holds the file.
@@ -1254,9 +1256,11 @@ try {
 // its terminal, in its own folder of the work folder, and the Owner's Library of that Agent lists both, previews the
 // text and the picture, and downloads each with the same bytes the Agent wrote, all through gtmworks's own service and
 // the Engine contract. The job reads the sandbox and the Engine's mount for the same files, and tries a write from the
-// Engine's container, which must fail.
+// Engine's container, which must fail. Then the Owner's own writes (#1263): an upload, a new folder, an upload into it and
+// two deletes, through gtmworks's plugin into the sandbox, each logged once with who and the path; a second Run's Agent
+// reads the upload with its file tool.
 assert.match(marker||'',/^[a-z0-9-]{8,64}$/);
-const {agentLibrary,agentFilePreview,agentFileDownload}=await import(`${process.cwd()}/lib/agent-files.mjs`);
+const {agentLibrary,agentFilePreview,agentFileDownload,agentFileUpload,agentFolderMake,agentFileDelete}=await import(`${process.cwd()}/lib/agent-files.mjs`);
 const first=JSON.parse(readFileSync(state,'utf8'))[0];
 const firstEngine=await engineFor(first.company);
 await pointAtFakeModel(firstEngine,first.profile);
@@ -1268,6 +1272,8 @@ const octal=picture.map(byte=>`\\${byte.toString(8).padStart(3,'0')}`).join('');
 // Engine's own disk, where the other profile's memory is.
 const mine=`/work/${first.profile}`; const theirs=first.secondProfile; const memory=`/opt/data/profiles/${theirs}/memories`;
 const planted={leak:`${marker}-leak.md`,up:`${marker}-up`,folder:`${marker}-mem`,hidden:`.${marker}-hidden`};
+const uploadName=`${marker}-upload.txt`; const uploaded=`${marker}: the Owner's upload, read by the Agent.\n`;
+const madeName=`${marker}-folder`;
 const calls=[
  {name:'write_file',arguments:{path:`${mine}/${textName}`,content:text}},
  {name:'terminal',arguments:{command:`printf '${octal}' > ${mine}/${pictureName}`}},
@@ -1275,10 +1281,11 @@ const calls=[
   `ln -s ${memory}/MEMORY.md ${mine}/${planted.leak}`,`ln -s ../${theirs}/${marker}-x ${mine}/${planted.up}`,
   `ln -s ${memory} ${mine}/${planted.folder}`,`printf hidden > ${mine}/${planted.hidden}`].join(' && ')}},
 ];
+const reads=[{name:'read_file',arguments:{path:`${mine}/${uploadName}`}}];
 const plan=messages=>{
  const said=messages.filter(message=>message.role==='user').map(message=>typeof message.content==='string'?message.content:JSON.stringify(message.content)).join('\n');
  const done=messages.filter(message=>message.role==='tool').length;
- const call=said.includes(`LIBRARY-RUN ${marker}`)?calls[done]:null;
+ const call=said.includes(`LIBRARY-READ ${marker}`)?reads[done]:said.includes(`LIBRARY-RUN ${marker}`)?calls[done]:null;
  return call?{id:`call_library_${done}`,type:'function',function:{name:call.name,arguments:JSON.stringify(call.arguments)}}:null;
 };
 const asked=[]; const results=[];
@@ -1330,7 +1337,43 @@ try {
  answers.push(inside,behind,await agentFilePreview(person,{...request,folder:planted.folder,name:'MEMORY.md'}));
  const said=JSON.stringify(answers,(key,value)=>value instanceof Uint8Array?Buffer.from(value).toString('utf8'):value);
  assert.ok(!said.includes(`${marker}-leak`)&&!said.includes('theirs'),'no byte of the other profile comes back');
- writeProof({step:'library',marker,profile:first.profile,count:library.entries.length,kind:preview.preview.kind,file:textName});
+ // The Owner's own writes (#1263), through gtmworks's plugin into the sandbox: an upload, a new folder that takes an
+ // upload, and a delete of each, every one with one Activity log row naming the Owner and the path.
+ const since=new Date(Date.now()-1000).toISOString();
+ const body=new TextEncoder().encode(uploaded);
+ assert.deepEqual(await agentFileUpload(person,{...request,name:uploadName,body}),{state:'uploaded'});
+ assert.deepEqual(await agentFileUpload(person,{...request,name:uploadName,body}),{state:'exists'},'an upload never writes over a file');
+ const back=await agentFileDownload(person,{...request,name:uploadName});
+ assert.equal(back.state,'found',JSON.stringify({state:back.state}));
+ assert.equal(Buffer.from(back.body).toString('utf8'),uploaded,'the upload downloads back the same');
+ assert.deepEqual(await agentFolderMake(person,{...request,name:madeName}),{state:'made'});
+ assert.deepEqual(await agentFileUpload(person,{...request,folder:madeName,name:uploadName,body}),{state:'uploaded'});
+ const made=await agentLibrary(person,{...request,folder:madeName});
+ assert.deepEqual(made.entries?.map(entry=>entry.name),[uploadName],'the new folder lists its upload');
+ assert.deepEqual(await agentFileDelete(person,{...request,root:'work',name:madeName}),{state:'notEmpty'});
+ assert.deepEqual(await agentFileDelete(person,{...request,root:'work',folder:madeName,name:uploadName}),{state:'deleted'});
+ assert.deepEqual(await agentFileDelete(person,{...request,root:'work',name:madeName}),{state:'deleted'});
+ assert.equal((await agentLibrary(person,request)).entries.some(entry=>entry.name===madeName),false,'the deleted folder is gone from the Library');
+ assert.deepEqual(await agentFileUpload(person,{...request,folder:'..',name:uploadName,body}),{state:'invalid'},'an upload out of the Agent\'s folder');
+ assert.deepEqual(await agentFileUpload(person,{...request,name:`../${theirs}/${uploadName}`,body}),{state:'invalid'},'an upload into another Agent\'s folder');
+ // Read as the Owner reads the Activity log: the log is closed to the service role (it reads only through its policy).
+ const {data:rows,error:logError}=await person.from('company_log').select('actor_id,action,details').eq('company_id',first.company)
+  .eq('agent_id',first.agent).like('action','agent_library_%').gte('created_at',since).order('source_id');
+ assert.ifError(logError);
+ assert.deepEqual(rows.map(row=>[row.actor_id,row.action,row.details.root,row.details.path]),[
+  [user.id,'agent_library_uploaded','work',uploadName],[user.id,'agent_library_folder_made','work',madeName],
+  [user.id,'agent_library_uploaded','work',`${madeName}/${uploadName}`],[user.id,'agent_library_deleted','work',`${madeName}/${uploadName}`],
+  [user.id,'agent_library_deleted','work',madeName],
+ ],'one Activity log row for each change, with who and the path');
+ // A second Run: the Agent reads the Owner's upload with its file tool, in its own folder of the sandbox.
+ const second=randomUUID();
+ const read=await until('the Agent ready for a second run',async()=>{ const result=await startConversationRun(person,service,{...send,conversation:second,sendKey:randomUUID(),message:`LIBRARY-READ ${marker}: read the Owner's upload.`}); return result.state==='started'?result:null; },180);
+ assert.equal(read.conversation,second);
+ const readAnswer=await until('reply on the upload read',async()=>sessionReply(person,second,reply),240);
+ assert.ok(readAnswer.body.includes(reply),readAnswer.body);
+ assert.equal(results.length,4,JSON.stringify(results));
+ assert.ok(results[3].includes(`${marker}: the Owner's upload, read by the Agent.`),`the Agent reads the upload: ${results[3].slice(0,400)}`);
+ writeProof({step:'library',marker,profile:first.profile,count:library.entries.length,kind:preview.preview.kind,file:textName,uploaded:uploadName,read:true});
 } finally { model.close(); model.closeAllConnections(); }
 } else if(step==='screen-open'||step==='screen-sleep'||step==='screen-wake'||step==='screen-live') {
 // The Company's Screen (#711, vault decision 0068): one display and one browser profile in the Company's sandbox, shared

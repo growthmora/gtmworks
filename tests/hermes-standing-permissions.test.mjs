@@ -92,8 +92,8 @@ test('a request says what always keeps, an always answer keeps it on the Run\'s 
 
   const command=/** @type {string} */(await engine.start({conversation:'s',input:'Clean up',idempotencyKey:'k5'}));
   const first=(await engine.read(command)).permission;
-  // The pinned release lists a flagged command's request without its pattern keys (#1139), so what always keeps for it
-  // is not named (#1188); the Engine still keeps it, as the fake does.
+  // The pinned release lists a flagged command's request without its pattern keys (#1139): the request names nothing,
+  // and what an always answer keeps is read from the list itself (permitAlways, #1188).
   assert.deepEqual(first?.allows,[],'a flagged command\'s keys are not in the request');
   assert.equal(await engine.permit(command,/** @type {string} */(first?.id),'once'),'answered');
   assert.deepEqual((await engine.read(command)).permission?.allows,[],'a request that offers no always keeps nothing');
@@ -162,4 +162,40 @@ test('a write the Engine never confirmed is an unknown outcome even when the rea
   globalThis.fetch=engineFetch; fake.settings.staleConfig=true;
   assert.deepEqual(await revokeStandingPermission(connection(fake),{entry:'recursive delete'}),{state:'failed',removed:'no'});
  } finally { globalThis.fetch=engineFetch; await fake.close(); }
+});
+
+test('an always answer to a flagged command names the entries the Engine kept, read from the list around it, as the pinned release writes them after the answer (#1188)',async()=>{
+ const fake=await fakeHermes();
+ try {
+  profileOn(fake,{command_allowlist:['mcp:notion/create_page']});
+  // Two pattern keys the request never lists, written one at a time a moment after the Engine answered, as the gate
+  // does once the waiting Run wakes (tools/approval.py _persist_choice, one save_permanent_allowlist per key).
+  fake.settings.keptDelay=150;
+  fake.settings.approvals=()=>[{description:'recursive delete',command:'rm -rf /tmp/exports',keys:['recursive delete','delete in root path']}];
+  const engine=engineFor(connection(fake));
+  const run=/** @type {string} */(await engine.start({conversation:'s',input:'Clean up',idempotencyKey:'k1'}));
+  const {permission}=await engine.read(run);
+  assert.deepEqual(permission?.allows,[],'the request names no keys');
+  assert.deepEqual(await engine.permitAlways(run,/** @type {string} */(permission?.id)),{state:'answered',kept:['recursive delete','delete in root path']});
+  assert.deepEqual((await readStandingPermissions(connection(fake))).entries,['mcp:notion/create_page','recursive delete','delete in root path']);
+  assert.deepEqual(writes(fake),[],'naming them writes nothing');
+
+  // An app's tool is named the same way.
+  fake.settings.keptDelay=0;
+  fake.settings.approvals=()=>[{app:{server:'meta-ads',tool:'create_campaign'}}];
+  const app=/** @type {string} */(await engine.start({conversation:'s',input:'Launch',idempotencyKey:'k2'}));
+  const asked=(await engine.read(app)).permission;
+  assert.deepEqual(await engine.permitAlways(app,/** @type {string} */(asked?.id)),{state:'answered',kept:['mcp:meta-ads/create_campaign']});
+
+  // A request no longer waiting keeps nothing; an Engine whose list cannot be read before the answer still takes it, and
+  // names nothing.
+  assert.deepEqual(await engine.permitAlways(app,/** @type {string} */(asked?.id)),{state:'gone',kept:[]});
+  fake.settings.approvals=()=>[{description:'chmod 777',command:'chmod 777 /srv',keys:['world writable']}];
+  const unread=/** @type {string} */(await engine.start({conversation:'s',input:'Open up',idempotencyKey:'k3'}));
+  const third=(await engine.read(unread)).permission;
+  fake.settings.managementStatus=500;
+  assert.deepEqual(await engine.permitAlways(unread,/** @type {string} */(third?.id)),{state:'answered',kept:[]});
+  fake.settings.managementStatus=200;
+  assert.ok((await readStandingPermissions(connection(fake))).entries?.includes('world writable'),'the Engine kept it all the same');
+ } finally { await fake.close(); }
 });

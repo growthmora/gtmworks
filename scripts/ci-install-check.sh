@@ -1077,7 +1077,7 @@ library_marker="library-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker exec -i "$engine_id" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The leak word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$second_pwd" "$library_marker-leak" \
   || fail "write a memory in the second Agent's profile"
 engine_node "$engine_key" - library "$library_marker" < scripts/check-install-profiles.mjs | tee library-proof.log \
-  || fail "an Agent's file is in its Library, previews and downloads with the same bytes"
+  || fail "an Agent's file is in its Library, previews and downloads with the same bytes; the Owner's upload, folder and deletes go through"
 [[ $(docker exec "$sandbox" head -n 1 "/work/$first/$library_marker-brief.md") == "# $library_marker" ]] || fail "the Library's file is in the Agent's own folder of the work folder"
 [[ $(docker exec "$engine_id" head -n 1 "/opt/data/work/$first/$library_marker-brief.md") == "# $library_marker" ]] || fail 'the Engine reads the work folder'
 # The planted link is real: on the Engine's mount it reaches the second Agent's memory, which the Library did not read.
@@ -1088,6 +1088,12 @@ for user in 0 hermes; do
   if docker exec --user "$user" "$engine_id" sh -c 'printf x > "/opt/data/work/$1/$2-engine.txt"' sh "$first" "$library_marker" 2> /dev/null; then fail "the Engine cannot write to an Agent's folder (user $user)"; fi
 done
 [[ -z $(docker exec "$sandbox" find /work -name "$library_marker-engine.txt") ]] || fail 'nothing the Engine tried to write is in the work folder'
+# The Owner's upload (#1263) is in the sandbox, in the Agent's own folder and owned by the sandbox's user, never on the
+# Engine's own disk; the folder it made and deleted is gone from the sandbox's disk.
+[[ $(docker exec "$sandbox" head -n 1 "/work/$first/$library_marker-upload.txt") == "$library_marker: the Owner's upload, read by the Agent." ]] || fail "the Owner's upload is in the Agent's own folder of the work folder"
+[[ $(docker exec "$sandbox" stat -c %U "/work/$first/$library_marker-upload.txt") != root ]] || fail "the upload is written as the sandbox's user"
+if docker exec "$sandbox" test -e "/work/$first/$library_marker-folder"; then fail "a deleted folder is gone from the sandbox's disk"; fi
+[[ -z $(docker exec "$engine_id" find / -xdev -name "$library_marker-upload.txt" 2> /dev/null) ]] || fail "nothing of the upload is on the Engine's own disk"
 # The Engine pins its sandbox's host key (#393): Hermes's ssh client is hard-coded `StrictHostKeyChecking=accept-new`,
 # which trusts an unseen host but refuses a changed one, so the install pre-seeds the Engine's known_hosts with the
 # sandbox host key and keeps the key in a volume. A sandbox recreated with another host key is refused on the Engine's
@@ -2957,6 +2963,57 @@ compose exec -T web node --input-type=module -e "
   const got=[...new Set((read.toolsets||[]).filter(name=>name!==mainAgentToolset))]; const wanted=fixedToolsets();
   if(read.state!=='found'||got.length!==wanted.length||wanted.some(name=>!got.includes(name))||forbiddenOf(got).length) process.exit(1);" < /dev/null \
   || fail "the Company profile's Engine offers the one fixed set of tools after the cutover"
+# A later release whose cutover drops a table (#1295, ADR 0036 item 6): this release with the cutover that drops a table
+# the install holds. Its update backs the whole install up and checks the archive before its first migration.
+db -c "create table public.backup_before_drop(value text); insert into public.backup_before_drop values ('in the backup');" > /dev/null \
+  || fail 'make the table the next release drops'
+docker build -q -t localhost:5000/gtmworks:0.0.5-dropping -f - "$root/scripts" > /dev/null <<'DOCKERFILE' || fail 'build the release whose cutover drops a table'
+FROM localhost:5000/gtmworks:0.0.0-ci
+COPY --chown=node:node install-dropping-cutover.sql /app/install/supabase/migrations/99999999999999_backup_before_drop_cutover.sql
+DOCKERFILE
+dropping=$(publish 0.0.5-dropping) || fail 'push the release whose cutover drops a table'
+( cd "$root" && node scripts/release-assets.mjs "$dropping" release-dropping "$sandbox" ) || fail 'the release files whose cutover drops a table'
+dropped() { db -c "select to_regclass('public.backup_before_drop') is null and exists(select 1 from gtmworks_install.schema_migrations where name='99999999999999_backup_before_drop_cutover.sql')"; }
+web=$(compose ps -q web) worker=$(compose ps -q worker) engine=$(docker ps -q --filter 'name=^gtmworks-engine-first$') sandbox_id=$(docker ps -q --filter 'name=^gtmworks-sandbox-first$')
+[[ -n $engine && -n $sandbox_id ]] || fail 'this release runs the first Engine and its sandbox before the update that drops a table'
+# A backup that fails its check: an Engine file whose key is damaged, which a restore of that archive could not bring back
+# (#378, X2). The running Engine keeps the key it started with. The update stops before any migration, and this release
+# keeps serving on the containers it ran, its table still there.
+cp .engines/first/.env engine.env.kept || fail "keep the first Engine's file"
+sed -i 's/^ENGINE_KEY=.*/ENGINE_KEY=damaged/' .engines/first/.env || fail "damage the first Engine's key in its file"
+cp "$root/release-dropping/docker-compose.install.yml" "$root/release-dropping/install.sh" . || fail 'the release files whose cutover drops a table in place'
+if sh install.sh update > update.log 2>&1; then fail_update 'the update whose backup fails its check must fail'; fi
+cp engine.env.kept .engines/first/.env && rm engine.env.kept || fail "put the first Engine's file back"
+grep -Fq 'This update drops tables (99999999999999_backup_before_drop_cutover.sql)' update.log || fail_update 'the update says it drops tables and backs up first'
+grep -Fq "The backup's Engine first has no usable key." update.log || fail_update 'the backup check names why it failed'
+grep -Fq 'did not pass its check (above), so this update stopped before any migration' update.log || fail_update 'the update says its backup failed its check and nothing was migrated'
+if grep -q '^Backup: ' update.log; then fail_update 'an archive that failed its check is never named as the backup'; fi
+[[ -z $(find backups -name 'gtmworks-*.tgz' 2> /dev/null) && -n $(find backups -name 'gtmworks-*.tgz.failed-check') ]] \
+  || fail_update 'the archive that failed its check keeps a name no restore or pruning takes for a backup'
+rm -f backups/*.failed-check
+if grep -Fq 'Applying migration:' update.log; then fail_update 'the update whose backup fails its check applies no migration'; fi
+[[ $(dropped) == f && $(db -c 'select value from public.backup_before_drop') == 'in the backup' ]] || fail_update 'the table stays when the backup fails its check'
+[[ $(compose ps -q web) == "$web" && $(compose ps -q worker) == "$worker" ]] || fail_update 'the release that serves keeps its app and worker when the backup fails its check'
+[[ $(docker ps -q --filter 'name=^gtmworks-engine-first$') == "$engine" && $(docker ps -q --filter 'name=^gtmworks-sandbox-first$') == "$sandbox_id" ]] \
+  || fail_update 'the release that serves keeps its Engine and sandbox, started again, when the backup fails its check'
+[[ $(health_of gtmworks-engine-first) == healthy ]] || fail_update 'the Engine is healthy again after the backup that failed its check'
+probe 'after the update whose backup fails its check'
+# The update itself: the backup, its check and its path, then the migrations, then the cutover once this release answers.
+sh install.sh update > update.log 2>&1 || fail_update 'the update whose cutover drops a table'
+grep -Fq 'The backup passed its check.' update.log || fail_update 'the update checks its backup'
+archive=$(sed -n 's/^Backup: //p' update.log | tail -n 1)
+[[ -f $archive && $archive == "$PWD/backups/"* ]] || fail_update 'the update names its backup, where gtmworks backup puts one'
+[[ $(grep -n '^Backup: ' update.log | cut -d: -f1) -lt $(grep -n 'Applying migration: 99999999999999_backup_before_drop_cutover.sql' update.log | cut -d: -f1) ]] \
+  || fail_update 'the backup comes before the migrations'
+[[ $(grep -n 'Applying migration: 99999999999999_backup_before_drop_cutover.sql' update.log | cut -d: -f1) -gt $(grep -n 'gateway:8080/api/health 200' update.log | cut -d: -f1) ]] \
+  || fail_update 'the cutover that drops a table applies after this release answers'
+[[ $(dropped) == t ]] || fail 'the cutover drops the table after the checked backup'
+tar -tzf "$archive" > backup.list || fail 'list the backup taken before the drop'
+for entry in var/lib/postgresql/data/PG_VERSION .env.install engines.list engines/first/ .engines/first/.env work/first/; do
+  grep -Fxq "$entry" backup.list || fail "the backup taken before the drop holds $entry"
+done
+sh install.sh check-restore "$archive" | grep -Fxq 'The backup can be restored.' || fail 'the backup taken before the drop can be restored'
+probe 'after the update whose cutover drops a table'
 }
 
 # sandbox-rollback: a failed update of a release that already runs a work sandbox for each of two Companies (#504). This

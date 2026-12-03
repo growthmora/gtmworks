@@ -27,7 +27,8 @@ import { useScreenLive } from '@/app/screen-live';
 // scr-take-cancel, scr-take-go and scr-giveback cases): "Take control" asks first, with the keyboard on "Allow for this
 // session"; then the chip, the foot, the frame's outline and the card's line say they have control, and their mouse and
 // keyboard work the Screen. "Done" gives it back; closing the view, leaving the page, the Screen sleeping or going, or
-// losing the connection gives it back too, each with the reference's toast, said once by the live stream (#1184).
+// losing the connection gives it back too, said once by the live stream (#1184): closing the view in the reference's
+// words, every other way with the same words naming no cause (#1288).
 // Anyone else watching meanwhile sees "Watching only" with who has control, and no picture of what is typed.
 //
 type Read=Screen|'unreadable'|null|undefined;
@@ -177,7 +178,8 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
   taken:()=>{ setAsking(false); toast(t('screenControlToast'),{icon:'hand'}); focusLater(doneButton); },
   given:()=>{ toast(t('screenGaveBackToast',name),{icon:'hand'}); focusLater(takeButton); },
   refused:reason=>{ setAsking(false); if(reason!=='held') toast(t('screenTakeFailed'),{icon:'hand'}); focusLater(takeButton); },
-  lost:()=>toast(t('screenClosedToast',name),{icon:'hand'}),
+  // Closing the view says so in the reference's words; a drop, sleep, a Screen not found or leaving the page names no cause.
+  lost:cause=>toast(t(cause==='closed'?'screenClosedToast':'screenControlBackToast',name),{icon:'hand'}),
  });
  const mine=screen.control==='mine'; const other=screen.control==='other';
  useEffect(()=>{ onLive(screen.live); },[screen.live,onLive]);
@@ -194,6 +196,7 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
  // Closing while in control gives it back: the socket closes with the view, and the live stream says so as it ends.
  const close=()=>{
   const dialog=box.current; if(!dialog?.open||leaving) return;
+  screen.closedByPerson();
   stopLeaving.current=leave(leaveMs,()=>setLeaving(true),()=>dialog.close());
  };
  const awake=state==='awake';
@@ -218,7 +221,7 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
   // Escape closes the view and must not reach the details panel's own Escape listener, which would close it too.
   onKeyDown={event=>{ if(event.key==='Escape') event.stopPropagation(); }}
   onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }}
-  onClose={()=>{ stopLeaving.current(); setLeaving(false); onClosed(); }}
+  onClose={()=>{ stopLeaving.current(); setLeaving(false); screen.closedByPerson(); onClosed(); }}
   onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
   <div className="vw">
    <header className="vw__head"><AgentFace agent={agent} size={32}/>

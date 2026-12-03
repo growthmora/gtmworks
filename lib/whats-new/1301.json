@@ -1,0 +1,6 @@
+{
+ "issue": 1301,
+ "date": "2026-12-03",
+ "en": { "title": "A hub skill can’t take a shared skill’s name", "body": "A skill from the skills hub whose name is one of the company’s shared skills, such as the company knowledge, the business lines or a business line’s own skill, is no longer installed or updated, so it can’t hide or replace the shared one." },
+ "ar": { "title": "مهارة من المكتبة متاخدش اسم مهارة مشتركة", "body": "المهارة اللي جاية من مكتبة المهارات لو اسمها هو اسم مهارة من مهارات الشركة المشتركة، زي معرفة الشركة أو خطوط الشغل أو مهارة خط شغل، مبقتش بتتثبّت ولا بتتحدّث، فمتقدرش تخبّي المهارة المشتركة أو تاخد مكانها." }
+}

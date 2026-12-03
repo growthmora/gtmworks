@@ -39,3 +39,12 @@ test('whether only the Owner sees a new Agent is read, never guessed: a refused 
  await assert.rejects(emptyChatFacts(fake({ ...counted, members: refused }), facts), { message: 'permission denied' });
  await assert.rejects(emptyChatFacts(fake({ ...counted, members: { data: [], error: null }, member_agent_access: refused }), facts), { message: 'permission denied' });
 });
+
+// A Company worked alone may still have a Manager or a Contributor (an unanswered Company can answer alone with one,
+// supabase/tests/alone_team.sql). Only an Administrator adds an Agent (decision 0074, point 8), so they read the main
+// Agent's empty chat as a Member, told whom to ask, and are never offered to make one (#1202).
+test('in a Company worked alone the Administrator reads it alone, and anyone else as a Member told the Owners', async () => {
+ const facts = { ...reader, alone: true, main: true, fresh: false };
+ assert.deepEqual(await emptyChatFacts(fake({ members: refused }), { ...facts, owner: true }), { state: 'main', reader: 'alone', owners: [] });
+ assert.deepEqual(await emptyChatFacts(fake({ members: owners }), { ...facts, me: 'youssef', owner: false }), { state: 'main', reader: 'member', owners: ['Omar', 'Sara'] });
+});

@@ -18,7 +18,7 @@ let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const id=(n:number)=>`68153000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 // Faye's empty chat is the one open; Reach is the Agent called. Reach is hidden from the Contributor (مراجع). Reach and
 // Sage keep the ready-made roles an older release gave them (meta, writer): since #1097 nothing reads an Agent's
-// template, so the Commands are "/agent" alone even for them.
+// template, so the Commands are "/agent" alone even for them, and only an Administrator has them (#1202).
 const [faye,reach,sage]=[id(11),id(12),id(13)];
 
 test.describe.configure({mode:'serial'});
@@ -89,31 +89,32 @@ test('integration: on the Engine an open Conversation keeps its Agent: a message
 test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Agents they see, each with its face, name and @name, and not Reach',async({page})=>{
  for(const path of [`/c/rs-learning/chat/${faye}`,`/c/rs-learning/conversations/${conversations.contributor}`]) {
   if(path.includes('/chat/')) await signIn(page,'reviewer@example.com',path); else await page.goto(path);
-  const plus=page.getByRole('button',{name:'More: call someone, commands'});
+  const plus=page.getByRole('button',{name:'More: call someone, attach'});
   await plus.click();
   await expect(plus).toHaveAttribute('aria-expanded','true');
   await expect(page.getByRole('menuitem',{name:'Faye @Faye'})).toBeFocused();
   const seen=await page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name').allTextContents();
   expect(seen).not.toContain('Reach');
   // Connect apps is every Member's (#158; design-reference: plusMenuHTML's open-apps item), drawn once its code arrives.
-  await expect.poll(()=>groups(page)).toEqual({'Call an agent':seen,'Commands':['Ask for a new agent','Attach a file','Connect apps']});
+  // A Contributor has no Commands (#1202): the attach lines follow the Agents under no label of their own.
+  await expect.poll(()=>groups(page)).toEqual({'Call an agent':[...seen,'Attach a file','Connect apps']});
   await expect(page.getByRole('menu').locator('.menu__item .face')).toHaveCount(seen.length);
   await expect(page.getByRole('menuitem',{name:/Reach/})).toHaveCount(0);
  }
 });
 
-test('in a Conversation the Commands are /agent alone, after "/" and in the "+" menu',async({page})=>{
+test('in a Conversation the Administrator\'s Commands are /agent alone, after "/" and in the "+" menu',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
  const plus=page.getByRole('button',{name:/^More: call someone, commands/});
  await plus.click();
  // Reach and Sage keep the roles an older release gave them, and no job command is listed for either (#1097);
  // Connect apps comes after /agent (design-reference: CMDS).
- await expect.poll(async()=>(await groups(page)).Commands).toEqual(['Ask for a new agent','Attach a file','Connect apps']);
+ await expect.poll(async()=>(await groups(page)).Commands).toEqual(['Make a new agent','Attach a file','Connect apps']);
  // The "/" list offers the same Command, with the command in code after the line; opening it closes the "+" menu.
  await page.getByRole('textbox',{name:'Message'}).fill('/');
  const options=page.getByRole('listbox',{name:'Suggestions'}).getByRole('option');
  await expect(options).toHaveCount(1);
- expect(await options.allTextContents()).toEqual(['Ask for a new agent/agent']);
+ expect(await options.allTextContents()).toEqual(['Make a new agent/agent']);
  await expect(page.getByRole('menu')).toHaveCount(0);
 });
 

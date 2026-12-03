@@ -117,3 +117,22 @@ test('the installer applies the cutover only once this release answers, and puts
  // A restore applies the cutover too, once the restored install answers.
  assert.match(install,/apply_migrations \|\| return 1[\s\S]*apply_migrations cutover \|\| \{ echo 'The restore finished/);
 });
+
+// #1295, ADR 0036 item 6: a table is dropped only after a full backup that was checked. A cutover that drops a table says
+// so on its first line, `-- drops tables`, and an update that would apply it backs the install up and checks the archive
+// first (scripts/install.sh backup_before_drop). Only the role agents' cutover drops tables without it: it was released
+// before the backup was, and an update that takes it starts from a release whose install the backup does not cover.
+test('a cutover that drops a table says so on its first line, so the update backs up first', () => {
+ const released=['20270418000001_legacy_role_agents_cutover.sql'];
+ for(const name of migrations.filter(name=>name.endsWith('_cutover.sql'))) {
+  const sql=read(name),code=sql.replace(/--[^\n]*/g,'');
+  const drops=/\bdrop\s+table\b/i.test(code),marked=sql.split('\n')[0]==='-- drops tables';
+  if(released.includes(name)) { assert.ok(drops&&!marked,`${name} is the one released cutover that drops tables unmarked`); continue; }
+  assert.equal(marked,drops,drops?`${name} drops a table: its first line must be -- drops tables`:`${name} drops no table: it takes no backup's marker`);
+ }
+ for(const name of migrations.filter(name=>!name.endsWith('_cutover.sql')))
+  assert.notEqual(read(name).split('\n')[0],'-- drops tables',`${name} is no cutover: only a cutover's marker makes the update back up`);
+ const install=readFileSync('scripts/install.sh','utf8');
+ assert.match(install,/\[ "\$\(head -n 1 "\$file"\)" = '-- drops tables' \]/);
+ assert.ok(install.indexOf('backup_before_drop || exit 1\napply_migrations\n')>0,'the backup comes right before the first migration');
+});

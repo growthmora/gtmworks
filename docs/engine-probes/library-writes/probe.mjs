@@ -72,8 +72,9 @@ await main(async()=>{
  check('a link to another file of the same folder is never deleted',alias.state==='missing'&&exists(`${images}/original.png`)&&exists(`${images}/alias.png`,'-L'),JSON.stringify(alias));
  const full=await deleteAgentFile(at,{name:'full',root:'images'});
  check('a folder that holds a file',full.state==='notEmpty'&&exists(`${images}/full/a.png`),JSON.stringify(full));
- const kept=await deleteAgentFile(at,{name:'seed.txt',root:'work'});
- check('the work folder is refused before the Engine is asked',kept.state==='invalid'&&(await listAgentFiles(at)).entries?.some(entry=>entry.name==='seed.txt'),JSON.stringify(kept));
+ // The work folder's delete is gtmworks's plugin's (#1263, plugin.sh): with no root named the driver asks nothing.
+ const kept=await deleteAgentFile(at,{name:'seed.txt'});
+ check('no root named is refused before the Engine is asked',kept.state==='invalid'&&(await listAgentFiles(at)).entries?.some(entry=>entry.name==='seed.txt'),JSON.stringify(kept));
  for(const file of [{name:'../../memories/MEMORY.md',root:'images'},{folder:'..',name:'MEMORY.md',root:'images'},{name:'/etc/hostname',root:'images'}]) {
   const refused=await deleteAgentFile(at,file);
   check(`a path out: ${JSON.stringify(file)}`,refused.state==='invalid'&&exists(`${home}/memories/MEMORY.md`),JSON.stringify(refused));

@@ -13,7 +13,7 @@ type Finding={severity:string,category:string,file:string,line:number|null,descr
 type HubSkill=Listing&{text:string,files:string[],scan:{verdict:string,policy:string,findings:Finding[]}|null};
 type Held={name:string,identifier:string,trust:string,update:boolean,edited:boolean,status:string};
 type Place={id:string,name:string|null,skills:Held[]|null};
-const errors:Record<string,string>={skillHubExists:'hubErrorExists',skillHubRefused:'hubErrorRefused',skillHubNotAllowed:'hubErrorNotAllowed',
+const errors:Record<string,string>={skillHubExists:'hubErrorExists',skillHubRefused:'hubErrorRefused',skillHubShared:'hubErrorShared',skillHubNotAllowed:'hubErrorNotAllowed',
  skillHubNoEngine:'hubErrorNoEngine',skillHubEdited:'hubErrorEdited',skillHubCurrent:'hubErrorCurrent',skillHubAbsent:'hubErrorAbsent',skillHubNotOwn:'hubErrorNotOwn'};
 
 async function read<T>(path:string):Promise<{ok:boolean,data:T|null}> {

@@ -1,3 +1,5 @@
+import { libraryUploadLimit } from './lib/library-rules.mjs';
+
 // The CI image build sets NEXT_SKIP_CHECKS=true: the fast job already ran the lint and the type check, and `next build`
 // runs both by default (#403). A release image and a local build leave it unset, so both keep the checks.
 const skipChecks = process.env.NEXT_SKIP_CHECKS === 'true';
@@ -11,7 +13,9 @@ const nextConfig = {
   // a minute, and that rebuilds the client code the Company layout shares: the page a person is on reloads itself and
   // the press it was answering is lost (the cloud journey's first-run answer stayed on Home, scripts/cloud-verify.mjs).
   onDemandEntries: { maxInactiveAge: 24 * 60 * 60 * 1000 },
-  experimental: { staleTimes: { dynamic: 300, static: 300 }, serverActions: { bodySizeLimit: '51mb' } },
+  // The middleware passes a request's body on only up to this size, and cuts the rest (Next's default is 10 MB): a file
+  // uploaded to an Agent's Library (#1263) is up to the Library's upload limit, so the middleware passes it whole.
+  experimental: { staleTimes: { dynamic: 300, static: 300 }, serverActions: { bodySizeLimit: '51mb' }, middlewareClientMaxBodySize: libraryUploadLimit },
   ...(skipChecks ? { eslint: { ignoreDuringBuilds: true }, typescript: { ignoreBuildErrors: true } } : {}),
 };
 export default nextConfig;

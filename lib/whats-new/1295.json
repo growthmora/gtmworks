@@ -1,0 +1,6 @@
+{
+ "issue": 1295,
+ "date": "2026-12-03",
+ "en": { "title": "An update that removes old data backs up your install first", "body": "An update that deletes old tables for good now takes a full backup of your install and checks it before it changes anything. If the backup does not pass its check, the update stops and the version you run keeps working." },
+ "ar": { "title": "التحديث اللي بيشيل داتا قديمة بياخد نسخة احتياطية من السيرفر الأول", "body": "التحديث اللي بيمسح جداول قديمة خالص بقى بياخد نسخة احتياطية كاملة من السيرفر ويتأكد منها قبل ما يغيّر أي حاجة. لو النسخة منجحتش في التأكد، التحديث بيقف والنسخة اللي شغال عليها بتفضل شغالة." }
+}

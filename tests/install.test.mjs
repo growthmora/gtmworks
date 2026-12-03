@@ -2003,3 +2003,97 @@ test('the install\'s Conversation check sends on the Engine and reads the reply 
  assert.doesNotMatch(script,/conversation-runs/);
  assert.match(script,/from\('conversation_messages'\)[^;]*\)\)\.length,0/,'the old record holds nothing of the Conversation');
 });
+
+// ADR 0036 item 6 drops a table only after a full backup that was checked (#1295). An update whose migrations hold a
+// cutover marked `-- drops tables` that the database has not applied backs up the whole install before its first
+// migration, checks the archive as a restore does and names it; the services and Engines it stopped start again as they
+// were (`compose start`, `docker start`), never recreated. An archive that fails its check stops the update before any
+// migration. An update whose marked cutover is already applied, or a fresh database, takes no backup.
+test('an update that drops tables backs up and checks the install before its first migration, and stops on a failed check', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-drop-backup-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['scripts','bin','supabase/migrations','.engines/first']) mkdirSync(join(directory,folder),{recursive:true});
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ for(const file of ['install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+ writeFileSync(join(directory,'.env.install'),'existing secrets\n');
+ const key='a1'.repeat(32);
+ writeFileSync(join(directory,'.engines/first/.env'),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${key}\nENGINE_VOLUME=gtmworks-engine-first\nENGINE_NETWORK=gtmworks-engine-first\nSANDBOX_DISK=10g\n`,{mode:0o600});
+ const cutover='20990101000001_old_tables_cutover.sql';
+ writeFileSync(join(directory,'supabase/migrations/20990101000000_old_tables.sql'),'select 1;\n');
+ writeFileSync(join(directory,'supabase/migrations',cutover),'-- drops tables\ndrop table public.old_board;\n');
+ const entries=['.env.install','engines.list','var/lib/postgresql/data/','etc/postgresql-custom/','var/lib/storage/','engines/','engines/first/','.engines/','.engines/first/','.engines/first/.env','work/','work/first/'];
+ writeFileSync(join(directory,'entries'),entries.join('\n')+'\n');
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMANDS"
+case "$*" in
+  *'{{.State.Running}} {{if .State.Health}}'*) echo 'true healthy';;
+  *'{{.State.Running}}'*) echo false;;
+  *'.State.Health.Status'*) echo healthy;;
+  *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\\n';;
+  *'ps -q --status running'*) printf 'web-container\\nworker-container\\n';;
+  *'ps -q --filter name=^gtmworks-engine-first$'*) echo engine-container;;
+  *'ps -q --filter name=^gtmworks-sandbox-first$'*) echo sandbox-container;;
+  *"to_regclass('gtmworks_install.schema_migrations')"*) echo "\${RECORDED:-t}";;
+  *'select name from gtmworks_install.schema_migrations'*) printf '%s\\n' \${APPLIED:-};;
+  *'from public.company_engines'*) echo http://gtmworks-engine-first:8642;;
+  *'tar -czf'*) echo archive;;
+  *'tar -tzf /backup/backup.tgz'*) cat "$ENTRIES";;
+  *'tar -tvzf /backup/backup.tgz'*) sed 's/^/-rw-r--r-- 0\\/0 0 2026-12-03 00:00 /' "$ENTRIES";;
+  *'tar -xOzf /backup/backup.tgz engines.list'*) echo first;;
+  *'tar -xOzf /backup/backup.tgz .engines/first/.env'*) echo 'ENGINE_KEY=${key}';;
+  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+  *'moved main agents'*) echo 0;; *'moved main companies'*) ;;
+  *'count(*) from public.companies'*) echo 1;;
+  *'exec -T db psql'*) cat >> "$MIGRATION_SQL";;
+  *alpine:3.21*) while [ "$1" != alpine:3.21 ]; do shift; done; shift; "$@";;
+esac
+`,{mode:0o755});
+ writeFileSync(join(directory,'bin/wget'),'#!/bin/sh\nexit 0\n',{mode:0o755});
+ writeFileSync(join(directory,'bin/tar'),'#!/bin/sh\nexit 0\n',{mode:0o755});
+ const commands=join(directory,'commands'),migration=join(directory,'migration.sql');
+ const run=(extra={})=>{
+  writeFileSync(commands,''); rmSync(migration,{force:true});
+  const result=spawnSync('sh',['scripts/install.sh','update','main'],{cwd:directory,encoding:'utf8',
+   env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,MIGRATION_SQL:migration,ENTRIES:join(directory,'entries'),GH_TOKEN:'',GTMWORKS_ENGINE_WAIT:'3',...extra}});
+  return {...result,ran:readFileSync(commands,'utf8')};
+ };
+ const archives=()=>existsSync(join(directory,'backups'))?readdirSync(join(directory,'backups')):[];
+ // A cutover still to apply: the backup comes first, then its check, then the migrations.
+ const updated=run();
+ assert.equal(updated.status,0,updated.stderr);
+ assert.match(updated.stdout,/^This update drops tables \(20990101000001_old_tables_cutover\.sql\): it backs up the whole install first/m);
+ assert.equal(archives().length,1);
+ assert.match(updated.stdout,new RegExp(`^Backup: ${directory}/backups/${archives()[0].replaceAll('.','\\.')}\\nThe backup passed its check\\.$`,'m'));
+ const order=['stop gtmworks-engine-first gtmworks-sandbox-first','compose --env-file .env.install -f docker-compose.install.yml stop','tar -czf',
+  'compose --env-file .env.install -f docker-compose.install.yml start','start engine-container','start sandbox-container','tar -tzf /backup/backup.tgz','--single-transaction'];
+ const at=order.map(step=>updated.ran.indexOf(step));
+ assert.ok(at.every((index,i)=>index>=0&&(i===0||index>at[i-1])),`${order.join(' < ')}\n${updated.ran}`);
+ // What it stopped starts again as it was: nothing is brought up or recreated before the migrations.
+ assert.doesNotMatch(updated.ran.slice(0,at.at(-1)),/ up -d|--force-recreate/);
+ // The first step before the app starts, the cutover once it answers.
+ assert.match(readFileSync(migration,'utf8'),/Applying migration: 20990101000000_old_tables\.sql[\s\S]*Applying migration: 20990101000001_old_tables_cutover\.sql/);
+ assert.equal(existsSync(join(directory,'.install-lock')),false);
+ // An archive that fails its check stops the update before any migration; what was stopped runs again.
+ rmSync(join(directory,'backups'),{recursive:true});
+ writeFileSync(join(directory,'entries'),entries.join('\n')+'\nunexpected\n');
+ const refused=run();
+ assert.notEqual(refused.status,0);
+ assert.match(refused.stderr,/^Unrecognised backup\.$/m);
+ assert.match(refused.stderr,/did not pass its check \(above\), so this update stopped before any migration: nothing was dropped, and the release you run keeps serving\./);
+ assert.doesNotMatch(refused.stdout,/^Backup: /m,'an archive that failed its check is never named as the backup');
+ // It keeps a name no restore or pruning of backups/ takes for a backup.
+ assert.deepEqual(archives().map(name=>/^gtmworks-.*\.tgz\.failed-check$/.test(name)),[true]);
+ assert.equal(existsSync(migration),false,'no migration ran');
+ assert.ok(refused.ran.lastIndexOf('start sandbox-container')>refused.ran.indexOf('tar -czf'),refused.ran);
+ assert.doesNotMatch(refused.ran,/ up -d|--force-recreate|build web/);
+ writeFileSync(join(directory,'entries'),entries.join('\n')+'\n');
+ // A cutover the database already applied, and a fresh database, take no backup.
+ for(const extra of [{APPLIED:cutover},{RECORDED:'f'}]) {
+  rmSync(join(directory,'backups'),{recursive:true,force:true});
+  const plain=run(extra);
+  assert.equal(plain.status,0,plain.stderr);
+  assert.doesNotMatch(plain.stdout,/drops tables|^Backup: /m);
+  assert.doesNotMatch(plain.ran,/tar -czf| stop$/m);
+  assert.deepEqual(archives(),[]);
+ }
+});
