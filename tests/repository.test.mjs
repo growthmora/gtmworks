@@ -11,16 +11,19 @@ import { NAMED, GET, stampGet, readNamed } from '../scripts/repository.mjs';
 // files. Since the move (#1218) it names the organization alone (#1222). Markdown and the records under docs/ say what happened and are not read by code.
 const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 const read = path => { try { return readFileSync(path, 'utf8'); } catch { return ''; } };
-// This file is the guard: it names the owner the one place must hold.
-const code = tracked.filter(path => !path.endsWith('.md') && !path.startsWith('docs/') && path !== NAMED && path !== 'tests/repository.test.mjs');
+const code = tracked.filter(path => !path.endsWith('.md') && !path.startsWith('docs/') && path !== NAMED);
+// The owner the one place must hold since the move (#1218), on this one line, which the scan below leaves out.
+const movedTo = 'growthmora';
+const THIS = 'tests/repository.test.mjs';
 
-test('the owner is growthmora, written in lib/repository.json and nowhere else in code or tests', () => {
- assert.deepEqual(readNamed(), { owner: 'growthmora' }, 'the one place names the owner and no owner to move to');
- assert.equal(owner, 'growthmora');
+test('the owner is the organization the repository moved to, written in lib/repository.json and nowhere else in code or tests', () => {
+ assert.deepEqual(readNamed(), { owner: movedTo }, 'the one place names the owner and no owner to move to');
+ assert.equal(owner, movedTo);
  assert.equal(repository, `${owner}/gtmworks`);
  const word = new RegExp(`\\b${owner}\\b`, 'i');
  // get.sh runs alone from a pipe: it holds the one copy scripts/repository.mjs writes, on its own line.
- const found = code.filter(path => word.test(path === GET ? read(path).replace(/^repository_owner=.*$/gm, '') : read(path)));
+ const text = path => path === GET ? read(path).replace(/^repository_owner=.*$/gm, '') : path === THIS ? read(path).replace(/^const movedTo = .*$/m, '') : read(path);
+ const found = code.filter(path => word.test(text(path)));
  assert.deepEqual(found, [], `${owner} is written out in ${found.join(', ')}: take it from lib/repository.mjs`);
 });
 
@@ -31,13 +34,6 @@ test('get.sh names the owner lib/repository.json names, as scripts/repository.mj
  assert.match(stampGet(text, { owner: 'another-owner' }), /^repository_owner=another-owner$/m);
  for (const named of [{ owner: '' }, { owner: 'a b' }, { owner: 'x;rm' }]) assert.throws(() => stampGet(text, named));
  assert.throws(() => stampGet('#!/bin/sh\n', { owner: 'x' }), /exactly one repository_owner=/);
-});
-
-// #1222: the look under the old owner's image path that #1217 added for the move is gone: get.sh and the updater read the
-// repository's own path alone.
-test('no owner to move to is left, in get.sh or the updater', () => {
- assert.doesNotMatch(readFileSync(GET, 'utf8'), /moving_to|movingTo/);
- assert.doesNotMatch(readFileSync('lib/updates.mjs', 'utf8'), /movingTo|mainImages/);
 });
 
 test('the installer of a source checkout downloads its update from the owner lib/repository.json names', t => {

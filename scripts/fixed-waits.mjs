@@ -7,8 +7,8 @@ import ts from 'typescript';
 
 /**
  * The fixed waits one file's text holds, each as its call is written: a `waitForTimeout` call (Playwright's fixed wait),
- * and a `setTimeout` given a delay inside a `new Promise` (a timer sleep). A `setTimeout` with no delay is a task's turn,
- * not a time, and one outside a promise waits for nothing.
+ * a `setTimeout` given a delay inside a `new Promise` (a timer sleep), and an awaited `setTimeout` (`node:timers/promises`).
+ * A `setTimeout` with no delay is a task's turn, not a time, and one neither in a promise nor awaited waits for nothing.
  * @param {string} text @param {string} [file] @returns {string[]}
  */
 export function fixedWaits(text, file = 'test.ts') {
@@ -17,14 +17,15 @@ export function fixedWaits(text, file = 'test.ts') {
   const found = [];
   /** @param {ts.Node} node @param {boolean} inPromise */
   const visit = (node, inPromise) => {
-    const inside = inPromise || (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'Promise');
+    inPromise ||= ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'Promise';
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
       const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : '';
       if (name === 'waitForTimeout' && ts.isPropertyAccessExpression(callee)) found.push(node.getText(source));
-      else if (name === 'setTimeout' && ts.isIdentifier(callee) && inside && node.arguments.length >= 2) found.push(node.getText(source));
+      else if (name === 'setTimeout' && ts.isIdentifier(callee) && inPromise && node.arguments.length >= 2) found.push(node.getText(source));
+      else if (name === 'setTimeout' && ts.isIdentifier(callee) && ts.isAwaitExpression(node.parent)) found.push(node.getText(source));
     }
-    ts.forEachChild(node, child => visit(child, inside));
+    ts.forEachChild(node, child => visit(child, inPromise));
   };
   visit(source, false);
   return found;
@@ -52,10 +53,11 @@ export function treeWaits() {
  * @param {Map<string, string[]>} found @param {[string, string, number][]} listed
  */
 export function waitsBeyond(found, listed) {
+  const key = (/** @type {string} */ file, /** @type {string} */ wait) => `${file}: ${wait}`;
   const count = new Map();
-  for (const [file, waits] of found) for (const wait of waits) count.set(`${file}: ${wait}`, (count.get(`${file}: ${wait}`) ?? 0) + 1);
-  const allowed = new Map(listed.map(([file, wait, times]) => [`${file}: ${wait}`, times]));
-  const added = [...count].filter(([key, times]) => times > (allowed.get(key) ?? 0)).map(([key]) => key).sort();
-  const gone = [...allowed].filter(([key, times]) => (count.get(key) ?? 0) < times).map(([key]) => key).sort();
+  for (const [file, waits] of found) for (const wait of waits) count.set(key(file, wait), (count.get(key(file, wait)) ?? 0) + 1);
+  const allowed = new Map(listed.map(([file, wait, times]) => [key(file, wait), times]));
+  const added = [...count].filter(([entry, times]) => times > (allowed.get(entry) ?? 0)).map(([entry]) => entry).sort();
+  const gone = [...allowed].filter(([entry, times]) => (count.get(entry) ?? 0) < times).map(([entry]) => entry).sort();
   return { added, gone };
 }

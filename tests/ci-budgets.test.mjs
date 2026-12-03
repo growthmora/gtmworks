@@ -77,11 +77,11 @@ test('no document that describes CI copies a time limit or the shard count the w
     const doc = readFileSync(path, 'utf8');
     assert.doesNotMatch(doc, /^\|\s*Job\s*\|.*\|\s*Limit\s*\|$/m, `${path} keeps no table of time limits`);
     assert.doesNotMatch(doc, /timeout-minutes/, `${path} names no job's timeout`);
-    assert.doesNotMatch(doc, new RegExp(`--shard=[^\\s\`]*/${shards}\\b|\\b(${shards}|${words[shards]}) shards\\b|all ${words[shards]} shards`, 'i'), `${path} copies no shard count`);
+    assert.doesNotMatch(doc.replace(/\ball (?=\w+ shards)/gi, ''), new RegExp(`--shard=[^\\s\`]*/${shards}\\b|\\b(${[shards, words[shards]].filter(Boolean).join('|')}) shards\\b`, 'i'), `${path} copies no shard count`);
     for (const [name, job] of Object.entries(jobs)) {
       const limit = job['timeout-minutes'];
       if (limit === undefined) continue;
-      assert.doesNotMatch(doc, new RegExp(`\`${name}\`[^\\n.]*?\\b${limit} min`), `${path} copies ${name}'s limit`);
+      assert.doesNotMatch(doc.replace(/\ball (?=\w+ shards)/gi, ''), new RegExp(`\`${name}\`[^\\n.]*?\\b${limit} min`), `${path} copies ${name}'s limit`);
     }
   }
   // The workflow's header and the other two places point at the one description.

@@ -7,19 +7,21 @@ import { fixedWaits, waitsBeyond, browserTestFiles, treeWaits } from '../scripts
 // `waitForTimeout`, and its exceptions would be disable comments scattered over the files; this check sees the timer
 // sleeps too and keeps today's waits in one list, below, that may only shrink.
 
-test('a fixed wait is a waitForTimeout call or a timer with a delay inside a new Promise', () => {
+test('a fixed wait is a waitForTimeout call, a timer with a delay inside a new Promise, or an awaited timer', () => {
   assert.deepEqual(fixedWaits(`
     await page.waitForTimeout(1500);
     await other.waitForTimeout(30000 - Date.now() % 30000 + 500);
     await new Promise(resolve => setTimeout(resolve, 16000));
     await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
     await Promise.race([gate, new Promise(resolve => setTimeout(resolve, drawnWithin))]);
+    await setTimeout(800);
   `), [
     'page.waitForTimeout(1500)',
     'other.waitForTimeout(30000 - Date.now() % 30000 + 500)',
     'setTimeout(resolve, 16000)',
     'setTimeout(r, 300)',
     'setTimeout(resolve, drawnWithin)',
+    'setTimeout(800)',
   ]);
 });
 

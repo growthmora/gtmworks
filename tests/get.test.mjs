@@ -966,6 +966,11 @@ test('an install made before the move, recorded under the owner it came from, up
  const stale=hex('6'), newer=hex('9');
  for(const build of [stale,newer]) writeFileSync(join(m.env.FIXTURE,'migrations',build),'001.sql\n002.sql\n003.sql\n004.sql\n');
  built(m,{[stale]:'2026-11-30T23:59:59Z',[mainHex]:'2026-12-01T10:00:00Z',[newer]:'2026-12-03T09:00:00Z'});
+ // The updater reports it as the main build it is, by its digest, whichever owner's path it was installed from.
+ m.setRow('button=t auto=f state=requested due=t');
+ m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:{MAIN_HEX:mainHex}}));
+ assert.deepEqual(m.updates().at(-1),`current main@sha256:${mainHex}`);
  // An older build under the repository's own path is not installed over it.
  m.clear();
  const older=m.gtmworks(['update'],{extra:{MAIN_HEX:stale}});
