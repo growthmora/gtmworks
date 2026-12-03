@@ -282,8 +282,9 @@ export async function conversationFiles(db:Database,{company,person,conversation
  }
  const [listed,sandbox]=await Promise.all([
   Promise.all([...places].map(async([place,{root,folder}])=>[place,await engine.files.list(folder,root).catch(()=>({state:'unreachable',entries:null}))] as const)),
-  // The thread lists an Agent's file whether or not the work sandbox runs and says it cannot be read while it is stopped.
-  placeOf.size?engine.files.sandbox().catch(()=>null):Promise.resolve(null),
+  // A file of the Agent's work folder is read from the work sandbox, and cannot be while it is stopped; one the Engine
+  // generated (its images and videos roots) is read from the Engine itself, sandbox or not.
+  [...places.values()].some(place=>place.root==='work')?engine.files.sandbox().catch(()=>null):Promise.resolve(null),
  ]);
  const folders=new Map(listed);
  const running=sandbox?.state==='running';
@@ -295,7 +296,7 @@ export async function conversationFiles(db:Database,{company,person,conversation
   const at=placeOf.get(file.key); const list=at?folders.get(at.place):undefined;
   const entry=list?.state==='found'?(list.entries as {name:string,isFolder:boolean,size:number|null}[]).find(each=>!each.isFolder&&each.name===at?.name):undefined;
   const gone=list?.state==='missing'||list?.state==='found'&&!entry;
-  return [{key:file.key,name:file.name,author:'agent',image:!!file.image,size:entry?.size??null,at:message.created_at,state:gone?'gone':entry&&running?'found':'notNow'}];
+  return [{key:file.key,name:file.name,author:'agent',image:!!file.image,size:entry?.size??null,at:message.created_at,state:gone?'gone':entry&&(running||!at?.place.startsWith('work:'))?'found':'notNow'}];
  }));
  // Newest first; a message's own files keep their order.
  return {state:'found',files:files.map((file,index)=>({file,index})).sort((a,b)=>Date.parse(b.file.at)-Date.parse(a.file.at)||a.index-b.index).map(({file})=>file)};
