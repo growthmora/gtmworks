@@ -131,12 +131,13 @@ test('each switched-off group, the unreached functions and the known offenders h
  const pages = databasePages(state, origin.known);
  const index = pages.get(PAGE);
  assert.ok(index);
- const own = [...pages.keys()].filter(path => path !== PAGE);
- assert.deepEqual(own.sort(), [...state.groupView.map(group => `${PAGES}/${group.key}.md`), `${PAGES}/known-offenders.md`].sort());
- for (const path of own) assert.ok(index.includes(`](${path.replace('docs/', '')})`), `${PAGE} links ${path}`);
+ const groupPages = [...pages.keys()].filter(path => path !== PAGE);
+ assert.deepEqual(groupPages.sort(), [...state.groupView.map(group => `${PAGES}/${group.key}.md`), `${PAGES}/known-offenders.md`].sort());
+ for (const path of groupPages) assert.ok(index.includes(`](${path.slice('docs/'.length)})`), `${PAGE} links ${path}`);
  for (const group of state.groupView) {
   assert.ok(index.includes(group.label), `${PAGE} names ${group.label}`);
-  for (const name of group.leavingFunctions) assert.ok(pages.get(`${PAGES}/${group.key}.md`).includes(`\`${name}\``), `${group.key} lists ${name}`);
+  const page = pages.get(`${PAGES}/${group.key}.md`) || '';
+  for (const name of group.leavingFunctions) assert.ok(page.includes(`\`${name}\``), `${group.key} lists ${name}`);
  }
 });
 

@@ -5,8 +5,9 @@
 // whose trigger or policy on a switched-off table runs it. A function, trigger or policy that stays and names a
 // switched-off table or column is a fault in the tree; the list of known offenders, tests/database-offenders.json, is
 // empty and refuses an entry (#1094, #1100). docs/database-functions.md is this check's index, and each group, the
-// unreached functions and the known offenders have a page of their own under docs/database-functions/, with no total
-// a new function moves, so independent tickets never meet in one generated file (#1271).
+// unreached functions and the known offenders have a page of their own under docs/database-functions/. The index holds
+// no total, so a ticket that adds a function product code calls changes no page, and tickets that touch different groups
+// never meet in one generated file (#1271).
 //
 // Usage: node scripts/database-functions.mjs write|--print
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -334,8 +335,10 @@ export function databaseFaults(/** @type {ReturnType<typeof databaseState>} */ s
 const cell = (/** @type {string} */ text) => text.replace(/\|/g, '\\|');
 const list = (/** @type {string[]} */ names) => names.length ? names.map(name => `\`${name}\``).join(', ') : '—';
 
-const generated = `Generated from \`${SCHEMA}\`, \`${REGISTER}\` and \`${OFFENDERS}\` by \`node scripts/database-functions.mjs write\`; never edit it by hand.`;
-const back = `Back to [the index](../database-functions.md).`;
+const generatedNote = `Generated from \`${SCHEMA}\`, \`${REGISTER}\` and \`${OFFENDERS}\` by \`node scripts/database-functions.mjs write\`; never edit it by hand.`;
+/** A page's link from the index, and the index's link from a page: both folders sit side by side under docs/. */
+const linkFromIndex = (/** @type {string} */ path) => path.slice(PAGE.lastIndexOf('/') + 1);
+const backLink = `Back to [the index](../${linkFromIndex(PAGE)}).`;
 
 /**
  * The index and every page of its own, as paths and their text, made from the schema, the register and the check's list.
@@ -350,20 +353,20 @@ export function databasePages(state, known) {
  const index = [
   '# What each switched-off group takes with it',
   '',
-  `${generated} \`tests/database-functions.test.mjs\` fails when a function is neither staying nor leaving, when something that stays names a switched-off table or column, when product code calls a function that leaves, or when the list of known offenders holds an entry (#1090, #1094, #1100, spec #1089).`,
+  `${generatedNote} \`tests/database-functions.test.mjs\` fails when a function is neither staying nor leaving, when something that stays names a switched-off table or column, when product code calls a function that leaves, or when the list of known offenders holds an entry (#1090, #1094, #1100, spec #1089).`,
   '',
   'A database function **stays** when product code calls it, or a trigger or policy of a table that stays runs it, and so does every function those call in turn. Every other function **leaves** with the group, or groups, of the switched-off tables it names, or whose trigger or policy on a switched-off table runs it. A trigger or policy of a table that stays stays; one of a switched-off table leaves. The list of known offenders is empty: no function, trigger or policy that stays names a switched-off table or column, and the check refuses an entry added to it (#1094, #1100). A function and its overloads are one name, a table is switched off when the register puts it in the group `off`, and a function that names tables of more than one group appears under each.',
   '',
-  'Each group has a page of its own, and this index holds no count, so a ticket that adds a function changes no page here (#1271). The totals of what stays and what leaves are the diagnostic of `node --test tests/database-functions.test.mjs`.',
+  'Each group has a page of its own, and this index holds no count, so a ticket that adds a function product code calls changes no page, and tickets that touch different groups meet in no generated file (#1271). The totals of what stays and what leaves are the diagnostic of `node --test tests/database-functions.test.mjs`.',
   '',
   '## Groups',
   '',
  ];
  for (const group of state.groupView) {
   const path = `${PAGES}/${group.key}.md`;
-  index.push(`- [${group.label}](${path.replace('docs/', '')})${group.check ? `: guarded by \`${group.check}\`` : ''}`);
+  index.push(`- [${group.label}](${linkFromIndex(path)})${group.check ? `: guarded by \`${group.check}\`` : ''}`);
   const count = group.leavingTables.length + group.leavingColumns.length + group.leavingFunctions.length + group.leavingTriggers.length + group.leavingPolicies.length;
-  const lines = [`# ${group.label} (${count})`, '', `${generated} ${back}`, '',
+  const lines = [`# ${group.label} (${count})`, '', `${generatedNote} ${backLink}`, '',
    group.check ? `Guarded by \`${group.check}\`.` : 'No switched-off table, check, trigger or policy names these functions: they leave on their own when a clean-up drops them.', ''];
   if (group.leavingTables.length) lines.push(`**Tables (${group.leavingTables.length}):** ${list(group.leavingTables)}`, '');
   if (group.leavingColumns.length) lines.push(`**Columns (${group.leavingColumns.length}):** ${list(group.leavingColumns)}`, '');
@@ -373,8 +376,8 @@ export function databasePages(state, known) {
   pages.set(path, `${lines.join('\n').trimEnd()}\n`);
  }
  const offendersPath = `${PAGES}/known-offenders.md`;
- index.push(`- [Known offenders](${offendersPath.replace('docs/', '')}): \`${OFFENDERS}\`, which stays empty`);
- const offenders = [`# Known offenders (${known.length})`, '', `${generated} ${back}`, '', '| Kind | Name | Names | Cleared by |', '|---|---|---|---|'];
+ index.push(`- [Known offenders](${linkFromIndex(offendersPath)}): the list in \`${OFFENDERS}\``);
+ const offenders = [`# Known offenders (${known.length})`, '', `${generatedNote} ${backLink}`, '', '| Kind | Name | Names | Cleared by |', '|---|---|---|---|'];
  const byKey = new Map(state.offenders.map(offender => [`${offender.kind} ${offender.name}`, offender]));
  for (const entry of [...known].sort((a, b) => `${a.kind} ${a.name}`.localeCompare(`${b.kind} ${b.name}`))) {
   const offender = byKey.get(`${entry.kind} ${entry.name}`);
