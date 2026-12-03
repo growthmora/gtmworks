@@ -495,7 +495,8 @@ function AskingCard({company,conversation,asking,writer,chips,settle}:{company:s
   }:undefined}/>;
 }
 
-// `owner`: the reader is the Company's Owner, who fixes a model the Agent could not reply with (#422, #457).
+// `owner`: the reader is the Company's Owner, who fixes a model the Agent could not reply with (#422, #457). Anyone else
+// reading Lead's empty Conversation is told to ask an Administrator for an Agent, and offered no sentence asking Lead (#1317).
 export function EngineLoaded({initial,team,open=false,owner=false}:{initial:ConversationRecord,team:boolean,open?:boolean,owner?:boolean}) {
  const {slug,agent,company,conversation,writer,suggest,live:store}=useView();
  const {record,sending,release,end,claim,handed}=useConversationRecord({company,initial});
@@ -703,7 +704,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   }
  }}><div className="transcript__col">
   {team&&<PrivateLine agent={conversation.agent_name}/>}
-  {welcome&&agent&&<LeadWelcome agent={agent} suggest={writer?suggest:undefined}/>}
+  {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
   {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>run.follow()} details={!!agent} live={{...(stored?{view:null,reply:'',working:false}:{view:run.view,reply:run.reply,working:run.working,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),

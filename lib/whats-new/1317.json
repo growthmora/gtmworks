@@ -1,0 +1,6 @@
+{
+ "issue": 1317,
+ "date": "2026-12-03",
+ "en": { "title": "A Manager’s first chat with the main agent no longer suggests asking it for an agent", "body": "A Manager or a Contributor who opens a new chat with the main agent is told which Administrator adds agents, and is no longer offered a sentence asking the main agent for one, which it cannot make for them." },
+ "ar": { "title": "أول شات للمدير مع الوكيل الرئيسي مابقاش يقترح يطلب منه وكيل", "body": "المدير أو المساهم اللي بيفتح شات جديد مع الوكيل الرئيسي بيعرف مين الأدمن اللي بيضيف الوكلاء، ومابقاش يظهر له اقتراح يطلب من الوكيل الرئيسي وكيل، لأنه مايقدرش يعمله له." }
+}
