@@ -156,6 +156,26 @@ test('a question asked again in the same words keeps the first one answered whil
  await expect(page.locator('.reply-card--question.is-resolved')).toHaveCount(2,{timeout:20000});
 });
 
+test('a question asked a page before its Run\'s reply is drawn once the older page is read',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Ads','${session}')`);
+ const asked={questions:[{question:'Which city?',choices:['Cairo','Giza']}]};
+ const answer={responses:[{question:'Which city?',choices_offered:['Cairo','Giza'],status:'answered',user_response:'Giza'}],outcome:'submitted'};
+ // One Run: the question and its answer, then sixty tool messages, so its reply is on the newest page and the question a page before it.
+ const work=Array.from({length:30},(_,at)=>[{role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id:`call_w${at}`,type:'function',function:{name:'web_search',arguments:'{}'}}],timestamp:10+at*2},
+  {role:'tool',tool_call_id:`call_w${at}`,tool_name:'web_search',content:'{}',timestamp:11+at*2}]).flat();
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Plan the long launch',timestamp:1},
+  {role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id:'call_q',type:'function',function:{name:'clarify',arguments:JSON.stringify(asked)}}],timestamp:2},
+  {role:'tool',tool_call_id:'call_q',tool_name:'clarify',content:JSON.stringify(answer),timestamp:3},
+  ...work,{role:'assistant',content:'The long plan.',finish_reason:'stop',timestamp:100}]});
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(reply(page)).toHaveText(/The long plan/,{timeout:20000});
+ const card=page.getByRole('group',{name:'Which city?: Answered'});
+ await expect(card).toBeVisible({timeout:20000});
+ await expect(card.locator('.opt.is-chosen')).toHaveText(/Giza/);
+});
+
 test('a question its Run was stopped on shows as closed, also after a reload',async({page})=>{
  test.setTimeout(120000);
  await opened(page);

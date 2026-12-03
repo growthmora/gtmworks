@@ -246,7 +246,8 @@ function useEnginePage(company:string,conversation:string) {
     // More than a page can arrive while the tab is away: with nothing in common the newest page replaces what was drawn,
     // so the history stays contiguous instead of leaving a gap behind. A page that draws nothing keeps what is there.
     const overlaps=!!current&&(!readNow.messages.length||current.messages.some(message=>fresh.has(message.id)));
-    const kept=overlaps?current!.messages.filter(message=>!fresh.has(message.id)&&!(message.author==='agent'&&message.turn&&freshTurns.has(message.turn))):[];
+    // A question the Agent asked in that turn (#1328) is no reply: it is kept by its own id.
+    const kept=overlaps?current!.messages.filter(message=>!fresh.has(message.id)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&freshTurns.has(message.turn)))):[];
     const older=overlaps&&current!.nextOffset>readNow.nextOffset;
     const next=overlaps?{messages:[...kept,...readNow.messages],nextOffset:Math.max(readNow.nextOffset,current!.nextOffset),hasMore:older?current!.hasMore:readNow.hasMore}:{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
     pageRef.current=next; setPage(next); setMode('engine'); setFailed(false); setMoreFailed(false);
@@ -292,7 +293,8 @@ function useEnginePage(company:string,conversation:string) {
     // drawn, and of a turn not already drawn, are prepended; a newer one waits for the refresh that shows it.
     const oldest=pageRef.current.messages[0]?.created_at;
     const turns=new Set(pageRef.current.messages.flatMap(message=>message.turn?[message.turn]:[]));
-    const carried=readNow.messages.filter(message=>!seen.has(message.id)&&(!oldest||message.created_at<=oldest)&&!(message.author==='agent'&&message.turn&&turns.has(message.turn)));
+    // A question the Agent asked (#1328) is no reply of a turn already drawn: it is carried by its own id.
+    const carried=readNow.messages.filter(message=>!seen.has(message.id)&&(!oldest||message.created_at<=oldest)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&turns.has(message.turn))));
     if(carried.length) {
      current={messages:[...carried,...pageRef.current.messages],nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
      pageRef.current=current; setPage(current); return true;
