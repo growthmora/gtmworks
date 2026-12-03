@@ -9,9 +9,10 @@ import { tmpdir } from 'node:os';
 // #1245: a time zone written for an Agent reaches its next Run with no Engine restart. The pinned Engine's hermes_time
 // caches a profile's zone by its config file's path for the life of the process, and a write through the Engine's config
 // route (another process) never clears it, so a Run's "Conversation started" line kept the zone the first Run read. The
-// plugin's section of the system prompt is rendered for each new prompt just before that line (agent/system_prompt.py),
-// so it clears the cache there with hermes_time's own reset_cache. The stand-in hermes_time below keeps the pinned one's
-// cache: keyed by the config path, filled on first read, cleared only by reset_cache.
+// plugin's section of the system prompt is rendered for a new session's prompt just before that line
+// (agent/system_prompt.py), and its pre_llm_call hook runs at each turn's start, so both clear the cache with hermes_time's
+// own reset_cache. The stand-in hermes_time below keeps the pinned one's cache: keyed by the config path, filled on first
+// read, cleared only by reset_cache.
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const plugin=join(root,'lib/engine/gtmworks-plugin');
 const script=String.raw`
@@ -47,11 +48,12 @@ sys.modules['gtmworks'] = module
 spec.loader.exec_module(module)
 
 sections = {}
+hooks = {}
 class Context:
     def register_system_prompt_section(self, id, render, **kwargs):
         sections[id] = render
-    def register_hook(self, *args, **kwargs):
-        pass
+    def register_hook(self, name, hook, **kwargs):
+        hooks.setdefault(name, []).append(hook)
     def register_tool(self, *args, **kwargs):
         pass
 module.register(Context())
@@ -71,9 +73,18 @@ out['rule'] = rule == module.RULE
 config.write_text('model: x\n', encoding='utf-8')
 render({})
 out['cleared'] = clock.get_timezone_name()
+# A session that goes on renders no section again: its next turn's start clears the cache for what the turn reads.
+config.write_text('timezone: Asia/Tokyo\n', encoding='utf-8')
+clock.get_timezone_name()
+config.write_text('timezone: Europe/Lisbon\n', encoding='utf-8')
+for hook in hooks['pre_llm_call']:
+    hook(session_id='s', turn_id='s:1', user_message='hi')
+out['next_turn'] = clock.get_timezone_name()
 # An Engine whose hermes_time cannot be imported or cannot clear still gets the rule.
 del clock.reset_cache
 out['rule_without_reset'] = render({}) == module.RULE
+for hook in hooks['pre_llm_call']:
+    hook(session_id='s', turn_id='s:2')
 sys.modules['hermes_time'] = None
 out['rule_without_clock'] = render({}) == module.RULE
 print(json.dumps(out))
@@ -91,6 +102,7 @@ test('a time zone written for an Agent is the one its next prompt reads, with no
   assert.equal(out.next_prompt,'Pacific/Kiritimati','the next prompt reads the zone just written');
   assert.equal(out.rule,true,'the section is still the rule');
   assert.equal(out.cleared,'');
+  assert.equal(out.next_turn,'Europe/Lisbon','a turn of a session that goes on reads the zone just written');
   assert.equal(out.rule_without_reset,true);
   assert.equal(out.rule_without_clock,true);
  } finally { rmSync(folder,{recursive:true,force:true}); }

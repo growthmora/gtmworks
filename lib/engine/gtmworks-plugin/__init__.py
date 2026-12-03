@@ -30,8 +30,9 @@ Hermes's own ``connections`` tool (#1133) is on for every Agent, and is gtmworks
 refuses it in a session no Administrator asked in, with the Apps screen's own words, and a ``post_tool_call`` hook keeps
 the port of each sign-in it left waiting, so the person's way back finishes it (connections.py).
 
-A time zone written for an Agent reaches its next Run with no Engine restart (#1245): the rule's section, rendered for
-each new system prompt just before the line that names the zone, first clears the Engine's cached zone.
+A time zone written for an Agent reaches it with no Engine restart (#1245): the Engine's cached zone is cleared where
+the rule's section is rendered for a new session's system prompt, just before the line that names the zone, and at the
+start of each turn, so the clock a turn's tools read is the one the config holds.
 
 A command server saved again under its own name (a replaced key, #1108) restarts in the gateway once no Run of its
 profile is in progress, so the Agent's next Run uses it: gtmworks asks for it through the plugin's route once the new entry
@@ -40,8 +41,8 @@ is installed, and the plugin's turn hooks make it (servers.py).
 What it leans on: the session comes from the documented ``session_id`` the dispatcher passes a handler; making a profile
 comes from Engine internals (``hermes_cli.profiles``), listed in docs/engine-probes/plugin-tool.md; the profile's model is
 written by the Engine's own ``_write_profile_model``, the call its dashboard's profile route makes, and its config and soul
-by ``read_user_config_raw`` and ``atomic_write_text``. The fresh time zone leans on ``hermes_time.reset_cache`` and on
-plugin sections being rendered before the time line, listed in docs/engine-probes/settings-schema.md (W4, W5).
+by ``read_user_config_raw`` and ``atomic_write_text``. The cleared time zone leans on ``hermes_time.reset_cache`` and
+on plugin sections being rendered before the time line, listed in docs/engine-probes/settings-schema.md (W4, W5).
 Restarting a server comes from others listed in docs/engine-probes/server-restart.md, and the connections tool's waiting flow from others listed in
 docs/engine-probes/connections-tool.md. Each probe is the check at each Engine pin bump.
 """
@@ -841,13 +842,15 @@ def _removal_turn(session_id="", turn_id="", **kwargs) -> None:
         pass
 
 
-def _fresh_time_zone() -> None:
-    """The Agent's time zone as its config holds it now (#1245). The Engine's clock (``hermes_time``) caches a profile's
-    zone by its config file's path for the life of the process, and a write through the Engine's config route, made in
-    another process, never clears it: a zone written on the Advanced settings tab reached a Run only after the Engine
-    restarted. The plugin's section is rendered for each new system prompt just before the line that names the zone
-    (agent/system_prompt.py build_system_prompt_parts), so clearing the cache here with the clock's own ``reset_cache``
-    makes that line read the config again. A clock that cannot be cleared leaves the zone as it was and the rule as it is."""
+def _clear_cached_time_zone(**_kwargs) -> None:
+    """Clear the Engine's cached time zone, so its next read is the zone the config holds now (#1245). The Engine's clock
+    (``hermes_time``) caches a profile's zone by its config file's path for the life of the process, and a write through
+    the Engine's config route, made in another process, never clears it: a zone written on the Advanced settings tab
+    reached a Run only after the Engine restarted. Called where the rule's section is rendered, which a new session's
+    prompt does just before its line that names the zone (agent/system_prompt.py build_system_prompt_parts), and from
+    ``pre_llm_call`` at each turn's start, after the prompt is built, for what the turn reads later (its tools, the Work
+    sandbox's TZ). A session that goes on keeps the prompt it started with, as the Engine keeps it. A clock that cannot be
+    cleared leaves the zone as it was."""
     try:
         import hermes_time
         hermes_time.reset_cache()
@@ -856,7 +859,7 @@ def _fresh_time_zone() -> None:
 
 
 def _rule(_info) -> str:
-    _fresh_time_zone()
+    _clear_cached_time_zone()
     return RULE
 
 
@@ -905,6 +908,8 @@ def register(ctx) -> None:
     # Every profile's turns are counted, so an asked server restart waits for none of them to be in progress (#1108).
     ctx.register_hook("pre_llm_call", _turn_started)
     ctx.register_hook("on_session_end", _turn_ended)
+    # A time zone written since the last read is the one each turn reads (#1245).
+    ctx.register_hook("pre_llm_call", _clear_cached_time_zone)
     # Hermes's own connection tool, on every profile (#1133): who may start a sign-in, and where its answer goes.
     ctx.register_hook("pre_tool_call", _pre_tool_call)
     ctx.register_hook("post_tool_call", _post_tool_call)

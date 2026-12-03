@@ -68,8 +68,8 @@ await main(async()=>{
  // plugin cleared it for each new prompt.
  await write('timezone','Africa/Cairo');
  const cairo=await sent('Africa/Cairo'); const kiritimati=await sent('Pacific/Kiritimati');
- await run('REPLY three b');
- say('W4 the next Run after Africa/Cairo is written over Pacific/Kiritimati, no restart: the Run sent Africa/Cairo',
+ const zoned=await run('REPLY three b');
+ say('W4 the next Run after Africa/Cairo is written over Pacific/Kiritimati, no restart:',zoned.status,'| the Run sent Africa/Cairo',
   await sent('Africa/Cairo')-cairo,'Pacific/Kiritimati',await sent('Pacific/Kiritimati')-kiritimati);
  await write('timezone','Pacific/Kiritimati');
  // W5. The time zone after a restart of the Engine, and on a profile whose first Run comes after the write.
