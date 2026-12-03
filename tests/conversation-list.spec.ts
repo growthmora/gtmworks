@@ -63,7 +63,10 @@ function talks(list:Talk[]) {
 }
 const talk=(one:Talk)=>talks([one])[0];
 const sidebar=(page:Page)=>page.locator('#sb-recent .thread-row .thread-item');
-const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/sessions\?/.test(String(request.path))).length;
+// The lists' own reads of an Agent's sessions: a page of 100 (lib/conversation-list.ts). The worker's check for an Agent's
+// reply reads each Agent's newest 20 every 5 seconds whatever any page does (lib/agent-replies.mjs, #1031), so those are
+// not counted: they landed in the count often enough to fail it (#1244).
+const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/sessions\?(?=.*[?&]limit=100(&|$))/.test(String(request.path))).length;
 
 test('the sidebar lists the person\'s Conversations by title, newest first, an untitled one by its first words, and never another person\'s',async({page})=>{
  test.setTimeout(120000);
