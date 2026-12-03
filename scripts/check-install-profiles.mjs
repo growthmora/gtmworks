@@ -1356,7 +1356,8 @@ try {
  assert.equal((await agentLibrary(person,request)).entries.some(entry=>entry.name===madeName),false,'the deleted folder is gone from the Library');
  assert.deepEqual(await agentFileUpload(person,{...request,folder:'..',name:uploadName,body}),{state:'invalid'},'an upload out of the Agent\'s folder');
  assert.deepEqual(await agentFileUpload(person,{...request,name:`../${theirs}/${uploadName}`,body}),{state:'invalid'},'an upload into another Agent\'s folder');
- const {data:rows,error:logError}=await service.from('company_log').select('actor_id,action,details').eq('company_id',first.company)
+ // Read as the Owner reads the Activity log: the log is closed to the service role (it reads only through its policy).
+ const {data:rows,error:logError}=await person.from('company_log').select('actor_id,action,details').eq('company_id',first.company)
   .eq('agent_id',first.agent).like('action','agent_library_%').gte('created_at',since).order('source_id');
  assert.ifError(logError);
  assert.deepEqual(rows.map(row=>[row.actor_id,row.action,row.details.root,row.details.path]),[
