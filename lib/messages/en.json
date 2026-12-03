@@ -1050,7 +1050,7 @@
   "agentLibraryDeleted": "Deleted “{0}”",
   "agentLibraryDeleteNotEmpty": "“{0}” has files in it. Delete them first.",
   "agentLibraryDeleteFailed": "“{0}” wasn’t deleted. Try again.",
-  "agentLibraryUpload": "Upload",
+  "agentLibraryUpload": "Add",
   "agentLibraryUploadHint": "Up to {0} a file",
   "agentLibraryUploading": "Uploading “{0}”",
   "agentLibraryUploaded": "Uploaded “{0}”",

@@ -1050,7 +1050,7 @@
   "agentLibraryDeleted": "اتمسح «{0}»",
   "agentLibraryDeleteNotEmpty": "«{0}» جواه ملفات. امسحها الأول.",
   "agentLibraryDeleteFailed": "«{0}» ماتمسحش. جرّب تاني.",
-  "agentLibraryUpload": "ارفع",
+  "agentLibraryUpload": "إضافة",
   "agentLibraryUploadHint": "لحد {0} للملف",
   "agentLibraryUploading": "بيترفع «{0}»",
   "agentLibraryUploaded": "اترفع «{0}»",

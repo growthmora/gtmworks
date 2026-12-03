@@ -57,7 +57,7 @@ class Unavailable(Exception):
 
 
 class Cut(Exception):
-    """Fewer bytes arrived than the upload said it would send."""
+    """Fewer or more bytes arrived than the upload said it would send."""
 
 
 def place(target: str, folder: str, name: str, *, depth: int = DEPTH) -> tuple[str, str, str]:
@@ -214,7 +214,7 @@ async def upload(target: str, folder: str, name: str, size: int, chunks, *, comm
     stopped = []
 
     # More bytes than the upload said: the chunk that crosses `size` is still sent, so the sandbox counts more than it
-    # was told and keeps nothing, and nothing after it is read.
+    # was told and keeps nothing, and nothing after it is read. The upload is cut, not too large: its length was wrong.
     async def counted():
         sent = 0
         async for chunk in chunks:
@@ -226,7 +226,7 @@ async def upload(target: str, folder: str, name: str, size: int, chunks, *, comm
 
     said = await _run(command, upload_script(work, target, folder, name, size), counted())
     if stopped:
-        raise TooLarge()
+        raise Cut()
     written = _answer(said)
     return {"path": f"{folder}/{name}" if folder else name, "size": int(written or 0)}
 

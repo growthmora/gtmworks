@@ -160,6 +160,9 @@ test('a file over the limit is refused with nothing sent, and a stopped sandbox 
   assert.deepEqual(await makeAgentFolder(at,{name:'x'}),{state:'sandboxStopped'});
   assert.deepEqual(await deleteAgentFile(at,{name:'brief.md',root:'work'}),{state:'sandboxStopped'});
   fake.settings.sandboxDown=false;
+  fake.settings.libraryCut=true;
+  assert.deepEqual(await uploadAgentFile(at,{name:'x.txt',body:bytes}),{state:'failed'},'a cut upload failed; it is not a stopped sandbox');
+  fake.settings.libraryCut=false;
   assert.deepEqual(await uploadAgentFile({...at,key:'another-key'},{name:'x.txt',body:bytes}),{state:'refused'});
   assert.deepEqual(await uploadAgentFile({...at,address:'http://127.0.0.1:9',managementAddress:'http://127.0.0.1:9'},{name:'x.txt',body:bytes}),{state:'unreachable'});
  } finally { await fake.close(); }
@@ -263,7 +266,7 @@ async def main():
     said.append(open(work + '/' + T + '/a.txt').read())
     await attempt('again', lambda: L.upload(T, '', 'a.txt', 5, chunks(b'other'), command=cmd, work=work), L.Exists)
     await attempt('cut', lambda: L.upload(T, '', 'b.txt', 5, chunks(b'hel'), command=cmd, work=work), L.Cut)
-    await attempt('more', lambda: L.upload(T, '', 'c.txt', 3, chunks(b'hel', b'lo'), command=cmd, work=work), L.TooLarge)
+    await attempt('more', lambda: L.upload(T, '', 'c.txt', 3, chunks(b'hel', b'lo'), command=cmd, work=work), L.Cut)
     await attempt('over', lambda: L.upload(T, '', 'd.txt', L.LIMIT + 1, chunks(b'x'), command=['false'], work=work), L.TooLarge)
     said.append(str(await L.make(T, '', 'made', command=cmd, work=work)))
     said.append(str(await L.upload(T, 'made', 'x.bin', 3, chunks(bytes([0, 255, 10])), command=cmd, work=work)))
@@ -294,7 +297,7 @@ test('the plugin writes, makes a folder and deletes only inside the Agent\'s fol
   const ran=spawnSync('python3',['-c',python,work],{encoding:'utf8'});
   assert.equal(ran.status,0,ran.stderr);
   assert.deepEqual(ran.stdout.trim().split('\n'),[
-   "{'path': 'a.txt', 'size': 5}",'hello','again: Exists','cut: Cut','more: TooLarge','over: TooLarge',
+   "{'path': 'a.txt', 'size': 5}",'hello','again: Exists','cut: Cut','more: Cut','over: TooLarge',
    "{'path': 'made'}","{'path': 'made/x.bin', 'size': 3}",'full: NotEmpty',"{'path': 'made/x.bin', 'kind': 'file'}","{'path': 'made', 'kind': 'folder'}",
    'upload behind a link: Missing','folder behind a link: Missing','delete behind a link: Missing','delete a link: Missing','upload over a link: Exists',
    'refused 27','another target: ValueError','theirs','a.txt alias away']);

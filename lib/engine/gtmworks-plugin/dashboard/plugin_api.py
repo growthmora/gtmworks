@@ -158,7 +158,9 @@ def _library_refusal(error: Exception) -> HTTPException:
         return HTTPException(status_code=413, detail={"code": "tooLarge", "limit": library.LIMIT})
     if isinstance(error, library.Cut):
         return HTTPException(status_code=400, detail={"code": "cut"})
-    return HTTPException(status_code=503, detail={"code": "unavailable"})
+    if isinstance(error, library.Unavailable):
+        return HTTPException(status_code=503, detail={"code": "unavailable"})
+    raise error
 
 
 # One file, its bytes the request's body as they arrive, Content-Length named: one over the limit is refused before a byte

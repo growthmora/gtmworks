@@ -24,7 +24,7 @@ export function readAgentFile(connection:import('../engine.mjs').EngineConnectio
 export type LibraryDelete={state:'deleted'|'invalid'|'missing'|'notEmpty'|'refused'|'unreachable'|'sandboxStopped'};
 export function deleteAgentFile(connection:import('../engine.mjs').EngineConnection,file:{folder?:unknown,name?:unknown,root?:unknown}):Promise<LibraryDelete>;
 // A file uploaded and a folder made in the work folder, through gtmworks's plugin in the sandbox (#1263).
-export type LibraryUpload={state:'uploaded'|'invalid'|'missing'|'exists'|'tooLarge'|'refused'|'unreachable'|'sandboxStopped'};
+export type LibraryUpload={state:'uploaded'|'invalid'|'missing'|'exists'|'tooLarge'|'refused'|'unreachable'|'sandboxStopped'|'failed'};
 export function uploadAgentFile(connection:import('../engine.mjs').EngineConnection,file:{folder?:unknown,name?:unknown,body:Uint8Array}):Promise<LibraryUpload>;
 export type LibraryFolderMade={state:'made'|'invalid'|'missing'|'exists'|'refused'|'unreachable'|'sandboxStopped'};
 export function makeAgentFolder(connection:import('../engine.mjs').EngineConnection,file:{folder?:unknown,name?:unknown}):Promise<LibraryFolderMade>;

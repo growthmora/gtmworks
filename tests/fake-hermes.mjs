@@ -816,6 +816,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // library.py): the act (`upload`, `folder` or `delete`), the profile, the folder and the name. The plugin writes in the
   // sandbox, which is the same volume `files` lists under /opt/data/work.
   libraryWrites:/** @type {{act:string,target:string,folder:string,name:string}[]} */([]),
+  libraryCut:false,
   // The work sandbox is stopped (#395, #398): the profile's ssh workspace cannot be reached, so `/api/fs/*` answers 503
   // while the Engine's own read-only mount still lists the work folder.
   sandboxDown:false,
@@ -1671,6 +1672,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(typeof given.target!=='string'||!/^(co|ag)-[0-9a-f]{32}$/.test(given.target)||parts.length>(folders?7:8)||!parts.every(plain)||!plain(given.name)) return send(response,422,{detail:{code:'invalid'}});
     settings.libraryWrites.push({act,target:given.target,folder:parts.join('/'),name:given.name});
     if(settings.sandboxDown) return send(response,503,{detail:{code:'unavailable'}});
+    // An upload whose bytes did not match its Content-Length (library.py Cut).
+    if(settings.libraryCut&&act==='upload') return send(response,400,{detail:{code:'cut'}});
     const root=`/opt/data/work/${given.target}`; const at=[root,...parts].join('/');
     // The folder is entered only when it is itself, every name above it a folder of its own.
     let inside=!parts.length||settings.files.has(root);
