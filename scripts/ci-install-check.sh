@@ -1077,7 +1077,7 @@ library_marker="library-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker exec -i "$engine_id" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The leak word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$second_pwd" "$library_marker-leak" \
   || fail "write a memory in the second Agent's profile"
 engine_node "$engine_key" - library "$library_marker" < scripts/check-install-profiles.mjs | tee library-proof.log \
-  || fail "an Agent's file is in its Library, previews and downloads with the same bytes"
+  || fail "an Agent's file is in its Library, previews and downloads with the same bytes; the Owner's upload, folder and deletes go through"
 [[ $(docker exec "$sandbox" head -n 1 "/work/$first/$library_marker-brief.md") == "# $library_marker" ]] || fail "the Library's file is in the Agent's own folder of the work folder"
 [[ $(docker exec "$engine_id" head -n 1 "/opt/data/work/$first/$library_marker-brief.md") == "# $library_marker" ]] || fail 'the Engine reads the work folder'
 # The planted link is real: on the Engine's mount it reaches the second Agent's memory, which the Library did not read.
@@ -1088,6 +1088,12 @@ for user in 0 hermes; do
   if docker exec --user "$user" "$engine_id" sh -c 'printf x > "/opt/data/work/$1/$2-engine.txt"' sh "$first" "$library_marker" 2> /dev/null; then fail "the Engine cannot write to an Agent's folder (user $user)"; fi
 done
 [[ -z $(docker exec "$sandbox" find /work -name "$library_marker-engine.txt") ]] || fail 'nothing the Engine tried to write is in the work folder'
+# The Owner's upload (#1263) is in the sandbox, in the Agent's own folder and owned by the sandbox's user, never on the
+# Engine's own disk; the folder it made and deleted is gone from the sandbox's disk.
+[[ $(docker exec "$sandbox" head -n 1 "/work/$first/$library_marker-upload.txt") == "$library_marker: the Owner's upload, read by the Agent." ]] || fail "the Owner's upload is in the Agent's own folder of the work folder"
+[[ $(docker exec "$sandbox" stat -c %U "/work/$first/$library_marker-upload.txt") != root ]] || fail "the upload is written as the sandbox's user"
+if docker exec "$sandbox" test -e "/work/$first/$library_marker-folder"; then fail "a deleted folder is gone from the sandbox's disk"; fi
+[[ -z $(docker exec "$engine_id" find / -xdev -name "$library_marker-upload.txt" 2> /dev/null) ]] || fail "nothing of the upload is on the Engine's own disk"
 # The Engine pins its sandbox's host key (#393): Hermes's ssh client is hard-coded `StrictHostKeyChecking=accept-new`,
 # which trusts an unseen host but refuses a changed one, so the install pre-seeds the Engine's known_hosts with the
 # sandbox host key and keeps the key in a volume. A sandbox recreated with another host key is refused on the Engine's

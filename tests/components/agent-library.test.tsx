@@ -71,7 +71,7 @@ test('the Library counts every file of the Agent, and each folder row says how m
  expect(section.element().textContent).toContain('Files in Lead’s folder in the company’s work folder, and the images and videos it generated, show here.');
  // The work folder is the Company's (#395): a line in the hint's own style says every Agent of it can read and change it.
  const hints = [...section.element().querySelectorAll('.lib-hint')].map(hint => hint.textContent);
- expect(hints).toEqual(['Files in Lead’s folder in the company’s work folder, and the images and videos it generated, show here. You can view and download them, and ask for edits in the chat.', 'Every agent of the company can read and change these files.']);
+ expect(hints).toEqual(['Files in Lead’s folder in the company’s work folder, and the images and videos it generated, show here. You can view, download, upload and delete them, and ask for edits in the chat.', 'Every agent of the company can read and change these files.']);
  expect(screen.container.textContent).not.toContain('/opt/');
  expect(asked).toEqual(['work:', 'images:', 'videos:']);
 });

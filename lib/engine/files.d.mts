@@ -20,6 +20,12 @@ export function downloadAgentFile(connection:import('../engine.mjs').EngineConne
 export type LibraryPreview={name:string,type:string,byteSize:number,truncated:boolean,text:string|null};
 export type LibraryPreviewRead={state:'found',name:string,type:string,byteSize:number,truncated:boolean,text:string|null}|{state:'missing'|'refused'|'unreachable'|'invalid'|'tooLarge'|'failed'};
 export function readAgentFile(connection:import('../engine.mjs').EngineConnection,file:{folder?:unknown,name?:unknown,root?:unknown}):Promise<LibraryPreviewRead>;
-// One file or one empty folder of a generated root deleted (#1260): never the work folder, which the Engine cannot write.
-export type LibraryDelete={state:'deleted'|'invalid'|'missing'|'notEmpty'|'refused'|'unreachable'};
+// One file or one empty folder of a Library root deleted: a generated root through the Engine (#1260), the work folder
+// through gtmworks's plugin in the sandbox (#1263).
+export type LibraryDelete={state:'deleted'|'invalid'|'missing'|'notEmpty'|'refused'|'unreachable'|'sandboxStopped'};
 export function deleteAgentFile(connection:import('../engine.mjs').EngineConnection,file:{folder?:unknown,name?:unknown,root?:unknown}):Promise<LibraryDelete>;
+// A file uploaded and a folder made in the work folder, through gtmworks's plugin in the sandbox (#1263).
+export type LibraryUpload={state:'uploaded'|'invalid'|'missing'|'exists'|'tooLarge'|'refused'|'unreachable'|'sandboxStopped'|'failed'};
+export function uploadAgentFile(connection:import('../engine.mjs').EngineConnection,file:{folder?:unknown,name?:unknown,body:Uint8Array}):Promise<LibraryUpload>;
+export type LibraryFolderMade={state:'made'|'invalid'|'missing'|'exists'|'refused'|'unreachable'|'sandboxStopped'};
+export function makeAgentFolder(connection:import('../engine.mjs').EngineConnection,file:{folder?:unknown,name?:unknown}):Promise<LibraryFolderMade>;

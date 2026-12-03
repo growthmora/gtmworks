@@ -1,0 +1,6 @@
+{
+ "issue": 1263,
+ "date": "2026-12-03",
+ "en": { "title": "Upload to an agent’s Library", "body": "In an agent’s folder of the company’s work folder you can now upload files of up to 25 MB, make a folder and delete a file or an empty folder, and the agent reads what you upload in its next run. The Activity log names who changed what." },
+ "ar": { "title": "ارفع ملفات على مكتبة الوكيل", "body": "في فولدر الوكيل جوّه فولدر شغل الشركة بقيت تقدر ترفع ملفات لحد 25 ميجا، وتعمل فولدر، وتمسح ملف أو فولدر فاضي، والوكيل بيقرا اللي رفعته في الشغل الجاي. وسجل النشاط بيقول مين غيّر إيه." }
+}

@@ -95,7 +95,7 @@ test('the Owner opens the Agent\'s Library above its files, its generated images
  await expect(briefRow.locator('.panel-row__d')).toContainText(fileSize(Buffer.byteLength(brief)));
  await expect(briefRow.locator('time')).toHaveAttribute('datetime',new Date(at*1000).toISOString());
  // The hint, and the line that says the work folder is the Company's: every Agent of it can read and change it (#395).
- await expect(library.locator('.lib-hint')).toHaveText(['Files in Librarian’s folder in the company’s work folder, and the images and videos it generated, show here. You can view and download them, and ask for edits in the chat.',
+ await expect(library.locator('.lib-hint')).toHaveText(['Files in Librarian’s folder in the company’s work folder, and the images and videos it generated, show here. You can view, download, upload and delete them, and ask for edits in the chat.',
   'Every agent of the company can read and change these files.']);
 
  // A folder opens in place with its own count of files, the focus on the way back to the Library (the reference's
@@ -213,7 +213,7 @@ test('the shared-folder line and an empty Library, in English and in Arabic',asy
   await details.getByRole('tab',{name:'ملفات',exact:true}).click();
   const arabic=details.getByRole('tabpanel').locator('.dp-library');
   await expect(arabic.locator('.lib-empty')).toHaveText('مفيش حاجة هنا لسه. الملفات اللي Archivist هيعملها في فولدره جوّه فولدر شغل الشركة، والصور والفيديوهات اللي هيطلّعها، هتظهر هنا.');
-  await expect(arabic.locator('.lib-hint')).toHaveText(['ملفات Archivist اللي في فولدره جوّه فولدر شغل الشركة، والصور والفيديوهات اللي عملها، بتظهر هنا. تقدر تشوفها وتنزّلها، والتعديل اطلبه منه في الشات.',
+  await expect(arabic.locator('.lib-hint')).toHaveText(['ملفات Archivist اللي في فولدره جوّه فولدر شغل الشركة، والصور والفيديوهات اللي عملها، بتظهر هنا. تقدر تشوفها وتنزّلها وترفع وتمسح، والتعديل اطلبه منه في الشات.',
    'كل وكيل في الشركة يقدر يقرا الملفات دي ويغيّرها.']);
   // The Agent with files reads the same line in Arabic beside its Library.
   await page.goto(`/c/rs-learning/chat/${agent}`);
@@ -224,15 +224,15 @@ test('the shared-folder line and an empty Library, in English and in Arabic',asy
 });
 
 // #1260: in the generated images folder the Owner deletes a picture after saying yes; it is gone from the Library and
-// from the Engine, and one Activity log row names who and the path. The work folder offers no delete (#1263), and a
-// Viewer is refused by the route.
+// from the Engine, and one Activity log row names who and the path. The generated folders' own rows are never deleted,
+// and a Viewer is refused by the route.
 test('the Owner deletes a generated image after saying yes, and the Activity log names who and the path',async({page})=>{
  fake.settings.images.set(profile,[...(fake.settings.images.get(profile)??[]).filter(entry=>entry.name!=='old.png'),{name:'old.png',size:png.length,mtime:at}]);
  fake.settings.fileBytes.set(`${images}/old.png`,{body:png,type:'image/png'});
  const asked=fake.settings.deleted.length;
  const {panel}=await openFiles(page,'omar@example.com');
  const library=panel.locator('.dp-library');
- await expect(library.getByRole('button',{name:/^Delete /})).toHaveCount(0);
+ await expect(library.getByRole('button',{name:/^Delete Generated/})).toHaveCount(0);
  await library.getByRole('button',{name:/^Generated images/}).click();
  await expect(library.getByRole('heading',{name:'Generated images 2'})).toBeVisible();
  await library.getByRole('button',{name:'Delete old.png',exact:true}).click();
@@ -247,12 +247,70 @@ test('the Owner deletes a generated image after saying yes, and the Activity log
  expect(fake.settings.fileBytes.has(`${images}/old.png`)).toBe(false);
  const rows=JSON.parse(query(`select actor_id,details from public.company_log where company_id='${company}' and agent_id='${agent}' and action='agent_library_deleted'`)) as {actor_id:string,details:Record<string,string>}[];
  expect(rows).toEqual([{actor_id:'20000000-0000-0000-0000-000000000001',details:{agent_name:'Librarian',root:'images',path:'old.png'}}]);
- // The work folder is refused by the route too, before the Engine is asked.
- const work=await page.request.delete('/api/agent-files',{data:{company,agent,root:'work',name:'brief.md'}});
- expect(work.status()).toBe(400);
+ // A root that is not the Library's is refused by the route, before the Engine is asked.
+ const elsewhere=await page.request.delete('/api/agent-files',{data:{company,agent,root:'cache',name:'brief.md'}});
+ expect(elsewhere.status()).toBe(400);
  await page.context().clearCookies();
  await signIn(page,'viewer@example.com',`/c/rs-learning/chat/${agent}`);
  const viewer=await page.request.delete('/api/agent-files',{data:{company,agent,root:'images',name:'promo.png'}});
  expect(viewer.status()).toBe(403);
  expect(fake.settings.deleted.length).toBe(asked+1);
+});
+
+// #1263: in the work folder the Owner uploads two files, makes a folder, uploads into it and deletes a file after saying
+// yes, each through gtmworks's plugin (never the Engine's own file routes) and each one Activity log row with who and the
+// path; a file over the limit is refused with the limit named before it is sent, and a Viewer is refused by the routes.
+test('the Owner uploads to the work folder, makes a folder and deletes a file, and the Activity log names each',async({page})=>{
+ fake.settings.bundledPlugin=true;
+ const writes=fake.settings.libraryWrites.length;
+ const {panel}=await openFiles(page,'omar@example.com');
+ const library=panel.locator('.dp-library');
+ await expect(library.getByText('Up to 25 MB a file')).toBeVisible();
+ const notes='# Notes\n\nFor the launch.\n';
+ await library.locator('input[type="file"]').setInputFiles([{name:'notes.md',mimeType:'text/markdown',buffer:Buffer.from(notes)},{name:'logo.png',mimeType:'image/png',buffer:Buffer.from(png)}]);
+ await expect(page.locator('.toast').filter({hasText:'Uploaded “logo.png”'})).toBeVisible();
+ await expect(library.getByRole('button',{name:/^notes\.md/})).toBeVisible();
+ await expect(library.getByRole('button',{name:/^logo\.png/})).toBeVisible();
+ expect(fake.settings.fileBytes.get(`${work}/notes.md`)?.body.toString()).toBe(notes);
+ // It downloads back the same.
+ const back=await page.request.get(`/c/rs-learning/agent-files/${agent}?name=notes.md`);
+ expect(await back.text()).toBe(notes);
+ // A file over the limit is refused in the page, with the limit named, and nothing of it is sent.
+ const sent=fake.settings.libraryWrites.length;
+ await library.locator('input[type="file"]').setInputFiles({name:'huge.bin',mimeType:'application/octet-stream',buffer:Buffer.alloc(25*1024*1024+1)});
+ await expect(library.getByRole('alert')).toContainText('“huge.bin” is over 25 MB, the most the Library takes a file.');
+ expect(fake.settings.libraryWrites.length).toBe(sent);
+ // A new folder, then an upload into it.
+ await library.getByRole('button',{name:'New folder',exact:true}).click();
+ await expect(library.getByRole('textbox',{name:'Folder name'})).toBeFocused();
+ await library.getByRole('textbox',{name:'Folder name'}).fill('../out');
+ await library.getByRole('button',{name:'Make folder'}).click();
+ await expect(library.getByRole('alert')).toHaveText('A name can’t start with a dot, or hold / \\ or :.');
+ await library.getByRole('textbox',{name:'Folder name'}).fill('launch');
+ await library.getByRole('button',{name:'Make folder'}).click();
+ await expect(page.locator('.toast').filter({hasText:'launch'})).toContainText('Made the folder “launch”');
+ await library.getByRole('button',{name:/^launch/}).click();
+ await expect(library.getByRole('heading',{name:'launch 0'})).toBeVisible();
+ await library.locator('input[type="file"]').setInputFiles({name:'plan.txt',mimeType:'text/plain',buffer:Buffer.from('the plan')});
+ await expect(library.getByRole('heading',{name:'launch 1'})).toBeVisible();
+ // Deleting asks first.
+ await library.getByRole('button',{name:'Delete plan.txt',exact:true}).click();
+ await expect(library.getByText('Delete “plan.txt”? It is deleted from Librarian’s Library for good.')).toBeVisible();
+ await expect(library.getByRole('button',{name:'Cancel'})).toBeFocused();
+ await library.getByRole('button',{name:'Delete',exact:true}).click();
+ await expect(library.getByRole('heading',{name:'launch 0'})).toBeVisible();
+ expect(fake.settings.fileBytes.has(`${work}/launch/plan.txt`)).toBe(false);
+ expect(fake.settings.libraryWrites.slice(writes).map(write=>[write.act,write.folder,write.name])).toEqual([['upload','','notes.md'],['upload','','logo.png'],
+  ['folder','','launch'],['upload','launch','plan.txt'],['delete','launch','plan.txt']]);
+ expect(fake.settings.managementRequests.some(asked=>/^\/api\/files\/(upload|mkdir)/.test(new URL(asked.path??'','http://x').pathname))).toBe(false);
+ const rows=JSON.parse(query(`select actor_id,action,details from public.company_log where company_id='${company}' and agent_id='${agent}' and details->>'root'='work' order by id`)) as {actor_id:string,action:string,details:Record<string,string>}[];
+ expect(rows.map(row=>[row.actor_id,row.action,row.details.path])).toEqual([['20000000-0000-0000-0000-000000000001','agent_library_uploaded','notes.md'],
+  ['20000000-0000-0000-0000-000000000001','agent_library_uploaded','logo.png'],['20000000-0000-0000-0000-000000000001','agent_library_folder_made','launch'],
+  ['20000000-0000-0000-0000-000000000001','agent_library_uploaded','launch/plan.txt'],['20000000-0000-0000-0000-000000000001','agent_library_deleted','launch/plan.txt']]);
+ await page.context().clearCookies();
+ await signIn(page,'viewer@example.com',`/c/rs-learning/chat/${agent}`);
+ const viewer=await page.request.put(`/api/agent-files?company=${company}&agent=${agent}&name=x.txt`,{headers:{'content-type':'application/octet-stream'},data:Buffer.from('x')});
+ expect(viewer.status()).toBe(403);
+ expect((await page.request.post('/api/agent-files',{data:{company,agent,name:'x'}})).status()).toBe(403);
+ expect(fake.settings.libraryWrites.length).toBe(writes+5);
 });

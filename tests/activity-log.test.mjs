@@ -135,6 +135,14 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.equal(i18n('en').t('logActLibraryDeletedImages', 'Ads'), 'deleted from the images Ads generated');
  assert.equal(i18n('ar').t('logActLibraryDeletedVideos', 'Ads'), 'مسح من الفيديوهات اللي عملها Ads');
  assert.notEqual(describeEntry({ subject: 'agent', action: 'agent_library_deleted', agent_id: lead, details: { agent_name: 'Ads', root: 'cache', path: 'x' } }).act[0], 'logActLibraryDeletedImages');
+ // #1263: a file uploaded, a folder made and a file deleted in its work folder, each with the path as the object.
+ const work = ['agent_library_uploaded', 'agent_library_folder_made', 'agent_library_deleted'].map(action => describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads', root: 'work', path: 'brief/notes.pdf' } }));
+ assert.deepEqual(work.map(row => [row.act, row.obj]),
+  ['logActLibraryUploaded', 'logActLibraryFolderMade', 'logActLibraryDeletedWork'].map(key => [[key, { text: 'Ads' }], 'brief/notes.pdf']));
+ assert.equal(i18n('en').t('logActLibraryUploaded', 'Ads'), 'uploaded to the Library of Ads');
+ assert.equal(i18n('ar').t('logActLibraryFolderMade', 'Ads'), 'عمل فولدر في مكتبة Ads');
+ // An upload is only ever to the work folder: one named elsewhere has no words here.
+ assert.notEqual(describeEntry({ subject: 'agent', action: 'agent_library_uploaded', agent_id: lead, details: { agent_name: 'Ads', root: 'images', path: 'x' } }).act[0], 'logActLibraryUploaded');
  // Control of its Screen taken and given back (#713).
  const [taken, given] = ['agent_screen_taken', 'agent_screen_given_back'].map(action => describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads' } }));
  assert.deepEqual([taken.act, given.act], [['logActScreenTaken', { text: 'Ads' }], ['logActScreenGivenBack', { text: 'Ads' }]]);
