@@ -139,6 +139,49 @@ test('Stop ends the Card\'s open Run and holds the Card stopped, where no tick s
  } finally { await fake.close(); }
 });
 
+// #1178: the Engine's dispatcher can claim the Card again between the reclaim and the park. The park takes the Agent off
+// the Card as it parks it, which the Engine refuses while a Run is claimed, so that Run is stopped too and never left
+// working a Card the board shows parked; the Agent is given back once the Card is parked, which no tick starts.
+test('Stop holds the Card even when the Engine starts it again between its stop and the hold', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'December ad copy',status:'ready',assignee:profileOf(ads)}).id;
+  kanban.dispatch();
+  let ticks=0;
+  kanban.afterReclaim=()=>{ if(ticks++<1) kanban.dispatch(); };
+  assert.deepEqual(await stopCard(reader(),{company,person:omar,card:id}),{state:'stopped'});
+  const task=kanban.tasks.find(found=>found.id===id);
+  assert.deepEqual([task.status,task.assignee,task.claim_lock],['scheduled',profileOf(ads),null]);
+  // Both Runs were stopped by the Engine's own stop, which ends their workers; none was ended by the park.
+  const read=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(read.card.runs.map(run=>run.state),['stopped','stopped']);
+  assert.deepEqual(read.card.symbol,{kind:'stopped'});
+  // The Agent taken off and given back is the hold's own step, not a change of hands the person reads.
+  assert.ok(!read.card.activity.some(event=>event.kind==='assigned'),JSON.stringify(read.card.activity));
+  kanban.dispatch();
+  assert.equal(task.status,'scheduled');
+  assert.deepEqual(await continueCard(reader(),{company,card:id}),{state:'continued'});
+  assert.equal(task.status,'running');
+ } finally { await fake.close(); }
+});
+
+test('Stop of a reviewing Agent\'s Run leaves the Card in review, with its Agent', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'December ad copy',status:'ready',assignee:profileOf(ads)}).id;
+  kanban.dispatch();
+  kanban.requestReview(id,'Draft ready');
+  kanban.claimReview(id);
+  assert.deepEqual(await stopCard(reader(),{company,person:omar,card:id}),{state:'stopped'});
+  const task=kanban.tasks.find(found=>found.id===id);
+  assert.deepEqual([task.status,task.assignee,task.claim_lock],['review',profileOf(ads),null]);
+  const read=await readCompanyCard(reader(),{company,card:id});
+  assert.ok(!read.card.activity.some(event=>event.kind==='assigned'),JSON.stringify(read.card.activity));
+ } finally { await fake.close(); }
+});
+
 test('Continue asks the Engine to try a Card stopped after two failures again; a Card that is not stopped is left as it is', async () => {
  const fake=await engineServing(company);
  try {

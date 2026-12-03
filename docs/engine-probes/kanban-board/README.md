@@ -3,3 +3,5 @@ request) what to answer; the Engine ran with `--network host`, its dashboard on 
 127.0.0.1:18642, with `approvals.single_query_mode: approve` mounted at `/etc/hermes/config.yaml`.
 
 `restore.py` is section 10's check (#842): it runs inside the pinned image on an empty board of its own, by hand or in the install proof's proxy area (#911), and its first lines say how.
+
+`stop.py` is section 12's check (#1178): a person's Stop when the dispatcher claims the Card again between the reclaim and the park. It runs the same way as `restore.py`, by hand or in the install proof's proxy area.

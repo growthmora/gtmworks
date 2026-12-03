@@ -615,6 +615,7 @@ test('the Kanban check runs inside the proxy area, and every Engine made or upda
   assert.ok(proxyArea.indexOf(' - prepare <') < proxyArea.indexOf(' - second <') && proxyArea.indexOf(' - second <') < kanban, 'the Card is worked by the second Agent, which exists by then');
   assert.ok(proxyArea.indexOf('point_engine_at_fake_model') < proxyArea.indexOf(' - prepare <'), 'the Engine answers Runs with the fake model');
   assert.ok(proxyArea.indexOf('kanban-board/restore.py') > kanban && proxyArea.indexOf('kanban-board/restore.py') < proxyArea.indexOf('check-install-rate-limit.mjs'), 'the board is worked before the rate limit locks the Owner out');
+  assert.ok(proxyArea.indexOf('kanban-board/stop.py') > kanban && proxyArea.indexOf('kanban-board/stop.py') < proxyArea.indexOf('check-install-rate-limit.mjs'), 'a person\'s Stop is checked on the same board, before the lock-out');
   assert.ok(proxyArea.indexOf('dashboard_theme') < proxyArea.indexOf('point_engine_at_fake_model'), 'the dashboard\'s theme is read before the fake model rewrites the Engine\'s config');
   assert.equal(script.split(' - kanban ').length - 1, 1, 'the Kanban check runs once in the whole proof');
   assert.ok(!matrix.includes('kanban') && !cases.some(({ name }) => /kanban|board/.test(name)), 'no area of its own');

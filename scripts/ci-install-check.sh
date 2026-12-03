@@ -1618,6 +1618,11 @@ engine_left=$(docker exec "$engine_id" sh -c 'find / \( -path /proc -o -path /sy
 # (lib/engine/board.mjs) still do what docs/engine-probes/kanban-board.md section 10 measured.
 docker exec -i "$engine_id" sh -c 'cd /opt/hermes && exec python -' < docs/engine-probes/kanban-board/restore.py \
   || fail "the Engine restores an archived Card stopped with its Agent and starts nothing"
+# A person's Stop (#1178): a Card the dispatcher claims again between the reclaim and the park is refused the park that
+# takes its Agent off, so that Run is stopped too, and a held Card gets its Agent back and starts nothing
+# (lib/engine/board.mjs holdTask; docs/engine-probes/kanban-board.md section 12).
+docker exec -i "$engine_id" sh -c 'cd /opt/hermes && exec python -' < docs/engine-probes/kanban-board/stop.py \
+  || fail "the Engine refuses a park that takes the Agent off a Card claimed again, and starts nothing held"
 # Repeated wrong passwords for that Owner hit the auth service's own rate limit (issue #41), per visitor behind the
 # proxy. Caddy writes each visitor's address in X-Forwarded-For, replacing any a client sent; the gateway believes
 # it only from the install network's bridge gateway, where every connection from this machine arrives from

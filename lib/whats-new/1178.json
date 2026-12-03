@@ -1,0 +1,6 @@
+{
+ "issue": 1178,
+ "date": "2026-12-03",
+ "en": { "title": "Stop always stops the agent on a card", "body": "If the agent was about to start the card again at the moment you pressed Stop, that new start is stopped too, so the card shows as stopped and waits for your Continue instead of reading as the agent’s own schedule." },
+ "ar": { "title": "«وقّف» بيوقّف الوكيل اللي على البطاقة دايمًا", "body": "لو الوكيل كان هيبدأ البطاقة تاني في نفس اللحظة اللي دوست فيها «وقّف»، البداية الجديدة دي بتتوقف هي كمان، فالبطاقة بتبان إنها اتوقفت ومستنية «كمّل» منك بدل ما يبان إنه ميعاد الوكيل نفسه." }
+}
