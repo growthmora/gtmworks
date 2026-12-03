@@ -26,8 +26,8 @@ function askedOf(args:unknown) {
  const list=Array.isArray(given.questions)?given.questions:[given];
  return list.map(item=>record(item));
 }
-// The answers its result holds, by question: the words, or several picks as their list (the Engine takes them as one
-// JSON array, lib/engine/runs.mjs answerRun); null for a question it no longer waits on unanswered.
+// The answers its result holds, by question: the words, or several picks as their list; null for a question it no longer
+// waits on unanswered.
 function answersOf(content:unknown) {
  const result=record(parsed(content));
  if(!result) return [];
@@ -36,7 +36,7 @@ function answersOf(content:unknown) {
   const response=record(item);
   if(!response||response.status!==undefined&&response.status!=='answered') return {response,answer:null};
   const said=response.user_response;
-  const picks=strings(said)??(typeof said==='string'&&said.trim().startsWith('[')?strings(parsed(said)):null);
+  const picks=strings(said);
   if(picks?.length) return {response,answer:picks};
   return {response,answer:typeof said==='string'&&said.trim()?said:null};
  });
@@ -64,7 +64,11 @@ export function questionsAt(all:readonly SessionMessage[],index:number,newest:bo
    if(!question.trim()) return [];
    const choices=askedChoices(strings(asked?.choices)?.length?asked?.choices:response?.choices_offered);
    const multiple=asked?.multi_select===true&&choices.length>0;
-   const answer=answers[at]?.answer??null;
+   // Several picks reach the Engine as one JSON array of their texts (lib/engine/runs.mjs answerRun), read back as that list
+   // for a several-pick question only: on any other, words that look like a list are the words typed.
+   const given=answers[at]?.answer??null;
+   const sent=multiple&&typeof given==='string'&&given.trim().startsWith('[')?strings(parsed(given)):null;
+   const answer=sent?.length?sent:given;
    const base={key:`${id}:${at}`,question,choices,multiple};
    if(answer!==null) return [{...base,state:'answered' as const,answer}];
    return [{...base,state:result||movedOn?'closed' as const:'open' as const}];

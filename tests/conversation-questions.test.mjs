@@ -48,3 +48,8 @@ test('the Engine\'s skip hint and recommended mark are not the Agent\'s words, a
  assert.deepEqual(questionsAt(all,2,false),[]);
  assert.deepEqual(questionsAt(all,3,false),[]);
 });
+
+test('typed words that look like a list stay the words typed on a question of one answer',()=>{
+ const all=[user(1,'Name it'),asked(2,'call_1',{questions:[{question:'What is the course called?'}]}),result(3,'call_1',answered('What is the course called?',[],'["Ads", "SEO"]'))];
+ assert.deepEqual(questionsAt(all,1,true)[0],{key:'call_1:0',question:'What is the course called?',choices:[],multiple:false,state:'answered',answer:'["Ads", "SEO"]'});
+});
