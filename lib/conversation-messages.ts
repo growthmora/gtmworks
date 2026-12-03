@@ -261,7 +261,8 @@ export async function conversationFiles(db:Database,{company,person,conversation
  if(!found.agent_id||!found.hermes_session_id) return {state:'found',files:[]};
  const target=await agentEngine(db,{company,agent:found.agent_id});
  if(target.state==='missing') return {state:'missing'};
- if(target.state==='noEngine'||target.state==='invalid'||target.state==='profileMissing') return {state:'found',files:[]};
+ // An Engine the Company cannot reach now is no Conversation without files; an Agent whose profile is gone holds none.
+ if(target.state==='invalid'||target.state==='profileMissing') return {state:'found',files:[]};
  if(target.state!=='found') return {state:'notNow'};
  const {engine}=target;
  const read=await engine.sessions.all(found.hermes_session_id);

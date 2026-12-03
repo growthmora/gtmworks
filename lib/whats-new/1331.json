@@ -1,6 +1,6 @@
 {
  "issue": 1331,
  "date": "2026-12-03",
- "en": { "title": "A conversation’s Files tab lists its files", "body": "Open an agent’s details from a conversation and its Files tab lists every file you and the agent sent in it, newest first, with its kind, size and day. Press one to open or download it, as in the chat." },
- "ar": { "title": "تاب الملفات في المحادثة بيعرض ملفاتها", "body": "افتح تفاصيل الوكيل من محادثة، وتاب الملفات هيعرض كل ملف انت والوكيل بعتّوه فيها، الأحدث الأول، بنوعه وحجمه واليوم اللي اتبعت فيه. دوس على أي ملف عشان تفتحه أو تنزّله، زي ما بتعمل في الشات." }
+ "en": { "title": "A conversation’s Files tab lists its files", "body": "Open an agent’s details from a conversation and its Files tab lists every file you and the agent sent in it, newest first, with its kind, its size where it’s known, and its day. Press one to open or download it, as in the chat." },
+ "ar": { "title": "تاب الملفات في المحادثة بيعرض ملفاتها", "body": "افتح تفاصيل الوكيل من محادثة، وتاب الملفات هيعرض كل ملف انت والوكيل بعتّوه فيها، الأحدث الأول، بنوعه وحجمه لو معروف واليوم اللي اتبعت فيه. دوس على أي ملف عشان تفتحه أو تنزّله، زي ما بتعمل في الشات." }
 }
