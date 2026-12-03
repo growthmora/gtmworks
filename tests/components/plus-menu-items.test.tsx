@@ -82,6 +82,17 @@ test('the Administrator\'s "Commands" lists /agent "Make a new agent" alone, and
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('/agent ');
 });
 
+test('the Administrator\'s Arrow keys move from the Agents to /agent and on to the attach lines', async () => {
+ const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a9' }; engine(place.company);
+ const screen = await composer(place);
+ await screen.getByRole('button', { name: 'More: call someone, commands, attach' }).click();
+ const [lead, command, attach] = [screen.getByRole('menuitem', { name: 'Lead @Lead' }), screen.getByRole('menuitem', { name: 'Make a new agent /agent' }), screen.getByRole('menuitem', { name: 'Attach a file' })];
+ await expect.element(lead).toHaveFocus();
+ await userEvent.keyboard('{ArrowDown}'); await expect.element(command).toHaveFocus();
+ await userEvent.keyboard('{ArrowDown}'); await expect.element(attach).toHaveFocus();
+ await userEvent.keyboard('{ArrowUp}'); await expect.element(command).toHaveFocus();
+});
+
 test('a Member who is not an Administrator has no "Commands" and no /agent in the "+" menu', async () => {
  const place = { ...role(false), company: '10000000-0000-0000-0000-0000000000a7' }; engine(place.company);
  const screen = await composer(place);
