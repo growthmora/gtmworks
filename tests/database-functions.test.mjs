@@ -1,14 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { OFFENDERS, PAGE, REGISTER, SCHEMA, SPEC_TICKETS, codedCalls, databaseFaults, databasePage, databaseState, productCalls, readDatabase } from '../scripts/database-functions.mjs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { OFFENDERS, PAGE, PAGES, REGISTER, SCHEMA, SPEC_TICKETS, codedCalls, databaseFaults, databasePages, databaseState, productCalls, readDatabase } from '../scripts/database-functions.mjs';
 
 // #1090 (spec #1089): a check says which database function, trigger and policy stays and which leaves. A function stays
 // when product code calls it, or a trigger or policy of a table that stays runs it, and so does every function those call;
 // every other function leaves with the group, or groups, of the switched-off tables it names, or whose trigger or policy
 // on a switched-off table runs it. A function, trigger or policy that stays and still names a switched-off table or
 // column is a known offender in tests/database-offenders.json, each with the ticket of spec #1089 that clears it; the list
-// can only shrink. docs/database-functions.md is the page of what each group takes with it, kept fresh here.
+// can only shrink. docs/database-functions.md is the index of what each group takes with it, and each group has a page
+// of its own under docs/database-functions/ (#1271), all kept fresh here.
 const tree = () => ({
  database: readDatabase(readFileSync(SCHEMA, 'utf8')),
  register: JSON.parse(readFileSync(REGISTER, 'utf8')),
@@ -116,7 +117,37 @@ test('the check is red on a known offender named twice (#1090)', () => {
  }), ['the function ready_role_looks is on the list of known offenders twice', 'the list of known offenders must stay empty since #1100, and holds function ready_role_looks']);
 });
 
-test('the page of what each group takes with it is fresh (#1090)', () => {
+test('the pages of what each group takes with it are fresh, and no page is left over (#1090, #1271)', () => {
  const origin = tree();
- assert.equal(readFileSync(PAGE, 'utf8'), databasePage(stateOf(origin), origin.known), `${PAGE} is stale: run node scripts/database-functions.mjs write`);
+ const pages = databasePages(stateOf(origin), origin.known);
+ for (const [path, text] of pages) assert.equal(readFileSync(path, 'utf8'), text, `${path} is stale: run node scripts/database-functions.mjs write`);
+ assert.deepEqual(readdirSync(PAGES).map(name => `${PAGES}/${name}`).sort(), [...pages.keys()].filter(path => path !== PAGE).sort(),
+  `${PAGES} holds a page the generator does not make: run node scripts/database-functions.mjs write`);
+});
+
+test('each switched-off group, the unreached functions and the known offenders have a page of their own, each linked from the index (#1271)', () => {
+ const origin = tree();
+ const state = stateOf(origin);
+ const pages = databasePages(state, origin.known);
+ const index = pages.get(PAGE);
+ assert.ok(index);
+ const groupPages = [...pages.keys()].filter(path => path !== PAGE);
+ assert.deepEqual(groupPages.sort(), [...state.groupView.map(group => `${PAGES}/${group.key}.md`), `${PAGES}/known-offenders.md`].sort());
+ for (const path of groupPages) assert.ok(index.includes(`](${path.slice('docs/'.length)})`), `${PAGE} links ${path}`);
+ for (const group of state.groupView) {
+  assert.ok(index.includes(group.label), `${PAGE} names ${group.label}`);
+  const page = pages.get(`${PAGES}/${group.key}.md`) || '';
+  for (const name of group.leavingFunctions) assert.ok(page.includes(`\`${name}\``), `${group.key} lists ${name}`);
+ }
+});
+
+test('a new function product code calls changes no page, so independent tickets do not meet in one generated file (#1271)', () => {
+ const origin = tree();
+ const before = databasePages(stateOf(origin), origin.known);
+ const copy = structuredClone(origin);
+ copy.database.functions.set('a_new_ticket_function', ['CREATE FUNCTION public.a_new_ticket_function() RETURNS void AS $$ select 1 $$;']);
+ copy.calls.set('a_new_ticket_function', ['lib/example.mjs:1']);
+ const state = stateOf(copy);
+ assert.ok(state.staying.functions.includes('a_new_ticket_function'));
+ assert.deepEqual(databasePages(state, copy.known), before);
 });

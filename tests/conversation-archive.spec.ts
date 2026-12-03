@@ -42,12 +42,19 @@ test('A person archives their Conversation from its head while its Agent replies
  const fake=await laneHermes();
  const nour=attachNour();
  fake.settings.profiles.set(nour.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ let answerList=()=>{};
+ const listHeld=new Promise<void>(resolve=>{ answerList=resolve; });
  try {
   await ownerSignIn(page,`/c/rs-learning/chat/${nour.id}`);
   const title=`Plan the launch ${Date.now()}`;
+  // The Engine's list of sessions answers late, as on a loaded runner (#1228): the chat opens before any read holds its
+  // new session, so the page draws it by its Agent's name until the sidebar's poll reads the session's title.
+  fake.settings.managedDelay=(method,path)=>method==='GET'&&/^\/api\/sessions(\?|$)/.test(path)?listHeld:null;
   await page.getByLabel('Message',{exact:true}).fill(title);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+  await expect(page.locator('.chat .head-pill__title')).toHaveText('Nour');
+  fake.settings.managedDelay=null; answerList();
   const conversation=page.url().split('/').pop()!;
   // Its first reply is on the Engine's session; the next message's Run is held working.
   await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:`Reply to: ${title}`})).toBeVisible();
@@ -61,6 +68,8 @@ test('A person archives their Conversation from its head while its Agent replies
   // Agent's name, until the list's next read: a read is fresh for 15 s and the poll asks every 5 s
   // (lib/conversation-list.ts, app/sidebar-live.tsx). On a loaded runner that read can land in that gap.
   await expect(recent).toHaveCount(1,{timeout:25000});
+  // The chat's head, and what its menu archives, name it as the sidebar does from then on.
+  await expect(page.locator('.chat .head-pill__title')).toHaveText(title);
 
   // The archive is the session's own archived mark (#881, #1098): while the Engine does not answer, nothing is archived,
   // nothing is kept to be carried later, and the person is told.
@@ -121,7 +130,7 @@ test('A person archives their Conversation from its head while its Agent replies
   await expect(recent).toHaveCount(1);
   await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'Reply to: Back to it'})).toBeVisible({timeout:20000});
   await expect.poll(()=>fake.settings.archivedSessions.has(`${nour.profile}:${session}`),{timeout:30000}).toBe(false);
- } finally { fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); await fake.close(); }
+ } finally { fake.settings.managedDelay=null; answerList(); fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); await fake.close(); }
 });
 
 test('A person archives several Conversations from All conversations and one from the sidebar, with Undo, is told which the Engine did not take, and restores them from Archived',async({page})=>{
