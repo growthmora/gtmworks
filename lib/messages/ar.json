@@ -993,6 +993,7 @@
   "suggestWaitingText": "مين مستني إيه النهارده، وفيه حاجة واقفة؟",
   "agentWorksWithYou": "شغال معاك انت",
   "agentWorksWithTeam": "شغال مع الفريق كله",
+  "agentWorksWithPart": "شغال مع جزء من الفريق",
   "agentTryStarting": "جرّب تبدأ بالجملة دي",
   "emptyChatHeading": "تحب نشتغل على إيه النهارده؟",
   "emptyChatPickLead": "اختار الوكيل اللي هتكلمه، أو اكتب",
