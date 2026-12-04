@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(10);
+select plan(11);
 -- #1455: whom a new Agent works with, as any of its readers is told. R&S Consultations gets a second Administrator and
 -- a Contributor beside Omar; Aleem has Omar and one Contributor. Each has a new Agent no Contributor was given.
 insert into public.members(company_id,person_id,role) values
@@ -27,6 +27,9 @@ select lives_ok($$select public.set_agent_visible('10000000-0000-0000-0000-00000
  'the Administrator gives the Contributor the Agent');
 select results_eq($$select others,everyone from public.agent_audience('10000000-0000-0000-0000-000000000002','a4550000-0000-0000-0000-000000000001')$$,
  $$values (true,true)$$,'now every active Member sees it');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select results_eq($$select others,everyone from public.agent_audience('10000000-0000-0000-0000-000000000002','a4550000-0000-0000-0000-000000000001')$$,
+ $$values (true,true)$$,'the second Administrator is told the same');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select results_eq($$select others,everyone from public.agent_audience('10000000-0000-0000-0000-000000000002','a4550000-0000-0000-0000-000000000001')$$,
  $$values (true,true)$$,'and the Contributor reads the same rule, though not the others'' access rows');
