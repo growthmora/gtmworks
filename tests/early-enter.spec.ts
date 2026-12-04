@@ -3,11 +3,12 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { earlyEnterTaken } from '../lib/early-enter';
 
 // #1417: an Enter pressed in the Message box before its code has loaded is the person's, as the words typed before it
 // are (lib/early-enter). The page's scripts are held back here, so the box is the server's alone: a plain Enter then
 // sends the message once the code is there, without a line end, and words typed after it stay in the box; Shift+Enter
-// stays a new line, and an Enter on an empty box sends nothing.
+// stays a new line, and an Enter on an empty box sends nothing: in both, the next Enter, the code's, is the only send.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
@@ -38,12 +39,16 @@ async function heldBack(page:Page,path:string) {
  await page.goto(path,{waitUntil:'domcontentloaded'});
  const box=page.getByLabel('Message',{exact:true});
  await expect(box).toBeVisible();
- expect(await box.getAttribute('data-ready'),'the box is not yet taken by its code').toBeNull();
- return {box,release:async()=>{ release(); await expect(box).toHaveAttribute('data-ready','',{timeout:30000}); }};
+ expect(await box.getAttribute(earlyEnterTaken),'the box is not yet taken by its code').toBeNull();
+ return {box,release:async()=>{ release(); await expect(box).toHaveAttribute(earlyEnterTaken,'',{timeout:30000}); }};
 }
 const runsOf=(input:string)=>fake.settings.runs.filter(run=>run.input===input).length;
-// Nothing is sent after the code took the box: the time a send takes to reach the Engine here, and then some.
-const nothingSent=async(before:number)=>{ await new Promise(resolve=>setTimeout(resolve,1500)); expect(fake.settings.runs.length,'nothing was sent').toBe(before); };
+// Nothing was sent as the code took the box: an Enter now sends what the box holds, and that is the one new Run.
+const onlySend=async(page:Page,before:number,text:string)=>{
+ await page.getByLabel('Message',{exact:true}).press('Enter');
+ await expect(page.locator('.msg[data-author=agent]').last()).toContainText(`Reply to: ${text}`,{timeout:30000});
+ expect(fake.settings.runs.slice(before).map(run=>run.input),'the one send is the code\'s').toEqual([text]);
+};
 
 test('an Enter pressed before the code has loaded sends the message once it is there, with no line end, and the box is empty',async({page})=>{
  test.setTimeout(120000);
@@ -58,6 +63,18 @@ test('an Enter pressed before the code has loaded sends the message once it is t
  expect(runsOf('Plan the launch'),'sent once, as typed').toBe(1);
  expect(fake.settings.runs.some(run=>String(run.input).startsWith('Plan the launch\n')),'with no line end').toBe(false);
  await expect(page.getByLabel('Message',{exact:true})).toHaveValue('');
+});
+
+test('in a new chat, words typed after an early Enter are in the box of the Conversation it opens',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com','/c/rs-learning');
+ const {box,release}=await heldBack(page,`/c/rs-learning/chat/${lead}`);
+ await box.click(); await page.keyboard.type('Draft the plan'); await page.keyboard.press('Enter'); await page.keyboard.type('And the budget');
+ await release();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
+ await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Draft the plan',{timeout:30000});
+ expect(runsOf('Draft the plan')).toBe(1);
+ await expect(page.getByLabel('Message',{exact:true})).toHaveValue('And the budget');
 });
 
 test('words typed after an early Enter stay in the box as the next message\'s start',async({page})=>{
@@ -83,8 +100,8 @@ test('Shift+Enter before the code has loaded is a new line, and nothing is sent'
  const before=fake.settings.runs.length;
  await box.click(); await page.keyboard.type('First line'); await page.keyboard.press('Shift+Enter'); await page.keyboard.type('second');
  await release();
- await nothingSent(before);
  await expect(box).toHaveValue('First line\nsecond');
+ await onlySend(page,before,'First line\nsecond');
 });
 
 test('an Enter on an empty box before the code has loaded sends nothing afterwards',async({page})=>{
@@ -94,6 +111,7 @@ test('an Enter on an empty box before the code has loaded sends nothing afterwar
  const before=fake.settings.runs.length;
  await box.click(); await page.keyboard.press('Enter');
  await release();
- await nothingSent(before);
  await expect(box).toHaveValue('');
+ await box.fill('After the empty Enter');
+ await onlySend(page,before,'After the empty Enter');
 });

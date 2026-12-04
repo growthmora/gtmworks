@@ -16,7 +16,7 @@ import { conversationFilesProblem, imageTypes, maxFiles } from '@/lib/attachment
 import { PreviewDialog } from './preview-dialog';
 import { useComposerDictation, type DictationTarget } from './composer-mic';
 import type { Accepted } from '@/lib/sending';
-import { earlyEnterKept, earlyEnterReady } from '@/lib/early-enter';
+import { earlyEnterBox, earlyEnterKept, earlyEnterTaken } from '@/lib/early-enter';
 
 // Loaded when drawn, so a composer outside a Company's pages loads neither.
 const ConnectApps=lazy(()=>import('./plus-menu-apps'));
@@ -133,6 +133,11 @@ const refusalOf=(problem:'type'|'count'|'size'|'request')=>problem==='type'?'att
 // The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once, or
 // with its session's queue full. A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
 const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull']);
+// The words typed after an early Enter (#1417) while a box that is not `drawn` sends the message before them: a new
+// chat's send moves the page to the Conversation it started, whose box is a new one, so they are handed to the next box
+// drawn, once. A send that answers takes them back.
+let handedDraft:string|null=null;
+const takeHandedDraft=()=>{ const draft=handedDraft; handedDraft=null; return draft; };
 export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[])=>Promise<string|null>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,ref?:Ref<MessageBoxHandle>}) {
  const {t}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [key,setKey]=useState(newId); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // The Agent being written to listens while the field holds words (#700, lib/live-runs): the chat's own Agent (`to`).
@@ -158,12 +163,12 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // An Enter pressed before then (#1417, lib/early-enter) is the person's too: the words typed until it are sent now, once,
  // and those typed after it stay in the box as the next message's start. The box is marked as taken first, so from
  // here its Enter is this code's alone.
- useLayoutEffect(()=>{ field.current?.setAttribute(earlyEnterReady,''); },[]);
+ useLayoutEffect(()=>{ field.current?.setAttribute(earlyEnterTaken,''); },[]);
  const taken=useRef(false);
  useEffect(()=>{
   const box=field.current; if(!box||taken.current) return; taken.current=true;
   const typed=box.value; const early=box.getAttribute(earlyEnterKept); box.removeAttribute(earlyEnterKept);
-  if(early===null) { if(typed) setText(current=>current||typed); return; }
+  if(early===null) { const handed=typed||takeHandedDraft(); if(handed) setText(current=>current||handed); return; }
   void submit(early,[],typed.startsWith(early)?typed.slice(early.length):typed);
  },[]); // eslint-disable-line react-hooks/exhaustive-deps -- the box is taken once, as its code arrives
  const caret=useRef<number|null>(null);
@@ -240,10 +245,11 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   flying.current=true;
   setBusy(true); setError(''); setList(null);
   flights.fly(sendButton.current);
-  if(drawn) { setText(after); setFiles([]); } else setText(said);
+  if(drawn) { setText(after); setFiles([]); } else { setText(said); if(after) handedDraft=after; }
   const failure=await send(said,key,carried).finally(()=>{ flying.current=false; });
-  setBusy(false);
-  if(failure) { setError(failure); setText(said+after); setFiles(carried); if(after) setKey(newId()); } else { setText(after); setFiles([]); setKey(newId()); }
+  setBusy(false); handedDraft=null;
+  // A refused early message goes back with the words typed after it, on the line its Enter would have started.
+  if(failure) { setError(failure); setText(after?`${said}\n${after}`:said); setFiles(carried); if(after) setKey(newId()); } else { setText(after); setFiles([]); setKey(newId()); }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');
@@ -257,7 +263,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry}/>}
   <div className="composer__row">
    {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) setList(null); setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} pickFile={()=>picker.current?.click()} insert={insertAtCaret}/>}
-   <textarea ref={field} className="composer__input" data-early-enter="" dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&!dictation.recording?`${listId}-${list.index}`:undefined}
+   <textarea ref={field} className="composer__input" {...{[earlyEnterBox]:''}} dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&!dictation.recording?`${listId}-${list.index}`:undefined}
     onChange={event=>{ const value=event.target.value; setText(value); setKey(newId()); updateList(value,event.target.selectionStart??value.length); }} onKeyDown={typeKeys}/>
    {dictation.recording&&dictation.wave}
    {dictation.recording&&dictation.clock}
