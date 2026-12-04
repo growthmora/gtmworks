@@ -173,8 +173,16 @@ A column of a Plan board, named and ordered by the people who use it; a Plan car
 _Avoid_: column, status, stage
 
 **Add-on / إضافة**:
-A package that a gtmworks user installs or not, with its own version, adding a whole feature for people to gtmworks, such as the Plan board. It is not gtmworks's plugin, which runs inside the Engine (ADR 0039), and not a Skill from the Skills hub.
+A package that a gtmworks user installs or not, with its own version, adding a whole feature for people to gtmworks, such as the Plan board. An Administrator installs it from gtmworks's official catalogue on the Add-ons page and turns it on for their Company; it runs as a container of its own, reached only through gtmworks behind its sign-in (ADR 0045). It is not gtmworks's plugin, which runs inside the Engine (ADR 0039), and not a Skill from the Skills hub.
 _Avoid_: plugin, Power-Up, extension, app, module
+
+**Guest / ضيف**:
+A person outside the Company invited to one or more Plan boards. A Guest sees only those boards and has no Role in the Company: no Agents, no Conversations, nothing else of gtmworks.
+_Avoid_: external member, client account, Viewer
+
+**Board feature / ميزة البورد**:
+A built-in part of a Plan board that its Admin turns on or off for that board, such as Custom Fields, Voting or the Map.
+_Avoid_: Power-Up, Add-on, plugin
 
 **Archived / مؤرشف**:
 Out of the board, the lists and the counts, with everything in it kept, until a person restores it. Said of a Card (the Engine's own archived status, which stops its open Run first, after one confirmation) or a Conversation; neither is deleted.
