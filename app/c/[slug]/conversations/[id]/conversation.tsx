@@ -20,7 +20,7 @@ import type { LiveDelta, LiveHeld, LiveLine } from '@/lib/live-steps.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
 import type { RunEnd } from '@/lib/run-outcome.mjs';
 import { ReplyCard } from '@/app/reply-card';
-import { isAsked, type ReplyCard as Card } from '@/lib/conversations';
+import { isAsked, unanswered, type ReplyCard as Card } from '@/lib/conversations';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
 import { ChatPlaceholder, ConversationComposer, ConversationTurns, useConversationRecord, useConversationText, type Steer, type ThreadConversation } from '@/app/conversation-thread';
 import { FirstRunToast } from '@/app/first-run-toast';
@@ -532,7 +532,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const [handedHere]=useState(()=>sentHere(conversation.id));
  const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim);
  // The first message of a new Conversation, sent from the Agent's empty chat, is drawn here at once (#876).
- useEffect(()=>{ const first=takeSent(conversation.id); if(first) handed(first.key,first.body,first.run,first.files); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
+ // The words typed after an early Enter there (#1417) open this box as the next message's start.
+ useEffect(()=>{ const first=takeSent(conversation.id); if(!first) return; handed(first.key,first.body,first.run,first.files); if(first.draft) suggest(first.draft); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
  // What the transcript draws: the Engine's messages once they were read, with the messages sent here that the session
  // does not hold yet, and the frame's own states.
  // The person's messages the page held when each sent message was first drawn: only a message the session holds beyond
@@ -586,6 +587,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   try { sessionStorage.setItem(retryKey,JSON.stringify([...next])); } catch { /* The ids stay in memory only. */ }
   return next;
  });
+ // The cut turns (#1408) whose Try again was pressed here, which stay drawn while the Run that answers them works.
+ const [retriedCuts,setRetriedCuts]=useState<ReadonlySet<number>>(()=>new Set());
  const shown=useMemo(()=>{
   // A Run waiting on its question is not working for the box (#138), which keeps its send arrow: the typed words answer it.
   const questioning=run.asking?.card.kind==='question'&&!run.asking.settled;
@@ -626,6 +629,17 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const held=(message:typeof sent.waiting[number])=>!!run.lostRun&&!message.ended&&!message.posting;
   const keptEnded=sent.waiting.flatMap(message=>message.ended?[message]:held(message)?[{...message,ended:true as const,behind:undefined}]:[]);
   const activeSends=sent.waiting.filter(message=>!message.ended&&!held(message));
+  // A turn the session holds with steps and no reply yet is the Run working now while the page follows it (#1408): its
+  // live turn draws it, never as cut off. It is that Run's only while no person's message came after it, and one Try
+  // again was pressed on here stays drawn under the Run that answers it.
+  // A message sent meanwhile leaves it that Run's while the live read names that Run as the one working, or the Engine
+  // queued the message behind it (#877); otherwise the message starts a Run after it.
+  const lastCut=asked.at(-1)?.cut?asked.at(-1):undefined;
+  const read=engine.page?.messages??[];
+  const cutRun=lastCut&&read.find(message=>message.author==='person'&&message.turn===lastCut.turn)?.run;
+  const cutIsLive=!!lastCut&&runFollowed&&!retriedCuts.has(lastCut.id)&&(activeSends.every(message=>message.behind)||(!!cutRun&&run.view?.run===cutRun))
+   &&!read.slice(read.indexOf(lastCut)+1).some(message=>message.author==='person');
+  if(cutIsLive) asked.pop();
   // A kept message takes its place by its time among the session's own, which keep the Engine's order; active sends are
   // last (#1101).
   const merged=page?asked:[];
@@ -636,7 +650,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const base=page?{...record,messages:[...merged,...activeSends],pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
- },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,run.lostRun,retryRuns]);
+ },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,run.view?.run,run.lostRun,retryRuns,retriedCuts]);
  // Stop and a typed answer go to the Run the page follows (#878): only its person writes here (`writer`).
  const followed=run.view?.run??run.asking?.card.run??null;
  const waiting=run.asking&&!run.asking.settled?run.asking.card:null;
@@ -686,11 +700,15 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  },[shown.messages.length,run.reply,run.view?.steps.length,askingKey]);
  // A newest page of only tool calls and results can be shorter than the viewport: read the older pages until the
  // transcript scrolls or the history ends, so there is no history a person cannot reach (#875).
+ // A last turn stopped or cut off (#1408) whose person's message is not read yet reads on too, however long the turn
+ // drew: Try again sends that message.
+ const answeredRead=engine.page?.messages.filter(message=>!isAsked(message));
+ const askedUnread=unanswered(answeredRead?.at(-1))&&answeredRead?.at(-2)?.author!=='person';
  useLayoutEffect(()=>{
   const view=box.current;
   // A failed older read is not retried by this effect: the person can scroll again, and a good refresh clears it.
   if(!view||!engine.page||engine.older||engine.moreFailed||!engine.hasMore) return;
-  if(!engine.page.messages.length||view.scrollHeight<=view.clientHeight+80) void engine.more();
+  if(!engine.page.messages.length||askedUnread||view.scrollHeight<=view.clientHeight+80) void engine.more();
  },[engine.page?.nextOffset,engine.hasMore,engine.older,engine.moreFailed]); // eslint-disable-line react-hooks/exhaustive-deps
  const welcome=!shown.messages.length&&agent?.main;
  // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876).
@@ -702,12 +720,15 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const drawnSaid=engine.page?.messages.filter(message=>!isAsked(message));
  const said=drawnSaid?.at(-1);
  // The person's message the Run that did not finish carried: the last one, or the one before the turn the session holds
- // for it when it was stopped (#1330).
- const retried=said?.author==='agent'&&said.stopped?drawnSaid?.at(-2):said;
+ // for it when it was stopped (#1330) or cut off before it replied (#1408).
+ const retried=unanswered(said)?drawnSaid?.at(-2):said;
  // A kept message newer than the session's last one is the one a person means to retry; it was never stored, so the
  // no-reply action on the older message is not offered (#1101).
  const keptNewer=sent.waiting.some(message=>message.ended&&message.created_at>(said?.created_at??''));
- const noReply=writer&&engine.mode==='engine'&&said?.author==='person'&&!run.following&&!run.working&&!run.lostRun&&!sent.waiting.some(message=>!message.ended)&&!keptNewer;
+ const idle=writer&&engine.mode==='engine'&&!run.following&&!run.working&&!run.lostRun&&!sent.waiting.some(message=>!message.ended)&&!keptNewer;
+ const noReply=idle&&said?.author==='person';
+ // A turn cut off before it replied (#1408) offers the same Try again under its steps, once nothing works on it.
+ const cutAgain=idle&&said?.author==='agent'&&!!said.cut&&retried?.author==='person';
  const [asking,setAsking]=useState(false);
  // One send key per message left with no reply: a second press after an answer that was lost replays that Run.
  const againKeys=useRef(new Map<number,string>());
@@ -728,6 +749,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const askAgain=async()=>{
   if(retried?.author!=='person'||asking) return;
   setAsking(true);
+  if(said?.author==='agent'&&said.cut) { const cutTurn=said.id; setRetriedCuts(current=>new Set([...current,cutTurn])); }
   const key=againKeys.current.get(retried.id)??crypto.randomUUID(); againKeys.current.set(retried.id,key);
   // The message's images go again with its words (#880), read back from the session that holds them: gtmworks has no copy.
   const images=await imagesOf(retried);
@@ -769,7 +791,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
   {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>run.follow()} details={!!agent} live={{...(stored?{view:null,reply:'',working:false}:{view:run.view,reply:run.reply,working:run.working,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
-   ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,again:asking||!run.unfinished?.run||retried?.run!==run.unfinished.run?undefined:()=>void askAgain()}}/>}
+   ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,again:asking||!run.unfinished?.run||retried?.run!==run.unfinished.run?undefined:()=>void askAgain(),
+   retry:cutAgain&&!asking?()=>void askAgain():undefined}}/>}
   {run.lostRun&&<p className="note convo-status" role="alert" data-outcome="lost">{c('conversationTurnLost',conversation.agent_name)}{writer&&<> <button type="button" className="link-btn" disabled={discarding} onClick={()=>void discardLost()}>{c('conversationDiscard')}</button></>}</p>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}
   {engine.failed&&engine.page&&<p className="note convo-status" role="alert" data-outcome="refresh" data-refresh>{c('conversationNoRefresh')} <button type="button" className="link-btn" onClick={engine.refresh}>{c('conversationTryAgain')}</button></p>}

@@ -16,6 +16,7 @@
   "conversationStop": "وقّف {0}",
   "conversationStoppedMidReply": "وقّفته. {0} وقف في نص الرد",
   "conversationStoppedBefore": "وقّفته. {0} وقف قبل ما يرد",
+  "conversationCutOff": "اتقطع. {0} اتقطع قبل ما يرد",
   "cardAddedToBoard": "البطاقة دي اتضافت للوحة في «شغالين عليه»",
   "onTheBoard": "على اللوحة:",
   "chatLoading": "بيحمّل المحادثة",

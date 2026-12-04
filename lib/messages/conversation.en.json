@@ -16,6 +16,7 @@
   "conversationStop": "Stop {0}",
   "conversationStoppedMidReply": "Stopped. {0} stopped mid-reply",
   "conversationStoppedBefore": "Stopped. {0} stopped before replying",
+  "conversationCutOff": "Cut off. {0} was cut off before replying",
   "cardAddedToBoard": "This card was added to the board under “In progress”",
   "onTheBoard": "On the board:",
   "chatLoading": "Loading the chat",

@@ -151,8 +151,9 @@ export function ChatPlaceholder({ask}:{ask?:string}) {
 // it is written and its steps (app/api/conversation-live).
 // `ending` (#879): a Run seen to fail or stop did not finish, and `again` sends the person's message again; `stopped`
 // (#878): its person stopped it, mid-reply or before it wrote any. `card` is what the Run waits on its person for,
-// drawn in its live turn.
-export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,again?:()=>void,card?:ReactNode};
+// drawn in its live turn. `retry` (#1408): Try again under the last turn when it was cut off before it replied and no Run
+// was seen to end here.
+export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,again?:()=>void,retry?:()=>void,card?:ReactNode};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean}) {
@@ -246,10 +247,10 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!isAsked(message)&&!drawnCards.has(card.card.id)} chips={record.lead===true} may={record.permit}/>)}
    {/* A turn its person stopped (#1330) keeps the stop note under what it did, read from the Engine's session on every
        read; the newest one, just stopped here, takes over the line under the transcript and its Try again. */}
-   {/* A turn cut short after its calls (#1407: lost in an Engine restart and discarded, or failed) did not finish, and
-       nobody stopped it. */}
-   {message.stopped&&message.cut&&<p className="note note--icon" data-outcome="cut"><ShellIcon name="stop" className="note__icon"/><span>{cb('conversationTurnCut',message.author_name)}</span></p>}
-   {message.stopped&&!message.cut&&<StopNote said={!!message.body.trim()} agent={message.author_name} again={writer&&index===messages.length-1&&engineLive?.ending&&engineLive.stopped?engineLive.again:undefined}/>}
+   {message.stopped&&<StopNote said={!!message.body.trim()} agent={message.author_name} again={writer&&index===messages.length-1&&engineLive?.ending&&engineLive.stopped?engineLive.again:undefined}/>}
+   {/* A turn cut off before it replied (#1408), an Engine restart's, keeps its steps and says it was cut off under them,
+       so its person reads what was done before Try again asks for it once more. */}
+   {message.cut&&<CutNote agent={message.author_name} again={writer&&index===messages.length-1?engineLive?.ending&&!engineLive.stopped?engineLive.again:engineLive?.retry:undefined}/>}
   </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}</Fragment>))}
   </ol>
   {working&&!waitsOnPerson&&<WorkingLine view={live} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}
@@ -261,6 +262,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    // A Run its person stopped (#878; design-reference: stopRun's note): it stopped mid-reply, or before it replied.
    // Once the transcript holds the stopped turn, its own note says it (#1330), and this line is not drawn twice.
    :engineLive?.ending&&engineLive.stopped?(messages.at(-1)?.stopped?null:<StopNote status said={engineLive.stopped==='reply'} agent={conversation.agent_name} again={writer?engineLive.again:undefined}/>)
+   // A Run that did not finish after steps is a cut turn once the session is read again (#1408): its own note says it.
+   :engineLive?.ending&&messages.at(-1)?.cut?null
    :engineLive?.ending?<p className="note convo-status" role="alert" data-outcome="unfinished">{c('conversationNotFinished')}
     {writer&&engineLive.again&&<> <button type="button" className="link-btn" onClick={engineLive.again}>{c('conversationTryAgain')}</button></>}</p>
    :<p className="note convo-status" role="alert">{t('conversationReplyFailed')}</p>)}
@@ -273,6 +276,14 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
 function StopNote({said,agent,again,status=false}:{said:boolean,agent:string,again?:()=>void,status?:boolean}) {
  const {c,cb}=useConversationText();
  return <p className={`note note--icon${status?' convo-status':''}`} role={status?'status':undefined} data-outcome="stopped"><ShellIcon name="stop" className="note__icon"/><span>{cb(said?'conversationStoppedMidReply':'conversationStoppedBefore',agent)}
+  {again&&<> <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></>}</span></p>;
+}
+
+// A turn cut off before it replied (#1408): it ended with steps and no reply, as when its Engine restarted, and Try again
+// sends the person's message again. Its words are a stopped turn's, in its own form.
+function CutNote({agent,again}:{agent:string,again?:()=>void}) {
+ const {c,cb}=useConversationText();
+ return <p className="note note--icon" data-outcome="cut"><ShellIcon name="alert" className="note__icon"/><span>{cb('conversationCutOff',agent)}
   {again&&<> <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></>}</span></p>;
 }
 
