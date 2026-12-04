@@ -305,3 +305,20 @@ test('a Routine the main Agent put on an Agent is written as Settings\' routine_
   {c:company,act:acts[0].id,actor:owner,agent,routine:'Weekly report',schedule:'0 9 * * 4',acted_at:1764590000}]);
  assert.equal(read.cursor,4);
 });
+
+test('two Agents called by one name are refused the routine tool, as the plugin refuses them, and nothing is made (#1352 review)', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  const twin=`ag-${'e'.repeat(32)}`;
+  fake.settings.profiles.set(twin,{...fake.settings.profiles.get(agentProfile),display_name:'SEO'});
+  fake.settings.teamRoutineAsks=input=>input.startsWith('Weekly')?{...weekly,agent:'SEO'}:null;
+  const on=(await companyEngine(company))?.on(main);
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
+  const {answers}=await routineRun(fake,session);
+  assert.equal(answers.at(-1)?.success,false);
+  assert.match(answers.at(-1)?.error,/Several Agents are called SEO/);
+  assert.deepEqual([...fake.settings.cron.values()].flat(),[]);
+ } finally { await fake.close(); }
+});

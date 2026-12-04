@@ -124,11 +124,18 @@ out['other_company'] = json.loads(module.add_routine({'agent': 'Ads (Other Compa
 out['bad_schedule'] = json.loads(module.add_routine({'agent': 'Writer', **weekly, 'schedule': 'every thursday'}, session_id='s'))
 out['engine_refused'] = json.loads(module.add_routine({'agent': 'Writer', **weekly, 'schedule': '61 9 * * 4'}, session_id='s'))
 out['bad_zone'] = json.loads(module.add_routine({'agent': 'Writer', **weekly, 'timezone': 'Cairo time'}, session_id='s'))
+out['secret_name'] = json.loads(module.add_routine({'agent': 'Writer', **weekly, 'name': 'Report sk-abcdefghijklmnopqrstuvwx'}, session_id='s'))
 out['made_jobs'] = jobs(base / made['profile'])
 out['main_jobs'] = jobs(main)
 out['writer_jobs'] = jobs(writer)
+out['recorded'] = list(recorded)
+# Last: the act cannot be kept (the plugin's own store refuses it). The task is made on the Writer all the same.
+out['asked_before_unlogged'] = len(asked)
+def failing_add(*args, **values):
+    raise RuntimeError('database is locked')
+module.acts.add = failing_add
+out['unlogged'] = json.loads(module.add_routine({'agent': 'Writer', **weekly}, session_id='s'))
 out['asked'] = asked
-out['recorded'] = recorded
 out['team_rule'] = module.TEAM_RULE
 out['make_description'] = module.SCHEMA['description']
 registered = []
@@ -194,6 +201,17 @@ test('the main Agent, an Agent not on this Company\'s team, a bad schedule or zo
  assert.match(engine_refused.error,/^The Engine did not make the task: Invalid cron expression/);
  assert.deepEqual([main_jobs,writer_jobs],[[],[]]);
  assert.equal(recorded.length,1,'only the task made is recorded');
+});
+
+test('a name the Activity log would refuse is refused before the Engine is asked, and a record not kept is said (#1352 review)', () => {
+ const {secret_name,asked_before_unlogged,asked,unlogged}=run();
+ assert.equal(secret_name.success,false);
+ assert.match(secret_name.error,/looks like a password or a key/);
+ assert.ok(!asked.some(([,fields])=>fields.name.includes('sk-')),'the Engine is never asked for it');
+ // The task is made, but its act could not be kept: the answer says so, so the reply never hides it.
+ assert.equal(unlogged.success,true);
+ assert.equal(asked.length,asked_before_unlogged+1);
+ assert.match(unlogged.activity_log_error,/the Activity log could not record who asked for it/);
 });
 
 test('the main Agent\'s prompt section and the make tool say recurring work for another Agent goes on that Agent, and the tool is registered', () => {

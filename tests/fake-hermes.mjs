@@ -985,10 +985,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   const held=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
   const mark=held&&held.until>Date.now()/1000&&(!Array.isArray(held.tools)||held.tools.includes('make'))?held:null;
   const wanted=String(asked.agent??'').trim().toLowerCase();
-  const target=[...settings.profiles].find(([profile,one])=>profile.startsWith('ag-')&&String(one.display_name??'').trim().toLowerCase()===wanted);
+  // As the plugin's _agreed: one Agent of the team by that name, never the first of several.
+  const named=[...settings.profiles].filter(([profile,one])=>profile.startsWith('ag-')&&String(one.display_name??'').trim().toLowerCase()===wanted);
+  const target=named.length===1?named[0]:null;
   const main=[...settings.profiles].some(([profile,one])=>!profile.startsWith('ag-')&&String(one.display_name??'').trim().toLowerCase()===wanted);
   let answer;
   if(!mark) answer={success:false,error:'Only an Administrator of this Company can put a recurring task on an Agent. An Administrator asks for this in a private Conversation with the main Agent, or adds it in Settings › Recurring tasks.'};
+  else if(named.length>1) answer={success:false,error:`Several Agents are called ${asked.agent}. Ask an Administrator to rename one, or tell me which one you mean by what it does.`};
   else if(!target) answer={success:false,error:main?'This tool puts a recurring task on another Agent of the team. Recurring work belongs to the Agent that does it: name that Agent, or make one with gtmworks_make_agent first.':`No Agent named ${asked.agent} is on the team.`};
   else {
    const [profile,one]=target;

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { caseInsensitive, caseSensitive, secretLike } from '../lib/secret-text.mjs';
 
 // The form and the database refuse the same notes: every pattern of lib/secret-text.mjs is in public.secret_like, in
@@ -14,6 +15,19 @@ test('the form and the database use the same secret patterns', () => {
   const list = marker => { const start = body.indexOf(marker) + marker.length; return [...body.slice(start, body.indexOf('\n  ]', start)).matchAll(/^\s*'((?:[^']|'')*)',?$/gm)].map(match => match[1].replaceAll("''", "'")); };
   assert.deepEqual(list('t ~ any(array['), caseSensitive);
   assert.deepEqual(list('t ~* any(array['), caseInsensitive);
+});
+
+// #1352: the main Agent's routine tool refuses the same names inside the Engine, before a task is made that the Activity
+// log would refuse to record (lib/engine/gtmworks-plugin/routines.py).
+test('the plugin\'s routine tool uses the same secret patterns', () => {
+  const read = spawnSync('python3', ['-c', `import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location('routines', sys.argv[1]); module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+print(json.dumps([module.SECRET_CASE_SENSITIVE, module.SECRET_CASE_INSENSITIVE, [module.secret_like(t) for t in json.loads(sys.argv[2])]]))`,
+   'lib/engine/gtmworks-plugin/routines.py', JSON.stringify(['sk-ant-api03-abcdefghijklmnopqrstuvwxyz', 'Password = hunter22', 'كلمه السر: abcd1234', 'Weekly marketing report'])], { encoding: 'utf8' });
+  assert.equal(read.status, 0, read.stderr);
+  const [sensitive, insensitive, found] = JSON.parse(read.stdout);
+  assert.deepEqual([sensitive, insensitive], [caseSensitive, caseInsensitive]);
+  assert.deepEqual(found, [true, true, true, false]);
 });
 
 test('keys, tokens and passwords look like secrets; ordinary preferences do not', () => {

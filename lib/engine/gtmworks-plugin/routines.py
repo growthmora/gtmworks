@@ -21,6 +21,32 @@ NAME_LIMIT = 200
 PROMPT_LIMIT = 4000
 # Where the result goes: the Engine's own `local`, as a task added in Settings starts.
 DELIVER = "local"
+# What looks like a secret, as the database's public.secret_like refuses it for a Routine Settings adds
+# (check_routine_change) and for one this tool adds (record_main_agent_routine), and lib/secret-text.mjs for a form.
+# tests/secret-text.test.mjs keeps the three lists equal, so a name the Activity log would refuse is never scheduled.
+SECRET_CASE_SENSITIVE = [
+    r"sk-[A-Za-z0-9_-]{20,}",
+    r"(gtmw_agt_|gtmw_run_|agt_)[A-Za-z0-9_-]{16,}",
+    r"gh[pousr]_[A-Za-z0-9]{30,}",
+    r"github_pat_[A-Za-z0-9_]{20,}",
+    r"xox[abprs]-[A-Za-z0-9-]{10,}",
+    r"AKIA[0-9A-Z]{16}",
+    r"AIza[0-9A-Za-z_-]{35}",
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
+    r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
+]
+SECRET_CASE_INSENSITIVE = [
+    r"""(password|passwd|pwd|passphrase|secret|api[ _-]?key|access[ _-]?key|access[ _-]?token|auth[ _-]?token|refresh[ _-]?token|client[ _-]?secret|private[ _-]?key|token)["']?\s*[:=]\s*("[^"]+"|'[^']+'|["']?[^\s"'][^\s]{3,})""",
+    r"[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@",
+    r"bearer\s+[A-Za-z0-9._~+/-]{20,}",
+    r"""(\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0628\u0627\u0633\u0648+\u0631\u062f)["']?\s*[:=]\s*("[^"]+"|'[^']+'|["']?[^\s"'][^\s]{3,})""",
+]
+_SECRETS = ([re.compile(one) for one in SECRET_CASE_SENSITIVE]
+            + [re.compile(one, re.IGNORECASE) for one in SECRET_CASE_INSENSITIVE])
+
+
+def secret_like(text: str) -> bool:
+    return any(pattern.search(text) for pattern in _SECRETS)
 
 
 class Refused(Exception):

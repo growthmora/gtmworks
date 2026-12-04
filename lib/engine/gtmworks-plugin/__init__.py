@@ -776,6 +776,8 @@ DELIVERY_NOTE = ("The result of each run is kept with the task: anyone on the te
                  "Settings › Recurring tasks. It reaches no chat by itself, this one included: for it to reach {agent}'s "
                  "team chat, an Administrator or a Manager turns on \"Send the result to the team chat\" on the task there. Tell the "
                  "person exactly this, and never that the result reaches this chat or any other channel.")
+LOG_FAILED = ("The task is made, but the Activity log could not record who asked for it. Tell the person so: an "
+              "Administrator sees the task in Settings › Recurring tasks and can remove it there and add it again.")
 ROUTINE_SCHEMA = {
     "name": ROUTINE_TOOL,
     "description": ("Put a recurring task on another Agent of the Company's team, the one you have just made included: the "
@@ -817,6 +819,10 @@ def add_routine(args: dict, **kwargs) -> str:
         return _refused("Say which Agent the recurring task is for, by its name.")
     if not name or len(name) > routines.NAME_LIMIT:
         return _refused(f"Give the task a short name, of {routines.NAME_LIMIT} characters at most.")
+    # A name the Activity log would refuse, as Settings refuses it before the Engine is asked (check_routine_change):
+    # never a task that runs with no entry naming who asked.
+    if routines.secret_like(name):
+        return _refused("The task's name looks like a password or a key. Give it a plain name, with no secret in it.")
     if not prompt or len(prompt) > routines.PROMPT_LIMIT:
         return _refused(f"Say what the Agent does at each run, in {routines.PROMPT_LIMIT} characters at most.")
     if not routines.SCHEDULE.match(schedule):
@@ -840,17 +846,19 @@ def add_routine(args: dict, **kwargs) -> str:
         return _refused(f"The Engine did not make the task: {refusal}.")
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
         return _refused(f"The Engine could not make the task ({type(exc).__name__}).")
-    # The record gtmworks writes the Activity log from, as a task added in Settings: the task's name and schedule.
+    # The record gtmworks writes the Activity log from, as a task added in Settings: the task's name and schedule. The
+    # task is made already; a record that could not be kept is said in the answer, so the reply never hides it.
+    unlogged = {}
     try:
         acts.add(ROUTINE_TOOL, session, mark["person"], found.name, found.display_name, name, new=schedule)
-    except Exception:  # noqa: BLE001 - the task is already made; the Agent's reply still says so
-        pass
+    except Exception:  # noqa: BLE001 - said below, never dropped silently
+        unlogged = {"activity_log_error": LOG_FAILED}
     shown = job.get("schedule_display") or (job.get("schedule") or {}).get("display") or schedule
     return _answer(True, agent=found.display_name, profile=found.name,
                    routine={"id": job["id"], "name": job.get("name") or name, "schedule": shown,
                             "timezone": job.get("timezone") or timezone, "next_run_at": job.get("next_run_at")},
                    delivered_to=job.get("deliver") or routines.DELIVER,
-                   note=DELIVERY_NOTE.format(agent=found.display_name))
+                   note=DELIVERY_NOTE.format(agent=found.display_name), **unlogged)
 
 
 # The removal tool (#1136, spec #1124): another Agent's profile deleted with the Engine's own delete_profile, the call

@@ -5,7 +5,9 @@ select plan(10);
 -- Activity log, with the Administrator whose session asked as the actor, written once by the plugin's own id for it.
 -- RS Learning's Owner (…01) and Manager (…02).
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('b1352000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Weekly Reporter','Writes the weekly report.',false,'ag-b1352000000000000000000000000001');
+ ('b1352000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Weekly Reporter','Writes the weekly report.',false,'ag-b1352000000000000000000000000001'),
+ -- An Agent of R&S Consultations, another Company: real, so the refusal below is the Company boundary, not a missing row.
+ ('b1352000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',gen_random_uuid(),'Other Reporter','Writes elsewhere.',false,'ag-b1352000000000000000000000000002');
 
 set local role service_role;
 select is(public.record_main_agent_routine('10000000-0000-0000-0000-000000000001','0123456789abcdef0123456789ab1352',
@@ -27,7 +29,7 @@ select throws_ok($$select public.record_main_agent_routine('10000000-0000-0000-0
  '20000000-0000-0000-0000-000000000002','b1352000-0000-0000-0000-000000000001','Weekly marketing report','0 9 * * 4',extract(epoch from now()))$$,
  '42501','routineNotAllowed','a Manager is not an Administrator and writes nothing');
 select throws_ok($$select public.record_main_agent_routine('10000000-0000-0000-0000-000000000001','2123456789abcdef0123456789ab1352',
- '20000000-0000-0000-0000-000000000001','b1352000-0000-0000-0000-000000000009','Weekly marketing report','0 9 * * 4',extract(epoch from now()))$$,
+ '20000000-0000-0000-0000-000000000001','b1352000-0000-0000-0000-000000000002','Weekly marketing report','0 9 * * 4',extract(epoch from now()))$$,
  'P0002','routineAgentUnknown','an Agent of another Company writes nothing');
 select throws_ok($$select public.record_main_agent_routine('10000000-0000-0000-0000-000000000001','3123456789abcdef0123456789ab1352',
  '20000000-0000-0000-0000-000000000001','b1352000-0000-0000-0000-000000000001','Weekly','every thursday',extract(epoch from now()))$$,
