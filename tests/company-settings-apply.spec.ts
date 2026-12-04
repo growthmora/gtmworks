@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // #938 (spec #935), on the app: the default model and the learning mode are applied to every Agent, and no Agent follows
@@ -73,12 +74,10 @@ async function agentPage(page:Page,agent:string) {
  await expect(learning).not.toHaveText('',{timeout:30000});
  return {model:page.locator('#set-model'),learning};
 }
-// A control does nothing until React hydrated it: wait until it has its handlers.
-const hydrated=(page:Page,id:string)=>page.waitForFunction(id=>{ const element=document.getElementById(id); return !!element&&Object.getOwnPropertyNames(element).some(name=>name.startsWith('__reactProps$')); },id);
 // The Administrator picks a value and presses the section's Apply; the confirmation names the Agents written over.
 async function apply(page:Page,{choice,button,over}:{choice:string,button:string,over:string[]}) {
  await expect(page.locator(`#${choice}`)).toBeVisible({timeout:30000});
- await hydrated(page,choice);
+ await hydrated(page.locator(`#${choice}`));
  await page.locator(`#${choice}`).click();
  await expect(page.locator(`#${choice}`)).toHaveAttribute('aria-checked','true');
  await page.locator(`#${button}`).click();
@@ -166,7 +165,7 @@ test('an Agent set alone to another model is counted as differing and keeps it u
  await expect(page.locator('#md-default-held')).toHaveText(`1 of 2 agents run on a different model from ${sonnet}.`,{timeout:30000});
  await testInfo.attach('default-model-one-differs',{body:await page.locator('#md-default').screenshot(),contentType:'image/png'});
  // Cancel writes nothing; an apply confirmed writes over it.
- await hydrated(page,'md-default-apply');
+ await hydrated(page.locator('#md-default-apply'));
  await page.locator('#md-default-apply').click();
  const dialog=page.locator('dialog.cf-dlg');
  await expect(dialog).toContainText('1 agents run on another model. Applying writes over it:');

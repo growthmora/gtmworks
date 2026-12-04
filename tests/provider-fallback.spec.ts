@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // #622 (spec #611), on the app: RS Learning holds two ChatGPT subscriptions and a Claude one on its Engine, and Lead runs
@@ -95,7 +96,7 @@ async function apply(page:Page,id:string,over:string[]) {
  const choice=page.locator(`#${id}`);
  await expect(choice).toBeVisible({timeout:30000});
  // A click before React hydrated the radio does nothing: wait until it has its handlers.
- await page.waitForFunction(id=>{ const radio=document.getElementById(id); return !!radio&&Object.getOwnPropertyNames(radio).some(name=>name.startsWith('__reactProps$')); },id);
+ await hydrated(choice);
  await choice.click();
  await expect(choice).toHaveAttribute('aria-checked','true');
  // The Providers page has an apply of the default model too: this is the Fallback model's own (#938).
