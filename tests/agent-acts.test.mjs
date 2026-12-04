@@ -194,7 +194,7 @@ test('a made-Agents read that fails leaves the act for the next pass, and a late
   const on={plugin:{agentActs:options=>real.plugin.agentActs(options),
    madeAgents:async()=>readable?real.plugin.madeAgents():{state:'unreachable'}}};
   const db=adopting({unknown:new Set([agent])});
-  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:0,cursor:0,removed:[],added:[],unread:[]},'a failed read is not an Agent that will never exist');
+  assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:0,cursor:0,removed:[],added:[],unread:null},'a failed read is not an Agent that will never exist');
   readable=true;
   assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:1,cursor:1,removed:[],added:[agent],unread:[]},'the next read adopts the Agent and writes the act');
  } finally { await fake.close(); }
@@ -246,8 +246,10 @@ test('the make tool\'s act adds the Agent naming the Administrator, before the a
  const on={plugin:{agentActs:async({after})=>({state:'found',acts:[madeAct,given].filter(one=>one.seq>after)}),
   madeAgents:async()=>readable?{state:'found',agents:[listed]}:{state:'unreachable'}}};
  const db=adopting({unknown:new Set([agent])});
- assert.deepEqual(await adoptAgentActs(db,{company,from:{on,session:'asked-1'}}),{written:0,cursor:0,removed:[],added:[],unread:[agentProfile]},
-  'an Engine whose list cannot be read now leaves the act for the next read');
+ assert.deepEqual(await adoptAgentActs(db,{company,from:{on,session:'asked-1'}}),{written:0,cursor:0,removed:[],added:[],unread:null},
+  'an Engine whose list cannot be read now leaves the act for the next read, and the live read does not wait to list it');
+ assert.deepEqual(await adoptAgentActs(db,{company,from:{on,session:'asked-1'},pending:true}),{written:0,cursor:0,removed:[],added:[],unread:[agentProfile]},
+  'the slow check is told which Agent\'s make act is still unread');
  assert.deepEqual(db.calls,[]);
  readable=true;
  assert.deepEqual(await adoptAgentActs(db,{company,from:{on,session:'asked-1'}}),{written:1,cursor:2,removed:[],added:[agent],unread:[]});
@@ -259,6 +261,6 @@ test('the make tool\'s act adds the Agent naming the Administrator, before the a
 test('an acts read the Engine does not answer says it cannot tell which make acts are unread (#1353 review)', async () => {
  const on={plugin:{agentActs:async()=>({state:'unreachable'}),madeAgents:async()=>({state:'found',agents:[]})}};
  const db=adopting();
- assert.deepEqual(await adoptAgentActs(db,{company,from:{on}}),{written:0,cursor:0,removed:[],added:[],unread:null});
+ assert.deepEqual(await adoptAgentActs(db,{company,from:{on},pending:true}),{written:0,cursor:0,removed:[],added:[],unread:null});
  assert.deepEqual(db.calls,[]);
 });
