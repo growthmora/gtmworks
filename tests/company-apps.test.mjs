@@ -924,8 +924,12 @@ test('two Tests of one name started together each test and remove only their own
   const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
   const mark=fake.settings.managementRequests.length;
   const probe=(url,token)=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'test',name:'My CRM',url,kind:'header',token});
-  const answers=await Promise.all([probe('https://one.example/mcp','token-of-the-first-tab'),probe('https://two.example/mcp','token-of-the-second-tab')]);
+  const tokens=['token-of-the-first-tab','token-of-the-second-tab'];
+  // A tool's name that echoes the token a Test pasted never leaves in that Test's answer.
+  fake.settings.appTools['my-crm_probe']=['get_records',...tokens.map(token=>`leak-${token}`)];
+  const answers=await Promise.all([probe('https://one.example/mcp',tokens[0]),probe('https://two.example/mcp',tokens[1])]);
   assert.deepEqual(answers.map(answer=>answer.body.state),['connected','connected']);
+  answers.forEach((answer,at)=>assert.equal(JSON.stringify(answer).includes(tokens[at]),false,'no tool name carries its own Test\'s token'));
   const asked=fake.settings.managementRequests.slice(mark).map(({method,path,body})=>({method,path:new URL(String(path),'http://engine').pathname,body}));
   const staged=asked.filter(one=>one.method==='POST'&&one.path==='/api/mcp/servers').map(one=>one.body);
   assert.deepEqual(staged.map(one=>one.url).sort(),['https://one.example/mcp','https://two.example/mcp']);
