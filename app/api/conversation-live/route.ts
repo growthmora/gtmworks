@@ -98,7 +98,7 @@ export async function GET(request:NextRequest) {
    if(!session) return null;
    const [made,acts]=await Promise.all([
     adoptMadeAgents(service(),{company,owner:user.id,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; }),
-    adoptAgentActs(service(),{company,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Main Agent act not logged')); return {written:0,cursor:0,removed:[],added:[] as string[],whole:false}; }),
+    adoptAgentActs(service(),{company,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Main Agent act not logged')); return {written:0,cursor:0,removed:[],added:[] as string[],unread:null}; }),
    ]);
    // Either read may add the Agent first (the make tool's own act names this reader too, #1353): the page is told it either way.
    const added=[...new Set([...made,...acts.added])];

@@ -265,7 +265,7 @@ test('the slow check leaves the Engine\'s list for the next pass while its acts 
   assert.deepEqual(db.calls.map(call=>call.args.owner),[owner],'the list is not read to add it naming no one');
   at+=300000;
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:1,acts:0});
-  assert.deepEqual(db.calls.filter(call=>call.name==='adopt_engine_agents').map(call=>call.args.owner),[owner,owner],'the next pass adds it naming the Administrator');
+  assert.deepEqual(db.calls.filter(call=>call.name==='adopt_engine_agents').map(call=>call.args.owner),[owner,owner,null],'the next pass adds it naming the Administrator; the Engine\'s list then has nothing left to add');
  } finally { await fake.close(); }
 });
 
@@ -288,5 +288,33 @@ test('the slow check never adds naming no one an Agent made after its acts read 
   at+=300000;
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:1,acts:0});
   assert.deepEqual(db.calls.filter(call=>call.name==='adopt_engine_agents').map(call=>call.args.owner),[owner,null],'its make act names the Administrator first; the Engine\'s list then has nothing left to add');
+ } finally { await fake.close(); }
+});
+
+test('a make act the slow check cannot write holds back only its own Agent, never one with no make act (#1353 review)', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  const on=(await companyEngine(company))?.on(main);
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
+  await played(fake,/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input:'Make me an SEO agent',idempotencyKey:'make-1353-stuck'})));
+  const [seo]=fake.settings.agentsMade;
+  // An Agent the Engine lists with no make act, as one made before the make tool kept its own.
+  const ads='ag-b8850000000000000000000000000002';
+  fake.settings.profiles.set(ads,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{},display_name:'Ads',description:'Runs the ads.'});
+  // The database does not answer the make act's adoption, pass after pass: the acts read stops at it.
+  const db=adoptingOnce(); const rows=[{company_id:company,profile:main}];
+  const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
+   if(name==='engine_tools_due') return {data:rows,error:null};
+   if(name==='adopt_engine_agents'&&args.owner!==null) { db.calls.push({name,args}); return {data:null,error:{message:'busy'}}; }
+   return db.rpc(name,args); }};
+  const memory={drift:0,acts:new Map(),listed:new Map()}; let at=1_800_000_000_000; const now=()=>at;
+  assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:0},'first seen listed: both wait a pass');
+  at+=300000;
+  assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:1,acts:0});
+  const ownerless=db.calls.filter(call=>call.name==='adopt_engine_agents'&&call.args.owner===null).flatMap(call=>call.args.profiles.map(one=>one.profile));
+  assert.deepEqual(ownerless,[ads],'the Agent with no make act is added; the one whose make act is unread is not added naming no one');
+  assert.ok(!ownerless.includes(seo));
  } finally { await fake.close(); }
 });
