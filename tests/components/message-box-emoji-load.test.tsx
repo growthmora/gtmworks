@@ -40,6 +40,14 @@ test('two shortcodes typed before the table arrives both turn, and what was type
  await expect.element(field).toHaveValue('hi :smile: and :heart: ok');
 });
 
+test('a shortcode completed twice before the table arrives turns once, and the text after it stays whole', async () => {
+ const { field } = await box();
+ await userEvent.type(field, ':smile:{Backspace}: hello');
+ await expect.element(field).toHaveValue(':smile: hello');
+ held.release();
+ await expect.element(field).toHaveValue('😄 hello');
+});
+
 test('a shortcode still waiting when its message is sent is left as typed, and Try again sends the same text with the same key', async () => {
  let refuse = true;
  const send = vi.fn<Send>(async () => refuse ? 'conversationHermesFailed' : null);

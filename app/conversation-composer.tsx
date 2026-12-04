@@ -233,9 +233,12 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  function turnWaiting(table:Map<string,string>) {
   const list=waiting.current; waiting.current=[];
   const now=field.current?.value??''; let next=now; let caretAt=field.current?.selectionStart??now.length;
+  // A shortcode completed twice (its colon taken back and typed again) waits twice: it turns once.
+  let turned=Infinity;
   for(const {value,found,sent} of [...list].sort((one,other)=>other.found.start-one.found.start)) {
    const emoji=table.get(found.code);
-   if(!emoji||sent!==sends.current||now.slice(0,found.end)!==value.slice(0,found.end)) continue;
+   if(!emoji||sent!==sends.current||found.end>turned||now.slice(0,found.end)!==value.slice(0,found.end)) continue;
+   turned=found.start;
    next=next.slice(0,found.start)+emoji+next.slice(found.end);
    if(caretAt>=found.end) caretAt-=found.end-found.start-emoji.length;
   }
