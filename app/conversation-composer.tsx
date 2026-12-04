@@ -140,8 +140,10 @@ const typing=/^(insertText|insertCompositionText|insertLineBreak|insertParagraph
 let emojis:Map<string,string>|null=null; let loadingEmojis:Promise<Map<string,string>>|null=null;
 // A load that failed (offline, a build replaced) is tried again at the next colon, and turns nothing meanwhile.
 const loadEmojis=()=>loadingEmojis??=import('emojibase-data/en/shortcodes/emojibase.json').then(codes=>emojis=emojiTableOf(codes.default as Record<string,string|string[]>),()=>{ loadingEmojis=null; return new Map<string,string>(); });
-// Where Up has walked to in the sent messages (-1: not walking), and what the box held before the walk started.
-const notWalking={at:-1,held:''};
+// Where Up has walked to in the sent messages (-1: not walking), what the box held before the walk started, and the
+// sent messages as they were then: one sent meanwhile does not move the walk.
+type Walk={at:number,held:string,list:readonly string[]};
+const notWalking:Walk={at:-1,held:'',list:[]};
 type SuggestionList={token:{type:string,q:string,start:number,end:number},items:Suggestion[],index:number};
 // Why a chosen image, or a set of them, cannot go with this message: the one line under the box (design-reference has
 // no such line, since it takes any file; the Engine reads images only).
@@ -175,6 +177,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const caret=useRef<number|null>(null);
  // The box's own undo (#1468), the caret as it was before the browser's last edit, and where Up has walked to.
  const [undo]=useState(()=>undoHistory()); const selected=useRef(0); const walk=useRef(notWalking);
+ // Counts the sends: a shortcode still waiting on the table when one starts is left as it was typed, so a refused send
+ // keeps the text and the key it was sent with.
+ const sends=useRef(0);
  // Every text the box takes other than the person's own typing is one step of its undo, the caret put at `at`.
  function put(next:string,at:number) {
   undo.record({text,caret:field.current?.selectionStart??text.length});
@@ -215,21 +220,24 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(input.inputType==='insertText'&&input.data?.includes(':')) void turnShortcode(value,at);
  }
  async function turnShortcode(value:string,at:number) {
-  const found=completedShortcode(value,at); const table=emojis??await loadEmojis();
-  const emoji=found&&table.get(found.code);
-  // Typing that went on while the table loaded is the person's: the shortcode is then left as it is.
-  if(!found||!emoji||field.current?.value!==value) return;
-  undo.record({text:value,caret:at});
-  show(value.slice(0,found.start)+emoji+value.slice(found.end),found.start+emoji.length);
+  const found=completedShortcode(value,at); if(!found) return;
+  const sent=sends.current; const table=emojis??await loadEmojis(); const emoji=table.get(found.code);
+  // While the table loaded the person may have typed on after the shortcode: it still turns, and what came after it
+  // stays. A change before or inside it, or a send, leaves it as typed.
+  const now=field.current?.value??'';
+  if(!emoji||sent!==sends.current||now.slice(0,found.end)!==value.slice(0,found.end)) return;
+  const typedOn=now!==value; const caretAt=field.current?.selectionStart??now.length;
+  undo.record({text:now,caret:caretAt});
+  show(now.slice(0,found.start)+emoji+now.slice(found.end),typedOn&&caretAt>=found.end?caretAt-(found.end-found.start)+emoji.length:found.start+emoji.length);
  }
  // Up in an empty box, or while walking, takes the next older sent message; Down the next newer, then what the box held.
  function recall(older:boolean) {
-  const list=history??[]; const {at,held}=walk.current;
+  const {at,held}=walk.current; const list=at<0?history??[]:walk.current.list;
   const next=older?at+1:at-1;
   if(next>=list.length) return;
   const shown=next<0?held:list[next];
   if(shown!==text) put(shown,shown.length);
-  walk.current=next<0?notWalking:{at:next,held:at<0?text:held};
+  walk.current=next<0?notWalking:{at:next,held:at<0?text:held,list};
  }
  // Whether Up or Down walks `history` rather than moving the caret: Up in an empty box starts, and either goes on while walking.
  const walks=(up:boolean)=>walk.current.at>=0||(up&&!text.trim()&&!!history?.length);
@@ -297,14 +305,14 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(!canSend||busy||flying.current) return;
   const problem=conversationFilesProblem(files,text);
   if(problem) { setError(refusalOf(problem)); return; }
-  flying.current=true;
+  flying.current=true; sends.current+=1; walk.current=notWalking;
   setBusy(true); setError(''); setList(null);
   flights.fly(sendButton.current);
   const said=text; const carried=files;
   if(drawn) { setText(''); setFiles([]); }
   const failure=await send(said,key,carried).finally(()=>{ flying.current=false; });
   setBusy(false);
-  if(failure) { setError(failure); if(drawn) { setText(said); setFiles(carried); } } else { setText(''); setFiles([]); setKey(newId()); undo.reset(); walk.current=notWalking; }
+  if(failure) { setError(failure); if(drawn) { setText(said); setFiles(carried); } } else { setText(''); setFiles([]); setKey(newId()); undo.reset(); }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');
@@ -319,7 +327,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   <div className="composer__row">
    {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) setList(null); setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} pickFile={()=>picker.current?.click()} insert={insertAtCaret}/>}
    <textarea ref={field} className="composer__input" dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&!dictation.recording?`${listId}-${list.index}`:undefined}
-    onChange={typed} onSelect={event=>{ selected.current=event.currentTarget.selectionStart; }} onKeyDown={typeKeys}/>
+    onChange={typed} onSelect={event=>{ selected.current=event.currentTarget.selectionStart; }} onKeyDown={typeKeys} onFocus={()=>void loadEmojis()}/>
    {dictation.recording&&dictation.wave}
    {dictation.recording&&dictation.clock}
    {voice?dictation.button:<button type="button" className="composer__btn composer__mic" aria-disabled="true" aria-label={`${t('chatDictation')} · ${t('soon')}`} title={t('soon')}><ShellIcon name="mic"/></button>}

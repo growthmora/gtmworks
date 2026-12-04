@@ -27,6 +27,8 @@ test('a time, a ratio or a word with colons is left alone', () => {
 test('in Arabic text a shortcode after a space is found, one glued to a word is not', () => {
  assert.deepEqual(completedShortcode('مرحبا :smile:', 13), { start: 6, end: 13, code: 'smile' });
  assert.equal(completedShortcode('مرحبا:smile:', 12), null);
+ // A word ending in a vowel sign (a combining mark) is still a word.
+ assert.equal(completedShortcode('ب\u0650:smile:', 9), null);
  assert.deepEqual(completedShortcode('(:smile:', 8), { start: 1, end: 8, code: 'smile' });
 });
 

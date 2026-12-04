@@ -15,8 +15,11 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 // #1468: the box's own input history (A10), its undo and redo (A11) and `:shortcode:` emoji (A17), as Hermes Desktop's
 // composer has them (composer-input-history.ts, undo-history.ts, use-emoji-completions.ts).
 afterEach(() => { vi.useRealTimers(); document.querySelectorAll('[data-copy-source]').forEach(node => node.remove()); });
-const box = ({ history = [], language = 'en' }: { history?: string[], language?: Language } = {}) =>
- render(<LanguageProvider language={language}><CallableAgentsProvider agents={[{ id: 'a1', connection_id: 'c1', name: 'Lead' }]}><MessageBox placeholder="Write" history={history} send={async () => null}/></CallableAgentsProvider></LanguageProvider>);
+type Send = (text: string, sendKey: string, files: File[]) => Promise<string | null>;
+const drawn = (history: string[], language: Language, send: Send) =>
+ <LanguageProvider language={language}><CallableAgentsProvider agents={[{ id: 'a1', connection_id: 'c1', name: 'Lead' }]}><MessageBox placeholder="Write" history={history} send={send}/></CallableAgentsProvider></LanguageProvider>;
+const box = ({ history = [], language = 'en', send = async () => null }: { history?: string[], language?: Language, send?: Send } = {}) =>
+ render(drawn(history, language, send));
 const fieldOf = (screen: Awaited<ReturnType<typeof box>>, name = 'Message') => screen.getByRole('textbox', { name });
 // The clipboard holds `words` once copied from a field of the page, as a person's copy elsewhere would leave it.
 async function copied(words: string) {
@@ -53,6 +56,26 @@ test('a box with text keeps Up and Down for the caret, and a recalled message on
  await userEvent.keyboard('!');
  await userEvent.keyboard('{ArrowUp}');
  await expect.element(field).toHaveValue('sent before!');
+ await expect.poll(() => area.selectionStart).toBe(0);
+});
+
+test('a message sent while walking does not move the walk, and a refused send ends it', async () => {
+ const screen = await box({ history: ['B', 'A'] });
+ const field = fieldOf(screen);
+ await field.click();
+ await userEvent.keyboard('{ArrowUp}'); await expect.element(field).toHaveValue('B');
+ // A message of the person's arrives in the Conversation (from another tab): the walk goes on through what it started with.
+ await screen.rerender(drawn(['C', 'B', 'A'], 'en', async () => null));
+ await userEvent.keyboard('{ArrowUp}'); await expect.element(field).toHaveValue('A');
+ const refused = vi.fn<Send>(async () => 'conversationFailed');
+ await screen.rerender(drawn(['C', 'B', 'A'], 'en', refused));
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => refused.mock.calls.length).toBe(1);
+ await expect.element(field).toHaveValue('A');
+ // The refused message is the box's own text now, so Up moves the caret rather than walking on.
+ const area = field.element() as HTMLTextAreaElement;
+ await userEvent.keyboard('{ArrowUp}');
+ await expect.element(field).toHaveValue('A');
  await expect.poll(() => area.selectionStart).toBe(0);
 });
 
