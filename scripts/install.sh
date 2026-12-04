@@ -1016,6 +1016,16 @@ previous_release_engine() {
     --filter 'label=com.docker.compose.service=hermes' 2> /dev/null) || return 1
   [ -n "$old" ]
 }
+# Since #1296 this release, and every one after it, drops tables an install backs up first (#1295), and that backup cannot
+# hold the Engine the one-Engine release runs in its old container. Such an install is refused before anything is pulled,
+# replaced or migrated, as the other refusals before an update are, so its own files and the release it records stay as
+# they were; v0.3.0 is the release that moves it to its own Engine (Omar, PR #1314). backup_before_drop refuses it too, for
+# an update whose installer was downloaded.
+refuse_one_engine_update() {
+  previous_release_engine || return 0
+  echo "This install still runs its one Engine in its old container, and this release drops tables only after a backup that cannot hold that Engine. Nothing was changed, and the release you run keeps serving: update to v0.3.0 first, then run this update again." >&2
+  return 1
+}
 refuse_previous_release_engine() {
   previous_release_engine || return 0
   echo 'This install still runs the Engine the previous release made. Run sh install.sh update first, then run this again.' >&2
@@ -1918,6 +1928,7 @@ elif [ "$operation" = update ] && [ -n "$release_image" ]; then
   refuse_several_companies || return 1
   refuse_agents_on_company_profile || return 1
   refuse_moved_main_agent || return 1
+  refuse_one_engine_update || return 1
 elif [ "$operation" = update ] && [ "$GTMWORKS_UPDATE_DOWNLOADED" = 1 ]; then
   # The installer the update downloaded, which finishes it with its own steps: its migrations in their stages (ADR 0023),
   # its work sandbox image and keys, its Engines. The installer that downloaded it may be older than the profile guard
@@ -1941,7 +1952,7 @@ elif [ "$operation" = update ]; then
   refuse_several_companies || return 1
   # A release that still moves Agents is the way out for an install the guard would refuse: download it, let its worker
   # finish the move, then run this update again (#1058, #1096).
-  case "$ref" in v0.2.*|v0.3.*) ;; *) refuse_agents_on_company_profile || return 1; refuse_moved_main_agent || return 1;; esac
+  case "$ref" in v0.2.*|v0.3.*) ;; *) refuse_agents_on_company_profile || return 1; refuse_moved_main_agent || return 1; refuse_one_engine_update || return 1;; esac
   # The repository, by the owner its one place names (lib/repository.json in this checkout, #1217).
   repository=$(sed -n 's/^ *"owner": *"\([a-zA-Z0-9-]*\)".*/\1/p' lib/repository.json 2> /dev/null || true)/gtmworks
   [ "$repository" != /gtmworks ] || { echo 'lib/repository.json names no owner: this checkout is not whole.' >&2; exit 1; }
@@ -1997,7 +2008,7 @@ fi
 # A plain install run on an install the previous release made (its `hermes` container, no Engine folder) moves it to this
 # release as an update does, so it is refused the same way when that install holds several Companies on its one Engine,
 # before anything is pulled, migrated or replaced.
-if [ "$operation" = install ] && previous_release_engine; then refuse_several_companies || exit 1; refuse_agents_on_company_profile || exit 1; refuse_moved_main_agent || exit 1; fi
+if [ "$operation" = install ] && previous_release_engine; then refuse_several_companies || exit 1; refuse_agents_on_company_profile || exit 1; refuse_moved_main_agent || exit 1; refuse_one_engine_update || exit 1; fi
 if [ -n "$release_image" ]; then
   docker pull "$release_image"
   # From here the files on disk belong to this release until the run finishes, so backup and restore wait for that. An

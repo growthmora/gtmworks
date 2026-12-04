@@ -344,7 +344,12 @@ esac
 // the refusal; the downloaded installer that already has the new files says how to recover.
 test('a source update to the release that moves Agents skips the profile guard, and the downloaded installer says how to recover', () => {
  const install=readFileSync('scripts/install.sh','utf8');
- assert.match(install,/case "\$ref" in v0\.2\.\*\|v0\.3\.\*\) ;; \*\) refuse_agents_on_company_profile \|\| return 1; refuse_moved_main_agent \|\| return 1;; esac/);
+ assert.match(install,/case "\$ref" in v0\.2\.\*\|v0\.3\.\*\) ;; \*\) refuse_agents_on_company_profile \|\| return 1; refuse_moved_main_agent \|\| return 1; refuse_one_engine_update \|\| return 1;; esac/);
+ // #1296: a one-Engine install is refused with them, before anything is pulled or replaced, on every update but the
+ // source one to the releases that move it; a release install's update and a plain install run refuse it the same way.
+ assert.match(install,/refuse_moved_main_agent \|\| return 1\n  refuse_one_engine_update \|\| return 1\nelif \[ "\$operation" = update \] && \[ "\$GTMWORKS_UPDATE_DOWNLOADED" = 1 \]/);
+ assert.match(install,/if \[ "\$operation" = install \] && previous_release_engine; then [^\n]*refuse_one_engine_update \|\| exit 1; fi/);
+ assert.ok(install.indexOf('refuse_one_engine_update || return 1')<install.indexOf('  docker pull "$release_image"'),'refused before the pull');
  assert.match(install,/Run sh scripts\/install\.sh update v0\.3\.0 first, then run this update again\./);
  assert.match(install,/No migration ran: the release you run still serves\./);
  assert.match(install,/compose up -d --wait --wait-timeout 300 db\n  # An archive whose Agents still share[\s\S]*?refuse_agents_on_company_profile \|\| return 1\n  refuse_moved_main_agent \|\| return 1\n  apply_migrations \|\| return 1/);
@@ -408,9 +413,11 @@ test('the install job refuses to update a real previous-release install, with on
   "if grep -Eq '^\\.?engines' \"$RUNNER_TEMP/previous-release.list\"; then fail 'the previous release backup holds no Engine folders'; fi",
  ]) assert.ok(run.includes(text),text);
  // This release drops the old board's tables (#1296): its backup cannot hold the one-Engine release's Engine, so the
- // update is refused before it changes anything, names v0.3.0, and leaves that release serving (#1295).
+ // update is refused with the other refusals, before it pulls or replaces anything, names v0.3.0, and leaves that release
+ // serving and recorded (#1295).
  for(const text of [
-  "grep -F 'This update drops tables (20270609000001_old_board_dropped_cutover.sql)'",
+  "grep -F 'This install still runs its one Engine in its old container, and this release drops tables'",
+  "if grep -Fq 'Pulling the work sandbox image' \"$RUNNER_TEMP/drop.log\"; then fail 'the drop refusal pulled nothing'; fi",
   "grep -F 'update to v0.3.0 first, then run this update again'",
   "fail 'the drop refusal replaced the previous release web container'",
   "fail 'the drop refusal left the release it runs'",

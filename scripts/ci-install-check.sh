@@ -1865,16 +1865,18 @@ db -c "begin;
   || fail "put the main mark back on the Company's own Agent"
 compose start worker > /dev/null || fail 'start the previous release worker after the moved-main probe'
 # This release drops the old board's tables (#1296), so its update backs the whole install up first (#1295), and that
-# backup cannot hold the Engine the one-Engine release runs in its old container. The update is refused before it
-# migrates, replaces, backs up or restarts anything, and names the release to pass through first. Such an install never
-# applies that drop, so every later release refuses it the same way: an install of this release's shape is updated from
-# v0.3.0 in the release-update area.
+# backup cannot hold the Engine the one-Engine release runs in its old container. The update is refused with the other
+# refusals before it pulls, replaces, migrates, backs up or restarts anything (refuse_one_engine_update), so the release
+# it runs and its record stay, and it names the release to pass through first. Such an install never applies that drop,
+# so every later release refuses it the same way: an install of this release's shape is updated from v0.3.0 in the
+# release-update area.
 if sh install.sh update > "$RUNNER_TEMP/drop.log" 2>&1; then
   cat "$RUNNER_TEMP/drop.log"
   fail 'an update of the one-Engine release to a release that drops tables must be refused'
 fi
 cat "$RUNNER_TEMP/drop.log"
-grep -F 'This update drops tables (20270609000001_old_board_dropped_cutover.sql)' "$RUNNER_TEMP/drop.log" || fail 'the refusal names the cutover that drops tables'
+grep -F 'This install still runs its one Engine in its old container, and this release drops tables' "$RUNNER_TEMP/drop.log" || fail 'the refusal says this release drops tables the one Engine cannot be backed up for'
+if grep -Fq 'Pulling the work sandbox image' "$RUNNER_TEMP/drop.log"; then fail 'the drop refusal pulled nothing'; fi
 grep -F 'update to v0.3.0 first, then run this update again' "$RUNNER_TEMP/drop.log" || fail 'the refusal names the release to pass through first'
 [[ $(compose ps -q web) == "$web" ]] || fail 'the drop refusal replaced the previous release web container'
 [[ $(cat .install-release) == "$serving" ]] || fail 'the drop refusal left the release it runs'
