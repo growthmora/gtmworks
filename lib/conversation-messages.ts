@@ -49,20 +49,30 @@ const toolTurn=(message?:SessionMessage)=>message?.role==='assistant'&&(message.
 // The words of a stored message as a person reads them, and what it carries (#880). An Agent's: a tool block gtmworks
 // wrote into an old reply is not words, so it is taken out here; this is the display's own removal, never a call read
 // back (#1059). Then each MEDIA: tag (ADR 0028) is taken out and kept as the path of a file it names, each path once. A
-// person's: the page holds no image (lib/engine/sessions.mjs readSessionMessages), only the `[image]` line the Engine
-// writes for each, at the end of the words as the Run's input put them after the text; those lines are counted and taken
-// out.
-// shortcut: a person who ends their own words with a line that is exactly `[image]` reads one image more, which then
-// cannot be opened; upgrade by reading the images' count from the Engine if it ever says it.
-const imageLine='[image]';
+// person's (#1316): the pinned release keeps a Run's input as text (agent/session_persistence.py _durable_content), the
+// images after the words: a blank line, one `[Image attached at: <path>]` line per image naming the file it committed
+// (gateway/session_api_media.py restore_api_images), then one `[screenshot]` line per image. Those lines are taken out
+// and each path kept, in order, for its image to be read from (lib/engine/files.mjs readPersonImage); the person never
+// reads one. A message whose lines are not that whole shape is words alone, as the Engine's own display reads it
+// (tui_gateway/session_history.py _user_image_display_text). The Engine puts its own question in place of words a
+// message with images alone has none of; that question is not the person's.
+// shortcut: a person who types exactly the Engine's question with an image reads no words; upgrade if the Engine ever
+// marks the question as its own.
+const imageHint=/^\[Image attached at: (.+)\]$/;
+const imageMarker=/^\[screenshot(?: detail=(?:low|high|auto))?\]$/;
+const noWords='What do you see in this image?';
 const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 /** @param {SessionMessage} [message] */
-function messageParts(message?:SessionMessage):{body:string,paths:string[],images:number} {
- if(message?.role==='assistant') { const {body,paths}=takeFileTags(textOf(message.content).replace(oldToolBlock,'')); return {body,paths:[...new Set(paths)],images:0}; }
- const lines=textOf(message?.content).split('\n'); let images=0;
- while(lines.length&&lines.at(-1)===imageLine) { lines.pop(); images++; }
- // The line before each `[image]` is the Engine's own separator, so what is left is the person's words exactly.
- return {body:images?lines.join('\n'):textOf(message?.content),paths:[],images};
+function messageParts(message?:SessionMessage):{body:string,paths:string[],images:string[]} {
+ const text=textOf(message?.content);
+ if(message?.role==='assistant') { const {body,paths}=takeFileTags(text.replace(oldToolBlock,'')); return {body,paths:[...new Set(paths)],images:[]}; }
+ const lines=text.split('\n'); let markers=0; const images:string[]=[];
+ while(lines.length&&imageMarker.test(lines.at(-1)!)) { lines.pop(); markers++; }
+ for(let hint=imageHint.exec(lines.at(-1)??'');hint;hint=imageHint.exec(lines.at(-1)??'')) { images.unshift(hint[1]); lines.pop(); }
+ if(!images.length||(markers&&markers!==images.length)||lines.length<2||lines.at(-1)!=='') return {body:text,paths:[],images:[]};
+ lines.pop();
+ const body=lines.join('\n');
+ return {body:body===noWords?'':body,paths:[],images};
 }
 const replyText=(message?:SessionMessage)=>messageParts(message).body;
 // The Run that submitted a person's message (#980): the Engine stamps each API Run's input row with its own id
@@ -86,7 +96,7 @@ const fileKey=/^([if])(\d{1,15})-(\d{1,2})$/;
 /** @param {SessionMessage} message @param {number} id @param {string} profile */
 function namedFiles(message:SessionMessage,id:number,profile:string):{files:MessageFile[],missed:string[]} {
  const {paths,images}=messageParts(message);
- const files:MessageFile[]=Array.from({length:images},(_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
+ const files:MessageFile[]=images.map((_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
  const missed:string[]=[];
  paths.forEach((path,n)=>{ const name=fileTagName(path);
   if(!ownReplyFile(path,profile)) { missed.push(name); return; }
@@ -260,7 +270,9 @@ export async function readConversationFile(db:Database,{company,person,conversat
  if(target.state!=='found') return {state:'notNow'};
  const {sessions}=target.engine; const session=found.hermes_session_id;
  if(key[1]==='i') {
-  const read=await sessions.image(session,(each:SessionMessage)=>each.role==='user'&&idOf(each)===id&&n<messageParts(each).images,n);
+  const sent=await sessions.find(session,(each:SessionMessage)=>each.role==='user'&&idOf(each)===id&&n<messageParts(each).images.length);
+  if(sent.state!=='found') return {state:sent.state==='missing'?'missing':'notNow'};
+  const read=await target.engine.files.personImage(messageParts(sent.message).images[n]);
   if(read.state==='found') return {state:'found',name:`image-${n+1}.${read.type.slice('image/'.length).replace('jpeg','jpg')}`,type:read.type,body:new Uint8Array(read.body)};
   return {state:read.state==='missing'||read.state==='tooLarge'?read.state:'notNow'};
  }
@@ -274,7 +286,7 @@ export async function readConversationFile(db:Database,{company,person,conversat
 // by the same route), its name, whose message carried it, whether it is a picture, its size where the Engine lists one,
 // and the time of its message. `notNow` is a file that cannot be read now (the work sandbox stopped, as the thread says),
 // `gone` one its Agent's folder no longer holds.
-// shortcut: a person's image has no size: the session's page holds only its `[image]` line, and its bytes are read only
+// shortcut: a person's image has no size: the session's page holds only the line naming it, and its bytes are read only
 // when it is opened. Upgrade if the Engine ever lists an image's size beside the line.
 export type ConversationFile={key:string,name:string,author:'person'|'agent',image:boolean,size:number|null,at:string,state:'found'|'notNow'|'gone'};
 
