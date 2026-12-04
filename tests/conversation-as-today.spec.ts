@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, type Page, laneRowsAsync } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
@@ -52,7 +52,7 @@ const chosen=(input:string)=>{ const {provider,model}=JSON.parse(runOf(input)!.b
 // A Conversation's row lets go of each Run it holds once the open page sees its end. A test leaves the Conversation only
 // after that: a Run left held is let go by the worker's minute pass alone, and Lead's face reads Working until then (#1238).
 const conversationOf=(page:Page)=>page.url().split('/').at(-1)!;
-const letGo=async(conversation:string)=>{ await expect.poll(()=>rows(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{timeout:15000}).toEqual([]); };
+const letGo=async(conversation:string)=>{ await expect.poll(async()=>(await laneRowsAsync(`select open_runs from public.conversations where id='${conversation}'`))[0].open_runs,{timeout:15000}).toEqual([]); };
 const sendAnswered=(page:Page)=>page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/conversations');
 
 test('on a new Company the main Agent opens the first Conversation with its own message, and the Owner\'s answer is told it',async({page})=>{

@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, type Page, laneRowsAsync } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -187,7 +187,7 @@ test('a new Agent the main Agent makes starts with the main Agent\'s model and l
  await expect.poll(()=>fake.settings.agentsMade.length,{timeout:30000}).toBe(1);
  const writerProfile=fake.settings.agentsMade[0]; const writer=idOf(writerProfile);
  expect([modelAt(writerProfile),approvalsAt(writerProfile)]).toEqual([sonnet,[true,true]]);
- await expect.poll(()=>rows(`select 1 from public.hermes_agents where id='${writer}'`).length,{timeout:30000}).toBe(1);
+ await expect.poll(async()=>(await laneRowsAsync(`select 1 from public.hermes_agents where id='${writer}'`)).length,{timeout:30000}).toBe(1);
  // Its page shows both. (A profile the worker makes for an Agent's row is company-profiles.test.mjs's: the suite's
  // worker is not self-hosted.)
  const shown=await agentPage(page,writer);

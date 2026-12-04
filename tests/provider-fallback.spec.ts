@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, type Page, laneRowsAsync } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
@@ -76,8 +76,9 @@ const callsOf=(run:string)=>fake.settings.modelCalls.filter(call=>call.run===run
 const onFallback=(run:string)=>{ const calls=callsOf(run); expect(calls.at(-1)).toBe('anthropic:c1aude'); expect(calls.slice(0,-1).every(call=>call.startsWith('openai-codex:'))).toBe(true); };
 const fallbacksOf=(run:string)=>fake.settings.fallbacks.filter(entry=>entry.run===run).map(entry=>`${entry.provider}/${entry.model}`);
 const chainAt=(profile:string)=>fake.settings.profiles.get(profile)?.config?.fallback_providers;
-const moves=()=>rows<{actor_kind:string,actor_id:string|null,details:Record<string,string>}>(
- `select actor_kind,actor_id,details from public.company_log where company_id='${company}' and action='fallback_model_used' order by id`);
+// Read without blocking: the Engine's fake answers from this process while a send may be open (#1404).
+const moves=async()=>(await laneRowsAsync(
+ `select actor_kind,actor_id,details from public.company_log where company_id='${company}' and action='fallback_model_used' order by id`)) as {actor_kind:string,actor_id:string|null,details:Record<string,string>}[];
 const moved={actor_kind:'system',actor_id:null,details:{from_provider:'openai-codex',from_model:'gpt-5.5',to_provider:'anthropic',to_model:'claude-sonnet-4-6'}};
 // The Activity rows of the Fallback model applied to an Agent, in order: the Agent's name and the value written.
 const applied=()=>rows<{agent:string,old:string|null,new:string|null}>(
@@ -144,7 +145,7 @@ test('with None, a request that ran out of every ChatGPT account asks no other k
  expect(callsOf(run)).toEqual(['openai-codex:c0dex1','openai-codex:c0dex2']);
  expect(fallbacksOf(run)).toEqual([]);
  expect(fake.settings.modelCalls.some(call=>call.provider==='anthropic')).toBe(false);
- expect(moves()).toEqual([]);
+ expect(await moves()).toEqual([]);
  // #642: the Engine's text named when the usage resets (in 120h 58m, as measured), so the line says so, in the reader's own zone.
  await expect(page.locator('.convo-status[role="alert"] time')).toContainText('The usage resets on');
  expect(Math.abs(await resetsAt(page)-Date.now()-(120*60+58)*60_000)).toBeLessThan(5*60_000);
@@ -214,7 +215,7 @@ test('with Claude Sonnet applied, the same request completes on it once, for Lea
  writerProfile=fake.settings.agentsMade[0];
  writer=writerProfile.slice(3).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5');
  expect(chainAt(writerProfile)).toEqual([sonnet]);
- await expect.poll(()=>rows(`select 1 from public.hermes_agents where id='${writer}'`).length,{timeout:30000}).toBe(1);
+ await expect.poll(async()=>(await laneRowsAsync(`select 1 from public.hermes_agents where id='${writer}'`)).length,{timeout:30000}).toBe(1);
  await expect(await agentFallback(page,writer)).toHaveText('anthropic/claude-sonnet-4-6',{timeout:30000});
  const written=await send(page,writer,'Draft the email');
  await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Draft the email'})).toHaveCount(1,{timeout:30000});
@@ -258,7 +259,7 @@ test('once the Fallback model runs out too, a request asks it once, never loops,
  await page.reload();
  await expect(page.locator('.convo-status[role="alert"]')).toHaveCount(1,{timeout:30000});
  // No model answered it: no move is logged.
- expect(moves()).toHaveLength(3);
+ expect(await moves()).toHaveLength(3);
 });
 
 test('a Manager reads the Fallback model with no control, and cannot apply one', async({page})=>{

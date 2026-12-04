@@ -1,5 +1,6 @@
 import { test as base, type TestInfo } from './offline-browser';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { dbContainerOf, seedSnapshotOf } from './lane.mjs';
@@ -20,13 +21,24 @@ export * from './offline-browser';
 const snapshot = seedSnapshotOf();
 const marker = join(dirname(snapshot), 'seeded-for');
 // psql in the lane's own database container, as its owner: the seed's restore, and the tests' quick reads.
-const psql = (args: string[], input: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', ...args],
+const psqlRead = ['-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'];
+const psql = (args: string[], input: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', ...psqlRead, ...args],
   { input, stdio: ['pipe', 'pipe', 'pipe'], encoding: 'utf8' });
+const execFileAsync = promisify(execFile);
+const asJson = (sql: string) => `select coalesce(json_agg(row_to_json(r)), '[]') from (${sql}) r;`;
 
 /** The rows a query reads on this lane's database, at once. The Supabase CLI (`npx supabase db query`) answers the same
  * but took up to 8 s on a loaded runner: a read inside a toast's time, such as before its Undo, uses this (#746). */
 export function laneRows(sql: string): Record<string, unknown>[] {
-  return JSON.parse(psql(['-q', '-At'], `select coalesce(json_agg(row_to_json(r)), '[]') from (${sql}) r;`));
+  return JSON.parse(psql(['-q', '-At'], asJson(sql)));
+}
+
+/** The same rows, read without blocking this process. The fake Engine (`laneHermes`) answers from the worker's own
+ * process: a blocking read while the page has a request open to it starves that request, and the route answers 503
+ * (#1229). A spec that polls the database while the fake may be serving polls this (#1404). */
+export async function laneRowsAsync(sql: string): Promise<Record<string, unknown>[]> {
+  const { stdout } = await execFileAsync('docker', ['exec', dbContainerOf(), 'psql', ...psqlRead, '-q', '-At', '-c', asJson(sql)], { encoding: 'utf8' });
+  return JSON.parse(stdout);
 }
 
 // The lane's seed is restored for this run's file and repeat, and, for a beforeAll (`worker`), in this worker. `again`

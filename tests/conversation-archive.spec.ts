@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fresh-seed';
+import { test, expect, type Page, laneRowsAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
@@ -114,7 +114,7 @@ test('A person archives their Conversation from its head while its Agent replies
   await expect(page.locator('.arc-line')).toHaveCount(0);
   expect(fake.settings.archivedSessions.has(`${nour.profile}:${session}`)).toBe(false);
   // Archived again once its stopped Run has closed, so nothing is left to stop: no confirmation.
-  await expect.poll(()=>rows(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{timeout:30000}).toEqual([]);
+  await expect.poll(async()=>(await laneRowsAsync(`select open_runs from public.conversations where id='${conversation}'`))[0].open_runs,{timeout:30000}).toEqual([]);
   await archiveFromHead();
   await expect(page.locator('.toast').filter({hasText:'Archived'})).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);

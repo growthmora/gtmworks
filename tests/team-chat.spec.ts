@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, type Page, laneRowsAsync } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
@@ -60,7 +60,7 @@ test('a Member opens an Agent\'s team chat: it is made, one Run carries the word
  expect(sent.input).toBe('Message from Omar: First hello');
  await expect(page.locator('.msg[data-author=person] .bubble').last()).toHaveText('First hello');
  // The row names who wrote it, by the Engine's delivery id.
- await expect.poll(()=>rows(`select delivery_id,person_id,agent_id from public.team_chat_writers where agent_id='${lead}'`).length,{timeout:10000}).toBe(1);
+ await expect.poll(async()=>(await laneRowsAsync(`select delivery_id,person_id,agent_id from public.team_chat_writers where agent_id='${lead}'`)).length,{timeout:10000}).toBe(1);
  const held=rows(`select delivery_id,person_id,agent_id from public.team_chat_writers where agent_id='${lead}'`);
  expect(held[0].person_id).toBe(omar);
  expect(held[0].delivery_id).toBe((sent as {deliveryId?:string}).deliveryId);
