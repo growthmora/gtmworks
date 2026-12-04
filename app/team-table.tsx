@@ -9,7 +9,7 @@ import { InviteLinkSection, type MakeLink } from './invite-link-section';
 import { PasswordLinkButton, PasswordLinkMade, type MakePasswordLink, type MadePasswordLink } from './password-link-section';
 import { AddMemberSection, type AddMember } from './add-member-section';
 import { toast } from './toast';
-import { roleOrder } from '@/lib/member-roles.mjs';
+import { roleOrder, type Role } from '@/lib/member-roles.mjs';
 
 // The Team table (#15, #185, #187; design-reference: teamTableHTML): one row per Member, the main Agent shown to all,
 // and a switch per Agent beside it. Settings, Company and the Team dialog in the account menu draw the same table, so it
@@ -27,8 +27,9 @@ export type SaveSwitch=(company:string,target:string,agent:string,visible:boolea
 export type CancelLink=(link:string)=>Promise<string>;
 // A Member's Role changed, or the Member removed (#1351): '' when saved, else the catalogue key of why not
 // (app/member-actions.ts). The database stays the only judge of who may.
-export type MemberChange={op:'update',role:string}|{op:'remove'};
-export type ChangeMember=(person:string,change:MemberChange)=>Promise<string>;
+export type MemberChange={op:'update',role:Role}|{op:'remove'};
+export type MemberChangeAnswer=''|'theLastOwnerCannotBeRemovedOrHave'|'couldNotSaveTheChangeCheckPermissionsAnd';
+export type ChangeMember=(person:string,change:MemberChange)=>Promise<MemberChangeAnswer>;
 
 const initial=(name:string)=>name.trim().slice(0,1).toUpperCase()||'?';
 
@@ -60,17 +61,17 @@ function AgentSwitch({company,target,agent,agentName,personName,on,label,save}:{
 // is read again by the change its wrapper binds.
 function MemberControls({member,name,owner,change}:{member:TeamMember,name:string,owner:boolean,change:ChangeMember}) {
  const {t}=useI18n();
- const [role,setRole]=useState(member.role); const [confirming,setConfirming]=useState(false);
+ const [role,setRole]=useState(member.role as Role); const [confirming,setConfirming]=useState(false);
  const [pending,startTransition]=useTransition(); const [error,setError]=useState('');
  const removeButton=useRef<HTMLButtonElement>(null); const cancelButton=useRef<HTMLButtonElement>(null);
  const focusNext=useRef<'remove'|'cancel'|null>(null);
  useEffect(()=>{ const next=focusNext.current; focusNext.current=null; (next==='cancel'?cancelButton:next==='remove'?removeButton:null)?.current?.focus(); });
  const roles=[...roleOrder].reverse().filter(key=>key!=='owner'||owner||member.role==='owner');
- const run=(change_:MemberChange,done:string)=>startTransition(async()=>{
+ const run=(asked:MemberChange,done:string)=>startTransition(async()=>{
   setError('');
-  const failure=await change(member.person_id,change_).catch(()=> 'couldNotSaveTheChangeCheckPermissionsAnd');
+  const failure:MemberChangeAnswer=await change(member.person_id,asked).catch(()=> 'couldNotSaveTheChangeCheckPermissionsAnd');
   if(failure) { setError(failure); return; }
-  setConfirming(false); toast(done,{icon:change_.op==='remove'?'x':'check'});
+  setConfirming(false); toast(done,{icon:asked.op==='remove'?'x':'check'});
  });
  const label=`${t('role')} · ${name}`;
  return <span className="ta-change">
@@ -80,7 +81,7 @@ function MemberControls({member,name,owner,change}:{member:TeamMember,name:strin
     <button type="button" className="btn btn--primary btn--sm" disabled={pending} onClick={()=>run({op:'remove'},t('memberRemoved',name))}>{t('memberRemoveGo',name)}</button></span>
   </span>
   :<span className="ta-change__row">
-   <select className="set-input" aria-label={label} value={role} disabled={pending} onChange={event=>{ setRole(event.target.value); setError(''); }}>{roles.map(key=><option key={key} value={key}>{t(key)}</option>)}</select>
+   <select className="set-input" aria-label={label} value={role} disabled={pending} onChange={event=>{ setRole(event.target.value as Role); setError(''); }}>{roles.map(key=><option key={key} value={key}>{t(key)}</option>)}</select>
    <button type="button" className="btn btn--secondary btn--sm" aria-label={`${t('save')} · ${name}`} disabled={pending||role===member.role} onClick={()=>run({op:'update',role},t('memberRoleChanged',name,t(role)))}>{t('save')}</button>
    <button type="button" className="link-btn" ref={removeButton} aria-label={`${t('remove')} · ${name}`} disabled={pending} onClick={()=>{ focusNext.current='cancel'; setConfirming(true); setError(''); }}>{t('remove')}</button>
   </span>}
@@ -163,8 +164,8 @@ export function TeamTable({company,members,ended,links=[],agents,allowed,userId,
  const others=agents.filter(agent=>!agent.is_default);
  return <><div className="table-wrap"><table className="table ta-table">
   <thead><tr><th scope="col">{t('settingsMember')}</th>{agents.map(agent=><th scope="col" key={agent.id}><span className="ta-ag"><AgentFace agent={agent.id} size={24}/><bdi>{agent.name}</bdi></span></th>)}</tr></thead>
-  <tbody>{members.map(member=>{const name=(member.people?.name||t('member')).split(' ')[0], make=linkFor(member), changing=changeFor(member); return <tr key={member.person_id}><th scope="row">{make?<span className="ta-link">{who(member)}<PasswordLinkButton person={member.person_id} name={member.people?.name||t('member')} make={make} made={setPasswordLink}/></span>:who(member)}
-   {changing&&<MemberControls key={member.role} member={member} name={member.people?.name||t('member')} owner={owner} change={changing}/>}</th>
+  <tbody>{members.map(member=>{const fullName=member.people?.name||t('member'), name=fullName.split(' ')[0], make=linkFor(member), changing=changeFor(member); return <tr key={member.person_id}><th scope="row">{make?<span className="ta-link">{who(member)}<PasswordLinkButton person={member.person_id} name={fullName} make={make} made={setPasswordLink}/></span>:who(member)}
+   {changing&&<MemberControls key={member.role} member={member} name={fullName} owner={owner} change={changing}/>}</th>
    {agents.length>0&&<td><span className="ta-all">{t('settingsShownToAll')}</span></td>}
    {member.role==='owner'?(others.length>0&&<td colSpan={others.length}><span className="ta-all">{t('settingsOwnerSeesAll')}</span></td>)
     :others.map(agent=><td key={agent.id}><AgentSwitch company={company} target={member.person_id} agent={agent.id} agentName={agent.name} personName={name} on={allowed.has(`${member.person_id}:${agent.id}`)} label={`${member.people?.name||t('member')} · ${agent.name}`} save={save}/></td>)}

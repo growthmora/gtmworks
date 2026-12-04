@@ -142,6 +142,7 @@ test('an Administrator changes a Member\'s Role and removes a Member in Settings
  // Every change is in the change log, newest first, and in the Activity log as before (member_audit, #1351).
  await expect(log.getByRole('listitem').first()).toContainText('عمر: Changed member permissions · مشاهد');
  await expect(log.getByRole('listitem').first()).toContainText('Member role: Viewer to Contributor');
+ expect(laneRows(`select action,details->>'old_role' as old,details->>'new_role' as new from public.company_log where company_id='${rsLearning}' and source='member_audit' and details->>'person_name'='مشاهد' order by created_at desc limit 1`)).toEqual([{action:'member_changed',old:'viewer',new:'contributor'}]);
  await role.selectOption('viewer'); await settings.getByRole('button',{name:'Save · مشاهد'}).click();
  await expect(row('مشاهد').locator('.ta-role')).toHaveText('Viewer');
  // A removal names the Member before it happens; the Member leaves the table and the log says so.

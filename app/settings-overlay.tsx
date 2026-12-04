@@ -77,7 +77,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  // Role again, and another Role asks for none.
  const links:InviteLink[]=section==='members'&&owner?(((await db.rpc('pending_invite_links',{c:company.id})).data||[]) as unknown as InviteLink[]):[];
  // The Members' change log (#1351), newest first, for every Member of a Company with a team, as row-level security allows.
- const audit:MemberAudit[]=section==='members'&&workMode!=='alone'?(((await db.from('member_audit').select('id,actor_id,actor_name,person_id,person_name,action,created_at,before_data,after_data').eq('company_id',company.id).order('created_at',{ascending:false}).limit(50)).data||[]) as MemberAudit[]):[];
+ const audit:MemberAudit[]=section==='members'&&workMode!=='alone'?(((await db.from('member_audit').select('id,actor_id,actor_name,person_id,person_name,action,created_at,before_data,after_data').eq('company_id',company.id).order('created_at',{ascending:false})).data||[]) as MemberAudit[]):[];
  // Settings → Models draws what gtmworks stores here and reads each part the Engine backs from the browser (#791, ADR
  // 0030; app/settings-models-parts.tsx): the sign-ins, the model choices, the keys, each Provider's models and speech.
  const names=section==='models'?await readProviderNames(db,company.id):{};
@@ -158,7 +158,7 @@ function CompanySection({t,company,solo,count,owner,ro,readAt}:{t:T,company:{id:
 }
 
 // The Company's Members on their own page (#612): who is in the team, which Agents each one sees, and each one's Role and
-// removal (#1351), for an Owner or a Manager; the names and Roles for anyone else; the change log of the Members for
+// removal (#1351), for an Administrator or a Manager; the names and Roles for anyone else; the change log of the Members for
 // everyone in a team; and, for a Company worked alone, the Owner's invitation to the first one.
 function MembersSection({t,company,solo,members,ended,links,agents,allowed,candidates,audit,userId,owner,canManage,roleNames,ro}:{t:T,company:{id:string,name:string},solo:boolean,members:Member[],ended:TeamEndedInvitation[],links:InviteLink[],agents:Agent[],allowed:Set<string>,candidates:{person_id:string,name:string,company:string}[],audit:MemberAudit[],userId:string,owner:boolean,canManage:boolean,roleNames:Record<string,string>,ro:ReactNode}) {
  const count=members.length;

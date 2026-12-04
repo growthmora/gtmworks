@@ -1,11 +1,12 @@
 import type { getI18n } from '@/lib/i18n-server';
 import { ReaderDateTime } from './agent-made';
 import { Label } from './settings-overlay-parts';
+import { roleOrder } from '@/lib/member-roles.mjs';
 
 export type MemberAudit={id:number,action:string,created_at:string,actor_id:string|null,actor_name:string|null,person_id:string,person_name:string|null,before_data:Record<string,unknown>|null,after_data:Record<string,unknown>|null};
 type T=Awaited<ReturnType<typeof getI18n>>['t'];
 
-const roles=new Set(['owner','manager','contributor','viewer']);
+const roles=new Set<string>(roleOrder);
 const actions:Record<string,string>={INSERT:'addedAMember',DELETE:'removedAMember',GRANT_AGENT:'grantedAgentAccess',REVOKE_AGENT:'revokedAgentAccess'};
 // A Member's Role in its own words; the legacy agent_role key (spec #695) is shown as it was stored.
 function value(key:'role'|'agent_role',field:unknown,t:T) {

@@ -403,6 +403,10 @@
   .gw .sov .segmented :is(button, a)::before { content: ""; position: absolute; inset: -8px 0; }
   .gw :is(.sov, .apps-sheet, .modal.team-dlg) .link-btn::before { content: ""; position: absolute; inset: -11px 0; }
   .gw :is(.sov, .modal.team-dlg) .switch::before { content: ""; position: absolute; inset: -12px -6px; }
+  /* A Member's Role select (#1351) keeps the row's 30px inside a transparent band, as the invitation form's fields do;
+     its Save and Cancel reach 44px with the small buttons' ring below. */
+  .gw :is(.sov, .modal.team-dlg) .ta-change select.set-input { height: 44px; margin-block: -7px; border-width: 7px 0; border-color: transparent; background-clip: padding-box; box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; }
+  .gw .modal.team-dlg .btn--sm::before { content: ""; position: absolute; inset: -7px 0; }
   .gw .sov .sov-password :is(input, button[type="submit"]) { height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .gw .sov { animation: none; } .gw :is(.sov, .modal.team-dlg) .switch::after, .gw .sov .chip { transition: none; } }

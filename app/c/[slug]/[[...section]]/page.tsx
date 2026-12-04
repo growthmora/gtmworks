@@ -36,7 +36,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // Usage (#900, ADR 0030): this address opens it on the last 30 days it always showed, waiting on no Engine read.
  if(section==='usage') { if(!manage) notFound(); redirect(overlayHref(slug,'usage',{period:'30'})); }
  // The Members page is Settings › Members (#1351): every Member's Role, removal and change log are there, so the old
- // address opens it, for a Company with a team as for one worked alone (#10).
+ // address opens it, for a Company with a team as for one worked alone.
  if(section==='settings/members') redirect(overlayHref(slug,'members'));
  if(!sections[section]) notFound(); const title=t(sections[section]);
  const canCreate=canCreateCard({role:role});
