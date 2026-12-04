@@ -148,7 +148,7 @@ test('a file an earlier Run named is listed once on the Card and opens, and that
   fake.settings.fileBytes.set(`/opt/data/work/${ad}/final.pdf`,{body:'the final',type:'application/pdf'});
   const id=fake.settings.kanban.task({title:'Course brochure',status:'done',assignee:ad}).id;
   const first=fake.settings.kanban.run(id,{profile:ad,status:'done',outcome:'review_requested',ended_at:3,
-   summary:`A first draft.\nMEDIA:/work/${ad}/draft.pdf\nMEDIA:/work/${ad}/final.pdf\nMEDIA:/opt/data/auth.json`});
+   summary:`A first draft, see MEDIA:/work/${ad}/draft.pdf.\nMEDIA:/work/${ad}/final.pdf\nMEDIA:/opt/data/auth.json`});
   fake.settings.kanban.run(id,{profile:ad,status:'done',outcome:'completed',ended_at:5,summary:`Done.\nMEDIA:/work/${ad}/final.pdf`});
   const card=(await readCompanyCard(reader(),{company,card:id})).card;
   // The latest summary's file once, then the earlier Run's that it did not name: one outside the Agent's folders by name only.
@@ -156,8 +156,8 @@ test('a file an earlier Run named is listed once on the Card and opens, and that
    [['s0','final.pdf','summary','ready'],[`r${first.id}-0`,'draft.pdf','run','ready'],[`r${first.id}-2`,'auth.json','run','unservable']]);
   assert.equal(card.files[1].run,first.id);
   assert.deepEqual(card.files[1].by,{agent:{id:ads,name:'Ads'}});
-  // The Runs tab: the earlier Run's text names each file where its line was, and no path.
-  assert.equal(card.runs[0].summary,'A first draft.\ndraft.pdf\nfinal.pdf\nauth.json');
+  // The Runs tab: the earlier Run's text names each file where its tag was, inline too, and no path.
+  assert.equal(card.runs[0].summary,'A first draft, see draft.pdf.\nfinal.pdf\nauth.json');
   assert.equal(card.runs[1].summary,'Done.\nfinal.pdf');
   assert.ok(!JSON.stringify(card).includes('/work/')&&!JSON.stringify(card).includes('/opt/data'),'no path reaches the browser');
   const read=await readCardFile(reader(),{company,card:id,file:`r${first.id}-0`});
