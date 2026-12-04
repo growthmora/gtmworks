@@ -46,7 +46,9 @@ run cancelled or missing too. Its group's run is the `merge_group` run whose bra
 
 A push to a queued branch does not remove it: GitHub refuses the push (`GH006: … Branches that are queued for merging
 cannot be updated`, seen on #1410). A change found while it is queued, such as a late review, waits for the merge and
-goes in a new pull request (below).
+goes in a new pull request (below). A defect that must not reach `main` needs the pull request taken out of the queue
+first, and a cloud session cannot do that (dequeuing is GraphQL only): write it as one short comment on the issue for
+Omar, then push the fix and arm auto-merge again once it is out.
 
 A red group is read by where its run failed:
 
