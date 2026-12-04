@@ -224,6 +224,19 @@ test('one command brings the app up, one checks the journey, one stops it; the s
  assert.match(refused.stderr,/usage: npm run cloud:up/);
 });
 
+// #1518: a line in a cloud session's chat is read by nobody. A question for Hermes goes as an issue comment whose first
+// words are `ASK-HERMES:`, and Hermes answers on the same issue; the rule near the top points a cloud session there.
+test('AGENTS.md tells a cloud session to ask Hermes in an issue comment that starts ASK-HERMES:',()=>{
+ const agents=readFileSync(join(root,'AGENTS.md'),'utf8');
+ const cloud=agents.split('\n## Cloud sessions\n')[1].split('\n## ')[0];
+ assert.match(cloud,/comment on the session's own issue whose first words are `ASK-HERMES:`/);
+ assert.match(cloud,/if nobody answers I will/);
+ assert.match(cloud,/Hermes, answering the `ASK-HERMES:` comment above:/);
+ assert.match(cloud,/can take an hour/);
+ assert.match(cloud,/read the issue's comments before finishing/);
+ assert.match(agents.split('\n## Cloud sessions\n')[0],/`ASK-HERMES:`[^\n]*a cloud session asks as "Cloud sessions" says/);
+});
+
 // The journey's first-run answer stayed on Home: `next dev` threw away a page nobody had opened for a minute, the rebuild
 // changed the client code the Company layout shares, and the page reloaded itself under the press. The dev server keeps
 // every page it compiled for a working day, and the journey compiles its pages before it walks them.
