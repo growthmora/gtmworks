@@ -140,3 +140,18 @@ test('a draw that lists other Agents than the ones asked for asks again for them
  await vi.advanceTimersByTimeAsync(5000);
  await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
 });
+
+test('a draw that did not show the Agents answered is asked for again a minute later, not every 5 seconds', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ // The page keeps drawing Reach alone (its read failed) while the poll answers Reach and SEO.
+ const asked = vi.fn();
+ vi.stubGlobal('fetch', async () => { asked(); return answer({ reach: 'idle', seo: 'idle' }); });
+ await sidebar();
+ await vi.advanceTimersByTimeAsync(5000);
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+ // The poll asks again only after it handled its last answer: with 12 asked, 11 answers were handled, one draw asked for.
+ for (let n = 2; n <= 12; n++) { await vi.advanceTimersByTimeAsync(5000); await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(n)); }
+ expect(refresh).toHaveBeenCalledTimes(1);
+ await vi.advanceTimersByTimeAsync(5000);
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+});
