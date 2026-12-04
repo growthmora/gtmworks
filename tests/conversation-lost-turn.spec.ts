@@ -32,7 +32,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{
- fake.settings.liveHold=false; fake.settings.livePace=10;
+ fake.settings.liveHold=false; fake.settings.livePace=10; fake.settings.liveSteps=()=>[];
  fake.settings.questions=()=>[]; fake.settings.reply=(input:string)=>`Reply to: ${input}`;
  for(const run of fake.settings.runs) if(!run.released&&!run.lost) fake.settings.release(run.id);
 });
@@ -52,6 +52,8 @@ test('a reply lost in an Engine restart says so with Discard, also after a reloa
  test.setTimeout(180000);
  const {conversation}=await openConversation(page);
  fake.settings.liveHold=true;
+ // The lost turn made a step before the restart cut it.
+ fake.settings.liveSteps=input=>input==='Make the Lead Sorter'?[{tool:'web_search',preview:'lead sorting'}]:[];
  await send(page,'Make the Lead Sorter');
  await expect.poll(()=>fake.settings.runs.find(run=>run.input==='Make the Lead Sorter')?.turnStarted,{timeout:20000}).toBe(true);
  const lost=fake.settings.runs.find(run=>run.input==='Make the Lead Sorter')!;
@@ -76,8 +78,8 @@ test('a reply lost in an Engine restart says so with Discard, also after a reloa
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Are you there\?/,{timeout:30000});
  await expect(lostLine(page)).toHaveCount(0);
  expect(fake.settings.unknownResolutions.map(each=>[each.run,JSON.parse(each.body)]),'the Engine\'s own acknowledgement, naming the lost turn').toEqual([[lost.id,{admission_id:`adm${lost.id.slice(-12)}`,execution_generation:1}]]);
- // The session closes the discarded turn with the Engine's own row, drawn as a reply that did not finish, never as stopped.
- await expect(page.locator('[data-outcome=cut]')).toHaveText(/Lead’s reply didn’t finish. Some of its steps may already have run./);
+ // The session closes the discarded turn with the Engine's own row: drawn as a turn cut off, with its step (#1408), never as stopped.
+ await expect(page.locator('[data-outcome=cut]')).toContainText('Cut off. Lead was cut off before replying');
  await expect(page.locator('[data-outcome=stopped]')).toHaveCount(0);
  await expect.poll(()=>list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{timeout:20000}).toEqual([]);
  await page.reload();
