@@ -27,7 +27,7 @@ for(let attempt=0;attempt<5;attempt++) {
   await page.getByLabel('Password',{exact:true}).fill('local-seed-password');
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
   await page.waitForURL(url=>!url.pathname.startsWith('/sign-in'),{timeout:20000}); break;
- } catch { await page.reload(); }
+ } catch { if(attempt===4) throw new Error('manager@example.com could not sign in'); await page.reload(); }
 }
 const results=[];
 const slug='rs-learning'; const named=`Competitor pricing ${Date.now()%100000}`;
@@ -36,15 +36,20 @@ const send=()=>page.getByRole('button',{name:'Send',exact:true});
 const wait=ms=>page.waitForTimeout(ms);
 const idle=async()=>{ let quiet=0; for(let i=0;i<300&&quiet<4;i++){ quiet=await page.getByRole('button',{name:/^Stop /}).isVisible().catch(()=>false)?0:quiet+1; await wait(1000);} };
 let shot=0; const snap=async name=>{ const f=`${out}/${String(++shot).padStart(2,'0')}-${name}.png`; await page.screenshot({path:f}); return f; };
+// The items of the menu a press opened, read and closed again.
+const menuItems=async open=>{ await open(); await wait(300); const items=await page.getByRole('menuitem').allInnerTexts(); await page.keyboard.press('Escape'); return items; };
+// The sidebar row's own menu of the renamed Conversation, shown on hover.
+const rowMenu=async()=>{ await page.getByRole('link',{name:named}).first().hover(); await page.getByRole('button',{name:`More: ${named}`,exact:true}).click({force:true}); };
 async function task(n,name,steps){
  const rec={n,name,steps:[]};
  for(const [label,fn] of steps){
   let ok=false,note='';
-  try{ const r=await fn(); ok=r===true||r?.ok===true; note=typeof r==='string'?r:r?.note??''; }catch(e){ note=`error: ${String(e.message).split('\n')[0]}`; }
+  try{ const r=await fn(); ({ok,note}=r); }catch(e){ note=`error: ${String(e.message).split('\n')[0]}`; }
   rec.steps.push({step:label,ok,note,shot:await snap(`t${n}-${rec.steps.length+1}`)});
-  console.log(`T${n} ${ok?'✓':'✗'} ${label}${note?` — ${note}`:''}`);
+  console.log(`T${n} ${ok===null?'·':ok?'✓':'✗'} ${label}${note?` — ${note}`:''}`);
  }
- rec.passed=rec.steps.every(s=>s.ok); rec.failedAt=rec.steps.find(s=>!s.ok)?.step??null;
+ // A step not checked here (ok null) is neither done nor failed: the task's failure is the first step that could not be done.
+ rec.passed=rec.steps.every(s=>s.ok===true); rec.failedAt=rec.steps.find(s=>s.ok===false)?.step??null;
  results.push(rec);
 }
 // The one private Conversation the tasks run in.
@@ -86,8 +91,7 @@ await task(6,'Acting on a message',[
  ['Branch a new Conversation from a reply',async()=>{
   const last=page.getByRole('list',{name:'Messages'}).getByRole('listitem').last(); await last.hover();
   let n=await page.getByRole('button',{name:/branch/i}).count();
-  await page.getByRole('button',{name:'More: this conversation'}).click(); await wait(300);
-  const items=await page.getByRole('menuitem').allInnerTexts(); await page.keyboard.press('Escape');
+  const items=await menuItems(()=>page.getByRole('button',{name:'More: this conversation'}).click());
   n+=items.filter(i=>/branch/i.test(i)).length;
   return {ok:n>0,note:n?'':`no Branch on the reply; the Conversation’s menu holds only ${items.map(i=>`“${i.trim()}”`).join(', ')}`};
  }],
@@ -106,7 +110,7 @@ await task(2,'Commands and Skills',[
   const skill=rows.filter(r=>!/^\/agent/.test(r.trim()));
   return {ok:skill.length>0,note:skill.length?'':'no Skill is listed'};
  }],
- ['Run it on a request',async()=>({ok:false,note:'nothing was picked to run'})],
+ ['Run it on a request',async()=>({ok:null,note:'not reached: nothing could be picked'})],
 ]);
 await box().fill('');
 
@@ -120,9 +124,10 @@ await task(3,'Queue and steering',[
  }],
  ['Queue a message',async()=>{
   await box().fill('/steer only the enterprise plans, please'); await send().click(); await wait(1500);
-  const queued=await page.getByText('It’ll read this after the current reply').count()+await page.getByText(/after the current reply/i).count();
+  const queued=await page.getByText('It’ll read this after the current reply').count();
+  const plain=await page.getByRole('list',{name:'Messages'}).getByText('/steer only the enterprise plans, please',{exact:true}).count();
   const above=await page.getByText(/\d+ queued/i).count();
-  return {ok:queued>0,note:`${queued?'the message shows in the transcript as read after the current reply':'no queued line'}; ${above?'“N queued” above the box':'no queue above the box (no “N queued”, no edit or remove)'}; the typed “/steer …” went as a plain message, not into the running Turn`};
+  return {ok:queued>0,note:`${queued?'the message shows in the transcript as read after the current reply':'no queued line'}; ${above?'“N queued” above the box':'no queue above the box (no “N queued”, no edit or remove)'}; ${plain?'the typed “/steer …” shows in the transcript as a plain message of mine, not steering the running Turn':'the typed “/steer …” is not in the transcript'}`};
  }],
  ['Stop',async()=>{
   const stop=page.getByRole('button',{name:/^Stop /}); if(!await stop.isVisible()) return {ok:false,note:'the Turn already ended'};
@@ -140,7 +145,7 @@ await task(1,'Writing',[
   const long='Draft the brief for the spring campaign. '.repeat(90); await box().fill(long);
   return {ok:(await box().inputValue()).length===long.length,note:`${long.length} characters in the box`};
  }],
- ['Paste an image into it',async()=>{
+ ['Paste an image into the message',async()=>{
   await box().focus();
   await page.evaluate(async()=>{ const bytes=await (await fetch('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')).blob();
    const data=new DataTransfer(); data.items.add(new File([bytes],'chart.png',{type:'image/png'}));
@@ -169,7 +174,7 @@ await task(4,'Voice',[
   const mic=page.getByRole('button',{name:/^Voice dictation/}); await mic.click(); await wait(1500);
   const said=(await page.locator('main').innerText()).match(/[^\n]*(speech|dictation|microphone|voice)[^\n]*/i)?.[0]??'';
   await page.keyboard.press('Escape');
-  return {ok:false,note:`the mic records (dictation is built, vault decision 0075), but a transcript needs the Company's speech-to-text provider, which a local install without outside calls cannot reach${said?`; the page says “${said.trim()}”`:''}`};
+  return {ok:null,note:`not checked: the mic records (dictation is built, vault decision 0075), but a transcript needs the Company's speech-to-text provider, which a local install without outside calls cannot reach${said?`; the page says “${said.trim()}”`:''}`};
  }],
  ['Hear the reply read aloud',async()=>{
   const last=page.getByRole('list',{name:'Messages'}).getByRole('listitem').last(); await last.hover();
@@ -186,13 +191,11 @@ await task(7,'The list',[
   const n=await page.getByRole('link',{name:named}).first().waitFor({timeout:15000}).then(()=>1,()=>0); return {ok:n>0,note:n?`the sidebar row reads “${named}”`:'the new name is not in the list'};
  }],
  ['Pin it',async()=>{
-  await page.getByRole('link',{name:named}).first().hover(); await page.getByRole('button',{name:`More: ${named}`,exact:true}).click({force:true}); await wait(300);
-  const items=await page.getByRole('menuitem').allInnerTexts(); await page.keyboard.press('Escape');
+  const items=await menuItems(rowMenu);
   const n=items.filter(i=>/pin/i.test(i)).length; return {ok:n>0,note:n?'':`no Pin; the row’s menu holds ${items.map(i=>`“${i.trim()}”`).join(', ')}`};
  }],
  ['Mark it unread',async()=>{
-  await page.getByRole('link',{name:named}).first().hover(); await page.getByRole('button',{name:`More: ${named}`,exact:true}).click({force:true}); await wait(300);
-  const items=await page.getByRole('menuitem').allInnerTexts(); await page.keyboard.press('Escape');
+  const items=await menuItems(rowMenu);
   const n=items.filter(i=>/unread/i.test(i)).length; return {ok:n>0,note:n?'':'no “Mark as unread” on the row or in the Conversation’s menu'};
  }],
  ['Search for it and find it',async()=>{

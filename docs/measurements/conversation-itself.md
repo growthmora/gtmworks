@@ -10,7 +10,7 @@ measurements. The second is at the spec's acceptance, the third 30 days after th
 - **Who and where.** `manager@example.com` is a Manager of RS Learning, the seeded test Company. The walk runs in one new
   private Conversation of theirs with Lead, on the local install `npm run cloud:up` starts (`docs/agents/cloud-verify.md`).
   Chromium is driven by Playwright and clicks and types as a person would. The walk is `conversation-itself/walk.mjs`
-  beside this file. It was run three times, and the last two runs gave the same result.
+  beside this file. It was run four times, and the last three runs gave the same result.
 - **The Engine.** The Engine is `cloud:up`'s fake Hermes (`tests/fake-hermes.mjs`), so there is no model, no key and no
   outside call. For the walk, three lines were added to `scripts/cloud-hermes.mjs` and then taken out, never committed.
   With them a Turn makes three Steps a few seconds apart, and its reply has a heading, a table and a list, as a real
@@ -23,7 +23,10 @@ measurements. The second is at the spec's acceptance, the third 30 days after th
   ```
 
 - **When a task passes.** As the spec says: every step is completed inside gtmworks, without leaving it for another
-  Hermes surface, and without losing the request, the live progress or the reply.
+  Hermes surface, and without losing the request, the live progress or the reply, a page reload mid-Turn included. The
+  walk does not reload mid-Turn, because every task fails earlier. The later measurements add that reload. A step that
+  cannot be checked on a local install is recorded as not checked, and is neither done nor failed. A task fails at the
+  first step that could not be done.
 - **The 100 behaviours.** The inventory file (vault `played-user/desktop-inventory-2026-12-03/groups.md`) cannot be
   reached from a cloud session. The 100 are therefore the 100 inventory IDs the spec's stories cite. They were checked
   again in this build's code (file and line below) and, where a task reaches one, on the page. Each is grouped under the
@@ -36,9 +39,9 @@ measurements. The second is at the spec's acceptance, the third 30 days after th
 | # | Task | Result | Failed at | What the page did |
 |---|---|---|---|---|
 | 1 | Writing | failed | Paste an image into the message | A 3,690-character message fits in the box. A pasted image is not attached, because the box takes no pasted file. A PDF chosen from "+ → Attach" is refused: "The agent can't read that kind of file yet. Attach a PNG, JPEG, GIF or WebP image." Closing the page and opening it again empties the box: the draft is gone, so there is nothing to send. |
-| 2 | Commands and Skills | failed | Type "/" and see the list | For a Manager, "/" opens nothing. The only command in the box is gtmworks's "/agent", and only an Administrator gets it. No Skill can be picked or run from the box. |
-| 3 | Queue and steering | failed | Steer the Agent another way while it works | While the Agent works there is no Steer. A typed `/steer …` is sent as a plain message. That message waits in the transcript with "It'll read this after the current reply". There is no queue above the box, and no way to edit or remove a queued message. Stop ends the running Turn, but the Agent goes straight on with the queued message. On this fake Engine, "Stopped" showed on the page only 140 seconds after the press, once the queued Turn had ended. |
-| 4 | Voice | failed | Hear the reply read aloud | A reply has no Read aloud, and there is no setting to read every reply. The mic records (dictation is built, vault decision 0075). An Arabic transcript was not checked, because it needs the Company's speech-to-text provider, and a local install makes no outside call. |
+| 2 | Commands and Skills | failed | Type "/" and see the list | For a Manager, "/" opens nothing. The only command in the box is gtmworks's "/agent", and only an Administrator gets it. No Skill can be picked, so running one was not reached. |
+| 3 | Queue and steering | failed | Steer the Agent another way while it works | While the Agent works there is no Steer. A typed `/steer …` shows in the transcript as a plain message of the person's. That message waits in the transcript with "It'll read this after the current reply". There is no queue above the box, and no way to edit or remove a queued message. Stop ends the running Turn, but the Agent goes straight on with the queued message. On this fake Engine, "Stopped" showed on the page only 140 seconds after the press, once the queued Turn had ended. |
+| 4 | Voice | failed | Hear the reply read aloud | A reply has no Read aloud, and there is no setting to read every reply. Dictating was not checked. The mic records (dictation is built, vault decision 0075), but an Arabic transcript was not checked, because it needs the Company's speech-to-text provider, and a local install makes no outside call. |
 | 5 | Reading a reply | failed | Follow the Steps under Hermes's own plain labels | A live Step reads the tool's raw name and the Engine's preview: "terminal · chromium --headless --dump-dom https://example.com". A finished Step reads only the raw name: "browser_navigate", "terminal", "write_file" (#1329). A Step line opens nothing. The reply is plain text, with "## Pricing summary" and the table's pipes shown as typed: no heading, no table. |
 | 6 | Acting on a message | failed | Copy a reply | A reply has no Copy and a sent message has no Edit. Neither has Branch. The Conversation's menu holds Rename, Archive, Export and Delete. |
 | 7 | The list | failed | Pin it | Rename works, and the sidebar search finds the Conversation by its new name. The row's menu holds Rename and Archive only: no Pin and no "Mark as unread". |
