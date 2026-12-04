@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -40,20 +41,34 @@ function useLive<T>(pick:(live:Live)=>T,outside:T):T {
 // asks /api/sidebar for the Agents' states, the recent chats and the count of what waits, so the faces follow within 5
 // seconds with no page move. A newer page brings its own `states`; an answer asked for since then is kept only while it
 // answers that page's. `refresh` asks at once, after the reader opened something that changes a face (OpenedHere).
-export function SidebarLive({company,person,states,children}:{company:string,person:string,states:Record<string,AgentFaceState>,children:ReactNode}) {
+// `agents` are the Agents the page was drawn with. The poll answers a state for each Agent the reader sees now (#1433): when
+// an Administrator hid one from them or showed them one meanwhile, the Agents differ, and the page is drawn again once,
+// so the sidebar, the team chats, the composer's Agents and the page itself list the Agents the reader sees, with no
+// reload. A draw that still lists the old Agents (its own read failed) is not asked for again for the same answer.
+export function SidebarLive({company,person,agents,states,children}:{company:string,person:string,agents:string[],states:Record<string,AgentFaceState>,children:ReactNode}) {
  const [polled,setPolled]=useState<{basis:SidebarNow,now:SidebarNow}|null>(null);
  const basis=useMemo(()=>({agents:states}),[states]);
  const now=polled?.basis===basis?polled.now:basis;
  const ask=useRef<()=>void>(()=>{});
+ const router=useRouter(); const routed=useRef(router);
+ useLayoutEffect(()=>{ routed.current=router; },[router]);
+ const drawn=seen(agents);
+ const redrawn=useRef<string|null>(null);
  useEffect(()=>{
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
+  const redraw=(answer:SidebarNow)=>{
+   if(!answer.agents||typeof answer.agents!=='object') return;
+   const listed=seen(Object.keys(answer.agents));
+   if(listed===drawn||listed===redrawn.current) return;
+   redrawn.current=listed; routed.current.refresh();
+  };
   const poll=async()=>{
    clearTimeout(timer);
    if(document.visibilityState==='visible') {
     try {
      // The poll names the reader it draws for: after another tab signed in as someone else, the route answers nothing.
      const response=await fetch(`/api/sidebar?company=${company}&person=${person}`,{cache:'no-store'});
-     if(response.ok&&!stopped) { const answer=await response.json() as SidebarNow; if(!stopped) setPolled(was=>kept(was,basis,answer)); }
+     if(response.ok&&!stopped) { const answer=await response.json() as SidebarNow; if(!stopped) { setPolled(was=>kept(was,basis,answer)); redraw(answer); } }
     } catch {}
    }
    if(!stopped) { clearTimeout(timer); timer=setTimeout(poll,pollEvery); }
@@ -64,13 +79,16 @@ export function SidebarLive({company,person,states,children}:{company:string,per
   // question shows its own state without waiting for the next poll.
   const ended=onWatchedRunEnded(()=>ask.current());
   return ()=>{stopped=true;clearTimeout(timer);ask.current=()=>{};ended();};
- },[company,person,basis]);
+ },[company,person,basis,drawn]);
  const refresh=useCallback(()=>ask.current(),[]);
  const [store]=useState(()=>liveStore(now));
  useLayoutEffect(()=>{ store.set(now); },[store,now]);
  const value=useMemo(()=>({store,refresh}),[store,refresh]);
  return <Now value={value}>{children}</Now>;
 }
+
+// The Agents a list names, in one order, to compare one list with another.
+const seen=(agents:string[])=>[...agents].sort().join(' ');
 
 // An answer of the poll keeps what did not change as it was, so a poll that changes nothing draws nothing again, and
 // one Agent's new state leaves the chats as they were: sixteen faces drawn again every 5 seconds made a long task

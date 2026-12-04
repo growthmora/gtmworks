@@ -7,16 +7,17 @@ import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+afterEach(() => { refresh.mockClear(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 const visibility = (state: 'visible' | 'hidden') => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
 afterEach(() => visibility('visible'));
 
 // The sidebar: one Agent the reader sees, idle when the page was drawn.
 const sidebar = (language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}>
- <SidebarLive person="p-1" company="co-1" states={{ reach: 'idle' }}>
+ <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}>
   <ul><li><AgentTile agent="reach" href="/c/rs/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></li></ul>
  </SidebarLive>
 </LanguageProvider>);
@@ -72,3 +73,38 @@ test('one poll carries the Agents\' states', async () => {
  await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Waiting on you' })).toBeVisible();
 });
 
+
+// #1433: an Administrator hides an Agent from the reader, or shows them one, while their page is open. The poll answers
+// the Agents they see now; a list that differs from the one drawn draws the page again, once, so the hidden Agent's
+// tile goes and the shown one's comes, with no reload.
+test('an Agent shown to the reader while the page is open draws the page again, once', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const states = ['idle', 'working', 'stuck'];
+ vi.stubGlobal('fetch', async () => answer({ reach: states.shift() ?? 'stuck', seo: 'idle' }));
+ const screen = await sidebar();
+ await vi.advanceTimersByTimeAsync(5000);
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+ // The same answer again asks for nothing more: a draw that still lists the old Agents is not asked for again and again.
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Working' })).toBeVisible();
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Stuck' })).toBeVisible();
+ expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+test('an Agent hidden from the reader while the page is open draws the page again', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ vi.stubGlobal('fetch', async () => answer({}));
+ await sidebar();
+ await vi.advanceTimersByTimeAsync(5000);
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+});
+
+test('the Agents the page was drawn with, answered again, draw nothing again', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ vi.stubGlobal('fetch', async () => answer({ reach: 'working' }));
+ const screen = await sidebar();
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Working' })).toBeVisible();
+ expect(refresh).not.toHaveBeenCalled();
+});

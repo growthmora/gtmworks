@@ -51,10 +51,25 @@ test('the Owner shows an Agent to a Member, who then sees it while a hidden one 
   expect(refused.status()).toBe(404);
   expect((await member.goto(`/c/rs-learning/chat/${ads}`))!.status()).toBe(200);
 
-  // Hidden again: gone from the list at the next page, and its address is not found.
+  // Hidden again while the Member's page stays open (#1433): its tile leaves their sidebar within the poll's 5 seconds,
+  // with no reload, and its address is not found.
+  await member.goto('/c/rs-learning/chat');
+  await openNavigation(member);
+  const tiles=member.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name');
+  await expect(tiles).toHaveText(['Lead','Meta Ads']);
+  const loaded=await member.evaluate(()=>performance.timeOrigin);
   await row.getByRole('switch',{name:'مراجع · Meta Ads'}).click();
   await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · Meta Ads'})).toHaveAttribute('aria-checked','false');
   await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · Meta Ads'})).toBeEnabled();
+  await expect(tiles).toHaveText(['Lead'],{timeout:10_000});
+  // Shown while the page stays open: its tile arrives the same way.
+  await row.getByRole('switch',{name:'مراجع · SEO'}).click();
+  await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · SEO'})).toHaveAttribute('aria-checked','true');
+  await expect(tiles).toHaveText(['Lead','SEO'],{timeout:10_000});
+  expect(await member.evaluate(()=>performance.timeOrigin)).toBe(loaded);
+  await row.getByRole('switch',{name:'مراجع · SEO'}).click();
+  await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · SEO'})).toHaveAttribute('aria-checked','false');
+  await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · SEO'})).toBeEnabled();
   expect((await member.goto(`/c/rs-learning/chat/${ads}`))!.status()).toBe(404);
   await member.goto('/c/rs-learning/chat');
   await openNavigation(member);
