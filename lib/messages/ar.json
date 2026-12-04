@@ -1210,7 +1210,7 @@
   "settingsSkillLearned": "اتعلّمها لوحده",
   "settingsSkillsUnread": "مش قادرين نقرا المهارات دلوقتي.",
   "settingsLearnSuggestHint": "محرك الوكلاء بيحتفظ بكل ملاحظة أو مهارة متمسكة. سطر الأوامر بتاعه بس هو اللي يقدر يراجعها، بـ /memory pending أو /skills pending.",
-  "settingsLearnSuggestNone": "gtmworks لسه مش بيعرض الاقتراحات ولا بيوافق عليها، فالوكيل في «يستأذن الأول» مش بيحتفظ بأي حاجة جديدة يتعلّمها.",
+  "settingsLearnSuggestNone": "gtmworks لسه مش بيعرض الاقتراحات ولا بيوافق عليها. في «يستأذن الأول»، مفيش حاجة جديدة بتتضاف للي الوكيل يعرفه غير لما حد يوافق عليها من محرك الوكلاء نفسه.",
   "settingsLearnOnItsOwn": "يتعلّم لوحده",
   "settingsLearnAsks": "يستأذن الأول",
   "settingsLearnAutoD": "بيحفظ الملاحظات ويكتب ويحسّن مهاراته من الشغل لوحده. كل حفظة بتتكتب في السجل.",

@@ -1210,7 +1210,7 @@
   "settingsSkillLearned": "Learned on its own",
   "settingsSkillsUnread": "The skills cannot be read right now.",
   "settingsLearnSuggestHint": "The agent engine keeps each held note or skill. Only its own command line can review one, with /memory pending or /skills pending.",
-  "settingsLearnSuggestNone": "gtmworks can’t show or approve suggestions yet, so in “Asks first” an agent keeps nothing new it learns.",
+  "settingsLearnSuggestNone": "gtmworks can’t show or approve suggestions yet. In “Asks first”, nothing new is added to what an agent knows until someone approves it in the agent engine itself.",
   "settingsLearnOnItsOwn": "Learns on its own",
   "settingsLearnAsks": "Asks first",
   "settingsLearnAutoD": "Saves notes and writes or improves its skills from the work by itself. Every save goes into the log.",
