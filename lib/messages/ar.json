@@ -948,6 +948,7 @@
   "logActInviteLinkMade": "عمل لينك دعوة لـ",
   "logActInviteLinkUsed": "انضم بلينك الدعوة بتاع",
   "logActInviteLinkCancelled": "لغى لينك دعوة لـ",
+  "logInviteRoleAgents": "{0} · بيشوف {1}",
   "newAgentHint": "قول لـ {0} محتاج وكيل يعمل إيه، بكلامك، وهو يعمله على طول.",
   "newAgentExample": "مثلاً: عايز حد يتابع ليدز واتساب ويرد عليهم",
   "agentNew": "جديد",
