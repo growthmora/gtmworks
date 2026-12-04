@@ -83,3 +83,15 @@ test('a shortcode that turns after the person has moved to another field leaves 
  await expect.element(elsewhere).toHaveValue('ok');
  await expect.element(field).toHaveValue('hi 😄');
 });
+
+test('a shortcode that turns while the caret is before it leaves the caret where it is', async () => {
+ const { field } = await box();
+ await userEvent.type(field, 'hi :smile:');
+ const area = field.element() as HTMLTextAreaElement;
+ area.setSelectionRange(2, 2);
+ held.release();
+ await expect.element(field).toHaveValue('hi 😄');
+ expect(area.selectionStart).toBe(2);
+ await userEvent.keyboard('!');
+ await expect.element(field).toHaveValue('hi! 😄');
+});
