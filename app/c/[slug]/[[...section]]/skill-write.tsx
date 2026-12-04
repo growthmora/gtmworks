@@ -1,13 +1,11 @@
 'use client';
 import { useActionState, useState, useSyncExternalStore } from 'react';
 import { writeSkill } from './skill-actions';
+import type { SkillAnswer } from './skill-answer';
 
-// How a write of a SKILL.md ended (#1360): saved, with the Skill's name; refused by gtmworks for a reason it names; refused
-// by the Engine, with the Engine's own sentence (its rules on a Skill's text are Hermes's, never copied here); or failed.
-export type SkillAnswer=null|{state:'written',name:string}|{state:'problem',problem:string}|{state:'rejected',reason:string}|{state:'failed'};
-// The header a new Skill starts from: the SKILL.md fields the Engine reads. What it takes in them is the Engine's to say.
 // As drawn: a saved Skill also names the Agent it was saved for, as chosen when it was saved.
-type Shown=null|Exclude<SkillAnswer,{state:'written'}|null>|{state:'written',name:string,agent:string};
+type Shown=null|Exclude<SkillAnswer,{state:'written'}>|{state:'written',name:string,agent:string};
+// The header a new Skill starts from: the SKILL.md fields the Engine reads. What it takes in them is the Engine's to say.
 const starter='---\nname: \ndescription: \n---\n\n';
 
 // One form that writes a SKILL.md into one Agent's own profile: from a file, or from the text typed in its box. The
@@ -17,7 +15,7 @@ const starter='---\nname: \ndescription: \n---\n\n';
 export default function SkillWrite({company,slug,agents,file,words}:{company:string,slug:string,agents:{id:string,name:string}[],file:boolean,words:Record<string,string>}) {
  const s=(key:string,...values:unknown[])=>words[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
  const [agent,setAgent]=useState(agents[0]?.id||''); const [text,setText]=useState(starter);
- const [answer,write,pending]=useActionState(async(_previous:Shown,form:FormData):Promise<Shown>=>{ const done=await writeSkill(null,form); if(done?.state!=='written') return done; if(!file) setText(starter); return {...done,agent:agents.find(one=>one.id===form.get('agent'))?.name||''}; },null);
+ const [answer,write,pending]=useActionState(async(_previous:Shown,form:FormData):Promise<Shown>=>{ const done=await writeSkill(form); if(done?.state!=='written') return done; if(!file) setText(starter); return {...done,agent:agents.find(one=>one.id===form.get('agent'))?.name||''}; },null);
  // Read-only until hydrated: text typed into the server-drawn form before this chunk arrives would be lost.
  const hydrated=useSyncExternalStore(()=>()=>{},()=>true,()=>false);
  const why=answer?.state==='rejected'?<li dir="auto">{answer.reason}</li>:answer?.state==='problem'&&Object.hasOwn(words,answer.problem)?<li>{s(answer.problem)}</li>:null;
