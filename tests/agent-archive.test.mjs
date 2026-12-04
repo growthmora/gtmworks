@@ -16,17 +16,19 @@ const DRIVER={'config':'config.read','saved':'config.readSaved','write':'config.
 // checks the Role before the Engine is written, and one Company log row names the change, Off or the days.
 const company='10000000-0000-0000-0000-000000000001';
 const [lead,helper]=['3b200000-0000-0000-0000-000000000011','3b200000-0000-0000-0000-000000000021'];
-// The helper has moved to a profile of its own; `sharing` is the moment before, when it still runs on the main Agent's.
+// The helper has moved to a profile of its own.
 const rows=[
  {agent:lead,name:'Lead',connection:'f2000000-0000-0000-0000-000000000011',profile:companyProfile(company),main:true,own:true},
  {agent:helper,name:'Helper',connection:'f2000000-0000-0000-0000-000000000011',profile:'ag-3b200000000000000000000000000021',main:false,own:false},
 ];
-const sharing=rows.map(row=>({...row,profile:companyProfile(company)}));
-function sessions(fake,{refuse=null,agents=rows}={}) {
+// What the database answers for every Agent of the Company, seen by the person or not: whether its profile is its alone.
+const alone=rows.map(row=>({agent:row.agent,name:row.name,profile:row.profile,own:row.own,choosable:row.own}));
+function sessions(fake,{refuse=null,agents=rows,models=alone}={}) {
  const logged=[]; const checked=[];
  const db={rpc:async(name,args)=>{
   if(name==='company_engine_target') return {data:[{profile:companyProfile(args.c)}],error:null};
   if(name==='company_app_agents') return {data:agents,error:null};
+  if(name==='company_agent_models') return {data:models,error:null};
   if(name==='check_agent_setting') { checked.push(args); return {data:null,error:refuse?{message:refuse}:null}; }
   if(name==='log_agent_setting') { logged.push(args); return {data:null,error:null}; }
   return {data:null,error:{message:'unexpected'}};
@@ -117,9 +119,10 @@ test('a value the Engine would not count as whole days, a Contributor, and an Ag
   assert.equal((await run(fake,()=>changeAgentArchive(db,{company,agent:helper,archive:{on:true,days:7}}))).state,'notOwn');
   const contributor=sessions(fake,{refuse:'agentSettingNotAllowed'});
   assert.equal((await run(fake,()=>changeAgentArchive(contributor.db,{company,agent:lead,archive:{on:true,days:7}}))).state,'notAllowed');
-  // An Agent whose profile another Agent still runs on (moving off the main Agent's): the sweep would archive that
-  // Agent's idle Conversations too, so the page reads it as shared and the save is refused before the Engine is written.
-  const shared=sessions(fake,{agents:sharing});
+  // An Agent whose profile another Agent still runs on (moving off the main Agent's), here one this Manager is not shown:
+  // the sweep would archive that Agent's idle Conversations too, so the database's answer for the whole Company (not the
+  // Agents the person sees) reads it as shared, and the save is refused before the Engine is written.
+  const shared=sessions(fake,{agents:[rows[0]],models:[{...alone[0],choosable:false}]});
   assert.equal((await run(fake,()=>readAgentArchive(shared.db,{company,agent:lead}))).own,false);
   assert.equal((await run(fake,()=>changeAgentArchive(shared.db,{company,agent:lead,archive:{on:true,days:7}}))).state,'notOwn');
   assert.equal(writes(fake).length,0); assert.equal(logged.length+contributor.logged.length+shared.logged.length,0);
