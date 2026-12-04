@@ -2,5 +2,5 @@
  "issue": 1453,
  "date": "2026-12-04",
  "en": { "title": "A finished reply names every step, and shows the routine it made", "body": "Once a reply is in, each step your agent took reads by its own name instead of “tool_call”, a routine or card it made shows under the reply, and its tool searches read in words." },
- "ar": { "title": "الرد اللي خلص بيسمّي كل خطوة، وبيبيّن الروتين اللي عمله", "body": "لما الرد يخلص، كل خطوة عملها وكيلك بتتقري باسمها بدل “tool_call”، والروتين أو الكارت اللي عمله بيبان تحت الرد، ودوَرانه على الأدوات بيتقري بالكلام." }
+ "ar": { "title": "الرد اللي خلص بيسمّي كل خطوة، وبيبيّن الروتين اللي عمله", "body": "لما الرد يخلص، كل خطوة عملها وكيلك بتتقري باسمها بدل “tool_call”، والروتين أو البطاقة اللي عملها بيبان تحت الرد، ودوَرانه على الأدوات بيتقري بالكلام." }
 }
