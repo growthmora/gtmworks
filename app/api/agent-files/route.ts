@@ -4,6 +4,7 @@ import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { agentFileDelete, agentFileUpload, agentFolderMake, agentLibrary } from '@/lib/agent-files.mjs';
 import { libraryUploadLimit } from '@/lib/library-rules.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // The Library of an Agent (#194, #353, #1141): one folder of one of its own Engine profile's three roots — the work
 // folder, the generated images folder or the generated videos folder — each entry with its name, whether it is a folder, its size and its time. The Owner and
@@ -12,7 +13,6 @@ import { libraryUploadLimit } from '@/lib/library-rules.mjs';
 // so a hidden Agent and another Company's Agent are not found. The root is one of three names, `work`, `images` and
 // `videos`, and anything else is refused here before the Engine is asked. No answer carries an Engine address or a path on its disk,
 // and nothing of the request or the Engine is logged.
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function GET(request:NextRequest) {
  try {
@@ -22,7 +22,7 @@ export async function GET(request:NextRequest) {
   const agent=request.nextUrl.searchParams.get('agent');
   const folder=request.nextUrl.searchParams.get('folder')??'';
   const root=request.nextUrl.searchParams.get('root')??'work';
-  if(typeof company!=='string'||!uuid.test(company)||typeof agent!=='string'||!uuid.test(agent)) return reply({error:'agentLibraryInvalid'},400);
+  if(!isUuid(company)||!isUuid(agent)) return reply({error:'agentLibraryInvalid'},400);
   if(root!=='work'&&root!=='images'&&root!=='videos') return reply({error:'agentLibraryInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-files/route.ts','GET',company,user.id)) return reply({error:'agentLibraryNotAllowed'},403);
   const read=await agentLibrary(db,{company,agent,folder,root});
@@ -62,7 +62,7 @@ async function jsonWrite(request:NextRequest,method:'POST'|'DELETE',roots:string
  type Body={company?:unknown,agent?:unknown,root?:unknown,folder?:unknown,name?:unknown};
  let body:Body|null=null;
  try { const read=JSON.parse(raw) as unknown; body=read&&typeof read==='object'?read as Body:null; } catch { body=null; }
- if(!body||typeof body.company!=='string'||!uuid.test(body.company)||typeof body.agent!=='string'||!uuid.test(body.agent)) return reply({error:'agentLibraryInvalid'},400);
+ if(!body||!isUuid(body.company)||!isUuid(body.agent)) return reply({error:'agentLibraryInvalid'},400);
  const root=body.root===undefined&&method==='POST'?'work':body.root;
  if(typeof root!=='string'||!roots.includes(root)) return reply({error:'agentLibraryInvalid'},400);
  if(body.folder!==undefined&&typeof body.folder!=='string'||typeof body.name!=='string') return reply({error:'agentLibraryInvalid'},400);
@@ -98,7 +98,7 @@ export async function PUT(request:NextRequest) {
   if(request.headers.get('content-type')!=='application/octet-stream'||crossSiteWrite(request.headers)) return reply({error:'agentLibraryNotAllowed'},403);
   const params=request.nextUrl.searchParams;
   const company=params.get('company'), agent=params.get('agent'), folder=params.get('folder')??'', name=params.get('name');
-  if(!company||!uuid.test(company)||!agent||!uuid.test(agent)||!name) return reply({error:'agentLibraryInvalid'},400);
+  if(!isUuid(company)||!isUuid(agent)||!name) return reply({error:'agentLibraryInvalid'},400);
   const size=Number(request.headers.get('content-length'));
   if(!request.headers.get('content-length')||!Number.isSafeInteger(size)||size<0) return reply({error:'agentLibraryInvalid'},411);
   if(size>libraryUploadLimit) return reply({error:'agentLibraryTooLarge',limit:libraryUploadLimit},413);

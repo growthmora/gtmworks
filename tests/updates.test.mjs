@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { checkUpdate, latestStableRelease, unseenEntries, updateSource, installedVersion, ordered } from '../lib/updates.mjs';
 import { readWhatsNew } from '../lib/whats-new.mjs';
-import { repository, movingTo, mainImages } from '../lib/repository.mjs';
+import { repository } from '../lib/repository.mjs';
 
 // The files as written, before the app leaves out an entry it cannot show: each entry's own file (#1231) and the closed
 // list from before them.
@@ -21,9 +21,7 @@ const whatsNew = readWhatsNew();
 // #442: an install tells its Owners when a newer gtmworks exists on its channel, and what it brings.
 const entry = (issue, date = '2026-11-20') => ({ issue, date, en: { title: `T${issue}`, body: `B${issue}.` }, ar: { title: `ع${issue}`, body: `ج${issue}.` } });
 const local = [entry(2), entry(1)];
-const source = { api: 'https://api.test', raw: 'https://raw.test', registry: 'https://raw.test', images: mainImages };
-// The path a main build is published under once the repository has moved (#1217).
-const moved = `${movingTo}/gtmworks`;
+const source = { api: 'https://api.test', raw: 'https://raw.test', registry: 'https://raw.test', image: repository };
 // The commit the published :main image was built from; its what's-new file is read at that commit.
 const sha = '365a3b75'.padEnd(40, '0');
 // The published :main image, as an anonymous pull reads it: a token, then the index that records the commit it was built
@@ -262,37 +260,33 @@ test('what\'s new after an update: the entries this person has not seen, or, wit
 });
 
 test('the check reads this repository on GitHub unless the install names another source', () => {
- assert.deepEqual(updateSource(undefined), { api: `https://api.github.com/repos/${repository}`, raw: `https://raw.githubusercontent.com/${repository}`, registry: 'https://ghcr.io', images: mainImages });
- assert.deepEqual(updateSource('http://127.0.0.120:8643/'), { api: 'http://127.0.0.120:8643', raw: 'http://127.0.0.120:8643', registry: 'http://127.0.0.120:8643', images: mainImages });
+ assert.deepEqual(updateSource(undefined), { api: `https://api.github.com/repos/${repository}`, raw: `https://raw.githubusercontent.com/${repository}`, registry: 'https://ghcr.io', image: repository });
+ assert.deepEqual(updateSource('http://127.0.0.120:8643/'), { api: 'http://127.0.0.120:8643', raw: 'http://127.0.0.120:8643', registry: 'http://127.0.0.120:8643', image: repository });
 });
 
-// #1217: after the move a main build is published under the new owner's path, and the present owner's :main stays on
-// the last build before it. The registry stand-in answers each path as GitHub's does in the drill (#1216).
-test('a main install reads the present path while the new owner has no main image, or only a private one, with no error', async () => {
- const brings = { [`https://raw.test/${sha}/lib/whats-new.json`]: [entry(4, '2026-11-21'), ...local] };
- const none = answering({ ...published(sha), ...brings });
- // A private package: the registry refuses an anonymous token for it (403 DENIED).
- const refused = async (url, init) => url.includes(`repository:${moved}:`) ? new Response('{"errors":[{"code":"DENIED"}]}', { status: 403 }) : none(url, init);
- for (const fetch of [none, refused]) {
-  assert.deepEqual((await checkUpdate({ installed: 'main', local, source, fetch }))?.entries, [entry(4, '2026-11-21')]);
- }
-});
-
-test('a newer public main image under the new owner is the one offered', async () => {
+// #1222: the move to the organization is done (#1218), so a main build is read from the repository's own image path alone,
+// and no other owner's path is asked for, also when the repository's own has no image this machine can read.
+test('a main install reads the repository\'s own image path and no other', async () => {
  const after = '7'.repeat(40);
- const fetch = answering({ ...published(sha), ...published(after, moved),
-  [`https://raw.test/${sha}/lib/whats-new.json`]: local,
-  [`https://raw.test/${after}/lib/whats-new.json`]: [entry(5, '2026-12-03'), ...local] });
- assert.deepEqual(await checkUpdate({ installed: 'main', local, source, fetch }), { version: 'main', date: '2026-12-03', entries: [entry(5, '2026-12-03')] });
+ const asked = [];
+ const table = answering({ ...published(sha), ...published(after, 'another-owner/gtmworks'),
+  [`https://raw.test/${sha}/lib/whats-new.json`]: [entry(4, '2026-11-21'), ...local] });
+ const fetch = async (url, init) => { asked.push(url); return table(url, init); };
+ assert.deepEqual((await checkUpdate({ installed: 'main', local, source, fetch }))?.entries, [entry(4, '2026-11-21')]);
+ const registry = asked.filter(url => /\/token\?|\/v2\//.test(url));
+ assert.ok(registry.length > 0);
+ for (const url of registry) assert.ok(url.includes(`${repository}`) && !url.includes('another-owner'), url);
+ // A private package (403) or none at all (404) is an error the check reports, never a turn to another path.
+ const refused = async url => url.includes(`repository:${repository}:`) ? new Response('{"errors":[{"code":"DENIED"}]}', { status: 403 }) : table(url);
+ await assert.rejects(checkUpdate({ installed: 'main', local, source, fetch: refused }), /403/);
+ await assert.rejects(checkUpdate({ installed: 'main', local, source, fetch: answering({ ...published(after, 'another-owner/gtmworks') }) }));
 });
 
-test('a main build older than the installed one is never offered, from either path', async () => {
+test('a main build older than the installed one is never offered', async () => {
  const older = '6'.repeat(40);
  // It lacks an entry this install has: nothing it carries is new here.
- const lacking = { [`https://raw.test/${older}/lib/whats-new.json`]: [entry(1)] };
- for (const image of [moved, repository]) {
-  assert.equal(await checkUpdate({ installed: 'main', local, source, fetch: answering({ ...published(older, image), ...lacking }) }), null, image);
- }
+ const fetch = answering({ ...published(older), [`https://raw.test/${older}/lib/whats-new.json`]: [entry(1)] });
+ assert.equal(await checkUpdate({ installed: 'main', local, source, fetch }), null);
 });
 
 // #616: About names the installed version as the image knows it: a release by its tag, a main build as main, and a

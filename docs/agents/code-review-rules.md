@@ -2,6 +2,7 @@
 
 ## The issue is the contract
 - The PR matches its spec and tickets: flag an acceptance item with no code or test in the diff, and code that goes beyond the spec.
+- The ticket's acceptance list, the Hermes charter included, is ticked in the PR's body with where each line was proved (#1332): flag a line left unticked, or ticked with no test, file and line, or screenshot named, and any change to Hermes's own code or its Engine image (ADR 0044).
 
 ## Existing tests keep their meaning
 - Flag an existing test that is deleted, skipped or loosened so it no longer proves what it proved, and a refreshed screenshot baseline with no matching screen change in the diff.

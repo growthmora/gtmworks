@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { agentFilePreview } from '@/lib/agent-files.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // One file of an Agent's Library, read for the preview dialog (#195): the first part of a text file with its type, its
 // whole size and whether more follows, and for a picture its type alone — the dialog draws it through the download route.
@@ -11,7 +12,6 @@ import { agentFilePreview } from '@/lib/agent-files.mjs';
 // (#353, #1141), refused here when it is none of them; the folder and the name pass #194's path guard before the Engine is asked:
 // `..`, an absolute path, a name outside the root and a link out of it are refused. The answer carries the file's name
 // and type only — never an Engine address or a path on its disk.
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function GET(request:NextRequest) {
  try {
@@ -22,7 +22,7 @@ export async function GET(request:NextRequest) {
   const folder=request.nextUrl.searchParams.get('folder')??'';
   const name=request.nextUrl.searchParams.get('name')??'';
   const root=request.nextUrl.searchParams.get('root')??'work';
-  if(typeof company!=='string'||!uuid.test(company)||typeof agent!=='string'||!uuid.test(agent)) return reply({error:'agentLibraryInvalid'},400);
+  if(!isUuid(company)||!isUuid(agent)) return reply({error:'agentLibraryInvalid'},400);
   if(root!=='work'&&root!=='images'&&root!=='videos') return reply({error:'agentLibraryInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-files/preview/route.ts','GET',company,user.id)) return reply({error:'agentLibraryNotAllowed'},403);
   const read=await agentFilePreview(db,{company,agent,folder,name,root});

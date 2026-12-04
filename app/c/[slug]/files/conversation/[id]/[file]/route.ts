@@ -1,8 +1,8 @@
 import { supabase } from '@/lib/supabase';
 import { attachmentHeaders } from '@/lib/attachments.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import { uuid } from '@/lib/conversations';
 import { readConversationFile } from '@/lib/conversation-messages';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // One file of a Conversation whose messages are the Engine's (#880), by its key under its message: a person's image,
 // read from the message in the Engine's session that carried it to the Agent, or a file the Agent's reply named by a
@@ -17,7 +17,7 @@ const notNow=()=>new Response('Could not be read now',{status:503,headers:{'Retr
 
 export async function GET(_request:Request,{params}:{params:Promise<{slug:string,id:string,file:string}>}) {
  const {slug,id,file}=await params;
- if(!uuid.test(id)) return notFound();
+ if(!isUuid(id)) return notFound();
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
  if(!user) return notFound();
  const company=await db.from('companies').select('id').eq('slug',slug).maybeSingle();

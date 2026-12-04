@@ -8,7 +8,7 @@ and results; agents run in Hermes, which the install includes. English and Arabi
 On a Linux server with Docker, run:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/omarabdo516/gtmworks/main/scripts/get.sh | sh
+curl -fsSL https://raw.githubusercontent.com/growthmora/gtmworks/main/scripts/get.sh | sh
 ```
 
 It installs the latest stable release into `~/gtmworks`: it downloads that
@@ -525,7 +525,7 @@ rules on tags and branches limit that, not a workflow file. The repository's act
 tag ruleset `release tags: admins only` lets only repository admins create, move or
 delete a `v*` tag; the release workflow relies on that rule and adds no credential
 of its own. Each such tag
-publishes the image `ghcr.io/omarabdo516/gtmworks:X.Y.Z` for
+publishes the image `ghcr.io/growthmora/gtmworks:X.Y.Z` for
 `linux/amd64` and `linux/arm64`, and a GitHub Release with two files:
 `docker-compose.install.yml`, which pins every image by digest, and `install.sh`.
 Published releases are immutable (the repository's immutable releases setting):
@@ -553,7 +553,7 @@ its two files from that release. CI points both at local test releases instead w
 `GTMWORKS_GET` (the address of main's `get.sh`, read for a build whose image carries none); `scripts/get.sh`
 describes them.
 
-The first push creates the package `ghcr.io/omarabdo516/gtmworks` **private**, and
+The first push creates the package `ghcr.io/growthmora/gtmworks` **private**, and
 nothing in the workflow can change that. Its owner makes it public once: on GitHub,
 open the package's **Package settings**, choose **Change visibility** and set it to
 **Public**. Until then a release's install test stops on its anonymous read, and

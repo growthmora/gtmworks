@@ -359,7 +359,7 @@ function loadRoute(store) {
   '@/lib/route-permissions.mjs':{routeAllowed:async()=>true},
   '@/lib/agent-memory.mjs':store,
  };
- runInNewContext(outputText,{exports,require:name=>imports[name]??require(name),URL,URLSearchParams,Error,Response,Request,Headers,process});
+ runInNewContext(outputText,{exports,require:name=>imports[name]??require(name.replace(/^@\//,'../')),URL,URLSearchParams,Error,Response,Request,Headers,process});
  return exports;
 }
 const put=(route,body)=>route.PUT(new (require('next/server').NextRequest)('http://app.test/api/agent-memory',{method:'PUT',headers:{'content-type':'application/json'},body}));

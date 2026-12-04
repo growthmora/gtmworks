@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { applyCompanySetting } from '@/lib/company-apply.mjs';
-import { uuid } from '@/lib/conversations';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // An Administrator applies a Fallback model, or None, to every Agent of the Company (#937, spec #935): it is written into
 // each Agent's profile in the Engine and read back, and nothing is stored (lib/company-apply.mjs). The answer names each
@@ -19,7 +19,7 @@ export async function POST(request:NextRequest) {
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'fallbackNotAllowed'},403);
   const raw=await request.text(); if(raw.length>2000) return reply({error:'fallbackInvalid'},400);
   const body=JSON.parse(raw);
-  if(typeof body?.company!=='string'||!uuid.test(body.company)||!(body.value===null||typeof body.value==='string')) return reply({error:'fallbackInvalid'},400);
+  if(!isUuid(body?.company)||!(body.value===null||typeof body.value==='string')) return reply({error:'fallbackInvalid'},400);
   if(!await routeAllowed(db,'app/api/fallback-model/route.ts','POST',body.company,user.id)) return reply({error:'fallbackNotAllowed'},403);
   const result=await applyCompanySetting(db,{company:body.company,setting:'fallbackModel',value:body.value});
   if(result.state!=='applied') { const [error,status]=refused[result.state]??['fallbackFailed',502]; return reply({error},status); }

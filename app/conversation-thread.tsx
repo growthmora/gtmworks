@@ -11,7 +11,7 @@ import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReplyFiles } from '@/app/reply-files';
 import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
-import type { ConversationMessage, LeadCard, RunStepCard, RunStepSignIn } from '@/lib/conversations';
+import { isAsked, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn } from '@/lib/conversations';
 import { signInToApp } from '@/app/app-sign-in';
 import { appByKey } from '@/lib/app-catalogue.mjs';
 import { appsChanged } from '@/app/company-apps-read';
@@ -170,7 +170,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // A message just sent sets the Agent working at once (#756), a typed answer to the question it waits on too.
  const working=(pending&&!record.asking)||messages.some(message=>message.kind==='sending'&&!message.ended)||!!engineLive?.working;
  // The reply's wait is measured where the Run's end is seen live (lib/waits useReplyWait, #1066).
- const newest=messages.findLast(message=>message.author==='agent')?.id??null;
+ const newest=messages.findLast(message=>message.author==='agent'&&!isAsked(message))?.id??null;
  // The open Run's steps are its own live read's (#876), which the Conversation's view follows.
  const steps=engineLive.view;
  const landing=useLanding({working,live:steps,newest});
@@ -189,7 +189,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  let liveAt=messages.length;
  while(liveAt>0&&messages[liveAt-1].author==='person'&&queuedBehind(messages[liveAt-1])) liveAt--;
  const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveAt),<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply}>{engineLive?.card}</LiveTurn>,...turns.slice(liveAt)];
- const rise=(index:number)=>rises(drawn[index])&&!(messages[index].author==='agent'&&landing.landed(messages[index].id))?' msg-in':'';
+ // A question the Agent asked (#1328) is drawn from the session once its live card was, or as the chat opens: it never
+ // rises in again, nor does its card.
+ const rise=(index:number)=>rises(drawn[index])&&!isAsked(messages[index])&&!(messages[index].author==='agent'&&landing.landed(messages[index].id))?' msg-in':'';
  // The sender's face: the Conversation's Agent's, or the one the message itself names — a job command's answer is the
  // target Agent's, drawn with its own face (#358).
  // A file of the Conversation (#880), by its key under its message in the Engine's session.
@@ -241,7 +243,10 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
        which the Conversation still gave. */}
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
    {message.cards?.map(card=>card.kind==='made'?<Fragment key={card.agent.id}><MadeCard slug={slug} agent={card.agent} fresh={rises(madeArrival(message,card.agent.id))}/>{card.agent.fresh&&<AgentMadeToast company={company} slug={slug} agent={card.agent}/>}</Fragment>
-    :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!drawnCards.has(card.card.id)} chips={record.lead===true} may={record.permit}/>)}
+    :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!isAsked(message)&&!drawnCards.has(card.card.id)} chips={record.lead===true} may={record.permit}/>)}
+   {/* A turn its person stopped (#1330) keeps the stop note under what it did, read from the Engine's session on every
+       read; the newest one, just stopped here, takes over the line under the transcript and its Try again. */}
+   {message.stopped&&<StopNote said={!!message.body.trim()} agent={message.author_name} again={writer&&index===messages.length-1&&engineLive?.ending&&engineLive.stopped?engineLive.again:undefined}/>}
   </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}</Fragment>))}
   </ol>
   {working&&!waitsOnPerson&&<WorkingLine view={live} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}
@@ -251,12 +256,21 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    ?<p className="note convo-status" role="alert" data-outcome={modelOutcome(modelCause)}><ModelLine cause={modelCause} agent={record.modelRefused?.agent??conversation.agent_name} slug={slug} owner={(record.noModel??record.modelRefused)?.owner===true} resets={record.modelRefused?.resetsAt} ranOut={record.modelRefused?.ranOut}/></p>
    // A Conversation on the Engine (#879): the reply did not finish, or none came, and Try again sends the words again.
    // A Run its person stopped (#878; design-reference: stopRun's note): it stopped mid-reply, or before it replied.
-   :engineLive?.ending&&engineLive.stopped?<p className="note note--icon convo-status" role="status" data-outcome="stopped"><ShellIcon name="stop" className="note__icon"/><span>{cb(engineLive.stopped==='reply'?'conversationStoppedMidReply':'conversationStoppedBefore',conversation.agent_name)}
-    {writer&&engineLive.again&&<> <button type="button" className="link-btn" onClick={engineLive.again}>{c('conversationTryAgain')}</button></>}</span></p>
+   // Once the transcript holds the stopped turn, its own note says it (#1330), and this line is not drawn twice.
+   :engineLive?.ending&&engineLive.stopped?(messages.at(-1)?.stopped?null:<StopNote status said={engineLive.stopped==='reply'} agent={conversation.agent_name} again={writer?engineLive.again:undefined}/>)
    :engineLive?.ending?<p className="note convo-status" role="alert" data-outcome="unfinished">{c('conversationNotFinished')}
     {writer&&engineLive.again&&<> <button type="button" className="link-btn" onClick={engineLive.again}>{c('conversationTryAgain')}</button></>}</p>
    :<p className="note convo-status" role="alert">{t('conversationReplyFailed')}</p>)}
  </>;
+}
+
+// A Run its person stopped (#878; design-reference: stopRun's note): it stopped mid-reply, or before it replied, and
+// Try again sends the person's message again. Under the transcript while the Run's end is seen live (`status`), and in
+// the stopped turn itself once the Engine's session holds it (#1330).
+function StopNote({said,agent,again,status=false}:{said:boolean,agent:string,again?:()=>void,status?:boolean}) {
+ const {c,cb}=useConversationText();
+ return <p className={`note note--icon${status?' convo-status':''}`} role={status?'status':undefined} data-outcome="stopped"><ShellIcon name="stop" className="note__icon"/><span>{cb(said?'conversationStoppedMidReply':'conversationStoppedBefore',agent)}
+  {again&&<> <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></>}</span></p>;
 }
 
 // What goes under the messages (design-reference: composerHTML): the composer for a person who may write, whose stop

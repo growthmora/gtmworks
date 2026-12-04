@@ -6,6 +6,11 @@ import { AgentMemory, type AgentMemoryProps } from '@/app/agent-memory';
 import { StandingPermissions } from '@/app/standing-permissions';
 import type { MemoryNote } from '@/lib/engine.mjs';
 import type { StandingPermission } from '@/lib/standing-permissions.mjs';
+import type { ConversationFile } from '@/lib/conversation-messages';
+import { fileSize } from '@/lib/agent-details.mjs';
+import { named } from '@/lib/bidi';
+import { ShellIcon } from '@/components/shell-icon';
+import { FeedDay } from '@/app/c/[slug]/log/log-client';
 
 // The parts of an Agent's details its Engine keeps (ADR 0030, #769): each is read from the browser when it is shown,
 // so the details draw at once from what gtmworks stores and no part waits on another. The Memory tab shows the
@@ -54,4 +59,35 @@ export function AgentPermissionsPart({company,agent,canRevoke}:{company:string,a
  const [read]=usePart(`/api/agent-permissions?company=${company}&agent=${agent}`,permissionsOf);
  if(read.state!=='found'||!read.value.length) return null;
  return <StandingPermissions company={company} agent={agent} permissions={read.value} canRevoke={canRevoke} returnTo="dp-settings"/>;
+}
+
+const filesOf=(body:unknown)=>{ const read=body as {files?:unknown}; return Array.isArray(read?.files)?read.files as ConversationFile[]:null; };
+// A file's kind as its row names it: a person's image is an image, an Agent's file its name's own extension.
+const kindOf=(file:ConversationFile,t:(key:string)=>string)=>file.author==='person'?t('conversationFileImage'):/\.([A-Za-z0-9]{1,8})$/.exec(file.name)?.[1].toUpperCase()??t('conversationFileKind');
+// The Files tab of a Conversation (#1331; design-reference: filesTabHTML's rows): every file attached to one of its
+// messages, the person's and the Agent's, newest first, read from the Engine's session when the tab is shown
+// (GET /c/<slug>/files/conversation/<id>, ADR 0030). Each opens or downloads by the thread's own route, as its chip does
+// (app/reply-files.tsx); one that cannot be read now, or that its folder no longer holds, says so by its name.
+export function ConversationFilesPart({slug,conversation,agentName}:{slug:string,conversation:string,agentName:string}) {
+ const {t}=useI18n();
+ const [read]=usePart(`/c/${slug}/files/conversation/${conversation}`,filesOf);
+ const files=read.state==='found'?read.value:null;
+ const href=(file:ConversationFile)=>`/c/${slug}/files/conversation/${conversation}/${file.key}`;
+ return <section className="dp-sec" aria-labelledby="dp-files-h" aria-busy={read.state==='loading'||undefined}>
+  <h3 className="dp-label" id="dp-files-h"><span>{t('agentFiles')}{files&&<> <span className="muted num">{files.length}</span></>}</span></h3>
+  {read.state==='loading'?<><span className="sr-only">{t('conversationFilesLoading')}</span>
+   <div className="panel-card sk-hold" aria-hidden="true">{[70,55].map((width,at)=><div key={at} className="panel-row"><div className="sk-msg" style={{width:'100%'}}><div className="sk sk-line" style={{width:`${width}%`}}/></div></div>)}</div></>
+  :!files?<div className="panel-card"><p className="panel-empty">{t('conversationFilesUnread')}</p></div>
+  :!files.length?<div className="panel-card"><p className="panel-empty">{t('agentFilesEmpty',agentName)}</p></div>
+  :<ul className="panel-card">{files.map(file=><li key={file.key} className="panel-row" data-file={file.key}>
+   <span className="panel-row__icon"><ShellIcon name="file"/></span>
+   <span className="panel-row__text">
+    <span className="panel-row__t od-truncate" title={file.name}>{file.state==='found'
+     ?<a className="dp-file" href={href(file)} target="_blank" rel="noreferrer" download={file.image?undefined:file.name} aria-label={t('attachOpen',file.name)}><bdi dir="auto">{file.name}</bdi></a>
+     :<bdi dir="auto">{file.name}</bdi>}</span>
+    <span className="panel-row__d">{file.state==='found'
+     ?<>{kindOf(file,t)}{file.size!==null&&<> · <span className="num">{fileSize(file.size)}</span></>} · <FeedDay value={file.at}/></>
+     :named(t,file.state==='gone'?'conversationFileGone':'replyFileNotNow',file.name)}</span>
+   </span></li>)}</ul>}
+ </section>;
 }

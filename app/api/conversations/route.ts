@@ -5,7 +5,6 @@ import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { uuid } from '@/lib/conversations';
 import { bodyLengthRefused, conversationFilesProblem, fileRefusal, maxRequestBytes } from '@/lib/attachments.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-messages';
@@ -14,6 +13,7 @@ import { sendToEngine } from '@/lib/conversation-send';
 import { answerEngineRun, permitEngineRun, stopEngineRun } from '@/lib/conversation-steer';
 import { getI18n } from '@/lib/i18n-server';
 import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
+import { isUuid } from '@/lib/uuid.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -41,7 +41,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
   const asked=readyRoleAsk((await getI18n()).language,body.role,companyName);
   body={...body,message:asked};
  }
- if(![body.conversation,body.sendKey].every(value=>typeof value==='string'&&uuid.test(value))||body.agent!==undefined&&(typeof body.agent!=='string'||!uuid.test(body.agent))) return refuse('conversationFailed',400);
+ if(![body.conversation,body.sendKey].every(isUuid)||body.agent!==undefined&&!isUuid(body.agent)) return refuse('conversationFailed',400);
  if(body.card!==undefined) return refuse('conversationFailed',400);
  if(body.rerun!==undefined&&body.rerun!==true&&body.rerun!=='true') return refuse('conversationFailed',400);
  if(body.messageId!==undefined&&!(typeof body.messageId==='number'&&Number.isSafeInteger(body.messageId)&&body.messageId>=0)&&!(typeof body.messageId==='string'&&/^\d{1,15}$/.test(body.messageId))) return refuse('conversationFailed',400);
@@ -72,7 +72,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
 // Stop (#878): the browser names the Run it follows, and only the Conversation's person stops it, with the Run's own
 // stop (lib/conversation-steer.ts checks the Run against the row and the Run's own record).
 async function stop(db:Database,body:Record<string,unknown>) {
- if(typeof body.conversation!=='string'||!uuid.test(body.conversation)||!runId(body.run)) return refuse('conversationFailed',400);
+ if(!isUuid(body.conversation)||!runId(body.run)) return refuse('conversationFailed',400);
  return steered(await stopEngineRun(db,{company:body.company as string,conversation:body.conversation,run:body.run}));
 }
 
@@ -82,7 +82,7 @@ async function stop(db:Database,body:Record<string,unknown>) {
 async function answer(db:Database,body:Record<string,unknown>) {
  const isChoiceIndex=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<4;
  const picks=Array.isArray(body.choice)&&body.choice.length>=1&&body.choice.length<=4&&body.choice.every(isChoiceIndex)?body.choice as number[]:null;
- if(typeof body.conversation!=='string'||!uuid.test(body.conversation)||!runId(body.run)||!askedId(body.question)) return refuse('conversationFailed',400);
+ if(!isUuid(body.conversation)||!runId(body.run)||!askedId(body.question)) return refuse('conversationFailed',400);
  const given=typeof body.text==='string'?(body.text.trim()&&body.text.length<=20000?{text:body.text}:null):isChoiceIndex(body.choice)?{pick:body.choice}:picks?{picks}:null;
  if(!given) return refuse('conversationFailed',400);
  return steered(await answerEngineRun(db,{company:body.company as string,conversation:body.conversation,run:body.run,question:body.question,answer:given}));
@@ -92,7 +92,7 @@ async function answer(db:Database,body:Record<string,unknown>) {
 // the request the Engine gave it. Only the Conversation's person decides; "Always allow" from a Role that may not send
 // it is refused (permission_choices) before the Engine is asked. Nothing of the request is logged.
 async function permit(db:Database,body:Record<string,unknown>) {
- if(typeof body.conversation!=='string'||!uuid.test(body.conversation)||!runId(body.run)||!askedId(body.permission)||!permissionChoices.includes(body.choice)) return refuse('conversationFailed',400);
+ if(!isUuid(body.conversation)||!runId(body.run)||!askedId(body.permission)||!permissionChoices.includes(body.choice)) return refuse('conversationFailed',400);
  return steered(await permitEngineRun(db,{company:body.company as string,conversation:body.conversation,run:body.run,permission:body.permission,choice:body.choice as PermissionChoice}));
 }
 
@@ -157,7 +157,7 @@ async function respond(request:NextRequest) {
    const raw=await request.text(); if(raw.length>24000) return refuse('conversationFailed',400);
    body=JSON.parse(raw);
   }
-  if(typeof body.company!=='string'||!uuid.test(body.company)) return refuse('conversationFailed',400);
+  if(!isUuid(body.company)) return refuse('conversationFailed',400);
   const {data:company}=await db.from('companies').select('id,name').eq('id',body.company).maybeSingle();
   if(!company) return refuse('conversationNotFound',404);
   // The route's permission (lib/route-permissions.mjs), with the role read now: a Viewer's send is refused here, and
@@ -170,8 +170,8 @@ async function respond(request:NextRequest) {
    const {data:agents}=writer?await db.from('hermes_agents').select('id,connection_id,name,is_default').eq('company_id',body.company).order('name'):{data:[]};
    return reply({writer:!!writer,agents:agents||[]});
   }
-  if(body.intent==='read') return typeof body.conversation==='string'&&uuid.test(body.conversation)?await messages(db,user.id,body.company,body.conversation,body.offset,body.limit):refuse('conversationNotFound',404);
-  if(body.intent==='usage') return typeof body.conversation==='string'&&uuid.test(body.conversation)?await usage(db,user.id,body.company,body.conversation):refuse('conversationNotFound',404);
+  if(body.intent==='read') return isUuid(body.conversation)?await messages(db,user.id,body.company,body.conversation,body.offset,body.limit):refuse('conversationNotFound',404);
+  if(body.intent==='usage') return isUuid(body.conversation)?await usage(db,user.id,body.company,body.conversation):refuse('conversationNotFound',404);
   return refuse('conversationFailed',400);
  } catch { logActionFailure('conversation',new Error('Conversation request failed')); return refuse('conversationFailed',400); }
 }

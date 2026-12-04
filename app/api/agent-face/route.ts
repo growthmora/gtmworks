@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { uuid } from '@/lib/conversations';
 import { seeAgentFailure, wakeAgent, type FailurePlace } from '@/lib/agent-face-states';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // The reader opened a place or an Agent's chat (#699; app/sidebar-live OpenedHere): a failure of an Agent in that
 // Conversation is seen by them (see_agent_failure), and the Agent whose chat they opened wakes for them
@@ -14,7 +14,7 @@ const placeOf=(value:unknown):FailurePlace|null|undefined=>{
  if(value===undefined) return null;
  const place=value as Record<string,unknown>|null;
  if(!place||typeof place!=='object'||Object.keys(place).length!==1) return undefined;
- if(typeof place.conversation==='string'&&uuid.test(place.conversation)) return {conversation:place.conversation};
+ if(isUuid(place.conversation)) return {conversation:place.conversation};
  return undefined;
 };
 export async function POST(request:NextRequest) {
@@ -25,8 +25,8 @@ export async function POST(request:NextRequest) {
  const place=placeOf(body?.place);
  const agent=body?.agent;
  // A Company, and at least one of a place (a failure seen there) and an Agent (its chat opened), each well formed.
- const company=typeof body?.company==='string'&&uuid.test(body.company)?body.company:null;
- const agentWell=agent===undefined||typeof agent==='string'&&uuid.test(agent);
+ const company=isUuid(body?.company)?body.company:null;
+ const agentWell=agent===undefined||isUuid(agent);
  const askedSomething=!!place||agent!==undefined;
  if(!company||place===undefined||!agentWell||!askedSomething) return reply({error:'Invalid request'},400);
  if(!await routeAllowed(db,'app/api/agent-face/route.ts','POST',company,user.id)) return reply({error:'Not allowed'},403);

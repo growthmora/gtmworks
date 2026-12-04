@@ -36,7 +36,7 @@ const [permissions,service,attachments,appOrigin,libraryRules]=[await import('..
 function load(file,imports,globals={}) {
  const exports={};
  const {outputText}=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
- runInNewContext(outputText,{exports,require:name=>({'@/lib/library-rules.mjs':libraryRules,...imports})[name] ?? require(name),URL,URLSearchParams,Error,Response,Request,Headers,process,...globals});
+ runInNewContext(outputText,{exports,require:name=>({'@/lib/library-rules.mjs':libraryRules,...imports})[name]??require(name.replace(/^@\//,'../')),URL,URLSearchParams,Error,Response,Request,Headers,process,...globals});
  return exports;
 }
 

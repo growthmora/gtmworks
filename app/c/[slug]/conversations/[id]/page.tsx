@@ -9,7 +9,7 @@ import { companyOf, companyReader } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
 import ConversationView, { EngineLoaded } from './conversation';
 import { OpenedHere } from '@/app/sidebar-live';
-import { conversationColumns, faceOf, uuid } from '@/lib/conversations';
+import { conversationColumns, faceOf } from '@/lib/conversations';
 import { conversationTitle } from '@/lib/conversation-title.mjs';
 import { sessionFor } from '@/lib/conversation-list';
 import { conversationFrame } from '@/lib/conversation-frame';
@@ -22,6 +22,7 @@ import { companyHasModel } from '@/lib/provider-keys.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // Only the person who started a conversation can read it; everyone else, in this company or another, gets not found.
 // ?tab=<key> opens the Agent's details on that tab.
@@ -31,10 +32,10 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  // The person's own Companies and the Conversation are read beside the sign-in check (RLS reads nothing without one),
  // and the Conversation is then held to the Company in the address.
  const [{t,language},reader,{data:found}]=await Promise.all([getI18n(),companyOf(slug),
-  uuid.test(id)?db.from('conversations').select(`${conversationColumns},company_id,open_runs,unseen_run,lead_opening`).eq('id',id).maybeSingle():{data:null}]);
+  isUuid(id)?db.from('conversations').select(`${conversationColumns},company_id,open_runs,unseen_run,lead_opening`).eq('id',id).maybeSingle():{data:null}]);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/conversations/${id}`)}`);
  const {user,company}=reader;
- if(!company||!uuid.test(id)) notFound();
+ if(!company||!isUuid(id)) notFound();
  const conversation=found?.company_id===company.id?found:null;
  if(!conversation) notFound();
  markOpen('frame',timing);
@@ -48,7 +49,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  // reads go out now with them, not after the frame's reads (decision 0042): they are the page's longest, and the page
  // has loaded only once they are drawn.
  const agentRead=conversation.agent_id?db.from('hermes_agents').select(`id,connection_id,name,speciality,is_default,${madeColumns}`).eq('id',conversation.agent_id).eq('company_id',company.id).maybeSingle():Promise.resolve({data:null});
- const details=conversation.agent_id?agentDetails(db,{company:company.id,agent:conversation.agent_id,name:Promise.resolve(agentRead).then(({data})=>data?.name??''),slug,me:user.id,role:readerRead.then(read=>read?.role||''),tab}).finally(()=>markOpen('details',timing)):null;
+ const details=conversation.agent_id?agentDetails(db,{company:company.id,agent:conversation.agent_id,name:Promise.resolve(agentRead).then(({data})=>data?.name??''),slug,me:user.id,role:readerRead.then(read=>read?.role||''),tab,conversation:conversation.id}).finally(()=>markOpen('details',timing)):null;
  // Handed to the screen only while the Agent is attached; a detached Agent's details are read and dropped.
  details?.catch(()=>{});
  // The frame's reads go out together: each is one round trip, and on a busy machine a chain of them is what makes the

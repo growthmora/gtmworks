@@ -1,0 +1,6 @@
+{
+ "issue": 1328,
+ "date": "2026-12-03",
+ "en": { "title": "A question you answered stays in the chat", "body": "When an agent asks you a question in a chat, the question now stays where it was asked, with the answer you gave, while the agent works and every time you come back. A question nobody answered shows as closed." },
+ "ar": { "title": "السؤال اللي جاوبته بيفضل في الشات", "body": "لما وكيل يسألك سؤال في الشات، السؤال بقى بيفضل مكانه بالإجابة اللي اخترتها، وهو شغال وكل ما ترجع للشات. والسؤال اللي محدش جاوبه بيبان إنه اتقفل." }
+}

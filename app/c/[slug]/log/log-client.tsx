@@ -40,6 +40,12 @@ export function FeedWhen({value,className='feed__m'}:{value:string,className?:st
  return <time className={className} dateTime={value} data-utc={zone}>{name(dayOf(value,zone))} · {time}</time>;
 }
 
+// The day alone, named as the log names it: a Conversation's file says the day it was sent (#1331).
+export function FeedDay({value,className}:{value:string,className?:string}) {
+ const {zone,name}=useDayName();
+ return <time className={className} dateTime={value} data-utc={zone}>{name(dayOf(value,zone))}</time>;
+}
+
 type Option={value:string,label:string};
 // Who did it (design-reference: lgp-tools). A choice reloads the page with the filter in its address, so a filtered log
 // can be shared and the server reads only the matching rows. The reference's Card filter named the old board's Cards,

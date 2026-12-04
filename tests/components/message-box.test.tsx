@@ -264,6 +264,50 @@ test('the "+" menu attaches a file: two images become chips, one cross takes one
  await expect.element(screen.getByText('cover.png')).not.toBeInTheDocument();
 });
 
+// #1327: each attached image is a small thumbnail of itself, read in the browser from the picked file, and pressing it
+// opens the image large in the preview dialog before sending; closing gives the keyboard back to the thumbnail and leaves
+// the text and the other images as they were. Nothing is sent or uploaded on the way.
+test('an attached image is a thumbnail of itself that opens large, and closing it gives the composer back untouched', async () => {
+ const fetching = vi.fn(); vi.stubGlobal('fetch', fetching);
+ const send = vi.fn<Send>(async () => null);
+ const screen = await box({ send });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'which one?');
+ await picked([image('cover.png'), image('logo.png')]);
+ const thumb = screen.getByRole('button', { name: 'Preview cover.png' });
+ await expect.element(thumb).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Preview logo.png' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Remove cover.png' })).toBeVisible();
+ expect(thumb.element().querySelector('img')?.src).toMatch(/^blob:/);
+ await thumb.click();
+ const dialog = screen.getByRole('dialog', { name: 'cover.png' });
+ await expect.element(dialog).toBeVisible();
+ expect(dialog.element().querySelector('img')?.src).toMatch(/^blob:/);
+ await dialog.getByRole('button', { name: 'Close' }).click();
+ await expect.element(dialog).not.toBeInTheDocument();
+ await expect.element(thumb).toHaveFocus();
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('which one?');
+ await expect.element(screen.getByRole('button', { name: 'Preview logo.png' })).toBeVisible();
+ // Escape closes it too, with the keyboard back on the thumbnail it opened from.
+ await screen.getByRole('button', { name: 'Preview logo.png' }).click();
+ await expect.element(screen.getByRole('dialog', { name: 'logo.png' })).toBeVisible();
+ await userEvent.keyboard('{Escape}');
+ await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: 'Preview logo.png' })).toHaveFocus();
+ expect(send).not.toHaveBeenCalled();
+ expect(fetching).not.toHaveBeenCalled();
+ // The image read for the thumbnail is let go once it is taken off.
+ const revoking = vi.spyOn(URL, 'revokeObjectURL');
+ await screen.getByRole('button', { name: 'Remove cover.png' }).click();
+ await expect.element(screen.getByRole('button', { name: 'Preview cover.png' })).not.toBeInTheDocument();
+ expect(revoking).toHaveBeenCalled();
+});
+
+test('in Arabic the thumbnail is named for the file in Arabic', async () => {
+ const screen = await box({ send: async () => null }, 'ar');
+ await picked([image('غلاف.png')]);
+ await expect.element(screen.getByRole('button', { name: 'اعرض غلاف.png' })).toBeVisible();
+});
+
 test('a file the Agent cannot read is refused before anything is added, and the line says why', async () => {
  const send = vi.fn<Send>(async () => null);
  const screen = await box({ send });

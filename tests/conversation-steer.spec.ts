@@ -59,10 +59,12 @@ const openedLong=async(page:Page,turns:number)=>{
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
 const reply=(page:Page)=>page.locator('.msg[data-author=agent]').last();
 
-test('Stop ends the open Run and the reply shows as stopped',async({page})=>{
- test.setTimeout(120000);
+test('Stop ends the open Run, and the stopped turn keeps its steps, its words and its note in the Conversation',async({page,context})=>{
+ test.setTimeout(150000);
+ const before=counted();
  const conversation=await opened(page);
  fake.settings.livePace=400;
+ fake.settings.liveSteps=input=>input.includes('plan')?[{tool:'web_search',preview:'last week'},{tool:'read_file',preview:'plan.md'}]:[];
  fake.settings.reply=()=>'One two three four five six seven eight nine ten';
  await send(page,'Write the long plan');
  const writing=page.locator('li[data-live] [data-writing]');
@@ -74,11 +76,72 @@ test('Stop ends the open Run and the reply shows as stopped',async({page})=>{
  await expect(stoppedLine.getByRole('button',{name:'Try again'})).toBeVisible();
  expect(fake.settings.runs.at(-1)!.stopped).toBe(true);
  await expect.poll(()=>list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{timeout:10000}).toEqual([]);
- // The next message is a new Run, and the stopped line goes.
+ // #1330: the turn is drawn from the Engine's session as a finished one is, its words above the one stop note.
+ const stopped=page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=stopped]')});
+ await expect(stopped).toHaveCount(1,{timeout:20000});
+ await expect(page.locator('[data-outcome=stopped]')).toHaveCount(1);
+ const turnHolds=async(turn:typeof stopped)=>{
+  await expect(turn.locator('.sender')).toContainText('Ads');
+  await expect(turn.locator('.steps__toggle')).toHaveText(/^Used 2 tools/);
+  await expect(turn.locator('.bubble--agent')).toHaveText(/^One two/);
+  await expect(turn.locator('[data-outcome=stopped]')).toContainText('Stopped. Ads stopped mid-reply');
+ };
+ await turnHolds(stopped);
+ await stopped.locator('.steps__toggle').click();
+ await expect(stopped.locator('.step')).toHaveCount(2);
+ // The next message is a new Run; the stopped turn stays with its note, which no longer offers to send it again.
+ fake.settings.liveSteps=()=>[];
  fake.settings.reply=input=>`Reply to: ${input}`;
  await send(page,'Short one');
  await expect(reply(page)).toHaveText(/Reply to: Short one/,{timeout:30000});
- await expect(page.locator('[data-outcome=stopped]')).toHaveCount(0);
+ await turnHolds(stopped);
+ await expect(stopped.getByRole('button',{name:'Try again'})).toHaveCount(0);
+ // Read again, and in a second tab: it is the Engine's session, and gtmworks wrote nothing of it.
+ await page.reload();
+ await turnHolds(page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=stopped]')}));
+ const other=await context.newPage();
+ await other.goto(`/c/rs-learning/conversations/${conversation}`);
+ await turnHolds(other.locator('.msg[data-author=agent]').filter({has:other.locator('[data-outcome=stopped]')}));
+ await other.close();
+ expect(counted(),'nothing of it was written to the database').toEqual(before);
+});
+
+test('Try again on a turn that was stopped sends its message again, and the reply comes under the stopped turn',async({page})=>{
+ test.setTimeout(120000);
+ await opened(page);
+ fake.settings.livePace=400;
+ fake.settings.liveSteps=input=>input.includes('plan')?[{tool:'web_search',preview:'last week'},{tool:'read_file',preview:'plan.md'}]:[];
+ await send(page,'Write the plan');
+ await expect(page.locator('li[data-live] .steps__toggle')).toBeVisible({timeout:20000});
+ await page.getByRole('button',{name:'Stop Ads'}).click();
+ const stopped=page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=stopped]')});
+ await expect(stopped.getByRole('button',{name:'Try again'})).toBeVisible({timeout:20000});
+ const starts=fake.settings.counts().runStart??0;
+ fake.settings.liveSteps=()=>[];
+ fake.settings.livePace=10;
+ await stopped.getByRole('button',{name:'Try again'}).click();
+ await expect(reply(page)).toHaveText(/Reply to: Write the plan/,{timeout:30000});
+ expect(fake.settings.counts().runStart??0,'one Run started for the press').toBe(starts+1);
+ await expect(page.locator('[data-outcome=stopped]')).toHaveCount(1);
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Write the plan'})).toHaveCount(1);
+});
+
+test('a turn stopped while its question waits keeps the question, closed, and says it stopped before replying',async({page})=>{
+ test.setTimeout(120000);
+ await opened(page);
+ fake.settings.questions=input=>input.includes('city')?[{question:'Which city?',choices:['Cairo','Giza']}]:[];
+ await send(page,'Pick a city');
+ await expect(page.getByRole('group',{name:'Which city?'})).toBeVisible({timeout:20000});
+ await page.getByRole('button',{name:'Stop Ads'}).click();
+ const stopped=page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=stopped]')});
+ await expect(stopped.locator('[data-outcome=stopped]')).toContainText('Stopped. Ads stopped before replying',{timeout:20000});
+ await page.reload();
+ await expect(stopped.locator('[data-outcome=stopped]')).toContainText('Stopped. Ads stopped before replying',{timeout:20000});
+ const asked=stopped.getByRole('group',{name:'Which city?'});
+ await expect(asked).toContainText('This question can no longer be answered');
+ await expect(asked.getByRole('button')).toHaveCount(0);
+ await expect(page.getByRole('group',{name:'Which city?'}),'drawn once, in its stopped turn (#1328)').toHaveCount(1);
+ await expect(stopped.locator('.bubble--agent')).toHaveCount(0);
 });
 
 test('the Agent\'s question appears as its card, a pick or typed words reach that Run, and the Agent goes on',async({page})=>{
@@ -101,6 +164,79 @@ test('the Agent\'s question appears as its card, a pick or typed words reach tha
  await expect(reply(page)).toHaveText(/Now the name: Accounting 101/,{timeout:30000});
  expect(fake.settings.counts().runStart??0,'the answer started no Run').toBe(starts);
  expect(counted(),'nothing of it was written to the database').toEqual(before);
+});
+
+// #1328: an answered question stays in the thread where it was asked, with its answer, read from the Engine's session.
+test('answered questions stay in the thread with their answers, in order, during the Run, after it, after a reload and in a second tab',async({page,context})=>{
+ test.setTimeout(120000);
+ const before=counted();
+ await opened(page);
+ fake.settings.questions=input=>input.includes('plan')?[{question:'Which city?',choices:['Cairo','Giza']},{question:'What is the course called?'}]:[];
+ fake.settings.reply=(input,answers)=>`${input}: ${answers.join(', ')}`;
+ await send(page,'Make a plan');
+ const city=page.getByRole('group',{name:'Which city?'});
+ await city.getByRole('button',{name:/Giza/}).click({timeout:20000});
+ // While the Run waits on its second question, the first stays answered above it.
+ const course=page.getByRole('group',{name:'What is the course called?'});
+ await expect(course).toBeVisible({timeout:20000});
+ await expect(city).toHaveAttribute('aria-label','Which city?: Answered');
+ await expect(city.locator('.opt.is-chosen')).toHaveText(/Giza/);
+ await send(page,'Accounting 101');
+ await expect(reply(page)).toHaveText(/Make a plan: Giza, Accounting 101/,{timeout:30000});
+ const shownAfter=async(on=page)=>{
+  const cards=on.locator('.reply-card--question.is-resolved');
+  await expect(cards).toHaveCount(2,{timeout:20000});
+  await expect(cards.nth(0)).toHaveAttribute('aria-label','Which city?: Answered');
+  await expect(cards.nth(0).locator('.opt.is-chosen')).toHaveText(/Giza/);
+  await expect(cards.nth(1)).toHaveAttribute('aria-label','What is the course called?: Answered');
+  await expect(cards.nth(1).locator('.opt.is-chosen')).toHaveText(/Accounting 101/);
+ };
+ await shownAfter();
+ // The question is its card, no longer a step of the reply.
+ await expect(reply(page).locator('.steps__toggle')).toHaveCount(0);
+ await page.reload();
+ await shownAfter();
+ const other=await context.newPage();
+ await other.goto(page.url());
+ await shownAfter(other);
+ expect(counted(),'nothing of it was written to the database').toEqual(before);
+});
+
+test('a question asked again in the same words keeps the first one answered while the second waits',async({page})=>{
+ test.setTimeout(120000);
+ await opened(page);
+ fake.settings.questions=input=>input.includes('twice')?[{question:'Which city?',choices:['Cairo','Giza']},{question:'Which city?',choices:['Cairo','Giza']}]:[];
+ fake.settings.reply=(input,answers)=>`${input}: ${answers.join(', ')}`;
+ await send(page,'Ask twice');
+ const cards=page.getByRole('group',{name:'Which city?'});
+ await cards.last().getByRole('button',{name:/Giza/}).click({timeout:20000});
+ // The second asking is open, and the first stays above it with its answer.
+ await expect(cards).toHaveCount(2,{timeout:20000});
+ await expect(cards.nth(0)).toHaveAttribute('aria-label','Which city?: Answered');
+ await expect(cards.nth(1)).toHaveAttribute('aria-label','Which city?');
+ await cards.nth(1).getByRole('button',{name:/Cairo/}).click();
+ await expect(reply(page)).toHaveText(/Ask twice: Giza, Cairo/,{timeout:30000});
+ await expect(page.locator('.reply-card--question.is-resolved')).toHaveCount(2,{timeout:20000});
+});
+
+test('a question asked a page before its Run\'s reply is drawn once the older page is read',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Ads','${session}')`);
+ const asked={questions:[{question:'Which city?',choices:['Cairo','Giza']}]};
+ const answer={responses:[{question:'Which city?',choices_offered:['Cairo','Giza'],status:'answered',user_response:'Giza'}],outcome:'submitted'};
+ // One Run: the question and its answer, then sixty tool messages, so its reply is on the newest page and the question a page before it.
+ const work=Array.from({length:30},(_,at)=>[{role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id:`call_w${at}`,type:'function',function:{name:'web_search',arguments:'{}'}}],timestamp:10+at*2},
+  {role:'tool',tool_call_id:`call_w${at}`,tool_name:'web_search',content:'{}',timestamp:11+at*2}]).flat();
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Plan the long launch',timestamp:1},
+  {role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id:'call_q',type:'function',function:{name:'clarify',arguments:JSON.stringify(asked)}}],timestamp:2},
+  {role:'tool',tool_call_id:'call_q',tool_name:'clarify',content:JSON.stringify(answer),timestamp:3},
+  ...work,{role:'assistant',content:'The long plan.',finish_reason:'stop',timestamp:100}]});
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(reply(page)).toHaveText(/The long plan/,{timeout:20000});
+ const card=page.getByRole('group',{name:'Which city?: Answered'});
+ await expect(card).toBeVisible({timeout:20000});
+ await expect(card.locator('.opt.is-chosen')).toHaveText(/Giza/);
 });
 
 test('a request to act offers "Allow once" and "Don\'t allow", "Always allow" to an Owner; each reaches the Run',async({page})=>{

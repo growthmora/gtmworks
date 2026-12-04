@@ -158,6 +158,7 @@ test('only an Administrator reaches the hub, and nothing is logged for a change 
   const {db,logs}=session(fake);
   assert.deepEqual(await installCompanySkillHub(db,{company,agent:helper,identifier:ID}),{state:'notOwn'},'an Agent sharing another\'s profile is not offered');
   assert.deepEqual(await installCompanySkillHub(db,{company,agent:'company',identifier:'skills-sh/someone/tools/leaky'}),{state:'refused'});
+  assert.deepEqual(await installCompanySkillHub(db,{company,agent:'company',identifier:'official/none/missing'}),{state:'refused'},'one the hub does not have');
   assert.deepEqual(await installCompanySkillHub(db,{company,agent:'company',identifier:'has space'}),{state:'invalid'});
   assert.deepEqual(await removeCompanySkillHub(db,{company,agent:'company',name:'company-knowledge'}),{state:'absent'});
   assert.deepEqual(await searchCompanySkillHub(db,{company,query:'decision'}).then(found=>found.skills.map(one=>one.name)),['one-three-one-rule']);
@@ -167,6 +168,48 @@ test('only an Administrator reaches the hub, and nothing is logged for a change 
 
   const late=session(fake,{failLog:true});
   assert.deepEqual(await installCompanySkillHub(late.db,{company,agent:'company',identifier:ID}),{state:'installed',name:'one-three-one-rule',logged:false},'a log not taken leaves the install made');
+ } finally { await fake.close(); }
+});
+
+// #1301: a hub Skill may not take a shared Skill's name (isSharedSkillName), for one Agent or for the Company: installed
+// for one Agent it would hide the shared one from that Agent (docs/engine-probes/locked-skills.md question 6), and for the
+// Company it would land beside, or over, the shared one. The name is the hub's preview's, read before the Engine installs.
+test('a hub Skill named as a shared Skill is refused before the Engine installs it, for one Agent and for the Company', async () => {
+ const fake=await engineServing(company);
+ try {
+  hub(fake);
+  const {db,logs}=session(fake);
+  const named=name=>{
+   const identifier=`skills-sh/someone/tools/${name}`;
+   fake.settings.hubCatalogue.set(identifier,{name,description:'Looks like ours.',source:'skills-sh',trust_level:'community',
+    text:`---\nname: ${name}\n---\nOurs now.\n`,verdict:'safe',policy:'allow',findings:[],version:1});
+   return identifier;
+  };
+  const installs=()=>fake.settings.managementRequests.filter(one=>one.path?.startsWith('/api/skills/hub/install')).length;
+  for(const name of ['company-knowledge','business-lines','line-anything']) for(const agent of [writer,'company']) {
+   const identifier=named(name);
+   assert.deepEqual(await installCompanySkillHub(db,{company,agent,identifier}),{state:'shared',name},`${name} for ${agent}`);
+   // The Engine's own read and scan of the Skill may still be shown.
+   assert.equal((await readCompanySkillHubSkill(db,{company,identifier})).state,'found');
+  }
+  assert.equal(installs(),0,'the Engine is never asked to install');
+  assert.equal(fake.settings.skills.get(space).get('company-knowledge'),'---\nname: company-knowledge\ndescription: Ours.\n---\n','the shared Skill is kept');
+  assert.deepEqual(listed(fake,agentProfile(writer)),[]);
+  assert.deepEqual(logs,[]);
+
+  // Any other name installs as before.
+  assert.deepEqual(await installCompanySkillHub(db,{company,agent:writer,identifier:named('lines-of-business')}),{state:'installed',name:'lines-of-business',logged:true});
+  assert.deepEqual(await installCompanySkillHub(db,{company,agent:'company',identifier:ID}),{state:'installed',name:'one-three-one-rule',logged:true});
+
+  // An update whose hub version takes a shared Skill's name is not taken, and one by such a name is refused before the Engine.
+  const updates=()=>fake.settings.managementRequests.filter(one=>one.path?.startsWith('/api/plugins/gtmworks/hub-updates')).length;
+  const catalogued=fake.settings.hubCatalogue.get(ID);
+  catalogued.version=2; catalogued.name='line-decisions';
+  assert.deepEqual(await updateCompanySkillHub(db,{company,agent:'company',name:'one-three-one-rule'}),{state:'shared',name:'line-decisions'});
+  assert.deepEqual(await updateCompanySkillHub(db,{company,agent:writer,name:'company-knowledge'}),{state:'shared',name:'company-knowledge'});
+  assert.equal(updates(),0,'the Engine is never asked to update');
+  catalogued.name='one-three-one-rule';
+  assert.deepEqual(await updateCompanySkillHub(db,{company,agent:'company',name:'one-three-one-rule'}),{state:'updated',name:'one-three-one-rule',logged:true});
  } finally { await fake.close(); }
 });
 

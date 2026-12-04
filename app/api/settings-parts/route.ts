@@ -23,6 +23,7 @@ import { readAgentVoice } from '@/lib/agent-voice.mjs';
 import { readAgentPermissions } from '@/lib/standing-permissions.mjs';
 import { readAgentPresence } from '@/lib/agent-presence.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // One part of Settings that the Engine backs (#791, #898, ADR 0030), read by the browser after its section is drawn, so
 // no Settings page waits on the Engine: Models' sign-ins, model choices, provider keys, each Provider's models and
@@ -35,7 +36,6 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 // started, so a save the page holds from after it stands (app/settings-saved.ts). A part the Engine did not answer comes
 // back as its unread shape, and the browser keeps its last good read.
 const file='app/api/settings-parts/route.ts';
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const skillName=/^[a-z0-9][a-z0-9_-]{0,63}$/;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 // The service client the key read settles key holds with (lib/provider-keys.mjs), as the keys route does.
@@ -76,7 +76,7 @@ export async function GET(request:NextRequest) {
   const query=request.nextUrl.searchParams;
   const company=query.get('company'); const name=query.get('part'); const agent=query.get('agent')??''; const skill=query.get('skill')??'';
   const part=name&&Object.hasOwn(parts,name)?parts[name]:null;
-  if(typeof company!=='string'||!uuid.test(company)||!part||(part.agent&&!uuid.test(agent))||(part.skill&&!skillName.test(skill))) return reply({error:'settingInvalid'},400);
+  if(!isUuid(company)||!part||(part.agent&&!isUuid(agent))||(part.skill&&!skillName.test(skill))) return reply({error:'settingInvalid'},400);
   if(!await routeAllowed(db,file,'GET',company,user.id)) return reply({error:'settingNotAllowed'},403);
   const {data:member}=await db.from('members').select('role').eq('company_id',company).eq('person_id',user.id).is('removed_at',null).maybeSingle();
   const role=String(member?.role??'');

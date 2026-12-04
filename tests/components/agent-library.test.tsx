@@ -207,8 +207,8 @@ test('in Arabic the Library reads as the reference words it, and the folder chev
 // (GET /api/agent-files refuses a Contributor and a Viewer, #194).
 test('the Library is above the Files list when the server draws it, and the files tab is the same without it', () => {
  const { t } = i18n('en');
- const html = renderToString(detailsTabs({ t, slug: 'rs-learning', agent: 'ag-1', library: <p className="dp-library">The Library</p>, fileCount: 0, logCount: 0 }).files);
+ const html = renderToString(detailsTabs({ t, slug: 'rs-learning', agent: 'ag-1', library: <p className="dp-library">The Library</p>, agentName: 'SEO', logCount: 0 }).files);
  expect(html.indexOf('The Library')).toBeGreaterThan(-1);
  expect(html.indexOf('The Library')).toBeLessThan(html.indexOf('id="dp-files-h"'));
- expect(renderToString(detailsTabs({ t, slug: 'rs-learning', agent: 'ag-1', fileCount: 0, logCount: 0 }).files)).not.toContain('dp-library');
+ expect(renderToString(detailsTabs({ t, slug: 'rs-learning', agent: 'ag-1', agentName: 'SEO', logCount: 0 }).files)).not.toContain('dp-library');
 });

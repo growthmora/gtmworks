@@ -145,16 +145,20 @@ test('three quick sends: each Run is followed live in the order it was started, 
   await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+at);
  }
  const runs=fake.settings.runs.slice(-3).map(run=>run.id);
- expect(list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,'held in the order they were started').toEqual(runs);
+ // The row takes a Run's id once the Engine started it, so the third may not be held the moment its start is counted (#1253).
+ await expect.poll(()=>list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{message:'held in the order they were started',timeout:10000}).toEqual(runs);
  const writing=page.locator('li[data-live] [data-writing]');
  fake.settings.release(runs[0]);
- await expect(page.locator('.msg[data-author=agent]').first()).toHaveText(/Reply to: One/,{timeout:30000});
- // The middle Run's reply is written live, before the last one starts.
+ // The transcript's own reply, not the live turn writing its last word: the first Run has ended once it is drawn (#1253).
+ await expect(page.locator('.turns .msg[data-author=agent]:not([data-live])').first()).toHaveText(/Reply to: One/,{timeout:30000});
+ // The middle Run's reply is written live, before the last one starts. It is released only once the page follows it:
+ // released earlier, it can write its words and end before the page's next read reaches it, which then only reads its end (#1253).
+ await expect.poll(()=>fake.settings.following(runs[1]),{timeout:20000}).toBe(true);
  fake.settings.release(runs[1]);
  await expect(writing).toHaveText(/^Reply to:/,{timeout:20000});
- await expect(page.locator('.msg[data-author=agent]').nth(1)).toHaveText(/Reply to: Two/,{timeout:30000});
+ await expect(page.locator('.turns .msg[data-author=agent]:not([data-live])').nth(1)).toHaveText(/Reply to: Two/,{timeout:30000});
  fake.settings.release(runs[2]);
- await expect(page.locator('.msg[data-author=agent]').nth(2)).toHaveText(/Reply to: Three/,{timeout:30000});
+ await expect(page.locator('.turns .msg[data-author=agent]:not([data-live])').nth(2)).toHaveText(/Reply to: Three/,{timeout:30000});
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(3);
  expect(counted()).toEqual(before);
 });

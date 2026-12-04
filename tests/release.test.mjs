@@ -887,7 +887,7 @@ function reviewedTag() {
   releases:pages([{tag_name:'v1.2.2',draft:false}],[{tag_name:'v1.2.3',draft:true}]),
  };
 }
-function provenance(t,{path='.github/workflows/release-tag.yml',branch='v1.2.3',head=sha,files=reviewedTag()}={}) {
+function provenance(t,{path='.github/workflows/release-tag.yml',branch='v1.2.3',head=sha,event='push',files=reviewedTag()}={}) {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-provenance-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const [name,content] of Object.entries(files)) if(content!==undefined) writeFileSync(join(directory,name),typeof content==='string'?content:JSON.stringify(content));
@@ -895,7 +895,7 @@ function provenance(t,{path='.github/workflows/release-tag.yml',branch='v1.2.3',
  writeFileSync(output,'');
  const step=workflow.jobs.provenance.steps.find(step=>step.id==='provenance');
  const result=spawnSync('bash',['-c',`set -eo pipefail\n${ghShim}\n${registryShim}\n${step.run}`],{encoding:'utf8',env:{...process.env,STUB:directory,
-  GITHUB_OUTPUT:output,GITHUB_REPOSITORY:repo,GH_TOKEN:'',WORKFLOW_PATH:path,EVENT:'push',HEAD_BRANCH:branch,HEAD_SHA:head,IMAGE:`ghcr.io/${repository}`}});
+  GITHUB_OUTPUT:output,GITHUB_REPOSITORY:repo,GH_TOKEN:'',WORKFLOW_PATH:path,EVENT:event,HEAD_BRANCH:branch,HEAD_SHA:head,IMAGE:`ghcr.io/${repository}`}});
  const outputs=Object.fromEntries(readFileSync(output,'utf8').split('\n').filter(Boolean).map(line=>line.split(/=(.*)/s).slice(0,2)));
  const calls=existsSync(join(directory,'calls'))?readFileSync(join(directory,'calls'),'utf8'):'';
  return {result,outputs,calls};
@@ -1002,6 +1002,31 @@ test('a CI run on another branch never enters the main release group, so it neve
  // A tag's release keeps its own group.
  assert.equal(groupOf({path:'.github/workflows/release-tag.yml',event:'push',head_branch:'v1.2.3',head_sha:sha}),'v1.2.3');
  assert.equal(workflow.concurrency['cancel-in-progress'],false);
+});
+
+// #1219: a group's head commit has two CI runs: the group's, on a gh-readonly-queue branch with the merge_group event,
+// and the push that moves main to it. Only the push run proves it; a commit inside a group of several may have none (#1324).
+test('a commit that came through the merge queue is proven by its push to main, never by its group\'s run (#1219)', t => {
+ const ci={path:'.github/workflows/ci.yml',branch:'main'};
+ const queue=`gh-readonly-queue/main/pr-12-${other}`;
+ // Decoys that each miss one condition: the group's own run, a merge_group run named main, a push run on the queue branch.
+ const decoys=[ciRun(9,{event:'merge_group',head_branch:queue}),ciRun(10,{event:'merge_group'}),ciRun(11,{head_branch:queue})];
+ const green={jobs:[{name:'check',conclusion:'success'}]};
+ const files=runs=>({...reviewedTag(),published:publishedIndex(other),runs,'jobs-9':green,'jobs-10':green,'jobs-11':green});
+ const proven=provenance(t,{...ci,files:files(pages({workflow_runs:decoys},{workflow_runs:[ciRun(7)]}))});
+ assert.equal(proven.result.status,0,proven.result.stderr);
+ assert.deepEqual(proven.outputs,{sha,tag:'main',release:''});
+ assert.match(proven.result.stdout,/CI run 7 on a push to main/);
+ assert.doesNotMatch(proven.calls,/actions\/runs\/(9|10|11)\//,'no group run is read as proof');
+ // The group's green runs alone prove nothing.
+ const alone=provenance(t,{...ci,files:files(pages({workflow_runs:decoys}))});
+ assert.notEqual(alone.result.status,0);
+ assert.deepEqual(alone.outputs,{});
+ // The group's run starting the step itself is refused there, and it takes no place in main's release group.
+ const started=provenance(t,{path:ci.path,branch:queue,event:'merge_group',files:files(pages({workflow_runs:[ciRun(7)]}))});
+ assert.notEqual(started.result.status,0);
+ assert.match(started.result.stderr,/only a push starts a release, not merge_group/);
+ assert.notEqual(groupOf({path:ci.path,event:'merge_group',head_branch:queue,head_sha:sha}),'main');
 });
 
 test('the README names the one-time step that makes the private package public, and backing up before an update', () => {

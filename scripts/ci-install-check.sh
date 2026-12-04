@@ -685,7 +685,7 @@ engine_node "$engine_key" - < scripts/check-install-conversation.mjs || fail 'th
 # message that needs a command gets its reply with the failed sandbox step under it; a message that needs no tool is
 # answered as usual. Started again, the next command runs in it with no restart of the install. The job reads the marker
 # from the sandbox's disk, so a tool's own answer cannot fake it. This area, not agents, takes the check: agents is near
-# its time budget (docs/agents/checks.md).
+# its time limit (.github/workflows/ci.yml).
 sandbox_marker="sandbox-down-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker stop gtmworks-sandbox-first > /dev/null || fail 'stop the first Company sandbox'
 engine_node "$engine_key" - sandbox-down "$sandbox_marker" < scripts/check-install-sandbox-down.mjs | tee sandbox-down-proof.log \

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { uuid } from '@/lib/company-apps.mjs';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { readCompanyBoard } from '@/lib/company-board.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // The one guard in front of the board's routes (spec #831, #905). A write takes a JSON body from this site, from a
 // signed-in person, naming a Company (`writing`); a read of what a write needs names the Company in its address
@@ -21,7 +21,7 @@ type May=(who:Caller)=>Promise<string>;
 async function caller(company:unknown,may:May):Promise<Caller|{answer:NextResponse}> {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
  if(!user) return {answer:reply({error:'boardNotAllowed'},401)};
- if(typeof company!=='string'||!uuid.test(company)) return {answer:reply({error:'boardInvalid'},400)};
+ if(!isUuid(company)) return {answer:reply({error:'boardInvalid'},400)};
  const who={db,person:user.id,company};
  const refused=await notAllowed(who,await may(who));
  return refused?{answer:refused}:who;

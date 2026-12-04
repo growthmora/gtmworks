@@ -35,7 +35,11 @@ export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'n
 // A message its person just sent is drawn by the page before its record holds it (`sending`, #756, lib/sending.ts),
 // `posting` until the send is answered; no record the server reads has one. On the Engine (#877) it names its Run once
 // the Engine took it (`run`), and is `behind` while the Engine says it waits its turn behind another.
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string};
+// An Agent's turn its person stopped (#1330) is `stopped`: its words are those it had written by then, if any.
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,stopped?:true,agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string};
+// A question the Agent asked (#1328) is drawn as a turn of the thread, yet it is neither the person's message nor the
+// Agent's reply: the reply's wait, the no-reply check and Try again look past it.
+export const isAsked=(message:{kind?:ConversationMessage['kind']})=>message.kind==='asked';
 export const conversationColumns='id,agent_id,kept_agent_id,agent_name,hermes_session_id,hermes_agents(connection_id,is_default)';
 // The buttons one person sees on the Engine's open permission request: the choices their role may send (`may`,
 // permission_choices) that the Engine offered, in the reference's order.
@@ -47,4 +51,3 @@ export const offeredChoices=(card:Extract<ReplyCard,{kind:'permission'}>,may:rea
 // that Agent is removed (#702), so it keeps the look it had; one detached before that names none, and shows the first
 // letter of the name it keeps.
 export const faceOf=(conversation:{agent_id:string|null,kept_agent_id?:string|null})=>conversation.agent_id||conversation.kept_agent_id||'';
-export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

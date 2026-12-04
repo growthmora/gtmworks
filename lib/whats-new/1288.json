@@ -1,0 +1,6 @@
+{
+ "issue": 1288,
+ "date": "2026-12-03",
+ "en": { "title": "The screen says plainly when control goes back to your agent", "body": "When control of an agent’s screen goes back without you closing it, because the connection dropped, the screen fell asleep or you left the page, the message now just says control went back, instead of saying you closed the screen." },
+ "ar": { "title": "الشاشة بتقول بوضوح إمتى الدفة رجعت لوكيلك", "body": "لما الدفة على شاشة الوكيل ترجع له من غير ما تقفل الشاشة، عشان الاتصال وقع أو الشاشة نامت أو سبت الصفحة، الرسالة بقت بتقول إن الدفة رجعت بس، بدل ما تقول إنك قفلت الشاشة." }
+}

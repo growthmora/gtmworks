@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { uuid } from '@/lib/company-apps.mjs';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { readAgentScreen, wakeAgentScreen } from '@/lib/agent-screen.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 
 // An Agent's Screen in its details (#712): GET reads its state for any Member who is shown the Agent, POST is "Wake it"
 // for a Member who is not a Viewer. The request runs as the signed-in person: company_app_agents lists only the Agents
@@ -12,7 +12,7 @@ import { readAgentScreen, wakeAgentScreen } from '@/lib/agent-screen.mjs';
 // refused start is one of the reasons the page has a line for.
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const identified=(body:{company?:unknown,agent?:unknown}|null):body is {company:string,agent:string}=>
- typeof body?.company==='string'&&uuid.test(body.company)&&typeof body.agent==='string'&&uuid.test(body.agent);
+ isUuid(body?.company)&&isUuid(body.agent);
 
 export async function GET(request:NextRequest) {
  try {
