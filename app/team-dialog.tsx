@@ -67,12 +67,13 @@ export default function TeamDialog({company,alone,userId,owner,role,personName,a
   return answer;
  };
  // A Member's changed Role or removal (#1351) shows in the table at once. A change to the reader's own row changes what
- // they may do here, so the dialog closes and the page is read again with their new Role.
+ // they may do here, so the dialog closes and the page is read again with their new Role; so it does when the table cannot be read again.
  const change:ChangeMember|undefined=actions.change&&(async(person,asked)=>{
   const failure=await actions.change!(person,asked);
   if(failure) return failure;
-  if(person===userId) { requestClose(); router.refresh(); return failure; }
-  const found=await actions.load(company).catch(()=>null); if(found) setData(found);
+  // A table that cannot be read again after the saved change is not left on screen as if it were current.
+  const found=person===userId?null:await actions.load(company).catch(()=>null);
+  if(found) setData(found); else { requestClose(); router.refresh(); }
   return failure;
  });
  return <dialog ref={box} className={`gw modal team-dlg${alone?' team-dlg--solo':''}${closing?' is-closing':''}`} id="team" aria-labelledby="team-title" aria-describedby="team-sub"

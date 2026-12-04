@@ -72,3 +72,19 @@ test('a Role change reads the table again, and a change to the reader\'s own row
  await expect.poll(() => close).toHaveBeenCalled();
  expect(load.mock.calls.length).toBe(2);
 });
+
+// #1351: a change that is saved but whose table cannot be read again closes the dialog rather than leave the old table
+// and its controls on screen as if current; the change is not reported as failed.
+test('a saved Role change whose table cannot be read again closes the dialog', async () => {
+ reducedMotion();
+ const team = { members: [{ person_id: 'p-1', role: 'owner', people: { name: 'Omar' } }, { person_id: 'p-3', role: 'viewer', people: { name: 'Nour' } }], ended: [], links: [], agents: [{ id: 'a-1', connection_id: 'c-1', name: 'Lead', is_default: true }], allowed: [], candidates: [] };
+ const load = vi.fn(async () => team).mockImplementationOnce(async () => team).mockImplementationOnce(async () => { throw new Error('read refused'); });
+ const change = vi.fn<NonNullable<TeamActions['change']>>(async () => '');
+ const close = vi.fn();
+ const screen = await render(<LanguageProvider language="en"><TeamDialog company="co-1" alone={false} userId="p-1" owner={true} role="owner" personName="Omar" actions={{ ...actions(), load, change }} close={close}/></LanguageProvider>);
+ await screen.getByRole('combobox', { name: 'Member role · Nour' }).selectOptions('contributor');
+ await screen.getByRole('button', { name: 'Save · Nour' }).click();
+ await expect.poll(() => close).toHaveBeenCalled();
+ expect(load).toHaveBeenCalledTimes(2);
+ expect(document.querySelector('.set-err')).toBeNull();
+});
