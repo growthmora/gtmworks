@@ -774,7 +774,7 @@ MAIN_ROUTINE = ("This tool puts a recurring task on another Agent of the team. R
 # nothing reaches this one.
 DELIVERY_NOTE = ("The result of each run is kept with the task: anyone on the team sees its last result under {agent} in "
                  "Settings › Recurring tasks. It reaches no chat by itself, this one included: for it to reach {agent}'s "
-                 "team chat, an Administrator turns on \"Send the result to the team chat\" on the task there. Tell the "
+                 "team chat, an Administrator or a Manager turns on \"Send the result to the team chat\" on the task there. Tell the "
                  "person exactly this, and never that the result reaches this chat or any other channel.")
 ROUTINE_SCHEMA = {
     "name": ROUTINE_TOOL,
