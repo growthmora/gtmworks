@@ -4,6 +4,7 @@ import { engineServing, engineRecord } from './engine-records.mjs';
 import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { adoptMadeAgents, keepMadeAgents, madeAgentTool } from '../lib/made-agents.mjs';
+import { adoptAgentActs } from '../lib/agent-acts.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
 import { liveLines } from '../lib/live-steps.mjs';
@@ -188,5 +189,54 @@ test('in a Company whose only model access is an API key, the Agent the plugin m
   assert.equal((await engine.read(first)).state,'completed');
   const said=JSON.stringify([calls,lines]);
   for(const secret of [known,tool]) assert.ok(!said.includes(secret),'no key reaches the database or the Conversation');
+ } finally { await fake.close(); }
+});
+
+// #1353: the make tool keeps an act naming the Administrator whose ask it was. The acts reader, which may run before the
+// session holds the tool's answer, adds the Agent from it naming them; the slow check reads the acts before the Engine's
+// list, so an Agent made while nobody had the Conversation open is added naming its requester too.
+/** The database as adopt_engine_agents answers it: each profile is added once, by whichever call comes first. */
+function adoptingOnce() {
+ const calls=/** @type {any[]} */([]); const held=new Set();
+ return {calls,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{ calls.push({name,args});
+  if(name!=='adopt_engine_agents') return {data:null,error:null};
+  const fresh=args.profiles.filter(one=>!held.has(one.profile)); for(const one of fresh) held.add(one.profile);
+  return {data:fresh.map(one=>agentOf(one.profile)),error:null}; }};
+}
+
+test('the Agent an Administrator asked for is added naming them, by the acts read as by the session read (#1353)', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  const on=(await companyEngine(company))?.on(main);
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
+  const run=/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input:'Make me an SEO agent',idempotencyKey:'make-1353'}));
+  await played(fake,run);
+  const [profile]=fake.settings.agentsMade;
+  assert.ok(on&&profile);
+  // The acts read comes first: it adds the Agent naming the Administrator, and says so for the page.
+  const db=adoptingOnce();
+  const acts=await adoptAgentActs(db,{company,from:{on,session}});
+  assert.deepEqual(acts.added,[agentOf(profile)]);
+  assert.deepEqual(db.calls.map(call=>call.args.owner),[owner],'never as one nobody asked for');
+  // The session read after it finds nothing left to add.
+  assert.deepEqual(await adoptMadeAgents(db,{company,owner,from:{on,session}}),[]);
+ } finally { await fake.close(); }
+});
+
+test('the slow check adds an Agent made while nobody had the Conversation open naming the Administrator who asked (#1353)', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  const on=(await companyEngine(company))?.on(main);
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
+  await played(fake,/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input:'Make me an SEO agent',idempotencyKey:'make-1353-slow'})));
+  const db=adoptingOnce(); const rows=[{company_id:company,profile:main}];
+  const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
+  assert.deepEqual(await keepMadeAgents(worker,{memory:{drift:0,acts:new Map()},now:()=>1_800_000_000_000}),{added:1,acts:0});
+  assert.deepEqual(db.calls.filter(call=>call.name==='adopt_engine_agents').map(call=>call.args.owner),[owner,null],
+   'the act names the Administrator first; the Engine\'s list then has nothing left to add');
  } finally { await fake.close(); }
 });

@@ -360,6 +360,12 @@ def make_agent(args: dict, **kwargs) -> str:
         return _refused(f"The Engine could not make the Agent: {type(exc).__name__}: {str(exc)[:200]}.{left}")
     # The new Agent starts with every App the main Agent has (#1135), by the give tool's own code. The Agent is made
     # already: an App that could not be given is said, and the Administrator gives it again or connects it.
+    # The person who asked for it, kept before its Apps are given and before this answer reaches the session (#1353):
+    # gtmworks adds the Agent from this act naming them, whichever of its reads comes first (lib/agent-acts.mjs).
+    try:
+        acts.add(TOOL, str(kwargs.get("session_id") or ""), mark["person"], profile, name, "made")
+    except Exception:  # noqa: BLE001 - the Agent is made; gtmworks still adds it from the session's answer
+        pass
     given, unread = [], False
     try:
         given = apps.give(_home(), path, apps.held(_home()))

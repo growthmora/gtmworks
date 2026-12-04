@@ -160,7 +160,7 @@ test('a key App and a command server are given with their keys and work; a brows
   [analyst_profile,'meta-ads','sign_in'],[analyst_profile,'klaviyo','working'],[analyst_profile,'odoo','working'],
   [writer_profile,'meta-ads','sign_in'],[writer_profile,'odoo','working'],
  ]);
- assert.ok(recorded.every(row=>row[0]==='gtmworks_give_apps'&&row[1]==='s'&&row[2]==='owner-1'));
+ assert.ok(recorded.every(row=>['gtmworks_give_apps','gtmworks_make_agent'].includes(row[0])&&row[1]==='s'&&row[2]==='owner-1'));
  // Each Agent's working Apps are asked to connect at its next turn, so its next Run has them (servers.py).
  assert.deepEqual(connects.slice(0,2),[[analyst_profile,['klaviyo','odoo']],[writer_profile,['odoo']]]);
  // No key and no token is in any answer.
@@ -177,9 +177,11 @@ test('an Agent the main Agent makes starts with its Apps, and the make tool\'s a
  assert.match(made_home.config.mcp_servers.odoo.args.at(-1),new RegExp(`^builtin cd -- /work/${made.profile} `));
  assert.ok(made_home.env.includes('MCP_KLAVIYO_API_KEY=klaviyo-secret-value'));
  assert.deepEqual(made_home.tokens,[]);
+ // The make tool's own act comes first, naming the Administrator whose ask it was (#1353), then one per App given.
  assert.deepEqual(made_acts.map(row=>[row[0],row[3],row[4],row[5],row[6]]),[
-  ['gtmworks_give_apps',made.profile,'Researcher','meta-ads','sign_in'],['gtmworks_give_apps',made.profile,'Researcher','klaviyo','working'],
+  ['gtmworks_make_agent',made.profile,'Researcher','made',null],['gtmworks_give_apps',made.profile,'Researcher','meta-ads','sign_in'],['gtmworks_give_apps',made.profile,'Researcher','klaviyo','working'],
   ['gtmworks_give_apps',made.profile,'Researcher','odoo','working']]);
+ assert.ok(made_acts.every(row=>row[1]==='s'&&row[2]==='owner-1'),'each in the session, naming the Administrator');
  assert.ok(!JSON.stringify(made).includes('klaviyo-secret-value'));
 });
 
