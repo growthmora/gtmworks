@@ -42,7 +42,13 @@ run cancelled or missing too. Its group's run is the `merge_group` run whose bra
 | A merge conflict | the pull request's `mergeable_state` is `dirty` (`gh api repos/growthmora/gtmworks/pulls/<n>`): a change that merged ahead of it touched the same lines | merge `main` into the branch, resolve the conflict, run the checks, push, and arm auto-merge again |
 | A red group | the group's run ended `failure` | read the failed run and follow the cases below |
 | A timeout | the group's `check` did not finish within 110 minutes, the queue's status check timeout (`docs/testing.md`): the run is still going or was cancelled, with no failed job | arm auto-merge again, which queues it again. If it times out a second time, write it on its issue with both runs |
-| Anything else | a push to the branch while it was queued, or a person removed it | after a push, arm auto-merge again once its own run is green; a person's removal is left as it is and written on its issue |
+| A person removed it | `removed_from_merge_queue` with a person as its actor, and the group's run did not fail | leave it as it is and write it on its issue |
+
+A push to a queued branch does not remove it: GitHub refuses the push (`GH006: … Branches that are queued for merging
+cannot be updated`, seen on #1410). A change found while it is queued, such as a late review, waits for the merge and
+goes in a new pull request (below). A defect that must not reach `main` needs the pull request taken out of the queue
+first, and a cloud session cannot do that (dequeuing is GraphQL only): write it as one short comment on the issue for
+Omar, then push the fix and arm auto-merge again once it is out.
 
 A red group is read by where its run failed:
 
@@ -53,8 +59,9 @@ A red group is read by where its run failed:
   for that pull request to leave the queue:
   - It merged: merge `main` into the branch so its own run fails the same way, fix it there, push, and arm auto-merge
     again.
-  - It left without merging: the collision is not on `main`, so arm auto-merge again with the branch as it is, which
-    queues it on `main` alone. The pull request that left meets the collision when it comes back, and fixes it there.
+  - It left without merging: the collision is not on `main`, so arm auto-merge again with the branch as it is. Its new
+    group may hold other pull requests ahead of it: if it fails again, read that group's run the same way, as a new
+    collision may be there. The pull request that left meets the collision when it comes back, and fixes it there.
 - A failure in a test the pull request did not edit, and whose code it did not change, that the collision case above
   does not explain (no pull request ahead of it in the group touched that test or its code), is unstable only when that
   test is also red on `main` at that time (the latest push runs:

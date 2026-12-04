@@ -1,4 +1,5 @@
 import { test, expect, freshSeed, laneRows, type Page } from './fresh-seed';
+import type { Route } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -105,6 +106,34 @@ test('a Contributor gives a Card to themselves: it has no Agent on the Engine, t
  // No Agent works it: its one symbol is the hand, for the Card waits on its Member (#841).
  await expect(theirs.getByRole('img')).toHaveCount(1);
  await expect(theirs.getByRole('img')).toHaveAccessibleName('On you');
+});
+
+// #1251: New card opened by its address is drawn by the page's script, never in the server's answer. The server's copy
+// was a closed dialog that shell.css's `.gw.modal` still showed, so a title typed into it before the page was ready was
+// lost when the script drew New card again; a press on the board's New card button before then did nothing. Here the
+// page's scripts are held: the whole answer is read, holds no form to type in, and its button cannot be pressed; once
+// they run, a title, a description and a date typed at once are all on the Card made.
+test('New card cannot be opened or typed in before the page is ready, and what is typed at once is kept',async({page})=>{
+ await signIn(page,'manager@example.com','/c/rs-learning/work/board');
+ await expect(board(page).locator('.col__name')).toHaveCount(5);
+ const held:Route[]=[]; let holding=true;
+ await page.route(/\/_next\/static\/.*\.js(\?|$)/,route=>{ if(holding) held.push(route); else void route.continue(); });
+ // DOMContentLoaded comes once the whole answer, streamed parts and all, is parsed; the held scripts are async.
+ await page.goto('/c/rs-learning/work/new',{waitUntil:'domcontentloaded'});
+ await expect(board(page)).toHaveCount(1);
+ await expect(page.locator('#nc-t, #nc-d, #nc-date')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'New card'})).toBeDisabled();
+ holding=false; for(const route of held.splice(0)) await route.continue();
+ const dialog=page.getByRole('dialog',{name:'New card'});
+ await dialog.getByPlaceholder('Title').fill('Typed before the page was ready');
+ await dialog.getByPlaceholder('Description').fill('Every word kept');
+ await dialog.getByLabel('Publishing date').fill('2026-12-30');
+ await dialog.getByRole('button',{name:'Add card'}).click();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
+ await expect(column(page,'planned').getByRole('article',{name:/^Typed before the page was ready/})).toBeVisible();
+ const onEngine=task('Typed before the page was ready')!;
+ expect(onEngine.body).toBe('Every word kept');
+ expect(row(onEngine.id)).toEqual({assignee:null,publish_on:'2026-12-30',made_by:manager});
 });
 
 test('a Manager makes a Card for nobody: it waits in Planned, worked by nobody',async({page})=>{
