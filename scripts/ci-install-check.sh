@@ -2065,15 +2065,21 @@ stage_legacy_profile "$engine_before"
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
 gateway_before=$(gateway_starts_count "$engine_before") || fail "the previous Engine's gateway starts are read before the update"
 # The cutovers of this release that drop tables (#1295) the install has not applied: v0.3.0 has the old board's (#1296).
-dropping=$(for file in "$root"/supabase/migrations/*_cutover.sql; do [[ $(head -n 1 "$file") == '-- drops tables' ]] && basename "$file"; done \
-  | grep -Fxv -f <(migrations 2> /dev/null))
+# The applied list is read first, its stdin closed: `compose exec` forwards stdin, and inside a pipeline it would swallow
+# what the pipe carries.
+applied=$(migrations 2> /dev/null < /dev/null || true)
+dropping=
+for file in "$root"/supabase/migrations/*_cutover.sql; do
+  [[ $(head -n 1 "$file") == '-- drops tables' ]] || continue
+  grep -Fxq "$(basename "$file")" <<< "$applied" || dropping="${dropping:+$dropping }$(basename "$file")"
+done
 [[ $stable != v0.3.0 || $dropping == *20270609000001_old_board_dropped_cutover.sql* ]] || fail 'v0.3.0 has not applied the drop of the old board'
 sh install.sh update > stable-update.log 2>&1 || { cat stable-update.log; fail "the update from $stable to this release"; }
 cat stable-update.log
 if [[ -n $dropping ]]; then
   # The drop's backup (#1295): the whole install, before the first migration, checked, where gtmworks backup puts one;
   # then the cutover drops the tables once this release answers, and the archive can be restored.
-  grep -Fq "This update drops tables (${dropping//$'\n'/ })" stable-update.log || fail "the update from $stable says it drops tables and backs up first"
+  grep -Fq "This update drops tables ($dropping)" stable-update.log || fail "the update from $stable says it drops tables and backs up first"
   grep -Fxq 'The backup passed its check.' stable-update.log || fail "the update from $stable checks its backup before the drop"
   archive=$(sed -n 's/^Backup: //p' stable-update.log | tail -n 1)
   [[ -f $archive && $archive == "$dir/backups/"* ]] || fail "the update from $stable names its backup, where gtmworks backup puts one"

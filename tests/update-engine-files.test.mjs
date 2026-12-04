@@ -158,13 +158,16 @@ for (const mode of ['source', 'release']) {
     assert.deepEqual(failed.files, previous);
   });
 
-  test(`a ${mode} update of the release before one Engine per Company whose Engine does not start leaves it no Engine files`, t => {
+  // #1296: the release before one Engine per Company is refused before its update pulls or replaces anything, since this
+  // release drops tables that install's backup cannot hold: its Engine is never stopped or started again, and no Engine
+  // file of this release reaches its disk.
+  test(`a ${mode} update of the release before one Engine per Company is refused before it changes anything`, t => {
     const install = installFolder(t, mode, { before: 'hermes' });
     const failed = install.run({ ENGINE_EXIT: '1', GTMWORKS_ENGINE_WAIT: '1', OLD_HERMES: 'old-hermes-1' });
     assert.notEqual(failed.status, 0);
-    assert.match(failed.stderr, /the previous release keeps serving, with its own Engines again/);
-    assert.ok(failed.commands.includes('start old-hermes-1'), failed.commands.join('\n'));
-    // That release shipped no Engine template, so none of this release's stays on its disk.
+    assert.match(failed.stderr, /This install still runs its one Engine in its old container[^\n]*update to v0\.3\.0 first/);
+    assert.doesNotMatch(failed.stderr, /with its own Engines again/);
+    assert.equal(failed.commands.some(command => /^(pull|stop|start) /.test(command)), false, failed.commands.join('\n'));
     assert.deepEqual(failed.files, {});
     assert.match(readFileSync(join(install.directory, '.env.install'), 'utf8'), /^HERMES_API_KEY=k{64}$/m);
   });
@@ -173,17 +176,26 @@ for (const mode of ['source', 'release']) {
 // #583: a release update removes the record of the release the install runs while the files on disk are its own. A
 // rollback of its Engines records the previous release again, so that release's own installer backs up and restores
 // without the update that just failed; a run that failed before its Engines started records none.
-for (const before of ['engines', 'hermes']) {
-  test(`a release update of ${before === 'hermes' ? 'the release before one Engine per Company' : 'this release'} whose Engine does not start records the previous release again`, t => {
-    const install = installFolder(t, 'release', { before });
-    const serving = `ghcr.io/${repository}:1.2.2@sha256:${'d'.repeat(64)}\n`;
-    writeFileSync(join(install.directory, '.install-release'), serving);
-    const failed = install.run({ ENGINE_EXIT: '1', GTMWORKS_ENGINE_WAIT: '1', OLD_HERMES: before === 'hermes' ? 'old-hermes-1' : '' });
-    assert.notEqual(failed.status, 0);
-    assert.match(failed.stderr, /the previous release keeps serving, with its own Engines again/);
-    assert.equal(readFileSync(join(install.directory, '.install-release'), 'utf8'), serving);
-  });
-}
+test('a release update of this release whose Engine does not start records the previous release again', t => {
+  const install = installFolder(t, 'release', { before: 'engines' });
+  const serving = `ghcr.io/${repository}:1.2.2@sha256:${'d'.repeat(64)}\n`;
+  writeFileSync(join(install.directory, '.install-release'), serving);
+  const failed = install.run({ ENGINE_EXIT: '1', GTMWORKS_ENGINE_WAIT: '1', OLD_HERMES: '' });
+  assert.notEqual(failed.status, 0);
+  assert.match(failed.stderr, /the previous release keeps serving, with its own Engines again/);
+  assert.equal(readFileSync(join(install.directory, '.install-release'), 'utf8'), serving);
+});
+
+// #1296: the release before one Engine per Company is refused before the record is touched, so it keeps the release it runs.
+test('a release update of the release before one Engine per Company keeps the release it records', t => {
+  const install = installFolder(t, 'release', { before: 'hermes' });
+  const serving = `ghcr.io/${repository}:1.2.2@sha256:${'d'.repeat(64)}\n`;
+  writeFileSync(join(install.directory, '.install-release'), serving);
+  const failed = install.run({ OLD_HERMES: 'old-hermes-1' });
+  assert.notEqual(failed.status, 0);
+  assert.match(failed.stderr, /update to v0\.3\.0 first/);
+  assert.equal(readFileSync(join(install.directory, '.install-release'), 'utf8'), serving);
+});
 
 test('a release update that fails before its Engines start records no release', t => {
   const install = installFolder(t, 'release');
