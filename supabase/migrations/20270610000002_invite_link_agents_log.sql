@@ -6,7 +6,8 @@
 -- for a reader who sees it (lib/activity-log.mjs, from the Agents the reader may read), so a Manager or a Member does not
 -- learn the name of an Agent hidden from them (#15). A line written before this has no `agents` and reads as before.
 --
--- Only replaces two functions' bodies, with their signatures, grants and refusals (ADR 0023).
+-- Only adds (ADR 0023): a helper no role calls but these two functions, and their bodies replaced with their
+-- signatures, grants and refusals kept.
 -- The Agents a link gives, by id, in the order of their names: what both of its lines name.
 create or replace function public.invite_link_agents(link uuid) returns jsonb language sql stable security definer set search_path='' as $$
  select coalesce(jsonb_agg(a.id order by a.name,a.id),'[]'::jsonb)
