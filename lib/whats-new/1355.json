@@ -1,0 +1,6 @@
+{
+ "issue": 1355,
+ "date": "2026-12-04",
+ "en": { "title": "A recurring task reads the board", "body": "An agent's recurring task now has the same tools the agent has in a chat: it reads the board's cards, and can analyse or make a video and search X." },
+ "ar": { "title": "المهمة المتكررة بتقرا اللوحة", "body": "المهمة المتكررة بتاعة الوكيل بقى ليها نفس الأدوات اللي الوكيل عنده في الشات: بتقرا بطاقات اللوحة، وتقدر تحلل فيديو أو تعمله وتدوّر في X." }
+}
