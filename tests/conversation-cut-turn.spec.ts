@@ -146,3 +146,33 @@ test('a turn whose end is on a newer page that could not be read is not drawn as
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the long quarter'})).toHaveCount(1,{timeout:20000});
  await expect(page.locator('[data-outcome=cut],[data-outcome=no-reply]')).toHaveCount(0);
 });
+
+// A cut turn longer than two pages (60 Routines made, 121 rows): the page reads back to its start, so it is the person's
+// and keeps every step; Try again is under it at once, the person's message read however many Routine lines it drew.
+const longCut=(words:string,at:number)=>[{role:'user',content:words,timestamp:at,display_kind:'internal_notification',display_metadata:{submission_id:`run_${randomUUID().slice(0,8)}`}},
+ ...Array.from({length:60},(_,n)=>{ const id=`call_l${at}_${n}`;
+  return [{role:'assistant',content:'',tool_calls:[{id,type:'function',function:{name:'cronjob_manage',arguments:JSON.stringify({action:'create',name:`Report ${n+1}`,schedule:'0 9 * * 1',prompt:'Send it'})}}],finish_reason:'tool_calls',timestamp:at+n+1},
+   {role:'tool',tool_call_id:id,tool_name:'cronjob_manage',content:JSON.stringify({success:true,job_id:`job${at}${n}`,name:`Report ${n+1}`,schedule:'0 9 * * 1'}),timestamp:at+n+1}]; }).flat()];
+test('a cut turn longer than two pages keeps all its steps and its Try again',async({page})=>{
+ test.setTimeout(150000);
+ await opened(page,longCut('Make sixty weekly reports',sentAt));
+ const turn=cutOf(page);
+ await expect(turn.locator('.steps__toggle')).toHaveText(/^Used 60 tools/,{timeout:20000});
+ await expect(page.locator('.turns .note[data-kind="routine"]')).toHaveCount(60);
+ await turn.getByRole('button',{name:'Try again'}).click();
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Make sixty weekly reports/,{timeout:30000});
+ expect(fake.settings.runs.at(-1)?.input).toBe('Make sixty weekly reports');
+});
+
+test('a cut turn longer than two pages in the middle of a Conversation is drawn where it ended, once',async({page})=>{
+ test.setTimeout(150000);
+ const later=Array.from({length:40},(_,n)=>[{role:'user',content:`Question ${n}`,timestamp:sentAt+1000+n*2,display_kind:'internal_notification'},
+  {role:'assistant',content:`Answer ${n}\n\nwith a second paragraph to take some room.`,finish_reason:'stop',timestamp:sentAt+1001+n*2}]).flat();
+ await opened(page,[...longCut('Make sixty weekly reports',sentAt),...later]);
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Answer 39/,{timeout:20000});
+ // Scrolled up until the cut turn is read.
+ await expect.poll(async()=>{ await page.locator('.transcript').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }); return cutOf(page).count(); },{timeout:30000,intervals:[500]}).toBe(1);
+ await expect(cutOf(page).locator('.steps__toggle')).toHaveText(/^Used 60 tools/);
+ await expect(cutOf(page).getByRole('button',{name:'Try again'})).toHaveCount(0);
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Make sixty weekly reports'})).toHaveCount(1);
+});

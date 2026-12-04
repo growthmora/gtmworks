@@ -86,6 +86,19 @@ test('the oldest page, short of a whole one, reads the newer page after it',asyn
  } finally { await fake.close(); }
 });
 
+// #1408: a turn longer than two pages is read back to its start, so its first message is the person's.
+test('a page in the middle of a turn longer than two pages reads back to the turn\'s start',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const steps=Array.from({length:60},(_,n)=>[asked(1001+n,[call(`call_${n}`,'web_search',{query:`q${n}`})]),result(1001+n,`call_${n}`,'web_search',{results:[]})]).flat();
+  fake.settings.sessions.set('session-long',{profile,messages:[user(1000,'Plan the year'),...steps]});
+  const read=await readSessionMessages(connection(fake),'session-long',{offset:0,limit:50});
+  assert.equal(read.state,'found');
+  assert.equal(read.state==='found'&&read.prefix.length,71,'the two pages before, to the person\'s message');
+  assert.equal(read.state==='found'&&read.prefix[0].content,'Plan the year');
+ } finally { await fake.close(); }
+});
+
 test('a session the Engine does not know is missing, a read past its page size is refused, and no odd id is sent',async()=>{
  const fake=await fakeHermes();
  try {

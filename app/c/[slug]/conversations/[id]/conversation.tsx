@@ -681,11 +681,15 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  },[shown.messages.length,run.reply,run.view?.steps.length,askingKey]);
  // A newest page of only tool calls and results can be shorter than the viewport: read the older pages until the
  // transcript scrolls or the history ends, so there is no history a person cannot reach (#875).
+ // A last turn stopped or cut off (#1408) whose person's message is not read yet reads on too, however long the turn
+ // drew: Try again sends that message.
+ const answeredRead=engine.page?.messages.filter(message=>!isAsked(message));
+ const askedUnread=unanswered(answeredRead?.at(-1))&&answeredRead?.at(-2)?.author!=='person';
  useLayoutEffect(()=>{
   const view=box.current;
   // A failed older read is not retried by this effect: the person can scroll again, and a good refresh clears it.
   if(!view||!engine.page||engine.older||engine.moreFailed||!engine.hasMore) return;
-  if(!engine.page.messages.length||view.scrollHeight<=view.clientHeight+80) void engine.more();
+  if(!engine.page.messages.length||askedUnread||view.scrollHeight<=view.clientHeight+80) void engine.more();
  },[engine.page?.nextOffset,engine.hasMore,engine.older,engine.moreFailed]); // eslint-disable-line react-hooks/exhaustive-deps
  const welcome=!shown.messages.length&&agent?.main;
  // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876).
