@@ -46,6 +46,11 @@ def _servers(config) -> dict:
     return servers if isinstance(servers, dict) else {}
 
 
+def named(home) -> list[str]:
+    """Every App on a profile's Apps screen, switched on or off: each entry of its ``mcp_servers``, by name."""
+    return [str(name) for name in _servers(_read_config(Path(home)))]
+
+
 def held(home) -> list[str]:
     """The Apps a profile has: each entry of its ``mcp_servers`` that is switched on, by name, in the profile's order."""
     return [name for name, entry in _servers(_read_config(Path(home))).items()

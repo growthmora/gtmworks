@@ -1,0 +1,6 @@
+{
+ "issue": 1361,
+ "date": "2026-12-04",
+ "en": { "title": "Your agents connect Apps only from the Apps screen", "body": "An agent asked to connect an App no longer starts a connection outside gtmworks: it signs in only an App already on its Apps screen, and for any other it asks you to add it on the Apps screen." },
+ "ar": { "title": "وكلاءك بيوصّلوا التطبيقات من «ربط التطبيقات» بس", "body": "الوكيل لما تطلب منه يوصّل تطبيق مبقاش يبدأ توصيل برّه gtmworks: بيوصّل بس تطبيق موجود فعلًا في «ربط التطبيقات» بتاعته، وأي تطبيق تاني بيطلب منك تضيفه من «ربط التطبيقات»." }
+}
