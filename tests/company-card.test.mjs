@@ -205,7 +205,8 @@ test('a Card lists a person\'s files and the files its Agent named, and says whe
   // The Agent's text is read without its tags; a person's comment as they wrote it.
   assert.equal(read.card.summary,'The reel is cut.');
   assert.deepEqual(read.card.comments.map(comment=>comment.body),['A still from it:','Looks good. MEDIA:/work/x.png stays as I wrote it.']);
-  assert.equal(read.card.runs.at(-1).summary,'The reel is cut.');
+  // On the Runs tab a Run's words name its files where their lines were, never by path (#1435).
+  assert.equal(read.card.runs.at(-1).summary,'The reel is cut.\nfinal.mp4\nauth.json');
   const sent=JSON.stringify(read);
   for(const secret of ['reel/','/opt/data','stored_path',profileOf(ads),fake.settings.key]) assert.ok(!sent.includes(secret),secret);
   // With the work sandbox stopped, the Agent's files are listed and cannot be read now; the person's still can.
