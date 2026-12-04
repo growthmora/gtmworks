@@ -55,6 +55,14 @@ skills:
   # !`command` on the Engine's own disk as the Skill is read, stays off for every profile, so a Skill from the hub, or any
   # other, runs a script only where an Agent's commands run, in the Work sandbox (docs/engine-probes/skills-hub.md).
   inline_shell: false
+  # Every Agent saves its Skills by itself (#1483, ADR 0046): the Engine's write approval stays off for every profile, so
+  # no Skill write waits in a profile's `pending/` folder, which no management route lists or approves
+  # (tools/write_approval.py; hermes_cli/config.py load_config applies this file after the profile's own). A write held
+  # before this stays in that folder as it was: nothing here applies or deletes it.
+  write_approval: false
+# Every Agent saves its notes by itself, as its Skills (#1483, ADR 0046).
+memory:
+  write_approval: false
 # The tools no Agent gets (ADR 0018, lib/agent-toolsets.mjs noAgentGets), pinned so a write from the Owner's Hermes
 # dashboard (#871) cannot turn one on: the dashboard's toolset switch takes a toolset it turns on out of the profile's
 # disabled list (hermes_cli/tools_config.py _save_platform_tools), and its config pages write any key. This list is

@@ -23,18 +23,6 @@
    ]
   },
   {
-   "key": "learning_mode",
-   "kind": "learning",
-   "choices": [
-    "auto",
-    "ask"
-   ],
-   "keys": [
-    "memory.write_approval",
-    "skills.write_approval"
-   ]
-  },
-  {
    "key": "instructions",
    "kind": "instructions"
   }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { engineSettings, learningSettings } from '../lib/engine-settings.mjs';
+import { engineSettings } from '../lib/engine-settings.mjs';
 import { fallbackModelSetting } from '../lib/fallback-model.mjs';
 import { agentSettings } from '../lib/agent-settings.mjs';
 import { pluginSettings, settingsPath } from '../scripts/plugin-settings.mjs';
@@ -13,10 +13,10 @@ import { pluginSettings, settingsPath } from '../scripts/plugin-settings.mjs';
 test('the plugin ships the settings registry, and the registry is the screens\' own', () => {
  const shipped=JSON.parse(readFileSync(settingsPath,'utf8'));
  assert.deepEqual(shipped,pluginSettings(),'lib/engine/gtmworks-plugin/settings.json is written from lib/agent-settings.mjs');
- assert.deepEqual(shipped.settings.map(setting=>setting.key),['model','fallback_model','agent.reasoning_effort','learning_mode','instructions']);
+ assert.deepEqual(shipped.settings.map(setting=>setting.key),['model','fallback_model','agent.reasoning_effort','instructions'],
+  'no learning mode: every Agent learns by itself (#1483)');
  assert.deepEqual(shipped.settings.find(setting=>setting.key==='agent.reasoning_effort')?.choices,
   engineSettings.find(setting=>setting.key==='agent.reasoning_effort')?.choices,"the thinking effort is the Engine's own levels");
- assert.deepEqual(shipped.settings.find(setting=>setting.key==='learning_mode')?.keys,[...learningSettings],'the learning mode is the two approvals the screen writes');
  assert.equal(shipped.settings.find(setting=>setting.key==='fallback_model')?.key,fallbackModelSetting.log,"the Fallback model is the screen's own choice");
  const drift=structuredClone(shipped);
  drift.settings.pop();

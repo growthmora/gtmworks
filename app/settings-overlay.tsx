@@ -93,8 +93,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  const failed=<T,>(what:string,fallback:T)=>(failure:unknown):T=>{ console.error(`Settings: ${what} not read:`,company.id,(failure as {message?:string})?.message||'unknown error'); return fallback; };
  // The People an Administrator may add from another Company they administer (#952), for the Team table's add section.
  const candidates:{person_id:string,name:string,company:string}[]=section==='members'&&owner?await addablePeople(db,company.id).catch(failed('people from other Companies',[])):[];
- // What the database holds of Learning (#28): its Agents and their mode choices, drawn before the Engine's modes and
- // learned Skills arrive (#898). A read that fails leaves the section's own unread lines.
+ // What the database holds of Learning (#28): its Agents, drawn before the Engine's learned Skills arrive (#898). A read that fails leaves the section's own unread lines.
  const storedLearning=section==='learning'?await readStoredLearning(db,{company:company.id}).catch(()=>({state:'failed' as const,agents:null})):null;
  // Company knowledge's chosen part as gtmworks stores it: its last edit and the Agents that read it (#27).
  const knowledge=section==='knowledge'?await readKnowledgeStored(db,company.id,query.part):null;
@@ -111,7 +110,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
   :section==='voice'&&canManage?<><Head title={t('settingsVoicePage')} info={t('settingsVoicePageSub')}/><VoiceSettings company={company.id} slug={slug} owner={owner}/></>
   :section==='usage'?<UsagePart slug={slug} company={company.id} period={query.period==='30'?30:7} asked={readAt}/>
-  :section==='learning'?(skillAsked?<SkillPagePart slug={slug} company={company.id} agent={query.agent!} skill={query.skill!} canManage={canManage} owner={owner} stored={storedLearning} asked={readAt}/>:<LearningPart slug={slug} company={company.id} canManage={canManage} owner={owner} stored={storedLearning} asked={readAt}/>)
+  :section==='learning'?(skillAsked?<SkillPagePart slug={slug} company={company.id} agent={query.agent!} skill={query.skill!} canManage={canManage} stored={storedLearning} asked={readAt}/>:<LearningPart slug={slug} company={company.id} canManage={canManage} stored={storedLearning} asked={readAt}/>)
   :section==='account'?<AccountSection t={t} theme={theme} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote}/>
   :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} asked={readAt}/></>
   :section==='knowledge'?<><Head title={t('settingsKnowledge')} info={t('settingsKnowledgeSub')}/>{ro}<CompanyKnowledge slug={slug} company={company.id} canManage={canManage} stored={knowledge!} asked={readAt}/></>

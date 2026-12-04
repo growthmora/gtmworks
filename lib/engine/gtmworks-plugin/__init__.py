@@ -12,9 +12,10 @@ loads it for every profile at its start, so no profile holds a copy and no worke
 
 The tools write what is the Agent's own directly in the Engine. The make tool writes the new Agent's Run key, its start
 folder in the Work sandbox, the line that reads the Company's shared Skills folder and its lock on the shared Skill
-(#1057). The settings tool writes one Agent's own profile: its model, its Fallback model, its thinking effort, its
-learning mode or its instructions, through the same shape gtmworks's settings screens write, and answers the value before
-and after. The give tool copies an App the main Agent has into another Agent's profile (apps.py), and the make tool gives
+(#1057). The settings tool writes one Agent's own profile: its model, its Fallback model, its thinking effort or its
+instructions, through the same shape gtmworks's settings screens write, and answers the value before and after. No
+learning mode is written (#1483): every Agent learns by itself, and the managed configuration holds both write approvals
+off. The give tool copies an App the main Agent has into another Agent's profile (apps.py), and the make tool gives
 a new Agent every one the same way. None of it is written or checked again by gtmworks. The removal tool deletes another
 Agent's profile with the Engine's own delete_profile, only in a later turn than the one it was first asked in, which its
 ``pre_llm_call`` hook tells it (removals.py); gtmworks then removes the Agent's own rows.
@@ -85,8 +86,8 @@ HANDLED_TOOL = connections.TOOL
 TEAM_SECTION = "gtmworks-team"
 TEAM_RULE = ("## Managing the team\n"
              "When an Administrator of this Company asks you in a private conversation, you manage the team: make an "
-             "Agent with the gtmworks_make_agent tool, change another Agent's model, Fallback model, thinking effort, "
-             "learning mode or instructions with the gtmworks_change_agent_setting tool, and remove another Agent with "
+             "Agent with the gtmworks_make_agent tool, change another Agent's model, Fallback model, thinking effort "
+             "or instructions with the gtmworks_change_agent_setting tool, and remove another Agent with "
              "the gtmworks_remove_agent tool. Give the Apps you have to another Agent with the gtmworks_give_apps tool; a new "
              "Agent starts with every App you have. Tell the person which Apps work and which wait for their sign-in. Removing cannot be undone: its first call removes nothing and tells you what "
              "goes for good; ask the Administrator, and call it again only after they answer yes in a new message. You "
@@ -101,7 +102,7 @@ SETTING_KEYS = [entry["key"] for entry in SETTINGS]
 # What the install's managed configuration holds for every Agent (scripts/engine-managed.yml, ADR 0040): no profile write
 # moves it, so the tool refuses one with that reason rather than telling the person a change happened.
 MANAGED = ("platform_toolsets", "approvals", "bot_desktop", "skills.auto_load", "skills.inline_shell", "agent.disabled_toolsets",
-           "plugins", "terminal")
+           "plugins", "terminal", "memory.write_approval", "skills.write_approval")
 MODEL_PAIR = re.compile(r"^([a-z0-9][a-z0-9._-]{0,63})/([^\s/][^\s]{0,199})$")
 # The section of an Agent's soul gtmworks owned before #1056. A profile that still holds one keeps it as it is; the
 # settings screen reads and writes the text outside it the same way (lib/engine/souls.mjs).
@@ -127,14 +128,14 @@ NOT_OWNER = "Only an Administrator of this Company can make an Agent. Ask an Adm
 NOT_OWNER_SETTING = ("Only an Administrator of this Company can change an Agent's settings. An Administrator asks for "
                      "this in a private Conversation with the main Agent.")
 HELD_SETTING = ("The Company's Engine holds this setting for every Agent, so it cannot be changed for one Agent.")
-UNKNOWN_SETTING = "I can change an Agent's model, Fallback model, thinking effort, learning mode or instructions."
+UNKNOWN_SETTING = "I can change an Agent's model, Fallback model, thinking effort or instructions."
 PROVIDERS_UNREAD = "The Company's Providers could not be read just now. Try again."
 MAIN_SETTING = "The main Agent's own settings are not changed this way. An Administrator changes them on its own page."
 
 SETTING_SCHEMA = {
     "name": SETTING_TOOL,
-    "description": ("Change one setting of one Agent on the Company's team: its model, Fallback model, thinking effort, "
-                    "learning mode or instructions. Only an Administrator of the Company may ask for one in a private "
+    "description": ("Change one setting of one Agent on the Company's team: its model, Fallback model, thinking effort "
+                    "or instructions. Only an Administrator of the Company may ask for one in a private "
                     "Conversation with the main Agent; for anyone else the tool refuses and says why. It answers the "
                     "value before and after."),
     "parameters": {
@@ -147,7 +148,7 @@ SETTING_SCHEMA = {
                         "description": ("The setting to change, one of " + ", ".join(SETTING_KEYS) + ": model "
                                         "(provider/model, as the settings screen lists it), fallback_model "
                                         "(provider/model, or an empty value for none), agent.reasoning_effort "
-                                        "(thinking effort), learning_mode (ask or auto), or instructions (the Agent's "
+                                        "(thinking effort), or instructions (the Agent's "
                                         "standing instructions). A setting the Engine holds for every Agent is refused.")},
             "value": {"type": "string", "description": "The new value, as text."},
         },
@@ -214,9 +215,10 @@ def _same_tools(path) -> None:
     """The new profile starts with the main Agent's own tools, which gtmworks keeps to the fixed set every Agent gets
     (lib/agent-toolsets.mjs toolConfig), never with the Engine's defaults: the main Agent's plugin toolset left out, and
     its commands starting in its own folder of the Company's work folder. It starts with the main Agent's default model,
-    Fallback model, image backend, learning mode and side jobs' models too (#937, #938, #1131, #1262): the model, the
-    fallback chain in both of the Engine's keys for it, the Engine's own `image_gen.provider`, the two write approvals
-    and each side job's provider and model the main Agent's profile holds."""
+    Fallback model, image backend and side jobs' models too (#937, #1131, #1262): the model, the fallback chain in both
+    of the Engine's keys for it, the Engine's own `image_gen.provider` and each side job's provider and model the main
+    Agent's profile holds. Its two write approvals are not given (#1483): the managed configuration holds both off for
+    every profile, so it learns by itself whatever the main Agent's profile holds."""
     from pathlib import Path
     from hermes_cli.config import read_user_config_raw
     from hermes_constants import get_hermes_home
@@ -257,10 +259,6 @@ def _same_tools(path) -> None:
     provider = model.get("provider") if isinstance(model, dict) else None
     if isinstance(model, (str, dict)) and provider != "custom":
         config["model"] = json.loads(json.dumps(model))
-    for key in ("memory", "skills"):
-        approval = (main.get(key) or {}).get("write_approval") if isinstance(main.get(key), dict) else None
-        if isinstance(approval, bool):
-            config[key] = {**(config.get(key) or {}), "write_approval": approval}
     disabled = (main.get("agent") or {}).get("disabled_toolsets")
     if isinstance(disabled, list):
         config["agent"] = {**(config.get("agent") or {}), "disabled_toolsets": list(disabled)}
@@ -521,37 +519,6 @@ def _write_effort(path, entry, value: str) -> tuple[str, str]:
     return before, after
 
 
-def _learning(config) -> str:
-    values = []
-    for part in ("memory", "skills"):
-        section = config.get(part)
-        values.append(section.get("write_approval") if isinstance(section, dict) else None)
-    if all(value is True for value in values):
-        return "ask"
-    # An absent approval is the Engine's default, off; one of each is mixed.
-    if all(value is False or value is None for value in values):
-        return "auto"
-    return "mixed"
-
-
-def _write_learning(path, entry, value: str) -> tuple[str, str]:
-    choices = entry.get("choices") or []
-    if value not in choices:
-        raise _Refusal(f"The learning mode is one of: {', '.join(choices)}.")
-    want = value == "ask"
-    config = _config(path)
-    before = _learning(config)
-    for part in entry.get("keys") or ():
-        section_name = part.split(".", 1)[0]
-        section = config.get(section_name) if isinstance(config.get(section_name), dict) else {}
-        config[section_name] = {**section, part.split(".", 1)[1]: want}
-    _save_config(path, config)
-    after = _learning(_config(path))
-    if after != value:
-        raise _Refusal("The Engine did not keep the learning mode.")
-    return before, after
-
-
 def _soul(path):
     try:
         return (Path(str(path)) / "SOUL.md").read_text(encoding="utf-8")
@@ -643,8 +610,6 @@ def change_agent_setting(args: dict, **kwargs) -> str:
             before, after = _write_fallback(path, value, access)
         elif kind == "effort":
             before, after = _write_effort(path, entry, value)
-        elif kind == "learning":
-            before, after = _write_learning(path, entry, value)
         else:
             before, after = _write_instructions(path, value)
     except _Refusal as refusal:

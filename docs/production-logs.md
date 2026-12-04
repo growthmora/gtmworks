@@ -53,8 +53,8 @@ password, anything shaped like a token, and short digit runs such as authenticat
   and the team chat, write none. Vault decision 0071's target: under
   1 second.
 - `"event":"agent_setting_saved"`: one line per `POST /api/agent-settings` (an Agent's or the Company's model, a
-  sub-agent setting or another Engine setting, or a learning mode), written once its answer has gone. Fields: `company`, `setting` (the
-  setting's name, `settings` for several at once, `learning` for a mode), `status` (the answer's HTTP status) and `ms`,
+  sub-agent setting or another Engine setting), written once its answer has gone. Fields: `company`, `setting` (the
+  setting's name, or `settings` for several at once), `status` (the answer's HTTP status) and `ms`,
   each step's elapsed milliseconds from the request's start, so a step's own time is its mark less the one before it:
   `signIn`, `allowed` (the route's Role check), `queue` (the wait behind the Company's other setting writes), `owner`
   (the Administrator check, for one setting), then for a model only `reads` (the Providers, the Agents and the Engine's profile

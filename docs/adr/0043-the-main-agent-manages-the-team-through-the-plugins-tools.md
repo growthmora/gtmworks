@@ -5,6 +5,8 @@ date: 2026-12-01
 
 # The main Agent manages the team through the plugin's tools, for an Administrator
 
+Amended by [ADR 0046](0046-every-agent-learns-by-itself.md) (#1483): the learning mode is removed, so the settings tool no longer changes it, and an Agent the main Agent makes is given no write approval.
+
 Omar's decision of 2026-12-01 (vault decision 0098, spec #1124). It carries [ADR 0039](0039-a-new-feature-lives-in-one-of-three-homes.md) to the main Agent's power over the team, and it is the second exception to item 4 of [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md), as the Team chat was the first.
 
 ## Context
