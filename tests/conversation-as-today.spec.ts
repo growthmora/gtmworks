@@ -46,7 +46,12 @@ test.afterEach(()=>{
 
 const field=(page:Page)=>page.getByRole('textbox',{name:'Message'});
 const turns=(page:Page)=>page.locator('.msg');
-const send=async(page:Page,text:string)=>{ await field(page).fill(text); await field(page).press('Enter'); };
+// An Enter before React hydrated the server-drawn box sends nothing and leaves the words in it (#1077, #1322): the press
+// waits until the box has its handlers.
+const send=async(page:Page,text:string)=>{
+ await expect.poll(()=>field(page).evaluate(node=>Object.getOwnPropertyNames(node).some(name=>name.startsWith('__reactProps$')))).toBe(true);
+ await field(page).fill(text); await field(page).press('Enter');
+};
 const runOf=(input:string)=>fake.settings.runs.findLast(run=>run.input===input);
 const chosen=(input:string)=>{ const {provider,model}=JSON.parse(runOf(input)!.body!); return {provider,model}; };
 // A Conversation's row lets go of each Run it holds once the open page sees its end. A test leaves the Conversation only
