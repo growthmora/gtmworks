@@ -8,11 +8,11 @@ import { namedMessages } from '../lib/conversation-steps.ts';
 test('a Step\'s waiting sign-ins name the Agent the reader sees, drop a hidden one, and carry no profile', () => {
  const seen=[{agent:'a-analyst',name:'Analyst',connection:'c-1',profile:'ag-analyst'}];
  const [named]=namedMessages([{id:1,author:'agent',author_name:'Lead',body:'Done.',created_at:'2026-12-01T08:00:00Z',
-  steps:{seconds:1,list:[{tool:'tool_call',preview:null,state:'done',signIns:[{app:'notion',profile:'ag-analyst'},{app:'notion',profile:'ag-hidden'}]},
-   {tool:'tool_call',preview:null,state:'done',signIns:[{app:'notion',profile:'ag-hidden'}]}]}}],seen,['ag-analyst','ag-hidden']);
+  steps:{seconds:1,list:[{tool:'gtmworks_give_apps',preview:null,state:'done',signIns:[{app:'notion',profile:'ag-analyst'},{app:'notion',profile:'ag-hidden'}]},
+   {tool:'gtmworks_give_apps',preview:null,state:'done',signIns:[{app:'notion',profile:'ag-hidden'}]}]}}],seen,['ag-analyst','ag-hidden']);
  assert.deepEqual(named.steps.list,[
-  {tool:'tool_call',preview:null,state:'done',signIns:[{app:'notion',agent:{id:'a-analyst',name:'Analyst'}}]},
-  {tool:'tool_call',preview:null,state:'done'},
+  {tool:'gtmworks_give_apps',preview:null,state:'done',signIns:[{app:'notion',agent:{id:'a-analyst',name:'Analyst'}}]},
+  {tool:'gtmworks_give_apps',preview:null,state:'done'},
  ]);
  assert.ok(!JSON.stringify(named).includes('ag-'),'no profile leaves the server');
 });

@@ -11,6 +11,10 @@ import type { RunSteps } from '@/lib/conversations';
 
 export type StepsText=(key:string,...values:unknown[])=>string;
 export type StepsBidiText=(key:string,...values:ReactNode[])=>ReactNode[];
+// Hermes's tool search (#1453; v0.23.0 tools/tool_labels.py _bridge_labels): its two tools that find the tools a Run may
+// call and read their details are named in words, live and once the reply is in, never by their names.
+const bridgeWords:Record<string,string>={tool_search:'stepSearchingTools',tool_describe:'stepReadingTools'};
+export const stepName=(tool:string,c:StepsText)=>bridgeWords[tool]?c(bridgeWords[tool]):tool;
 const justFor=700; const arabicPlural=new Intl.PluralRules('ar');
 
 // `opened`: drawn open, as the live list it takes the place of was (#646); `toggled` hears each press.
@@ -32,7 +36,7 @@ export function StepsList({steps,c,cb,opened=false,toggled}:{steps:RunSteps,c:St
   </button>
   <ol className={`steps__list${open&&openedAt!==null?' is-just':''}`} id={list} hidden={!open}>{steps.list.map((step,index)=>
    <li key={index} className={`step step--${step.state==='failed'?'skipped':step.state}`} style={{'--i':index} as CSSProperties}><span className="step__dot" aria-hidden="true"/>
-    <span className="step__label">{step.preview?cb('stepLine',step.tool,step.preview):<bdi>{step.tool}</bdi>}</span>
+    <span className="step__label">{step.preview?cb('stepLine',stepName(step.tool,c),step.preview):<bdi>{stepName(step.tool,c)}</bdi>}</span>
     {step.state!=='started'&&<span className="step__state">{step.state==='done'?<><ShellIcon name="check" className="step__ck"/>{c('stepDone')}</>:c('stepSkipped')}</span>}</li>)}</ol>
  </div>;
 }

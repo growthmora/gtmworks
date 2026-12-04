@@ -23,6 +23,8 @@
   "stepsMinutesSeconds": "{0} {1}",
   "stepDone": "Done",
   "stepSkipped": "Skipped",
+  "stepSearchingTools": "Searching tools",
+  "stepReadingTools": "Reading tool details",
   "stepsUsedTook": "{0} · {1}",
   "stepLine": "{0} · {1}",
   "stepsSecondsMany": "{0} sec",
