@@ -108,3 +108,17 @@ test('the Agents the page was drawn with, answered again, draw nothing again', a
  await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Working' })).toBeVisible();
  expect(refresh).not.toHaveBeenCalled();
 });
+
+test('Agents asked for again after the answer came back to the drawn ones draw the page again', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ // The first draw asked for fails (the page keeps Reach alone); the Administrator turns the switch back, then on again.
+ const answers: Record<string, string>[] = [{ reach: 'idle', seo: 'idle' }, { reach: 'working' }, { reach: 'stuck', seo: 'idle' }];
+ vi.stubGlobal('fetch', async () => answer(answers.shift() ?? { reach: 'stuck', seo: 'idle' }));
+ const screen = await sidebar();
+ await vi.advanceTimersByTimeAsync(5000);
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Working' })).toBeVisible();
+ await vi.advanceTimersByTimeAsync(5000);
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+});

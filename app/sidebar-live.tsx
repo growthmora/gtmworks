@@ -52,14 +52,16 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
  const ask=useRef<()=>void>(()=>{});
  const router=useRouter(); const routed=useRef(router);
  useLayoutEffect(()=>{ routed.current=router; },[router]);
- const drawn=seen(agents);
+ const drawn=agentsKey(agents);
  const redrawn=useRef<string|null>(null);
  useEffect(()=>{
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
   const redraw=(answer:SidebarNow)=>{
    if(!answer.agents||typeof answer.agents!=='object') return;
-   const listed=seen(Object.keys(answer.agents));
-   if(listed===drawn||listed===redrawn.current) return;
+   const listed=agentsKey(Object.keys(answer.agents));
+   // The Agents drawn again: a later change asks again, even for Agents a failed draw was asked for before.
+   if(listed===drawn) { redrawn.current=null; return; }
+   if(listed===redrawn.current) return;
    redrawn.current=listed; routed.current.refresh();
   };
   const poll=async()=>{
@@ -88,7 +90,7 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
 }
 
 // The Agents a list names, in one order, to compare one list with another.
-const seen=(agents:string[])=>[...agents].sort().join(' ');
+const agentsKey=(agents:string[])=>[...agents].sort().join(' ');
 
 // An answer of the poll keeps what did not change as it was, so a poll that changes nothing draws nothing again, and
 // one Agent's new state leaves the chats as they were: sixteen faces drawn again every 5 seconds made a long task
