@@ -128,7 +128,8 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
   const stamp=draftStamp(agent);
   const changes:Record<string,unknown>=Object.fromEntries(Object.entries(changed).filter(([key])=>!key.startsWith('voice.')&&!key.startsWith('archive.')));
   if(Object.keys(changed).some(key=>key.startsWith('voice.'))) changes.voice={speed,...(voice?{voice}:{})};
-  if(Object.keys(changed).some(key=>key.startsWith('archive.'))) changes.archive={on:archiveOn==='on',days:Number(archiveDays)};
+  // Only what was changed goes, so a draft older than someone else's save sends back nothing it did not change.
+  if(Object.keys(changed).some(key=>key.startsWith('archive.'))) changes.archive={...('archive.on' in changed?{on:archiveOn==='on'}:{}),...('archive.days' in changed?{days:Number(archiveDays)}:{})};
   if(!Object.keys(changes).length) return;
   setSaving(true); setFailed(false);
   try {

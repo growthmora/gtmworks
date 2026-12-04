@@ -105,17 +105,40 @@ test('a Manager turns it on: both keys go in one write, read back, every other k
  } finally { await fake.close(); }
 });
 
+test('only what the person changed is sent: days saved from a stale draft do not turn the sweep on again', async () => {
+ const fake=await engine();
+ try {
+  // Someone else turned it off after this draft was read; this person changed only the days.
+  profileOn(fake,{sessions:{auto_archive:false,auto_archive_days:14}});
+  const {db,logged}=sessions(fake);
+  assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{days:30}})),{state:'written',archive:{on:false,days:30}});
+  assert.deepEqual(writes(fake).at(-1).body,{config:{sessions:{auto_archive_days:30}}},'the switch is not sent');
+  assert.deepEqual(saved(fake).sessions,{auto_archive:false,auto_archive_days:30});
+  assert.equal(logged.length,0,'it reads Off before and after, so no row says it changed');
+  // The switch alone keeps the days the Engine holds, and the row says them.
+  assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{on:true}})),{state:'written',archive:{on:true,days:30}});
+  assert.deepEqual(writes(fake).at(-1).body,{config:{sessions:{auto_archive:true}}});
+  assert.deepEqual(logged,[{c:company,agent:lead,field:'archive',old_value:'off',new_value:'30'}]);
+  // Turned on over a fraction the Engine holds, the whole days the page showed are written with it.
+  profileOn(fake,{sessions:{auto_archive:false,auto_archive_days:0.5}});
+  assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{on:true}})),{state:'written',archive:{on:true,days:1}});
+  assert.deepEqual(saved(fake).sessions,{auto_archive:true,auto_archive_days:1});
+  assert.deepEqual(logged.at(-1),{c:company,agent:lead,field:'archive',old_value:'off',new_value:'1'});
+ } finally { await fake.close(); }
+});
+
 test('a value the Engine would not count as whole days, a Contributor, and an Agent on a shared profile write nothing', async () => {
  const fake=await engine();
  try {
   profileOn(fake,{});
   const {db,logged}=sessions(fake);
-  for(const archive of [{on:true,days:0},{on:true,days:1000000},{on:true,days:-1},{on:true,days:1.5},{on:true,days:'7'},{on:'yes',days:7},{on:true},null,[],{on:true,days:7,extra:1}]) {
+  for(const archive of [{on:true,days:0},{on:true,days:1000000},{on:true,days:-1},{on:true,days:1.5},{on:true,days:'7'},{on:'yes',days:7},{},null,[],{on:true,days:7,extra:1}]) {
    assert.equal((await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive}))).state,'invalid',JSON.stringify(archive));
    // The route asks the same question before it writes any field, so a bad one saves nothing beside it.
    assert.equal(validArchive(archive),false,JSON.stringify(archive));
   }
   assert.equal(validArchive({on:true,days:999999}),true); assert.equal(validArchive({on:false,days:1}),true);
+  assert.equal(validArchive({on:true}),true,'the switch alone'); assert.equal(validArchive({days:30}),true,'the days alone');
   assert.equal((await run(fake,()=>changeAgentArchive(db,{company,agent:helper,archive:{on:true,days:7}}))).state,'notOwn');
   const contributor=sessions(fake,{refuse:'agentSettingNotAllowed'});
   assert.equal((await run(fake,()=>changeAgentArchive(contributor.db,{company,agent:lead,archive:{on:true,days:7}}))).state,'notAllowed');
