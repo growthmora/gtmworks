@@ -171,7 +171,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  if(shape!==shapeShown) { setShapeShown(shape); setMorphed(true); }
  const morph=morphed?'is-morph':'';
  useEffect(()=>{ const typed=field.current?.value; if(typed) setText(current=>current||typed); },[]);
- const caret=useRef<number|null>(null); const focusing=useRef(true);
+ const caret=useRef<number|null>(null); const caretEnd=useRef<number|null>(null); const focusing=useRef(true);
  // The box's own undo (#1468), the caret as it was before the browser's last edit, and where Up has walked to.
  const [undo]=useState(()=>undoHistory()); const selected=useRef(0); const walk=useRef(notWalking);
  // Counts the sends: a shortcode still waiting on the table when one starts is left as it was typed, so a refused send
@@ -184,9 +184,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   undo.record({text,caret:field.current?.selectionStart??text.length});
   show(next,at); walk.current=notWalking;
  }
- // The box shows `next` with the caret at `at`, as an edit, an undo or a redo leaves it.
- // A shortcode turned after the person has moved to another field (`focus` false) leaves the focus where they put it.
- function show(next:string,at:number,focus=true) { caret.current=at; focusing.current=focus; setText(next); setList(null); }
+ // The box shows `next` with the caret at `at` (or the text from `at` to `end` selected), as an edit, an undo or a redo
+ // leaves it. A shortcode turned after the person has moved to another field (`focus` false) leaves the focus where they put it.
+ function show(next:string,at:number,focus=true,end=at) { caret.current=at; caretEnd.current=end; focusing.current=focus; setText(next); setList(null); }
  // A refused send's text, files and key (#877). The key is chosen as a message goes: the same message as the refused one
  // (sent again as it was, or brought back by an undo, a redo, a word typed and taken back, a file added and taken off)
  // goes with that key, so Try again replays the Run the Engine may have started rather than a second one. Any other
@@ -238,7 +238,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // or a send since, leaves it as typed.
  function turnWaiting(table:Map<string,string>) {
   const list=waiting.current; waiting.current=[];
-  const now=field.current?.value??''; let next=now; let caretAt=field.current?.selectionStart??now.length;
+  const now=field.current?.value??''; let next=now;
+  // Both ends of what the person has selected since keep their place in the text, so a word they selected stays selected.
+  let from=field.current?.selectionStart??now.length; let to=field.current?.selectionEnd??from;
   // A shortcode completed twice (its colon taken back and typed again) waits twice: it turns once.
   let turned=Infinity;
   for(const {value,found,sent} of [...list].sort((one,other)=>other.found.start-one.found.start)) {
@@ -246,11 +248,12 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
    if(!emoji||sent!==sends.current||found.end>turned||now.slice(0,found.end)!==value.slice(0,found.end)) continue;
    turned=found.start;
    next=next.slice(0,found.start)+emoji+next.slice(found.end);
-   if(caretAt>=found.end) caretAt-=found.end-found.start-emoji.length;
+   const kept=(at:number)=>at>=found.end?at-(found.end-found.start-emoji.length):at>found.start?found.start+emoji.length:at;
+   from=kept(from); to=kept(to);
   }
   if(next===now) return;
   undo.record({text:now,caret:field.current?.selectionStart??now.length});
-  show(next,caretAt,document.activeElement===field.current);
+  show(next,from,document.activeElement===field.current,to);
  }
  // Up in an empty box, or while walking, takes the next older sent message; Down the next newer, then what the box held.
  function recall(older:boolean) {
@@ -301,7 +304,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   }
   if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing) { event.preventDefault(); void submit(); }
  }
- useEffect(()=>{ const box=field.current; if(caret.current===null||!box) return; if(focusing.current) box.focus(); box.setSelectionRange(caret.current,caret.current); selected.current=caret.current; caret.current=null; },[text]);
+ useEffect(()=>{ const box=field.current; if(caret.current===null||!box) return; if(focusing.current) box.focus(); box.setSelectionRange(caret.current,caretEnd.current??caret.current); selected.current=caret.current; caret.current=null; caretEnd.current=null; },[text]);
  // Recording takes the field's place, so the suggestion list and the "+" menu close as it starts (design-reference:
  // startMic calls closePlus and closePop).
  const dictation=useComposerDictation({target:voice,insert:insertAtCaret,field:()=>field.current?.focus(),onStart:()=>{ setList(null); setPlusOpen(false); }});

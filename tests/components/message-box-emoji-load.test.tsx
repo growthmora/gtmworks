@@ -115,3 +115,15 @@ test('a refused message brought back by a shortcode that turns after a file was 
  expect(send.mock.calls[1][2]).toHaveLength(1);
  expect(send.mock.calls[1][1]).not.toBe(send.mock.calls[0][1]);
 });
+
+test('a shortcode that turns while a word before it is selected keeps that word selected, so the next key replaces it', async () => {
+ const { field } = await box();
+ await userEvent.type(field, 'hello :smile:');
+ const area = field.element() as HTMLTextAreaElement;
+ area.setSelectionRange(0, 5);
+ held.release();
+ await expect.element(field).toHaveValue('hello 😄');
+ expect([area.selectionStart, area.selectionEnd]).toEqual([0, 5]);
+ await userEvent.keyboard('hi');
+ await expect.element(field).toHaveValue('hi 😄');
+});
