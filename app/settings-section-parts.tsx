@@ -113,5 +113,5 @@ export function KnowledgeText({company,part,title,canManage,edit,agents,asked}:{
  </>:<p className="panel-empty know-empty">{t(canManage?'knowEmptyManage':'knowEmptyRead')}</p>;
  // Edit opens only on this visit's own read of the text, never on one kept from before it: a save replaces the part with
  // what the editor shows. An editor already open stays open when a read again fails, so its words are never lost (#1359).
- return canManage&&parts?<KnowledgeEditor key={part} company={company} part={part} title={title} body={body} fresh={read.state==='read'}>{content}</KnowledgeEditor>:article(content);
+ return canManage&&parts?<KnowledgeEditor key={part} company={company} part={part} title={title} body={body} fresh={read.state==='read'} readAt={read.readAt}>{content}</KnowledgeEditor>:article(content);
 }
