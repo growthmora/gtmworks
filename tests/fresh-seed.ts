@@ -21,8 +21,8 @@ export * from './offline-browser';
 const snapshot = seedSnapshotOf();
 const marker = join(dirname(snapshot), 'seeded-for');
 // psql in the lane's own database container, as its owner: the seed's restore, and the tests' quick reads.
-const psqlRead = ['-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'];
-const psql = (args: string[], input: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', ...psqlRead, ...args],
+const psqlAs = ['-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'];
+const psql = (args: string[], input: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', ...psqlAs, ...args],
   { input, stdio: ['pipe', 'pipe', 'pipe'], encoding: 'utf8' });
 const execFileAsync = promisify(execFile);
 const asJson = (sql: string) => `select coalesce(json_agg(row_to_json(r)), '[]') from (${sql}) r;`;
@@ -35,9 +35,10 @@ export function laneRows(sql: string): Record<string, unknown>[] {
 
 /** The same rows, read without blocking this process. The fake Engine (`laneHermes`) answers from the worker's own
  * process: a blocking read while the page has a request open to it starves that request, and the route answers 503
- * (#1229). A spec that polls the database while the fake may be serving polls this (#1404). */
-export async function laneRowsAsync(sql: string): Promise<Record<string, unknown>[]> {
-  const { stdout } = await execFileAsync('docker', ['exec', dbContainerOf(), 'psql', ...psqlRead, '-q', '-At', '-c', asJson(sql)], { encoding: 'utf8' });
+ * (#1229). A spec that reads the database while the fake may be serving reads with this (#1404). */
+export async function laneRowsAsync<T = Record<string, unknown>>(sql: string): Promise<T[]> {
+  const { stdout } = await execFileAsync('docker', ['exec', dbContainerOf(), 'psql', ...psqlAs, '-q', '-At', '-c', asJson(sql)],
+    { encoding: 'utf8', timeout: 30_000 });
   return JSON.parse(stdout);
 }
 

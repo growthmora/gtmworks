@@ -18,7 +18,6 @@ import { profileConfig } from '../lib/agent-toolsets.mjs';
 // #644: each request the Fallback model answered is one entry in the Company's Activity, by gtmworks, naming the model
 // it was to run on and the one that answered; a request with None, or one the Fallback model could not answer, logs none.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=<T,>(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as T[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const space=`cs-${hex}`; const co=`co-${hex}`;
@@ -76,12 +75,11 @@ const callsOf=(run:string)=>fake.settings.modelCalls.filter(call=>call.run===run
 const onFallback=(run:string)=>{ const calls=callsOf(run); expect(calls.at(-1)).toBe('anthropic:c1aude'); expect(calls.slice(0,-1).every(call=>call.startsWith('openai-codex:'))).toBe(true); };
 const fallbacksOf=(run:string)=>fake.settings.fallbacks.filter(entry=>entry.run===run).map(entry=>`${entry.provider}/${entry.model}`);
 const chainAt=(profile:string)=>fake.settings.profiles.get(profile)?.config?.fallback_providers;
-// Read without blocking: the Engine's fake answers from this process while a send may be open (#1404).
-const moves=async()=>(await laneRowsAsync(
- `select actor_kind,actor_id,details from public.company_log where company_id='${company}' and action='fallback_model_used' order by id`)) as {actor_kind:string,actor_id:string|null,details:Record<string,string>}[];
+const moves=()=>laneRowsAsync<{actor_kind:string,actor_id:string|null,details:Record<string,string>}>(
+ `select actor_kind,actor_id,details from public.company_log where company_id='${company}' and action='fallback_model_used' order by id`);
 const moved={actor_kind:'system',actor_id:null,details:{from_provider:'openai-codex',from_model:'gpt-5.5',to_provider:'anthropic',to_model:'claude-sonnet-4-6'}};
 // The Activity rows of the Fallback model applied to an Agent, in order: the Agent's name and the value written.
-const applied=()=>rows<{agent:string,old:string|null,new:string|null}>(
+const applied=()=>laneRowsAsync<{agent:string,old:string|null,new:string|null}>(
  `select a.name as agent,l.details->>'old' as old,l.details->>'new' as new from public.company_log l join public.hermes_agents a on a.id=l.agent_id
   where l.company_id='${company}' and l.action='agent_setting_changed' and l.details->>'setting'='fallback_model' order by l.id`);
 // What the section says the Agents hold now, read from their profiles.
@@ -176,8 +174,8 @@ test('an Administrator applies Claude Sonnet to every Agent after a confirmation
  // Every profile holds it, nothing keeps it, and each Agent written is one Activity row.
  expect(chainAt(co)).toEqual([sonnet]);
  expect(chainAt(criticProfile)).toEqual([sonnet]);
- expect(rows(`select 1 from public.company_fallback_models where company_id='${company}'`)).toEqual([]);
- expect(applied()).toEqual([{agent:'Lead',old:null,new:'anthropic/claude-sonnet-4-6'},{agent:'Critic',old:null,new:'anthropic/claude-sonnet-4-6'}]);
+ expect(await laneRowsAsync(`select 1 from public.company_fallback_models where company_id='${company}'`)).toEqual([]);
+ expect(await applied()).toEqual([{agent:'Lead',old:null,new:'anthropic/claude-sonnet-4-6'},{agent:'Critic',old:null,new:'anthropic/claude-sonnet-4-6'}]);
  // A reload reads it again from the profiles, and each Agent's page shows it.
  await page.reload();
  await expect(held(page)).toHaveText('Every agent holds anthropic/claude-sonnet-4-6.',{timeout:30000});
@@ -236,13 +234,13 @@ test('one Agent changed straight in the Engine stays changed, the section says i
  await page.goto('/c/rs-learning/settings?section=models');
  await expect(held(page)).toBeVisible({timeout:30000});
  await testInfo.attach('fallback-one-differs',{body:await page.locator('#md-fallback').screenshot(),contentType:'image/png'});
- const before=applied().length;
+ const before=(await applied()).length;
  const dialog=await apply(page,'mdl-fb-anthropic-claude-sonnet-4-6',['Critic']);
  await dialog.getByRole('button',{name:'Apply to every agent'}).click();
  await expect(held(page)).toHaveText('Every agent holds anthropic/claude-sonnet-4-6.');
  expect(chainAt(criticProfile)).toEqual([sonnet]);
  // Only the Agent written is logged: the others already held it.
- expect(applied().slice(before)).toEqual([{agent:'Critic',old:'anthropic/claude-opus-4-6',new:'anthropic/claude-sonnet-4-6'}]);
+ expect((await applied()).slice(before)).toEqual([{agent:'Critic',old:'anthropic/claude-opus-4-6',new:'anthropic/claude-sonnet-4-6'}]);
 });
 
 test('once the Fallback model runs out too, a request asks it once, never loops, and says so once', async({page})=>{
@@ -270,11 +268,11 @@ test('a Manager reads the Fallback model with no control, and cannot apply one',
  await expect(section.getByRole('button',{name:'Apply to every agent'})).toHaveCount(0);
  await expect(section).toContainText('Only an Administrator changes a model.');
  await expect(await agentFallback(page,lead)).toHaveText('anthropic/claude-sonnet-4-6',{timeout:30000});
- const logged=applied().length;
+ const logged=(await applied()).length;
  const refused=await page.evaluate(async company=>(await fetch('/api/fallback-model',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,value:null})})).status,company);
  expect(refused).toBe(403);
  for(const profile of [co,criticProfile,writerProfile]) expect(chainAt(profile)).toEqual([sonnet]);
- expect(applied()).toHaveLength(logged);
+ expect(await applied()).toHaveLength(logged);
  for(const at of ['/c/rs-learning/settings?section=models']) {
   await page.goto(at);
   const html=await page.content();

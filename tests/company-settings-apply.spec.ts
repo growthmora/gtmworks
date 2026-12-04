@@ -16,7 +16,6 @@ import { profileConfig } from '../lib/agent-toolsets.mjs';
 // writes over it. An Agent the main Agent makes starts with the main Agent's model and learning mode (the worker's own
 // path is company-profiles.test.mjs's). A Manager reads both and cannot apply either.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=<T,>(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as T[]; };
 const fixture=JSON.parse(readFileSync('tests/engine-schema.json','utf8'));
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -65,7 +64,7 @@ const approvalsAt=(profile:string)=>{ const config=fake.settings.profiles.get(pr
 // Every Engine write of a model or a config that holds a write approval, since `from`.
 const settingWrites=(from:number)=>fake.settings.managementRequests.slice(from).filter(request=>request.method==='PUT'&&(String(request.path).endsWith('/model')||
  (String(request.path).startsWith('/api/config')&&JSON.stringify(request.body??{}).includes('write_approval'))));
-const stored=()=>rows<{model:string|null,learning:string|null}>(`select model_choice as model,learning_mode_choice as learning from public.agent_profiles where agent_id='${critic}'`)[0];
+const stored=async()=>(await laneRowsAsync<{model:string|null,learning:string|null}>(`select model_choice as model,learning_mode_choice as learning from public.agent_profiles where agent_id='${critic}'`))[0];
 // An Agent's page shows its profile's model and learning mode, as facts or its own control.
 async function agentPage(page:Page,agent:string) {
  await page.goto(`/c/rs-learning/settings?section=agents&agent=${agent}`);
@@ -143,9 +142,9 @@ test('an Administrator applies a default model, then a learning mode, and each A
   await expect(shown.learning).toHaveText('Asks first');
  }
  // The stored choices stay as the previous release left them, unread.
- expect(stored()).toEqual({model:'anthropic/claude-opus-4-6',learning:'ask'});
+ expect(await stored()).toEqual({model:'anthropic/claude-opus-4-6',learning:'ask'});
  // Each Agent written is one Activity row per setting it changed.
- const logged=rows<{agent:string,setting:string}>(`select a.name as agent,l.details->>'setting' as setting from public.company_log l join public.hermes_agents a on a.id=l.agent_id
+ const logged=await laneRowsAsync<{agent:string,setting:string}>(`select a.name as agent,l.details->>'setting' as setting from public.company_log l join public.hermes_agents a on a.id=l.agent_id
   where l.company_id='${company}' and l.action='agent_setting_changed' order by l.id`);
  expect(logged.map(row=>`${row.agent}:${row.setting}`)).toEqual(['Lead:model','Critic:model','Lead:memory.write_approval','Lead:skills.write_approval','Critic:memory.write_approval','Critic:skills.write_approval']);
 });
