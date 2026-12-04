@@ -239,9 +239,10 @@ its limit ends as cancelled or failed, and `check` is red either way.
 
 A pull request that changes only screens runs the fast job with its component tests; its look is held to the design
 system and checked once at delivery, with no screenshot compared in CI (#805). A change to the journeys'
-area builds the app image once and runs the whole browser suite on it, and `lib/` outside the catalogues and `worker/`
-also run the install. Screens alone get their journeys and install proof on `main`, where every push runs every suite
-unless every file is a document.
+area builds the app image once and runs the whole browser suite on it. The install proof runs on a pull request only
+when the install's own files change (#1544): `lib/` outside the catalogues, `worker/`, the server and the migrations
+meet it in a group of the merge queue. Screens alone get their journeys and install proof there too and on `main`,
+where every group and every push runs every suite unless every file is a document.
 
 The tests that guard money, sign-in, permissions and Company isolation run as follows:
 
