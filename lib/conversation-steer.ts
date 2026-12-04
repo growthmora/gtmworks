@@ -39,6 +39,30 @@ export async function stopEngineRun(db:Database,steer:Steer):Promise<{stopped:bo
  return await open.engine.runs.stop(steer.run)?{stopped:true}:{error:'conversationEngineNotReached',status:502};
 }
 
+// Discard (#1407): the turn the Engine lost in a restart, which holds this Conversation's other messages back, is let go
+// with the Engine's own acknowledgement (resolve-unknown, as Hermes Desktop's Discard sends it); the Engine never runs it
+// again and runs the messages behind it in order. The browser names only the Run; that it is a lost turn of this
+// Conversation is read from the Run's own record on the Engine (its state and its session, against the row's), so no
+// browser discards a turn of another person's Conversation on the same Agent. A turn already let go answers as discarded.
+export async function discardLostTurn(db:Database,steer:Steer):Promise<{discarded:boolean}|Refused> {
+ const {data:writer}=await db.rpc('conversation_can_write',{c:steer.company});
+ if(!writer) return {error:'conversationNotAllowed',status:403};
+ const {data:found}=await db.from('conversations').select('agent_id,hermes_session_id').eq('id',steer.conversation).eq('company_id',steer.company).maybeSingle<{agent_id:string|null,hermes_session_id:string|null}>();
+ if(!found?.agent_id||!found.hermes_session_id) return {error:'conversationNotFound',status:404};
+ const target=await agentEngine(db,{company:steer.company,agent:found.agent_id});
+ if(target.state==='missing') return {error:'conversationNotFound',status:404};
+ if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};
+ const read=await target.engine.runs.read(steer.run);
+ if(read.state==='unreachable') return {error:'conversationEngineNotReached',status:502};
+ if(read.session!==found.hermes_session_id) return {error:'conversationNotFound',status:404};
+ if(read.state!=='paused'||!read.lost) return {discarded:read.state==='stopped'};
+ const discarded=await target.engine.runs.discard?.(steer.run,read.lost);
+ if(discarded==='unreachable') return {error:'conversationEngineNotReached',status:502};
+ // The row lets the turn go, if it still held it: the Engine ended it.
+ if(discarded==='discarded') await db.rpc('end_conversation_run',{conversation:steer.conversation,run:steer.run});
+ return {discarded:discarded==='discarded'};
+}
+
 // An answer to the question the Run waits on: a pick (a choice's index), several picks on a question that takes several,
 // or the person's typed words. Another tab's answer, first, answers what that tab sent.
 export async function answerEngineRun(db:Database,steer:Steer&{question:string,answer:{pick:number}|{picks:number[]}|{text:string}}):Promise<{state:'answered',answer:string|string[]}|Refused> {

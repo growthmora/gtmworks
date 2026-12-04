@@ -23,6 +23,15 @@ export function isStopRow(message?:SessionMessage):boolean {
  if(meta.interrupted===true) return true;
  return message.display_kind==='failed_turn'&&!meta.error&&!meta.error_surface;
 }
+// A turn the Engine lost in a restart and its person discarded (#1407, docs/engine-probes/lost-turn.md) is closed with the
+// Engine's other failed-turn boundary, which says some of its steps may have run (agent/turn_failure_copy.py
+// PARTIAL_FAILED_TURN_NOTICE): nobody stopped it, so the Conversation does not say it was stopped.
+// shortcut: a sentence match, as v0.23.0 marks the boundary no other way; match a mark once the pinned release has one.
+const discardedLine=/^This turn did not complete\. Some actions may already have run/;
+/** Whether a stop row closes a turn lost in a restart and discarded. */
+export function isDiscardedRow(message?:SessionMessage):boolean {
+ return isStopRow(message)&&message?.display_kind==='failed_turn'&&discardedLine.test(textOf(message.content).trim());
+}
 // The Engine's words when a turn is interrupted (agent/conversation_loop.py INTERRUPT_WAITING_FOR_MODEL_PREFIX and the
 // other "Operation interrupted: …" lines, agent_runtime_helpers_placeholders.py, repetition_guard.py), and its
 // failed-turn boundary, are its own.

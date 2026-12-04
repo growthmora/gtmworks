@@ -155,3 +155,42 @@ test('a start whose answer was lost stays unknown when the next attempt is answe
   assert.equal(fake.settings.runs.length,1,'the lost start did make its Run');
  } finally { await fake.close(); }
 });
+
+// #1407 (docs/engine-probes/lost-turn.md): a Conversation's turn that was running when the Engine restarted reads
+// `unknown` with the admission and generation its acknowledgement names; every Run sent after it waits behind it,
+// `queued`, and its events end at once with `unknown_execution`. Discarding the lost turn (resolve-unknown) ends it
+// stopped, with the Engine's boundary row in the session, and the Runs behind it then run and reply.
+test('a turn lost in an Engine restart reads paused, holds the Runs behind it, and its Discard lets them reply',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.liveHold=true;
+  const engine=hermesEngine(connection(fake));
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  const lost=/** @type {string} */(await startSessionRun({...connection(fake),session,input:'Make the Lead Sorter',idempotencyKey:'lost-1'}));
+  await new Promise(resolve=>setTimeout(resolve,100));
+  fake.settings.restart();
+  const paused=await engine.read(lost);
+  assert.equal(paused.state,'paused');
+  assert.match(String(paused.lost),/^[\w-]+@1$/,'the admission and the generation the acknowledgement names');
+  assert.equal(runEnd(paused),null,'a paused turn has not ended: the row keeps holding it');
+  fake.settings.liveHold=false;
+  const behind=/** @type {string} */(await startSessionRun({...connection(fake),session,input:'Are you there?',idempotencyKey:'lost-2'}));
+  const read=await engine.read(behind);
+  assert.equal(read.state,'running'); assert.equal(read.queued,true);
+  const ends=(await collect(readRunEvents({...connection(fake),run:behind}))).filter(event=>'end' in event);
+  assert.deepEqual(ends,[{end:'ended',failure:'unknown_execution',paused:true}],'its events end at once, saying it waits behind a lost turn');
+  assert.equal(await engine.discard(lost,/** @type {string} */(paused.lost).replace(/@1$/,'@2')),'stale','a generation that is not the lost one discards nothing');
+  assert.equal(await engine.discard(lost,/** @type {string} */(paused.lost)),'discarded');
+  assert.equal(await engine.discard(lost,/** @type {string} */(paused.lost)),'discarded','a second Discard, from another tab, is answered the same');
+  assert.equal((await engine.read(lost)).state,'stopped');
+  for(let tries=0;tries<50&&(await engine.read(behind)).state!=='completed';tries++) await new Promise(resolve=>setTimeout(resolve,50));
+  assert.equal((await engine.read(behind)).state,'completed','the message sent after it runs once it is discarded');
+  const stored=await readSessionMessages(connection(fake),session);
+  assert.deepEqual(stored.messages?.map(message=>[message.role,message.display_kind??null,String(message.content).slice(0,30)]),[
+   ['user','internal_notification','Make the Lead Sorter'],
+   ['assistant','failed_turn','This turn did not complete. So'],
+   ['user','internal_notification','Are you there?'],
+   ['assistant',null,String(fake.settings.reply('Are you there?',[],[])).slice(0,30)],
+  ]);
+ } finally { await fake.close(); }
+});

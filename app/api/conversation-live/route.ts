@@ -16,6 +16,7 @@ import { adoptMadeAgents, madeAgentTool, type LiveMade } from '@/lib/made-agents
 import { connectionsTool, noteToolSignIns } from '@/lib/company-apps.mjs';
 import { adoptAgentActs, agentRemovalTool, agentSettingTool, giveAppsTool } from '@/lib/agent-acts.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { pausedTurn } from '@/lib/paused-turn.mjs';
 
 // The open Run of a Conversation whose messages are the Engine's, as it happens (#876): gtmworks's web server follows the
 // Run's event stream on the Engine and relays it to the Conversation's own person, one JSON line each, as it carries the
@@ -26,7 +27,11 @@ import { isUuid } from '@/lib/uuid.mjs';
 // Between them (#878), what the Run waits on its person for, a question or a request to act, with the choices of the
 // request this person's Role may send (permission_choices: "Always allow" for an Owner and a Manager only), and how it
 // settled (lib/conversation-live.mjs).
-type Line=LiveLine|LiveDelta|LiveAskingLine|LiveMade;
+// A turn the Engine lost in a restart (#1407, lib/paused-turn.mjs) is the Run followed, or holds it back: `{paused}` names
+// that turn's Run, the read ends, and the page offers its Discard. The row keeps every Run it holds, since the Engine
+// runs the ones behind it once the lost one is discarded.
+type Paused={paused:{run:string}};
+type Line=LiveLine|LiveDelta|LiveAskingLine|LiveMade|Paused;
 // no-transform: the server's compression would hold the lines back until enough of them came.
 const headers={'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'};
 const refuse=(error:string,status:number)=>NextResponse.json({error},{status,headers:{'Cache-Control':'no-store'}});
@@ -84,7 +89,14 @@ export async function GET(request:NextRequest) {
  };
  // The end as this route tells it names its Run (#1101), so the page lets go of the message that Run carried.
  type Told=RunEnd&{run?:string};
- const told=async():Promise<Told|null>=>{ try { const read=await engine.runs.read(run); const end=runEnd(read); if(end) await logged(read); const settled=await named(end,read.chosen); return settled?{...settled,run}:settled; } catch { return null; } };
+ const told=async():Promise<Told|Paused|null>=>{
+  try {
+   const read=await engine.runs.read(run);
+   const paused=await pausedTurn(engine,{run,read,session:found.hermes_session_id});
+   if(paused) return {paused};
+   const end=runEnd(read); if(end) await logged(read); const settled=await named(end,read.chosen); return settled?{...settled,run}:settled;
+  } catch { return null; }
+ };
   // The main Agent's tool made an Agent (#885): the profiles this Conversation's own calls of the tool made, which the
   // Company's list lacks, are added naming this reader as the Owner whose ask it was (the database names them only while
   // the reader is an active Owner), when the tool's call ends in the Run's events and again when a Run of the main Agent
@@ -112,6 +124,7 @@ export async function GET(request:NextRequest) {
   };
   const main=target.agent.main===true;
   const settled=await told();
+  if(settled&&'paused' in settled) return only(settled);
   if(settled) {
    await db.rpc('end_conversation_run',{conversation,run});
    // A Run that ended before this read began is never followed: its own connections call is kept here, so the link in its
@@ -130,16 +143,21 @@ export async function GET(request:NextRequest) {
     try {
      const next=await lines.next();
      if(next.done) { controller.close(); return; }
-     let value=next.value;
+     let value:Line=next.value;
      // The Run ended, or the Engine no longer knows it: the row lets it go, and the reader reads the session. An end is
      // told as the Run's record says it went: one that failed or was stopped did not finish, and says why.
      // The record may not say so the moment the events end: it is read again a few times, and an end it never names
      // is told plainly, which the page shows as no reply under the person's message.
-     if('end' in value&&value.end==='ended') {
+     // A Run the Engine no longer streams may be a turn it lost in a restart (#1407): its record says so.
+     // A Run sent behind a lost turn has its events end at once (`paused`), and runs once that turn is discarded: unless a
+     // lost turn still holds it, it is followed by its record until it ends, with no steps or words to show meanwhile.
+     if('end' in value&&(value.end==='ended'||value.end==='gone')) {
+      const behind='paused' in value&&value.paused===true;
       let read=await told();
-      for(let tries=0;!read&&tries<3;tries++) { await new Promise(resolve=>setTimeout(resolve,300)); read=await told(); }
+      for(let tries=0;value.end==='ended'&&!read&&(behind?!stopped.signal.aborted:tries<3);tries++) { await new Promise(resolve=>setTimeout(resolve,behind?1000:300)); read=await told(); }
       value=read??value;
      }
+     if('paused' in value&&typeof value.paused==='object') { controller.enqueue(line(value)); controller.close(); return; }
      if('end' in value&&(value.end==='ended'||value.end==='gone')) {
       await db.rpc('end_conversation_run',{conversation,run});
       // The Run's own connections call, kept once more at its end: the answer is surely in the session by now.

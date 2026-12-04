@@ -246,7 +246,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!isAsked(message)&&!drawnCards.has(card.card.id)} chips={record.lead===true} may={record.permit}/>)}
    {/* A turn its person stopped (#1330) keeps the stop note under what it did, read from the Engine's session on every
        read; the newest one, just stopped here, takes over the line under the transcript and its Try again. */}
-   {message.stopped&&<StopNote said={!!message.body.trim()} agent={message.author_name} again={writer&&index===messages.length-1&&engineLive?.ending&&engineLive.stopped?engineLive.again:undefined}/>}
+   {/* A turn the Engine lost in a restart and its person discarded (#1407) says so: nobody stopped it. */}
+   {message.stopped&&message.discarded&&<p className="note note--icon" data-outcome="discarded"><ShellIcon name="stop" className="note__icon"/><span>{cb('conversationTurnDiscarded',message.author_name)}</span></p>}
+   {message.stopped&&!message.discarded&&<StopNote said={!!message.body.trim()} agent={message.author_name} again={writer&&index===messages.length-1&&engineLive?.ending&&engineLive.stopped?engineLive.again:undefined}/>}
   </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}</Fragment>))}
   </ol>
   {working&&!waitsOnPerson&&<WorkingLine view={live} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}
