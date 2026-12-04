@@ -43,6 +43,17 @@ test('a switch whose save cannot be sent turns back and says so, keeping the tab
  await expect.element(screen.getByRole('switch', { name: 'Nour · Meta Ads' })).toBeEnabled();
 });
 
+test('a switch whose save throws for another reason turns back with the refusal line, not no connection', async () => {
+ const broken = vi.fn<SaveSwitch>(async () => { throw new Error('An error occurred in the Server Components render.'); });
+ const screen = await render(<LanguageProvider language="en">
+  <TeamTable company="co-1" members={[{ person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
+   allowed={new Set()} userId="p-0" owner={false} save={broken}/>
+ </LanguageProvider>);
+ await screen.getByRole('switch', { name: 'Nour · Meta Ads' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Couldn’t change who sees this agent. Try again.');
+ await expect.poll(() => switchOf().getAttribute('aria-checked')).toBe('false');
+});
+
 // #902: the Role that can do everything reads Administrator / أدمن in the Team table and the role's description; the old
 // name, Owner / مالك, is nowhere.
 for (const [language, name, seesAll, description] of [

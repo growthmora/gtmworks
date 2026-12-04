@@ -43,9 +43,9 @@ function AgentSwitch({company,target,agent,agentName,personName,on,label,save}:{
  },[on,pending]);
  return <><button type="button" className="switch" role="switch" aria-checked={checked} aria-label={label} disabled={pending} onClick={()=>startTransition(async()=>{
   const next=!checked; setChecked(next); setError('');
-  // A save that cannot reach the server throws rather than answers (#1406): it turns back here and says so, instead of
-  // leaving the transition for the app's error page.
-  const failure=await save(company,target,agent,next).catch(()=>'agentVisibilityNotSent');
+  // A save that throws, rather than answers, turns back here and says so instead of leaving the transition for the
+  // app's error page (#1406): one the browser could not send (fetch's TypeError) as no connection, any other as refused.
+  const failure=await save(company,target,agent,next).catch((thrown:unknown)=>thrown instanceof TypeError?'agentVisibilityNotSent':'agentVisibilityFailed');
   if(failure) { setChecked(!next); setError(failure); }
   else { toast(t(next?'settingsAgentShown':'settingsAgentHidden',agentName,personName),{icon:next?'check':'x'}); router.refresh(); }
  })}/>{error&&<span className="set-err" role="alert">{t(error)}</span>}</>;
