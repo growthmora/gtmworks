@@ -12,7 +12,23 @@ import os
 import sys
 
 sys.path.insert(0, "/opt/hermes")
-import yaml  # noqa: E402
+# The Engine reads YAML through its own module (hermes_yaml); an older Engine may have PyYAML or ruamel.yaml alone.
+try:
+    import hermes_yaml as yaml  # noqa: E402
+except ImportError:
+    try:
+        import yaml  # noqa: E402
+    except ImportError:
+        from ruamel.yaml import YAML  # noqa: E402
+
+        class yaml:  # noqa: N801 - the two calls this script makes, on ruamel's safe loader
+            @staticmethod
+            def safe_load(stream):
+                return YAML(typ="safe").load(stream)
+
+            @staticmethod
+            def safe_dump(data, stream, **_):
+                YAML(typ="safe").dump(data, stream)
 
 home = os.environ["HERMES_HOME"]
 held = os.path.join(home, "pending", "memory", "install-check-1483.json")
