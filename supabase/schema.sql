@@ -21249,5 +21249,7 @@ CASE
     WHEN ((storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'::text) THEN ((storage.foldername(name))[1])::uuid
     ELSE NULL::uuid
 END)));
+CREATE POLICY old_board_files_closed ON storage.objects AS RESTRICTIVE FOR SELECT TO authenticated USING (((bucket_id <> 'creatives'::text) OR ((storage.foldername(name))[2] IS NULL) OR ((storage.foldername(name))[2] = ANY (ARRAY['conversations'::text, 'channels'::text]))));
+CREATE POLICY old_board_files_closed_write ON storage.objects AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id <> 'creatives'::text) OR ((storage.foldername(name))[2] IS NULL) OR ((storage.foldername(name))[2] = ANY (ARRAY['conversations'::text, 'channels'::text]))));
 -- Storage buckets
 -- bucket creatives: public f, file size limit none, types any

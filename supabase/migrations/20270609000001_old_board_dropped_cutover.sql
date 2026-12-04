@@ -16,7 +16,13 @@
 -- default or a check. Four policies outside the group ran can_see_card or
 -- can_see_card_file, which answer true for every Card once none is left: the restrictive note_runs policies
 -- card_agent_visible and card_agent_visible_write, and the restrictive storage policies card_file_visible and
--- card_file_visible_write. Each restricted nothing more after the drop, so each is dropped with the function it ran.
+-- card_file_visible_write. The two on note_runs restricted nothing more after the drop, so each goes with its function.
+-- The two on storage do not go alone: the old board's files stay in the creatives bucket (none is deleted), and without
+-- them any Member would read a file of a Card the Member could not see. Their place is taken by two restrictive policies
+-- that name no dropped table and fail closed: in the creatives bucket a signed-in person reads and writes only a file at
+-- a Company's top folder or under its conversations/ or channels/ folders, which keep their own policies. Every other
+-- folder there, a Card's own (<company>/<card>/) among them, held only the old board's files, which nothing reads since
+-- the board was switched off (#846); they stay in storage for a backup or the service key, never for a person.
 --
 -- Nothing is dropped with cascade: a dependent this list missed stops the migration instead of leaving with it.
 
@@ -52,6 +58,10 @@ drop policy card_agent_visible on public.note_runs;
 drop policy card_agent_visible_write on public.note_runs;
 drop policy card_file_visible on storage.objects;
 drop policy card_file_visible_write on storage.objects;
+create policy old_board_files_closed on storage.objects as restrictive for select to authenticated
+ using (bucket_id<>'creatives' or (storage.foldername(name))[2] is null or (storage.foldername(name))[2] in ('conversations','channels'));
+create policy old_board_files_closed_write on storage.objects as restrictive for insert to authenticated
+ with check (bucket_id<>'creatives' or (storage.foldername(name))[2] is null or (storage.foldername(name))[2] in ('conversations','channels'));
 
 -- The five functions that take or return an old Card's row, then the tables with their indexes, policies, triggers,
 -- identity sequences and grants, then every other function.
