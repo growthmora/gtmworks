@@ -1,0 +1,6 @@
+{
+ "issue": 1456,
+ "date": "2026-12-04",
+ "en": { "title": "On a phone, the menu closes when you press a link in it", "body": "On a phone, pressing a link in the open menu now always closes it, even when the link leads to the page you are on, such as “New agent” or “New chat” from Chats, so you see where the press took you." },
+ "ar": { "title": "على الموبايل، القايمة بتتقفل لما تدوس على لينك فيها", "body": "على الموبايل، لما تدوس على أي لينك في القايمة المفتوحة بقت بتتقفل دايمًا، حتى لو اللينك بيوديك لنفس الصفحة اللي إنت فيها، زي «وكيل جديد» أو «محادثة جديدة» من «المحادثات»، فتشوف الدوسة ودتك فين." }
+}
