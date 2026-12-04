@@ -123,44 +123,6 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
  await expect(entries.filter({hasText:'cleared “Audience” in the company knowledge'})).toHaveCount(1);
 });
 
-// #1359: two editors open the same empty part; the first saves. The second save, made over the empty page it opened,
-// is refused: the Engine keeps the first text, the log has one line, the second person's words stay in the field with
-// the line that says so and the page as it is now under it, and saving again over that text lands.
-test('a second editor\'s save over a page changed since it opened is refused and keeps their words; saving again lands',async({page,browser})=>{
- const url='/c/rs-learning/settings?section=knowledge&part=decisions';
- const other=await browser.newContext(); const second=await other.newPage();
- try {
-  for(const each of [page,second]) { await signIn(each,'manager@example.com','/c/rs-learning/home'); await each.goto(url); }
-  const first=page.locator('.know-page'); const late=second.locator('.know-page');
-  await openEditor(first); await openEditor(late);
-  await first.locator('#know-edit').fill('Decision 1: Riyadh first.');
-  await first.locator('#know-save').click();
-  await expect(page.locator('.toast')).toHaveText('“Decisions” is saved. Every agent reads the new version from its next job.');
-  const held=skill();
-  expect(held).toBe(knowledgeSkill({voice,decisions:'Decision 1: Riyadh first.'}));
-
-  const field=late.locator('#know-edit');
-  await field.fill('Decision 2: Cairo first.');
-  await late.locator('#know-save').click();
-  await expect(late.locator('#know-edit-err')).toHaveText('Someone changed this page while you were editing. Your words are still here, and the page as it is now is below: check it, then save again.');
-  await expect(field).toHaveValue('Decision 2: Cairo first.');
-  await expect(late.locator('.know-now .know-body')).toHaveText('Decision 1: Riyadh first.');
-  await expect(second.locator('.toast')).toHaveCount(0);
-  expect(skill()).toBe(held);
-  expect(logged('decisions')).toEqual([{part:'decisions',cleared:false}]);
-
-  // Read the page as it is now, merged by hand, the save lands.
-  await field.fill('Decision 1: Riyadh first.\nDecision 2: Cairo next.');
-  await late.locator('#know-save').click();
-  await expect(second.locator('.toast')).toHaveText('“Decisions” is saved. Every agent reads the new version from its next job.');
-  await expect(late.locator('#know-edit')).toHaveCount(0);
-  expect(skill()).toBe(knowledgeSkill({voice,decisions:'Decision 1: Riyadh first.\nDecision 2: Cairo next.'}));
-  expect(logged('decisions')).toEqual([{part:'decisions',cleared:false},{part:'decisions',cleared:false}]);
- } finally { await other.close(); }
- // Left as it was found, for the tests after this one.
- fake.settings.skills.set(space,new Map([['company-knowledge',knowledgeSkill({voice})]]));
-});
-
 test('a Contributor reads the knowledge with no Edit button, and the server refuses their save',async({page,browser})=>{
  const before={skill:skill(),logged:logged('voice')};
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');

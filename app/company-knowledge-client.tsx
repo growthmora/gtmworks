@@ -15,8 +15,9 @@ const saved:KnowledgeOutcome[]=['companyKnowledgeSaved','companyKnowledgeCleared
 // page with its Edit button, which turns it into a text field. Escape cancels and Ctrl or Cmd+S saves; focus goes back to
 // Edit either way. The server checks the Role again, and the page is read again once it has saved. The save says what
 // text the editor opened: when someone else changed the page meanwhile the server refuses it (#1359), the person's words
-// stay in the field, and the page is read again and shown under it; the next save is made over that text.
-export default function KnowledgeEditor({company,part,title,body,children}:{company:string,part:string,title:string,body:string,children:ReactNode}) {
+// stay in the field, and the page is read again and shown under it; the next save is made over that text. Edit is offered
+// only on this visit's own read (`fresh`); an editor already open stays when a read again fails.
+export default function KnowledgeEditor({company,part,title,body,fresh,children}:{company:string,part:string,title:string,body:string,fresh:boolean,children:ReactNode}) {
  const {t}=useI18n(); const router=useRouter();
  const [draft,setDraft]=useState<string|null>(null); const [error,setError]=useState<KnowledgeOutcome|''>('');
  const [opened,setOpened]=useState(body); const [behind,setBehind]=useState(false);
@@ -67,7 +68,7 @@ export default function KnowledgeEditor({company,part,title,body,children}:{comp
    {behind&&<div className="know-now">{children}</div>}
   </>:<>
    <div className="know-page__top"><h4 className="know-page__h" id="know-h">{title}</h4>
-    <button ref={editButton} type="button" className="btn btn--secondary btn--sm" id="know-edit-btn" onClick={open}><SettingsIcon name="pencil"/><span>{t('knowEdit')}</span></button></div>
+    {fresh&&<button ref={editButton} type="button" className="btn btn--secondary btn--sm" id="know-edit-btn" onClick={open}><SettingsIcon name="pencil"/><span>{t('knowEdit')}</span></button>}</div>
    {children}
   </>}
  </article>;
