@@ -236,6 +236,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // An inert box (behind the phone drawer) leaves the request to the frame, which focuses it once the drawer has closed.
  useEffect(()=>{ const take=()=>{ if(field.current&&!field.current.closest('[inert]')&&takeComposerFocus(search?`${pathname}?${search}`:pathname)) field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
  // `after`: what stays in the box once the message has gone, the words typed after an early Enter (#1417).
+ const heldAfter=useRef('');
  async function submit(said=text,carried=files,after='') {
   if(dictation.recording) dictation.finish(false);
   // A second press before the first one's draw sends nothing more (#877): one press, one message.
@@ -245,11 +246,13 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   flying.current=true;
   setBusy(true); setError(''); setList(null);
   flights.fly(sendButton.current);
-  if(drawn) { setText(after); setFiles([]); } else { setText(said); if(after) handedDraft=after; }
+  const rest=after||heldAfter.current;
+  if(drawn) { setText(rest); setFiles([]); } else { setText(said); if(rest) handedDraft=rest; }
   const failure=await send(said,key,carried).finally(()=>{ flying.current=false; });
   setBusy(false); handedDraft=null;
-  // A refused early message goes back with the words typed after it, on the line its Enter would have started.
-  if(failure) { setError(failure); setText(after?`${said}\n${after}`:said); setFiles(carried); if(after) setKey(newId()); } else { setText(after); setFiles([]); setKey(newId()); }
+  // A refused message goes back alone with its send key, so Try again replays a Run the Engine did start; the words typed
+  // after an early Enter wait aside and come back once it is sent.
+  if(failure) { setError(failure); heldAfter.current=rest; setText(said); setFiles(carried); } else { heldAfter.current=''; setText(rest); setFiles([]); setKey(newId()); }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');

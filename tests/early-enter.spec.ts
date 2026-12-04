@@ -93,6 +93,29 @@ test('words typed after an early Enter stay in the box as the next message\'s st
  await expect(box).toHaveValue('');
 });
 
+test('an early message whose answer was lost goes back alone with its send key: Try again makes no second Run, and the words after it come back once it is sent',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com','/c/rs-learning');
+ // The Engine starts the Run, but the browser never hears so: the answer is replaced with a refusal, once.
+ let lost=false;
+ await page.route(/\/api\/conversations/,async route=>{
+  if(lost||route.request().method()!=='POST') return route.fallback();
+  lost=true; await route.fetch();
+  await route.fulfill({status:502,contentType:'application/json',body:JSON.stringify({error:'conversationHermesFailed'})});
+ });
+ const {box,release}=await heldBack(page,`/c/rs-learning/conversations/${conversation}`);
+ await box.click(); await page.keyboard.type('Book the venue'); await page.keyboard.press('Enter'); await page.keyboard.type('And the caterer');
+ await release();
+ const line=page.locator('.composer-error');
+ await expect(line.getByRole('button',{name:'Try again'})).toBeVisible({timeout:30000});
+ await expect(box,'the message alone, as it was sent').toHaveValue('Book the venue');
+ await line.getByRole('button',{name:'Try again'}).click();
+ await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Book the venue',{timeout:30000});
+ expect(runsOf('Book the venue'),'the same send key replays the Run the Engine started').toBe(1);
+ expect(fake.settings.runs.some(run=>String(run.input).includes('And the caterer')),'the words after it were not sent').toBe(false);
+ await expect(box).toHaveValue('And the caterer');
+});
+
 test('Shift+Enter before the code has loaded is a new line, and nothing is sent',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning');
