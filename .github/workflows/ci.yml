@@ -827,8 +827,8 @@ jobs:
   # Company's Engine backed up and restored (`./ci.sh install backup-engines`, split from the backup area by #553); the
   # public address behind a proxy; the update between releases (`./ci.sh install update`); the previous release's own archive restored (`./ci.sh install previous-archive`, split from the update area by #389); the latest published release, read from the releases list, updated to this one (`./ci.sh install release-update`, #483); an install the release before the work sandbox made, with two Companies, updated to this one (`./ci.sh install sandbox-update`, #397), and its updates that fail (`./ci.sh install sandbox-update-failed`, split from it by #1446); the staged removal of Agent levels (`./ci.sh install staged-update`) and its updates that fail (`./ci.sh install staged-update-failed`, split from it by #1446); the measured sizes and the default sandbox limits a render finishes within (`./ci.sh install sizes`, #400); a release that pins another Engine image (`./ci.sh install engines-update`); the one-line install; and Update now's updater (#443). A fault in one area cannot
   # hide or cause another's: fail-fast is off, so one red area leaves the others running to their end, and the job's name
-  # is the area that failed. An area adds its name to `matrix.area` and a case to scripts/ci-install-check.sh, nothing
-  # else (#407–#409).
+  # is the area that failed. An area adds its name to `matrix.area` and a case to scripts/ci-install-check.sh, and one
+  # that updates from a fixed release its name to area_release_commit and the checkout's fetch-depth too (#407–#409, #1446).
   # Every entry loads the one app image the `image` job built (#403), under the tag a source install's compose file names,
   # and the installer skips its build because the image is already there (GTMWORKS_IMAGE_PREBUILT, tests only). The
   # isolated machine and that image are one composite action (.github/actions/install-machine, #411) the measurement also

@@ -383,8 +383,8 @@ test('the sandbox-update and staged-update areas are each split in two, each hal
   once('99999999999999_backup_before_drop_cutover.sql', 'staged-update');
 });
 
-// #423: the four areas that update from a fixed commit of main (update and previous-archive from the release before the
-// Engines, sandbox-update and staged-update from the release before the work sandbox) spent about three minutes each
+// #423: the areas that update from a fixed commit of main (update and previous-archive from the release before the
+// Engines, sandbox-update, staged-update and, since #1446, their -failed halves from the release before the work sandbox) spent about three minutes each
 // building that commit's image. A fixed commit's image is the same on every run, so CI keeps it, keyed by the commit,
 // and an area loads it instead of building it again; the proof itself is unchanged.
 const lib = readFileSync(proof[1], 'utf8');
@@ -492,6 +492,7 @@ test('keep_release_image builds the area\'s fixed release from its own checkout,
     const source = `${dir}/release-image-${previous}`;
     assert.deepEqual(run('update'), [
       `git cat-file -e ${previous}^{commit}`,
+      `git worktree remove --force ${source}`,
       `git worktree add --force --detach ${source} ${previous}`,
       `image inspect gtmworks-release:${previous}`,
       `build -q -t gtmworks-release:${previous} ${source}`,

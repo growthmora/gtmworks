@@ -2177,9 +2177,7 @@ git cat-file -e "$before_sandbox^{commit}" 2> /dev/null || git fetch --no-tags o
 # The sandbox-update and sandbox-update-failed areas each make this install in the same places: one that ran before this
 # one in the same checkout (./ci.sh install, all of them) leaves its worktree and folder, which go first. Its install was
 # taken down by reset_install, from its own folder.
-git worktree remove --force "$RUNNER_TEMP/sandbox-previous-release" > /dev/null 2>&1 || true
-docker run --rm -v "$RUNNER_TEMP:/temp" -v "$root:/root-folder" alpine:3.21 rm -rf /temp/sandbox-previous-release /root-folder/sandbox-release-install /root-folder/release-before-sandbox
-git worktree prune
+clear_release_fixture sandbox-previous-release sandbox-release-install release-before-sandbox
 git worktree add "$RUNNER_TEMP/sandbox-previous-release" "$before_sandbox" || fail 'the release before the work sandbox checkout'
 release_image "$before_sandbox" localhost:5000/gtmworks:0.0.0-engines "$RUNNER_TEMP/sandbox-previous-release" \
   || fail 'build the release before the work sandbox'
@@ -2841,10 +2839,8 @@ fail_prefix='release install check failed: '
 start_registry
 before_sandbox=$before_sandbox_release_commit
 git cat-file -e "$before_sandbox^{commit}" 2> /dev/null || git fetch --no-tags origin "$before_sandbox" || fail 'the release before the staged removal commit'
-# The staged-update and staged-update-failed areas each make this install in the same places, as sandbox_update_install's do.
-git worktree remove --force "$RUNNER_TEMP/staged-previous-release" > /dev/null 2>&1 || true
-docker run --rm -v "$RUNNER_TEMP:/temp" -v "$root:/root-folder" alpine:3.21 rm -rf /temp/staged-previous-release /root-folder/staged-release-install /root-folder/release-before-staged
-git worktree prune
+# The staged-update and staged-update-failed areas each make this install in the same places (clear_release_fixture).
+clear_release_fixture staged-previous-release staged-release-install release-before-staged
 git worktree add "$RUNNER_TEMP/staged-previous-release" "$before_sandbox" || fail 'the release before the staged removal checkout'
 release_image "$before_sandbox" localhost:5000/gtmworks:0.0.0-staged "$RUNNER_TEMP/staged-previous-release" \
   || fail 'build the release before the staged removal'

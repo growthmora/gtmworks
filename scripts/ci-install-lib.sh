@@ -318,10 +318,20 @@ keep_release_image() {
   [[ -n $commit ]] || return 0
   source="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/release-image-$commit"
   git cat-file -e "$commit^{commit}" 2> /dev/null || git fetch --no-tags origin "$commit" || return 1
+  # A checkout an interrupted run left on a reused runner goes first.
+  git worktree remove --force "$source" > /dev/null 2>&1 || true
   git worktree add --force --detach "$source" "$commit" > /dev/null || return 1
   release_image "$commit" "gtmworks-release:$commit" "$source" || status=$?
   git worktree remove --force "$source"
   return "$status"
+}
+# What an area that installs a fixed release left in this checkout, gone before the next one makes it again (./ci.sh install,
+# all of them, on one checkout): the release's worktree under RUNNER_TEMP ($1), its install folder ($2) and its release
+# files ($3), the last two through a container, as root's containers write in them.
+clear_release_fixture() {
+  git worktree remove --force "$RUNNER_TEMP/$1" > /dev/null 2>&1 || true
+  docker run --rm -v "$RUNNER_TEMP:/temp" -v "$root:/root-folder" alpine:3.21 rm -rf "/temp/$1" "/root-folder/$2" "/root-folder/$3"
+  git worktree prune
 }
 # The local registry a release area serves its test releases from: each area that needs one starts its own (#406).
 start_registry() {
