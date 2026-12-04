@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { hydrated } from './hydrated';
 
 // #162: the Voice section of an Agent's page shows its own Engine profile's voice and speed; the language it listens in is
 // the Company's, on Settings → Voice (#863), so the page has no row of it. The Owner
@@ -36,17 +37,12 @@ test.beforeAll(async({browser},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/settings?agent=${lead}`);
-// A click before React hydrated the button does nothing: wait until Listen's handlers are attached.
-const hydrated=(page:Page)=>page.waitForFunction(()=>{
- const button=document.querySelector('#set-voice-play');
- return !!button&&Object.getOwnPropertyNames(button).some(name=>name.startsWith('__reactFiber$')||name.startsWith('__reactProps$'));
-});
 // The sample Listen speaks carries the reader's own first name as the database holds it (the seed's Omar is «عمر»).
 const sample='Hi عمر, I finished the December campaign analysis and I have three new angles.';
 
 test('the Owner changes the speed, saves, and the Engine and the log hold it; Listen plays the saved voice',async({page})=>{
  await agentPage('omar@example.com',page);
- await hydrated(page);
+ await hydrated(page.locator('#set-voice-play'));
  const overlay=page.getByRole('dialog',{name:'Settings'});
  const speed=overlay.locator('#set-speed-2'), bar=overlay.locator('#dp-savebar');
  // The profile's real values: the Engine's default voice, normal speed, and the line on who speaks the sample; no
@@ -89,7 +85,7 @@ test('the Owner changes the speed, saves, and the Engine and the log hold it; Li
   .toEqual({field:'voice',agent:'Lead',actor:'20000000-0000-0000-0000-000000000001'});
  // Reloaded, the page shows what the Engine now holds.
  await page.reload();
- await hydrated(page);
+ await hydrated(page.locator('#set-voice-play'));
  await overlay.getByText('More',{exact:true}).click();
  await expect(overlay.getByRole('radio',{name:'1.25×'})).toHaveAttribute('aria-checked','true');
 });
