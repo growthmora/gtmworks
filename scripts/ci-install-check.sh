@@ -2936,6 +2936,8 @@ sh install.sh update > update.log 2>&1 || fail_update 'the update to this releas
 [[ $(cat .install-release) == "$first" ]] || fail_update 'the update after the failed updates records this release'
 [[ $(staged_level_column) == 0 && $(staged_cutovers) == $(ls "$root"/supabase/migrations/*_cutover.sql | wc -l) ]] \
   || fail_update 'the update after the failed updates applies every cutover'
+[[ $(grep -n 'Applying migration: [0-9]*_[a-z0-9_]*_cutover\.sql' update.log | head -n 1 | cut -d: -f1) -gt $(grep -n 'gateway:8080/api/health 200' update.log | head -n 1 | cut -d: -f1) ]] \
+  || fail_update 'the update after the failed updates applies its cutovers only once this release answers'
 probe 'after the update that follows the failed updates'
 }
 
