@@ -34,9 +34,16 @@ export BUNDLED_HERMES_URL=${BUNDLED_HERMES_URL:-http://127.0.0.$((110 + lane)):8
 # Update ready (#442): a lane's app is an old release that reads the newest one from its own address
 # (tests/lane.mjs updateHostOf), where nothing answers unless a spec starts its fake there, so nothing shows.
 export GTMWORKS_VERSION=${GTMWORKS_VERSION:-0.0.1} GTMWORKS_UPDATE_SOURCE=${GTMWORKS_UPDATE_SOURCE:-http://127.0.0.$((120 + lane)):8643}
+# The Plan board Add-on (#1366, ADR 0045) runs beside the app as an install runs its container: on an address of the
+# lane's own (tests/lane.mjs planBoardHostOf) that only the app's gate calls, with a gate key the two alone hold.
+export PLAN_BOARD_ADDRESS=${PLAN_BOARD_ADDRESS:-http://127.0.0.$((130 + lane)):8644}
+export PLAN_BOARD_KEY=${PLAN_BOARD_KEY:-$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')}
+plan_board_url=${PLAN_BOARD_ADDRESS#http://}
+HOST=${plan_board_url%:*} PORT=${plan_board_url##*:} node addons/plan-board/server.mjs &
+plan_board_pid=$!
 GTMWORKS_SELF_HOSTED=${WORKER_SELF_HOSTED:-} node worker/index.mjs &
 worker_pid=$!
-trap 'kill "$worker_pid" 2>/dev/null || true' EXIT INT TERM
+trap 'kill "$worker_pid" "$plan_board_pid" 2>/dev/null || true' EXIT INT TERM
 if [[ "${1:-dev}" == "production" ]]; then
  # The build fetches the Google fonts (app/layout.tsx), so a browser test run builds without its offline guard, which
  # then covers the worker and the server (playwright.config.ts).

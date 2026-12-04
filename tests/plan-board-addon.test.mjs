@@ -1,0 +1,81 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { request } from 'node:http';
+import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
+
+// The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
+// carries the install's gate key and who the person is, and gives the missing page to anything else, on a page, an API
+// route and a socket.
+const key=randomBytes(32).toString('hex');
+const port=18000+Math.floor(Math.random()*1000);
+let addon;
+before(async()=>{
+ addon=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:key,PORT:String(port),HOST:'127.0.0.1'},stdio:['ignore','pipe','inherit']});
+ await new Promise((resolve,reject)=>{ addon.stdout.on('data',data=>{ if(String(data).includes('listening')) resolve(); }); addon.once('exit',code=>reject(new Error(`the Add-on exited with ${code}`))); });
+});
+after(()=>{ addon?.kill(); });
+
+const person='20000000-0000-0000-0000-000000000004', company='10000000-0000-0000-0000-000000000001';
+const gate=(over={})=>({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'viewer',
+ 'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon',...over});
+const ask=(path,headers={})=>fetch(`http://127.0.0.1:${port}${path}`,{headers});
+/** The status an upgrade to the Add-on's socket is answered with, and its first frame's text when it opened. */
+function upgrade(headers) {
+ return new Promise((resolve,reject)=>{
+  const offered=randomBytes(16).toString('base64');
+  const asked=request({host:'127.0.0.1',port,path:'/live',headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':offered,...headers}});
+  asked.on('upgrade',(answer,socket)=>{
+   // RFC 6455's accept for the key offered, as a browser checks it before it opens the socket.
+   assert.equal(answer.headers['sec-websocket-accept'],createHash('sha1').update(`${offered}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64'));
+   socket.once('data',data=>{ socket.destroy(); resolve({status:101,said:data.subarray(2).toString('utf8')}); });
+  });
+  asked.on('response',answer=>{ answer.resume(); resolve({status:answer.statusCode}); });
+  asked.on('error',reject);
+  asked.end();
+ });
+}
+
+test('through the gate the Add-on serves its page in the person\'s language, its API answers who the gate said they are, and its socket opens',async()=>{
+ const home=await ask('/',gate());
+ assert.equal(home.status,200);
+ const html=await home.text();
+ assert.match(html,/<html lang="en" dir="ltr"/);
+ assert.match(html,/<base href="\/c\/rs-learning\/plan\/addon\/">/);
+ assert.match(html,/Plan boards/);
+ const arabic=await (await ask('/b/sample',gate({'x-gtmworks-language':'ar','x-gtmworks-role':'manager'}))).text();
+ assert.match(arabic,/<html lang="ar" dir="rtl"/);
+ assert.match(arabic,/دورك هنا: مدير/);
+ const me=await ask('/api/me',gate({'x-gtmworks-role':'contributor'}));
+ assert.deepEqual({...await me.json(),version:undefined},{person,company,role:'contributor',language:'en',version:undefined});
+ assert.deepEqual(await upgrade(gate()),{status:101,said:JSON.stringify({kind:'hello',role:'viewer'})});
+});
+
+test('a request that skips the gate gets the missing page, on a page, an API route and a socket',async()=>{
+ const skips={
+  'no key':{...gate(),'x-gtmworks-gate':undefined},
+  'another key':gate({'x-gtmworks-gate':randomBytes(32).toString('hex')}),
+  'no person':{...gate(),'x-gtmworks-person':undefined},
+  'a Role that is none':gate({'x-gtmworks-role':'admin'}),
+  'an address outside a Company':gate({'x-forwarded-prefix':'/elsewhere'}),
+ };
+ for(const [how,raw] of Object.entries(skips)) {
+  const headers=Object.fromEntries(Object.entries(raw).filter(([,value])=>value!==undefined));
+  for(const path of ['/','/b/sample','/api/me','/app.js']) {
+   const answer=await ask(path,headers);
+   assert.equal(answer.status,404,`${how}: ${path}`);
+   assert.equal(await answer.text(),'Not found');
+  }
+  assert.deepEqual(await upgrade(headers),{status:404},`${how}: the socket`);
+ }
+});
+
+test('each of the Add-on\'s strings is in both of its catalogues, and its look is gtmworks\'s values from DESIGN.md',()=>{
+ const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')), ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));
+ assert.deepEqual(Object.keys(ar).sort(),Object.keys(en).sort());
+ for(const [name,said] of Object.entries(ar)) assert.notEqual(said.trim(),'',name);
+ assert.equal(readFileSync(tokensFile,'utf8'),planBoardTokens(),'node scripts/plan-board-tokens.mjs write');
+});
+

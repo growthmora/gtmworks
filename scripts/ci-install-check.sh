@@ -1546,6 +1546,30 @@ ENGINE_KEY=$(first_engine_key) docker run --rm -i --network host --add-host app.
   --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) -e ENGINE_KEY \
   -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" -e SIGN_IN_EMAIL=proxy-owner@example.com -e SIGN_IN_PASSWORD=proxy-owner-password \
   node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-engine-dashboard.mjs || { docker logs --tail 80 "$(compose ps -q web)"; fail 'the Owner'"'"'s Hermes dashboard behind the gate on the pinned Engine'; }
+# The Plan board Add-on (#1366, ADR 0045): the install built its image and started it as a container of its own, with no
+# published port. A direct request to it that skips gtmworks's gate, from inside the install network, gets the missing
+# page on a page, an API route and a socket; through the gate it serves its Members only, and closes their socket when
+# their membership ends (scripts/check-install-plan-board.mjs).
+plan_board=$(compose ps -q --status running plan-board) || fail 'read the Plan board Add-on container'
+[[ -n $plan_board ]] || fail 'the install started the Plan board Add-on'
+[[ $(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$plan_board") == plan-board ]] || fail 'the Plan board Add-on runs as its own service'
+! publishes_host_port "$plan_board" || fail 'the Plan board Add-on publishes no host port'
+for path in / /b/sample /api/me; do
+  skipped=$(docker run --rm --network gtmworks-install_default curlimages/curl:8.12.1 -s -o /dev/null -w '%{http_code}' "http://plan-board:8080$path") || true
+  [[ $skipped == 404 ]] || fail "a request to the Plan board Add-on that skips the gate gets the missing page at $path (got $skipped)"
+  forged=$(docker run --rm --network gtmworks-install_default curlimages/curl:8.12.1 -s -o /dev/null -w '%{http_code}' \
+    -H 'x-gtmworks-gate: 0000000000000000000000000000000000000000000000000000000000000001' -H 'x-gtmworks-person: 20000000-0000-0000-0000-000000000001' \
+    -H 'x-gtmworks-company: 10000000-0000-0000-0000-000000000001' -H 'x-gtmworks-role: owner' -H 'x-gtmworks-language: en' -H 'x-gtmworks-theme: device' \
+    -H 'x-forwarded-prefix: /c/x/plan/addon' "http://plan-board:8080$path") || true
+  [[ $forged == 404 ]] || fail "a request to the Plan board Add-on with a key of its own making gets the missing page at $path (got $forged)"
+done
+skipped=$(docker run --rm --network gtmworks-install_default curlimages/curl:8.12.1 -s -o /dev/null -w '%{http_code}' --max-time 10 \
+  -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' http://plan-board:8080/live) || true
+[[ $skipped == 404 ]] || fail "a socket to the Plan board Add-on that skips the gate is refused with the missing page (got $skipped)"
+docker run --rm -i --network host --add-host app.gtmworks.test:127.0.0.1 -v "$PWD/ca.crt:/ca.crt:ro" \
+  --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) \
+  -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" -e SIGN_IN_EMAIL=proxy-owner@example.com -e SIGN_IN_PASSWORD=proxy-owner-password \
+  node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-plan-board.mjs || { docker logs --tail 80 "$plan_board"; docker logs --tail 80 "$(compose ps -q web)"; fail 'the Plan board Add-on behind gtmworks'"'"'s gate'; }
 # The update the dashboard asked for was refused (#871): the same Engine runs the same image. And after its write of the
 # terminal backend, the Engine's own terminal tool, reading the root profile's config afresh as an Agent's command does,
 # runs a command in the Company's work sandbox: the managed configuration keeps the backend (scripts/engine-managed.yml).

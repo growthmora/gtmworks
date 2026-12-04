@@ -45,6 +45,8 @@ const suites = {
       // The cloud walk runs in CI with this area (#1221): the stack it brings up, its fake Engine and the walk itself.
       /^scripts\/cloud-(up\.sh|verify\.mjs|hermes\.mjs|session-setup\.sh)$/,
       /^supabase\/(migrations\/|config\.toml$|seed\.sql$)/, /^public\//,
+      // The Plan board Add-on (#1366): every lane runs it beside its app (scripts/web.sh).
+      /^addons\//,
     ],
   },
   // The Docker install, update, backup and release: the image and its build inputs, the install and release files, the
@@ -59,6 +61,8 @@ const suites = {
       // The work sandbox image every Company's sandbox runs (#392, ADR 0020): its one build file and the files it adds,
       // the module that reads its pin, and the check the install job runs against the built image.
       /^sandbox\//, /^lib\/work-sandbox-image\.mjs$/, /^scripts\/check-work-sandbox\.mjs$/,
+      // The Plan board Add-on's image (#1366, ADR 0045), which every source install builds and starts.
+      /^addons\//,
       // The install job's profile proof (#126) and its unit test: a change to what it proves runs it.
       /^scripts\/check-install-profiles\.mjs$/, /^tests\/check-install-profiles\.test\.mjs$/,
       /^supabase\/(?!register\.json$)/, /^playwright\.install\.config\.ts$/, /^tests\/install\//, /^\.github\/workflows\/release[^/]*\.ya?ml$/,

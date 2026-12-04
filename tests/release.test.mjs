@@ -22,16 +22,18 @@ test('the source compose file pins every upstream image to a reviewed multi-plat
  // A tag such as supabase/gotrue:v2.197.0 can be pushed again upstream; a digest names the reviewed bytes, for both the
  // source install and every release. The index digest (not one platform's) keeps amd64 and arm64 installs on it.
  for(const [name,service] of Object.entries(pinnedImages)) {
-  if(service.image.startsWith('gtmworks-local:')) continue;
+  if(service.image.startsWith('gtmworks-local:')||service.image.startsWith('gtmworks-plan-board-local:')) continue;
   assert.match(service.image,/^[a-z0-9][\w./-]*:[\w.-]+@sha256:[a-f0-9]{64}$/,`${name}: ${service.image}`);
  }
 });
 
 test('the Dockerfile pins every external base image to a reviewed multi-platform index digest', () => {
  // A base tag such as node:22-bookworm-slim can be pushed again upstream, and the release build runs with the job's
- // package-write token; a digest names the reviewed bytes. A FROM naming an earlier stage builds on that stage.
+ // package-write token; a digest names the reviewed bytes. A FROM naming an earlier stage builds on that stage. The Plan
+ // board Add-on's image (#1366) is held to the same.
+ for(const file of ['Dockerfile','addons/plan-board/Dockerfile']) {
  const stages=new Set();
- const bases=[...readFileSync('Dockerfile','utf8').matchAll(/^FROM\s+(\S+)(?:\s+AS\s+(\S+))?\s*$/gim)];
+ const bases=[...readFileSync(file,'utf8').matchAll(/^FROM\s+(\S+)(?:\s+AS\s+(\S+))?\s*$/gim)];
  assert.ok(bases.length>0,'the scan finds the FROM lines');
  let external=0;
  for(const [line,base,stage] of bases) {
@@ -42,6 +44,7 @@ test('the Dockerfile pins every external base image to a reviewed multi-platform
   if(stage) stages.add(stage);
  }
  assert.ok(external>0,'the scan finds an external base image');
+ }
 });
 
 test('a release refuses an upstream image the source compose file does not pin, and never resolves a tag', () => {
@@ -56,17 +59,23 @@ test('a release refuses an upstream image the source compose file does not pin, 
 test('the release compose file pins every image by digest and runs the released app image', () => {
  const text=releaseCompose(sourceCompose,app);
  const images=text.split('\n').filter(line=>/^\s*image:/.test(line));
- assert.equal(images.length,Object.keys(pinnedImages).length);
+ // The Plan board Add-on (#1366) has no published image yet: a release leaves its service and the app's address of it
+ // out, and the app's gate answers the missing page.
+ assert.equal(images.length,Object.keys(pinnedImages).length-1);
  for(const line of images) assert.match(line,/@sha256:[a-f0-9]{64}$/,line);
  const yaml=load(text);
  assert.equal(yaml.services.web.image,app);
  assert.equal(yaml.services.worker.image,app);
  assert.equal(yaml.services.web.build,undefined);
  // Every upstream image is the reviewed one from the source compose file, byte for byte.
- for(const [name,service] of Object.entries(pinnedImages)) if(!service.image.startsWith('gtmworks-local:')) assert.equal(yaml.services[name].image,service.image,name);
+ for(const [name,service] of Object.entries(pinnedImages)) if(!/^gtmworks-(plan-board-)?local:/.test(service.image)) assert.equal(yaml.services[name].image,service.image,name);
  // Everything else is the source install exactly: the same volumes, mounts, ports and settings.
  const withoutImage=service=>Object.fromEntries(Object.entries(service).filter(([key])=>key!=='image'&&key!=='build'));
- for(const [name,service] of Object.entries(load(sourceCompose).services)) assert.deepEqual(withoutImage(yaml.services[name]),withoutImage(service),name);
+ assert.equal(yaml.services['plan-board'],undefined);
+ assert.equal(yaml.services.web.environment.PLAN_BOARD_ADDRESS,undefined);
+ const sourceServices=load(sourceCompose).services;
+ const sourceWeb=Object.fromEntries(Object.entries(sourceServices.web.environment).filter(([name])=>name!=='PLAN_BOARD_ADDRESS'));
+ for(const [name,service] of Object.entries({...sourceServices,web:{...sourceServices.web,environment:sourceWeb}})) if(name!=='plan-board') assert.deepEqual(withoutImage(yaml.services[name]),withoutImage(service),name);
  assert.deepEqual(yaml.volumes,load(sourceCompose).volumes);
 });
 

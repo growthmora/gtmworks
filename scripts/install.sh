@@ -2050,6 +2050,9 @@ if [ -z "$release_image" ]; then
   # Tests only (#406): CI's install jobs load the one image the `image` job built, under this compose file's own tag,
   # and set this so no job builds the app image again. GTMWORKS_IMAGE_PREBUILT is read here and in work_sandbox_image
   # only; a source install anywhere else builds its images, as it always has.
+  # The Plan board Add-on's image (#1366, ADR 0045) is built from its own folder on every source install, CI's included:
+  # it has no published image yet (ASK-HERMES on the ticket), and a release leaves it out until it has.
+  compose build plan-board
   if [ "${GTMWORKS_IMAGE_PREBUILT:-}" != true ]; then
     compose build web
   else
