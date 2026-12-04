@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { leave } from '@/lib/motion';
 import { ShellIcon } from '@/components/shell-icon';
@@ -22,7 +23,7 @@ export type TeamActions={load:(company:string)=>Promise<TeamData|null>,save:Save
 const leaveMs=190;
 
 export default function TeamDialog({company,alone,userId,owner,role,personName,actions,close}:{company:string,alone:boolean,userId:string,owner:boolean,role:string,personName:string,actions:TeamActions,close:()=>void}) {
- const {t}=useI18n();
+ const {t}=useI18n(); const router=useRouter();
  const box=useRef<HTMLDialogElement>(null);
  const [data,setData]=useState<TeamData|null>(null);
  const [closing,setClosing]=useState(false);
@@ -65,10 +66,13 @@ export default function TeamDialog({company,alone,userId,owner,role,personName,a
   if(!answer.error) { const found=await actions.load(company).catch(()=>null); if(found) setData(found); }
   return answer;
  };
- // A Member's changed Role or removal (#1351) shows in the table at once.
+ // A Member's changed Role or removal (#1351) shows in the table at once. A change to the reader's own row changes what
+ // they may do here, so the dialog closes and the page is read again with their new Role.
  const change:ChangeMember|undefined=actions.change&&(async(person,asked)=>{
   const failure=await actions.change!(person,asked);
-  if(!failure) { const found=await actions.load(company).catch(()=>null); if(found) setData(found); }
+  if(failure) return failure;
+  if(person===userId) { requestClose(); router.refresh(); return failure; }
+  const found=await actions.load(company).catch(()=>null); if(found) setData(found);
   return failure;
  });
  return <dialog ref={box} className={`gw modal team-dlg${alone?' team-dlg--solo':''}${closing?' is-closing':''}`} id="team" aria-labelledby="team-title" aria-describedby="team-sub"

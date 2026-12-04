@@ -51,3 +51,24 @@ test('a Company worked alone lists its pending Invite link and cancels it', asyn
  await screen.getByRole('button', { name: 'Cancel Nour Salah’s invite link' }).click();
  expect(cancelLink).toHaveBeenCalledWith('l-1');
 });
+
+// #1351: the Team dialog changes a Member's Role as Settings › Members does. Another Member's change reads the table again;
+// a change to the reader's own row changes what they may do here, so the dialog closes instead of offering stale controls.
+test('a Role change reads the table again, and a change to the reader\'s own row closes the dialog', async () => {
+ reducedMotion();
+ const team = { members: [{ person_id: 'p-1', role: 'owner', people: { name: 'Omar' } }, { person_id: 'p-2', role: 'owner', people: { name: 'Mona' } }, { person_id: 'p-3', role: 'viewer', people: { name: 'Nour' } }], ended: [], links: [], agents: [{ id: 'a-1', connection_id: 'c-1', name: 'Lead', is_default: true }], allowed: [], candidates: [] };
+ const load = vi.fn(async () => team);
+ const change = vi.fn<NonNullable<TeamActions['change']>>(async () => '');
+ const close = vi.fn();
+ const screen = await render(<LanguageProvider language="en"><TeamDialog company="co-1" alone={false} userId="p-1" owner={true} role="owner" personName="Omar" actions={{ ...actions(), load, change }} close={close}/></LanguageProvider>);
+ await screen.getByRole('combobox', { name: 'Member role · Nour' }).selectOptions('contributor');
+ await screen.getByRole('button', { name: 'Save · Nour' }).click();
+ expect(change).toHaveBeenCalledWith('p-3', { op: 'update', role: 'contributor' });
+ await expect.poll(() => load.mock.calls.length).toBe(2);
+ expect(close).not.toHaveBeenCalled();
+ await screen.getByRole('combobox', { name: 'Member role · Omar' }).selectOptions('manager');
+ await screen.getByRole('button', { name: 'Save · Omar' }).click();
+ expect(change).toHaveBeenLastCalledWith('p-1', { op: 'update', role: 'manager' });
+ await expect.poll(() => close).toHaveBeenCalled();
+ expect(load.mock.calls.length).toBe(2);
+});

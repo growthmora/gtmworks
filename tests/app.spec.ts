@@ -152,14 +152,14 @@ test('an Administrator changes a Member\'s Role and removes a Member in Settings
  await expect(log.getByRole('listitem').first()).toContainText('عمر: Removed a member · ليلى');
  expect(laneRows(`select action from public.company_log where company_id='${rsLearning}' and source='member_audit' and details->>'person_name'='ليلى' order by created_at desc limit 1`)).toEqual([{action:'member_removed'}]);
  expect((await page.goto('/all-brands'))?.status()).toBe(404);
- // A Viewer is shown none of the Company's sections of Settings (lib/settings-overlay.mjs), so the old address opens
- // their first section, with no Member's Role or removal anywhere.
+ // A Viewer reads the Members and their change log, as on the old page, and changes nothing.
  await context.clearCookies(); await signIn(page,'viewer@example.com','/c/rs-learning/settings/members');
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=members$/);
  const viewer=membersPage(page);
- await expect(viewer.settings.getByRole('heading',{level:3})).toBeVisible();
- await expect(viewer.settings.getByRole('button',{name:/^Remove ·/})).toHaveCount(0);
- await expect(viewer.settings.getByRole('combobox',{name:/^Member role/})).toHaveCount(0);
+ await expect(viewer.settings.locator('[aria-labelledby="co-h-mem"] .panel-row').filter({hasText:'مشاهد'})).toContainText('Viewer');
+ await expect(viewer.settings.getByRole('button',{name:/^Remove/})).toHaveCount(0);
+ await expect(viewer.settings.getByRole('combobox')).toHaveCount(0);
+ await expect(viewer.log.getByRole('listitem').first()).toContainText('ليلى');
  const res=await page.goto('/all-brands'); expect(res?.status()).toBe(404);
 });
 
