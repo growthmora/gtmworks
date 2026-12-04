@@ -139,6 +139,23 @@ test('an early Enter on text too large to send says why and keeps the text in th
  } finally { act(() => root.unmount()); host.remove(); }
 });
 
+// #1417: words changed after an early Enter leave it nothing to send; the box keeps what it holds, and nothing is sent.
+test('an early Enter whose words were changed before the page hydrates sends nothing and keeps the box', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const page = <LanguageProvider language="en"><MessageBox placeholder="Write" send={send}/></LanguageProvider>;
+ const host = document.body.appendChild(document.createElement('div'));
+ host.innerHTML = renderToString(page);
+ const field = host.querySelector('textarea')!;
+ field.value = 'Book the hall'; field.setAttribute('data-early-send', 'Book the venue');
+ const root = await act(async () => hydrateRoot(host, page));
+ try {
+  const sendButton = host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!;
+  await expect.poll(() => sendButton.disabled).toBe(false);
+  expect(host.querySelector('textarea')!.value).toBe('Book the hall');
+  expect(send).not.toHaveBeenCalled();
+ } finally { act(() => root.unmount()); host.remove(); }
+});
+
 test('when the server cannot reach the agent engine the box keeps the text and says the message was not sent', async () => {
  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'conversationHermesFailed' }, { status: 502 })));
  const screen = await box({ send: (message, sendKey) => postMessage({ company: 'co-1', conversation: 'cv-1', message, sendKey }) });
