@@ -1,0 +1,6 @@
+{
+ "issue": 1360,
+ "date": "2026-12-04",
+ "en": { "title": "A skill the agent engine refuses says why, and keeps your text", "body": "When you write a skill on the Skills page and the agent engine refuses it, you now read the engine’s own reason, your text and the agent you chose stay as they were so you can fix it and save again, the box starts from a skill’s header, a saved skill is named, and the activity log no longer gets a line for a skill that was never saved." },
+ "ar": { "title": "المهارة اللي محرك الوكلاء يرفضها بتقولك ليه، ونصك بيفضل زي ما هو", "body": "لما تكتب مهارة في صفحة المهارات ومحرك الوكلاء يرفضها، بقيت تقرا سبب المحرك نفسه، ونصك والوكيل اللي اخترته بيفضلوا زي ما هم عشان تصلّحها وتحفظها تاني، والخانة بتبدأ بترويسة المهارة، والمهارة اللي اتحفظت بيتقال اسمها، وسجل النشاط مابقاش بيكتب سطر لمهارة ماتحفظتش أصلًا." }
+}

@@ -6,6 +6,6 @@ export type AgentSkills={state:'found'|'missing'|'refused'|'unreachable'|'failed
 type Refusal='invalid'|'notOwn'|'shared'|'essential'|'notAllowed'|'secret'|'noEngine'|'refused'|'unreachable'|'failed';
 export function readCompanySkills(db:SupabaseClient,request:{company:string}):Promise<SkillAgent[]|null>;
 export function readAgentSkills(db:SupabaseClient,request:{company:string,agent:string}):Promise<AgentSkills|null>;
-export function changeCompanySkill(db:SupabaseClient,request:{company:string,agent:unknown,content:unknown}):Promise<{state:'written'|Refusal,name:string|null,logPending?:true}>;
+export function changeCompanySkill(db:SupabaseClient,request:{company:string,agent:unknown,content:unknown}):Promise<{state:'written'|'rejected'|Refusal,name:string|null,logPending?:true,reason?:string}>;
 export function changeCompanySkillEnabled(db:SupabaseClient,request:{company:string,agent:unknown,name:unknown,enabled:unknown}):Promise<{state:'changed'|Refusal,name:string|null,logPending?:true}>;
 export const skillProblems:Record<'invalid'|'shared'|'notOwn'|'notAllowed'|'secret',string>;

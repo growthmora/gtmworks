@@ -52,14 +52,37 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  await page.goto('/c/rs-learning/skills');
  const leadRow=page.getByRole('group',{name:'Lead',exact:true});
  await expect(leadRow.getByRole('listitem')).toHaveText(['company-knowledge · Shared with the team']);
- // A SKILL.md with no header is refused, and the Engine is not written.
- await page.getByLabel('Skill text (SKILL.md)').fill('Do things.');
+ // #1360: the box starts from a SKILL.md's header, and says what the header holds.
+ const box=page.getByLabel('Skill text (SKILL.md)');
+ await expect(box).toHaveValue('---\nname: \ndescription: \n---\n\n');
+ await expect(box).toHaveAccessibleDescription(/A skill starts with its header/);
+ // A SKILL.md with no header is refused, and the Engine is not written; the text and the Agent chosen stay.
+ await box.fill('Do things.');
  await page.getByRole('button',{name:'Save skill'}).click();
  await expect(page.locator('section[role=alert]')).toContainText('This skill was not installed:');
+ await expect(box).toHaveValue('Do things.');
  expect(fake.settings.skills.get(profile)).toBeUndefined();
- // Written into Lead's own profile, it is listed from there.
- await page.getByLabel('Skill text (SKILL.md)').fill(written);
+ // A text the Engine refuses is refused in the Engine's own words, which gtmworks never copies; the text stays in its box,
+ // nothing is written, and the Company log gains no line for it (checked with the log below).
+ const refusedText=written.replace('weekly-recap','post-hashtags');
+ const sentence='Description is 100 chars; a skill description must fit the 60-char skill index.';
+ fake.settings.skillTextRefusals.set('post-hashtags',sentence);
+ await box.fill(refusedText);
  await page.getByRole('button',{name:'Save skill'}).click();
+ const alert=page.locator('section[role=alert]');
+ await expect(alert).toContainText(sentence);
+ await expect(alert).toContainText('These are the agent engine’s own words.');
+ await expect(alert).not.toContainText('Try again');
+ await expect(box).toHaveValue(refusedText);
+ await expect(page.getByRole('combobox',{name:'Agent'}).last()).toHaveValue(lead);
+ await page.screenshot({path:'test-results/screenshots/skills-engine-refused.png',fullPage:true});
+ expect(fake.settings.skills.get(profile)?.has('post-hashtags')??false).toBe(false);
+ // Written into Lead's own profile, it is listed from there, the page says so, and the box starts again from the header.
+ await box.fill(written);
+ await page.getByRole('button',{name:'Save skill'}).click();
+ await expect(page.getByRole('status').filter({hasText:'weekly-recap is saved for Lead.'})).toBeVisible();
+ await expect(page.locator('section[role=alert]')).toHaveCount(0);
+ await expect(box).toHaveValue('---\nname: \ndescription: \n---\n\n');
  await expect(leadRow.getByRole('listitem')).toHaveText([/^weekly-recap · Enabled/,'company-knowledge · Shared with the team']);
  expect(fake.settings.skills.get(profile)?.get('weekly-recap')).toBe(written);
  // This page offers no switch for an Agent's own skill (#180: it is on the Agent's page in Settings).
@@ -77,9 +100,11 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  await page.getByRole('button',{name:'Save skill'}).click();
  await expect(page.locator('section[role=alert]')).toContainText('a skill shared with the team already has this name');
  expect(fake.settings.skills.get(space)?.get('company-knowledge')).toContain('None yet.');
- // Each change is one line of the Company log, naming the Agent and the skill; a refused one writes none.
+ // Each change is one line of the Company log, naming the Agent and the skill; a refused one writes none, and none is
+ // held for the worker's pass to log later as unconfirmed (#1360).
  const logged=JSON.parse(query(`select action,details->>'skill' as skill,details->>'agent_name' as agent from public.company_log where company_id='${company}' and agent_id='${lead}' and action like 'skill_%' order by action`));
  expect(logged).toEqual(['skill_written','skill_written'].map(action=>({action,skill:'weekly-recap',agent:'Lead'})));
+ expect(JSON.parse(query(`select count(*)::int as held from public.held_agent_changes where company_id='${company}'`))).toEqual([{held:0}]);
  // The same page in Arabic, at phone and desktop width.
  for(const copy of [{language:'en' as const,heading:'Installed skills'},{language:'ar' as const,heading:'المهارات المثبّتة'}]) {
   await chooseLanguage(page,copy.language);
