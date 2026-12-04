@@ -5,6 +5,8 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
 import { onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
 import { commandList, insertToken, tokenAtCaret } from '@/lib/composer-mentions.mjs';
+import { isRedo, isUndo, undoHistory } from '@/lib/composer-undo.mjs';
+import { completedShortcode, emojiTableOf } from '@/lib/emoji-shortcodes.mjs';
 import { useReportTyping } from '@/lib/live-runs';
 import { useI18n } from '@/lib/i18n-client';
 import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
@@ -48,6 +50,13 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // back, with its files and its send key, beside the line that says why.
 // `insert` adds a sentence after what is typed; `fill` puts it in the field in place of what is typed (#205's "Try
 // writing", design-reference: the routine-example case), the caret at its end. Neither sends.
+// #1468, as Hermes Desktop's composer has them (composer/index.tsx, composer-input-history.ts, undo-history.ts,
+// use-emoji-completions.ts). `history` is what the person sent before in this Conversation, the newest first: Up in an
+// empty box brings the newest, Up again the one before, Down walks back to what the box held. While the box holds text
+// of its own, or a recalled message once changed, Up and Down move the caret. The box keeps its own undo and redo
+// (lib/composer-undo.mjs): Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z or Ctrl+Y step through typing (a burst at a time), a paste, a
+// picked entry, a sentence put in, a recalled message and an emoji; a sent message starts it over. A `:shortcode:` turns
+// into its emoji as its closing colon is typed (lib/emoji-shortcodes.mjs), and an undo gives the shortcode back.
 export type MessageBoxHandle={insert:(sentence:string)=>void,fill:(sentence:string)=>void};
 // design-reference: flySend. On every send, a copy of the arrow starts over the button, in the open dialog that holds
 // the composer or the page, and leaves upward; it is gone 420 milliseconds later and never takes the pointer, the keyboard or a screen
@@ -125,6 +134,11 @@ function PerkingFace({agent,state,named}:{agent:string,state?:AgentFaceState,nam
  },[agent,named]);
  return <span aria-hidden="true" ref={wrap}><AgentFace agent={agent} size={24} state={state}/></span>;
 }
+// The browser's typing edits: consecutive ones are one undo step (#1468); a paste, a drop or a cut is a step of its own.
+const typing=/^(insertText|insertCompositionText|insertLineBreak|insertParagraph|deleteContent|deleteWord|deleteSoftLine|deleteHardLine)/;
+// The `:shortcode:` table (#1468), loaded once, at the first colon typed in any box of the page.
+let emojis:Map<string,string>|null=null; let loadingEmojis:Promise<Map<string,string>>|null=null;
+const loadEmojis=()=>loadingEmojis??=import('emojibase-data/en/shortcodes/emojibase.json').then(codes=>emojis=emojiTableOf(codes.default as Record<string,string|string[]>));
 type SuggestionList={token:{type:string,q:string,start:number,end:number},items:Suggestion[],index:number};
 // Why a chosen image, or a set of them, cannot go with this message: the one line under the box (design-reference has
 // no such line, since it takes any file; the Engine reads images only).
@@ -132,7 +146,7 @@ const refusalOf=(problem:'type'|'count'|'size'|'request')=>problem==='type'?'att
 // The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once, or
 // with its session's queue full. A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
 const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull']);
-export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[])=>Promise<string|null>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,ref?:Ref<MessageBoxHandle>}) {
+export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,history,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[])=>Promise<string|null>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],ref?:Ref<MessageBoxHandle>}) {
  const {t}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [key,setKey]=useState(newId); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // The Agent being written to listens while the field holds words (#700, lib/live-runs): the chat's own Agent (`to`).
  // An empty field, or a sent one, stops it.
@@ -156,23 +170,70 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const morph=morphed?'is-morph':'';
  useEffect(()=>{ const typed=field.current?.value; if(typed) setText(current=>current||typed); },[]);
  const caret=useRef<number|null>(null);
+ // The box's own undo (#1468), the caret as it was before the browser's last edit, and where Up has walked to in
+ // `history` (-1: not walking) with what the box held before it started.
+ const [undo]=useState(()=>undoHistory()); const selected=useRef(0); const walk=useRef({at:-1,held:''});
+ // Every text the box takes other than the person's own typing is one step of its undo, the caret put at `at`.
+ function put(next:string,at:number) {
+  undo.record({text,caret:field.current?.selectionStart??text.length});
+  caret.current=at; setText(next); setKey(newId()); setList(null);
+ }
  useImperativeHandle(ref,()=>({insert(sentence) {
   if(busy) return;
   const next=text.trim()?`${text.trimEnd()}\n${sentence}`:sentence;
-  caret.current=next.length; setText(next); setKey(newId()); setList(null);
+  put(next,next.length);
  },fill(sentence) {
   if(busy) return;
   // The same text draws nothing new, so the caret is put at its end here.
   if(sentence===text) { const box=field.current; box?.focus(); box?.setSelectionRange(sentence.length,sentence.length); return; }
-  caret.current=sentence.length; setText(sentence); setKey(newId()); setList(null);
- }}),[busy,text]);
+  put(sentence,sentence.length);
+ }}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
+ function travel(way:'undo'|'redo') {
+  if(busy) return;
+  const current={text,caret:field.current?.selectionStart??text.length};
+  const next=way==='undo'?undo.undo(current):undo.redo(current); if(!next) return;
+  walk.current={at:-1,held:''}; caret.current=next.caret; setText(next.text); setKey(newId()); setList(null);
+ }
+ // Undo and Redo from the browser's own menu reach the box's undo too, never the browser's.
+ const travelled=useRef(travel); useEffect(()=>{ travelled.current=travel; });
+ useEffect(()=>{
+  const box=field.current; if(!box) return;
+  const heard=(event:InputEvent)=>{ if(event.inputType!=='historyUndo'&&event.inputType!=='historyRedo') return; event.preventDefault(); travelled.current(event.inputType==='historyUndo'?'undo':'redo'); };
+  box.addEventListener('beforeinput',heard); return ()=>box.removeEventListener('beforeinput',heard);
+ },[]);
+ // The person's own typing: a burst of it is one undo step, a paste or a drop is a step of its own. A colon typed loads
+ // the emoji table, and one that closes a known shortcode turns it into its emoji, as its own step.
+ function typed(event:ChangeEvent<HTMLTextAreaElement>) {
+  const value=event.target.value; const at=event.target.selectionStart??value.length; const input=event.nativeEvent as InputEvent;
+  undo.record({text,caret:selected.current},{typed:typing.test(input.inputType??'')});
+  walk.current={at:-1,held:''};
+  setText(value); setKey(newId()); updateList(value,at);
+  if(input.inputType==='insertText'&&input.data?.includes(':')) void turnShortcode(value,at);
+ }
+ async function turnShortcode(value:string,at:number) {
+  const found=completedShortcode(value,at); const table=emojis??await loadEmojis();
+  const emoji=found&&table.get(found.code);
+  // Typing that went on while the table loaded is the person's: the shortcode is then left as it is.
+  if(!found||!emoji||field.current?.value!==value) return;
+  undo.record({text:value,caret:at});
+  caret.current=found.start+emoji.length; setText(value.slice(0,found.start)+emoji+value.slice(found.end)); setKey(newId()); setList(null);
+ }
+ // Up in an empty box, or while walking, takes the next older sent message; Down the next newer, then what the box held.
+ function recall(older:boolean) {
+  const list=history??[]; const {at,held}=walk.current;
+  const next=older?at+1:at-1;
+  if(next>=list.length) return;
+  const shown=next<0?held:list[next];
+  walk.current=next<0?{at:-1,held:''}:{at:next,held:at<0?text:held};
+  if(shown!==text) put(shown,shown.length);
+ }
  // design-reference: insertAtCaret. While a message is on its way the box keeps it, so nothing is put in.
  function insertAtCaret(insert:string) {
   const box=field.current; if(!box) return;
   if(busy) { box.focus(); return; }
   const at=box.selectionStart??text.length; const before=text.slice(0,at);
   const added=(before&&!/\s$/.test(before)?' ':'')+insert;
-  caret.current=at+added.length; setText(before+added+text.slice(at)); setKey(newId()); setList(null);
+  put(before+added+text.slice(at),at+added.length);
  }
  // design-reference: updatePop. The list follows the token under the caret; a space after it or a query nothing matches
  // closes it, and opening it closes the "+" menu.
@@ -188,14 +249,19 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(!list) return;
   const chosen=list.items[at]; if(!chosen) return;
   const next=insertToken(text,list.token,chosen.insert);
-  caret.current=next.caret; setText(next.value); setKey(newId()); setList(null);
+  put(next.value,next.caret);
  }
  function typeKeys(event:KeyboardEvent<HTMLTextAreaElement>) {
+  if(isUndo(event)||isRedo(event)) { event.preventDefault(); travel(isUndo(event)?'undo':'redo'); return; }
   if(list) {
    if(event.key==='ArrowDown') { event.preventDefault(); setList(current=>current&&{...current,index:(current.index+1)%current.items.length}); return; }
    if(event.key==='ArrowUp') { event.preventDefault(); setList(current=>current&&{...current,index:(current.index-1+current.items.length)%current.items.length}); return; }
    if(event.key==='Enter'||event.key==='Tab') { event.preventDefault(); pickEntry(list.index); return; }
    if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setList(null); return; }
+  }
+  const arrow=event.key==='ArrowUp'||event.key==='ArrowDown';
+  if(arrow&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.nativeEvent.isComposing&&!busy&&(walk.current.at>=0||(event.key==='ArrowUp'&&!text.trim()&&!!history?.length))) {
+   event.preventDefault(); recall(event.key==='ArrowUp'); return;
   }
   if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing) { event.preventDefault(); void submit(); }
  }
@@ -232,7 +298,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(drawn) { setText(''); setFiles([]); }
   const failure=await send(said,key,carried).finally(()=>{ flying.current=false; });
   setBusy(false);
-  if(failure) { setError(failure); if(drawn) { setText(said); setFiles(carried); } } else { setText(''); setFiles([]); setKey(newId()); }
+  if(failure) { setError(failure); if(drawn) { setText(said); setFiles(carried); } } else { setText(''); setFiles([]); setKey(newId()); undo.reset(); walk.current={at:-1,held:''}; }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');
@@ -247,7 +313,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   <div className="composer__row">
    {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) setList(null); setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} pickFile={()=>picker.current?.click()} insert={insertAtCaret}/>}
    <textarea ref={field} className="composer__input" dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&!dictation.recording?`${listId}-${list.index}`:undefined}
-    onChange={event=>{ const value=event.target.value; setText(value); setKey(newId()); updateList(value,event.target.selectionStart??value.length); }} onKeyDown={typeKeys}/>
+    onChange={typed} onSelect={event=>{ selected.current=event.currentTarget.selectionStart; }} onKeyDown={typeKeys}/>
    {dictation.recording&&dictation.wave}
    {dictation.recording&&dictation.clock}
    {voice?dictation.button:<button type="button" className="composer__btn composer__mic" aria-disabled="true" aria-label={`${t('chatDictation')} · ${t('soon')}`} title={t('soon')}><ShellIcon name="mic"/></button>}

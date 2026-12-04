@@ -3,7 +3,7 @@ import { act, type ComponentProps, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { render } from 'vitest-browser-react';
-import { cdp, page } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
@@ -453,4 +453,19 @@ test('a stopped turn that made a Card still shows the Card\'s row and the way to
  await expect.element(screen.getByRole('link', { name: 'Open the card' })).toHaveAttribute('href', '/c/rs-learning/work/board?card=t_f39fce89');
  await expect.element(screen.getByText('Stopped. Mona stopped before replying')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Used 2 tools · 9 min' })).toBeVisible();
+});
+
+// #1468 (A10): Up in the empty box of a Conversation brings back what the person sent in it, the newest first; the
+// Agent's replies are not among them.
+test('Up in an empty box walks back through the messages the person sent in this Conversation, not the Agent\'s', async () => {
+ const reply = { id: 2, author: 'agent' as const, author_name: 'Mona', body: 'Here is the plan', created_at: at };
+ const later = { id: 3, author: 'person' as const, author_name: 'Omar', body: 'Shorter, please', created_at: at };
+ const screen = await render(<div className="gw">{view(talk([sent, reply, later]))}</div>);
+ await expect.element(screen.getByText('Here is the plan')).toBeVisible();
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await field.click();
+ await userEvent.keyboard('{ArrowUp}'); await expect.element(field).toHaveValue('Shorter, please');
+ await userEvent.keyboard('{ArrowUp}'); await expect.element(field).toHaveValue('Draft the long launch plan');
+ await userEvent.keyboard('{ArrowUp}'); await expect.element(field).toHaveValue('Draft the long launch plan');
+ await userEvent.keyboard('{ArrowDown}{ArrowDown}'); await expect.element(field).toHaveValue('');
 });

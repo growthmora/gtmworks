@@ -1,0 +1,128 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { render } from 'vitest-browser-react';
+import { cdp, userEvent } from 'vitest/browser';
+// Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
+import type {} from '@vitest/browser-playwright';
+import { CallableAgentsProvider, MessageBox } from '@/app/conversation-composer';
+import { LanguageProvider } from '@/lib/i18n-client';
+import type { Language } from '@/lib/i18n.mjs';
+import '@/app/tokens.css';
+import '@/app/shell.css';
+// The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+
+// #1468: the box's own input history (A10), its undo and redo (A11) and `:shortcode:` emoji (A17), as Hermes Desktop's
+// composer has them (composer-input-history.ts, undo-history.ts, use-emoji-completions.ts).
+afterEach(() => { vi.useRealTimers(); document.querySelectorAll('[data-copy-source]').forEach(node => node.remove()); });
+const box = ({ history = [], language = 'en' }: { history?: string[], language?: Language } = {}) =>
+ render(<LanguageProvider language={language}><CallableAgentsProvider agents={[{ id: 'a1', connection_id: 'c1', name: 'Lead' }]}><MessageBox placeholder="Write" history={history} send={async () => null}/></CallableAgentsProvider></LanguageProvider>);
+const fieldOf = (screen: Awaited<ReturnType<typeof box>>, name = 'Message') => screen.getByRole('textbox', { name });
+// The clipboard holds `words` once copied from a field of the page, as a person's copy elsewhere would leave it.
+async function copied(words: string) {
+ const source = document.createElement('input'); source.value = words; source.dataset.copySource = ''; document.body.append(source);
+ source.select(); await userEvent.copy();
+}
+const undo = () => userEvent.keyboard('{Control>}z{/Control}');
+const redo = () => userEvent.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
+
+test('Up in an empty box brings the last sent message, Up again the one before, and Down walks back to the empty box', async () => {
+ const screen = await box({ history: ['the newest', 'the one before'] });
+ const field = fieldOf(screen);
+ await field.click();
+ await userEvent.keyboard('{ArrowUp}'); await expect.element(field).toHaveValue('the newest');
+ await userEvent.keyboard('{ArrowUp}'); await expect.element(field).toHaveValue('the one before');
+ // The oldest stays put.
+ await userEvent.keyboard('{ArrowUp}'); await expect.element(field).toHaveValue('the one before');
+ await userEvent.keyboard('{ArrowDown}'); await expect.element(field).toHaveValue('the newest');
+ await userEvent.keyboard('{ArrowDown}'); await expect.element(field).toHaveValue('');
+ const area = field.element() as HTMLTextAreaElement;
+ await userEvent.keyboard('{ArrowUp}'); await expect.element(field).toHaveValue('the newest');
+ expect(area.selectionStart).toBe('the newest'.length);
+});
+
+test('a box with text keeps Up and Down for the caret, and a recalled message once changed does too', async () => {
+ const screen = await box({ history: ['sent before'] });
+ const field = fieldOf(screen); const area = field.element() as HTMLTextAreaElement;
+ await userEvent.type(field, 'my draft');
+ await userEvent.keyboard('{ArrowUp}');
+ await expect.element(field).toHaveValue('my draft');
+ await expect.poll(() => area.selectionStart).toBe(0);
+ await userEvent.clear(field);
+ await userEvent.keyboard('{ArrowUp}'); await expect.element(field).toHaveValue('sent before');
+ await userEvent.keyboard('!');
+ await userEvent.keyboard('{ArrowUp}');
+ await expect.element(field).toHaveValue('sent before!');
+ await expect.poll(() => area.selectionStart).toBe(0);
+});
+
+test('Up brings back an Arabic message in an Arabic box, its text keeping its own direction', async () => {
+ const screen = await box({ history: ['مرحبا يا فريق'], language: 'ar' });
+ const field = fieldOf(screen, 'الرسالة');
+ await field.click();
+ await userEvent.keyboard('{ArrowUp}');
+ await expect.element(field).toHaveValue('مرحبا يا فريق');
+ await expect.element(field).toHaveAttribute('dir', 'auto');
+});
+
+test('Ctrl+Z steps back through typing, a paste and a picked chip, and its redo steps forward again', async () => {
+ // The clock stands still, so every keystroke falls in one typing burst however busy the browser is.
+ vi.useFakeTimers({ toFake: ['Date'] });
+ const screen = await box();
+ const field = fieldOf(screen);
+ await copied('there');
+ await userEvent.type(field, 'hi ');
+ await userEvent.paste();
+ await expect.element(field).toHaveValue('hi there');
+ await userEvent.type(field, ' @Le');
+ await userEvent.keyboard('{Enter}');
+ await expect.element(field).toHaveValue('hi there @Lead ');
+ await undo(); await expect.element(field).toHaveValue('hi there @Le');
+ await undo(); await expect.element(field).toHaveValue('hi there');
+ await undo(); await expect.element(field).toHaveValue('hi ');
+ await undo(); await expect.element(field).toHaveValue('');
+ await undo(); await expect.element(field).toHaveValue('');
+ await redo(); await expect.element(field).toHaveValue('hi ');
+ await redo(); await expect.element(field).toHaveValue('hi there');
+ await userEvent.keyboard('{Control>}y{/Control}'); await expect.element(field).toHaveValue('hi there @Le');
+ await redo(); await expect.element(field).toHaveValue('hi there @Lead ');
+ // A new edit after an undo drops what could be redone.
+ await undo(); await userEvent.keyboard('!');
+ await expect.element(field).toHaveValue('hi there @Le!');
+ await redo(); await expect.element(field).toHaveValue('hi there @Le!');
+});
+
+test('with an Arabic keyboard Ctrl and the Z key undo Arabic typing, and Ctrl+Shift and it redo', async () => {
+ const screen = await box({ language: 'ar' });
+ const field = fieldOf(screen, 'الرسالة');
+ await userEvent.type(field, 'مرحبا');
+ const press = async (modifiers: number) => {
+  await cdp().send('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers, key: 'ئ', code: 'KeyZ', windowsVirtualKeyCode: 90 });
+  await cdp().send('Input.dispatchKeyEvent', { type: 'keyUp', modifiers, key: 'ئ', code: 'KeyZ', windowsVirtualKeyCode: 90 });
+ };
+ await press(2); await expect.element(field).toHaveValue('');
+ await press(2 | 8); await expect.element(field).toHaveValue('مرحبا');
+});
+
+test(':smile: becomes its emoji as its closing colon is typed, in English or Arabic text, and Ctrl+Z gives the shortcode back', async () => {
+ const screen = await box();
+ const field = fieldOf(screen);
+ await userEvent.type(field, 'great :smile:');
+ await expect.element(field).toHaveValue('great 😄');
+ await undo(); await expect.element(field).toHaveValue('great :smile:');
+ await userEvent.clear(field);
+ await userEvent.type(field, 'مرحبا :+1: ');
+ await expect.element(field).toHaveValue('مرحبا 👍 ');
+});
+
+test('a time such as 10:30:45, an unknown code and a pasted shortcode are left alone', async () => {
+ const screen = await box();
+ const field = fieldOf(screen);
+ await userEvent.type(field, 'at 10:30:45 :not_an_emoji: ');
+ await copied(':smile:');
+ (field.element() as HTMLTextAreaElement).focus();
+ await userEvent.paste();
+ await userEvent.type(field, ' :heart:');
+ // The heart is the last thing typed: once it has turned, everything before it has been looked at.
+ await expect.element(field).toHaveValue('at 10:30:45 :not_an_emoji: :smile: ❤️');
+});
