@@ -455,6 +455,38 @@ test('a stopped turn that made a Card still shows the Card\'s row and the way to
  await expect.element(screen.getByRole('button', { name: 'Used 2 tools · 9 min' })).toBeVisible();
 });
 
+// #1408: a turn the Engine's restart cut off is drawn as a stopped turn is: its name, its steps and the Routine it made,
+// and a note in the stopped turn's form saying it was cut off, in English and Arabic. Try again under it is the last
+// turn's alone; while the live line for a Run seen to end would say it did not finish, the cut turn's note is the one note.
+test('a cut-off turn keeps its steps and the Routine it made, says it was cut off, and offers Try again once', async () => {
+ const steps = { list: [{ tool: 'gtmworks_make_agent', preview: null, state: 'done' as const }, { tool: 'cronjob_manage', preview: 'create', state: 'done' as const, routine: { name: 'Lead Sorter', schedule: '0 14 * * 4' } }], seconds: 7 };
+ const cut = { id: 2, author: 'agent' as const, author_name: 'Mona', body: '', created_at: at, cut: true as const, steps };
+ const retry = vi.fn();
+ const screen = await render(<LanguageProvider language="en"><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, cut])} writer asked={() => {}}
+  live={{ view: null, reply: '', working: false, retry }}/></div></LanguageProvider>);
+ const turn = screen.getByRole('list', { name: 'Messages' }).getByRole('listitem').filter({ hasText: 'Cut off.' });
+ await expect.element(turn.getByRole('button', { name: 'Used 2 tools · 7 sec' })).toBeVisible();
+ await expect.element(turn.getByText(/^Cut off. Mona was cut off before replying/)).toBeVisible();
+ await expect.element(screen.getByText(/^Routine created: Lead Sorter/)).toBeVisible();
+ expect(screen.container.querySelectorAll('.bubble--agent')).toHaveLength(0);
+ await turn.getByRole('button', { name: 'Try again' }).click();
+ expect(retry).toHaveBeenCalledOnce();
+ const ar = await render(transcript(talk([sent, cut]), 'ar'));
+ expect(ar.container.querySelector('[data-outcome=cut]')?.textContent).toBe('اتقطع. Mona اتقطع قبل ما يرد');
+ // A cut turn with later turns after it offers no Try again.
+ const middle = await render(<LanguageProvider language="en"><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, cut, { ...sent, id: 3, body: 'Is it on?' }])} writer asked={() => {}}
+  live={{ view: null, reply: '', working: false, retry }}/></div></LanguageProvider>);
+ expect(middle.container.querySelector('[data-outcome=cut] button')).toBeNull();
+ // The Run just seen to end without finishing: the cut turn's note is the one note, with that Run's Try again.
+ const again = vi.fn();
+ const live = await render(<LanguageProvider language="en"><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, cut], { failed: true })} writer asked={() => {}}
+  live={{ view: null, reply: '', working: false, ending: 'unfinished', again }}/></div></LanguageProvider>);
+ expect(live.container.querySelectorAll('[data-outcome=cut]')).toHaveLength(1);
+ expect(live.container.querySelectorAll('[data-outcome=unfinished]')).toHaveLength(0);
+ live.container.querySelector<HTMLButtonElement>('[data-outcome=cut] button')?.click();
+ expect(again).toHaveBeenCalledOnce();
+});
+
 // #1468 (A10): Up in the empty box of a Conversation brings back what the person sent in it, the newest first; the
 // Agent's replies are not among them.
 test('Up in an empty box walks back through the messages the person sent in this Conversation, not the Agent\'s', async () => {
