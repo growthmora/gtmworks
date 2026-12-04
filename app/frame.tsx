@@ -35,10 +35,13 @@ export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,c
  const drawer=useRef<HTMLElement>(null); const shell=useRef<HTMLDivElement>(null);
  // A press on a link in the drawer closes it too, wherever the link leads (#1456): a link to the page shown, or one that
  // changes only the search ("New agent" from Chats, /chat?new=agent), keeps the pathname, and the drawer would stay over
- // the page that answered the press. A press that opens the link elsewhere (a new tab or window) leaves it open.
- const linkPressed=(event:MouseEvent<HTMLElement>)=>{
+ // the page that answered the press. A press that opens the link elsewhere (a new tab or window, a download) leaves it
+ // open. The press is not asked whether it was prevented: lib/link hands it to Next's Link, which prevents every press it
+ // opens in place before it reaches here.
+ const closeOnLinkPress=(event:MouseEvent<HTMLElement>)=>{
   const link=(event.target as Element).closest('a[href]');
-  if(!link||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||link.getAttribute('target')==='_blank') return;
+  if(!(link instanceof HTMLAnchorElement)||(link.target&&link.target!=='_self')||link.hasAttribute('download')) return;
+  if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey) return;
   setOpen(false);
  };
  // "N" (app/new-chat-key) closes the drawer, as a new page does.
@@ -89,7 +92,7 @@ export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,c
  const opening=target&&late===target?target.slice(company!.length):null;
  const value=useMemo(()=>({open,setOpen,covered,menu,opening}),[open,covered,opening]);
  return <div className={`gw app-layout bg-background${isChat?' is-chat':''}`}>
-  <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={covered?'dialog':undefined} aria-modal={covered||undefined} onClick={linkPressed}>{sidebar}</aside>
+  <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={covered?'dialog':undefined} aria-modal={covered||undefined} onClick={closeOnLinkPress}>{sidebar}</aside>
   <div className="scrim" hidden={!open} onClick={()=>setOpen(false)}/>
   <div ref={shell} className="shell"><DrawerContext value={value}>{children}</DrawerContext></div>
  </div>;
