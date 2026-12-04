@@ -8,7 +8,7 @@ const refused = { data: null, error: { message: 'permission denied' } };
 const fake = answers => ({ from: table => {
  const query = { select: () => query, eq: () => query, is: () => query, then: (ok, no) => Promise.resolve(answers[table] ?? { data: [], error: null }).then(ok, no) };
  return query;
-} });
+}, rpc: (name, args) => Promise.resolve(typeof answers[name] === 'function' ? answers[name](args) : answers[name] ?? { data: [], error: null }) });
 const owners = { data: [{ people: { name: 'Sara' } }, { people: { name: 'Omar' } }, { people: null }], error: null };
 const reader = { company: 'co-1', agent: 'ag-2', me: 'omar', alone: false, asks: false };
 
@@ -24,20 +24,35 @@ test('a Member reads the main Agent\'s empty chat with the Owners named, and a r
  assert.deepEqual(await emptyChatFacts(fake({ members: refused }), { ...facts, me: 'omar', owner: true }), { state: 'main', reader: 'owner', owners: [] }, 'an Owner reads no Owners');
 });
 
+// #1455: whom a new Agent works with is one rule for every reader, a Contributor included, read from the database.
 test('an Agent the reader has not written to is new, one they have is known, and a refused count fails the chat', async () => {
+ const counted = { conversations: { count: 0, error: null } };
+ const audience = (others, everyone) => ({ agent_audience: { data: [{ others, everyone }], error: null } });
+ for (const owner of [true, false]) {
+  const facts = { ...reader, main: false, fresh: false, owner };
+  assert.deepEqual(await emptyChatFacts(fake({ ...counted, ...audience(true, true) }), facts), { state: 'new', works: 'team', owners: [] });
+  assert.deepEqual(await emptyChatFacts(fake({ ...counted, ...audience(true, false) }), facts), { state: 'new', works: 'part', owners: [] });
+  assert.deepEqual(await emptyChatFacts(fake({ ...counted, ...audience(false, false) }), facts), { state: 'new', works: 'you', owners: [] });
+ }
  const facts = { ...reader, main: false, fresh: false, owner: true };
- const team = { members: { data: [{ person_id: 'omar', role: 'owner' }, { person_id: 'sara', role: 'contributor' }], error: null }, member_agent_access: { data: [{ person_id: 'sara' }], error: null } };
- assert.deepEqual(await emptyChatFacts(fake({ ...team, conversations: { count: 0, error: null } }), facts), { state: 'new', works: 'team', owners: [] });
- assert.deepEqual(await emptyChatFacts(fake({ ...team, member_agent_access: { data: [], error: null }, conversations: { count: 0, error: null } }), facts), { state: 'new', works: 'you', owners: [] });
- assert.deepEqual(await emptyChatFacts(fake({ ...team, conversations: { count: 2, error: null } }), facts), { state: 'known', owners: [] });
- await assert.rejects(emptyChatFacts(fake({ ...team, conversations: { count: null, error: { message: 'count refused' } } }), facts), { message: 'count refused' });
+ assert.deepEqual(await emptyChatFacts(fake({ ...audience(true, true), conversations: { count: 2, error: null } }), facts), { state: 'known', owners: [] });
+ await assert.rejects(emptyChatFacts(fake({ ...audience(true, true), conversations: { count: null, error: { message: 'count refused' } } }), facts), { message: 'count refused' });
 });
 
-test('whether only the Owner sees a new Agent is read, never guessed: a refused Members or access read fails the chat', async () => {
+test('whom a new Agent works with is asked of this Agent in this Company, and never in a Company worked alone', async () => {
+ const facts = { ...reader, main: false, fresh: false, owner: false };
+ const asked = [];
+ const db = fake({ conversations: { count: 0, error: null }, agent_audience: args => { asked.push(args); return { data: [{ others: true, everyone: false }], error: null }; } });
+ assert.deepEqual(await emptyChatFacts(db, facts), { state: 'new', works: 'part', owners: [] });
+ assert.deepEqual(asked, [{ c: 'co-1', agent: 'ag-2' }]);
+ assert.deepEqual(await emptyChatFacts(fake({ conversations: { count: 0, error: null }, agent_audience: refused }), { ...facts, alone: true }), { state: 'new', works: 'you', owners: [] });
+});
+
+test('whom a new Agent works with is read, never guessed: a refused or empty answer fails the chat', async () => {
  const facts = { ...reader, main: false, fresh: false, owner: true };
  const counted = { conversations: { count: 0, error: null } };
- await assert.rejects(emptyChatFacts(fake({ ...counted, members: refused }), facts), { message: 'permission denied' });
- await assert.rejects(emptyChatFacts(fake({ ...counted, members: { data: [], error: null }, member_agent_access: refused }), facts), { message: 'permission denied' });
+ await assert.rejects(emptyChatFacts(fake({ ...counted, agent_audience: refused }), facts), { message: 'permission denied' });
+ await assert.rejects(emptyChatFacts(fake({ ...counted, agent_audience: { data: [], error: null } }), facts), { message: 'agentAudienceUnread' });
 });
 
 // A Company worked alone may still have a Manager or a Contributor (an unanswered Company can answer alone with one,

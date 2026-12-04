@@ -1008,6 +1008,7 @@
   "suggestWaitingText": "Who is waiting on what today, and is anything stuck?",
   "agentWorksWithYou": "Works with you",
   "agentWorksWithTeam": "Works with the whole team",
+  "agentWorksWithPart": "Works with part of the team",
   "agentTryStarting": "Try starting with this sentence",
   "emptyChatHeading": "What should we work on today?",
   "emptyChatPickLead": "Pick the agent you want to talk to, or type",
