@@ -228,13 +228,15 @@ test('one command brings the app up, one checks the journey, one stops it; the s
 // words are `ASK-HERMES:`, and Hermes answers on the same issue; the rule near the top points a cloud session there.
 test('AGENTS.md tells a cloud session to ask Hermes in an issue comment that starts ASK-HERMES:',()=>{
  const agents=readFileSync(join(root,'AGENTS.md'),'utf8');
- const cloud=agents.split('\n## Cloud sessions\n')[1].split('\n## ')[0];
+ const [top,rest]=agents.split('\n## Cloud sessions\n');
+ assert.ok(rest,'AGENTS.md has a "Cloud sessions" section');
+ const cloud=rest.split('\n## ')[0];
  assert.match(cloud,/comment on the session's own issue whose first words are `ASK-HERMES:`/);
  assert.match(cloud,/if nobody answers I will/);
  assert.match(cloud,/Hermes, answering the `ASK-HERMES:` comment above:/);
  assert.match(cloud,/can take an hour/);
  assert.match(cloud,/read the issue's comments before finishing/);
- assert.match(agents.split('\n## Cloud sessions\n')[0],/`ASK-HERMES:`[^\n]*a cloud session asks as "Cloud sessions" says/);
+ assert.match(top,/`ASK-HERMES:`[^\n]*a cloud session asks as "Cloud sessions" says/);
 });
 
 // The journey's first-run answer stayed on Home: `next dev` threw away a page nobody had opened for a minute, the rebuild
