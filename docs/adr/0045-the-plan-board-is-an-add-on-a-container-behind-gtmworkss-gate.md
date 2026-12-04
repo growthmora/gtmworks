@@ -1,0 +1,39 @@
+---
+status: accepted
+date: 2026-12-04
+---
+
+# The Plan board is an Add-on: a container of its own behind gtmworks's gate
+
+Omar's decision of 2026-12-04 (vault decisions 0121, 0122 and 0123, a grill of fourteen questions). He wants a board for people, built exactly like Trello in gtmworks's identity, that a gtmworks user installs inside gtmworks: «هعمله كـplugin يقدر المستخدم ينزلها أو لأ جوه GTM Works ... فأعمل كل حاجة جوه نفس المكان الواحد». Not built yet; a spec carries it.
+
+## Context
+
+- Two boards: the Engine's Kanban board stays the Agents' (ADR 0033 item 2); the Plan board is the people's, where they organise the content plan and their own work. On it an Agent is only mentioned, reads, and answers with comments (vault decision 0121).
+- Its behaviour is specified from a reading of Trello made with REA (vault `businesses/gtmworks/research/2026-12-04-trello-rea/`). No Trello script, image, icon or name enters this repository.
+- gtmworks had no place where a user installs an add-on. Its only plugin runs inside the Engine (ADR 0039), and the Engine's dashboard is already served behind gtmworks's sign-in at a sub-path (ADR 0033 item 4, #866). The web app never controls Docker; an updater on the host does what the app asks (ADR 0020).
+- Omar chose a real add-on, a package with its own version that a user installs or not, over the same code shipped inside gtmworks behind a switch.
+
+## Decision
+
+1. **An Add-on is a container of its own.** Its image comes from gtmworks's official registry and runs beside the install's other services. People reach it only through gtmworks's web server, under the Company's address (such as `/c/<slug>/board`), behind gtmworks's sign-in, as the Engine's dashboard is reached; gtmworks passes it who the person is and their Role, and it trusts nothing else. It has its own version.
+2. **Its data is a schema of its own in gtmworks's database.** The Plan board is about people (home 3 of ADR 0039): who made, moved, commented, watched. So it is backed up and restored with the install, and its tables are listed on `supabase/register.json` under the Add-on. It is not kept in the Engine, and the old board's tables (#846) are not revived.
+3. **Installed by an Administrator, from the official catalogue only.** An Administrator presses Install on the Add-ons page. The first install on a server is carried out by the updater on the host, as Update now is; another Company of the same install only turns it on. No Add-on is installed from an arbitrary link. Removing an Add-on keeps its data; deleting the data is a separate, confirmed act.
+4. **An Agent reaches a Plan card only by a mention.** Only the Agents picked for the Member who mentions can be mentioned. The Agent reads the card, and the rest of the board read only, through a tool of gtmworks's plugin in the Engine that calls the Add-on's routes as that Member; it answers with a comment (files included). It never moves, edits or joins a card. Inside its Run it keeps its full power (ADR 0020).
+5. **Everything Trello's product does, before the first team moves.** Every feature of the reading is built, down to each option, except Trello's parts outside the product (enterprise administration, billing and plans, Atlassian accounts, Jira and the like). Trello's AI features are done by the Company's Agents; the map is OpenStreetMap; photo backgrounds, email notifications and email into a board work once the install owner sets their key and stay off until then. Built-in board features are turned on per board as in Trello, with no third-party directory. Automation is built as Trello has it, plus the action "mention an Agent". Phones use the web board, installable on the home screen; no native apps.
+
+## Considered options
+
+- **The same code shipped in gtmworks, turned on per Company.** Simplest; refused by Omar: he wants a package installed or not, with its own version.
+- **Code loaded into the running gtmworks app.** Rejected: Next.js is not built to load code at run time, the loaded code holds all of the app's rights, and a fault in it stops gtmworks.
+- **A plugin of the Engine's dashboard.** Rejected: that dashboard knows no person, and the board's facts are about people.
+- **Install from any link.** Rejected: gtmworks is public, and an Add-on runs with access to the database and to people's identities.
+
+## Consequences
+
+- The install gains a way to pull, start, update and remove a container on request, through the updater on the host; the install proof starts the Add-on and drives it.
+- gtmworks's web server carries the Add-on's pages and sockets as it carries the Engine's dashboard, and closes them when a person's Role, membership or session ends.
+- A new kind of person: a Guest, invited to boards only. The sign-in and invitations serve them without giving them anything else of gtmworks.
+- The database gains the Add-on's schema, against the move's target of about 20 tables (vault decision 0083); vault decision 0121 makes it an exception, and each table is registered with its reason.
+- Trello's Customer Agreement (section 2.2) forbids reverse engineering and building a competing product, and gtmworks is public; Omar was told before he decided (vault decision 0121).
+- RS moves only when every feature is built; it is judged 30 days later: no RS activity left on Trello, about the same weekly volume on the Plan board (296 moves and 113 comments in the 30 days before 2026-12-04), and an Agent mentioned at least once a week.

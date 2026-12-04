@@ -160,6 +160,30 @@ _Avoid_: كارت, كروت, task, ticket
 The one Agent or Member whose job a Card is. A Card has at most one: given to an Agent, the Engine's dispatcher starts the Agent on it at once; given to a Member, no Agent picks it up and it waits on them; with nobody, it stays where it is, worked by nobody. Giving it to one takes it from the other.
 _Avoid_: next actor, owner, assigned to several
 
+**Plan board / بورد الخطة**:
+A board where people organise the content plan and their own work, in lists of Plan cards, built from the Plan board Add-on. It is the people's board: an Agent never works on it, it is only mentioned in a Plan card and answers there with comments. A Company may have many, each with its own members and visibility. It is not the Company's board of Cards, which is the Agents' (vault decision 0121).
+_Avoid_: Trello, people board, content board, second board
+
+**Plan card / كارت**:
+One item on a Plan board, made, moved and worked by people. An Agent mentioned in its comments reads it and answers with comments; it never moves it, edits it or becomes its member. It is not a Card.
+_Avoid_: Card, بطاقة, task, ticket
+
+**List / قايمة**:
+A column of a Plan board, named and ordered by the people who use it; a Plan card is in exactly one. Lists are not statuses: what each means is the team's own.
+_Avoid_: column, status, stage
+
+**Add-on / إضافة**:
+A package that a gtmworks user installs or not, with its own version, adding a whole feature for people to gtmworks, such as the Plan board. An Administrator installs it from gtmworks's official catalogue on the Add-ons page and turns it on for their Company; it runs as a container of its own, reached only through gtmworks behind its sign-in (ADR 0045). It is not gtmworks's plugin, which runs inside the Engine (ADR 0039), and not a Skill from the Skills hub.
+_Avoid_: plugin, Power-Up, extension, app, module
+
+**Guest / ضيف**:
+A person outside the Company invited to one or more Plan boards. A Guest sees only those boards and has no Role in the Company: no Agents, no Conversations, nothing else of gtmworks.
+_Avoid_: external member, client account, Viewer
+
+**Board feature / ميزة البورد**:
+A built-in part of a Plan board that its Admin turns on or off for that board, such as Custom Fields, Voting or the Map.
+_Avoid_: Power-Up, Add-on, plugin
+
 **Archived / مؤرشف**:
 Out of the board, the lists and the counts, with everything in it kept, until a person restores it. Said of a Card (the Engine's own archived status, which stops its open Run first, after one confirmation) or a Conversation; neither is deleted.
 _Avoid_: deleted, removed, hidden, closed
