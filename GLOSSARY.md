@@ -58,6 +58,18 @@ _Avoid_: group chat, bot chat (that is the Engine's own name for it)
 One tool call an Agent's Run made, listed under the sender line of the reply it belongs to: the tool's name, the Engine's own preview of the call (left out when it holds a path, a key or the Engine's name), and whether the call ended ("Done") or failed ("Skipped"). While the Run works its Steps arrive live from the Run's own events; afterwards they are the tool calls the session holds beside that reply. gtmworks writes no step of its own and stores none (ADR 0017, ADR 0030).
 _Avoid_: action, task, activity
 
+**Turn / جولة**:
+One message a person sends in a chat and everything the Agent does until its reply ends: its Steps, its question or Permission request, and the reply. A person can stop it or steer it while it runs.
+_Avoid_: round, exchange, دور (that is a Role)
+
+**Steer / توجيه**:
+A message a person sends into a Turn that is still running, to change its direction without stopping it: the Agent reads it after its current Step and carries on.
+_Avoid_: redirect, interrupt, nudge
+
+**Queued message / رسالة في الطابور**:
+A message a person sends while a Turn runs and that waits its own Turn, kept by the Engine in the order sent. Its person can edit it, remove it or send it now.
+_Avoid_: pending message, waiting turn
+
 **Engine / المحرك**:
 The agent program that runs a Conversation's replies, today the Hermes that ships inside the install (ADR 0010). gtmworks reaches a Company's Engine through one handle (`lib/engine/handle.mjs`, ADR 0031), by capability: Runs through the engine contract (start a run with an idempotency key, read its state, usage and steps, stop it), and the Agent's profile, skills, memory, apps, providers and the rest each as their own capability; a driver is the code that speaks to one engine behind it. gtmworks writes no model loop of its own. Each Company has its own Engine, kept apart from every other Company's.
 _Avoid_: model, provider, backend
