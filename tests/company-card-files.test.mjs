@@ -135,5 +135,17 @@ test('a video the Engine generated for the Agent is read from its own generated 
   assert.ok(!fake.settings.managementRequests.some(request=>String(request.path).startsWith('/api/fs/download')));
   assert.deepEqual(await readCardFile(reader(),{company,card:id,file:'s1'}),{state:'missing'});
   assert.ok(!fake.settings.managementRequests.some(request=>String(request.path).includes(profileOf(seo))));
+  // #1421: with the work sandbox stopped it is still ready and still read, and a Card naming no work-folder file never
+  // asks the sandbox.
+  fake.settings.sandboxDown=true;
+  fake.settings.managementRequests.length=0;
+  const stopped=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(stopped.card?.files.map(file=>file.state),['ready','unservable']);
+  assert.ok(!fake.settings.managementRequests.some(request=>String(request.path).startsWith('/api/fs/')),'the sandbox is not asked');
+  assert.equal((await readCardFile(reader(),{company,card:id,file:'s0'})).state,'found');
+  // A file of its work folder beside it waits on the sandbox; the generated one does not.
+  fake.settings.kanban.comment(id,ad,`The cut too:\nMEDIA:/work/${ad}/reel/cut.mp4`);
+  const both=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(both.card?.files.map(file=>[file.name,file.state]),[['openrouter_1.mp4','ready'],['openrouter_1.mp4','unservable'],['cut.mp4','notNow']]);
  } finally { await fake.close(); }
 });

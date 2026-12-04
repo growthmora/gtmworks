@@ -1,0 +1,6 @@
+{
+ "issue": 1421,
+ "date": "2026-12-04",
+ "en": { "title": "A video or image your agent made opens from its card while the work sandbox is stopped", "body": "A video or an image the Engine made for an agent now opens from the card that names it even while the work sandbox is stopped, as it is kept on the Engine and not in the sandbox; only a file of the agent's work folder waits for the sandbox." },
+ "ar": { "title": "الفيديو أو الصورة اللي عملها وكيلك بتتفتح من البطاقة وصندوق الشغل واقف", "body": "الفيديو أو الصورة اللي الـEngine عملها للوكيل بقت بتتفتح من البطاقة اللي بتذكرها حتى وصندوق الشغل واقف، لأنها محفوظة على الـEngine مش في صندوق الشغل؛ ملف فولدر شغل الوكيل بس هو اللي بيستنى صندوق الشغل." }
+}
