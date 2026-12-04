@@ -1763,8 +1763,7 @@ if grep -Eq '^\.?engines' "$RUNNER_TEMP/previous-release.list"; then fail 'the p
 # two Companies on one Engine, an Agent on an old profile, and, since this release drops the old board's tables (#1296),
 # for the drop itself, whose backup cannot hold that release's Engine. Each refusal leaves that release serving. It stays
 # an area of its own (#1349): only it installs a release whose one Engine runs in the old `hermes` container, which the
-# release-update area's published releases never do, and this release has no code that moves that Engine, so these
-# refusals are all an update of it does. The proofs of the update itself (#1030, #1096, #872) are release-update's, from
+# release-update area's published releases never do, and since #1296 these refusals are all an update of it does. The proofs of the update itself (#1030, #1096, #872) are release-update's, from
 # v0.3.0. Its summary does not print, and it runs without pipefail, as the release checks always did.
 update() {
 cd "$root"
