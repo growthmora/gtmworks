@@ -122,3 +122,21 @@ test('Agents asked for again after the answer came back to the drawn ones draw t
  await vi.advanceTimersByTimeAsync(5000);
  await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
 });
+
+test('a draw that lists other Agents than the ones asked for asks again for them', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ // The page drawn again after the first ask lists Reach and Ads (the switch moved twice meanwhile); the poll then answers
+ // Reach and SEO again, which that draw does not show.
+ vi.stubGlobal('fetch', async () => answer({ reach: 'idle', seo: 'idle' }));
+ const drawn = (agents: string[]) => <LanguageProvider language="en">
+  <SidebarLive person="p-1" company="co-1" agents={agents} states={Object.fromEntries(agents.map(agent => [agent, 'idle' as const]))}>
+   <ul><li><AgentTile agent="reach" href="/c/rs/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></li></ul>
+  </SidebarLive>
+ </LanguageProvider>;
+ const screen = await render(drawn(['reach']));
+ await vi.advanceTimersByTimeAsync(5000);
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+ await screen.rerender(drawn(['reach', 'ads']));
+ await vi.advanceTimersByTimeAsync(5000);
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+});

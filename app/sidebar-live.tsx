@@ -54,6 +54,9 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
  useLayoutEffect(()=>{ routed.current=router; },[router]);
  const drawn=agentsKey(agents);
  const redrawn=useRef<string|null>(null);
+ // A page drawn with other Agents asks again, even for the ones asked for before: that draw may not show them. Only a
+ // draw that lists the same Agents again keeps the guard, so a read that keeps failing is not asked for every 5 seconds.
+ useEffect(()=>{ redrawn.current=null; },[drawn]);
  useEffect(()=>{
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
   const redraw=(answer:SidebarNow)=>{
