@@ -198,8 +198,7 @@ test('4. an approval asks, and is answered, as the pinned Engine did', async()=>
  });
  // The probe's line reads either shape; the pinned Engine answers {approvals} (methods_prompt.py, _approval_reply).
  assert.deepEqual(Object.keys(pending),['approvals']);
- const pendingRows=pending?.pending??pending?.approvals??pending;
- line('4.3','approval.pending while it waits answers',short(JSON.stringify(Array.isArray(pendingRows)?pendingRows.map(row=>Object.keys(row).sort().join('/')):Object.keys(pending??{}))));
+ line('4.3','approval.pending while it waits answers',short(JSON.stringify(pending.approvals.map(row=>Object.keys(row).sort().join('/')))));
  line('4.4','deny (approval.respond {session_id, request_id, choice: deny})',deny.tool);
  const session=await guardedTurn(async frame=>{ await approving.must('approval.respond',{session_id:guarded.session_id,request_id:frame.params.request_id,choice:'session'}); });
  line('4.5','allow for the rest of the session (choice: session)',session.tool);
@@ -299,6 +298,14 @@ test('7. the record: a socket session is stored as a Run\'s, refuses a Run, and 
  const both=(await storedMessages(byRun)).filter(message=>message.role!=='tool').map(message=>`${message.role} "${lastWords(typeof message.content==='string'?message.content:'')}"`);
  line('7.6','session.resume of a session a Run made, then prompt.submit',`"${socketTurn.complete.text}"; the session holds ${both.join(', ')}`);
  line('7.7','then a Run on it again, the socket open',await outcome(await runOn(byRun,`${mark()}\nREPLY by a Run again`)));
+ // A Run's turn is not the socket's to stop: the live session answers interrupted, and the Run runs on.
+ fake.settings.liveHold=true;
+ const heldRun=await (await runOn(byRun,`${mark()}\nDELAY 20\nREPLY never seen by a Run`)).json();
+ const run=await until(()=>fake.settings.runs.find(each=>each.id===heldRun.run_id&&each.turnStarted),'the Run holds its turn');
+ const stop=await crossing.must('session.interrupt',{session_id:takeOver.session_id});
+ const read=await (await fetch(`${fake.address}/p/${PROFILE}/v1/runs/${heldRun.run_id}`,{headers:{authorization:`Bearer ${KEY}`}})).json();
+ line('7.9','session.interrupt on the socket while a Run of the same session is held',`${JSON.stringify(stop)}; within 8 s the Run reads ${read.status}`);
+ fake.settings.liveHold=false; run.release?.();
  fake.settings.reply=reply;
  await crossing.close();
 });
@@ -317,9 +324,9 @@ test('8. a dropped socket loses nothing, as on the pinned Engine', async()=>{
  fake.settings.chat.release(dropped.session_id);
  await until(()=>fake.settings.sessions.get(dropped.stored_session_id).messages.some(message=>message.role==='assistant'),'the turn stored');
  const since=await back.must('session.events.since',{session_id:dropped.session_id,last_seen:lastSeen});
- line('8.2','session.events.since {session_id, last_seen} after the turn ended',`${Object.keys(since).join(', ')}; truncated ${since.truncated}; the missed events, by name, ${[...new Set(since.events.map(event=>event.type??event.params?.type))].sort().join(', ')}`);
- const missed=since.events.find(event=>(event.type??event.params?.type)==='message.complete');
- line('8.3','the missed message.complete holds',`"${(missed?.payload??missed?.params?.payload)?.text}"; the stored reply "${(await storedMessages(dropped.stored_session_id)).findLast(message=>message.role==='assistant')?.content}"`);
+ line('8.2','session.events.since {session_id, last_seen} after the turn ended',`${Object.keys(since).join(', ')}; truncated ${since.truncated}; the missed events, by name, ${[...new Set(since.events.map(event=>event.type))].sort().join(', ')}`);
+ const missed=since.events.find(event=>event.type==='message.complete');
+ line('8.3','the missed message.complete holds',`"${missed?.payload?.text}"; the stored reply "${(await storedMessages(dropped.stored_session_id)).findLast(message=>message.role==='assistant')?.content}"`);
  assert.deepEqual(since.events.map(event=>event.seq),since.events.map((_,at)=>lastSeen+at+1),'every missed event, in its order');
  const many=[];
  for(let i=0;i<4;i++) many.push(await create(back));
@@ -349,5 +356,26 @@ test('a send while a Turn runs waits for it, and the pinned Engine\'s missing me
   line('9.1',name,`error ${got.error.code} ${short(got.error.message)}`);
  }
  assert.equal((await socket.call('prompt.submit',{session_id:'00000000',text:'lost'})).error.code,4001,'a live id the Engine does not hold');
+ await socket.close();
+});
+
+test('a clarify is the Engine\'s request answered by its reply, and an approval nobody answers times out', async()=>{
+ // Read in code, not run by the probe (tui_gateway/server.py _clarify_block, tools/approval.py): a clarify asks its
+ // questions as a request of the Engine's and the tool gets the answers; an approval left unanswered past
+ // approvals.timeout is refused, silence not being consent.
+ const socket=openSocket({onRequest:(frame,respond)=>{ if(frame.method==='clarify') respond({answers:{[frame.params.questions[0].qid]:'Cairo'}}); }});
+ await socket.ready;
+ const made=await create(socket);
+ await turn(socket,made.session_id,`${mark()}\nCALL clarify {"question":"Which city?","choices":["Cairo","Giza"]}\nREPLY noted`);
+ const clarify=socket.requests.find(frame=>frame.method==='clarify');
+ assert.deepEqual(clarify.params.questions.map(({question,choices,multi_select})=>({question,choices,multi_select})),[{question:'Which city?',choices:['Cairo','Giza'],multi_select:false}]);
+ const rows=await storedMessages(made.stored_session_id);
+ assert.deepEqual(JSON.parse(rows.findLast(row=>row.role==='tool').content).responses[0],{question:'Which city?',choices_offered:['Cairo','Giza'],status:'answered',user_response:'Cairo'});
+ const limit=fake.settings.chat.approvalTimeout;
+ fake.settings.chat.approvalTimeout=30;
+ try {
+  await turn(socket,made.session_id,`${mark()}\nCALL tool_call {"name":"probe_guarded","arguments":{"note":"silent"}}\nREPLY ok`);
+  assert.match(JSON.parse((await storedMessages(made.stored_session_id)).findLast(row=>row.role==='tool').content).error,/^BLOCKED: Action timed out without user response\..* Silence is not consent\.$/);
+ } finally { fake.settings.chat.approvalTimeout=limit; }
  await socket.close();
 });

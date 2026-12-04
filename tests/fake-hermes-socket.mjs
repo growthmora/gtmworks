@@ -12,29 +12,31 @@ import { randomUUID } from 'node:crypto';
 // the probe's lines print; where a part was read in the Engine's code and not run by the probe, its comment says so.
 
 // The requests a client that answers them is told the Engine may send (the probe's line 1.3).
-export const serverRequests=['approval','clarify','display.install.sudo','preview.act','preview.read','secret','setup_beat','sudo',
+const serverRequests=['approval','clarify','display.install.sudo','preview.act','preview.read','secret','setup_beat','sudo',
  'terminal.read','theme.apply','theme.pick','tour','vault.code','vault.save_login','vault.unlock_prompt','window.read'];
 // The plugin gate's refusals of an action, worded as tools/approval.py's _ACTION_GATE words them (lines 4.4 and 4.7).
 const stopAction=' The user has NOT consented to this action. Do NOT retry it, do NOT rephrase it, and do NOT attempt the same outcome via a different path.';
-export const approvalDenied=`BLOCKED: Action denied by user.${stopAction}`;
-export const approvalWithdrawn=`BLOCKED: Action approval was withdrawn before the user answered (the attached client cannot answer approval requests (update the Hermes app)).${stopAction}`;
+const approvalDenied=`BLOCKED: Action denied by user.${stopAction}`;
+const approvalWithdrawn=`BLOCKED: Action approval was withdrawn before the user answered (the attached client cannot answer approval requests (update the Hermes app)).${stopAction}`;
 // Read in code, not run: an approval nobody answers within its time limit (approvals.timeout, 300 s by default).
-export const approvalTimedOut=`BLOCKED: Action timed out without user response.${stopAction} Silence is not consent.`;
+const approvalTimedOut=`BLOCKED: Action timed out without user response.${stopAction} Silence is not consent.`;
 // A turn stopped before any step leaves this row (line 2.6, docs/engine-probes/stopped-turn.md).
-export const failedTurnText='Your request was not processed. Send it again if you still want me to carry it out.';
+const failedTurnText='Your request was not processed. Send it again if you still want me to carry it out.';
 // The seventeen fields of a session's usage (lines 1.9 and 6.1).
 const usageFields=['model','input','output','reasoning','prompt','completion','total','calls','context_used','context_max','context_percent',
  'context_source','context_estimated','compressions','avg_latency_s','avg_tps','active_subagents'];
 // The pinned Engine's commands the probe and spec #1460 name. The probe recorded the catalogue's size (138 pairs, 110 for
 // "/"), not its names or words, so this list holds only the names known and no description; the commands gate's ticket
 // extends the probe to record the whole catalogue, and this list with it.
-export const knownCommands=['help','steer','undo','retry','queue','bg','btw','agents','plan','moa','bundles','suggestions','blueprint',
+const knownCommands=['help','steer','undo','retry','queue','bg','btw','agents','plan','moa','bundles','suggestions','blueprint',
  'whoami','pause','skills','memory','cron','yolo','approvals','model','reasoning','fast','tools','plugins','reload-mcp','update',
  'restart','import','export','snapshot','debug','topup','subscription','login','quit','rollback','review','pet','hatch','battery'];
 
+// The Engine's own requests are numbered srq-<12 hex> (server_requests.py), never like a client's integer ids.
+const requestPrefix='srq-';
 const hex=length=>randomUUID().replaceAll('-','').slice(0,length);
 // A tool's answer as the Engine stores it: Python's json.dumps, a space after each colon and comma.
-export function pythonJson(value) {
+function pythonJson(value) {
  if(Array.isArray(value)) return `[${value.map(pythonJson).join(', ')}]`;
  if(value&&typeof value==='object') return `{${Object.entries(value).map(([key,item])=>`${JSON.stringify(key)}: ${pythonJson(item)}`).join(', ')}}`;
  return JSON.stringify(value??null);
@@ -73,8 +75,6 @@ export function chatSocket(settings,engine) {
   // How long an approval waits (approvals.timeout); a test shortens it.
   approvalTimeout:300000,
   epoch:hex(12),rows:0,
-  // Every call a socket made, in order, and every request the Engine sent.
-  calls:/** @type {{method:string,params:any}[]} */([]),requests:/** @type {any[]} */([]),
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
  };
  const at=()=>Date.now()/1000;
@@ -102,8 +102,7 @@ export function chatSocket(settings,engine) {
  const wire=message=>({role:message.role,text:typeof message.content==='string'?message.content:'',timestamp:message.timestamp,row_id:message.row_id??null});
  const history=chat=>(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&message.content).map(wire);
  const push=(chat,row)=>{ const rowId=++state.rows; store(chat)?.messages.push({...row,row_id:rowId,timestamp:at()}); return rowId; };
- const bind=(chat,ws)=>{ chat.socket=ws; };
- const liveChat=(stored,profile)=>{
+  const liveChat=(stored,profile)=>{
   const chat={live:hex(8),stored,profile,model:store({stored})?.model??engine.modelOf(profile),seq:0,ring:[],running:false,socket:null,
    steers:[],queue:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false};
   state.live.set(chat.live,chat);
@@ -115,7 +114,7 @@ export function chatSocket(settings,engine) {
  // it, by its time limit or by a stop. A socket attached that never said it answers is not asked: the request is
  // withdrawn at once (line 4.7).
  function ask(chat,method,params,{timeout}={}) {
-  const id=`srq-${hex(12)}`;
+  const id=`${requestPrefix}${hex(12)}`;
   const frame={jsonrpc:'2.0',id,method,params:{session_id:chat.live,...params}};
   if(open(chat.socket)&&!state.answering.has(chat.socket)) return Promise.resolve({withdrawn:true});
   return new Promise(resolve=>{
@@ -128,7 +127,6 @@ export function chatSocket(settings,engine) {
     resolve(outcome);
    };
    chat.pending.set(id,{frame,settle});
-   state.requests.push(frame);
    if(open(chat.socket)) chat.socket.send(JSON.stringify(frame));
   });
  }
@@ -211,21 +209,18 @@ export function chatSocket(settings,engine) {
  // and the Bots editor's methods beside it.
  async function call(ws,method,params,ok,fail) {
   const chatOf=()=>{ const chat=state.live.get(String(params.session_id??'')); if(!chat) fail(4001,'session not found'); return chat; };
-  const record=()=>state.calls.push({method,params});
   switch(method) {
   case 'client.capabilities':
-   record();
    if(params.server_requests===true) state.answering.add(ws); else state.answering.delete(ws);
    return ok({server_requests:params.server_requests===true?serverRequests:[]}),true;
   case 'session.create': {
-   record();
    const profile=typeof params.profile==='string'&&params.profile?params.profile:'default';
    if(!engine.hasProfile(profile)) return fail(4064,`Profile '${profile}' does not exist.`),true;
    const now=new Date(); const pad=n=>String(n).padStart(2,'0');
    const stored=`${now.getUTCFullYear()}${pad(now.getUTCMonth()+1)}${pad(now.getUTCDate())}_${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}_${hex(6)}`;
    settings.sessions.set(stored,{profile,messages:[],started_at:at(),source:'tui',model:engine.modelOf(profile)});
    state.made.add(stored);
-   const chat=liveChat(stored,profile); bind(chat,ws);
+   const chat=liveChat(stored,profile); chat.socket=ws;
    ok({session_id:chat.live,stored_session_id:stored,message_count:0,messages:[],info:infoOf(chat)});
    broadcast('sessions.changed',{reason:'created',session_id:stored});
    return true;
@@ -233,22 +228,20 @@ export function chatSocket(settings,engine) {
   // By the stored id: the live session the Engine still holds, the same live id, now bound to this socket (8.1), or a
   // new live session of a stored one, a Run's included (7.6), whose row the Engine marks with a session_meta row.
   case 'session.resume': {
-   record();
    const stored=String(params.session_id??'');
    if(!stored) return fail(4006,'session_id required'),true;
    const found=settings.sessions.get(stored); const profile=typeof params.profile==='string'&&params.profile?params.profile:'default';
    if(!found||found.profile!==profile) return fail(4007,'session not found'),true;
    let chat=[...state.live.values()].find(each=>each.stored===stored);
    if(!chat) { chat=liveChat(stored,profile); chat.titled=found.messages.length>0; if(!state.made.has(stored)) push(chat,{role:'session_meta',content:''}); }
-   bind(chat,ws);
+   chat.socket=ws;
    const messages=history(chat);
    return ok({session_id:chat.live,stored_session_id:stored,message_count:messages.length,messages,info:infoOf(chat)}),true;
   }
   case 'prompt.submit': {
-   record();
    const chat=chatOf(); if(!chat) return true;
    const text=typeof params.text==='string'?params.text:'';
-   bind(chat,ws);
+   chat.socket=ws;
    if(chat.running) { chat.queue.push(text); return ok({status:'queued'}),true; }
    const userRowId=push(chat,{role:'user',content:text});
    ok({status:'streaming',user_row_id:userRowId});
@@ -256,7 +249,6 @@ export function chatSocket(settings,engine) {
    return true;
   }
   case 'session.steer': {
-   record();
    const text=typeof params.text==='string'?params.text.trim():'';
    if(!text) return fail(4002,'text is required'),true;
    const chat=chatOf(); if(!chat) return true;
@@ -265,7 +257,6 @@ export function chatSocket(settings,engine) {
    return ok({status:'queued',text}),true;
   }
   case 'session.interrupt': {
-   record();
    const chat=chatOf(); if(!chat) return true;
    if(chat.running) {
     chat.interrupted=true; chat.steers=[];
@@ -275,7 +266,6 @@ export function chatSocket(settings,engine) {
    return ok({status:'interrupted'}),true;
   }
   case 'approval.pending': {
-   record();
    const chat=chatOf(); if(!chat) return true;
    // Each as the Engine's queue keeps it: the request's fields but its session and choices.
    const approvals=[...chat.pending.values()].filter(pending=>pending.frame.method==='approval').map(({frame})=>
@@ -283,7 +273,6 @@ export function chatSocket(settings,engine) {
    return ok({approvals}),true;
   }
   case 'approval.respond': {
-   record();
    const chat=chatOf(); if(!chat) return true;
    const waiting=[...chat.pending.values()].filter(pending=>pending.frame.method==='approval'&&(!params.request_id||pending.frame.params.request_id===params.request_id));
    const chosen=params.all===true?waiting:waiting.slice(0,1);
@@ -292,7 +281,6 @@ export function chatSocket(settings,engine) {
   }
   // Read in code, not run: an open request answered by a client that did not receive its frame.
   case 'request.answer': {
-   record();
    const found=findRequest(String(params.id??''));
    if(!params.result||typeof params.result!=='object') return fail(4002,'id and an object result required'),true;
    if(!found) return ok({status:'expired'}),true;
@@ -300,7 +288,6 @@ export function chatSocket(settings,engine) {
    return ok({status:'ok'}),true;
   }
   case 'session.events.since': {
-   record();
    const live=String(params.session_id??''); const lastSeen=Number(params.last_seen??0);
    if(!Number.isInteger(lastSeen)) return fail(-32602,'invalid params: last_seen must be an integer'),true;
    const chat=state.live.get(live);
@@ -308,18 +295,15 @@ export function chatSocket(settings,engine) {
    return ok({events,latest_seq:chat?.seq??0,truncated:false,count:events.length,epoch:state.epoch,open_requests:chat?[...chat.pending.values()].map(pending=>pending.frame):[]}),true;
   }
   case 'session.usage': {
-   record();
    const chat=chatOf(); if(!chat) return true;
    return ok(usageOf(chat)),true;
   }
   case 'session.history': {
-   record();
    const chat=chatOf(); if(!chat) return true;
    const messages=history(chat);
    return ok({count:messages.length,messages}),true;
   }
   case 'commands.catalog': {
-   record();
    const chat=chatOf(); if(!chat) return true;
    const pairs=state.commands.map(name=>[`/${name}`,'']);
    const skills=engine.skillsOf(chat.profile).map(name=>[`/${name}`,'']);
@@ -328,7 +312,6 @@ export function chatSocket(settings,engine) {
   }
   // "/" alone completes the commands only; a word after it completes the commands and the Skills it begins (5.2, 5.4).
   case 'complete.slash': {
-   record();
    const text=typeof params.text==='string'?params.text:'';
    const chat=state.live.get(String(params.session_id??''));
    const word=text.startsWith('/')?text.slice(1):null;
@@ -340,7 +323,6 @@ export function chatSocket(settings,engine) {
   }
   // /help lists the commands (5.3); a Skill is refused here, sent with command.dispatch (5.5). The probe ran no other.
   case 'slash.exec': {
-   record();
    const chat=chatOf(); if(!chat) return true;
    const name=String(params.command??'').replace(/^\//,'').split(/\s/)[0];
    if(engine.skillsOf(chat.profile).includes(name)&&!state.commands.includes(name)) return fail(4018,`skill command: use command.dispatch for /${name}`),true;
@@ -349,7 +331,6 @@ export function chatSocket(settings,engine) {
   }
   // The pinned Engine lacks these (line 9.1).
   case 'session.model': case 'session.rewind':
-   record();
    return fail(-32601,`unknown method: ${method} — not available on this Hermes backend`),true;
   default:
    return false;
@@ -368,7 +349,7 @@ export function chatSocket(settings,engine) {
   // A frame that is the client's answer to one of the Engine's requests (by its srq- id): its result settles it, and an
   // error (a client with no handler) withdraws it. Answers false for any other frame.
   answered(frame) {
-   if(typeof frame?.id!=='string'||frame.method!==undefined||!frame.id.startsWith('srq-')) return false;
+   if(typeof frame?.id!=='string'||frame.method!==undefined||!frame.id.startsWith(requestPrefix)) return false;
    const found=findRequest(frame.id);
    if(found) found.settle(frame.error?{withdrawn:true}:frame.result&&typeof frame.result==='object'?frame.result:{},null);
    return true;
