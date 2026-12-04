@@ -177,6 +177,26 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
  await edit(page,'rs-learning','rs-learning!','Platform.','A line with this name already exists.');
  await edit(page,'rs-learning','RS Platform','Courses on demand, for working accountants.','Nothing changed.');
  expect(linesOf(skill('business-lines')!)[0]).toEqual(line);
+
+ // Another Administrator changes the line while this form is open (#1437): the save is refused, the words stay in the
+ // fields, the line as it is now shows under them, and nothing is written or logged. Sent again, it lands over it.
+ await row.locator('#bl-rs-learning-cancel').click();
+ await row.locator('#bl-rs-learning-edit').click();
+ const all=skill('business-lines')!;
+ const theirs={...line,description:'Courses and live rounds.'};
+ fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill(linesOf(all).map(one=>one.slug==='rs-learning'?theirs:one)));
+ await edit(page,'rs-learning','RS Courses','Live rounds.','Someone changed this line while you were editing. Your words are still here, and the line as it is now is below: check it, then save again.');
+ await expect(row.locator('#bl-rs-learning-name')).toHaveValue('RS Courses');
+ await expect(row.locator('#bl-rs-learning-description')).toHaveValue('Live rounds.');
+ await expect(row.locator('#bl-rs-learning-now')).toContainText('Courses and live rounds.');
+ expect(linesOf(skill('business-lines')!)[0]).toEqual(theirs);
+ expect(rows(`select id from public.company_log where company_id='${rsLearning}' and action='business_line_edited'`)).toHaveLength(1);
+ // An edit that does not say what it opened, as from a tab of the build before, is refused too.
+ const unsaid=await page.request.post(editAction.url,{headers:editAction.headers,data:JSON.stringify([rsLearning,'rs-learning','RS Courses','Live rounds.'])});
+ expect(await unsaid.text()).toContain('businessLineFailed');
+ expect(linesOf(skill('business-lines')!)[0]).toEqual(theirs);
+ fake.settings.skills.get(space)!.set('business-lines',all);
+ await row.locator('#bl-rs-learning-cancel').click();
  const edits=rows(`select details,actor_id from public.company_log where company_id='${rsLearning}' and action='business_line_edited' order by id`);
  expect(edits.map(entry=>entry.details)).toEqual([{slug:'rs-learning',old_name:'RS Learning',name:'RS Platform'}]);
  expect(edits[0].actor_id).toBe(rows(`select id from auth.users where email='omar@example.com'`)[0].id);
@@ -299,7 +319,7 @@ for(const view of [{role:'Manager',email:'manager@example.com'},{role:'Contribut
   await expect(overlay.locator('#bl-new, #bl-name, #bl-add')).toHaveCount(0);
   const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([rsLearning,'Taken over','By someone who may not.'])});
   expect(await refused.text()).toContain('businessLineNotAllowed');
-  const editRefused=await page.request.post(editAction.url,{headers:editAction.headers,data:JSON.stringify([rsLearning,'rs-learning','Taken over','By someone who may not.'])});
+  const editRefused=await page.request.post(editAction.url,{headers:editAction.headers,data:JSON.stringify([rsLearning,'rs-learning',{name:'RS Platform',description:'Courses on demand, for working accountants.'},'Taken over','By someone who may not.'])});
   expect(await editRefused.text()).toContain('businessLineNotAllowed');
   for(const sent of [removeAction,countAction]) {
    const removeRefused=await page.request.post(sent.url,{headers:sent.headers,data:JSON.stringify([rsLearning,'line'])});
