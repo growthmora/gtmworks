@@ -70,8 +70,11 @@ function MemberControls({member,name,owner,change}:{member:TeamMember,name:strin
  const run=(asked:MemberChange,done:string)=>startTransition(async()=>{
   setError('');
   const failure:MemberChangeAnswer=await change(member.person_id,asked).catch(()=> 'couldNotSaveTheChangeCheckPermissionsAnd');
+  // A refusal closes the line that asked, so the row shows its controls again with the reason beside them.
+  if(confirming) focusNext.current='remove';
+  setConfirming(false);
   if(failure) { setError(failure); return; }
-  setConfirming(false); toast(done,{icon:asked.op==='remove'?'x':'check'});
+  toast(done,{icon:asked.op==='remove'?'x':'check'});
  });
  const label=`${t('role')} · ${name}`;
  return <span className="ta-change">

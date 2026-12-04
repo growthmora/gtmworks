@@ -188,7 +188,7 @@ test('Settings › Members offers no agent role, the work list follows a rename,
   await page.goto('/c/rs-learning/settings?section=members');
   await settings.getByRole('combobox',{name:`Member role · ${renamed}`,exact:true}).selectOption('viewer');
   await settings.getByRole('button',{name:`Save · ${renamed}`,exact:true}).click();
-  await expect(page.getByRole('status').filter({hasText:`${renamed} is now Viewer`})).toBeVisible();
+  await expect(settings.getByRole('row').filter({hasText:renamed}).locator('.ta-role')).toHaveText('Viewer');
   expect(JSON.parse(query(`select role from public.members where company_id=${quote(writer.company_id)} and person_id=${quote(person)}`))[0]).toEqual({role:'viewer'});
  } finally {
   query(`do $$ begin

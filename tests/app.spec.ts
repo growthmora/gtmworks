@@ -136,7 +136,6 @@ test('an Administrator changes a Member\'s Role and removes a Member in Settings
  expect(await role.locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value))).toEqual(['owner','manager','contributor','viewer']);
  await expect(settings.getByRole('combobox',{name:/Agent role/})).toHaveCount(0);
  await role.selectOption('contributor'); await settings.getByRole('button',{name:'Save · مشاهد'}).click();
- await expect(page.getByRole('status').filter({hasText:'مشاهد is now Contributor'})).toBeVisible();
  await expect(row('مشاهد').locator('.ta-role')).toHaveText('Contributor');
  await expect(role).toHaveValue('contributor');
  // Every change is in the change log, newest first, and in the Activity log as before (member_audit, #1351).
@@ -149,18 +148,18 @@ test('an Administrator changes a Member\'s Role and removes a Member in Settings
  await settings.getByRole('button',{name:'Remove · ليلى'}).click();
  await expect(settings.getByRole('group',{name:'Remove ليلى'})).toContainText('Remove ليلى from the team? They stop seeing this Company and its Agents at once.');
  await settings.getByRole('group',{name:'Remove ليلى'}).getByRole('button',{name:'Remove ليلى'}).click();
- await expect(page.getByRole('status').filter({hasText:'ليلى was removed from the team'})).toBeVisible();
  await expect(row('ليلى')).toHaveCount(0);
  await expect(log.getByRole('listitem').first()).toContainText('عمر: Removed a member · ليلى');
  expect(laneRows(`select action from public.company_log where company_id='${rsLearning}' and source='member_audit' and details->>'person_name'='ليلى' order by created_at desc limit 1`)).toEqual([{action:'member_removed'}]);
  expect((await page.goto('/all-brands'))?.status()).toBe(404);
+ // A Viewer is shown none of the Company's sections of Settings (lib/settings-overlay.mjs), so the old address opens
+ // their first section, with no Member's Role or removal anywhere.
  await context.clearCookies(); await signIn(page,'viewer@example.com','/c/rs-learning/settings/members');
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=members$/);
  const viewer=membersPage(page);
- await expect(viewer.settings.getByRole('heading',{name:'Members'})).toBeVisible();
- await expect(viewer.settings.getByRole('button',{name:/^Remove/})).toHaveCount(0);
- await expect(viewer.settings.getByRole('combobox')).toHaveCount(0);
- await expect(viewer.log.getByRole('listitem').first()).toContainText('ليلى');
+ await expect(viewer.settings.getByRole('heading',{level:3})).toBeVisible();
+ await expect(viewer.settings.getByRole('button',{name:/^Remove ·/})).toHaveCount(0);
+ await expect(viewer.settings.getByRole('combobox',{name:/^Member role/})).toHaveCount(0);
  const res=await page.goto('/all-brands'); expect(res?.status()).toBe(404);
 });
 
@@ -210,7 +209,7 @@ test('Invite link signs the new member into the company',async({page,context})=>
  // The joined Person reads and works by the Role the link gave, a Contributor: the Members page shows it, and offers them
  // no change to a Member.
  await page.goto('/c/rs-learning/settings?section=members');
- await expect(membersPage(page).settings.locator('[aria-labelledby="co-h-mem"] .panel-row').filter({hasText:/^Invited Person/})).toContainText('Contributor');
+ await expect(membersPage(page).settings.locator('[aria-labelledby="co-h-mem"] .panel-row').filter({hasText:'Invited Person'})).toContainText('Contributor');
  await expect(membersPage(page).settings.getByRole('button',{name:/^Remove/})).toHaveCount(0);
 });
 

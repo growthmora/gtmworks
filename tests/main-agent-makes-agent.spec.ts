@@ -186,7 +186,7 @@ test('an Owner whose Role is changed is refused on their next ask in the same Co
   await signIn(owner,'omar@example.com','/c/rs-learning/settings?section=members');
   await owner.getByRole('combobox',{name:'Member role · مدير',exact:true}).selectOption('manager');
   await owner.getByRole('button',{name:'Save · مدير'}).click();
-  await expect(owner.getByRole('status').filter({hasText:'مدير is now Manager'})).toBeVisible();
+  await expect(owner.getByRole('dialog',{name:'Settings'}).getByRole('row').filter({has:owner.locator('.ta-name bdi',{hasText:/^مدير$/})}).locator('.ta-role')).toHaveText('Manager');
  } finally { await other.close(); }
  expect(fake.settings.ownerSessions.get(profile)?.has(session),'the mark was taken off').toBe(false);
  // Their next ask, in the same Conversation, is refused.
