@@ -51,7 +51,8 @@ export async function readApps(reader:Reader) {
  held.set(key,{apps,at:Date.now(),list});
  listeners.forEach(listener=>listener());
  // Each app that is on reads `checking` until its own test answers (#898, ADR 0030): the list is drawn at once, each
- // test is its own request, in Settings' queue of four, and no row waits for another.
+ // test is its own request, in Settings' queue of four, and no row waits for another to be drawn; the Engine still
+ // answers one Company's tests one after another (#1363).
  for(const app of apps??[]) if(app.state==='checking') void testApp(reader,key,app.key,asked,list);
 }
 
