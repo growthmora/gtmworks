@@ -228,10 +228,12 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `tests/clock.mjs` in the runner's own zone (`sidebar.test.mjs`), so the same check meets a different midnight in each
   zone. A change to the workflow or its test runs it on its own pull request.
 
-Every job of the full check has a time limit near its budget: one and a half times the minutes measured, kept between 3
-and 12 minutes (#410). Each limit, with the minutes and the run it was measured on, is written beside its job in
-`.github/workflows/ci.yml` and nowhere else, and `tests/ci-budgets.test.mjs` holds each to that rule. A job that runs past
-its limit ends as cancelled or failed, and `check` is red either way.
+No job of the full check has a time limit of its own (#1558, Omar, 2026-12-04), so a job is never cancelled for being
+slow: a slow run is not a wrong one. Until then each job had a limit near its own minutes (#410), and on 2026-12-04 that
+limit ended healthy install areas and emptied the merge queue (#1446). What ends a job that hangs is GitHub's own limit
+for a job, six hours; such a job ends as cancelled or failed, and `check` is red either way. `tests/ci-budgets.test.mjs`
+fails when a job of the full check is given a limit. The jobs outside the full check keep their own, written in
+`.github/workflows/ci.yml` and nowhere else.
 
 A pull request that changes only screens runs the fast job with its component tests; its look is held to the design
 system and checked once at delivery, with no screenshot compared in CI (#805). A change to the journeys'
@@ -278,7 +280,7 @@ for a runner counts as the queue counts it: 19.8 min at the median and 72.9 min 
 | Merge method | squash | as every pull request merges today |
 | Groups built at once | 2 | a full run is 39 jobs and the free plan runs 20 at once, and each merge from the queue starts another full run on `main`: a third group would only wait for runners and slow the two ahead |
 | Group size | 1 to 5, no wait for a fuller group | a lone pull request starts at once; a red group removes the failing pull request and runs again every group built after it, so a larger group costs more reruns than it saves |
-| Status check timeout | 110 min | 1.5 times the longest measured run to `check` (72.9 min, its wait for runners included), rounded up, as CI's job timeouts are set (#410) |
+| Status check timeout | 360 min | since 2026-12-04: at 110 min a group that waited for runners was removed with `checks_timed_out` before its checks had run (#1405, #1416) |
 | Only merge non-failing pull requests | on | a group whose `check` is red removes its pull requests |
 | Branches must be up to date | off | the queue tests the combined tree; with 14 pull requests open, each merge would rerun all the others (vault decision 0100) |
 
