@@ -2021,11 +2021,14 @@ if [[ -n $dropping ]]; then
   grep -Fxq 'The backup passed its check.' stable-update.log || fail "the update from $stable checks its backup before the drop"
   archive=$(sed -n 's/^Backup: //p' stable-update.log | tail -n 1)
   [[ -f $archive && $archive == "$dir/backups/"* ]] || fail "the update from $stable names its backup, where gtmworks backup puts one"
-  [[ $(grep -n '^Backup: ' stable-update.log | cut -d: -f1) -lt $(grep -n 'Applying migration:' stable-update.log | head -n 1 | cut -d: -f1) ]] \
-    || fail "the update from $stable backs up before its first migration"
+  # Each line is found before it is compared: an empty number reads as 0 in a comparison and would pass it.
+  line_of() { grep -nF -m 1 "$1" stable-update.log | cut -d: -f1; }
+  backed=$(line_of 'Backup: ') checked=$(line_of 'The backup passed its check.') migrated=$(line_of 'Applying migration:') answered=$(line_of 'gateway:8080/api/health 200')
+  [[ -n $backed && -n $checked && -n $migrated && -n $answered ]] || fail "the update from $stable prints its backup, its check, its first migration and this release's answer"
+  (( backed < migrated && checked < migrated )) || fail "the update from $stable backs up and checks the backup before its first migration"
   for name in $dropping; do
-    [[ $(grep -n "Applying migration: $name" stable-update.log | cut -d: -f1) -gt $(grep -n 'gateway:8080/api/health 200' stable-update.log | cut -d: -f1) ]] \
-      || fail "the cutover $name applies after this release answers"
+    cutover=$(line_of "Applying migration: $name")
+    [[ -n $cutover ]] && (( cutover > answered )) || fail "the cutover $name applies after this release answers"
   done
   tar -tzf "$archive" > "$RUNNER_TEMP/stable-backup.list" || fail "list the backup taken before the drop on $stable"
   for entry in var/lib/postgresql/data/PG_VERSION .env.install engines.list; do

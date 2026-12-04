@@ -328,7 +328,8 @@ test('the release-update area installs the latest published release and v0.3.0 f
   assert.match(one, /sh "\$dir\/install\.sh" \|\| fail/, 'installed from its own install.sh');
   assert.match(one, /cp "\$root\/release-first\/docker-compose\.install\.yml" "\$root\/release-first\/install\.sh" \. .*\n(?:.*\n)*?\s*sh install\.sh update(?: > [\w.-]+ 2>&1)? \|\| /, 'updated to this release with its two files');
   // The drop's backup: named, checked, before the first migration, restorable, and the old board gone after it.
-  for (const check of ["grep -Fxq 'The backup passed its check.' stable-update.log", "grep -n 'Applying migration:' stable-update.log | head -n 1",
+  for (const check of ["grep -Fxq 'The backup passed its check.' stable-update.log", "(( backed < migrated && checked < migrated ))", "[[ -n $cutover ]] && (( cutover > answered ))",
+    "[[ -n $backed && -n $checked && -n $migrated && -n $answered ]]",
     "sh install.sh check-restore \"$archive\"", "to_regclass('public.work_cards') is null", "fail 'v0.3.0 has not applied the drop of the old board'"]) {
     assert.ok(one.includes(check), check);
   }
