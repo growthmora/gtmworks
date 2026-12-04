@@ -1,0 +1,6 @@
+{
+ "issue": 1363,
+ "date": "2026-12-04",
+ "en": { "title": "A working app no longer reads “Couldn’t check”", "body": "The Apps screen now checks your apps one after another, so an app that works reads Connected even when another app beside it fails its check. Try again on an app checks that app alone." },
+ "ar": { "title": "التطبيق الشغال مبقاش يقول «معرفناش نتأكد»", "body": "شاشة التطبيقات بقت بتتأكد من تطبيقاتك واحد ورا التاني، فالتطبيق الشغال بيبان متوصل حتى لو تطبيق تاني جنبه فشل. «جرّب تاني» على تطبيق بتتأكد منه هو بس." }
+}
