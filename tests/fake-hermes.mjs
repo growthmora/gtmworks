@@ -1267,6 +1267,18 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   return {description:field('description'),category:field('category')||null};
  };
  const send=(response,code,body)=>{response.writeHead(code,{'Content-Type':'application/json',Location:'/must-not-follow'});response.end(JSON.stringify(body));};
+ // An answer this Engine still owes a request it took, sent late on purpose (`startDelay`), and given at once when the
+ // Engine closes (#1272): every spec file of a lane starts its own Engine at the same address, so a start whose answer a
+ // close cut off is asked again by the app, under the same key, of the next file's Engine, which then runs the earlier
+ // file's message on its own accounts. Closing gives the answer instead, as a running Engine would have, also to a start
+ // that comes while it closes.
+ const owed=new Map(); let closingNow=false; const starting=new Set();
+ // Every start in flight, from its request to its answer written or its connection gone: a close waits for each.
+ const inFlight=response=>{ const done=new Promise(resolve=>{ response.once('finish',resolve); response.once('close',resolve); }); starting.add(done); done.finally(()=>starting.delete(done)); };
+ const owe=(response,answer,delay)=>{ if(closingNow) return answer(); const timer=setTimeout(()=>{ owed.delete(response); answer(); },delay); owed.set(response,{timer,answer}); response.once('close',()=>{ clearTimeout(timer); owed.delete(response); }); };
+ // Every owed answer is given at once, and the close waits until every start in flight, those that came while it waited
+ // too, is answered.
+ const payOwed=async()=>{ closingNow=true; while(starting.size) { for(const [response,{timer,answer}] of owed) { clearTimeout(timer); owed.delete(response); answer(); } await Promise.all([...starting]); } };
  // The type the pinned release gives a managed file (mimetypes.guess_type, files.py _fs_mime_type).
  const mimeOf=name=>{const ext=(/\.([a-z0-9]+)$/i.exec(name)?.[1]||'').toLowerCase();
   return {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',csv:'text/csv',md:'text/markdown',txt:'text/plain',json:'application/json',mp4:'video/mp4'}[ext]||'application/octet-stream';};
@@ -1283,6 +1295,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  };
  const memoryTitle=text=>{ const first=text.split('\n')[0].trim().replace(/^#+\s*/,''); return first.length>80?`${first.slice(0,80)}…`:first; };
  const server=createServer((request,response)=>{
+  if(request.method==='POST'&&/^\/p\/[^/]+\/v1\/runs$/.test(request.url||'')) inFlight(response);
   // How many requests are open on this listener at once, and the most ever (#781), and a wait before each is read.
   settings.openNow++; settings.openAtMost=Math.max(settings.openAtMost,settings.openNow);
   response.on('close',()=>{ settings.openNow--; });
@@ -1420,7 +1433,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(settings.loseStarts>0) { settings.loseStarts--; request.socket.destroy(); return; }
     // A slow Engine (#756): the start is answered this many milliseconds late, the run already made.
     const started={run_id:run.id,status:'started',replayed:run.reads>0};
-    if(settings.startDelay>0) { setTimeout(()=>send(response,202,started),settings.startDelay); return; }
+    if(settings.startDelay>0) { owe(response,()=>send(response,202,started),settings.startDelay); return; }
     return send(response,202,started);
    }
    if(runPath&&request.method==='GET') {
@@ -2849,7 +2862,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  }
  await new Promise(resolve=>server.listen(port,host,resolve));
  await new Promise(resolve=>management.listen(managementPort,host,resolve));
- const closing=listener=>new Promise(resolve=>{listener.close(resolve);listener.closeAllConnections();});
+ const shut=listener=>new Promise(resolve=>{listener.close(resolve);listener.closeAllConnections();});
  // The Engine's own sweep of stale sessions (#1470), as one tick of its housekeeping runs it for every served profile
  // (gateway/run.py _housekeeping_state_db_maintenance, hermes_state_maintenance.py archive_stale_sessions): on a profile
  // whose config has sessions.auto_archive on, every session not archived whose last activity is older than
@@ -2866,5 +2879,5 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    }
   }
  };
- return {settings,sweepStaleSessions,address:`http://${host}:${server.address().port}`,managementAddress:`http://${host}:${management.address().port}`,close:()=>{ for(const ws of sockets.clients) ws.terminate(); return Promise.all([closing(server),closing(management)]).then(()=>{}); }};
+ return {settings,sweepStaleSessions,address:`http://${host}:${server.address().port}`,managementAddress:`http://${host}:${management.address().port}`,close:async()=>{ try { await payOwed(); } finally { for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); } }};
 }
