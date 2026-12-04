@@ -1270,9 +1270,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // An answer this Engine still owes a request it took, sent late on purpose (`startDelay`), and given at once when the
  // Engine closes (#1272): every spec file of a lane starts its own Engine at the same address, so a start whose answer a
  // close cut off is asked again by the app, under the same key, of the next file's Engine, which then runs the earlier
- // file's message on its own accounts. Closing gives the answer instead, as a running Engine would have.
- const owed=new Map();
- const owe=(response,answer,delay)=>{ const timer=setTimeout(()=>{ owed.delete(response); answer(); },delay); owed.set(response,{timer,answer}); response.once('close',()=>{ clearTimeout(timer); owed.delete(response); }); };
+ // file's message on its own accounts. Closing gives the answer instead, as a running Engine would have, also to a start
+// that comes while it closes.
+ const owed=new Map(); let closingNow=false;
+ const owe=(response,answer,delay)=>{ if(closingNow) return answer(); const timer=setTimeout(()=>{ owed.delete(response); answer(); },delay); owed.set(response,{timer,answer}); response.once('close',()=>{ clearTimeout(timer); owed.delete(response); }); };
  const payOwed=()=>Promise.all([...owed].map(([response,{timer,answer}])=>{ clearTimeout(timer); owed.delete(response);
   return new Promise(resolve=>{ if(response.destroyed) return resolve(); response.once('finish',resolve); response.once('close',resolve); answer(); }); }));
  // The type the pinned release gives a managed file (mimetypes.guess_type, files.py _fs_mime_type).
@@ -2857,6 +2858,6 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  }
  await new Promise(resolve=>server.listen(port,host,resolve));
  await new Promise(resolve=>management.listen(managementPort,host,resolve));
- const closing=listener=>new Promise(resolve=>{listener.close(resolve);listener.closeAllConnections();});
- return {settings,address:`http://${host}:${server.address().port}`,managementAddress:`http://${host}:${management.address().port}`,close:async()=>{ await payOwed(); for(const ws of sockets.clients) ws.terminate(); await Promise.all([closing(server),closing(management)]); }};
+ const shut=listener=>new Promise(resolve=>{listener.close(resolve);listener.closeAllConnections();});
+ return {settings,address:`http://${host}:${server.address().port}`,managementAddress:`http://${host}:${management.address().port}`,close:async()=>{ closingNow=true; try { await payOwed(); } finally { for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); } }};
 }

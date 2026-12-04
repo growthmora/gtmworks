@@ -65,14 +65,16 @@ test('a lost start answer is unknown, and the same key with another body is refu
 // the same key, of the next file's Engine, which ran the earlier file's message on its own accounts.
 test('a start answered late is answered with its Run when the Engine closes, and nothing is asked again',async()=>{
  const fake=await fakeHermes(); fake.settings.startDelay=60000;
- const start={...connection(fake),input:'Plan the December campaign',sessionKey:'s',idempotencyKey:'k'};
- const started=startRun(start);
- await new Promise(resolve=>{ const wait=()=>fake.settings.runs.length?resolve(undefined):setTimeout(wait,5); wait(); });
- const began=Date.now();
- await fake.close();
- assert.equal(await started,fake.settings.runs[0].id);
- assert.ok(Date.now()-began<5000,'the close does not wait out the delay');
- assert.equal(fake.settings.requests.filter(request=>request.method==='POST').length,1);
+ let closed=false;
+ try {
+  const started=startRun({...connection(fake),input:'Plan the December campaign',sessionKey:'s',idempotencyKey:'k'});
+  for(const until=Date.now()+5000;!fake.settings.runs.length;) { assert.ok(Date.now()<until,'the start reached the Engine'); await new Promise(resolve=>setTimeout(resolve,5)); }
+  const began=Date.now();
+  await fake.close(); closed=true;
+  assert.equal(await started,fake.settings.runs[0].id);
+  assert.ok(Date.now()-began<5000,'the close does not wait out the delay');
+  assert.equal(fake.settings.requests.filter(request=>request.method==='POST').length,1);
+ } finally { if(!closed) await fake.close(); }
 });
 
 // Only the first attempt can prove a run did not start. Once an answer was lost, a later refusal or a closed
