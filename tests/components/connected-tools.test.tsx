@@ -41,6 +41,18 @@ test('in Arabic the rows read as the reference words them', async () => {
  expect(rows(screen).map(row => [row[1], row[2]])).toEqual([['x', 'متوصل'], ['x', 'مقفول عليه'], ['x', 'محتاج يتوصل تاني'], ['مش متوصل · x', 'مش متوصل']]);
 });
 
+// #1362: an app on this Agent that nobody signed in to yet waits for its sign-in; it is never said to need attention.
+test('an app nobody signed in to yet reads Waits for a sign-in, in either language', async () => {
+ const waiting: AgentToolItem[] = [{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'waiting', use: 'x' }];
+ const screen = await drawn({ tools: waiting });
+ await expect.element(screen.getByText('Waits for a sign-in')).toBeVisible();
+ expect(rows(screen).map(row => row[2])).toEqual(['Waits for a sign-in']);
+ expect(screen.container.textContent).not.toMatch(/Needs attention|hermes/);
+ const arabic = await drawn({ tools: waiting }, 'ar');
+ await expect.element(arabic.getByText('مستني الدخول')).toBeVisible();
+ expect(rows(arabic).map(row => row[2])).toContain('مستني الدخول');
+});
+
 test('the Owner has Manage in the heading and Connect on a row not connected; Manage turns connected rows into Disconnect and reads Done, and Done restores them', async () => {
  const screen = await drawn({ owner: true });
  const manage = screen.getByRole('button', { name: 'Manage' });
@@ -158,3 +170,4 @@ test('after one good read, a read that fails keeps the last good list and is tri
   expect(rows(again).length).toBe(4);
  } finally { fetch.mockRestore(); }
 });
+
