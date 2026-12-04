@@ -16,7 +16,8 @@ export default function SkillWrite({company,slug,agents,file,words}:{company:str
  const s=(key:string,...values:unknown[])=>words[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
  const [agent,setAgent]=useState(agents[0]?.id||''); const [text,setText]=useState(starter);
  const [answer,write,pending]=useActionState(async(_previous:Shown,form:FormData):Promise<Shown>=>{ const done=await writeSkill(form); if(done?.state!=='written') return done; if(!file) setText(starter); return {...done,agent:agents.find(one=>one.id===form.get('agent'))?.name||''}; },null);
- // Read-only until hydrated: text typed into the server-drawn form before this chunk arrives would be lost.
+ // Read-only until hydrated, and while a save is on its way: text typed into the server-drawn form before this chunk
+ // arrives would be lost, and so would text typed during a save that then succeeds and starts the box again.
  const hydrated=useSyncExternalStore(()=>()=>{},()=>true,()=>false);
  const why=answer?.state==='rejected'?<li dir="auto">{answer.reason}</li>:answer?.state==='problem'&&Object.hasOwn(words,answer.problem)?<li>{s(answer.problem)}</li>:null;
  const notice=answer===null?null:answer.state==='written'?<p className="agent-notice" role="status">{s('skillSaved',answer.name,answer.agent)}</p>
@@ -26,7 +27,7 @@ export default function SkillWrite({company,slug,agents,file,words}:{company:str
    <input type="hidden" name="company" value={company}/><input type="hidden" name="slug" value={slug}/>
    <label>{s('skillAgent')}{' '}<select className="field" name="agent" required value={agent} onChange={event=>setAgent(event.target.value)}>{agents.map(one=><option key={one.id} value={one.id}>{one.name}</option>)}</select></label>
    {file?<label>{s('skillFile')}{' '}<input name="file" type="file" accept=".md,text/markdown" required/></label>
-    :<label>{s('skillText')}{' '}<textarea className="field" name="content" dir="ltr" rows={8} required readOnly={!hydrated} aria-describedby={`skill-header-${slug}`} value={text} onChange={event=>setText(event.target.value)}/></label>}
+    :<label>{s('skillText')}{' '}<textarea className="field" name="content" dir="ltr" rows={8} required readOnly={!hydrated||pending} aria-describedby={`skill-header-${slug}`} value={text} onChange={event=>setText(event.target.value)}/></label>}
    {!file&&<p className="skill-header-hint" id={`skill-header-${slug}`}>{s('skillHeaderHint')}</p>}
    <button className="button" disabled={!hydrated||pending}>{s(file?'installSkill':'saveSkill')}</button>
   </form>

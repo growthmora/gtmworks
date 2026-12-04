@@ -215,10 +215,21 @@ test('a SKILL.md the Engine refuses answers the Engine\'s own sentence, is not w
    {state:'rejected',name:'weekly-recap',reason:'Security scan blocked this skill: skills/weekly-recap/SKILL.md sends data out.'},'the profile\'s folder never reaches the page');
   assert.equal(fake.settings.skills.get(agentProfile(writer))?.get('weekly-recap'),skillMd('weekly-recap'));
   assert.equal(rewritten.changes.held.size,0);
-  // The driver alone: a refusal with no sentence of the Engine's says nothing of what it did, and stays failed.
-  fake.settings.skillTextRefusals.set('weekly-recap','');
+  // The driver alone: a 400 with no sentence of the Engine's (none, or a blank one) is no refusal it explained, so it
+  // stays failed and its held record is kept for the pass; so does a 500 from a write that broke part way.
+  const target=driverTarget(fake,agentProfile(writer));
+  for(const body of [{},{detail:''},{detail:'   '},{detail:['not a sentence']}]) {
+   fake.settings.skillTextRefusals.set('weekly-recap',body);
+   assert.deepEqual(await writeSkill(target,{name:'weekly-recap',content:skillMd('weekly-recap','x')}),{state:'failed'},JSON.stringify(body));
+  }
+  fake.settings.skillTextRefusals.delete('weekly-recap');
   fake.settings.skillWriteFail.add('weekly-recap');
-  assert.deepEqual(await writeSkill(driverTarget(fake,agentProfile(writer)),{name:'weekly-recap',content:skillMd('weekly-recap','x')}),{state:'failed'});
+  assert.deepEqual(await writeSkill(target,{name:'weekly-recap',content:skillMd('weekly-recap','x')}),{state:'failed'},'a 500');
+  fake.settings.skillWriteFail.delete('weekly-recap');
+  fake.settings.skillTextRefusals.set('weekly-recap',{detail:'  '});
+  const kept=sessions(fake);
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanySkill(kept.db,{company,agent:writer,content:skillMd('weekly-recap','x')})),{state:'failed',name:'weekly-recap'});
+  assert.equal(kept.changes.held.size,1,'a 400 with no sentence says nothing of what the Engine did: the record stays held');
  } finally { await fake.close(); }
 });
 
