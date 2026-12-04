@@ -24,13 +24,13 @@ const cases = [...script.matchAll(/^ ([\w-]+)\) (.*);;$/gm)].map(([, name, comma
 
 test('the proof is one job with one matrix entry per area, every entry left to its end', () => {
   assert.equal(job.name, 'install-${{ matrix.area }}', 'the name says which area failed');
-  assert.deepEqual(job.strategy, { 'fail-fast': false, matrix: { area: ['first-install', 'companies', 'agents', 'agents-sandbox', 'backup', 'backup-engines', 'proxy', 'rollback', 'update', 'previous-archive', 'release-update', 'sandbox-update', 'staged-update', 'sandbox-rollback', 'sizes', 'engines-update', 'one-line', 'updater'] } });
+  assert.deepEqual(job.strategy, { 'fail-fast': false, matrix: { area: ['first-install', 'companies', 'agents', 'agents-sandbox', 'backup', 'backup-engines', 'proxy', 'rollback', 'update', 'previous-archive', 'release-update', 'main-mark-update', 'sandbox-update', 'staged-update', 'sandbox-rollback', 'sizes', 'engines-update', 'one-line', 'updater'] } });
   assert.equal(job.permissions.contents, 'read');
   // Its time limit is tests/ci-budgets.test.mjs's, one table for every job of the full check (#410).
 });
 
-const areaFns = ['first_install', 'companies', 'agents', 'agents_sandbox', 'backup', 'backup_engines', 'proxy', 'rollback', 'update', 'previous_archive', 'release_update', 'sandbox_update', 'staged_update', 'sandbox_rollback', 'sizes', 'engines_update', 'one_line', 'updater'];
-// The proof's eighteen areas (#553's agents-sandbox and backup-engines, #389's rollback, previous-archive, engines-update and staged-update, #483's release-update, #397's sandbox-update, #504's sandbox-rollback, #400's sizes, #443's updater the last) in the order it has always run them, then the measurement: all of them in subshells when no
+const areaFns = ['first_install', 'companies', 'agents', 'agents_sandbox', 'backup', 'backup_engines', 'proxy', 'rollback', 'update', 'previous_archive', 'release_update', 'main_mark_update', 'sandbox_update', 'staged_update', 'sandbox_rollback', 'sizes', 'engines_update', 'one_line', 'updater'];
+// The proof's nineteen areas (#553's agents-sandbox and backup-engines, #389's rollback, previous-archive, engines-update and staged-update, #483's release-update, #1349's main-mark-update, #397's sandbox-update, #504's sandbox-rollback, #400's sizes, #443's updater the last) in the order it has always run them, then the measurement: all of them in subshells when no
 // area is named, one area when one is (#406, #411).
 const allAreas = [...areaFns, 'measure'];
 
@@ -57,6 +57,7 @@ test('the dispatch names every area once, in the matrix, the measurement and all
   assert.equal(dispatches.update, 'update');
   assert.equal(dispatches['previous-archive'], 'previous_archive');
   assert.equal(dispatches['release-update'], 'release_update');
+  assert.equal(dispatches['main-mark-update'], 'main_mark_update');
   assert.equal(dispatches['sandbox-update'], 'sandbox_update');
   assert.equal(dispatches['staged-update'], 'staged_update');
   assert.equal(dispatches['sandbox-rollback'], 'sandbox_rollback');
@@ -268,7 +269,7 @@ test('backup and restore is an area of its own and the first-install job no long
   assert.doesNotMatch(first, /backup/, 'the first-install area runs no backup check');
   assert.match(script, /^ backup\) backup;;$/m, 'the proof has a backup area of its own');
   // The area is one command of the repo, and its sentence names it on a failure.
-  assert.match(readFileSync(resolve('ci.sh'), 'utf8'), /install \[first-install \| companies \| agents \| agents-sandbox \| backup \| backup-engines \| proxy \| rollback \| update \| previous-archive \| release-update \| sandbox-update \| staged-update \| sandbox-rollback \| sizes \| engines-update \| one-line \| updater \| measure\]/);
+  assert.match(readFileSync(resolve('ci.sh'), 'utf8'), /install \[first-install \| companies \| agents \| agents-sandbox \| backup \| backup-engines \| proxy \| rollback \| update \| previous-archive \| release-update \| main-mark-update \| sandbox-update \| staged-update \| sandbox-rollback \| sizes \| engines-update \| one-line \| updater \| measure\]/);
 });
 
 // #553: the two areas that held the install job longest are each split in two, every check kept and run once: the agents
@@ -318,7 +319,7 @@ test('the agents and backup areas are each split in two, each half making the in
 const areaOf = name => script.slice(script.indexOf(`\n${name}() {`), script.indexOf('\n}\n', script.indexOf(`\n${name}() {`)));
 test('the release-update area installs the latest published release and v0.3.0 from their two files and updates each to this one', () => {
   const area = areaOf('release_update');
-  const one = areaOf('stable_release_update');
+  const one = areaOf('stable_release_install') + areaOf('stable_release_update');
   assert.match(area, /latest=\$\(node scripts\/latest-release\.mjs "\$root\/stable-release-latest"\)/, 'the latest release is read from the releases list');
   assert.match(area, /releases=\(v0\.3\.0\)\n\[\[ \$latest == v0\.3\.0 \]\] \|\| releases\+=\("\$latest"\)/, 'v0.3.0 always, the latest too when it is another');
   assert.match(area, /for wanted in "\$\{releases\[@\]\}"; do\n {2}cd "\$root"\n {2}reset_install [^\n]*\n {2}stable_release_update "\$wanted"/, 'each from a fresh install');

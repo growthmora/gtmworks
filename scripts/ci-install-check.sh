@@ -5,7 +5,8 @@
 # that area runs, on a fresh Docker machine: `first-install` (the first install and its repeat), `companies` (Companies
 # and their Engines), `agents` (Agents on their Engines), `backup` (backup and restore), `proxy` (the public address
 # behind a proxy), `rollback` (a failed update rolled back), `update` (the update between releases), `previous-archive` (the previous release's own archive restored), `release-update` (the latest published release, read
-# from the releases list, updated to this one, #483), `sandbox-update`
+# from the releases list, updated to this one, #483), `main-mark-update` (a moved main mark put back by the update from
+# v0.3.0, #1096, #1349), `sandbox-update`
 # (an install the release before the work sandbox made, updated to this one, #397), `staged-update` (the staged removal of
 # Agent levels: updates that fail after its first step, then the cutover, ADR 0023), `sizes` (the measured
 # sizes and the default sandbox limits a render finishes within, #400), `engines-update` (a release that pins another Engine image), `one-line` (the one-line install) and `measure` (the
@@ -1764,8 +1765,8 @@ if grep -Eq '^\.?engines' "$RUNNER_TEMP/previous-release.list"; then fail 'the p
 # for the drop itself, whose backup cannot hold that release's Engine. Each refusal leaves that release serving. It stays
 # an area of its own (#1349): only it installs a release whose one Engine runs in the old `hermes` container, which the
 # release-update area's published releases never do, and this release has no code that moves that Engine (#1349), so these
-# refusals are all an update of it does. The proofs of the update itself (#1030, #1096, #872) are release-update's, from
-# v0.3.0. Its summary does not print, and it runs without pipefail, as the release checks always did.
+# refusals are all an update of it does. The proofs of the update itself are the updates from v0.3.0: #1030 and #872 in
+# release-update, #1096 in main-mark-update. Its summary does not print, and it runs without pipefail, as the release checks always did.
 update() {
 cd "$root"
 reset_install
@@ -1915,7 +1916,7 @@ docker exec -u hermes "$(first_engine_id)" ssh -i /opt/data/ssh/id_ed25519 -o Ba
 # command again keeps it. It also updates from v0.3.0 whatever the latest is (#1296): the last release before the old
 # board's tables were dropped, from which an install takes that drop, and so the backup before it (#1295), and the path
 # the update area's refusal names. While v0.3.0 is the latest, one update proves both. The update from v0.3.0 also holds
-# the proofs of #1030, #1096 and #872 the update area held before its update was refused (#1349).
+# the proofs of #1030 and #872 the update area held before its update was refused (#1349); #1096's is main-mark-update's.
 release_update() {
 cd "$root"
 reset_install
@@ -1934,6 +1935,68 @@ for wanted in "${releases[@]}"; do
   stable_release_update "$wanted"
 done
 echo "release-update: ${releases[*]} updated to this release"
+}
+
+# main-mark-update: #1096 on the update from published v0.3.0, the last release whose people could move the main mark off
+# the Company's own Agent. A Company with no Agent on its own profile and the mark on another Agent is refused before the
+# update changes anything, naming the Company; with the Company's own Agent back on its profile and the mark still moved,
+# the update puts the mark back and logs one line, as gtmworks itself. Moved from the update area, whose update is refused
+# since #1296 (#1349). An area of its own, not a part of release-update's update: the Good morning switch (#1030) that
+# update proves reads the main Agent at the update's first start, before this update's cutover puts the mark back, so one
+# Company cannot hold both, and a second update from v0.3.0 would take release-update past its minutes.
+main_mark_update() {
+cd "$root"
+reset_install
+trap - EXIT
+set +o pipefail
+fail_prefix='release install check failed: '
+start_registry
+publish_releases
+stable_release_install v0.3.0
+applied=$(migrations 2> /dev/null < /dev/null || true)
+[[ -n $applied ]] || fail "read the migrations $stable applied"
+if grep -Fxq 20270513000003_main_agent_companys_own_cutover.sql <<< "$applied"; then fail "$stable has not applied the cutover that puts the main mark back"; fi
+# The worker of v0.3.0 is stopped while the mark is staged, so it cannot undo it.
+compose stop worker > /dev/null || fail "stop the worker of $stable before staging the main mark"
+cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
+# First a Company with no Agent on its own profile and the mark on another Agent: no update can put the mark back.
+lead_agent=$(db -c "select id from public.hermes_agents where company_id='$company' and is_default") || fail "read the main Agent on $stable"
+[[ -n $lead_agent ]] || fail "$stable has a main Agent"
+moved_agent=$(db -c 'select gen_random_uuid()') || fail 'a second Agent id for the moved main mark'
+db -c "insert into public.agent_profiles(agent_id,company_id) values ('$moved_agent','$company');
+ insert into public.hermes_agents(id,company_id,profile,name,speciality,is_default) values ('$moved_agent','$company','ag-${moved_agent//-/}','Moved mark','Checks the main Agent restore.',false);
+ insert into public.agent_profiles(agent_id,company_id) values ('$lead_agent','$company') on conflict do nothing;
+ update public.hermes_agents set profile='ag-${lead_agent//-/}' where id='$lead_agent';
+ update public.hermes_agents set is_default=false where id='$lead_agent';
+ update public.hermes_agents set is_default=true where id='$moved_agent';" \
+  || fail 'stage a Company with no Agent on its own profile and the mark on another Agent'
+web=$(compose ps -q web)
+serving=$(cat .install-release)
+if sh install.sh update > "$RUNNER_TEMP/moved-main.log" 2>&1; then
+  cat "$RUNNER_TEMP/moved-main.log"
+  fail 'an update of a Company with no Agent on its own profile must be refused'
+fi
+cat "$RUNNER_TEMP/moved-main.log"
+grep -F 'This install has a Company with no Agent on its own profile: Proxy Company.' "$RUNNER_TEMP/moved-main.log" \
+  || fail 'the moved-main refusal names the Company'
+[[ $(compose ps -q web) == "$web" ]] || fail "the moved-main refusal replaced the web container of $stable"
+[[ $(cat .install-release) == "$serving" ]] || fail 'the moved-main refusal left the release it runs'
+[[ $(migrations 2> /dev/null < /dev/null) == "$applied" ]] || fail 'the moved-main refusal applied no migration'
+# Put the Company's own Agent back on its profile with the mark still on the other one: the update puts it back.
+db -c "update public.hermes_agents set profile='$profile' where id='$lead_agent';
+ delete from public.agent_profiles where agent_id='$lead_agent';" \
+  || fail 'stage a moved main mark the update can put back'
+sh install.sh update > main-mark-update.log 2>&1 || { cat main-mark-update.log; fail 'the update from v0.3.0 with a moved main mark'; }
+cat main-mark-update.log
+[[ $(db -c "select is_default from public.hermes_agents where id='$lead_agent'") == t ]] || fail "the update put the main mark back on the Company's own Agent"
+[[ $(db -c "select is_default from public.hermes_agents where id='$moved_agent'") == f ]] || fail 'the update took the moved main mark off the other Agent'
+[[ $(db -c "select count(*) from public.company_log where company_id='$company' and action='agent_made_main' and agent_id='$lead_agent' and actor_kind='system'") == 1 ]] \
+  || fail 'the update logged the restored main mark once, as gtmworks itself'
+db -c "delete from public.hermes_agents where id='$moved_agent'" || fail 'remove the Agent the moved main mark was staged on'
+main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the update"
+[[ $(cat .install-release) == "$first" ]] || fail 'the update records this release'
+probe 'after the update from v0.3.0 with a moved main mark'
+echo "main-mark-update: $stable updated to this release with its main mark put back"
 }
 
 # #1056, before an update: what an install of the releases before this one may hold, staged in the Engine named ($1) on the
@@ -1988,9 +2051,10 @@ rm -rf "$staged_plugin"
 staged_soul_b64=$(printf '%s' "$staged_person" | base64 -w0) || fail 'encode the staged instructions'
 }
 
-# One update a stable install takes: the published release named (its tag), installed from its own two files in
-# stable-release-install, then updated to this release.
-stable_release_update() {
+# The published release named (its tag), installed from its own two files in stable-release-install, its first run made
+# and the worker's Company profile in its Engine: what an update from a published release starts from. It leaves the shell
+# in that folder with stable, company, people, engine_before and profile set.
+stable_release_install() {
 dir="$root/stable-release-install"
 docker run --rm -v "$root:/root-folder" alpine:3.21 rm -rf /root-folder/stable-release-install
 stable=$(node scripts/latest-release.mjs "$dir" "$1") || fail "the published release $1 and its two files"
@@ -2015,6 +2079,12 @@ for attempt in $(seq 1 180); do
   [[ $attempt == 180 ]] && fail "the worker made the Company profile in the Engine $stable runs"
   sleep 1
 done
+}
+
+# One update a stable install takes: the published release named (its tag), installed from its own two files, then updated
+# to this release.
+stable_release_update() {
+stable_release_install "$1"
 # What the Agent was told, and the sign-in the Company made, before the update: both live in the Engine's data.
 marker="stable-update-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 tell_engine "$engine_before" "$profile" "$marker" || fail "write a memory in the Company's profile on $stable"
@@ -2047,41 +2117,6 @@ if ! grep -Fxq 20270509000000_good_morning_routine.sql <<< "$applied"; then
 fi
 # The update to this release, as a stable install takes it: this release's two files in place of the old ones, then update.
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
-# #1096, before the update: the main Agent is the Agent on its Company's own profile. First a Company with no Agent on its
-# own profile and the mark on another Agent: no update can put the mark back, so it is refused before it changes anything
-# and names the Company. Then the Company's own Agent back on its profile with the mark still moved: the update puts it
-# back and logs one line. Moved here from the update area, whose update is refused since #1296 (#1349); a release that
-# already applied the cutover refuses a moved mark itself.
-moved_main=no
-if ! grep -Fxq 20270513000003_main_agent_companys_own_cutover.sql <<< "$applied"; then
-  moved_main=yes
-  lead_agent=$(db -c "select id from public.hermes_agents where company_id='$company' and is_default") || fail "read the main Agent on $stable"
-  [[ -n $lead_agent ]] || fail "$stable has a main Agent"
-  moved_agent=$(db -c 'select gen_random_uuid()') || fail 'a second Agent id for the moved main mark'
-  db -c "insert into public.agent_profiles(agent_id,company_id) values ('$moved_agent','$company');
-   insert into public.hermes_agents(id,company_id,profile,name,speciality,is_default) values ('$moved_agent','$company','ag-${moved_agent//-/}','Moved mark','Checks the main Agent restore.',false);
-   insert into public.agent_profiles(agent_id,company_id) values ('$lead_agent','$company') on conflict do nothing;
-   update public.hermes_agents set profile='ag-${lead_agent//-/}' where id='$lead_agent';
-   update public.hermes_agents set is_default=false where id='$lead_agent';
-   update public.hermes_agents set is_default=true where id='$moved_agent';" \
-    || fail 'stage a Company with no Agent on its own profile and the mark on another Agent'
-  web=$(compose ps -q web)
-  serving=$(cat .install-release)
-  if sh install.sh update > "$RUNNER_TEMP/moved-main.log" 2>&1; then
-    cat "$RUNNER_TEMP/moved-main.log"
-    fail 'an update of a Company with no Agent on its own profile must be refused'
-  fi
-  cat "$RUNNER_TEMP/moved-main.log"
-  grep -F 'This install has a Company with no Agent on its own profile: Proxy Company.' "$RUNNER_TEMP/moved-main.log" \
-    || fail 'the moved-main refusal names the Company'
-  [[ $(compose ps -q web) == "$web" ]] || fail "the moved-main refusal replaced the web container of $stable"
-  [[ $(cat .install-release) == "$serving" ]] || fail 'the moved-main refusal left the release it runs'
-  [[ $(migrations 2> /dev/null < /dev/null) == "$applied" ]] || fail 'the moved-main refusal applied no migration'
-  # Put the Company's own Agent back on its profile with the mark still on the other one: the update puts it back.
-  db -c "update public.hermes_agents set profile='$profile' where id='$lead_agent';
-   delete from public.agent_profiles where agent_id='$lead_agent';" \
-    || fail 'stage a moved main mark the update can put back'
-fi
 gateway_before=$(gateway_starts_count "$engine_before") || fail "the previous Engine's gateway starts are read before the update"
 # The cutovers of this release that drop tables (#1295) the install has not applied: v0.3.0 has the old board's (#1296).
 dropping=
@@ -2120,13 +2155,6 @@ if [[ -n $dropping ]]; then
 elif grep -Fq 'This update drops tables' stable-update.log; then
   fail "the update from $stable, which drops no table it holds, takes no backup"
 fi
-if [[ $moved_main == yes ]]; then
-  [[ $(db -c "select is_default from public.hermes_agents where id='$lead_agent'") == t ]] || fail "the update put the main mark back on the Company's own Agent"
-  [[ $(db -c "select is_default from public.hermes_agents where id='$moved_agent'") == f ]] || fail 'the update took the moved main mark off the other Agent'
-  [[ $(db -c "select count(*) from public.company_log where company_id='$company' and action='agent_made_main' and agent_id='$lead_agent' and actor_kind='system'") == 1 ]] \
-    || fail 'the update logged the restored main mark once, as gtmworks itself'
-  db -c "delete from public.hermes_agents where id='$moved_agent'" || fail 'remove the Agent the moved main mark was staged on'
-fi
 main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the update"
 gateway_after=$(gateway_starts_count "$(first_engine_id)") || fail "the updated Engine's gateway starts are read after the update"
 plugin_gateway_no_restart "$gateway_before" "$gateway_after" "$(backed_up_before_drop stable-update.log)" || fail "gtmworks restarts no gateway after the update"
@@ -2142,7 +2170,7 @@ if [[ $morning_job == yes ]]; then
   [[ $(db -c 'select count(*) from public.conversations') == "$conversations_before" ]] || fail 'a run of Good morning opens no Conversation'
   [[ $(db -c "select count(*) from public.good_morning_switches where done_at is not null") == 1 ]] || fail "the update's first start records the Company's Good morning switch once"
 fi
-[[ $stable != v0.3.0 || ( $morning_job == yes && $moved_main == yes ) ]] || fail 'the update from v0.3.0 proves the Good morning job (#1030) and the main mark put back (#1096)'
+[[ $stable != v0.3.0 || $morning_job == yes ]] || fail 'the update from v0.3.0 proves the Good morning job (#1030)'
 [[ $(cat .install-release) == "$first" ]] || fail 'the update records this release'
 probe "after the update from $stable"
 # #384: `gtmworks sign-in claude --company` reaches the updated Company's Engine and prints the provider's address; no
@@ -3360,7 +3388,7 @@ echo "capacity: engine memory $memory_before before and $memory_after after 20 a
 # in a subshell of its own (#411): an area's fail_prefix, EXIT trap, HOME or cwd cannot reach the next one, and an area
 # that relies on the prefix or the trap sets it at its start.
 case "${1:-all}" in
- all) (first_install); (companies); (agents); (agents_sandbox); (backup); (backup_engines); (proxy); (rollback); (update); (previous_archive); (release_update); (sandbox_update); (staged_update); (sandbox_rollback); (sizes); (engines_update); (one_line); (updater); (measure);;
+ all) (first_install); (companies); (agents); (agents_sandbox); (backup); (backup_engines); (proxy); (rollback); (update); (previous_archive); (release_update); (main_mark_update); (sandbox_update); (staged_update); (sandbox_rollback); (sizes); (engines_update); (one_line); (updater); (measure);;
  first-install) first_install;;
  companies) companies;;
  agents) agents;;
@@ -3372,6 +3400,7 @@ case "${1:-all}" in
  update) update;;
  previous-archive) previous_archive;;
  release-update) release_update;;
+ main-mark-update) main_mark_update;;
  sandbox-update) sandbox_update;;
  staged-update) staged_update;;
  sandbox-rollback) sandbox_rollback;;
@@ -3380,5 +3409,5 @@ case "${1:-all}" in
  one-line) one_line;;
  updater) updater;;
  measure) measure;;
- *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | staged-update | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
+ *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | main-mark-update | sandbox-update | staged-update | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
 esac
