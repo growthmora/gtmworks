@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { withDriver, engineServing } from './engine-records.mjs';
 import { readConfig, readSavedConfig, writeConfig } from '../lib/engine/config.mjs';
-import { readAgentArchive, changeAgentArchive, archiveKeys } from '../lib/agent-archive.mjs';
+import { readAgentArchive, changeAgentArchive, archiveKeys, validArchive } from '../lib/agent-archive.mjs';
 import { engineSettings, settingsSchemaProblems } from '../lib/engine-settings.mjs';
 import { settingLabels } from '../lib/engine-setting-labels.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
@@ -16,15 +16,17 @@ const DRIVER={'config':'config.read','saved':'config.readSaved','write':'config.
 // checks the Role before the Engine is written, and one Company log row names the change, Off or the days.
 const company='10000000-0000-0000-0000-000000000001';
 const [lead,helper]=['3b200000-0000-0000-0000-000000000011','3b200000-0000-0000-0000-000000000021'];
+// The helper has moved to a profile of its own; `sharing` is the moment before, when it still runs on the main Agent's.
 const rows=[
  {agent:lead,name:'Lead',connection:'f2000000-0000-0000-0000-000000000011',profile:companyProfile(company),main:true,own:true},
- {agent:helper,name:'Helper',connection:'f2000000-0000-0000-0000-000000000011',profile:companyProfile(company),main:false,own:false},
+ {agent:helper,name:'Helper',connection:'f2000000-0000-0000-0000-000000000011',profile:'ag-3b200000000000000000000000000021',main:false,own:false},
 ];
-function sessions(fake,{refuse=null}={}) {
+const sharing=rows.map(row=>({...row,profile:companyProfile(company)}));
+function sessions(fake,{refuse=null,agents=rows}={}) {
  const logged=[]; const checked=[];
  const db={rpc:async(name,args)=>{
   if(name==='company_engine_target') return {data:[{profile:companyProfile(args.c)}],error:null};
-  if(name==='company_app_agents') return {data:rows,error:null};
+  if(name==='company_app_agents') return {data:agents,error:null};
   if(name==='check_agent_setting') { checked.push(args); return {data:null,error:refuse?{message:refuse}:null}; }
   if(name==='log_agent_setting') { logged.push(args); return {data:null,error:null}; }
   return {data:null,error:{message:'unexpected'}};
@@ -106,11 +108,20 @@ test('a value the Engine would not count as whole days, a Contributor, and an Ag
  try {
   profileOn(fake,{});
   const {db,logged}=sessions(fake);
-  for(const archive of [{on:true,days:0},{on:true,days:1000000},{on:true,days:-1},{on:true,days:1.5},{on:true,days:'7'},{on:'yes',days:7},{on:true},null,[],{on:true,days:7,extra:1}])
+  for(const archive of [{on:true,days:0},{on:true,days:1000000},{on:true,days:-1},{on:true,days:1.5},{on:true,days:'7'},{on:'yes',days:7},{on:true},null,[],{on:true,days:7,extra:1}]) {
    assert.equal((await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive}))).state,'invalid',JSON.stringify(archive));
+   // The route asks the same question before it writes any field, so a bad one saves nothing beside it.
+   assert.equal(validArchive(archive),false,JSON.stringify(archive));
+  }
+  assert.equal(validArchive({on:true,days:999999}),true); assert.equal(validArchive({on:false,days:1}),true);
   assert.equal((await run(fake,()=>changeAgentArchive(db,{company,agent:helper,archive:{on:true,days:7}}))).state,'notOwn');
   const contributor=sessions(fake,{refuse:'agentSettingNotAllowed'});
   assert.equal((await run(fake,()=>changeAgentArchive(contributor.db,{company,agent:lead,archive:{on:true,days:7}}))).state,'notAllowed');
-  assert.equal(writes(fake).length,0); assert.equal(logged.length+contributor.logged.length,0);
+  // An Agent whose profile another Agent still runs on (moving off the main Agent's): the sweep would archive that
+  // Agent's idle Conversations too, so the page reads it as shared and the save is refused before the Engine is written.
+  const shared=sessions(fake,{agents:sharing});
+  assert.equal((await run(fake,()=>readAgentArchive(shared.db,{company,agent:lead}))).own,false);
+  assert.equal((await run(fake,()=>changeAgentArchive(shared.db,{company,agent:lead,archive:{on:true,days:7}}))).state,'notOwn');
+  assert.equal(writes(fake).length,0); assert.equal(logged.length+contributor.logged.length+shared.logged.length,0);
  } finally { await fake.close(); }
 });

@@ -13,8 +13,10 @@ import {markSession,readSessionList} from '../../../lib/engine/sessions.mjs';
 const expect=(step,ok,answer)=>{ if(!ok) fail(step,typeof answer==='string'?answer:JSON.stringify(answer).slice(0,600)); console.log(`ok: ${step}`); };
 const connectionOf=profile=>({address:engine.run,managementAddress:engine.manage,profile,key:engine.key});
 const manageOf=profile=>({...connectionOf(profile),address:engine.manage});
-// Thirty seconds, in days: the sweep compares the session's last activity with now minus this many days.
-const idleDays=30/86400;
+// Five minutes, in days: the sweep compares the session's last activity with now minus this many days. It outlasts a
+// restart's 180 seconds (restartEngine) and the 60 seconds the sweep is waited for, so the fresh session stays fresh.
+const idleWindow=300;
+const idleDays=idleWindow/86400;
 
 // A session made as a Conversation's is: a Run on `gtmworks-<uuid>`, the person's message and the reply.
 async function seed(profile,words) {
@@ -44,7 +46,7 @@ main(async()=>{
  // 2. Two sessions idle past the limit (alpha's on, beta's left off), then a fresh one on alpha.
  const idle=await seed('alpha','An old plan.');
  const elsewhere=await seed('beta','An old plan on a profile that leaves it off.');
- await sleep(40000);
+ await sleep((idleWindow+30)*1000);
  const fresh=await seed('alpha','A fresh brief.');
  const quiet=await marks('alpha');
  expect('nothing is archived before the Engine sweeps',quiet.get(idle)===false&&quiet.get(fresh)===false,[...quiet]);

@@ -10,7 +10,7 @@ Measured on 2026-12-04 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de
 the image `scripts/engine-template.yml` pins, unmodified. It ran on the throwaway Engine of `engine-stack/`, with its fake
 model, on a network with no route out. Nothing of production was touched.
 
-Run it again with `sh docs/engine-probes/session-auto-archive/run.sh` (about four minutes; the probe restarts the Engine
+Run it again with `sh docs/engine-probes/session-auto-archive/run.sh` (about ten minutes; the probe restarts the Engine
 three times). It writes the setting with gtmworks's own `writeConfig` (`lib/engine/config.mjs`), reads the marks with
 `readSessionList`, the read the Conversation lists use, and restores with `markSession` (`lib/engine/sessions.mjs`).
 
@@ -33,7 +33,7 @@ They are not this setting, and gtmworks does not draw them.
 
 | Step | Answer |
 | --- | --- |
-| Write `{sessions:{auto_archive:true, auto_archive_days:<30 s in days>}}` to profile `alpha` | taken in one config body, and read back as the profile's saved values |
+| Write `{sessions:{auto_archive:true, auto_archive_days:<5 min in days>}}` to profile `alpha` | taken in one config body, and read back as the profile's saved values |
 | Two sessions idle past the limit (one on `alpha`, one on `beta`, which leaves it off), then a fresh one on `alpha` | none archived before a sweep |
 | The Engine restarts (its start runs the sweep) | `alpha`'s idle session reads `archived: true` in the session list; its fresh session and `beta`'s idle session read `false` |
 | Restore the idle session (`PATCH /p/alpha/api/sessions/<id>` `{archived:false}`) | `marked`; it reads `archived: false` |
@@ -46,7 +46,7 @@ alpha's saved sessions keys before: null
 ok: the Engine takes both keys in one config body
 ok: and reads them back as the profile's own
 ok: nothing is archived before the Engine sweeps
-after the sweep: alpha [["gtmworks-c34e7b76-…",false],["gtmworks-d3a3659f-…",true]]
+after the sweep: alpha [["gtmworks-b6638b82-…",false],["gtmworks-78d8195a-…",true]]
 ok: the idle session carries the Engine's own archived mark
 ok: the fresh session is not archived
 ok: a profile that leaves it off keeps its idle session
@@ -54,7 +54,7 @@ ok: the restore is taken
 ok: the restored session reads as not archived
 ok: a restart inside the interval leaves the restored session as it is
 ok: the interval is a key of the same profile
-after the next sweep: alpha [["gtmworks-c34e7b76-…",true],["gtmworks-d3a3659f-…",true]]
+after the next sweep: alpha [["gtmworks-b6638b82-…",false],["gtmworks-78d8195a-…",true]]
 ok: a restored session still idle is archived again at the next sweep
 ```
 

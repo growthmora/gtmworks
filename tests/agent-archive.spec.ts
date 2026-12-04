@@ -58,7 +58,15 @@ test('a Manager turns it on at 7 days and saves with the bar: the Agent\'s own p
  await overlay.locator('#set-archive').click();
  await expect(overlay.locator('#set-archive')).toHaveAttribute('aria-checked','true');
  await expect(overlay.locator('#set-archive-d')).toContainText('moves to Archived within a day, where anyone can restore it');
- await overlay.locator('#set-archive-days').fill('7');
+ const days=overlay.locator('#set-archive-days');
+ // A count the Engine would not take as whole days is not read as another one: a million, or a day and a half, puts
+ // back the last whole-day count when the field is left.
+ for(const typed of ['1000000','1.5']) {
+  await days.fill(typed);
+  await days.blur();
+  await expect(days).toHaveValue('3');
+ }
+ await days.fill('7');
  await expect(bar).toBeVisible();
  await overlay.getByRole('button',{name:'Save',exact:true}).click();
  await expect(bar).toBeHidden();
@@ -68,6 +76,12 @@ test('a Manager turns it on at 7 days and saves with the bar: the Agent\'s own p
  expect(rows(`select jsonb_build_object('field',details->>'field','old',details->>'old','new',details->>'new','agent',details->>'agent_name','actor',actor_id) as row
   from public.company_log where action='agent_setting_changed' and details->>'field'='archive' order by id desc limit 1`)[0].row)
   .toEqual({field:'archive',old:'off',new:'7',agent:'Nour',actor:manager});
+ // A bad archive beside a good About is refused before either is written.
+ const aboutBefore=fake.settings.profiles.get(profile)?.description;
+ const mixed=await page.request.post('/api/agent-page',{data:{company,agent:lead,changes:{about:'A new about.',archive:{on:true,days:1.5}}}});
+ expect(mixed.status()).toBe(400);
+ expect(fake.settings.profiles.get(profile)?.description).toBe(aboutBefore);
+ expect(sessionsConfig()).toEqual({auto_archive:true,auto_archive_days:7});
  // Reloaded, the page shows what the Engine holds.
  await page.reload();
  await hydrated(page);

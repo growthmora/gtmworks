@@ -7,7 +7,7 @@ import { changeAgentAbout } from '@/lib/agent-about.mjs';
 import { changeAgentInstructions } from '@/lib/agent-instructions.mjs';
 import { changeAgentVoice } from '@/lib/agent-voice.mjs';
 import { changeAgentEffort } from '@/lib/agent-effort.mjs';
-import { changeAgentArchive } from '@/lib/agent-archive.mjs';
+import { changeAgentArchive, validArchive } from '@/lib/agent-archive.mjs';
 import { changeCompanySkillEnabled } from '@/lib/company-skills.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
@@ -53,7 +53,8 @@ export async function POST(request:NextRequest) {
  const skills:Record<string,boolean>={};
  for(const [key,value] of Object.entries(changes)) {
   if(key==='about'||key==='instructions'||key==='effort') { if(typeof value!=='string') return reply({error:'agentPageInvalid'},400); continue; }
-  if(key==='voice'||key==='archive') { if(!value||typeof value!=='object'||Array.isArray(value)) return reply({error:'agentPageInvalid'},400); continue; }
+  if(key==='voice') { if(!value||typeof value!=='object'||Array.isArray(value)) return reply({error:'agentPageInvalid'},400); continue; }
+  if(key==='archive') { if(!validArchive(value)) return reply({error:'agentPageInvalid'},400); continue; }
   const name=key.startsWith('skill:')?key.slice(6):null;
   if(!name||!skillName.test(name)||(value!=='on'&&value!=='off')) return reply({error:'agentPageInvalid'},400);
   skills[name]=value==='on';
