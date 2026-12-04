@@ -2875,7 +2875,8 @@ engine_image=$(docker inspect -f '{{.Config.Image}}' gtmworks-engine-first)
 # staged-update-failed: two updates that fail after the first step's migrations, one whose work sandbox does not start and
 # one whose Engine does not: each puts the previous release's Engines back, and the previous release keeps serving on its
 # own schema, which its own code proves (its worker records a profile with its level, its app's Conversation is answered,
-# and its call that makes an Agent for Lead still reaches its database function).
+# and its call that makes an Agent for Lead still reaches its database function). Then this release's update on the same
+# install, which applies every cutover.
 staged_update_failed() {
 staged_update_install
 cd "$root"
@@ -2928,6 +2929,14 @@ for failing in sandbox engine; do
   cp "$root/release-before-staged/docker-compose.install.yml" "$root/release-before-staged/install.sh" . || fail "the previous release files back after the $failing failure"
   previous_release_serves "whose $failing does not start"
 done
+# The corrected update on this same install (#1446): after both failures, this release's own files update it, and the
+# cutover applies on the schema the failed updates left, as an Owner's next update would.
+cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place after the failed updates'
+sh install.sh update > update.log 2>&1 || fail_update 'the update to this release after the failed updates'
+[[ $(cat .install-release) == "$first" ]] || fail_update 'the update after the failed updates records this release'
+[[ $(staged_level_column) == 0 && $(staged_cutovers) == $(ls "$root"/supabase/migrations/*_cutover.sql | wc -l) ]] \
+  || fail_update 'the update after the failed updates applies every cutover'
+probe 'after the update that follows the failed updates'
 }
 
 # staged-update: the update itself: the cutover removes the level, its past change still reads, and the profile is

@@ -380,6 +380,8 @@ test('the sandbox-update and staged-update areas are each split in two, each hal
   once('publish_broken_engine_release', 'staged-update-failed');
   once('previous_release_serves "whose $failing does not start"', 'staged-update-failed');
   once("fail_update 'the staged update to this release'", 'staged-update');
+  // The corrected update runs on the same install the failed ones left, so a retry after a failure is still proved.
+  once("fail_update 'the update after the failed updates applies every cutover'", 'staged-update-failed');
   once('99999999999999_backup_before_drop_cutover.sql', 'staged-update');
 });
 
