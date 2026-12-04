@@ -146,6 +146,7 @@ test('a bare path outside the Agent\'s own work folder, in a code block, or with
   `Saved in ${at('drafts')} — plan is v1.2 now`,
   `الملف${at('a.pdf')}`,
   `~~~\n${at('a.pdf')}\n\`\`\`\n${at('b.pdf')}\n~~~`,
+  `\`\`\`\`md\n\`\`\`\n${at('a.pdf')}\n\`\`\` not a close\n${at('b.pdf')}\n\`\`\`\``,
  ]) assert.deepEqual(takeFileTags(text,[own]),{body:text,paths:[]},text);
  assert.deepEqual(takeFileTags(at('plan.docx')),{body:at('plan.docx'),paths:[]});
 });
