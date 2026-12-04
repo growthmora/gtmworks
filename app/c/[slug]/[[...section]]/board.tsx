@@ -1,5 +1,5 @@
 'use client';
-import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
@@ -65,7 +65,10 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
  useEffect(()=>{ if(opensOnWaiting) document.querySelector('#board-cols [data-column="waiting"]')?.scrollIntoView({block:'nearest',inline:'nearest'}); },[opensOnWaiting]);
  const [chosen,setFilter]=useState<BoardFilter>(everything);
  // New card is open (#836): at /work/new it opens with the page, and closing it leaves the board at its own address.
- const [making,setMaking]=useState(creating&&writer); const opener=useRef<HTMLButtonElement>(null); const [made,setMade]=useState<string|null>(null);
+ // It is drawn by the page's script only, never in the server's answer (#1251): the server's copy was a closed dialog that
+ // could still be typed in before the page was ready, and what was typed there was lost when the script drew it again.
+ // Its button is held until then too, as the views' filters are (#62): a press before the script has it does nothing.
+ const [making,setMaking]=useState(creating&&writer); const hydrated=useSyncExternalStore(()=>()=>{},()=>true,()=>false); const opener=useRef<HTMLButtonElement>(null); const [made,setMade]=useState<string|null>(null);
  const cards=read.board?.cards??null; const main=read.board?.main??null; const lines=read.board?.lines??[];
  const lineValues=lineChoices(lines,cards??[]);
  const filter:BoardFilter=lineValues.some(choice=>choice.key===chosen.line)?chosen:{...chosen,line:'all'};
@@ -143,7 +146,7 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
     <ShellIcon name="archive"/>{showArchived&&archivedTotal!=null&&<span className="num">{archivedTotal}</span>}</button>
    {writer&&!showArchived&&!selected&&<button ref={selectToggle} type="button" className="ib" aria-label={t('boardSelectCards')} title={t('boardSelectCards')} onClick={startSelecting}><ShellIcon name="multiSel"/></button>}
    <BoardPager/>
-   {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" onClick={()=>setMaking(true)}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
+   {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" disabled={!hydrated} onClick={()=>setMaking(true)}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
   </div>
   {selected&&<div className="bsel" role="region" aria-label={t('boardSelecting')}>
    <span className="bsel__n" aria-live="polite">{t('boardSelectedCount','\u0000').split('\u0000')[0]}<b className="num">{selected.size}</b>{t('boardSelectedCount','\u0000').split('\u0000')[1]}</span>
@@ -179,7 +182,7 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
   {open&&<CardWindow key={company} company={company} id={open} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} lines={lines} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} onClose={closeCard}/>}
   {archiving.confirm}
- {making&&<Suspense fallback={null}><NewCard company={company} line={lineSlugOfKey(filter.line)} lines={lines} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }}
+ {making&&hydrated&&<Suspense fallback={null}><NewCard company={company} line={lineSlugOfKey(filter.line)} lines={lines} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }}
   onClose={()=>{ setMaking(false); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',`${base}/board`); opener.current?.focus(); }}/></Suspense>}
  </div></div>;
 }
