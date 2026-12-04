@@ -662,6 +662,7 @@
   "settingsAgentShown": "{0} ظهر عند {1}",
   "settingsAgentHidden": "{0} اتشال من عند {1}",
   "agentVisibilityFailed": "معرفناش نغيّر مين يشوف الوكيل ده. جرّب تاني.",
+  "agentVisibilityNotSent": "ما اتحفظش: مفيش اتصال. جرّب تاني.",
   "settingsTeamHint": "التغيير بيبان عند العضو على طول. المساهم بيكتب في الوكلاء المسموحله بيهم، والمشاهد بيقرا بس.",
   "settingsAskLead": "اطلب من {0} وكيل",
   "settingsAskAgent": "اطلب وكيل",
