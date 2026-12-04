@@ -164,7 +164,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const box=field.current; if(!box||taken.current) return; taken.current=true;
   const typed=box.value; const early=box.getAttribute(earlyEnterKept); box.removeAttribute(earlyEnterKept);
   if(early===null) { if(typed) setText(current=>current||typed); return; }
-  void submit(early,[],typed.startsWith(early)?typed.slice(early.length):typed);
+  // Words changed after the Enter leave it nothing to send: the box keeps what it now holds, and sends it on the next press.
+  if(!typed.startsWith(early)) { setText(current=>current||typed); return; }
+  void submit(early,[],typed.slice(early.length));
  },[]); // eslint-disable-line react-hooks/exhaustive-deps -- the box is taken once, as its code arrives
  const caret=useRef<number|null>(null);
  useImperativeHandle(ref,()=>({insert(sentence) {
