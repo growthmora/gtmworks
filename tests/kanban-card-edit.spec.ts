@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRows, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -11,7 +11,6 @@ import { signIn } from './sign-in';
 // progress and Waiting on you are the work's own, and a move the Engine does not take leaves the Card where it was with
 // its reason in one line. A Viewer is offered none of this and is refused on the server.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -97,10 +96,13 @@ test('a Member renames a Card, edits its description, ticks one to-do and sets i
  await expect.poll(()=>task(id).body).toBe('## Steps\n- [x] Draft three ads\n- [ ] Send them for review\n- [x] Post the winner\nAds: drafts are in.');
  await expect(description.getByRole('checkbox',{name:'Draft three ads'})).toHaveAttribute('aria-checked','true');
  await expect(description.locator('.de-prog')).toHaveText('2/3 done');
- // The publishing date is gtmworks's, in the row beside the Card.
+ // The publishing date is gtmworks's, in the row beside the Card. The fake Engine answers from this worker's own process,
+ // so nothing here blocks it while the save is open: the test waits on the save's answer, then reads the row once (#1229).
  const details=sheet.getByRole('complementary',{name:'Card details'});
+ const dated=page.waitForResponse(answer=>answer.url().endsWith('/api/board/card/edit')&&answer.request().method()==='PATCH'&&'publishOn' in (answer.request().postDataJSON()?.change??{}));
  await details.getByLabel('Publishing date').fill('2026-12-24');
- await expect.poll(()=>rows(`select publish_on::text as day from public.kanban_cards where task_id='${id}'`)[0]?.day).toBe('2026-12-24');
+ expect((await dated).status()).toBe(200);
+ expect(laneRows(`select publish_on::text as day from public.kanban_cards where task_id='${id}'`)[0]?.day).toBe('2026-12-24');
  // The Card window as a person sees it while writing, and the board's filters, kept as screenshots of the run.
  await mkdir('test-results/screenshots',{recursive:true});
  for(const width of [1440,390]) { await page.setViewportSize({width,height:900}); await page.screenshot({path:`test-results/screenshots/card-edit-${width}.png`}); }
