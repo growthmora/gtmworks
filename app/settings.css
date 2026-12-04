@@ -184,6 +184,29 @@
 .gw :is(.sov, .modal.team-dlg) .ta-link .ta-who { min-width: 0; }
 .gw :is(.sov, .modal.team-dlg) .ta-link-act { display: inline-flex; align-items: center; gap: var(--s2); }
 .gw :is(.sov, .modal.team-dlg) .ta-link-act .link-btn { flex: none; }
+/* A team with more Agents than fit scrolls the table inside its panel (DESIGN.md), and the names column and its header
+   corner stay at the starting edge while the Agent columns pass under them (#1457). They are as opaque as the surface
+   the table sits on (the overlay's panel, the dialog itself), and only once the table is scrolled a hairline marks
+   their edge, so a table that fits looks as before. The column takes at most a third of the panel: a long name ends
+   in an ellipsis (its title holds it whole) and is never cut while it fits, and on a phone a password link drops under
+   the name. An Agent's cells keep their face's layers to themselves, so none passes over the column. Separate borders,
+   because a collapsed border is painted by the table and would stay behind while its sticky cell moves. */
+.gw :is(.sov, .modal.team-dlg) .table-wrap:has(> .ta-table) { container-type: inline-size; }
+.gw :is(.sov, .modal.team-dlg) .ta-table { border-collapse: separate; border-spacing: 0; }
+.gw :is(.sov, .modal.team-dlg) .ta-table :is(thead th:first-child, th[scope="row"]:not([colspan])) { position: sticky; z-index: 1; }
+.gw :is(.sov, .modal.team-dlg) .ta-table :is(td, thead th:not(:first-child)) { isolation: isolate; }
+.gw.modal.team-dlg .ta-table :is(thead th:first-child, th[scope="row"]:not([colspan])) { background: var(--gw-bg-chrome); inset-inline-start: 0; }
+/* The overlay's panel pads its table, and a sticky cell stops at that padding: the column moves over it to the panel's
+   own edge, so no switch passes in the gap beside it. */
+.gw .sov .ta-table :is(thead th:first-child, th[scope="row"]:not([colspan])) { background: var(--gw-bg-pane); inset-inline-start: calc(var(--s3) * -1); }
+.gw :is(.sov, .modal.team-dlg) .table-wrap[data-scrolled] .ta-table :is(thead th:first-child, th[scope="row"]:not([colspan]))::after {
+  content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; border-inline-end: 0.5px solid var(--gw-border-2);
+}
+.gw :is(.sov, .modal.team-dlg) .ta-table th[scope="row"]:not([colspan]) > * { max-width: calc(33cqi - var(--s2) * 2); }
+.gw :is(.sov, .modal.team-dlg) .ta-table th[scope="row"]:not([colspan]) .ta-who { width: max-content; min-width: 0; }
+.gw :is(.sov, .modal.team-dlg) .ta-table th[scope="row"]:not([colspan]) .ta-link > .ta-who { max-width: 100%; }
+.gw :is(.sov, .modal.team-dlg) .ta-table th[scope="row"]:not([colspan]) .ta-name { display: block; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 767px) { .gw :is(.sov, .modal.team-dlg) .ta-table th[scope="row"]:not([colspan]) .ta-link { flex-wrap: wrap; } }
 /* The invitation form: the button lines up with the fields under their labels. */
 .gw :is(.sov, .modal.team-dlg) .inv { display: grid; gap: var(--s2); }
 .gw :is(.sov, .modal.team-dlg) .inv select.set-input { appearance: auto; padding-inline-end: 6px; }
