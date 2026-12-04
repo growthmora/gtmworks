@@ -126,6 +126,7 @@ export async function GET(request:NextRequest) {
   // The lost turn may have made or changed Agents before the restart cut it (#885, #1134): what its session holds is
   // adopted as a Run's end would, since Discard ends it with no live read to do so.
   if(settled&&'heldBy' in settled) {
+   await signIns();
    const made=main?await adopted():null;
    return made?new Response(new Blob([line(made),line(settled)]),{headers}):only(settled);
   }
@@ -149,9 +150,12 @@ export async function GET(request:NextRequest) {
   async function* byRecord(source:AsyncIterable<Line>):AsyncGenerator<Line|LiveHeld> {
    for await (const each of source) {
     if(!('end' in each&&each.end==='ended'&&'paused' in each&&each.paused===true)) { yield each; continue; }
-    while(!stopped.signal.aborted) {
+    // An Engine that cannot be read for a minute is told as not reached, as any read of it is: the page reads again.
+    for(let failed=0;!stopped.signal.aborted;) {
      const read=await engine.runs.read(followed).catch(()=>null);
-     if(read&&read.state!=='unreachable') {
+     if(!read||read.state==='unreachable') { if(++failed>=60) { yield {end:'unreachable'}; return; } }
+     else {
+      failed=0;
       const heldBy=await pausedTurn(engine,{run:followed,read,session:ownSession});
       if(heldBy) { yield {heldBy}; return; }
       if(runEnd(read)) { yield {end:'ended'}; return; }
@@ -182,6 +186,7 @@ export async function GET(request:NextRequest) {
       value=read??value;
      }
      if('heldBy' in value) {
+      await signIns();
       const made=main?await adopted():null;
       if(made) controller.enqueue(line(made));
       controller.enqueue(line(value)); controller.close(); return;
