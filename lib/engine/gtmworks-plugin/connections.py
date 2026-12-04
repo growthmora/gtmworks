@@ -34,8 +34,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import apps
-
 NAME = "gtmworks"
 TOOL = "manage_connections"
 # The tool's actions on a local MCP server (tools/connectors/targets.py MCP_ACTIONS); every other action is a hosted
@@ -65,6 +63,9 @@ def refusal(args: dict | None, home: str) -> str | None:
     targets = [targets] if isinstance(targets, (str, dict)) else targets if targets is not None else []
     if not isinstance(targets, list):
         return NOT_HERE
+    # Imported here: the dashboard's route loads this file on its own, outside the plugin's package
+    # (dashboard/plugin_api.py _beside), where a relative import at the top would fail and take the route down.
+    from . import apps
     own = set(apps.named(home))
     for target in targets:
         if not (isinstance(target, dict) and target.get("mcp") and str(target.get("name") or "").strip().lower() in own):

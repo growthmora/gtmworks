@@ -113,3 +113,17 @@ test('the plugin\'s prompt section says the same, so the Agent does not try a ho
  assert.match(connectingRule,/Never use a hosted connector: no name without "mcp": true, and no action but "authorize"/);
  assert.match(connectingRule,/only on the Apps screen/);
 });
+
+test('connections.py still loads on its own, as the dashboard\'s route loads it, so the Owner marks and the relay answer', () => {
+ // dashboard/plugin_api.py _beside loads the file outside the plugin's package: an import of a sibling at its top would fail
+ // there, the route would not mount, and no Administrator's session could be marked (#1361's install proof).
+ const run=spawnSync('python3',['-c',String.raw`
+import importlib.util, pathlib, sys
+spec = importlib.util.spec_from_file_location('gtmworks_plugin_connections', pathlib.Path(sys.argv[1]) / 'connections.py')
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+print(callable(module.relay) and callable(module.refusal))
+`,plugin],{encoding:'utf8'});
+ assert.equal(run.status,0,run.stderr);
+ assert.equal(run.stdout.trim(),'True');
+});
