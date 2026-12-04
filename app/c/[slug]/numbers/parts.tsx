@@ -5,6 +5,7 @@ import type { WaitingItem } from '@/lib/approval-queue';
 import { figureDigits, type NumbersTile, type Period } from '@/lib/numbers.mjs';
 import { chatPlace } from '@/lib/board-columns.mjs';
 import { PageIcon } from '../log/icons';
+import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { FigureCount, FigureRow, PeriodSwitch } from './numbers-client';
 
 // The parts of the Numbers page (page.tsx) drawn from what the server read. They import no server code, so a component
@@ -28,7 +29,7 @@ export function NumbersFigures({t,language,locale,period,connected,tiles}:{t:T,l
 }
 
 export function NoApp({t,slug}:{t:T,slug:string}) {
- return <div className="wait-empty dash-empty"><b>{t('numbersNoApp')}</b><span>{t('numbersNoAppNote')}</span><Link className="btn btn--secondary btn--sm" href={`/c/${slug}/connections`}><PageIcon name="plug"/>{t('numbersConnect')}</Link></div>;
+ return <div className="wait-empty dash-empty"><b>{t('numbersNoApp')}</b><span>{t('numbersNoAppNote')}</span><Link className="btn btn--secondary btn--sm" href={overlayHref(slug,'apps')}><PageIcon name="plug"/>{t('numbersConnect')}</Link></div>;
 }
 
 // One row of what waits on the reader: a chat's opens there, any other opens "Waiting on you". The old board's

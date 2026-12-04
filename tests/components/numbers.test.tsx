@@ -47,7 +47,7 @@ test('with no app connected the figures are unavailable, never a number, and the
  expect(screen.getByLabelText('Unavailable').elements().map(value => value.textContent)).toEqual(['—', '—', '—', '—']);
  expect(screen.getByText('No connected app reports this').elements()).toHaveLength(4);
  await expect.element(screen.getByText('No app connected yet')).toBeVisible();
- await expect.element(screen.getByRole('link', { name: 'Connect an app' })).toHaveAttribute('href', '/c/rs-learning/connections');
+ await expect.element(screen.getByRole('link', { name: 'Connect an app' })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps');
  expect(document.querySelector('.dash__inner')!.textContent).not.toMatch(/\d/);
  const period = screen.getByRole('group', { name: 'Period' });
  await expect.element(period.getByRole('link', { name: 'Last 7 days' })).toHaveAttribute('aria-current', 'true');
