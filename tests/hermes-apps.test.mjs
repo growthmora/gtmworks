@@ -812,7 +812,7 @@ test('one Engine’s app tests reach it one after another, whatever profile they
  } finally { release(); await fake.close(); await other.fake.close(); }
 });
 
-test('a test the Engine never answered keeps its turn until the Engine’s own probe has ended, while its caller is answered at once (#1363)', async () => {
+test('a test the Engine never answered keeps its turn for the Engine’s whole probe bound from when it failed, while its caller is answered at once (#1363)', async () => {
  const {fake,target}=await companyEngine();
  const times={...appTestTimes};
  /** @type {()=>void} */ let release=()=>{};
@@ -836,6 +836,6 @@ test('a test the Engine never answered keeps its turn until the Engine’s own p
   assert.ok(Date.now()-started<appTestTimes.probe,'well before the Engine’s probe bound');
   assert.equal((await second).state,'connected');
   assert.deepEqual(tests.map(one=>one.key),['meta-ads','alltrails']);
-  assert.ok(tests[1].at-tests[0].at>=appTestTimes.probe-20,`the next test waited for the probe bound (${tests[1].at-tests[0].at} ms)`);
+  assert.ok(tests[1].at-tests[0].at>=appTestTimes.answer+appTestTimes.probe-20,`the next test waited the probe bound from the failure (${tests[1].at-tests[0].at} ms)`);
  } finally { Object.assign(appTestTimes,times); release(); await fake.close(); }
 });
