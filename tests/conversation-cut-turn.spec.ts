@@ -93,7 +93,9 @@ test('a turn the Engine\'s restart cut keeps its steps and the Routine it made, 
 
 test('a cut turn in the middle of a Conversation is drawn in its own place, with no Try again',async({page})=>{
  test.setTimeout(120000);
+ // A row the Engine hides closes the cut turn in the session: the turn is still drawn where its steps are.
  await opened(page,[...cutTurn('Make me the lead sorter',sentAt),
+  {role:'user',content:'[System note]',display_kind:'hidden',timestamp:sentAt+30},
   {role:'user',content:'Is it working?',timestamp:sentAt+60,display_kind:'internal_notification'},
   {role:'assistant',content:'Yes, Lead Sorter runs every Thursday.',finish_reason:'stop',timestamp:sentAt+62}]);
  await drawnCut(page);

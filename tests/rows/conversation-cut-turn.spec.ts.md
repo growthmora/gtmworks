@@ -3,5 +3,5 @@
 ## Cases
 
 | `conversation-cut-turn.spec.ts` "a turn the Engine's restart cut keeps its steps and the Routine it made, says it was cut off, and Try again asks once more" | stays | New (#1408): a session whose last turn made an Agent and a Routine with no reply draws the turn's steps, the Routine line and "Cut off. Ads was cut off before replying", before and after a reload; Try again starts one Run on the same words and its reply lands under the turn, which keeps its note. |
-| `conversation-cut-turn.spec.ts` "a cut turn in the middle of a Conversation is drawn in its own place, with no Try again" | stays | New (#1408): a cut turn followed by a later exchange is drawn between them, its note with no Try again. |
+| `conversation-cut-turn.spec.ts` "a cut turn in the middle of a Conversation is drawn in its own place, with no Try again" | stays | New (#1408): a cut turn followed by a later exchange, closed in the session by a row the Engine hides, is drawn between them, its note with no Try again. |
 | `conversation-cut-turn.spec.ts` "the same turn while its Run still works is drawn as working, never as cut off" | stays | New (#1408): a page read while the Run's steps are in the session and its reply is not draws the live turn, with no cut note or "No reply", until the reply lands, a message queued behind it included. |

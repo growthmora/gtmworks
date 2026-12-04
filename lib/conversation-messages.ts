@@ -122,7 +122,8 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
  let turn=0;
  for(let index=0;index<all.length;index++) {
   if(startsTurn(all[index])) turn=index;
-  else lastOf.set(turn,index);
+  // A person's row the page does not draw (the Engine's hidden row) is no place to draw the turn at.
+  else if(all[index]?.role!=='user') lastOf.set(turn,index);
   if(isStopRow(all[index])) stopRow.set(turn,index);
   else if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&hasReply(all[index])) lastText.set(turn,index);
  }
@@ -156,7 +157,10 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
   // session's last, drawn with the steps the two pages hold.
   // shortcut: its steps before those two pages are not counted, as a reply's are not (lib/engine/sessions.mjs).
   const started=startsTurn(all[turn])?!kanbanNotice.test(replyText(all[turn])):newest&&turn===0;
-  const cut=lastOf.get(turn)===index&&!lastText.has(turn)&&!stopRow.has(turn)&&started;
+  // Its end is known only where a message follows it or the session ends: a turn that reaches the end of what was read
+  // on an older page (its newer page not read) may still reply there, and is drawn on the newer page instead.
+  const ended=newest||index<all.length-1;
+  const cut=lastOf.get(turn)===index&&!lastText.has(turn)&&!stopRow.has(turn)&&started&&ended;
   if(stopRow.get(turn)===index&&!((lastText.get(turn)??-1)>index)||cut) {
    const {words,questions}=stoppedTurn(all.slice(turn,index+1));
    // A turn that starts before the pages read is counted from the first message they hold.
