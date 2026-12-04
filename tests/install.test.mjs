@@ -419,6 +419,14 @@ test('the install job refuses to update a real previous-release install, with on
   "fail 'the drop refusal took no backup'",
   "fail \"the previous release's hermes Engine keeps serving\"",
  ]) assert.ok(lines.findIndex(line=>line.includes(text))>update,text);
+ // The path that refusal names is proved from published v0.3.0 in the release-update area, whatever the latest is.
+ assert.match(run,/^releases=\(v0\.3\.0\)$/m,'the release-update area updates from v0.3.0');
+ // #1096's probe puts the main mark back in one transaction, the moved Agent letting it go first: a Company holds one
+ // main Agent at a time (hermes_one_default), so the other order fails the area.
+ const restore=run.slice(run.indexOf("# The Company's own Agent back with the mark"),run.indexOf("|| fail \"put the main mark back on the Company's own Agent\""));
+ const released=restore.indexOf("set is_default=false where id='$moved_agent'"),marked=restore.indexOf("set profile='$profile', is_default=true where id='$lead_agent'");
+ assert.ok(restore.includes('db -c "begin;')&&restore.includes(' commit;"'),'one transaction');
+ assert.ok(released>0&&marked>released&&restore.indexOf("delete from public.hermes_agents where id='$moved_agent'")>marked,restore);
  // The archive the previous release made is restored onto a fresh install of this release after all of that (#378, C3):
  // its one Company reaches its own Engine, and its Agent remembers what it was told.
  const previousArchive=at('sh install.sh restore "$previous_backup"');

@@ -1854,10 +1854,14 @@ grep -F 'This install has a Company with no Agent on its own profile: Proxy Comp
   || fail 'the moved-main refusal names the Company'
 [[ $(compose ps -q web) == "$web" ]] || fail 'the moved-main refusal replaced the previous release web container'
 [[ $(migrations) == "$migrations_before" ]] || fail 'the moved-main refusal applied no migration'
-# The Company's own Agent back with the mark, as the previous release made it.
-db -c "update public.hermes_agents set profile='$profile', is_default=true where id='$lead_agent';
+# The Company's own Agent back with the mark, as the previous release made it, in one transaction: the moved Agent lets
+# the mark go first, since a Company holds one main Agent at a time (hermes_one_default).
+db -c "begin;
+ update public.hermes_agents set is_default=false where id='$moved_agent';
+ update public.hermes_agents set profile='$profile', is_default=true where id='$lead_agent';
  delete from public.agent_profiles where agent_id in ('$lead_agent','$moved_agent');
- delete from public.hermes_agents where id='$moved_agent';" \
+ delete from public.hermes_agents where id='$moved_agent';
+ commit;" \
   || fail "put the main mark back on the Company's own Agent"
 compose start worker > /dev/null || fail 'start the previous release worker after the moved-main probe'
 # This release drops the old board's tables (#1296), so its update backs the whole install up first (#1295), and that
@@ -1938,7 +1942,9 @@ docker exec -u hermes "$(first_engine_id)" ssh -i /opt/data/ssh/id_ed25519 -o Ba
 # fact, then updated to this release. The update and previous-archive areas build a fixed commit to prove one shape's
 # path (#378, C1); this area moves with each release, so its checks hold for any release's shape: the install it made
 # keeps its one Company, its Owner and what the Agent was told, runs this release with every migration, and the install
-# command again keeps it.
+# command again keeps it. It also updates from v0.3.0 whatever the latest is (#1296): the last release before the old
+# board's tables were dropped, from which an install takes that drop, and so the backup before it (#1295), and the path
+# the update area's refusal names. While v0.3.0 is the latest, one update proves both.
 release_update() {
 cd "$root"
 reset_install
@@ -1947,10 +1953,25 @@ set +o pipefail
 fail_prefix='release install check failed: '
 start_registry
 publish_releases
-dir="$PWD/stable-release-install"
+docker run --rm -v "$root:/root-folder" alpine:3.21 rm -rf /root-folder/stable-release-latest
+latest=$(node scripts/latest-release.mjs "$root/stable-release-latest") || fail 'the latest published release and its two files'
+releases=(v0.3.0)
+[[ $latest == v0.3.0 ]] || releases+=("$latest")
+for wanted in "${releases[@]}"; do
+  cd "$root"
+  reset_install || fail "take down the install before the update from $wanted"
+  stable_release_update "$wanted"
+done
+echo "release-update: ${releases[*]} updated to this release"
+}
+
+# One update a stable install takes: the published release named (its tag), installed from its own two files in
+# stable-release-install, then updated to this release.
+stable_release_update() {
+dir="$root/stable-release-install"
 docker run --rm -v "$root:/root-folder" alpine:3.21 rm -rf /root-folder/stable-release-install
-stable=$(node scripts/latest-release.mjs "$dir") || fail 'the latest published release and its two files'
-echo "latest published release: $stable; this release: $first"
+stable=$(node scripts/latest-release.mjs "$dir" "$1") || fail "the published release $1 and its two files"
+echo "published release: $stable; this release: $first"
 [[ $(ls -A "$dir" | wc -l) == 2 ]] || fail 'the release install directory holds only the two release files'
 sh "$dir/install.sh" || fail "install $stable from its two published files"
 cd "$dir"
@@ -1987,8 +2008,37 @@ fi
 # The update to this release, as a stable install takes it: this release's two files in place of the old ones, then update.
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
 gateway_before=$(gateway_starts_count "$engine_before") || fail "the previous Engine's gateway starts are read before the update"
+# The cutovers of this release that drop tables (#1295) the install has not applied: v0.3.0 has the old board's (#1296).
+dropping=$(for file in "$root"/supabase/migrations/*_cutover.sql; do [[ $(head -n 1 "$file") == '-- drops tables' ]] && basename "$file"; done \
+  | grep -Fxv -f <(migrations 2> /dev/null))
+[[ $stable != v0.3.0 || $dropping == *20270609000001_old_board_dropped_cutover.sql* ]] || fail 'v0.3.0 has not applied the drop of the old board'
 sh install.sh update > stable-update.log 2>&1 || { cat stable-update.log; fail "the update from $stable to this release"; }
 cat stable-update.log
+if [[ -n $dropping ]]; then
+  # The drop's backup (#1295): the whole install, before the first migration, checked, where gtmworks backup puts one;
+  # then the cutover drops the tables once this release answers, and the archive can be restored.
+  grep -Fq "This update drops tables (${dropping//$'\n'/ })" stable-update.log || fail "the update from $stable says it drops tables and backs up first"
+  grep -Fxq 'The backup passed its check.' stable-update.log || fail "the update from $stable checks its backup before the drop"
+  archive=$(sed -n 's/^Backup: //p' stable-update.log | tail -n 1)
+  [[ -f $archive && $archive == "$dir/backups/"* ]] || fail "the update from $stable names its backup, where gtmworks backup puts one"
+  [[ $(grep -n '^Backup: ' stable-update.log | cut -d: -f1) -lt $(grep -n 'Applying migration:' stable-update.log | head -n 1 | cut -d: -f1) ]] \
+    || fail "the update from $stable backs up before its first migration"
+  for name in $dropping; do
+    [[ $(grep -n "Applying migration: $name" stable-update.log | cut -d: -f1) -gt $(grep -n 'gateway:8080/api/health 200' stable-update.log | cut -d: -f1) ]] \
+      || fail "the cutover $name applies after this release answers"
+  done
+  tar -tzf "$archive" > "$RUNNER_TEMP/stable-backup.list" || fail "list the backup taken before the drop on $stable"
+  for entry in var/lib/postgresql/data/PG_VERSION .env.install engines.list; do
+    grep -Fxq "$entry" "$RUNNER_TEMP/stable-backup.list" || fail "the backup taken before the drop on $stable holds $entry"
+  done
+  sh install.sh check-restore "$archive" | grep -Fxq 'The backup can be restored.' || fail "the backup taken before the drop on $stable can be restored"
+  if [[ $dropping == *20270609000001_old_board_dropped_cutover.sql* ]]; then
+    [[ $(db -c "select to_regclass('public.work_cards') is null and to_regclass('public.work_stages') is null and to_regclass('public.approval_steps') is null") == t ]] \
+      || fail "the update from $stable drops the old board's tables after the checked backup"
+  fi
+elif grep -Fq 'This update drops tables' stable-update.log; then
+  fail "the update from $stable, which drops no table it holds, takes no backup"
+fi
 main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the update"
 gateway_after=$(gateway_starts_count "$(first_engine_id)") || fail "the updated Engine's gateway starts are read after the update"
 plugin_gateway_no_restart "$gateway_before" "$gateway_after" "$(backed_up_before_drop stable-update.log)" || fail "gtmworks restarts no gateway after the update"

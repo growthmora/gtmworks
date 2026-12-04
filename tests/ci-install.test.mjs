@@ -312,13 +312,26 @@ test('the agents and backup areas are each split in two, each half making the in
 });
 
 // #483: the update a stable install really takes. The release-update area installs the latest published release from
-// its own two files, read from the releases list on every run (never a fixed commit or tag), and updates it to this one.
-test('the release-update area installs the latest published release from its two files and updates it to this one', () => {
-  const area = script.slice(script.indexOf('\nrelease_update() {'), script.indexOf('\n}\n', script.indexOf('\nrelease_update() {')));
-  assert.match(area, /stable=\$\(node scripts\/latest-release\.mjs "\$dir"\)/, 'the release is read from the releases list');
-  assert.doesNotMatch(area, /git (worktree|fetch|cat-file)|[0-9a-f]{40}|v\d+\.\d+\.\d+/, 'no fixed commit or tag');
-  assert.match(area, /sh "\$dir\/install\.sh" \|\| fail/, 'installed from its own install.sh');
-  assert.match(area, /cp "\$root\/release-first\/docker-compose\.install\.yml" "\$root\/release-first\/install\.sh" \. .*\n(?:.*\n)*?\s*sh install\.sh update(?: > [\w.-]+ 2>&1)? \|\| /, 'updated to this release with its two files');
+// its own two files, read from the releases list on every run (never a fixed commit), and updates it to this one. #1296:
+// it also updates from v0.3.0, the last release before the old board's drop, whatever the latest is, once while v0.3.0 is
+// the latest, and proves the drop's backup on the way.
+const areaOf = name => script.slice(script.indexOf(`\n${name}() {`), script.indexOf('\n}\n', script.indexOf(`\n${name}() {`)));
+test('the release-update area installs the latest published release and v0.3.0 from their two files and updates each to this one', () => {
+  const area = areaOf('release_update');
+  const one = areaOf('stable_release_update');
+  assert.match(area, /latest=\$\(node scripts\/latest-release\.mjs "\$root\/stable-release-latest"\)/, 'the latest release is read from the releases list');
+  assert.match(area, /releases=\(v0\.3\.0\)\n\[\[ \$latest == v0\.3\.0 \]\] \|\| releases\+=\("\$latest"\)/, 'v0.3.0 always, the latest too when it is another');
+  assert.match(area, /for wanted in "\$\{releases\[@\]\}"; do\n {2}cd "\$root"\n {2}reset_install [^\n]*\n {2}stable_release_update "\$wanted"/, 'each from a fresh install');
+  assert.doesNotMatch(area + one, /git (worktree|fetch|cat-file)|[0-9a-f]{40}/, 'no fixed commit');
+  assert.equal((area.match(/v\d+\.\d+\.\d+/g) ?? []).every(tag => tag === 'v0.3.0'), true, 'the one fixed tag is v0.3.0');
+  assert.match(one, /stable=\$\(node scripts\/latest-release\.mjs "\$dir" "\$1"\)/, 'the named release, by its tag');
+  assert.match(one, /sh "\$dir\/install\.sh" \|\| fail/, 'installed from its own install.sh');
+  assert.match(one, /cp "\$root\/release-first\/docker-compose\.install\.yml" "\$root\/release-first\/install\.sh" \. .*\n(?:.*\n)*?\s*sh install\.sh update(?: > [\w.-]+ 2>&1)? \|\| /, 'updated to this release with its two files');
+  // The drop's backup: named, checked, before the first migration, restorable, and the old board gone after it.
+  for (const check of ["grep -Fxq 'The backup passed its check.' stable-update.log", "grep -n 'Applying migration:' stable-update.log | head -n 1",
+    "sh install.sh check-restore \"$archive\"", "to_regclass('public.work_cards') is null", "fail 'v0.3.0 has not applied the drop of the old board'"]) {
+    assert.ok(one.includes(check), check);
+  }
   assert.match(readFileSync(resolve('scripts/ci-install-lib.sh'), 'utf8'), /for fixture in [^;]*\bstable-release-install\b/, 'a later area takes its install down');
 });
 

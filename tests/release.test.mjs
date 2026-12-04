@@ -436,6 +436,10 @@ test('CI updates a release install on a real database, applying a new migration 
   // The update from the one-Engine release is refused since this release drops tables (#1296); the next release's
   // migration through the running bind mount is the one-line and updater areas' own.
   /fail 'an update of the one-Engine release to a release that drops tables must be refused'/,
+  // The release that refusal names updates to this one in the release-update area, from its own published files,
+  // backing up before the drop (#1296, #1295).
+  /stable=\$\(node scripts\/latest-release\.mjs "\$dir" "\$1"\)/,
+  /\[\[ \$stable != v0\.3\.0 \|\| \$dropping == \*20270609000001_old_board_dropped_cutover\.sql\* \]\]/,
   /to_regclass\('gtmworks_install\.release_update_probe'\)/,
   /exec -T db ls \/migrations/,
   /\.install-release/,

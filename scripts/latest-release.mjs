@@ -3,20 +3,33 @@
 // Update ready offers and `gtmworks update` installs (lib/updates.mjs latestStableRelease), read from the releases list
 // on every run, so the install proof's release-update area moves with each release. The files are checked against each
 // other as scripts/get.sh checks a download: install.sh names one image by digest and the compose file runs it.
-// GH_TOKEN, when set (CI), only reaches the GitHub API's list, so a shared runner is not held to the anonymous rate limit.
-// It exits non-zero when no stable release is published or its files cannot be read.
+// `node scripts/latest-release.mjs <dir> <vX.Y.Z>` writes that one published release's files instead: the area also
+// updates from v0.3.0, the last release before the old board's tables were dropped, whatever the latest is (#1296).
+// GH_TOKEN, when set (CI), only reaches the GitHub API, so a shared runner is not held to the anonymous rate limit.
+// It exits non-zero when no stable release is published, the named one is not, or its files cannot be read.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { latestStableRelease } from '../lib/updates.mjs';
+import { latestStableRelease, updateSource } from '../lib/updates.mjs';
 
 const files = ['docker-compose.install.yml', 'install.sh'];
 
-export async function downloadLatestRelease(dir, { fetch = globalThis.fetch, token = process.env.GH_TOKEN, source } = {}) {
+// The one published release a tag names, as GitHub lists it; never a draft or a prerelease.
+async function namedRelease(tag, { source = updateSource(), fetch, headers, signal }) {
+ if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw new Error(`${tag} is not a release tag (vX.Y.Z)`);
+ const url = `${source.api}/releases/tags/${tag}`;
+ const response = await fetch(url, { headers: { accept: 'application/json', ...headers }, signal });
+ if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+ const release = await response.json();
+ if (release?.tag_name !== tag || release.draft || release.prerelease) throw new Error(`${tag} is not a published stable release`);
+ return release;
+}
+
+export async function downloadLatestRelease(dir, { fetch = globalThis.fetch, token = process.env.GH_TOKEN, source, tag } = {}) {
  const headers = token ? { authorization: `Bearer ${token}` } : {};
  // A list or a download that stalls fails within its minute, not at the end of the install job.
  const signal = () => AbortSignal.timeout(60000);
- const release = await latestStableRelease({ source, fetch, headers, signal: signal() });
+ const release = tag ? await namedRelease(tag, { source, fetch, headers, signal: signal() }) : await latestStableRelease({ source, fetch, headers, signal: signal() });
  if (!release) throw new Error('no stable gtmworks release is published yet');
  const text = {};
  for (const name of files) {
@@ -37,7 +50,7 @@ export async function downloadLatestRelease(dir, { fetch = globalThis.fetch, tok
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
- const dir = process.argv[2];
- if (!dir) { console.error('usage: node scripts/latest-release.mjs <dir>'); process.exit(2); }
- try { console.log(await downloadLatestRelease(dir)); } catch (error) { console.error(`the latest release: ${error.message}`); process.exit(1); }
+ const [dir, tag] = process.argv.slice(2);
+ if (!dir) { console.error('usage: node scripts/latest-release.mjs <dir> [vX.Y.Z]'); process.exit(2); }
+ try { console.log(await downloadLatestRelease(dir, { tag })); } catch (error) { console.error(`the latest release: ${error.message}`); process.exit(1); }
 }
