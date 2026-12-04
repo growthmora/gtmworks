@@ -41,7 +41,7 @@ revoke all on function public.log_member_change() from public,anon,authenticated
 
 create or replace function public.set_agent_visible(c uuid, person uuid, agent uuid, visible boolean) returns void
  language plpgsql security definer set search_path='' as $$
-declare chosen public.hermes_agents; target public.members; changed integer;
+declare chosen public.hermes_agents; target public.members; changed integer; named jsonb;
 begin
  if visible is null or not public.can_manage_company(c) then raise exception 'agentVisibilityNotAllowed' using errcode='42501'; end if;
  -- A Manager changes only the Agents they see themselves; one hidden from them is not found here either.
@@ -56,11 +56,11 @@ begin
  end if;
  get diagnostics changed = row_count;
  if changed>0 then
+  named:=jsonb_build_object('agent_id',agent,'agent_name',chosen.name);
   insert into public.member_audit(company_id,actor_id,actor_name,person_id,person_name,agent_id,action,before_data,after_data)
    values(c,auth.uid(),(select name from public.people where id=auth.uid()),person,(select name from public.people where id=person),agent,
     case when visible then 'SHOW_AGENT' else 'HIDE_AGENT' end,
-    case when not visible then jsonb_build_object('agent_id',agent,'agent_name',chosen.name) end,
-    case when visible then jsonb_build_object('agent_id',agent,'agent_name',chosen.name) end);
+    case when not visible then named end,case when visible then named end);
  end if;
 end;
 $$;
