@@ -123,7 +123,10 @@ test('a switch whose save cannot be sent turns back and says so, and the page st
  // Back online, the same switch saves.
  await toggle.click();
  await expect(toggle).toHaveAttribute('aria-checked','true');
+ await expect(toggle).toBeEnabled();
  await expect(row.getByRole('alert')).toHaveCount(0);
+ // The save has landed before the row is removed, so the board test below starts with SEO shown to nobody.
+ await expect.poll(()=>JSON.parse(query(`select count(*)::int as n from public.member_agent_access where agent_id='${seo}';`))[0].n).toBe(1);
  query(`delete from public.member_agent_access where agent_id='${seo}';`);
 });
 
