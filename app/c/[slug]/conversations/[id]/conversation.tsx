@@ -20,7 +20,7 @@ import type { LiveDelta, LiveLine } from '@/lib/live-steps.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
 import type { RunEnd } from '@/lib/run-outcome.mjs';
 import { ReplyCard } from '@/app/reply-card';
-import { isAsked, type ReplyCard as Card } from '@/lib/conversations';
+import { isAsked, unanswered, type ReplyCard as Card } from '@/lib/conversations';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
 import { ChatPlaceholder, ConversationComposer, ConversationTurns, useConversationRecord, useConversationText, type Steer, type ThreadConversation } from '@/app/conversation-thread';
 import { FirstRunToast } from '@/app/first-run-toast';
@@ -613,9 +613,13 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   // A turn the session holds with steps and no reply yet is the Run working now while the page follows it (#1408): its
   // live turn draws it, never as cut off. It is that Run's only while no person's message came after it, and one Try
   // again was pressed on here stays drawn under the Run that answers it.
+  // A message sent meanwhile leaves it that Run's while the live read names that Run as the one working, or the Engine
+  // queued the message behind it (#877); otherwise the message starts a Run after it.
   const lastCut=asked.at(-1)?.cut?asked.at(-1):undefined;
-  const cutIsLive=!!lastCut&&runFollowed&&!activeSends.length&&!retriedCuts.has(lastCut.id)
-   &&!(engine.page?.messages??[]).slice((engine.page?.messages??[]).indexOf(lastCut)+1).some(message=>message.author==='person');
+  const read=engine.page?.messages??[];
+  const cutRun=lastCut&&read.find(message=>message.author==='person'&&message.turn===lastCut.turn)?.run;
+  const cutIsLive=!!lastCut&&runFollowed&&!retriedCuts.has(lastCut.id)&&(activeSends.every(message=>message.behind)||(!!cutRun&&run.view?.run===cutRun))
+   &&!read.slice(read.indexOf(lastCut)+1).some(message=>message.author==='person');
   if(cutIsLive) asked.pop();
   // A kept message takes its place by its time among the session's own, which keep the Engine's order; active sends are
   // last (#1101).
@@ -627,7 +631,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const base=page?{...record,messages:[...merged,...activeSends],pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
- },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,retryRuns,retriedCuts]);
+ },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,run.view?.run,retryRuns,retriedCuts]);
  // Stop and a typed answer go to the Run the page follows (#878): only its person writes here (`writer`).
  const followed=run.view?.run??run.asking?.card.run??null;
  const waiting=run.asking&&!run.asking.settled?run.asking.card:null;
@@ -694,13 +698,14 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const said=drawnSaid?.at(-1);
  // The person's message the Run that did not finish carried: the last one, or the one before the turn the session holds
  // for it when it was stopped (#1330) or cut off before it replied (#1408).
- const retried=said?.author==='agent'&&(said.stopped||said.cut)?drawnSaid?.at(-2):said;
+ const retried=unanswered(said)?drawnSaid?.at(-2):said;
  // A kept message newer than the session's last one is the one a person means to retry; it was never stored, so the
  // no-reply action on the older message is not offered (#1101).
  const keptNewer=sent.waiting.some(message=>message.ended&&message.created_at>(said?.created_at??''));
- const noReply=writer&&engine.mode==='engine'&&said?.author==='person'&&!run.following&&!run.working&&!sent.waiting.some(message=>!message.ended)&&!keptNewer;
+ const idle=writer&&engine.mode==='engine'&&!run.following&&!run.working&&!sent.waiting.some(message=>!message.ended)&&!keptNewer;
+ const noReply=idle&&said?.author==='person';
  // A turn cut off before it replied (#1408) offers the same Try again under its steps, once nothing works on it.
- const cutAgain=writer&&engine.mode==='engine'&&said?.author==='agent'&&!!said.cut&&retried?.author==='person'&&!run.following&&!run.working&&!sent.waiting.some(message=>!message.ended)&&!keptNewer;
+ const cutAgain=idle&&said?.author==='agent'&&!!said.cut&&retried?.author==='person';
  const [asking,setAsking]=useState(false);
  // One send key per message left with no reply: a second press after an answer that was lost replays that Run.
  const againKeys=useRef(new Map<number,string>());

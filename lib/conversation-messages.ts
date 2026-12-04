@@ -122,7 +122,7 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
  let turn=0;
  for(let index=0;index<all.length;index++) {
   if(startsTurn(all[index])) turn=index;
-  if(!startsTurn(all[index])) lastOf.set(turn,index);
+  else lastOf.set(turn,index);
   if(isStopRow(all[index])) stopRow.set(turn,index);
   else if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&hasReply(all[index])) lastText.set(turn,index);
  }
@@ -152,11 +152,15 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
   // what they made, and the Conversation says the Agent was cut off. The newest one may still be the Run working now,
   // which the page does not draw as cut while it follows it (app/c/[slug]/conversations/[id]/conversation.tsx).
   // Only a turn a person's message or the Engine's summary started is one: the Engine's Kanban notice wakes no turn of the
-  // person's to cut.
-  const cut=lastOf.get(turn)===index&&!lastText.has(turn)&&!stopRow.has(turn)&&startsTurn(all[turn])&&!kanbanNotice.test(replyText(all[turn]));
+  // person's to cut. A turn longer than the page and the one before it starts before both: on the newest page it is the
+  // session's last, drawn with the steps the two pages hold.
+  // shortcut: its steps before those two pages are not counted, as a reply's are not (lib/engine/sessions.mjs).
+  const started=startsTurn(all[turn])?!kanbanNotice.test(replyText(all[turn])):newest&&turn===0;
+  const cut=lastOf.get(turn)===index&&!lastText.has(turn)&&!stopRow.has(turn)&&started;
   if(stopRow.get(turn)===index&&!((lastText.get(turn)??-1)>index)||cut) {
    const {words,questions}=stoppedTurn(all.slice(turn,index+1));
-   const steps=stepsBetween(all,turn,index);
+   // A turn that starts before the pages read is counted from the first message they hold.
+   const steps=startsTurn(all[turn])?stepsBetween(all,turn,index):stepsBetween([{role:'user',content:'',timestamp:all[turn]?.timestamp},...all.slice(turn,index+1)],0,index-turn+1);
    const {files,missed}=words?namedFiles(words,idOf(words),profile):{files:[],missed:[]};
    const cards=questions.map(asked=>({kind:'reply' as const,card:{id:Number.parseInt(createHash('sha1').update(`stopped-question:${turnKey(turn)}:${asked.key}`).digest('hex').slice(0,10),16),
     kind:'question' as const,title:asked.question,question:asked.question,choices:asked.choices,multiple:asked.multiple,state:'closed' as const}}));

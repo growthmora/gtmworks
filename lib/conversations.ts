@@ -42,6 +42,9 @@ export type ConversationMessage={id:number,author:'person'|'agent'|'engine',auth
 // A question the Agent asked (#1328) is drawn as a turn of the thread, yet it is neither the person's message nor the
 // Agent's reply: the reply's wait, the no-reply check and Try again look past it.
 export const isAsked=(message:{kind?:ConversationMessage['kind']})=>message.kind==='asked';
+// An Agent's turn that ended with no reply, stopped (#1330) or cut off (#1408): drawn after the person's message it
+// answered, and no answer to it, so Try again sends that message.
+export const unanswered=(message?:{author?:string,stopped?:true,cut?:true})=>message?.author==='agent'&&!!(message.stopped||message.cut);
 export const conversationColumns='id,agent_id,kept_agent_id,agent_name,hermes_session_id,hermes_agents(connection_id,is_default)';
 // The buttons one person sees on the Engine's open permission request: the choices their role may send (`may`,
 // permission_choices) that the Engine offered, in the reference's order.

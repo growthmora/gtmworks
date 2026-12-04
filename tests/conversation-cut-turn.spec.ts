@@ -110,11 +110,14 @@ test('the same turn while its Run still works is drawn as working, never as cut 
  // turn, as it is in the tab that sent it.
  await page.reload();
  await expect(page.locator('li[data-live]')).toBeVisible({timeout:20000});
+ // A message queued behind it (#877) leaves it the Run working now.
+ await send(page,'And the old ones');
  const reply=page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Sort the leads'});
- while(!await reply.count()) {
-  await expect(page.locator('[data-outcome=cut],[data-outcome=no-reply]'),'no cut note while the Run works').toHaveCount(0);
-  await page.waitForTimeout(200);
- }
+ // Every look until the reply lands counts a cut note or a "No reply" drawn meanwhile.
+ let drawnAsCut=0;
+ await expect.poll(async()=>{ drawnAsCut+=await page.locator('[data-outcome=cut],[data-outcome=no-reply]').count(); return reply.count(); },{timeout:60000,intervals:[200]}).toBe(1);
+ expect(drawnAsCut,'no cut note while the Run works').toBe(0);
  await expect(reply.locator('.steps__toggle')).toHaveText(/^Used 3 tools/);
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the old ones/,{timeout:60000});
  await expect(page.locator('[data-outcome]')).toHaveCount(0);
 });
