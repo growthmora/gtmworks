@@ -48,8 +48,11 @@ Issue #708. An Agent made a PDF report in its work folder and could only quote i
   bare path, 5 replies of 5, though the note says otherwise, and the promise that a file is never shown as a path cannot
   rest on one paragraph a model may not follow. Every reader of a reply's tags reads it (`takeFileTags` with the Agent's
   profile: a Conversation, a Card's note and comments): the same guarded read, limits and chip, each path named once with
-  its tag. A path on a line of its own leaves the text, one inside a sentence leaves the file's name, and one to a missing
+  its tag. The live reply while it is written hides a path in any Agent's work folder, since the page holds no profile
+  and that view serves no file. A path on a line of its own leaves the text, one inside a sentence leaves the file's name, and one to a missing
   file is named as not attached. It gives nothing new away: every file of that folder is already open to the same person
   in the Agent's Files. A path outside that folder, a relative one with no tag, and one inside a fenced code block (code
-  the Agent shows as it is, which a rewrite would change) are left as written. A tool to hand a file is still not built:
+  the Agent shows as it is, which a rewrite would change) are left as written. With no tag to say a file was meant, a
+  bare path is read more strictly than a tag's: it crosses no comma, semicolon or dash, and with a space in it needs a
+  real extension, so a folder named before more words is no file. A tool to hand a file is still not built:
   it too would rest on the model calling it.

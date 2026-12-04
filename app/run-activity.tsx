@@ -11,7 +11,7 @@ import { AgentFace } from '@/components/agent-face';
 import { useAgentState } from '@/app/sidebar-live';
 import { StepsList, type StepsBidiText, type StepsText } from '@/app/run-steps';
 import type { LiveView } from '@/lib/live-steps.mjs';
-import { takeFileTags } from '@/lib/media-tags.mjs';
+import { anyAgent, takeFileTags } from '@/lib/media-tags.mjs';
 
 // The Run's view while the place it works in waits on it, null while there is none to draw: nothing works, or no Run has
 // reached the Engine yet, which the line reads as "Thinking" (#756). A view stays drawn once its Run's events end
@@ -68,8 +68,10 @@ export function LiveTurn({view,agent,face,c,cb,open,toggled,reply,children}:{vie
  // Its face is 24px and alive, in the state the chat's head and the sidebar show (#700): thinking until the Run's first
  // step, working after it. Past replies are 20px and still.
  const state=useAgentState(face,'working');
- // A MEDIA line (ADR 0028) names a file, listed under the reply once it lands (#880): it is never shown as words.
- const written=reply?takeFileTags(reply).body:'';
+ // A MEDIA line (ADR 0028) names a file, listed under the reply once it lands (#880): it is never shown as words, nor
+ // is a bare path in an Agent's work folder (#1319). The page holds no profile, and this view serves nothing, so a path
+ // in any Agent's work folder is hidden here.
+ const written=reply?takeFileTags(reply,anyAgent).body:'';
  return <li className="turn turn--agent msg" data-author="agent" data-live>
   <div className="sender"><span aria-hidden="true"><AgentFace agent={face} size={24} state={state} live/></span><bdi>{agent}</bdi></div>
   {!!view?.steps.length&&<StepsList steps={{list:view.steps,seconds:null}} c={c} cb={cb} opened={open} toggled={toggled}/>}

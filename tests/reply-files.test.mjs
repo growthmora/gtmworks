@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readReplyFile } from '../lib/reply-files.mjs';
-import { shownReply, takeFileTags } from '../lib/media-tags.mjs';
+import { anyAgent, shownReply, takeFileTags } from '../lib/media-tags.mjs';
 
 // #708, ADR 0028: an Agent hands a file it made in its own work folder by a `MEDIA:` line in its reply. gtmworks reads
 // the file from that folder only, where it lies, when its person opens it; a tag it cannot serve is named as a file that
@@ -139,8 +139,18 @@ test('a bare path outside the Agent\'s own work folder, in a code block, or with
   `A folder: ${at('reports/')}`,
   `\`\`\`\nzip -r out.zip ${at('plan.docx')}\n\`\`\``,
   `See /home${at('plan.docx')} and x${at('plan.docx')}`,
+  `Files are in ${at('out')}, see report.pdf`,
+  `Saved ${at('notes')} e.g. the brief`,
+  `Saved in ${at('drafts')} — plan is v1.2 now`,
+  `الملف${at('a.pdf')}`,
+  `~~~\n${at('a.pdf')}\n\`\`\`\n${at('b.pdf')}\n~~~`,
  ]) assert.deepEqual(takeFileTags(text,[own]),{body:text,paths:[]},text);
  assert.deepEqual(takeFileTags(at('plan.docx')),{body:at('plan.docx'),paths:[]});
+});
+
+test('a numbered line that names only a file goes with it, and the live view hides every Agent\'s path while serving none',()=>{
+ assert.deepEqual(takeFileTags(`Your files:\n1. ${at('a.pdf')}\n2. ${at('b c.xlsx')}`,[own]),{body:'Your files:',paths:[at('a.pdf'),at('b c.xlsx')]});
+ assert.deepEqual(takeFileTags(`Here: /work/ag-0123/plan.docx, and /opt/x.pdf`,anyAgent).body,'Here: plan.docx, and /opt/x.pdf');
 });
 
 test('a work-folder path to a file that is missing is named as not attached and shows no path',()=>{
