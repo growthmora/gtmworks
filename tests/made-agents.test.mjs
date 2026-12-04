@@ -134,6 +134,10 @@ test('the slow check adds what was missed, naming no one, every five minutes, an
   const db=adopting(); const rows=[{company_id:company,profile:main}];
   const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
   let at=1_800_000_000_000; const memory={drift:0}; const now=()=>at;
+  // A profile first seen listed waits one pass, so a make act kept after this pass's acts read names who asked first.
+  assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:0});
+  assert.deepEqual(db.calls,[]);
+  at+=300000;
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:1,acts:0});
   assert.deepEqual(db.calls.map(call=>call.args),[{c:company,profiles:[{profile:'ag-b8850000000000000000000000000002',name:'Ads',speciality:'Runs the ads.'}],owner:null}]);
   at+=60000;
@@ -236,8 +240,8 @@ test('the slow check adds an Agent made while nobody had the Conversation open n
   const db=adoptingOnce(); const rows=[{company_id:company,profile:main}];
   const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
   assert.deepEqual(await keepMadeAgents(worker,{memory:{drift:0,acts:new Map()},now:()=>1_800_000_000_000}),{added:1,acts:0});
-  assert.deepEqual(db.calls.filter(call=>call.name==='adopt_engine_agents').map(call=>call.args.owner),[owner,null],
-   'the act names the Administrator first; the Engine\'s list then has nothing left to add');
+  assert.deepEqual(db.calls.filter(call=>call.name==='adopt_engine_agents').map(call=>call.args.owner),[owner],
+   'the act names the Administrator; the Engine\'s list adds nothing naming no one');
  } finally { await fake.close(); }
 });
 
@@ -261,6 +265,28 @@ test('the slow check leaves the Engine\'s list for the next pass while its acts 
   assert.deepEqual(db.calls.map(call=>call.args.owner),[owner],'the list is not read to add it naming no one');
   at+=300000;
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:1,acts:0});
-  assert.deepEqual(db.calls.filter(call=>call.name==='adopt_engine_agents').map(call=>call.args.owner),[owner,owner,null],'the next pass adds it naming the Administrator');
+  assert.deepEqual(db.calls.filter(call=>call.name==='adopt_engine_agents').map(call=>call.args.owner),[owner,owner],'the next pass adds it naming the Administrator');
+ } finally { await fake.close(); }
+});
+
+test('the slow check never adds naming no one an Agent made after its acts read (#1353 review)', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  const on=(await companyEngine(company))?.on(main);
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
+  await played(fake,/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input:'Make me an SEO agent',idempotencyKey:'make-1353-between'})));
+  // As if the Agent was made while the pass ran, after its acts read: the Engine lists it, the acts read sees no act.
+  const kept=fake.settings.settingActs.splice(0);
+  const db=adoptingOnce(); const rows=[{company_id:company,profile:main}];
+  const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
+  const memory={drift:0,acts:new Map(),listed:new Map()}; let at=1_800_000_000_000; const now=()=>at;
+  assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:0},'listed for the first time: it waits');
+  assert.deepEqual(db.calls,[]);
+  fake.settings.settingActs.push(...kept);
+  at+=300000;
+  assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:1,acts:0});
+  assert.deepEqual(db.calls.filter(call=>call.name==='adopt_engine_agents').map(call=>call.args.owner),[owner,null],'its make act names the Administrator first; the Engine\'s list then has nothing left to add');
  } finally { await fake.close(); }
 });
