@@ -75,8 +75,8 @@ function CompanyLearningMode({company,owner,readAt,agents}:{company:string,owner
  return <>
   {!owner&&cards}
   <ApplyBar apply={apply} id="ln-co" owner={owner} blocked={!chosen} ownerOnly={t('settingsLearnOwnerOnly')} nameOf={nameOf} textOf={nameOf}
-   words={{all:t('settingsLearnAll','{0}'),differ:'settingsLearnDiffer',unread:t('settingsLearnUnreadOf','{0}'),confirm:t('settingsLearnConfirm','{0}'),
-    confirmOver:'settingsLearnConfirmOver',error:()=>t('settingsLearnModeFailed')}}>{cards}</ApplyBar>
+   words={{all:t('settingsLearnAll','{0}'),differKey:'settingsLearnDiffer',unread:t('settingsLearnUnreadOf','{0}'),confirm:t('settingsLearnConfirm','{0}'),
+    confirmOverKey:'settingsLearnConfirmOver',error:()=>t('settingsLearnModeFailed')}}>{cards}</ApplyBar>
  </>;
 }
 

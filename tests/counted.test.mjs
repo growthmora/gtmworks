@@ -5,11 +5,11 @@ import { i18n, counted } from '../lib/i18n.mjs';
 // What a counted string reads for a count, in one language (#1415).
 const say = (language, base, count, ...values) => i18n(language).t(...counted(base, count, ...values));
 
-test('a counted string takes Arabic\'s one, two, three-to-ten and eleven-and-up forms, and English\'s singular and plural (#1415)', () => {
- const en = [0, 1, 2, 3, 10, 11, 100, 101].map(count => say('en', 'agentLibraryFiles', count));
- assert.deepEqual(en, ['0 files', 'One file', '2 files', '3 files', '10 files', '11 files', '100 files', '101 files']);
- const ar = [0, 1, 2, 3, 10, 11, 100, 101].map(count => say('ar', 'agentLibraryFiles', count));
- assert.deepEqual(ar, ['0 ملف', 'ملف واحد', 'ملفين', '3 ملفات', '10 ملفات', '11 ملف', '100 ملف', '101 ملف']);
+test('a counted string takes Arabic\'s one, two, three-to-ten and eleven-and-up forms (three to ten again from 103), and English\'s singular and plural (#1415)', () => {
+ const en = [0, 1, 2, 3, 10, 11, 100, 101, 103].map(count => say('en', 'agentLibraryFiles', count));
+ assert.deepEqual(en, ['0 files', 'One file', '2 files', '3 files', '10 files', '11 files', '100 files', '101 files', '103 files']);
+ const ar = [0, 1, 2, 3, 10, 11, 100, 101, 103].map(count => say('ar', 'agentLibraryFiles', count));
+ assert.deepEqual(ar, ['0 ملف', 'ملف واحد', 'ملفين', '3 ملفات', '10 ملفات', '11 ملف', '100 ملف', '101 ملف', '103 ملفات']);
 });
 
 test('a counted string carries values of its own after the count is picked', () => {

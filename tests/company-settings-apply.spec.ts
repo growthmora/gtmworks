@@ -163,13 +163,13 @@ test('an Agent set alone to another model is counted as differing and keeps it u
  expect(modelAt(criticProfile)).toBe(gpt);
  expect(modelAt(co)).toBe(sonnet);
  await page.goto('/c/rs-learning/settings?section=models');
- await expect(page.locator('#md-default-held')).toHaveText(`1 of 2 agents run on a different model from ${sonnet}.`,{timeout:30000});
+ await expect(page.locator('#md-default-held')).toHaveText(`A different model from ${sonnet} on 1 of the two agents.`,{timeout:30000});
  await testInfo.attach('default-model-one-differs',{body:await page.locator('#md-default').screenshot(),contentType:'image/png'});
  // Cancel writes nothing; an apply confirmed writes over it.
  await hydrated(page,'md-default-apply');
  await page.locator('#md-default-apply').click();
  const dialog=page.locator('dialog.cf-dlg');
- await expect(dialog).toContainText('1 agents run on another model. Applying writes over it:');
+ await expect(dialog).toContainText('One agent runs on another model. Applying writes over it:');
  expect(await dialog.locator('.cf-row').allTextContents()).toEqual(['Critic']);
  await dialog.getByRole('button',{name:'Cancel'}).click();
  await expect(dialog).toHaveCount(0);
