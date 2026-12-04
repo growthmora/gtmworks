@@ -78,6 +78,8 @@ test('a turn the Engine\'s restart cut keeps its steps and the Routine it made, 
  // It is the Engine's session, drawn again on a reload.
  await page.reload();
  await drawnCut(page);
+ await page.setViewportSize({width:390,height:844});
+ await page.screenshot({path:test.info().outputPath('cut-turn.png')});
  // Try again is under the steps: one Run on the same words, its reply under the cut turn, which keeps its note.
  const starts=fake.settings.counts().runStart??0;
  await cutOf(page).getByRole('button',{name:'Try again'}).click();
