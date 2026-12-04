@@ -164,3 +164,35 @@ test('a change that failed, or changed nothing, records no act and says nothing 
  assert.equal(out.remove_failed.activity_log_error,undefined);
  assert.deepEqual(out.recorded,[],'no act is written for a change that was not made');
 });
+
+// #1514 review: an act committed before its connection's close raised is kept, so it is not said missing.
+test('an act kept before the store\'s close failed is answered as written', () => {
+ const ran=spawnSync('python3',['-c',String.raw`
+import importlib.util, pathlib, sqlite3, sys, tempfile, types
+plugin = pathlib.Path(sys.argv[1])
+store = pathlib.Path(tempfile.mkdtemp()) / 'data.db'
+class Closing:
+    def __init__(self):
+        self.db = sqlite3.connect(str(store))
+    def __getattr__(self, name):
+        return getattr(self.db, name)
+    def __enter__(self):
+        return self.db.__enter__()
+    def __exit__(self, *exc):
+        return self.db.__exit__(*exc)
+    def close(self):
+        self.db.close()
+        raise sqlite3.OperationalError('disk I/O error')
+storage = types.ModuleType('plugins.plugin_storage')
+storage.plugin_db = lambda name: Closing()
+sys.modules['plugins'] = types.ModuleType('plugins')
+sys.modules['plugins.plugin_storage'] = storage
+spec = importlib.util.spec_from_file_location('acts', plugin / 'acts.py')
+acts = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(acts)
+acts.add('gtmworks_remove_agent', 's', 'p', 'ag-' + 'a' * 32, 'Writer', 'removed')
+print(sqlite3.connect(str(store)).execute('SELECT count(*) FROM agent_acts').fetchone()[0])
+`,plugin],{encoding:'utf8'});
+ assert.equal(ran.status,0,ran.stderr||ran.stdout);
+ assert.equal(ran.stdout.trim(),'1');
+});
