@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testApp, testServer, replaceCommandKeys } from '../lib/engine/apps.mjs';
+import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testApp, testServer, replaceCommandKeys, appTestTimes } from '../lib/engine/apps.mjs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { apps, openDesignGuide } from '../lib/app-catalogue.mjs';
 import { sandboxCommandOf, sandboxSecretOf } from '../lib/sandbox-command.mjs';
@@ -810,4 +810,32 @@ test('one Engine’s app tests reach it one after another, whatever profile they
   assert.equal((await third).state,'connected');
   assert.deepEqual(tests(),[`meta-ads@${target.profile}`,`alltrails@${target.profile}`,`alltrails@${agent.profile}`],'in the order they were asked');
  } finally { release(); await fake.close(); await other.fake.close(); }
+});
+
+test('a test the Engine never answered keeps its turn until the Engine’s own probe has ended, while its caller is answered at once (#1363)', async () => {
+ const {fake,target}=await companyEngine();
+ const times={...appTestTimes};
+ /** @type {()=>void} */ let release=()=>{};
+ try {
+  Object.assign(appTestTimes,{answer:200,probe:900});
+  fake.settings.catalog.push('alltrails'); fake.settings.catalogAuth.alltrails='none';
+  assert.equal(await prepareApp(target,'alltrails',null),null);
+  await prepareApp(target,'meta-ads',back('meta-ads'));
+  const held=new Promise(resolve=>{ release=()=>resolve(undefined); });
+  const tests=/** @type {{key:string,at:number}[]} */([]);
+  fake.settings.managedDelay=(method,path)=>{
+   const key=/^\/api\/mcp\/servers\/([^/]+)\/test\?/.exec(path)?.[1];
+   if(method!=='POST'||!key) return null;
+   tests.push({key,at:Date.now()});
+   return key==='meta-ads'?held:null;
+  };
+  const started=Date.now();
+  const first=testServer(target,'meta-ads');
+  const second=testServer(target,'alltrails');
+  assert.equal((await first).state,'unreachable','its caller is answered when its own bound runs out');
+  assert.ok(Date.now()-started<appTestTimes.probe,'well before the Engine’s probe bound');
+  assert.equal((await second).state,'connected');
+  assert.deepEqual(tests.map(one=>one.key),['meta-ads','alltrails']);
+  assert.ok(tests[1].at-tests[0].at>=appTestTimes.probe-20,`the next test waited for the probe bound (${tests[1].at-tests[0].at} ms)`);
+ } finally { Object.assign(appTestTimes,times); release(); await fake.close(); }
 });
