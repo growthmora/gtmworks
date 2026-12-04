@@ -333,6 +333,13 @@ test('the release-update area installs the latest published release and v0.3.0 f
     "sh install.sh check-restore \"$archive\"", "to_regclass('public.work_cards') is null", "fail 'v0.3.0 has not applied the drop of the old board'"]) {
     assert.ok(one.includes(check), check);
   }
+  // #1056's probe, moved from the update area's successful update: the old plugin copy, its line and the section staged
+  // with the worker stopped, and the person's instructions read back byte for byte after the update.
+  const staged = one.indexOf('stage_legacy_profile "$engine_before"'), updated = one.indexOf('sh install.sh update > stable-update.log');
+  assert.ok(one.indexOf('compose stop worker') >= 0 && one.indexOf('compose stop worker') < staged && staged < updated, 'staged before the update, its worker stopped');
+  assert.match(one, /EXPECTED_SOUL_B64="\$staged_soul_b64" engine_node "\$\(first_engine_key\)" - < "\$root\/scripts\/check-install-update-first-start\.mjs"/);
+  const stage = areaOf('stage_legacy_profile');
+  for (const part of ['<!-- gtmworks:rules -->', 'plugins:\\n  enabled: [gtmworks]', 'provides_tools:', 'docker cp "$staged_plugin/gtmworks" "$1:/opt/data/profiles/$profile/plugins/gtmworks"']) assert.ok(stage.includes(part), part);
   assert.match(readFileSync(resolve('scripts/ci-install-lib.sh'), 'utf8'), /for fixture in [^;]*\bstable-release-install\b/, 'a later area takes its install down');
 });
 
