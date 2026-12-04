@@ -140,7 +140,8 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
   if(action==='run') setRunning(true);
   startTransition(async()=>{
    const {error,unlogged}=await send(company,agent,action,fields);
-   if(error) { setRunning(false); setFailed(error); return; }
+   // Another change that fails while a run is followed leaves "Running" as it is.
+   if(error) { if(action==='run') setRunning(false); setFailed(error); return; }
    done?.();
    warnUnlogged(t,unlogged);
    if(action==='run') { setFollowing(true); return; }

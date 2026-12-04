@@ -82,6 +82,11 @@ test('run now on an Engine that neither answers nor lists a new run is answered 
   fake.settings.silentCronTriggers=1;
   assert.equal((await triggerRoutine(at(fake,adsProfile),{id:routine.id},{watch:400,every:50})).state,'unreachable');
   assert.equal(fake.settings.cronRunsUsed.length,0);
+  // A run history that cannot be read is no baseline: the press is not sent.
+  fake.settings.cronRunsMalformed=true;
+  assert.equal((await triggerRoutine(at(fake,adsProfile),{id:routine.id},{watch:400,every:50})).state,'unreachable');
+  fake.settings.cronRunsMalformed=false;
+  assert.equal(fake.settings.cronRunsUsed.length,0);
   assert.equal((await readRoutines(at(fake,adsProfile))).routines[0].lastRunAt,null,'the Routine is as it was');
  } finally { await fake.close(); }
 });
