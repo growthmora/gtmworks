@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { request } from 'node:http';
 import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
+import { frameReader } from '../addons/plan-board/frames.mjs';
 
 // The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
 // carries the install's gate key and who the person is, and gives the missing page to anything else, on a page, an API
@@ -131,27 +132,44 @@ test('a ping whose head comes split over several reads is answered with a pong, 
  assert.deepEqual([...pong.subarray(15,19)],[0x88,2,0x03,0xe8]);
 });
 
-test('a frame of the largest size the Add-on keeps, its last bytes and a ping in one read, is taken and the ping answered',{timeout:10000},async()=>{
- const said=await new Promise((resolve,reject)=>{
-  const asked=request({host:'127.0.0.1',port,path:'/live',headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...gate()}});
-  asked.on('upgrade',(_answer,socket,early)=>{
-   let got=early;
-   socket.on('data',data=>{ got=Buffer.concat([got,data]); if(got.includes(Buffer.from([0x8a,2]))) { socket.destroy(); resolve(got); } });
-   socket.on('close',()=>resolve(got));
-   // A masked binary frame of 64 KiB, then a masked ping: all but the frame's last 14 bytes go first, the rest with the ping.
-   const head=Buffer.alloc(14); head[0]=0x82; head[1]=0x80|127; head.writeBigUInt64BE(BigInt(64*1024),2); randomBytes(4).copy(head,10);
-   const big=Buffer.concat([head,randomBytes(64*1024)]);
-   const pingMask=randomBytes(4);
-   const ping=Buffer.concat([Buffer.from([0x89,0x82]),pingMask,Buffer.from([0x6f^pingMask[0],0x6b^pingMask[1]])]);
-   socket.write(big.subarray(0,big.length-14));
-   setImmediate(()=>socket.write(Buffer.concat([big.subarray(big.length-14),ping])));
-  });
-  asked.on('response',answer=>reject(new Error(`HTTP ${answer.statusCode}`)));
-  asked.on('error',reject);
-  asked.end();
- });
- const hello=2+(said[1]&0x7f);
- assert.deepEqual([...said.subarray(hello,hello+4)],[0x8a,2,0x6f,0x6b],'a pong, not a close as too big');
+/** A masked frame as a browser sends it. @param {number} opcode @param {Buffer} payload */
+function browserFrame(opcode,payload) {
+ const length=payload.length, mask=randomBytes(4);
+ const head=length<126?Buffer.from([0x80|opcode,0x80|length]):length<65536?Buffer.from([0x80|opcode,0x80|126,length>>8,length&255]):(()=>{ const big=Buffer.alloc(10); big[0]=0x80|opcode; big[1]=0x80|127; big.writeBigUInt64BE(BigInt(length),2); return big; })();
+ return Buffer.concat([head,mask,Buffer.from(payload.map((byte,index)=>byte^mask[index%4]))]);
+}
+
+test('the Add-on reads a frame of the largest size it keeps whose last bytes come in one read with a ping, and keeps no more than one such frame between reads',()=>{
+ const largest=64*1024;
+ const big=browserFrame(2,randomBytes(largest)), ping=browserFrame(9,Buffer.from('ok'));
+ const reader=frameReader(largest);
+ // All but the frame's last 14 bytes, in reads of 1000 bytes; nothing is whole yet, and no more than the frame is kept.
+ for(let at=0;at<big.length-14;at+=1000) {
+  const {frames,tooBig}=reader.read(big.subarray(at,Math.min(at+1000,big.length-14)));
+  assert.deepEqual([frames.length,tooBig],[0,false]);
+  assert.ok(reader.kept()<=largest+14,`${reader.kept()} bytes kept`);
+ }
+ const last=reader.read(Buffer.concat([big.subarray(big.length-14),ping]));
+ assert.equal(last.tooBig,false);
+ assert.deepEqual(last.frames.map(({opcode,payload})=>[opcode,payload.length]),[[2,largest],[9,2]]);
+ assert.equal(last.frames[1].payload.toString('utf8'),'ok');
+ assert.equal(reader.kept(),0);
+});
+
+test('the Add-on reads a frame whose head comes one byte at a time, and refuses a frame larger than it keeps as soon as its length is read',()=>{
+ const reader=frameReader(64*1024);
+ const ping=browserFrame(9,Buffer.from('are you there'));
+ const read=[...ping].flatMap(byte=>reader.read(Buffer.from([byte])).frames);
+ assert.deepEqual(read.map(({opcode,payload})=>[opcode,payload.toString('utf8')]),[[9,'are you there']]);
+ // A head that says 1 GiB: refused with its first ten bytes, before any of the payload is kept.
+ const huge=Buffer.alloc(10); huge[0]=0x82; huge[1]=0x80|127; huge.writeBigUInt64BE(1n<<30n,2);
+ assert.deepEqual(reader.read(huge.subarray(0,9)),{frames:[],tooBig:false});
+ assert.deepEqual(reader.read(huge.subarray(9)),{frames:[],tooBig:true});
+ assert.equal(reader.kept(),0);
+ assert.deepEqual(reader.read(randomBytes(100)),{frames:[],tooBig:true},'nothing is read after');
+ // One byte over the largest is refused too; the largest itself is not.
+ assert.equal(frameReader(64*1024).read(browserFrame(2,Buffer.alloc(64*1024+1))).tooBig,true);
+ assert.equal(frameReader(64*1024).read(browserFrame(2,Buffer.alloc(64*1024))).tooBig,false);
 });
 
 test('when gtmworks\'s side of a socket ends, the Add-on closes its own',{timeout:10000},async()=>{

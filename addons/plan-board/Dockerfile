@@ -3,7 +3,7 @@
 FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
 WORKDIR /addon
 ENV NODE_ENV=production PORT=8080
-COPY --chown=node:node package.json contract.mjs server.mjs ./
+COPY --chown=node:node package.json contract.mjs frames.mjs server.mjs ./
 COPY --chown=node:node messages ./messages
 COPY --chown=node:node public ./public
 USER node

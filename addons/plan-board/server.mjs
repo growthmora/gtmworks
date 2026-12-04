@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cameThroughGate, isGateKey } from './contract.mjs';
+import { frameReader } from './frames.mjs';
 
 // The Plan board Add-on (ADR 0045, spec #1365, #1366): a program of its own, built into its own image and run as its own
 // container on the install's network with no published port. People reach it only through gtmworks's web server, under
@@ -116,29 +117,16 @@ server.on('upgrade',(request,socket)=>{
  const accept=createHash('sha1').update(`${offered}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
  socket.write(frame(1,Buffer.from(JSON.stringify({kind:'hello',role:at.role}))));
- // The browser's frames: a close is answered and ends the socket, a ping is answered; nothing else is read yet. A frame
- // larger than `largestFrame` is never kept: the socket is closed with 1009 (too big), so no one can hold the Add-on's
- // memory that every Company shares (RFC 6455, section 10.4).
- let held=Buffer.alloc(0);
+ // The browser's frames (addons/plan-board/frames.mjs): a close is answered and ends the socket, a ping is answered;
+ // nothing else is read yet. A frame larger than `largestFrame` closes the socket with 1009 (too big).
+ const reader=frameReader(largestFrame);
  socket.on('data',chunk=>{
-  // What is kept between reads is never more than one frame of the largest size and its head (14 bytes): a frame that
-  // says it is larger is refused as soon as its length is read, below. One read (at most the socket's own buffer) is
-  // added to it before the frames in it are taken.
-  held=Buffer.concat([held,chunk]);
-  while(held.length>=2) {
-   const opcode=held[0]&15, masked=(held[1]&128)!==0;
-   let length=held[1]&127, at=2;
-   if(length===126) { if(held.length<4) return; length=held.readUInt16BE(2); at=4; }
-   else if(length===127) { if(held.length<10) return; length=Number(held.readBigUInt64BE(2)); at=10; }
-   if(length>largestFrame) { held=Buffer.alloc(0); socket.removeAllListeners('data'); socket.end(frame(8,Buffer.from([0x03,0xf1]))); return; }
-   const mask=masked?held.subarray(at,at+4):null; if(masked) at+=4;
-   if(held.length<at+length) return;
-   const payload=Buffer.from(held.subarray(at,at+length));
-   if(mask) for(let index=0;index<payload.length;index++) payload[index]^=mask[index%4];
-   held=held.subarray(at+length);
-   if(opcode===8) { socket.end(frame(8,payload.subarray(0,2))); return; }
+  const {frames,tooBig}=reader.read(chunk);
+  for(const {opcode,payload} of frames) {
+   if(opcode===8) { socket.removeAllListeners('data'); socket.end(frame(8,payload.subarray(0,2))); return; }
    if(opcode===9) socket.write(frame(10,payload));
   }
+  if(tooBig) { socket.removeAllListeners('data'); socket.end(frame(8,Buffer.from([0x03,0xf1]))); }
  });
 });
 
