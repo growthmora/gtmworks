@@ -70,6 +70,21 @@ test('the Learning section shows no mode choice, no Learning suggestions and not
  }
 });
 
+// The database's Agents come first with nothing learned known yet (#898): the list says it is on its way, or unread once
+// the Engine could not be read, never "Nothing here yet".
+test('Agents whose learned Skills are not known yet read as on their way, or unread, never as nothing learned', async () => {
+ const unknown: CompanyLearning = { state: 'found', agents: data.agents!.map(agent => ({ ...agent, learned: null })) };
+ const reading = await screen('en', { value: unknown, reading: true });
+ await expect.element(reading.getByText(i18n('en').t('settingsPartReading'))).toBeVisible();
+ expect(document.body.textContent).not.toContain(i18n('en').t('settingsLearnNone'));
+ await reading.unmount();
+ const unread = await screen('ar', { value: unknown });
+ await expect.element(unread.getByText('مش قادرين نقرا الوكلاء اتعلّموا إيه دلوقتي.')).toBeVisible();
+ await unread.unmount();
+ const none = await screen('en', { value: { state: 'found', agents: data.agents!.map(agent => ({ ...agent, learned: [] })) } });
+ await expect.element(none.getByText(i18n('en').t('settingsLearnNone'))).toBeVisible();
+});
+
 test('what the Agents learned says when it cannot be read, or is still on its way', async () => {
  const unread = await screen('ar', { value: { state: 'failed', agents: null } });
  await expect.element(unread.getByText('مش قادرين نقرا الوكلاء اتعلّموا إيه دلوقتي.')).toBeVisible();

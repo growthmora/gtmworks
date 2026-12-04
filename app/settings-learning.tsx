@@ -22,11 +22,13 @@ export function LearningSection({t,slug,canManage,data,reading=false}:{t:T,slug:
  const agents=found?.agents??null;
  const learned=agents?.flatMap(agent=>(agent.learned??[]).map(skill=>({agent,skill})))??[];
  const total=learned.length;
+ // Nothing learned is known for any Agent yet: the Engine's read is on its way, or it could not be read (#898).
+ const unknown=!!agents?.length&&agents.every(agent=>agent.learned===null);
  return <>
   <Head title={t('settingsLearning')} info={t('settingsLearningSub')}/>
   {!canManage&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('settingsRO')}</span></p>}
   <section className="dp-sec" aria-labelledby="ln-h-rec"><Label id="ln-h-rec">{t('settingsLearnRecent')}{total>0&&<> <span className="muted num">{total}</span></>}</Label>
-   {!found?<div className="panel-card"><p className="panel-empty">{t(reading?'settingsPartReading':'settingsLearnUnread')}</p></div>
+   {!found||unknown?<div className="panel-card"><p className="panel-empty">{t(reading?'settingsPartReading':'settingsLearnUnread')}</p></div>
     :total===0?<div className="panel-card"><p className="panel-empty">{t('settingsLearnNone')}</p></div>
     :<ol className="panel-card ln-list">
      {learned.map(({agent,skill})=><li key={`${agent.id}:${skill.name}`} className="ln-row">

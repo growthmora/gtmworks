@@ -79,7 +79,7 @@ The model an Agent runs on, in every Conversation and on its work; a Conversatio
 _Avoid_: company model, inherited model, follows the company
 
 **Learning mode / طريقة التعلّم**:
-Removed (#1483, ADR 0046): every Agent saves what it learns, its notes and its Skills, by itself, and every save is in the Activity log. There is no "Asks first": the install's managed configuration holds the Engine's two write approvals off for every Agent, and nothing in gtmworks sets either. A note or Skill an Agent held before the update stays in its profile's `pending/` folder, neither applied nor deleted. The mode returns only if the Engine offers a way to list and approve held writes over its management API.
+Removed (#1483, ADR 0046). Every Agent saves what it learns, its notes and its Skills, by itself, and every save is in the Activity log; no Agent asks first, and no one chooses how an Agent learns. It returns only if the Engine lets a person see and approve what an Agent held back.
 _Avoid_: approval mode, learning setting
 
 **Key / مفتاح**:
