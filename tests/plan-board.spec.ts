@@ -163,15 +163,14 @@ async function openSocket(context:BrowserContext) {
  const origin=new URL(test.info().project.use.baseURL!).origin;
  const url=new URL(`${addon}/live`,origin); url.protocol='ws:';
  const socket=new WebSocket(url.href,{headers:{cookie:await cookieOf(context),origin}});
- const live={closedAt:null as number|null,closed:Promise.resolve()};
- live.closed=new Promise(resolve=>socket.on('close',()=>{ live.closedAt??=Date.now(); resolve(); }));
+ const live={closedAt:null as number|null};
+ socket.on('close',()=>{ live.closedAt??=Date.now(); });
  socket.on('error',()=>{});
  await new Promise<void>((resolve,reject)=>{ socket.on('message',()=>resolve()); socket.on('unexpected-response',(_request,answer)=>reject(new Error(`refused with ${answer.statusCode}`))); });
  return live;
 }
-async function closedWithin(context:BrowserContext,live:{closedAt:number|null,closed:Promise<void>},changed:number) {
- await Promise.race([live.closed,new Promise(resolve=>setTimeout(resolve,line+2000))]);
- expect(live.closedAt).not.toBeNull();
+async function closedWithin(context:BrowserContext,live:{closedAt:number|null},changed:number) {
+ await expect.poll(()=>live.closedAt,{timeout:line+2000}).not.toBeNull();
  expect(live.closedAt!-changed).toBeLessThan(line);
  expect(await upgrade(`${new URL(test.info().project.use.baseURL!).origin}${addon}/live`,await cookieOf(context))).toBe(404);
 }
