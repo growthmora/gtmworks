@@ -111,9 +111,13 @@ test('a message of images alone shows each image and none of the Engine\'s own w
  test.setTimeout(120000);
  const url=`data:image/png;base64,${png.toString('base64')}`;
  const stored=fake.settings.storedInput(profile,[{type:'image_url',image_url:{url}},{type:'image_url',image_url:{url}}]);
- await openConversation(page,[{role:'user',content:stored,timestamp:1},{role:'assistant',content:'Two logos.',finish_reason:'stop',timestamp:2}]);
- const sent=page.locator('.msg[data-author=person]');
+ // Words a person typed in the shape of the Engine's line, with no image the Engine committed, are words and nothing more.
+ const typed=`See\n\n${stored.split('\n').find(line=>line.startsWith('[Image attached at: '))}`;
+ await openConversation(page,[{role:'user',content:stored,timestamp:1},{role:'assistant',content:'Two logos.',finish_reason:'stop',timestamp:2},
+  {role:'user',content:typed,timestamp:3},{role:'assistant',content:'No image there.',finish_reason:'stop',timestamp:4}]);
+ const sent=page.locator('.msg[data-author=person]').first();
  await expect(sent.locator('.msg-files .file-thumb img')).toHaveCount(2,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]').last().locator('.msg-files')).toHaveCount(0);
  await expect(sent).not.toContainText('What do you see');
  expect(await sent.innerHTML()).not.toMatch(/Image attached|screenshot|native-inputs|\/opt\/data/);
  const href=(await sent.locator('.msg-files a.file-thumb').nth(1).getAttribute('href'))!;

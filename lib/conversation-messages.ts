@@ -53,8 +53,9 @@ const toolTurn=(message?:SessionMessage)=>message?.role==='assistant'&&(message.
 // images after the words: a blank line, one `[Image attached at: <path>]` line per image naming the file it committed
 // (gateway/session_api_media.py restore_api_images), then one `[screenshot]` line per image. Those lines are taken out
 // and each path kept, in order, for its image to be read from (lib/engine/files.mjs readPersonImage); the person never
-// reads one. A message whose lines are not that whole shape is words alone, as the Engine's own display reads it
-// (tui_gateway/session_history.py _user_image_display_text). The Engine puts its own question in place of words a
+// reads one. A message whose lines are not that whole shape, a `[screenshot]` line for each image line, is words alone,
+// so words typed in that shape with no image are never read as one (the Engine pairs the two the same way,
+// agent/image_replay.py _split_rebuilt_row). The Engine puts its own question in place of words a
 // message with images alone has none of; that question is not the person's.
 // shortcut: a person who types exactly the Engine's question with an image reads no words; upgrade if the Engine ever
 // marks the question as its own.
@@ -69,7 +70,7 @@ function messageParts(message?:SessionMessage):{body:string,paths:string[],image
  const lines=text.split('\n'); let markers=0; const images:string[]=[];
  while(lines.length&&imageMarker.test(lines.at(-1)!)) { lines.pop(); markers++; }
  for(let hint=imageHint.exec(lines.at(-1)??'');hint;hint=imageHint.exec(lines.at(-1)??'')) { images.unshift(hint[1]); lines.pop(); }
- if(!images.length||(markers&&markers!==images.length)||lines.length<2||lines.at(-1)!=='') return {body:text,paths:[],images:[]};
+ if(!images.length||markers!==images.length||lines.length<2||lines.at(-1)!=='') return {body:text,paths:[],images:[]};
  lines.pop();
  const body=lines.join('\n');
  return {body:body===engineQuestion?'':body,paths:[],images};
