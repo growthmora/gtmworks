@@ -53,6 +53,12 @@ test('whom a new Agent works with is read, never guessed: a refused or empty ans
  const counted = { conversations: { count: 0, error: null } };
  await assert.rejects(emptyChatFacts(fake({ ...counted, agent_audience: refused }), facts), { message: 'permission denied' });
  await assert.rejects(emptyChatFacts(fake({ ...counted, agent_audience: { data: [], error: null } }), facts), { message: 'agentAudienceUnread' });
+ // An Agent the reader has written to draws no such line, so its answer cannot fail that chat.
+ const written = { conversations: { count: 1, error: null } };
+ for (const owner of [true, false]) {
+  assert.deepEqual(await emptyChatFacts(fake({ ...written, agent_audience: refused }), { ...facts, owner }), { state: 'known', owners: [] });
+  assert.deepEqual(await emptyChatFacts(fake({ ...written, agent_audience: { data: [], error: null } }), { ...facts, owner }), { state: 'known', owners: [] });
+ }
 });
 
 // A Company worked alone may still have a Manager or a Contributor (an unanswered Company can answer alone with one,
