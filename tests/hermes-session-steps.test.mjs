@@ -241,3 +241,19 @@ test('a call left out of a connector batch does not move the others\' results, a
    ['connectors__gmail__send','Hello Mona','done'],['connectors__gmail__send','Hello Karim','failed'],['web_search',null,'started']]);
  } finally { await fake.close(); }
 });
+
+// A call the bridge refuses holds the bridge's own error (tools/registry.py tool_error), with nothing of the tool inside:
+// a terminal call refused so reads failed, though a terminal step otherwise fails by its exit code alone.
+test('a terminal call the bridge refused reads failed',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-bt',{profile,messages:[
+   user(1000,'List the files'),
+   asked(1001,[call('t1','tool_call',{calls:[{name:'terminal',arguments:{command:'ls'}}]}),call('t2','tool_call',{calls:[{name:'terminal',arguments:{command:'pwd'}}]})]),
+   result(1002,'t1','tool_call',{error:"'terminal' is a directly-listed tool, not a deferred one. Call it directly."}),
+   result(1003,'t2','terminal',{output:'/work',exit_code:0,error:null}),
+   replied(1004,'Done.')]});
+  const read=await engineFor(connection(fake)).session('session-bt');
+  assert.deepEqual(read.turns[0].steps.map(step=>[step.tool,step.state]),[['terminal','failed'],['terminal','done']]);
+ } finally { await fake.close(); }
+});
