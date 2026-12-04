@@ -130,6 +130,8 @@ test('a bare path in backticks or with the sentence\'s punctuation is read to it
  assert.deepEqual(takeFileTags(`Saved to \`${at('my report.pdf')}\`, open it.`,[own]),{body:'Saved to my report.pdf, open it.',paths:[at('my report.pdf')]});
  assert.deepEqual(takeFileTags(`MEDIA:${at('plan.docx')}\nThe file is at ${at('plan.docx')}.`,[own]),{body:'The file is at plan.docx.',paths:[at('plan.docx')]});
  assert.deepEqual(takeFileTags(`- **${at('dir.v2/plan.docx')}**`,[own]),{body:'',paths:[at('dir.v2/plan.docx')]});
+ assert.deepEqual(takeFileTags(`Here are ${at('a.pdf')} and ${at('reports/b c.pdf')}.`,[own]),{body:'Here are a.pdf and b c.pdf.',paths:[at('a.pdf'),at('reports/b c.pdf')]},'two paths in one sentence are two files');
+ assert.deepEqual(takeFileTags(`See ${at('a.pdf')} and notes/b.pdf`,[own]),{body:'See a.pdf and notes/b.pdf',paths:[at('a.pdf')]});
 });
 
 test('a bare path outside the Agent\'s own work folder, in a code block, or with no Agent known is left as written',()=>{
