@@ -169,6 +169,7 @@
   "removedAMember": "أزال عضوًا",
   "changedMemberPermissions": "عدّل صلاحيات عضو",
   "memberAuditChange": "{0}: {1} إلى {2}",
+  "changeLogNotRead": "معرفناش نقرا سجل التغييرات. حدّث الصفحة وجرّب تاني.",
   "noChangesRecordedYet": "لا توجد تغييرات مسجلة بعد.",
   "youCannotMoveTheCardToThisStage": "لا تملك صلاحية نقل البطاقة إلى هذه المرحلة.",
   "couldNotSaveTheChangeCheckPermissionsAnd": "تعذّر حفظ التغيير. تحقق من الصلاحيات وحاول مرة أخرى.",

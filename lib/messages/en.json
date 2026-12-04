@@ -169,6 +169,7 @@
   "removedAMember": "Removed a member",
   "changedMemberPermissions": "Changed member permissions",
   "memberAuditChange": "{0}: {1} to {2}",
+  "changeLogNotRead": "The change log could not be read. Reload and try again.",
   "noChangesRecordedYet": "No changes recorded yet.",
   "youCannotMoveTheCardToThisStage": "You cannot move the card to this stage.",
   "couldNotSaveTheChangeCheckPermissionsAnd": "Could not save the change. Check permissions and try again.",

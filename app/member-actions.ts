@@ -35,8 +35,11 @@ export const changeMember=withActionLog('changeMember',async function changeMemb
  // or to start an App's sign-in, is refused, in a Conversation already open too (lib/owner-marks.mjs). A mark not taken
  // off now ends after its short life.
  if(before.role==='owner'&&(op==='remove'||change.role!=='owner')) {
-  const forgotten=await forgetOwnerMarks(db,{company,person});
-  if(forgotten.state!=='forgotten') logActionFailure('changeMember',new Error(`Owner marks not taken off the Agents' plugins: ${forgotten.state}`));
+  // The change is saved by now: a cleanup that throws is logged, as one that fails is, and the change still stands.
+  try {
+   const forgotten=await forgetOwnerMarks(db,{company,person});
+   if(forgotten.state!=='forgotten') logActionFailure('changeMember',new Error(`Owner marks not taken off the Agents' plugins: ${forgotten.state}`));
+  } catch(cleanupError) { logActionFailure('changeMember',cleanupError); }
  }
  return '';
 });

@@ -24,9 +24,9 @@ function changed(entry:MemberAudit,t:T) {
 // The change log of a Company's Members (#1351; before it, on the old Members page): who added, removed or changed a
 // Member, whom, what changed and when, newest first, each time in the reader's own zone. The members trigger writes it
 // (member_audit); every Member reads it, as row-level security allows.
-export function MemberChangeLog({t,audit,names}:{t:T,audit:MemberAudit[],names:Record<string,string>}) {
+export function MemberChangeLog({t,audit,names}:{t:T,audit:MemberAudit[]|null,names:Record<string,string>}) {
  return <section className="dp-sec" aria-labelledby="co-h-log"><Label id="co-h-log">{t('changeLog')}</Label>
-  {audit.length?<ul className="panel-card">{audit.map(entry=>{ const detail=changed(entry,t); return <li className="panel-row" key={entry.id}>
+  {audit===null?<p className="set-hint" role="status">{t('changeLogNotRead')}</p>:audit.length?<ul className="panel-card">{audit.map(entry=>{ const detail=changed(entry,t); return <li className="panel-row" key={entry.id}>
    <span className="panel-row__text"><span className="panel-row__t"><bdi>{entry.actor_name||names[entry.actor_id||'']||t('system')}</bdi>: {t(actions[entry.action]||'changedMemberPermissions')} · <bdi>{entry.person_name||names[entry.person_id]||t('member')}</bdi></span>
     <span className="panel-row__d">{detail&&<>{detail} · </>}<ReaderDateTime at={entry.created_at}/></span></span>
   </li>; })}</ul>:<p className="set-hint">{t('noChangesRecordedYet')}</p>}
