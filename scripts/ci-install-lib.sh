@@ -284,23 +284,44 @@ before_sandbox_release_commit=a404785204c76ddf27ae8ea97c7c9b5b4ae73304
 area_release_commit() {
   case "$1" in
     update | previous-archive) printf '%s' "$previous_release_commit";;
-    sandbox-update | staged-update) printf '%s' "$before_sandbox_release_commit";;
+    sandbox-update | sandbox-update-failed | staged-update | staged-update-failed) printf '%s' "$before_sandbox_release_commit";;
   esac
 }
-# A fixed commit's image, built from its checkout ($3, with any build arguments after it) and tagged $2. Its image is the
-# same on every run, so with GTMWORKS_RELEASE_IMAGES set (CI, a folder the Actions cache keeps per commit) the first build
-# is saved there and every later run loads it instead of building it again (#423); `./ci.sh install` sets nothing and
-# builds it.
+# The build arguments of a fixed commit's image, one per line: main's own CI already linted and type-checked the release
+# before the work sandbox, so its build skips both.
+release_build_args() {
+  [[ $1 == "$before_sandbox_release_commit" ]] && printf '%s\n' --build-arg NEXT_SKIP_CHECKS=true
+  true
+}
+# A fixed commit's image, built from its checkout ($3) and tagged $2. Its image is the same on every run, so with
+# GTMWORKS_RELEASE_IMAGES set (CI, a folder the Actions cache keeps per commit) the first build is saved there and every
+# later run loads it instead of building it again (#423); `./ci.sh install` sets nothing and builds it. One already on the
+# machine (keep_release_image, CI's step before the proof) is neither loaded nor built again.
 release_image() {
-  local commit=$1 tag=$2 source=$3 kept=''
-  shift 3
+  local commit=$1 tag=$2 source=$3 kept='' args
+  mapfile -t args < <(release_build_args "$commit")
   [[ -n ${GTMWORKS_RELEASE_IMAGES:-} ]] && kept="$GTMWORKS_RELEASE_IMAGES/$commit.tar"
   # A kept archive that does not load (a cut-off save) is built again, as if none were kept.
-  if ! { [[ -n $kept && -f $kept ]] && docker load -q -i "$kept" > /dev/null; }; then
-    bash scripts/docker-build.sh -q "$@" -t "gtmworks-release:$commit" "$source" > /dev/null || return 1
+  if ! docker image inspect "gtmworks-release:$commit" > /dev/null 2>&1 && ! { [[ -n $kept && -f $kept ]] && docker load -q -i "$kept" > /dev/null; }; then
+    bash scripts/docker-build.sh -q ${args[@]+"${args[@]}"} -t "gtmworks-release:$commit" "$source" > /dev/null || return 1
     if [[ -n $kept ]]; then mkdir -p "$GTMWORKS_RELEASE_IMAGES" && docker save -o "$kept" "gtmworks-release:$commit" || return 1; fi
   fi
   docker tag "gtmworks-release:$commit" "$tag"
+}
+# The fixed commit's image of the area named ($1), built from a checkout of its own and saved in GTMWORKS_RELEASE_IMAGES,
+# in a step of its own before the proof (CI's install job, on a cache miss, #1446): a run on main keeps that folder in
+# the Actions cache straight after, so a proof that fails or is cut off at the job's limit cannot lose the build. The
+# area's own release_image then finds the image on the machine. An area with no fixed release builds nothing.
+keep_release_image() {
+  local commit source status=0
+  commit=$(area_release_commit "$1")
+  [[ -n $commit ]] || return 0
+  source="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/release-image-$commit"
+  git cat-file -e "$commit^{commit}" 2> /dev/null || git fetch --no-tags origin "$commit" || return 1
+  git worktree add --force --detach "$source" "$commit" > /dev/null || return 1
+  release_image "$commit" "gtmworks-release:$commit" "$source" || status=$?
+  git worktree remove --force "$source"
+  return "$status"
 }
 # The local registry a release area serves its test releases from: each area that needs one starts its own (#406).
 start_registry() {

@@ -21,16 +21,18 @@ const script = readFileSync(proof[0], 'utf8');
 const matrix = job.strategy.matrix.area;
 // The areas the proof's own dispatch names, in the order it runs them when all are asked for.
 const cases = [...script.matchAll(/^ ([\w-]+)\) (.*);;$/gm)].map(([, name, commands]) => ({ name, commands }));
+// The areas that update from a fixed commit of main, and which commit of the lib's (#423, #1446).
+const fixedAreas = { update: 'previous', 'previous-archive': 'previous', 'sandbox-update': 'before_sandbox', 'sandbox-update-failed': 'before_sandbox', 'staged-update': 'before_sandbox', 'staged-update-failed': 'before_sandbox' };
 
 test('the proof is one job with one matrix entry per area, every entry left to its end', () => {
   assert.equal(job.name, 'install-${{ matrix.area }}', 'the name says which area failed');
-  assert.deepEqual(job.strategy, { 'fail-fast': false, matrix: { area: ['first-install', 'companies', 'agents', 'agents-sandbox', 'backup', 'backup-engines', 'proxy', 'rollback', 'update', 'previous-archive', 'release-update', 'sandbox-update', 'staged-update', 'sandbox-rollback', 'sizes', 'engines-update', 'one-line', 'updater'] } });
+  assert.deepEqual(job.strategy, { 'fail-fast': false, matrix: { area: ['first-install', 'companies', 'agents', 'agents-sandbox', 'backup', 'backup-engines', 'proxy', 'rollback', 'update', 'previous-archive', 'release-update', 'sandbox-update', 'sandbox-update-failed', 'staged-update', 'staged-update-failed', 'sandbox-rollback', 'sizes', 'engines-update', 'one-line', 'updater'] } });
   assert.equal(job.permissions.contents, 'read');
   // Its time limit is tests/ci-budgets.test.mjs's, one table for every job of the full check (#410).
 });
 
-const areaFns = ['first_install', 'companies', 'agents', 'agents_sandbox', 'backup', 'backup_engines', 'proxy', 'rollback', 'update', 'previous_archive', 'release_update', 'sandbox_update', 'staged_update', 'sandbox_rollback', 'sizes', 'engines_update', 'one_line', 'updater'];
-// The proof's eighteen areas (#553's agents-sandbox and backup-engines, #389's rollback, previous-archive, engines-update and staged-update, #483's release-update, #397's sandbox-update, #504's sandbox-rollback, #400's sizes, #443's updater the last) in the order it has always run them, then the measurement: all of them in subshells when no
+const areaFns = ['first_install', 'companies', 'agents', 'agents_sandbox', 'backup', 'backup_engines', 'proxy', 'rollback', 'update', 'previous_archive', 'release_update', 'sandbox_update', 'sandbox_update_failed', 'staged_update', 'staged_update_failed', 'sandbox_rollback', 'sizes', 'engines_update', 'one_line', 'updater'];
+// The proof's twenty areas (#1446's sandbox-update-failed and staged-update-failed, #553's agents-sandbox and backup-engines, #389's rollback, previous-archive, engines-update and staged-update, #483's release-update, #397's sandbox-update, #504's sandbox-rollback, #400's sizes, #443's updater the last) in the order it has always run them, then the measurement: all of them in subshells when no
 // area is named, one area when one is (#406, #411).
 const allAreas = [...areaFns, 'measure'];
 
@@ -58,7 +60,9 @@ test('the dispatch names every area once, in the matrix, the measurement and all
   assert.equal(dispatches['previous-archive'], 'previous_archive');
   assert.equal(dispatches['release-update'], 'release_update');
   assert.equal(dispatches['sandbox-update'], 'sandbox_update');
+  assert.equal(dispatches['sandbox-update-failed'], 'sandbox_update_failed');
   assert.equal(dispatches['staged-update'], 'staged_update');
+  assert.equal(dispatches['staged-update-failed'], 'staged_update_failed');
   assert.equal(dispatches['sandbox-rollback'], 'sandbox_rollback');
   assert.equal(dispatches.sizes, 'sizes');
   assert.equal(dispatches['engines-update'], 'engines_update');
@@ -175,9 +179,12 @@ test('the install job runs under today\'s install condition and a successful ima
   assert.deepEqual(job.needs, ['changes', 'image']);
 });
 
-test('only the update, previous-archive and sandbox-update areas fetch the pull request\'s full history: they build an earlier release from its commit', () => {
+test('only the areas that update from a fixed release fetch the pull request\'s full history: they build an earlier release from its commit', () => {
   const checkout = job.steps.find(step => (step.uses ?? '').startsWith('actions/checkout@'));
-  assert.equal(checkout.with['fetch-depth'], "${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'staged-update') && '0' || '1' }}");
+  assert.equal(checkout.with['fetch-depth'], "${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'sandbox-update-failed' || matrix.area == 'staged-update' || matrix.area == 'staged-update-failed') && '0' || '1' }}");
+  // The same areas, and only they, name a fixed commit (area_release_commit).
+  const full = [...checkout.with['fetch-depth'].matchAll(/matrix\.area == '([\w-]+)'/g)].map(([, area]) => area);
+  assert.deepEqual(full.sort(), Object.keys(fixedAreas).sort());
   assert.match(script, /git worktree add "\$RUNNER_TEMP\/previous-release"/);
   // #397: the release before the work sandbox, a fixed commit of main with an Engine per Company.
   assert.match(script, /git worktree add "\$RUNNER_TEMP\/sandbox-previous-release"/);
@@ -257,7 +264,7 @@ test('every ./ci.sh install area the checks document names is a case of the disp
   const doc = readFileSync('docs/agents/checks.md', 'utf8');
   const dispatches = new Set([...script.matchAll(/^ ([\w-]+)\)/gm)].map(([, name]) => name));
   const areas = new Set([...doc.matchAll(/\.\/ci\.sh install ([a-z][a-z-]*)/g)].map(([, area]) => area));
-  assert.deepEqual([...areas].sort(), ['agents', 'agents-sandbox', 'backup', 'backup-engines', 'companies', 'engines-update', 'first-install', 'measure', 'one-line', 'previous-archive', 'proxy', 'release-update', 'rollback', 'sandbox-rollback', 'sandbox-update', 'sizes', 'staged-update', 'update', 'updater']);
+  assert.deepEqual([...areas].sort(), ['agents', 'agents-sandbox', 'backup', 'backup-engines', 'companies', 'engines-update', 'first-install', 'measure', 'one-line', 'previous-archive', 'proxy', 'release-update', 'rollback', 'sandbox-rollback', 'sandbox-update', 'sandbox-update-failed', 'sizes', 'staged-update', 'staged-update-failed', 'update', 'updater']);
   for (const area of areas) assert.ok(dispatches.has(area), `./ci.sh install ${area}`);
 });
 
@@ -268,7 +275,7 @@ test('backup and restore is an area of its own and the first-install job no long
   assert.doesNotMatch(first, /backup/, 'the first-install area runs no backup check');
   assert.match(script, /^ backup\) backup;;$/m, 'the proof has a backup area of its own');
   // The area is one command of the repo, and its sentence names it on a failure.
-  assert.match(readFileSync(resolve('ci.sh'), 'utf8'), /install \[first-install \| companies \| agents \| agents-sandbox \| backup \| backup-engines \| proxy \| rollback \| update \| previous-archive \| release-update \| sandbox-update \| staged-update \| sandbox-rollback \| sizes \| engines-update \| one-line \| updater \| measure\]/);
+  assert.match(readFileSync(resolve('ci.sh'), 'utf8'), /install \[first-install \| companies \| agents \| agents-sandbox \| backup \| backup-engines \| proxy \| rollback \| update \| previous-archive \| release-update \| sandbox-update \| sandbox-update-failed \| staged-update \| staged-update-failed \| sandbox-rollback \| sizes \| engines-update \| one-line \| updater \| measure\]/);
 });
 
 // #553: the two areas that held the install job longest are each split in two, every check kept and run once: the agents
@@ -343,12 +350,44 @@ test('the release-update area installs the latest published release and v0.3.0 f
   assert.match(readFileSync(resolve('scripts/ci-install-lib.sh'), 'utf8'), /for fixture in [^;]*\bstable-release-install\b/, 'a later area takes its install down');
 });
 
+// #1446: the two areas that update the release before the work sandbox each held the install job close to its limit, so
+// each is split in two as #553 split agents and backup: the updates that fail in one half, the update itself in the
+// other, every check kept and run once, each half making the install it reads with one shared function.
+test('the sandbox-update and staged-update areas are each split in two, each half making the install it reads', () => {
+  const text = readFileSync(proof[0], 'utf8');
+  const area = (name, next) => text.slice(text.indexOf(`\n${name}() {`), text.indexOf(next, text.indexOf(`\n${name}() {`)));
+  const halves = {
+    'sandbox-update-failed': [area('sandbox_update_failed', '\n# sandbox-update:'), 'sandbox_update_install'],
+    'sandbox-update': [area('sandbox_update', '\n# engines-update:'), 'sandbox_update_install'],
+    'staged-update-failed': [area('staged_update_failed', '\n# staged-update:'), 'staged_update_install'],
+    'staged-update': [area('staged_update', '\n# sandbox-rollback:'), 'staged_update_install'],
+  };
+  for (const [name, [body, install]] of Object.entries(halves)) {
+    assert.ok(body.length > 100, name);
+    assert.match(body, new RegExp(`^\\n\\w+\\(\\) \\{\\n${install}\\n`), `${name} makes the install first, with ${install}`);
+  }
+  const installs = ['sandbox_update_install', 'staged_update_install'].map(name => area(name, '\n}\n'));
+  for (const body of installs) for (const step of ['reset_install', 'start_registry', 'release_image', 'publish_releases', 'install.sh" ||']) assert.ok(body.includes(step), step);
+  const once = (text, where) => assert.equal(Object.entries(halves).filter(([, [body]]) => body.includes(text)).map(([name]) => name).join(), where, text);
+  // sandbox-update's failed updates, then its update itself.
+  once("fail 'build the release whose update fails'", 'sandbox-update-failed');
+  once('release-no-sandbox', 'sandbox-update-failed');
+  once('SANDBOX_CPUS=100000', 'sandbox-update-failed');
+  once("fail 'the update of the release before the work sandbox'", 'sandbox-update');
+  once('check-install-engines.mjs', 'sandbox-update');
+  // staged-update's failed updates, then the cutover and the drop.
+  once('publish_broken_sandbox_release', 'staged-update-failed');
+  once('publish_broken_engine_release', 'staged-update-failed');
+  once('previous_release_serves "whose $failing does not start"', 'staged-update-failed');
+  once("fail_update 'the staged update to this release'", 'staged-update');
+  once('99999999999999_backup_before_drop_cutover.sql', 'staged-update');
+});
+
 // #423: the four areas that update from a fixed commit of main (update and previous-archive from the release before the
 // Engines, sandbox-update and staged-update from the release before the work sandbox) spent about three minutes each
 // building that commit's image. A fixed commit's image is the same on every run, so CI keeps it, keyed by the commit,
 // and an area loads it instead of building it again; the proof itself is unchanged.
 const lib = readFileSync(proof[1], 'utf8');
-const fixedAreas = { update: 'previous', 'previous-archive': 'previous', 'sandbox-update': 'before_sandbox', 'staged-update': 'before_sandbox' };
 const commitOf = area => spawnSync('bash', ['-c', '. scripts/ci-install-lib.sh; area_release_commit "$1"', '_', area], { encoding: 'utf8' });
 
 test('each area that updates from a fixed release names its commit once, in the lib, and builds it only through release_image', () => {
@@ -370,26 +409,40 @@ test('the install job keeps a fixed release image keyed by its commit, for the a
   const release = job.steps.find(step => step.id === 'release');
   assert.ok(release, 'a step reads the fixed commit of the area');
   assert.match(release.run, /area_release_commit "\$\{\{ matrix\.area \}\}"/);
-  const cache = job.steps.find(step => (step.uses ?? '').startsWith('actions/cache@'));
-  assert.ok(cache, 'the job keeps the image in the Actions cache');
-  assert.equal(cache.if, "${{ steps.release.outputs.commit != '' }}", 'only an area with a fixed release keeps one');
-  assert.equal(cache.with.key, 'install-release-image-${{ steps.release.outputs.commit }}', 'keyed by the commit alone: the image is that commit\'s');
+  const key = 'install-release-image-${{ steps.release.outputs.commit }}';
+  const restore = job.steps.find(step => step.id === 'release-cache');
+  assert.equal(restore.uses, 'actions/cache/restore@v4', 'the lookup only reads: it has no post step that saves');
+  assert.equal(restore.if, "${{ steps.release.outputs.commit != '' }}", 'only an area with a fixed release looks one up');
+  assert.equal(restore.with.key, key, 'keyed by the commit alone: the image is that commit\'s');
+  // #1446: no step of the job saves through actions/cache's post step, which a job cut off at its limit never reaches,
+  // and which saved a copy for every pull request and queue group that only their own ref could read.
+  assert.equal(job.steps.some(step => (step.uses ?? '').startsWith('actions/cache@')), false, 'no cache step with a post-step save');
+  const machine = job.steps.find(step => step.uses === './.github/actions/install-machine');
+  const build = job.steps.find(step => step.name === 'build the fixed release image');
+  assert.equal(build.if, "${{ steps.release.outputs.commit != '' && steps.release-cache.outputs.cache-hit != 'true' }}", 'built only on a miss');
+  assert.equal(build.run, `bash -c '. scripts/ci-install-lib.sh; keep_release_image "\${{ matrix.area }}"'`);
+  assert.equal(build.env.DOCKER_HOST, 'tcp://127.0.0.1:2375', 'on the area\'s own Docker machine, where the proof then finds it');
+  assert.equal(build.env.GTMWORKS_RELEASE_IMAGES, restore.with.path);
+  const save = job.steps.find(step => step.name === 'keep the fixed release image');
+  assert.equal(save.uses, 'actions/cache/save@v4');
+  assert.equal(save.if, "${{ steps.release.outputs.commit != '' && steps.release-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}", 'only a run on main saves it: every other ref reads main\'s');
+  assert.deepEqual(save.with, restore.with, 'saved where and under what it is looked up');
   const proofStep = job.steps.find(step => step.name === 'the install proof');
-  assert.equal(proofStep.env.GTMWORKS_RELEASE_IMAGES, cache.with.path, 'the proof reads and writes the kept images where the cache keeps them');
-  assert.ok(job.steps.indexOf(cache) < job.steps.indexOf(proofStep), 'restored before the proof runs');
+  assert.equal(proofStep.env.GTMWORKS_RELEASE_IMAGES, restore.with.path, 'the proof reads the kept images where the cache keeps them');
+  const at = step => job.steps.indexOf(step);
+  assert.ok(at(restore) < at(machine) && at(machine) < at(build) && at(build) < at(save) && at(save) < at(proofStep), 'looked up, built on the machine and saved, all before the proof runs');
 });
 
 // release_image with a stand-in `docker` that logs its calls: without GTMWORKS_RELEASE_IMAGES it builds as before; with
-// it, the first run builds and saves, and the next run loads the saved image and builds nothing.
+// it, the first run builds and saves, and the next run loads the saved image and builds nothing; an image already on the
+// machine (CI's keep_release_image) is neither loaded nor built again.
 test('release_image builds a fixed commit once, then loads what it saved', async () => {
-  const { mkdtempSync, writeFileSync, chmodSync, rmSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
   const dir = mkdtempSync(`${tmpdir()}/release-image-`);
   try {
-    writeFileSync(`${dir}/docker`, '#!/bin/sh\necho "$*" >> "$DOCKER_LOG"\nif [ "$1" = save ]; then : > "$3"; fi\nif [ "$1" = "${DOCKER_FAILS:-}" ]; then exit 1; fi\n');
+    writeFileSync(`${dir}/docker`, '#!/bin/sh\necho "$*" >> "$DOCKER_LOG"\nif [ "$1" = image ] && [ -z "${DOCKER_HAS:-}" ]; then exit 1; fi\nif [ "$1" = save ]; then : > "$3"; fi\nif [ "$1" = "${DOCKER_FAILS:-}" ]; then exit 1; fi\n');
     chmodSync(`${dir}/docker`, 0o755);
-    const run = (env, status = 0) => {
-      const out = spawnSync('bash', ['-c', '. scripts/ci-install-lib.sh; release_image abc123 localhost:5000/gtmworks:0.0.0-main /src --build-arg X=1'], {
+    const run = (env, status = 0, commit = 'abc123') => {
+      const out = spawnSync('bash', ['-c', `. scripts/ci-install-lib.sh; release_image ${commit} localhost:5000/gtmworks:0.0.0-main /src`], {
         encoding: 'utf8', env: { ...process.env, NODE_EXTRA_CA_CERTS: '', PATH: `${dir}:${process.env.PATH}`, DOCKER_LOG: `${dir}/log`, ...env },
       });
       assert.equal(out.status, status, out.stderr);
@@ -397,15 +450,54 @@ test('release_image builds a fixed commit once, then loads what it saved', async
       rmSync(`${dir}/log`);
       return log;
     };
-    assert.deepEqual(run({ GTMWORKS_RELEASE_IMAGES: '' }), ['build -q --build-arg X=1 -t gtmworks-release:abc123 /src', 'tag gtmworks-release:abc123 localhost:5000/gtmworks:0.0.0-main']);
+    const inspect = 'image inspect gtmworks-release:abc123';
+    assert.deepEqual(run({ GTMWORKS_RELEASE_IMAGES: '' }), [inspect, 'build -q -t gtmworks-release:abc123 /src', 'tag gtmworks-release:abc123 localhost:5000/gtmworks:0.0.0-main']);
     const kept = { GTMWORKS_RELEASE_IMAGES: `${dir}/kept` };
-    assert.deepEqual(run(kept), ['build -q --build-arg X=1 -t gtmworks-release:abc123 /src', `save -o ${dir}/kept/abc123.tar gtmworks-release:abc123`, 'tag gtmworks-release:abc123 localhost:5000/gtmworks:0.0.0-main']);
-    assert.deepEqual(run(kept), [`load -q -i ${dir}/kept/abc123.tar`, 'tag gtmworks-release:abc123 localhost:5000/gtmworks:0.0.0-main']);
+    assert.deepEqual(run(kept), [inspect, 'build -q -t gtmworks-release:abc123 /src', `save -o ${dir}/kept/abc123.tar gtmworks-release:abc123`, 'tag gtmworks-release:abc123 localhost:5000/gtmworks:0.0.0-main']);
+    assert.deepEqual(run(kept), [inspect, `load -q -i ${dir}/kept/abc123.tar`, 'tag gtmworks-release:abc123 localhost:5000/gtmworks:0.0.0-main']);
+    // Already on the machine: only tagged.
+    assert.deepEqual(run({ ...kept, DOCKER_HAS: '1' }), [inspect, 'tag gtmworks-release:abc123 localhost:5000/gtmworks:0.0.0-main']);
     // A kept archive that does not load (a cut-off save) is built and saved again, then tagged.
-    assert.deepEqual(run({ ...kept, DOCKER_FAILS: 'load' }), [`load -q -i ${dir}/kept/abc123.tar`, 'build -q --build-arg X=1 -t gtmworks-release:abc123 /src', `save -o ${dir}/kept/abc123.tar gtmworks-release:abc123`, 'tag gtmworks-release:abc123 localhost:5000/gtmworks:0.0.0-main']);
+    assert.deepEqual(run({ ...kept, DOCKER_FAILS: 'load' }), [inspect, `load -q -i ${dir}/kept/abc123.tar`, 'build -q -t gtmworks-release:abc123 /src', `save -o ${dir}/kept/abc123.tar gtmworks-release:abc123`, 'tag gtmworks-release:abc123 localhost:5000/gtmworks:0.0.0-main']);
     // A failed build saves and tags nothing, and the area's own sentence names it.
     rmSync(`${dir}/kept`, { recursive: true });
-    assert.deepEqual(run({ ...kept, DOCKER_FAILS: 'build' }, 1), ['build -q --build-arg X=1 -t gtmworks-release:abc123 /src']);
+    assert.deepEqual(run({ ...kept, DOCKER_FAILS: 'build' }, 1), [inspect, 'build -q -t gtmworks-release:abc123 /src']);
+    // The release before the work sandbox skips the checks main's CI already ran, whichever area builds it.
+    const before = lib.match(/^before_sandbox_release_commit=([0-9a-f]{40})$/m)[1];
+    assert.equal(run({ GTMWORKS_RELEASE_IMAGES: '' }, 0, before)[1], `build -q --build-arg NEXT_SKIP_CHECKS=true -t gtmworks-release:${before} /src`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// #1446: on a miss CI builds the area's fixed release in a step of its own, from a checkout of that commit, so a run on
+// main can save it before the proof; an area with no fixed release builds nothing.
+test('keep_release_image builds the area\'s fixed release from its own checkout, and nothing for an area without one', () => {
+  const dir = mkdtempSync(`${tmpdir()}/keep-release-image-`);
+  try {
+    writeFileSync(`${dir}/docker`, '#!/bin/sh\necho "$*" >> "$DOCKER_LOG"\nif [ "$1" = image ]; then exit 1; fi\n');
+    writeFileSync(`${dir}/git`, '#!/bin/sh\necho "git $*" >> "$DOCKER_LOG"\n');
+    for (const tool of ['docker', 'git']) chmodSync(`${dir}/${tool}`, 0o755);
+    const run = area => {
+      const out = spawnSync('bash', ['-c', '. scripts/ci-install-lib.sh; keep_release_image "$1"', '_', area], {
+        encoding: 'utf8', env: { ...process.env, NODE_EXTRA_CA_CERTS: '', PATH: `${dir}:${process.env.PATH}`, DOCKER_LOG: `${dir}/log`, RUNNER_TEMP: dir, GTMWORKS_RELEASE_IMAGES: '' },
+      });
+      assert.equal(out.status, 0, out.stderr);
+      let log = [];
+      try { log = readFileSync(`${dir}/log`, 'utf8').trim().split('\n'); rmSync(`${dir}/log`); } catch {}
+      return log;
+    };
+    assert.deepEqual(run('first-install'), [], 'no fixed release, nothing built');
+    const previous = lib.match(/^previous_release_commit=([0-9a-f]{40})$/m)[1];
+    const source = `${dir}/release-image-${previous}`;
+    assert.deepEqual(run('update'), [
+      `git cat-file -e ${previous}^{commit}`,
+      `git worktree add --force --detach ${source} ${previous}`,
+      `image inspect gtmworks-release:${previous}`,
+      `build -q -t gtmworks-release:${previous} ${source}`,
+      `tag gtmworks-release:${previous} gtmworks-release:${previous}`,
+      `git worktree remove --force ${source}`,
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
