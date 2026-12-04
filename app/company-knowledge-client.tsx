@@ -13,10 +13,15 @@ const saved:KnowledgeOutcome[]=['companyKnowledgeSaved','companyKnowledgeCleared
 
 // One part of the Company knowledge as an Owner or a Manager sees it (#27; design-reference: sovKnowHTML, saveKnow): the
 // page with its Edit button, which turns it into a text field. Escape cancels and Ctrl or Cmd+S saves; focus goes back to
-// Edit either way. The server checks the Role again, and the page is read again once it has saved.
+// Edit either way. The server checks the Role again, and the page is read again once it has saved. The save says what
+// text the editor opened: when someone else changed the page meanwhile the server refuses it (#1359), the person's words
+// stay in the field, and the page is read again and shown under it; the next save is made over that text.
 export default function KnowledgeEditor({company,part,title,body,children}:{company:string,part:string,title:string,body:string,children:ReactNode}) {
  const {t}=useI18n(); const router=useRouter();
  const [draft,setDraft]=useState<string|null>(null); const [error,setError]=useState<KnowledgeOutcome|''>('');
+ const [opened,setOpened]=useState(body); const [behind,setBehind]=useState(false);
+ // Refused as changed, the editor takes the page as read again (shown under the field) as what it now opened.
+ if(behind&&opened!==body) setOpened(body);
  const [pending,startTransition]=useTransition();
  const editButton=useRef<HTMLButtonElement>(null); const field=useRef<HTMLTextAreaElement>(null); const moved=useRef(false);
  const editing=draft!==null; const dirty=draft!==null&&draft.trim()!==body.trim();
@@ -34,10 +39,11 @@ export default function KnowledgeEditor({company,part,title,body,children}:{comp
   document.addEventListener('click',leaving,true);
   return ()=>document.removeEventListener('click',leaving,true);
  },[dirty,t]);
- const open=()=>{ moved.current=true; setError(''); setDraft(body); };
- const close=()=>{ moved.current=true; setError(''); setDraft(null); };
+ const open=()=>{ moved.current=true; setError(''); setBehind(false); setOpened(body); setDraft(body); };
+ const close=()=>{ moved.current=true; setError(''); setBehind(false); setDraft(null); };
  const save=()=>{ if(draft===null||pending) return; startTransition(async()=>{
-  const outcome=await saveCompanyKnowledge(company,part,draft).catch(():KnowledgeOutcome=>'companyKnowledgeFailed');
+  const outcome=await saveCompanyKnowledge(company,part,opened,draft).catch(():KnowledgeOutcome=>'companyKnowledgeFailed');
+  if(outcome==='companyKnowledgeChanged') { setBehind(true); router.refresh(); }
   if(!saved.includes(outcome)) { setError(outcome); field.current?.focus(); return; }
   toast(t(outcome,title));
   // The page leaves edit mode together with the text read again, so the old text is never shown in between.
@@ -58,6 +64,7 @@ export default function KnowledgeEditor({company,part,title,body,children}:{comp
    </div>
    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" onClick={close}>{t('cancel')}</button>
     <button type="button" className="btn btn--primary btn--sm" id="know-save" disabled={pending} onClick={save}>{t('save')}</button></div>
+   {behind&&<div className="know-now">{children}</div>}
   </>:<>
    <div className="know-page__top"><h4 className="know-page__h" id="know-h">{title}</h4>
     <button ref={editButton} type="button" className="btn btn--secondary btn--sm" id="know-edit-btn" onClick={open}><SettingsIcon name="pencil"/><span>{t('knowEdit')}</span></button></div>
