@@ -75,14 +75,14 @@ test('every button on the Conversation, the board and the settings overlay is a 
 
 // The old sections the reference has no place for (#1335): the three with a newer place send an old bookmark on to it,
 // for an Administrator, a Manager and a Contributor alike, and the other seven are not found.
-const movedSections=[['history',/\/c\/rs-learning\/log$/],['connections',/\/c\/rs-learning\/settings\?section=apps$/],['recurring',/\/c\/rs-learning\/settings\?section=routines$/]] as const;
+const oldPlaces=[['history',/\/c\/rs-learning\/log$/],['connections',/\/c\/rs-learning\/settings\?section=apps$/],['recurring',/\/c\/rs-learning\/settings\?section=routines$/]] as const;
 const goneSections=['search','campaigns','library','publishing','sales','performance','strategy'];
 test('an old section\'s address leads to its newer place, or is not found, for an Administrator, a Manager and a Contributor',async({page})=>{
  test.setTimeout(120000);
  for(const email of ['omar@example.com','manager@example.com','reviewer@example.com']) {
   await page.context().clearCookies();
   await signIn(page,email,'/c/rs-learning/home');
-  for(const [path,place] of movedSections) {
+  for(const [path,place] of oldPlaces) {
    await page.goto(`/c/rs-learning/${path}`);
    await expect(page,`${email} ${path}`).toHaveURL(place);
   }
@@ -93,7 +93,8 @@ test('an old section\'s address leads to its newer place, or is not found, for a
  }
 });
 
-// A settings page's trail leads back to Settings, and the old addresses that went with their pages are not found.
+// Skills stays at its address, an old Card's address leads to the board, a settings page's trail leads back to Settings,
+// and the old settings addresses that went with their pages are not found.
 test('an old Card\'s address leads to the board, and a settings page\'s trail leads back to Settings',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/home');
  // Skills stays at its address, reached from the account menu's "More sections" (#1335 leaves it as it was).
