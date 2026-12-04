@@ -1,0 +1,6 @@
+{
+ "issue": 1357,
+ "date": "2026-12-04",
+ "en": { "title": "Undoing an archive no longer adds a run to a card", "body": "When you archive a finished card and bring it back, the card keeps only its real runs, and its activity reads “Archived” and “Restored” instead of five lines about the move." },
+ "ar": { "title": "رجوع البطاقة من الأرشيف مبقاش بيزوّد تشغيل عليها", "body": "لما تأرشف بطاقة خلصت وترجّعها، البطاقة بتفضل بالتشغيلات الحقيقية بس، والنشاط بتاعها بيقول «اتأرشفت» و«رجعت من الأرشيف» بدل خمس سطور عن النقلة." }
+}
