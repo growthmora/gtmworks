@@ -110,6 +110,6 @@ test('the sign-in of an App on the Agent\'s Apps screen still starts for an Admi
 
 test('the plugin\'s prompt section says the same, so the Agent does not try a hosted connector', async () => {
  const { connectingRule }=await import('../lib/agent-toolsets.mjs');
- assert.match(connectingRule,/Never start a hosted connector/);
+ assert.match(connectingRule,/Never use a hosted connector: no name without "mcp": true, and no action but "authorize"/);
  assert.match(connectingRule,/only on the Apps screen/);
 });

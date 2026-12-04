@@ -27,9 +27,9 @@ they refuse with a reason the Agent can say. Each act a team tool carried out is
 reads it through the same route and writes the Activity log entry with the Administrator's name.
 
 Hermes's own ``connections`` tool (#1133) is on for every Agent, and is gtmworks's in two ways: a ``pre_tool_call`` hook
-refuses whatever reaches the Nous portal, whoever asks (#1361), and the sign-in of an App on the Apps screen in a session
-no Administrator asked in, with the Apps screen's own words, and a ``post_tool_call`` hook keeps
-the port of each sign-in it left waiting, so the person's way back finishes it (connections.py).
+refuses whatever reaches the Nous portal, whoever asks (#1361), and the sign-in of an App on the Apps screen in a
+session no Administrator asked in, with the Apps screen's own words; a ``post_tool_call`` hook keeps the port of each
+sign-in it left waiting, so the person's way back finishes it (connections.py).
 
 A time zone written for an Agent reaches it with no Engine restart (#1245): the Engine's cached zone is cleared where
 the rule's section is rendered for a new session's system prompt, just before the line that names the zone, and at the
@@ -79,8 +79,9 @@ RULE = ("## Publishing and spending\n"
         "\n\n## Connecting an app\n"
         "Start an App's connection only for an App already on your Apps screen, with manage_connections action "
         "\"authorize\" and \"mcp\": true, and only when an Administrator is in this conversation. Only an Administrator "
-        "connects apps, and only on the Apps screen. Never start a hosted connector (a name without \"mcp\": true, or "
-        "the actions \"connect\" and \"reconnect\"). For any other App, ask an Administrator to add it on the Apps screen.")
+        "connects apps, and only on the Apps screen. Never use a hosted connector: no name without \"mcp\": true, and no "
+        "action but \"authorize\" (not \"status\", \"connect\" or \"reconnect\"). For any other App, ask an Administrator "
+        "to add it on the Apps screen.")
 HANDLED_TOOL = connections.TOOL
 
 # The main Agent's team tools, named in a section of its own prompt so it finds them whatever its instructions say

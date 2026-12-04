@@ -34,6 +34,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from . import apps
+
 NAME = "gtmworks"
 TOOL = "manage_connections"
 # The tool's actions on a local MCP server (tools/connectors/targets.py MCP_ACTIONS); every other action is a hosted
@@ -54,7 +56,8 @@ KEPT_SECONDS = 3600
 def refusal(args: dict | None, home: str) -> str | None:
     """Why this call of the tool is refused whoever asks, or None for the sign-in of Apps on the profile's own Apps
     screen: every target an ``"mcp": true`` App of its ``mcp_servers``, switched on or off. Read as the Engine reads the
-    call (tools/connectors/tool.py, targets.py normalize_targets); a call that cannot be read is refused."""
+    call (tools/connectors/tool.py, targets.py normalize_targets). A profile whose Apps cannot be read raises, and the hook
+    refuses (``__init__.py`` ``_pre_tool_call``)."""
     args = args if isinstance(args, dict) else {}
     if str(args.get("action") or "status").strip().lower() not in MCP_ACTIONS:
         return NOT_HERE
@@ -62,11 +65,7 @@ def refusal(args: dict | None, home: str) -> str | None:
     targets = [targets] if isinstance(targets, (str, dict)) else targets if targets is not None else []
     if not isinstance(targets, list):
         return NOT_HERE
-    try:
-        from . import apps
-        own = set(apps.named(home))
-    except Exception:  # noqa: BLE001 - a profile whose Apps cannot be read has none to sign in
-        return NOT_HERE
+    own = set(apps.named(home))
     for target in targets:
         if not (isinstance(target, dict) and target.get("mcp") and str(target.get("name") or "").strip().lower() in own):
             return NOT_HERE
