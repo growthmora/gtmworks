@@ -138,7 +138,10 @@ function PerkingFace({agent,state,named}:{agent:string,state?:AgentFaceState,nam
 const typing=/^(insertText|insertCompositionText|insertLineBreak|insertParagraph|deleteContent|deleteWord|deleteSoftLine|deleteHardLine)/;
 // The `:shortcode:` table (#1468), loaded once, at the first colon typed in any box of the page.
 let emojis:Map<string,string>|null=null; let loadingEmojis:Promise<Map<string,string>>|null=null;
-const loadEmojis=()=>loadingEmojis??=import('emojibase-data/en/shortcodes/emojibase.json').then(codes=>emojis=emojiTableOf(codes.default as Record<string,string|string[]>));
+// A load that failed (offline, a build replaced) is tried again at the next colon, and turns nothing meanwhile.
+const loadEmojis=()=>loadingEmojis??=import('emojibase-data/en/shortcodes/emojibase.json').then(codes=>emojis=emojiTableOf(codes.default as Record<string,string|string[]>),()=>{ loadingEmojis=null; return new Map<string,string>(); });
+// Where Up has walked to in the sent messages (-1: not walking), and what the box held before the walk started.
+const notWalking={at:-1,held:''};
 type SuggestionList={token:{type:string,q:string,start:number,end:number},items:Suggestion[],index:number};
 // Why a chosen image, or a set of them, cannot go with this message: the one line under the box (design-reference has
 // no such line, since it takes any file; the Engine reads images only).
@@ -170,14 +173,15 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const morph=morphed?'is-morph':'';
  useEffect(()=>{ const typed=field.current?.value; if(typed) setText(current=>current||typed); },[]);
  const caret=useRef<number|null>(null);
- // The box's own undo (#1468), the caret as it was before the browser's last edit, and where Up has walked to in
- // `history` (-1: not walking) with what the box held before it started.
- const [undo]=useState(()=>undoHistory()); const selected=useRef(0); const walk=useRef({at:-1,held:''});
+ // The box's own undo (#1468), the caret as it was before the browser's last edit, and where Up has walked to.
+ const [undo]=useState(()=>undoHistory()); const selected=useRef(0); const walk=useRef(notWalking);
  // Every text the box takes other than the person's own typing is one step of its undo, the caret put at `at`.
  function put(next:string,at:number) {
   undo.record({text,caret:field.current?.selectionStart??text.length});
-  caret.current=at; setText(next); setKey(newId()); setList(null);
+  show(next,at); walk.current=notWalking;
  }
+ // The box shows `next` with the caret at `at`, as an edit, an undo or a redo leaves it.
+ function show(next:string,at:number) { caret.current=at; setText(next); setKey(newId()); setList(null); }
  useImperativeHandle(ref,()=>({insert(sentence) {
   if(busy) return;
   const next=text.trim()?`${text.trimEnd()}\n${sentence}`:sentence;
@@ -192,7 +196,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(busy) return;
   const current={text,caret:field.current?.selectionStart??text.length};
   const next=way==='undo'?undo.undo(current):undo.redo(current); if(!next) return;
-  walk.current={at:-1,held:''}; caret.current=next.caret; setText(next.text); setKey(newId()); setList(null);
+  show(next.text,next.caret); walk.current=notWalking;
  }
  // Undo and Redo from the browser's own menu reach the box's undo too, never the browser's.
  const travelled=useRef(travel); useEffect(()=>{ travelled.current=travel; });
@@ -206,7 +210,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  function typed(event:ChangeEvent<HTMLTextAreaElement>) {
   const value=event.target.value; const at=event.target.selectionStart??value.length; const input=event.nativeEvent as InputEvent;
   undo.record({text,caret:selected.current},{typed:typing.test(input.inputType??'')});
-  walk.current={at:-1,held:''};
+  walk.current=notWalking;
   setText(value); setKey(newId()); updateList(value,at);
   if(input.inputType==='insertText'&&input.data?.includes(':')) void turnShortcode(value,at);
  }
@@ -216,7 +220,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   // Typing that went on while the table loaded is the person's: the shortcode is then left as it is.
   if(!found||!emoji||field.current?.value!==value) return;
   undo.record({text:value,caret:at});
-  caret.current=found.start+emoji.length; setText(value.slice(0,found.start)+emoji+value.slice(found.end)); setKey(newId()); setList(null);
+  show(value.slice(0,found.start)+emoji+value.slice(found.end),found.start+emoji.length);
  }
  // Up in an empty box, or while walking, takes the next older sent message; Down the next newer, then what the box held.
  function recall(older:boolean) {
@@ -224,9 +228,11 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const next=older?at+1:at-1;
   if(next>=list.length) return;
   const shown=next<0?held:list[next];
-  walk.current=next<0?{at:-1,held:''}:{at:next,held:at<0?text:held};
   if(shown!==text) put(shown,shown.length);
+  walk.current=next<0?notWalking:{at:next,held:at<0?text:held};
  }
+ // Whether Up or Down walks `history` rather than moving the caret: Up in an empty box starts, and either goes on while walking.
+ const walks=(up:boolean)=>walk.current.at>=0||(up&&!text.trim()&&!!history?.length);
  // design-reference: insertAtCaret. While a message is on its way the box keeps it, so nothing is put in.
  function insertAtCaret(insert:string) {
   const box=field.current; if(!box) return;
@@ -260,12 +266,12 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
    if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setList(null); return; }
   }
   const arrow=event.key==='ArrowUp'||event.key==='ArrowDown';
-  if(arrow&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.nativeEvent.isComposing&&!busy&&(walk.current.at>=0||(event.key==='ArrowUp'&&!text.trim()&&!!history?.length))) {
+  if(arrow&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.nativeEvent.isComposing&&!busy&&walks(event.key==='ArrowUp')) {
    event.preventDefault(); recall(event.key==='ArrowUp'); return;
   }
   if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing) { event.preventDefault(); void submit(); }
  }
- useEffect(()=>{ const box=field.current; if(caret.current===null||!box) return; box.focus(); box.setSelectionRange(caret.current,caret.current); caret.current=null; },[text]);
+ useEffect(()=>{ const box=field.current; if(caret.current===null||!box) return; box.focus(); box.setSelectionRange(caret.current,caret.current); selected.current=caret.current; caret.current=null; },[text]);
  // Recording takes the field's place, so the suggestion list and the "+" menu close as it starts (design-reference:
  // startMic calls closePlus and closePop).
  const dictation=useComposerDictation({target:voice,insert:insertAtCaret,field:()=>field.current?.focus(),onStart:()=>{ setList(null); setPlusOpen(false); }});
@@ -298,7 +304,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(drawn) { setText(''); setFiles([]); }
   const failure=await send(said,key,carried).finally(()=>{ flying.current=false; });
   setBusy(false);
-  if(failure) { setError(failure); if(drawn) { setText(said); setFiles(carried); } } else { setText(''); setFiles([]); setKey(newId()); undo.reset(); walk.current={at:-1,held:''}; }
+  if(failure) { setError(failure); if(drawn) { setText(said); setFiles(carried); } } else { setText(''); setFiles([]); setKey(newId()); undo.reset(); walk.current=notWalking; }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');

@@ -36,7 +36,11 @@ test('the table gives the emoji of each shortcode, drawn as an emoji, and nothin
  assert.equal(table.get('+1'), '👍');
  assert.equal(table.get('thumbsup'), '👍');
  // A symbol whose code point alone draws as text is given the emoji form.
- assert.equal(table.get('heart'), '❤️');
+ assert.equal(table.get('heart'), '❤\ufe0f');
+ assert.equal(table.get('hole'), '🕳\ufe0f');
+ assert.equal(table.get('copyright'), '©\ufe0f');
+ // One that draws as an emoji by itself is left as it is.
+ assert.equal(table.get('coffee'), '☕');
  assert.equal(table.get('hash'), '#️⃣');
  assert.equal(table.get('100'), '💯');
  assert.equal(table.get('not_an_emoji'), undefined);
