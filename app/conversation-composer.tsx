@@ -6,7 +6,8 @@ import { prefersReducedMotion } from '@/lib/motion';
 import { onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
 import { commandList, insertToken, tokenAtCaret } from '@/lib/composer-mentions.mjs';
 import { isRedo, isUndo, undoHistory } from '@/lib/composer-undo.mjs';
-import { completedShortcode, emojiTableOf } from '@/lib/emoji-shortcodes.mjs';
+import { completedShortcode } from '@/lib/emoji-shortcodes.mjs';
+import { loadEmojiTable, loadedEmojiTable } from '@/lib/emoji-table';
 import { useReportTyping } from '@/lib/live-runs';
 import { useI18n } from '@/lib/i18n-client';
 import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
@@ -136,10 +137,6 @@ function PerkingFace({agent,state,named}:{agent:string,state?:AgentFaceState,nam
 }
 // The browser's typing edits: consecutive ones are one undo step (#1468); a paste, a drop or a cut is a step of its own.
 const typing=/^(insertText|insertCompositionText|insertLineBreak|insertParagraph|deleteContent|deleteWord|deleteSoftLine|deleteHardLine)/;
-// The `:shortcode:` table (#1468), loaded once, at the first colon typed in any box of the page.
-let emojis:Map<string,string>|null=null; let loadingEmojis:Promise<Map<string,string>>|null=null;
-// A load that failed (offline, a build replaced) is tried again at the next colon, and turns nothing meanwhile.
-const loadEmojis=()=>loadingEmojis??=import('emojibase-data/en/shortcodes/emojibase.json').then(codes=>emojis=emojiTableOf(codes.default as Record<string,string|string[]>),()=>{ loadingEmojis=null; return new Map<string,string>(); });
 // Where Up has walked to in the sent messages (-1: not walking), what the box held before the walk started, and the
 // sent messages as they were then: one sent meanwhile does not move the walk.
 type Walk={at:number,held:string,list:readonly string[]};
@@ -180,6 +177,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // Counts the sends: a shortcode still waiting on the table when one starts is left as it was typed, so a refused send
  // keeps the text and the key it was sent with.
  const sends=useRef(0);
+ // The shortcodes completed while the emoji table loads, each with the text it was typed in and the send it came before.
+ const waiting=useRef<{value:string,found:{start:number,end:number,code:string},sent:number}[]>([]);
  // Every text the box takes other than the person's own typing is one step of its undo, the caret put at `at`.
  function put(next:string,at:number) {
   undo.record({text,caret:field.current?.selectionStart??text.length});
@@ -221,14 +220,24 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  }
  async function turnShortcode(value:string,at:number) {
   const found=completedShortcode(value,at); if(!found) return;
-  const sent=sends.current; const table=emojis??await loadEmojis(); const emoji=table.get(found.code);
-  // While the table loaded the person may have typed on after the shortcode: it still turns, and what came after it
-  // stays. A change before or inside it, or a send, leaves it as typed.
-  const now=field.current?.value??'';
-  if(!emoji||sent!==sends.current||now.slice(0,found.end)!==value.slice(0,found.end)) return;
-  const typedOn=now!==value; const caretAt=field.current?.selectionStart??now.length;
-  undo.record({text:now,caret:caretAt});
-  show(now.slice(0,found.start)+emoji+now.slice(found.end),typedOn&&caretAt>=found.end?caretAt-(found.end-found.start)+emoji.length:found.start+emoji.length);
+  waiting.current.push({value,found,sent:sends.current});
+  turnWaiting(loadedEmojiTable()??await loadEmojiTable());
+ }
+ // The shortcodes waiting on the table turn together, the last first so each one's place holds. While the table loaded
+ // the person may have typed on after one: it still turns, and what came after it stays. A change before or inside it,
+ // or a send since, leaves it as typed.
+ function turnWaiting(table:Map<string,string>) {
+  const list=waiting.current; waiting.current=[];
+  const now=field.current?.value??''; let next=now; let caretAt=field.current?.selectionStart??now.length;
+  for(const {value,found,sent} of [...list].sort((one,other)=>other.found.start-one.found.start)) {
+   const emoji=table.get(found.code);
+   if(!emoji||sent!==sends.current||now.slice(0,found.end)!==value.slice(0,found.end)) continue;
+   next=next.slice(0,found.start)+emoji+next.slice(found.end);
+   if(caretAt>=found.end) caretAt-=found.end-found.start-emoji.length;
+  }
+  if(next===now) return;
+  undo.record({text:now,caret:field.current?.selectionStart??now.length});
+  show(next,caretAt);
  }
  // Up in an empty box, or while walking, takes the next older sent message; Down the next newer, then what the box held.
  function recall(older:boolean) {
@@ -327,7 +336,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   <div className="composer__row">
    {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) setList(null); setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} pickFile={()=>picker.current?.click()} insert={insertAtCaret}/>}
    <textarea ref={field} className="composer__input" dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&!dictation.recording?`${listId}-${list.index}`:undefined}
-    onChange={typed} onSelect={event=>{ selected.current=event.currentTarget.selectionStart; }} onKeyDown={typeKeys} onFocus={()=>void loadEmojis()}/>
+    onChange={typed} onSelect={event=>{ selected.current=event.currentTarget.selectionStart; }} onKeyDown={typeKeys} onFocus={()=>void loadEmojiTable()}/>
    {dictation.recording&&dictation.wave}
    {dictation.recording&&dictation.clock}
    {voice?dictation.button:<button type="button" className="composer__btn composer__mic" aria-disabled="true" aria-label={`${t('chatDictation')} · ${t('soon')}`} title={t('soon')}><ShellIcon name="mic"/></button>}
