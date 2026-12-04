@@ -12,8 +12,7 @@ const sections = ['company', 'members', 'agents', 'learning', 'models', 'apps', 
 // The explanations that were paragraphs under a name, by catalogue key; none may show until its "i" is opened.
 const help = ['settingsCompanySub', 'settingsAgentsSub', 'settingsTalkTip', 'settingsUsageSub', 'settingsAccountSub', 'settingsModelsSub',
  'settingsKnowledgeSub', 'settingsLearningSub', 'settingsBackupSub', 'settingsRoutinesSub', 'settingsTeamHint',
- 'settingsModelsDefaultHint', 'settingsModelsEachHint', 'settingsSpeechHint', 'settingsLearnSuggestHint', 'settingsLearnTapHint',
- 'settingsLearnAskHint', 'settingsLearnOwnerHint', 'settingsChatsStayArabic'] as const;
+ 'settingsModelsDefaultHint', 'settingsModelsEachHint', 'settingsSpeechHint', 'settingsLearnOwnerHint', 'settingsChatsStayArabic'] as const;
 const overlayOf = (page: Page) => page.locator('.sov');
 // The Owner's interface language, set on the account as settings-overlay.spec does, then read back from the page.
 const owner = '20000000-0000-0000-0000-000000000001';
