@@ -69,3 +69,17 @@ test('a shortcode still waiting when its message is sent is left as typed, and T
  expect(send.mock.calls[1].slice(0, 2)).toEqual(send.mock.calls[0].slice(0, 2));
  expect(send.mock.calls[1][0]).toBe('thanks :smile:');
 });
+
+test('a shortcode that turns after the person has moved to another field leaves the focus in that field', async () => {
+ const { field } = await box();
+ await userEvent.type(field, 'hi :smile:');
+ const other = await render(<label>Elsewhere<input/></label>);
+ const elsewhere = other.getByRole('textbox', { name: 'Elsewhere' });
+ await elsewhere.click();
+ held.release();
+ await expect.element(field).toHaveValue('hi 😄');
+ await expect.element(elsewhere).toHaveFocus();
+ await userEvent.keyboard('ok');
+ await expect.element(elsewhere).toHaveValue('ok');
+ await expect.element(field).toHaveValue('hi 😄');
+});

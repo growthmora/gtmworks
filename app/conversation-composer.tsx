@@ -171,7 +171,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  if(shape!==shapeShown) { setShapeShown(shape); setMorphed(true); }
  const morph=morphed?'is-morph':'';
  useEffect(()=>{ const typed=field.current?.value; if(typed) setText(current=>current||typed); },[]);
- const caret=useRef<number|null>(null);
+ const caret=useRef<number|null>(null); const focusing=useRef(true);
  // The box's own undo (#1468), the caret as it was before the browser's last edit, and where Up has walked to.
  const [undo]=useState(()=>undoHistory()); const selected=useRef(0); const walk=useRef(notWalking);
  // Counts the sends: a shortcode still waiting on the table when one starts is left as it was typed, so a refused send
@@ -185,7 +185,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   show(next,at); walk.current=notWalking;
  }
  // The box shows `next` with the caret at `at`, as an edit, an undo or a redo leaves it.
- function show(next:string,at:number) { caret.current=at; setText(next); setKey(keyFor(next)); setList(null); }
+ // A shortcode turned after the person has moved to another field (`focus` false) leaves the focus where they put it.
+ function show(next:string,at:number,focus=true) { caret.current=at; focusing.current=focus; setText(next); setKey(keyFor(next)); setList(null); }
  // A refused send's text and key (#877): whenever the box holds that same text again (an undo, a redo, a word typed and
  // taken back) it keeps that key, so Try again replays the Run the Engine may have started rather than a second one.
  const refused=useRef<{text:string,key:string}|null>(null);
@@ -244,7 +245,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   }
   if(next===now) return;
   undo.record({text:now,caret:field.current?.selectionStart??now.length});
-  show(next,caretAt);
+  show(next,caretAt,document.activeElement===field.current);
  }
  // Up in an empty box, or while walking, takes the next older sent message; Down the next newer, then what the box held.
  function recall(older:boolean) {
@@ -295,7 +296,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   }
   if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing) { event.preventDefault(); void submit(); }
  }
- useEffect(()=>{ const box=field.current; if(caret.current===null||!box) return; box.focus(); box.setSelectionRange(caret.current,caret.current); selected.current=caret.current; caret.current=null; },[text]);
+ useEffect(()=>{ const box=field.current; if(caret.current===null||!box) return; if(focusing.current) box.focus(); box.setSelectionRange(caret.current,caret.current); selected.current=caret.current; caret.current=null; },[text]);
  // Recording takes the field's place, so the suggestion list and the "+" menu close as it starts (design-reference:
  // startMic calls closePlus and closePop).
  const dictation=useComposerDictation({target:voice,insert:insertAtCaret,field:()=>field.current?.focus(),onStart:()=>{ setList(null); setPlusOpen(false); }});
