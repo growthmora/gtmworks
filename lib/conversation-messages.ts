@@ -11,7 +11,7 @@ import { pictureType } from './file-preview.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
-import { isDiscardedRow, isStopRow, stoppedTurn } from './stopped-turn';
+import { isCutRow, isStopRow, stoppedTurn } from './stopped-turn';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
@@ -149,7 +149,7 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
    const {files,missed}=words?namedFiles(words,idOf(words),profile):{files:[],missed:[]};
    const cards=questions.map(asked=>({kind:'reply' as const,card:{id:Number.parseInt(createHash('sha1').update(`stopped-question:${turnKey(turn)}:${asked.key}`).digest('hex').slice(0,10),16),
     kind:'question' as const,title:asked.question,question:asked.question,choices:asked.choices,multiple:asked.multiple,state:'closed' as const}}));
-   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:words?replyText(words):'',created_at:atOf(message),turn:turnKey(turn),stopped:true,...(isDiscardedRow(message)?{discarded:true as const}:{}),
+   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:words?replyText(words):'',created_at:atOf(message),turn:turnKey(turn),stopped:true,...(isCutRow(message)?{cut:true as const}:{}),
     steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(cards.length?{cards}:{})});
    continue;
   }

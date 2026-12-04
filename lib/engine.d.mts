@@ -12,7 +12,7 @@ export type PermissionChoice='once'|'always'|'deny';
 // `allows` is what an "always" answer keeps among the profile's standing permissions (#166), none when it is not offered.
 export type RunPermission={id:string,description:string,command:string,choices:PermissionChoice[],allows?:string[]};
 // `said`: what the Agent wrote in the message that paused the Run on its question or permission (#647), as its words.
-export type RunState={state:'running'|'completed'|'failed'|'stopped'|'lost'|'paused'|'unreachable',lost?:string,queued?:true,reply:string|null,session:string|null,usage:RunUsage|null,question?:RunQuestion|null,permission?:RunPermission|null,said?:string,noModel?:true,modelRefused?:'credit'|'key'|'model'|'access',resetsAt?:string,served?:ModelChoice,chosen?:ModelChoice,delivery?:string};
+export type RunState={state:'running'|'completed'|'failed'|'stopped'|'lost'|'paused'|'unreachable',discardId?:string,queued?:true,reply:string|null,session:string|null,usage:RunUsage|null,question?:RunQuestion|null,permission?:RunPermission|null,said?:string,noModel?:true,modelRefused?:'credit'|'key'|'model'|'access',resetsAt?:string,served?:ModelChoice,chosen?:ModelChoice,delivery?:string};
 // An Agent's team chat is its Engine Bot Chat (#1027): the profile marked a Bot with the Agent's name, and the one chat
 // found or made on its Run API.
 export type BotChatMark='marked'|'missing'|'refused'|'unreachable'|'failed';
@@ -101,8 +101,8 @@ export type Engine={
  dictation?():Promise<DictationSettings>,
  read(run:string):Promise<RunState>,
  stop(run:string):Promise<boolean>,
- // A turn lost in an Engine restart (#1407), discarded with the id its read named (`lost`), so the Runs behind it run.
- discard?(run:string,lost:string):Promise<'discarded'|'stale'|'unreachable'>,
+ // A turn lost in an Engine restart (#1407), discarded with the id its read named (`discardId`), so the Runs behind it run.
+ discard?(run:string,discardId:string):Promise<'discarded'|'stale'|'unreachable'>,
  answer(run:string,question:string,text:QuestionAnswer):Promise<AnsweredQuestion>,
  permit(run:string,permission:string,choice:PermissionChoice):Promise<AnsweredPermission>,
  permitAlways(run:string,permission:string):Promise<{state:AnsweredPermission,kept:string[]}>,

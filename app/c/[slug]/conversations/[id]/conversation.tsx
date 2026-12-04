@@ -16,7 +16,7 @@ import { useReplyWait } from '@/lib/waits';
 import { useSentIntoNewChat } from '@/lib/arrivals';
 import type { LiveRun } from '@/app/run-activity';
 import type { LiveMade } from '@/lib/made-agents.mjs';
-import type { LiveDelta, LiveLine } from '@/lib/live-steps.mjs';
+import type { LiveDelta, LiveHeld, LiveLine } from '@/lib/live-steps.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
 import type { RunEnd } from '@/lib/run-outcome.mjs';
 import { ReplyCard } from '@/app/reply-card';
@@ -342,7 +342,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
  const [unfinished,setUnfinished]=useState<Unfinished|null>(null);
  // A turn the Engine lost in a restart (#1407): the Run of that turn, which holds this Conversation's later messages back
  // until its person discards it. Told by the live read, which then ends; cleared once a read follows a Run again.
- const [lost,setLost]=useState<string|null>(null);
+ const [lostRun,setLostRun]=useState<string|null>(null);
  // The Runs whose live read has begun (#877): a message the Engine queued waits until its own Run is one of them.
  const [begun,setBegun]=useState<ReadonlySet<string>>(()=>new Set());
  // Whether a live read is on, the one looking for the next Run included: none on, the row holds no Run that works.
@@ -371,7 +371,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
   // The Run the read follows, as its view lines name it, and the Run a terminal line names when no view came first.
   let readRun:string|null=null; let endRun:string|null=null;
   const read=async(failures:number):Promise<void>=>{
-   let end:string|null=null; let said=''; let told:Unfinished|null=null; let paused:string|null=null;
+   let end:string|null=null; let said=''; let told:Unfinished|null=null; let heldBy:string|null=null;
    try {
     // A read again names the open card this page still draws, so the server settles it if the Engine stopped waiting.
     const held=heldRef.current&&!heldRef.current.settled?`&held=${heldRef.current.card.kind}&heldId=${encodeURIComponent(heldRef.current.card.id)}`:'';
@@ -387,8 +387,8 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
       if(done) break;
       buffer+=value;
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
-       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveAskingLine|LiveMade|{paused:{run:string}}; buffer=buffer.slice(at+1);
-       if('paused' in line&&typeof line.paused==='object'&&line.paused) paused=line.paused.run;
+       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveAskingLine|LiveMade|LiveHeld; buffer=buffer.slice(at+1);
+       if('heldBy' in line) heldBy=line.heldBy.run;
        else if('end' in line) {
         end=line.end; const named=(line as {run?:unknown}).run; endRun=typeof named==='string'?named:null;
         told='outcome' in line&&line.outcome?line as Unfinished:null;
@@ -406,7 +406,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
        }
        else if('settled' in line) settle(line.settled);
        else if('made' in line) routerRef.current.refresh();
-       else { readRun=line.run; namedRunRef.current(line.run); if(line.steps.length||line.now) seen=true; setView(line); setWorking(true); setLost(null); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run])); }
+       else { readRun=line.run; namedRunRef.current(line.run); if(line.steps.length||line.now) seen=true; setView(line); setWorking(true); setLostRun(null); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run])); }
       }
      }
     }
@@ -414,13 +414,13 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
    if(stopped.signal.aborted) return;
    // The Conversation waits behind a turn the Engine lost (#1407): nothing works until its person discards it, and the
    // messages sent after it stay drawn as sent, since the Engine keeps them and runs them once it is discarded.
-   if(paused) {
+   if(heldBy) {
     reading.current=null; again.current=false; setView(null); setReply(''); setAsking(null);
-    setWorking(false); setFollowing(false); setLost(paused);
+    setWorking(false); setFollowing(false); setLostRun(heldBy);
     return;
    }
-   if(end==='ended'||end==='gone'||end==='none') setLost(null);
    if(end==='ended'||end==='gone'||end==='none') {
+    setLostRun(null);
     // The end and its message are the person's at once, whatever the session read does: a read that cannot answer must
     // not keep the Agent thinking (#1101).
     const settleEnd=()=>{
@@ -473,7 +473,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
  // had already let the row go. That read is what lets the live turn go, so it goes on.
  useEffect(()=>()=>{ reading.current?.abort(); reading.current=null; },[follow]);
  useEffect(()=>{ if(open) follow(false,!mineRef.current); },[open,follow]);
- return {view,reply,working,unfinished,follow,begun,following,asking,settle,lost};
+ return {view,reply,working,unfinished,follow,begun,following,asking,settle,lostRun};
 }
 
 // The card the open Run waits on (#878), drawn as every card of a reply is (app/reply-card.tsx): a question, or a
@@ -620,8 +620,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   });
   // Behind a turn the Engine lost (#1407) nothing works on the messages sent after it: they are drawn as sent, by their
   // time, with no working Agent, until the lost turn is discarded and they run.
-  const keptEnded=run.lost?sent.waiting.map(message=>message.ended?message:{...message,ended:true as const,behind:undefined}):sent.waiting.filter(message=>message.ended);
-  const activeSends=run.lost?[]:sent.waiting.filter(message=>!message.ended);
+  const held=(message:typeof sent.waiting[number])=>!!run.lostRun&&!message.ended&&!message.posting;
+  const keptEnded=sent.waiting.flatMap(message=>message.ended?[message]:held(message)?[{...message,ended:true as const,behind:undefined}]:[]);
+  const activeSends=sent.waiting.filter(message=>!message.ended&&!held(message));
   // A kept message takes its place by its time among the session's own, which keep the Engine's order; active sends are
   // last (#1101).
   const merged=page?asked:[];
@@ -632,7 +633,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const base=page?{...record,messages:[...merged,...activeSends],pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
- },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,run.lost,retryRuns]);
+ },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,run.lostRun,retryRuns]);
  // Stop and a typed answer go to the Run the page follows (#878): only its person writes here (`writer`).
  const followed=run.view?.run??run.asking?.card.run??null;
  const waiting=run.asking&&!run.asking.settled?run.asking.card:null;
@@ -703,7 +704,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // A kept message newer than the session's last one is the one a person means to retry; it was never stored, so the
  // no-reply action on the older message is not offered (#1101).
  const keptNewer=sent.waiting.some(message=>message.ended&&message.created_at>(said?.created_at??''));
- const noReply=writer&&engine.mode==='engine'&&said?.author==='person'&&!run.following&&!run.working&&!run.lost&&!sent.waiting.some(message=>!message.ended)&&!keptNewer;
+ const noReply=writer&&engine.mode==='engine'&&said?.author==='person'&&!run.following&&!run.working&&!run.lostRun&&!sent.waiting.some(message=>!message.ended)&&!keptNewer;
  const [asking,setAsking]=useState(false);
  // One send key per message left with no reply: a second press after an answer that was lost replays that Run.
  const againKeys=useRef(new Map<number,string>());
@@ -743,9 +744,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // as they run; the session then holds the turn closed. A turn already let go (another tab's Discard) reads the same.
  const [discarding,setDiscarding]=useState(false);
  const discardLost=async()=>{
-  if(!run.lost||discarding) return;
+  if(!run.lostRun||discarding) return;
   setDiscarding(true);
-  const failure=await postMessage({company,conversation:conversation.id,run:run.lost,intent:'discard'});
+  const failure=await postMessage({company,conversation:conversation.id,run:run.lostRun,intent:'discard'});
   setDiscarding(false);
   if(failure) { toast(t(failure),{icon:'alert'}); return; }
   void engine.refresh();
@@ -766,7 +767,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>run.follow()} details={!!agent} live={{...(stored?{view:null,reply:'',working:false}:{view:run.view,reply:run.reply,working:run.working,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
    ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,again:asking||!run.unfinished?.run||retried?.run!==run.unfinished.run?undefined:()=>void askAgain()}}/>}
-  {run.lost&&<p className="note convo-status" role="alert" data-outcome="lost">{c('conversationTurnLost',conversation.agent_name)}{writer&&<> <button type="button" className="link-btn" disabled={discarding} onClick={()=>void discardLost()}>{c('conversationDiscard')}</button></>}</p>}
+  {run.lostRun&&<p className="note convo-status" role="alert" data-outcome="lost">{c('conversationTurnLost',conversation.agent_name)}{writer&&<> <button type="button" className="link-btn" disabled={discarding} onClick={()=>void discardLost()}>{c('conversationDiscard')}</button></>}</p>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}
   {engine.failed&&engine.page&&<p className="note convo-status" role="alert" data-outcome="refresh" data-refresh>{c('conversationNoRefresh')} <button type="button" className="link-btn" onClick={engine.refresh}>{c('conversationTryAgain')}</button></p>}
  </div></div>;

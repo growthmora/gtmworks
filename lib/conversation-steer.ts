@@ -55,12 +55,14 @@ export async function discardLostTurn(db:Database,steer:Steer):Promise<{discarde
  const read=await target.engine.runs.read(steer.run);
  if(read.state==='unreachable') return {error:'conversationEngineNotReached',status:502};
  if(read.session!==found.hermes_session_id) return {error:'conversationNotFound',status:404};
- if(read.state!=='paused'||!read.lost) return {discarded:read.state==='stopped'};
- const discarded=await target.engine.runs.discard?.(steer.run,read.lost);
+ if(read.state!=='paused'||!read.discardId) return {discarded:read.state==='stopped'};
+ const discarded=await target.engine.runs.discard?.(steer.run,read.discardId)??'unreachable';
  if(discarded==='unreachable') return {error:'conversationEngineNotReached',status:502};
+ // The Engine refused it while the turn was still lost: the person is told, and the note stays.
+ if(discarded==='stale') return {error:'conversationFailed',status:409};
  // The row lets the turn go, if it still held it: the Engine ended it.
- if(discarded==='discarded') await db.rpc('end_conversation_run',{conversation:steer.conversation,run:steer.run});
- return {discarded:discarded==='discarded'};
+ await db.rpc('end_conversation_run',{conversation:steer.conversation,run:steer.run});
+ return {discarded:true};
 }
 
 // An answer to the question the Run waits on: a pick (a choice's index), several picks on a question that takes several,

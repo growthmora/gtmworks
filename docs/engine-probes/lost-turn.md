@@ -51,8 +51,9 @@ acknowledgement (`resolveUnknownRun`); the contract calls the turn `paused` and 
 the Run of the newest message the session holds. The live read (`app/api/conversation-live`) tells the page, which says
 the reply was lost with Discard (`app/c/[slug]/conversations/[id]/conversation.tsx`); Discard is the Conversation's
 `discard` intent (`lib/conversation-steer.ts`), checked against the Run's own record and the row's session. Once
-discarded, the Runs behind it are followed by their records, as their events already ended. The boundary row is drawn
-as a lost and discarded turn, not a stopped one (`lib/stopped-turn.ts`). gtmworks stores nothing of it.
+discarded, the Runs behind it are followed by their records, as their events already ended. The boundary row, which the
+Engine also writes for a turn that failed after its calls, is drawn as a reply that did not finish, not a stopped one
+(`lib/stopped-turn.ts`). gtmworks stores nothing of it.
 
 ## The probe's lines
 

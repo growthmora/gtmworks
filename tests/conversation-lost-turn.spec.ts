@@ -62,12 +62,12 @@ test('a reply lost in an Engine restart says so with Discard, also after a reloa
  // A message sent now waits behind the lost turn, as the Engine keeps it: drawn as sent, with no reply and no "No reply".
  await send(page,'Are you there?');
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Are you there?'})).toHaveCount(1);
+ // The row still holds the lost turn and the message behind it: the Engine runs that message once the turn is discarded.
+ await expect.poll(()=>fake.settings.runs.at(-1)?.input,{timeout:20000}).toBe('Are you there?');
+ await expect.poll(()=>list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{timeout:20000}).toEqual([lost.id,fake.settings.runs.at(-1)!.id]);
  await expect(line).toBeVisible({timeout:20000});
- await page.waitForTimeout(1500);
  await expect(page.locator('.msg[data-author=agent]')).toHaveCount(0);
  await expect(page.locator('[data-outcome=no-reply]')).toHaveCount(0);
- // The row still holds the lost turn and the message behind it: the Engine runs that message once the turn is discarded.
- expect(list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs).toEqual([lost.id,fake.settings.runs.at(-1)!.id]);
  await page.reload();
  await expect(lostLine(page)).toBeVisible({timeout:30000});
  await expect(page.locator('[data-outcome=no-reply]')).toHaveCount(0);
@@ -75,13 +75,13 @@ test('a reply lost in an Engine restart says so with Discard, also after a reloa
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Are you there\?/,{timeout:30000});
  await expect(lostLine(page)).toHaveCount(0);
  expect(fake.settings.unknownResolutions.map(each=>[each.run,JSON.parse(each.body)]),'the Engine\'s own acknowledgement, naming the lost turn').toEqual([[lost.id,{admission_id:`adm${lost.id.slice(-12)}`,execution_generation:1}]]);
- // The session closes the discarded turn with the Engine's own row, drawn as lost and discarded, never as stopped.
- await expect(page.locator('[data-outcome=discarded]')).toHaveText(/Lead lost this reply when the Engine restarted, and it was discarded/);
+ // The session closes the discarded turn with the Engine's own row, drawn as a reply that did not finish, never as stopped.
+ await expect(page.locator('[data-outcome=cut]')).toHaveText(/Lead’s reply didn’t finish. Some of its steps may already have run./);
  await expect(page.locator('[data-outcome=stopped]')).toHaveCount(0);
  await expect.poll(()=>list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{timeout:20000}).toEqual([]);
  await page.reload();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Are you there\?/,{timeout:30000});
- await expect(page.locator('[data-outcome=discarded]')).toBeVisible();
+ await expect(page.locator('[data-outcome=cut]')).toBeVisible();
  await expect(lostLine(page)).toHaveCount(0);
 });
 

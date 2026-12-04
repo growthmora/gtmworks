@@ -4,7 +4,7 @@
   "conversationNotSent": "ما اتبعتتش",
   "conversationNoReply": "مفيش رد",
   "conversationTurnLost": "{0} ضيّع الرد ده لما المحرك اشتغل من الأول. شيله، و{0} يكمّل على الرسايل اللي بعتها بعده.",
-  "conversationTurnDiscarded": "{0} ضيّع الرد ده لما المحرك اشتغل من الأول، واتشال. ممكن تكون شوية من خطواته اتعملت.",
+  "conversationTurnCut": "رد {0} مكملش. ممكن تكون شوية من خطواته اتعملت خلاص.",
   "conversationDiscard": "شيله",
   "conversationNoRefresh": "مقدرناش نحدّث. بنعرض آخر حاجة اتقرت.",
   "conversationEngineSummary": "ملخص المحرك للرسايل الأقدم",

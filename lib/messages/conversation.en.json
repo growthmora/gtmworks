@@ -4,7 +4,7 @@
   "conversationNotSent": "Not sent",
   "conversationNoReply": "No reply",
   "conversationTurnLost": "{0} lost this reply when the Engine restarted. Discard it, and {0} goes on with the messages you sent after it.",
-  "conversationTurnDiscarded": "{0} lost this reply when the Engine restarted, and it was discarded. Some of its steps may have run.",
+  "conversationTurnCut": "{0}’s reply didn’t finish. Some of its steps may already have run.",
   "conversationDiscard": "Discard",
   "conversationNoRefresh": "Couldn’t refresh. Showing what was last read.",
   "conversationEngineSummary": "The Engine’s summary of earlier messages",

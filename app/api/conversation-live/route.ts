@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { agentEngine, companyEngine } from '@/lib/engine/handle.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { liveLines, type LiveDelta, type LiveLine } from '@/lib/live-steps.mjs';
+import { liveLines, type LiveDelta, type LiveHeld, type LiveLine } from '@/lib/live-steps.mjs';
 import { runEnd, type RunEnd } from '@/lib/run-outcome.mjs';
 import { ranOutAccounts } from '@/lib/ran-out-accounts.mjs';
 import { placedName, readProviderNames } from '@/lib/provider-names.mjs';
@@ -27,11 +27,10 @@ import { pausedTurn } from '@/lib/paused-turn.mjs';
 // Between them (#878), what the Run waits on its person for, a question or a request to act, with the choices of the
 // request this person's Role may send (permission_choices: "Always allow" for an Owner and a Manager only), and how it
 // settled (lib/conversation-live.mjs).
-// A turn the Engine lost in a restart (#1407, lib/paused-turn.mjs) is the Run followed, or holds it back: `{paused}` names
+// A turn the Engine lost in a restart (#1407, lib/paused-turn.mjs) is the Run followed, or holds it back: `{heldBy}` names
 // that turn's Run, the read ends, and the page offers its Discard. The row keeps every Run it holds, since the Engine
 // runs the ones behind it once the lost one is discarded.
-type Paused={paused:{run:string}};
-type Line=LiveLine|LiveDelta|LiveAskingLine|LiveMade|Paused;
+type Line=LiveLine|LiveDelta|LiveAskingLine|LiveMade|LiveHeld;
 // no-transform: the server's compression would hold the lines back until enough of them came.
 const headers={'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'};
 const refuse=(error:string,status:number)=>NextResponse.json({error},{status,headers:{'Cache-Control':'no-store'}});
@@ -89,11 +88,11 @@ export async function GET(request:NextRequest) {
  };
  // The end as this route tells it names its Run (#1101), so the page lets go of the message that Run carried.
  type Told=RunEnd&{run?:string};
- const told=async():Promise<Told|Paused|null>=>{
+ const told=async():Promise<Told|LiveHeld|null>=>{
   try {
    const read=await engine.runs.read(run);
-   const paused=await pausedTurn(engine,{run,read,session:found.hermes_session_id});
-   if(paused) return {paused};
+   const heldBy=await pausedTurn(engine,{run,read,session:found.hermes_session_id});
+   if(heldBy) return {heldBy};
    const end=runEnd(read); if(end) await logged(read); const settled=await named(end,read.chosen); return settled?{...settled,run}:settled;
   } catch { return null; }
  };
@@ -124,7 +123,7 @@ export async function GET(request:NextRequest) {
   };
   const main=target.agent.main===true;
   const settled=await told();
-  if(settled&&'paused' in settled) return only(settled);
+  if(settled&&'heldBy' in settled) return only(settled);
   if(settled) {
    await db.rpc('end_conversation_run',{conversation,run});
    // A Run that ended before this read began is never followed: its own connections call is kept here, so the link in its
@@ -157,7 +156,7 @@ export async function GET(request:NextRequest) {
       for(let tries=0;value.end==='ended'&&!read&&(behind?!stopped.signal.aborted:tries<3);tries++) { await new Promise(resolve=>setTimeout(resolve,behind?1000:300)); read=await told(); }
       value=read??value;
      }
-     if('paused' in value&&typeof value.paused==='object') { controller.enqueue(line(value)); controller.close(); return; }
+     if('heldBy' in value) { controller.enqueue(line(value)); controller.close(); return; }
      if('end' in value&&(value.end==='ended'||value.end==='gone')) {
       await db.rpc('end_conversation_run',{conversation,run});
       // The Run's own connections call, kept once more at its end: the answer is surely in the session by now.
