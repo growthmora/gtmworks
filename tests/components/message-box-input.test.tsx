@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import type { ComponentProps } from 'react';
+import { act, type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { cdp, userEvent } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
@@ -164,4 +164,25 @@ test('after a refused send, the same text brought back by an undo and a redo is 
  await screen.getByRole('button', { name: 'Try again' }).click();
  await expect.poll(() => send.mock.calls.length).toBe(2);
  expect(send.mock.calls[1].slice(0, 2)).toEqual(send.mock.calls[0].slice(0, 2));
+});
+
+test('after a refused send, the same text with a file added is a new message, sent with a key of its own', async () => {
+ const send = vi.fn<Send>(async () => 'conversationHermesFailed');
+ const screen = await box({ send });
+ const field = fieldOf(screen);
+ await userEvent.type(field, 'hello');
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
+ const carried = new DataTransfer();
+ carried.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'shot.png', { type: 'image/png' }));
+ await act(async () => { input.files = carried.files; input.dispatchEvent(new Event('change', { bubbles: true })); });
+ // A word typed and taken back brings the refused text again, but not the refused message: it has a file now.
+ await userEvent.type(field, '!{Backspace}');
+ await expect.element(field).toHaveValue('hello');
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(2);
+ expect(send.mock.calls[1][0]).toBe('hello');
+ expect(send.mock.calls[1][2]).toHaveLength(1);
+ expect(send.mock.calls[1][1]).not.toBe(send.mock.calls[0][1]);
 });

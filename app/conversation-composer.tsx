@@ -187,10 +187,14 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // The box shows `next` with the caret at `at`, as an edit, an undo or a redo leaves it.
  // A shortcode turned after the person has moved to another field (`focus` false) leaves the focus where they put it.
  function show(next:string,at:number,focus=true) { caret.current=at; focusing.current=focus; setText(next); setKey(keyFor(next)); setList(null); }
- // A refused send's text and key (#877): whenever the box holds that same text again (an undo, a redo, a word typed and
- // taken back) it keeps that key, so Try again replays the Run the Engine may have started rather than a second one.
- const refused=useRef<{text:string,key:string}|null>(null);
- const keyFor=(next:string)=>refused.current?.text===next?refused.current.key:newId();
+ // A refused send's text, files and key (#877): whenever the box holds that same message again (an undo, a redo, a word
+ // typed and taken back, a file added and taken off) it keeps that key, so Try again replays the Run the Engine may have
+ // started rather than a second one. Any other message is a new one, with a key of its own.
+ const refused=useRef<{text:string,files:readonly File[],key:string}|null>(null);
+ const keyFor=(next:string,nextFiles:readonly File[]=files)=>{
+  const was=refused.current;
+  return was&&was.text===next&&was.files.length===nextFiles.length&&was.files.every((file,at)=>file===nextFiles[at])?was.key:newId();
+ };
  useImperativeHandle(ref,()=>({insert(sentence) {
   if(busy) return;
   const next=text.trim()?`${text.trimEnd()}\n${sentence}`:sentence;
@@ -307,12 +311,13 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const picked=Array.from(event.target.files??[]); event.target.value='';
   if(!picked.length) return;
   const next=[...files,...picked]; const problem=conversationFilesProblem(next,text);
-  if(problem) setError(refusalOf(problem)); else { setError(''); setFiles(next); }
+  if(problem) setError(refusalOf(problem)); else { setError(''); setFiles(next); setKey(keyFor(text,next)); }
   field.current?.focus();
  }
  // design-reference: unattach. The cross takes one off and gives the focus back to the field.
  function remove(index:number) {
-  setFiles(current=>current.filter((_,at)=>at!==index)); field.current?.focus();
+  const next=files.filter((_,at)=>at!==index);
+  setFiles(next); setKey(keyFor(text,next)); field.current?.focus();
  }
  // An inert box (behind the phone drawer) leaves the request to the frame, which focuses it once the drawer has closed.
  useEffect(()=>{ const take=()=>{ if(field.current&&!field.current.closest('[inert]')&&takeComposerFocus(search?`${pathname}?${search}`:pathname)) field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
@@ -329,7 +334,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(drawn) { setText(''); setFiles([]); }
   const failure=await send(said,key,carried).finally(()=>{ flying.current=false; });
   setBusy(false);
-  if(failure) { setError(failure); refused.current={text:said,key}; if(drawn) { setText(said); setFiles(carried); } } else { setText(''); setFiles([]); setKey(newId()); undo.reset(); refused.current=null; }
+  if(failure) { setError(failure); refused.current={text:said,files:carried,key}; if(drawn) { setText(said); setFiles(carried); } } else { setText(''); setFiles([]); setKey(newId()); undo.reset(); refused.current=null; }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');
