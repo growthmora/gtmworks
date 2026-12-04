@@ -41,7 +41,7 @@ test('the Owner edits the standing instructions, saves them, and each save is on
  const field=overlay.locator('#set-instr'), count=overlay.locator('#set-instr-count'), bar=overlay.locator('#dp-savebar');
  await expect(field).toHaveValue('You are Lead.\nWrite short posts.');
  await expect(count).toHaveText(/^[0-9,]+\s*\/\s*20,000$/);
- // The boxes are as tall as settings.css asks, not one line of the shell's single-line input (#1454).
+ // The boxes are as tall as their multi-line rule asks (app/shell.css), not one line of the single-line input (#1454).
  const height=async(box:ReturnType<Page['locator']>)=>(await box.boundingBox())?.height??0;
  expect(await height(overlay.locator('#set-desc'))).toBeGreaterThanOrEqual(88);
  expect(await height(field)).toBeGreaterThanOrEqual(136);
