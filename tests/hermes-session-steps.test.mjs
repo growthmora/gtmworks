@@ -227,3 +227,17 @@ test('no finished step reads tool_call, and a tool search keeps its own name wit
    ['tool_search','schedule','done'],['tool_describe',null,'started'],['web_search','Excel courses','done']]);
  } finally { await fake.close(); }
 });
+
+test('a call left out of a connector batch does not move the others\' results, and a direct call\'s queries are no preview',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-bx',{profile,messages:[
+   user(1000,'Mail them'),
+   asked(1001,[call('x1','tool_call',{calls:[{name:'connectors__gmail__send',arguments:{text:'Hello Mona'}},{name:'ask hermes',arguments:{}},{name:'connectors__gmail__send',arguments:{text:'Hello Karim'}}]}),call('x2','web_search',{queries:['a']})]),
+   result(1002,'x1','tool_call',{results:[{index:0,name:'connectors__gmail__send',response:{id:'m-1'}},{index:1,name:'ask hermes',response:{}},{index:2,name:'connectors__gmail__send',error:{code:'TOOL_ERROR',message:'no'}}],total_count:3}),
+   replied(1003,'Done.')]});
+  const read=await engineFor(connection(fake)).session('session-bx');
+  assert.deepEqual(read.turns[0].steps.map(step=>[step.tool,step.preview,step.state]),[
+   ['connectors__gmail__send','Hello Mona','done'],['connectors__gmail__send','Hello Karim','failed'],['web_search',null,'started']]);
+ } finally { await fake.close(); }
+});
