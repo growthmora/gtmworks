@@ -131,6 +131,29 @@ test('a ping whose head comes split over several reads is answered with a pong, 
  assert.deepEqual([...pong.subarray(15,19)],[0x88,2,0x03,0xe8]);
 });
 
+test('a frame of the largest size the Add-on keeps, its last bytes and a ping in one read, is taken and the ping answered',{timeout:10000},async()=>{
+ const said=await new Promise((resolve,reject)=>{
+  const asked=request({host:'127.0.0.1',port,path:'/live',headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...gate()}});
+  asked.on('upgrade',(_answer,socket,early)=>{
+   let got=early;
+   socket.on('data',data=>{ got=Buffer.concat([got,data]); if(got.includes(Buffer.from([0x8a,2]))) { socket.destroy(); resolve(got); } });
+   socket.on('close',()=>resolve(got));
+   // A masked binary frame of 64 KiB, then a masked ping: all but the frame's last 14 bytes go first, the rest with the ping.
+   const head=Buffer.alloc(14); head[0]=0x82; head[1]=0x80|127; head.writeBigUInt64BE(BigInt(64*1024),2); randomBytes(4).copy(head,10);
+   const big=Buffer.concat([head,randomBytes(64*1024)]);
+   const pingMask=randomBytes(4);
+   const ping=Buffer.concat([Buffer.from([0x89,0x82]),pingMask,Buffer.from([0x6f^pingMask[0],0x6b^pingMask[1]])]);
+   socket.write(big.subarray(0,big.length-14));
+   setImmediate(()=>socket.write(Buffer.concat([big.subarray(big.length-14),ping])));
+  });
+  asked.on('response',answer=>reject(new Error(`HTTP ${answer.statusCode}`)));
+  asked.on('error',reject);
+  asked.end();
+ });
+ const hello=2+(said[1]&0x7f);
+ assert.deepEqual([...said.subarray(hello,hello+4)],[0x8a,2,0x6f,0x6b],'a pong, not a close as too big');
+});
+
 test('when gtmworks\'s side of a socket ends, the Add-on closes its own',{timeout:10000},async()=>{
  await new Promise((resolve,reject)=>{
   const asked=request({host:'127.0.0.1',port,path:'/live',headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...gate()}});
