@@ -56,10 +56,10 @@ const sheetOf=(page:Page)=>page.locator('dialog.apps-sheet');
 // What a list of apps shows: its count, then each group's title with each app's name, state and button.
 const catalogueOf=async(root:Locator)=>({count:await root.locator('.apps-count').innerText(),groups:await root.locator('.apps-sec').evaluateAll(sections=>sections.map(section=>[
  section.querySelector('.apps-sec__h')!.textContent,[...section.querySelectorAll('.app-card')].map(card=>[card.querySelector('.app__name')!.textContent,card.querySelector('.app__state')!.textContent,card.querySelector('.app__foot .btn')?.textContent??null])]))});
-// The sheet over Home shows what Settings, Apps showed, and the sidebar's count is its badge's.
-async function sheetMatches(page:Page,section:Awaited<ReturnType<typeof catalogueOf>>) {
+// The sidebar's count is the badge's, with the apps that wait or need attention told after it in a few words (#1362).
+async function sheetMatches(page:Page,section:Awaited<ReturnType<typeof catalogueOf>>,sidebar=section.count) {
  await page.goto('/c/rs-learning/home');
- await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(section.count);
+ await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(sidebar);
  await page.locator('#btn-apps').click();
  await expect(sheetOf(page).locator('#apps-q')).toBeFocused();
  await expect(sheetOf(page).locator('.app-card')).toHaveCount(37);
@@ -112,7 +112,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await expect(page.getByRole('button',{name:'Reconnect',exact:true})).toBeVisible();
  await noEngineText(page);
 
- await sheetMatches(page,section);
+ await sheetMatches(page,section,'1 connected · 1 waiting · 1 to reconnect');
  const sheet=sheetOf(page);
  await sheet.locator('#apps-q').fill('كانفا');
  await expect(sheet.locator('.app__name')).toHaveText(['Canva']);
@@ -127,6 +127,15 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await sheet.locator('#apps-back').click();
  await expect(sheet.getByRole('button',{name:'Sign in to Notion'})).toBeFocused();
  await expect(page,'the sheet never changes the address').toHaveURL(/\/c\/rs-learning\/home$/);
+
+ // With only the App nobody signed in to, nothing is connected: the count says 0 and the App still waits (#1362).
+ fake.settings.profiles.get(profile)!.config.mcp_servers={notion:installed('notion')};
+ await page.goto('/c/rs-learning/settings?section=apps');
+ await expect(page.locator('.apps-count')).toHaveText('0 connected');
+ await expect(page.locator('.apps-tally')).toHaveText(['1 waiting for a sign-in']);
+ await expect(card(page,'Notion').locator('.app__state')).toHaveText('Waits for a sign-in');
+ await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText('0 connected · 1 waiting');
+ await noEngineText(page);
 
  fake.settings.profiles.get(profile)!.config.mcp_servers={};
  fake.settings.appTokens.delete(`${profile}:airtable`);

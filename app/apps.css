@@ -8,7 +8,7 @@
 .gw :is(.sov-apps, .apps-sheet) .sheet__top { display: flex; align-items: center; gap: var(--s3); }
 .gw :is(.sov-apps, .apps-sheet) .sheet__title { flex: 1 1 0; min-width: 0; }
 .gw :is(.sov-apps, .apps-sheet) .sheet__meta { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
-.gw :is(.sov-apps, .apps-sheet) .badge.apps-count { align-self: center; --od-icon-size: 12px; color: var(--gw-text-2); }
+.gw :is(.sov-apps, .apps-sheet) .badge:is(.apps-count, .apps-tally) { align-self: center; --od-icon-size: 12px; color: var(--gw-text-2); }
 .gw :is(.sov-apps, .apps-sheet) .badge--warn { background: var(--gw-wait-bg); color: var(--gw-wait-text); font-weight: var(--gw-fw-semibold); }
 .gw :is(.sov-apps, .apps-sheet) .apps-sub { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
 .gw .sov-apps .apps-sub { max-width: 72ch; }

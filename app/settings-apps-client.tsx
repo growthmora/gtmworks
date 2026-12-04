@@ -29,6 +29,8 @@ const order:AppCategory[]=['ads','content','communication','analytics','sales','
 // A line naming the app or an Agent keeps each name in its own direction.
 const named=(line:string,...names:string[])=>line.split(/(\{\d\})/).map((part,index)=>{ const at=/^\{(\d)\}$/.exec(part); return at?<bdi key={index}>{names[Number(at[1])]}</bdi>:part; });
 type Say=(key:string,...values:string[])=>string;
+// An Agent whose app is on but cannot reach it for want of a sign-in: one never made (#1362) or one that stopped working.
+const needsSignIn=(state:AppAgent['state'])=>state==='waiting'||state==='attention';
 // Faces stand for the Agents named beside them, so they are left to the eye (design-reference: faceStack, face).
 const faces=(agents:AppAgent[])=><span className="fstack" aria-hidden="true">{agents.map(agent=><AgentFace key={agent.id} agent={agent.id} size={18}/>)}</span>;
 const face=(agent:AppAgent)=><span aria-hidden="true"><AgentFace agent={agent.id} size={28}/></span>;
@@ -358,7 +360,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
      <ul className="panel-card">{item.agents.map(agent=><li key={agent.id} className="panel-row">{face(agent)}
       <span className="panel-row__text"><span className="panel-row__t" id={`app-ag-t-${agent.id}`}><bdi>{agent.name}</bdi></span><span className="panel-row__d">{line(agent)}</span>
        {agent.state==='attention'&&agent.reason&&<span className="panel-row__d" dir="auto">{agent.reason}</span>}</span>
-      {owner&&agent.own&&(agent.state==='attention'||agent.state==='waiting')&&<button type="button" className="btn btn--secondary btn--sm" id={`app-ag-re-${agent.id}`} aria-label={say(agent.state==='waiting'?'signInFor':'reconnectFor',agent.name)} aria-disabled={busy} onClick={()=>{ if(!busy) connect([agent.id],true); }}>{say(agent.state==='waiting'?'signInDo':'reconnect')}</button>}
+      {owner&&agent.own&&needsSignIn(agent.state)&&<button type="button" className="btn btn--secondary btn--sm" id={`app-ag-re-${agent.id}`} aria-label={say(agent.state==='waiting'?'signInFor':'reconnectFor',agent.name)} aria-disabled={busy} onClick={()=>{ if(!busy) connect([agent.id],true); }}>{say(agent.state==='waiting'?'signInDo':'reconnect')}</button>}
       {owner&&agent.own&&agent.state!==null&&<button type="button" className="switch" role="switch" id={`app-ag-${agent.id}`} aria-checked={agent.state!=='off'} aria-labelledby={`app-ag-t-${agent.id}`} aria-disabled={busy}
        onClick={()=>{ if(busy) return; if(agent.state==='off') connect([agent.id],true); else turnOff(agent); }}/>}</li>)}</ul></section>
     :owner&&<section className="apps-sec" aria-labelledby="app-pick-h"><h4 className="apps-sec__h" id="app-pick-h">{say('whoGets')} <span className="num muted">{picks.length}</span></h4>
@@ -383,7 +385,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
       if(busy) return;
       if(next) connect(run.queue,run.one,run.done);
       else if(state==='off') connectPicked();
-      else connect(own.filter(agent=>agent.state==='attention'||agent.state==='waiting').map(agent=>agent.id),false);
+      else connect(own.filter(agent=>needsSignIn(agent.state)).map(agent=>agent.id),false);
      }}>{busy?say('connecting'):next?named(say('connectFor'),nameOf(next)):say(state==='attention'?'reconnect':state==='waiting'?'signInDo':'connect')}</button>}</>
    :<To place={place} step={{back:item.key}} stay={busy} className="btn btn--primary" id="apps-done">{say('done')}</To>}
   </footer>

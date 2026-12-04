@@ -24,6 +24,8 @@
  "signInFor": "Sign in for {0}",
  "waitingNote": "Nobody has signed in to it yet, so the agents can’t reach it. Sign in to start.",
  "countWaiting": "{0} waiting for a sign-in",
+ "countWaitingShort": "{0} waiting",
+ "countAttentionShort": "{0} to reconnect",
  "countAttention": "{0} needing attention",
  "reading": "Reading…",
  "manage": "Manage",

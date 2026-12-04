@@ -201,6 +201,9 @@ test('an App never signed in to waits for its sign-in, and one whose token was r
   // Any other reason that tells the person to run a command is left out; the state stays.
   fake.settings.appErrors['meta-ads']='Token refresh failed. Run `hermes mcp login meta-ads` again.';
   assert.deepEqual(await testApp(target,'meta-ads'),{state:'attention'});
+  // A reason that only quotes a word is shown as before.
+  fake.settings.appErrors['meta-ads']='Use the `Bearer` scheme for this server.';
+  assert.deepEqual(await testApp(target,'meta-ads'),{state:'attention',reason:'Use the `Bearer` scheme for this server.'});
  } finally { await fake.close(); }
 });
 
