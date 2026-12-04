@@ -145,6 +145,22 @@ test('a file the Agent named is listed under its reply and downloads, read from 
  expect(kept(),'no copy of the Agent\'s files').toEqual(before);
 });
 
+// #1319: an Agent that names its file by the bare path of its own work folder, with no MEDIA line, hands it as a tag
+// does: the file is listed under its reply and downloads, the path is never drawn, and a path outside the folder is.
+test('a file the Agent named by its bare path in its own work folder is listed under its reply, and no path is drawn',async({page})=>{
+ test.setTimeout(120000);
+ const {conversation}=await openConversation(page,[{role:'user',content:'ابعتلي الخطة في ملف',timestamp:1},
+  {role:'assistant',content:`الخطة جاهزة.\nالمسار: /work/${profile}/report.pdf\nMEDIA:/work/${profile}/report.pdf\n/work/${profile}/gone.docx\nThe old copy is at /opt/data/old.pdf`,finish_reason:'stop',timestamp:2}]);
+ const reply=page.locator('.msg[data-author=agent]');
+ await expect(reply.locator('.bubble--agent')).toHaveText('الخطة جاهزة.\nالمسار: report.pdf\nThe old copy is at /opt/data/old.pdf',{timeout:20000,useInnerText:true});
+ await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf','gone.docx']);
+ expect(await reply.innerHTML()).not.toMatch(/\/work\/|co-/);
+ const href=(await reply.locator('a.file-chip',{hasText:'report.pdf'}).getAttribute('href'))!;
+ expect(href).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
+ expect(await (await page.request.get(href)).text()).toBe('%PDF the plan');
+ expect((await page.request.get(href.replace(/-0$/,'-1'))).status(),'the missing file is not served').toBe(404);
+});
+
 test('with the work sandbox stopped the Agent\'s file is listed and says it cannot be read now',async({page})=>{
  test.setTimeout(120000);
  fake.settings.sandboxDown=true;

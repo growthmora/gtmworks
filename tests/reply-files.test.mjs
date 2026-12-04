@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readReplyFile } from '../lib/reply-files.mjs';
-import { shownReply } from '../lib/media-tags.mjs';
+import { shownReply, takeFileTags } from '../lib/media-tags.mjs';
 
 // #708, ADR 0028: an Agent hands a file it made in its own work folder by a `MEDIA:` line in its reply. gtmworks reads
 // the file from that folder only, where it lies, when its person opens it; a tag it cannot serve is named as a file that
@@ -109,6 +109,42 @@ test('a reply shown later never shows a tag: what is left of one is named as a f
 
 test('a file name with several dots is read whole, and a path with backslashes is named by its last part alone',()=>{
  assert.deepEqual(shownReply(`Here: MEDIA:/work/${profile}/report.v2.pdf.\nAnd MEDIA:C:\\private\\report.pdf`),{body:'Here:.\nAnd',missed:['report.v2.pdf','report.pdf']});
+});
+
+// #1319: an Agent that names its file by the bare path of its own work folder, with no `MEDIA:` tag, hands it all the
+// same: the file is attached as a tagged one is, and the path is never shown. These are the five replies the round saw.
+const own='co-agents-test';
+const at=name=>`/work/${own}/${name}`;
+test('a bare path in the Agent\'s own work folder is a file it hands, in each of the five replies seen (#1319)',()=>{
+ const seen=[
+  [`Here is the content plan for the course.\n${at('excel-accountants-content-plan.docx')}`,'Here is the content plan for the course.',[at('excel-accountants-content-plan.docx')]],
+  [`الملف جاهز:\n\n${at('رسائل واتساب.txt')}`,'الملف جاهز:',[at('رسائل واتساب.txt')]],
+  [`Done. ${at('leads/sheet-2026.xlsx')}`,'Done. sheet-2026.xlsx',[at('leads/sheet-2026.xlsx')]],
+  [`تمام، عملت الملف.\nالمسار: ${at('WhatsApp-Excel-Course-Message.docx')}`,'تمام، عملت الملف.\nالمسار: WhatsApp-Excel-Course-Message.docx',[at('WhatsApp-Excel-Course-Message.docx')]],
+  [`«الملف: ${at('اسئلة-واجوبة-Excel-للمحاسبين.pdf')}»\nMEDIA:${at('qa-preview.png')}`,'«الملف: اسئلة-واجوبة-Excel-للمحاسبين.pdf»',[at('اسئلة-واجوبة-Excel-للمحاسبين.pdf'),at('qa-preview.png')]],
+ ];
+ for(const [text,body,paths] of seen) assert.deepEqual(takeFileTags(text,[own]),{body,paths},text);
+});
+
+test('a bare path in backticks or with the sentence\'s punctuation is read to its extension, and named once with its tag',()=>{
+ assert.deepEqual(takeFileTags(`Saved to \`${at('my report.pdf')}\`, open it.`,[own]),{body:'Saved to my report.pdf, open it.',paths:[at('my report.pdf')]});
+ assert.deepEqual(takeFileTags(`MEDIA:${at('plan.docx')}\nThe file is at ${at('plan.docx')}.`,[own]),{body:'The file is at plan.docx.',paths:[at('plan.docx')]});
+ assert.deepEqual(takeFileTags(`- **${at('dir.v2/plan.docx')}**`,[own]),{body:'',paths:[at('dir.v2/plan.docx')]});
+});
+
+test('a bare path outside the Agent\'s own work folder, in a code block, or with no Agent known is left as written',()=>{
+ for(const text of [
+  'The config lives at /opt/data/auth.json.',
+  'Another Agent made /work/ag-00000000000000000000000000000000/plan.docx',
+  `A folder: ${at('reports/')}`,
+  `\`\`\`\nzip -r out.zip ${at('plan.docx')}\n\`\`\``,
+  `See /home${at('plan.docx')} and x${at('plan.docx')}`,
+ ]) assert.deepEqual(takeFileTags(text,[own]),{body:text,paths:[]},text);
+ assert.deepEqual(takeFileTags(at('plan.docx')),{body:at('plan.docx'),paths:[]});
+});
+
+test('a work-folder path to a file that is missing is named as not attached and shows no path',()=>{
+ assert.deepEqual(shownReply(`Ready:\n${at('gone.pdf')}`,[own]),{body:'Ready:',missed:['gone.pdf']});
 });
 
 test('a start an earlier release sent with its file note is retried with that note, which Hermes replays',async()=>{

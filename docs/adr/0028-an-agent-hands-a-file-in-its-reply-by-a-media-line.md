@@ -43,3 +43,13 @@ Issue #708. An Agent made a PDF report in its work folder and could only quote i
 - Since #1190 a tag may name an image the Engine generated for the Agent the same way, directly inside the profile's own
   `cache/generated/images`, read through the Library's `images` root; the instruction names that folder. A retry sends
   the earlier notes newest first (the one before #1190's line, then the one before #1141's), then none.
+- Since #1319 a bare path in the Agent's own work folder (`/work/<profile>/<path>`, written with no `MEDIA:` tag, alone
+  on a line or inside a sentence) names a file as a tag does: on DeepSeek the Agent named every file but images by its
+  bare path, 5 replies of 5, though the note says otherwise, and the promise that a file is never shown as a path cannot
+  rest on one paragraph a model may not follow. Every reader of a reply's tags reads it (`takeFileTags` with the Agent's
+  profile: a Conversation, a Card's note and comments): the same guarded read, limits and chip, each path named once with
+  its tag. A path on a line of its own leaves the text, one inside a sentence leaves the file's name, and one to a missing
+  file is named as not attached. It gives nothing new away: every file of that folder is already open to the same person
+  in the Agent's Files. A path outside that folder, a relative one with no tag, and one inside a fenced code block (code
+  the Agent shows as it is, which a rewrite would change) are left as written. A tool to hand a file is still not built:
+  it too would rest on the model calling it.
