@@ -121,6 +121,8 @@ server.on('upgrade',(request,socket)=>{
  // memory that every Company shares (RFC 6455, section 10.4).
  let held=Buffer.alloc(0);
  socket.on('data',chunk=>{
+  // Never more than one whole frame of the largest size and its head (14 bytes) is kept.
+  if(held.length+chunk.length>largestFrame+14) { held=Buffer.alloc(0); socket.removeAllListeners('data'); socket.end(frame(8,Buffer.from([0x03,0xf1]))); return; }
   held=Buffer.concat([held,chunk]);
   while(held.length>=2) {
    const opcode=held[0]&15, masked=(held[1]&128)!==0;

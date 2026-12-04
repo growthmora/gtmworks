@@ -102,6 +102,35 @@ test('a socket that sends a frame larger than the Add-on keeps is closed as too 
  assert.equal((await ask('/api/me',gate())).status,200);
 });
 
+test('a ping whose head comes split over several reads is answered with a pong, and a close is answered with a close',{timeout:10000},async()=>{
+ const said=await new Promise((resolve,reject)=>{
+  const asked=request({host:'127.0.0.1',port,path:'/live',headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...gate()}});
+  asked.on('upgrade',(_answer,socket,early)=>{
+   let got=early;
+   socket.on('data',data=>{ got=Buffer.concat([got,data]); });
+   socket.on('close',()=>resolve(got));
+   const mask=randomBytes(4), payload=Buffer.from('are you there');
+   const masked=Buffer.from(payload.map((byte,index)=>byte^mask[index%4]));
+   const ping=Buffer.concat([Buffer.from([0x89,0x80|payload.length]),mask,masked]);
+   // The ping in three writes, one byte of its head first; then a masked close with code 1000.
+   socket.write(ping.subarray(0,1));
+   setImmediate(()=>{ socket.write(ping.subarray(1,4)); setImmediate(()=>{
+    socket.write(ping.subarray(4));
+    const code=Buffer.from([0x03,0xe8]), closeMask=randomBytes(4);
+    socket.write(Buffer.concat([Buffer.from([0x88,0x82]),closeMask,Buffer.from(code.map((byte,index)=>byte^closeMask[index%4]))]));
+   }); });
+  });
+  asked.on('response',answer=>reject(new Error(`HTTP ${answer.statusCode}`)));
+  asked.on('error',reject);
+  asked.end();
+ });
+ const hello=2+(said[1]&0x7f);
+ const pong=said.subarray(hello);
+ assert.deepEqual([pong[0],pong[1]],[0x8a,13]);
+ assert.equal(pong.subarray(2,15).toString('utf8'),'are you there');
+ assert.deepEqual([...pong.subarray(15,19)],[0x88,2,0x03,0xe8]);
+});
+
 test('when gtmworks\'s side of a socket ends, the Add-on closes its own',{timeout:10000},async()=>{
  await new Promise((resolve,reject)=>{
   const asked=request({host:'127.0.0.1',port,path:'/live',headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...gate()}});
