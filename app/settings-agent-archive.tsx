@@ -1,0 +1,32 @@
+'use client';
+import { useEffect } from 'react';
+import { useI18n } from '@/lib/i18n-client';
+import { seedDraft, setDraftValue, useDraftValue } from './settings-draft';
+
+// Archiving an Agent's idle Conversations (#1470): the Engine's own sweep of stale sessions, drawn on the Agent's page for
+// a Manager and up, whom alone the page shows it to. The switch is `sessions.auto_archive` and the days are
+// `sessions.auto_archive_days` of the Agent's own profile, both held in the page's draft (`archive.on`, `archive.days`) and
+// saved with the bar as one `archive` change. The days stay drawn while it is off, read-only, so turning it on again shows
+// what the Engine holds. A Conversation the Engine archives is restored as any archived one.
+export function AgentArchive({agent,on,days}:{agent:string,on:boolean,days:number}) {
+ const {t}=useI18n();
+ const switched=useDraftValue(agent,'archive.on',on?'on':'off')==='on';
+ const count=useDraftValue(agent,'archive.days',String(days));
+ // The draft starts from what the Engine holds, once for this Agent; a read that changed while nothing is unsaved wins.
+ useEffect(()=>{ seedDraft(agent,{'archive.on':on?'on':'off','archive.days':String(days)}); },[agent,on,days]);
+ return <ul className="panel-card">
+  <li className="panel-row">
+   <span className="panel-row__text"><span className="panel-row__t" id="set-archive-t">{t('settingsArchiveIdle')}</span>
+    <span className="panel-row__d" id="set-archive-d">{switched?t('settingsArchiveIdleHint'):t('settingsArchiveOff')}</span></span>
+   <button type="button" className="switch" role="switch" id="set-archive" aria-checked={switched} aria-labelledby="set-archive-t" aria-describedby="set-archive-d"
+    onClick={()=>setDraftValue('archive.on',switched?'off':'on')}/>
+  </li>
+  <li className="panel-row"><span className="panel-row__text"><label className="panel-row__t" htmlFor="set-archive-days">{t('settingsArchiveDays')}</label></span>
+   <span className="vc-row"><input className="set-input" id="set-archive-days" type="number" inputMode="numeric" min={1} step={1} dir="ltr" value={count} disabled={!switched}
+     aria-describedby="set-archive-unit" onChange={event=>setDraftValue('archive.days',event.target.value.replace(/\D+/g,''))}
+     // An empty field puts back the days the Engine holds: the Engine counts whole days of one or more here.
+     onBlur={()=>{ if(!/^[1-9]\d*$/.test(count)) setDraftValue('archive.days',String(days)); }}/>
+    <span className="panel-row__d" id="set-archive-unit">{t('settingsArchiveDaysUnit')}</span></span>
+  </li>
+ </ul>;
+}

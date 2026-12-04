@@ -95,12 +95,14 @@ export function AgentInstructionsReadOnly({instructions,empty}:{instructions:str
 // The page's save bar: hidden until the draft differs. Cancel puts back what was saved and the focus on the first field;
 // Save sends every changed field in one request, then shows what the Engine kept. Every key of the draft is its own part
 // of `changes` (About, How it works, the thinking level and each Skill's switch), except the Voice section's keys, which
-// go as one `voice` object with the section's values. Every way out of the page asks the shared store first, which
+// go as one `voice` object with the section's values, and archiving's two (#1470), which go as one `archive` object. Every way out of the page asks the shared store first, which
 // flashes this bar and focuses Save.
 export function AgentSaveBar({company,agent,name}:{company:string,agent:string,name:string}) {
  const {t}=useI18n();
  const speed=useDraftValue(agent,'voice.speed','1');
  const voice=useDraftValue(agent,'voice.voice','');
+ const archiveOn=useDraftValue(agent,'archive.on','off');
+ const archiveDays=useDraftValue(agent,'archive.days','');
  const dirty=useDraftDirty(agent);
  const flash=useBarFlash();
  const [saving,setSaving]=useState(false);
@@ -123,8 +125,9 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
   // newer read or Cancel is dropped, and the values it carried are the snapshot a later edit is compared with.
   const changed=changedValues(agent);
   const stamp=draftStamp(agent);
-  const changes:Record<string,unknown>=Object.fromEntries(Object.entries(changed).filter(([key])=>!key.startsWith('voice.')));
+  const changes:Record<string,unknown>=Object.fromEntries(Object.entries(changed).filter(([key])=>!key.startsWith('voice.')&&!key.startsWith('archive.')));
   if(Object.keys(changed).some(key=>key.startsWith('voice.'))) changes.voice={speed,...(voice?{voice}:{})};
+  if(Object.keys(changed).some(key=>key.startsWith('archive.'))) changes.archive={on:archiveOn==='on',days:Number(archiveDays)};
   if(!Object.keys(changes).length) return;
   setSaving(true); setFailed(false);
   try {
@@ -145,6 +148,11 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
       patch['voice.voice']=keptVoice.voice;
       if(voice) sent['voice.voice']=voice;
      }
+    } else if(key==='archive') {
+     const keptArchive=kept.archive as {on?:unknown,days?:unknown}|null|undefined;
+     if(typeof keptArchive?.on!=='boolean'||typeof keptArchive.days!=='number') { setFailed(true); return; }
+     patch['archive.on']=keptArchive.on?'on':'off'; patch['archive.days']=String(keptArchive.days);
+     sent['archive.on']=archiveOn; sent['archive.days']=archiveDays;
     } else {
      if(typeof kept[key]!=='string') { setFailed(true); return; }
      patch[key]=kept[key] as string;

@@ -5,7 +5,7 @@ import { signIn } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // #615: an Agent's page in Settings in five groups, Identity, How it works, Thinking, Voice, and Tools and skills, then
-// More (named Advanced until #1211), closed until opened, with the voice's speed, Pause and Delete. Good morning is a Routine since #1030, so the main
+// More (named Advanced until #1211); a Manager and up also have Conversations after Voice (#1470), closed until opened, with the voice's speed, Pause and Delete. Good morning is a Routine since #1030, so the main
 // Agent's page has no row of it. Every control is the one it was: the Owner changes one of each kind, saves once with the bar, and the
 // Engine and the reopened page hold them; Pause stays Soon and Delete asks for the name; a Manager has the speed but not
 // Pause or Delete; a Viewer on a phone opens More with a tap and reads every group with no control. RS Learning: Lead, the main Agent, and Ads. The Engine is
@@ -51,8 +51,10 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 const overlay=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
 const agentPage=(agent:string)=>`/c/rs-learning/settings?section=agents&agent=${agent}`;
-const groups=['Identity','How it works','Thinking','Voice','Tools and skills','More'];
-// The page's group headings, read as a person's screen reader lists them: the five groups, then More.
+// A Manager and up also have Conversations, archiving the Agent's idle Conversations (#1470); everyone else does not.
+const groups=['Identity','How it works','Thinking','Voice','Conversations','Tools and skills','More'];
+const readerGroups=groups.filter(group=>group!=='Conversations');
+// The page's group headings, read as a person's screen reader lists them: the groups, then More.
 const groupHeadings=(page:Page,name='Settings')=>page.getByRole('dialog',{name}).getByRole('heading',{level:4});
 // A press before React hydrated the page's controls does nothing: wait until a control has its handlers.
 const hydrated=(page:Page,selector:string)=>page.waitForFunction(found=>{
@@ -157,7 +159,7 @@ test('a Viewer on a phone opens More with a tap and reads every group with no co
  try {
   await signIn(page,'viewer@example.com',agentPage(ads));
   const view=overlay(page);
-  await expect(groupHeadings(page)).toHaveText(groups);
+  await expect(groupHeadings(page)).toHaveText(readerGroups);
   const advanced=view.locator('details').filter({has:page.getByRole('heading',{name:'More',exact:true})});
   await expect(advanced).not.toHaveAttribute('open');
   await view.getByRole('heading',{name:'More',exact:true}).tap();
@@ -180,7 +182,7 @@ test('in Arabic the groups and More are named in the catalogue\'s words, right t
  try {
   await signIn(page,'omar@example.com',agentPage(lead));
   const view=page.getByRole('dialog',{name:'الإعدادات'});
-  await expect(groupHeadings(page,'الإعدادات')).toHaveText(['الهوية','طريقة الشغل','التفكير','الصوت','الأدوات والمهارات','المزيد']);
+  await expect(groupHeadings(page,'الإعدادات')).toHaveText(['الهوية','طريقة الشغل','التفكير','الصوت','المحادثات','الأدوات والمهارات','المزيد']);
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');
   // No Good morning row in Arabic either (#1030).
   await expect(view.getByText('صباح الخير',{exact:true})).toHaveCount(0);
