@@ -382,6 +382,8 @@ test('the sandbox-update and staged-update areas are each split in two, each hal
   once("fail_update 'the staged update to this release'", 'staged-update');
   // The corrected update runs on the same install the failed ones left, so a retry after a failure is still proved.
   once("fail_update 'the update after the failed updates applies every cutover'", 'staged-update-failed');
+  // Both staged halves ask the Engine for the one fixed set of tools after their update, through one shared function.
+  for (const name of ['staged-update', 'staged-update-failed']) assert.ok(halves[name][0].includes('fixed_tools_offered ||'), `${name} checks the fixed tools`);
   once('99999999999999_backup_before_drop_cutover.sql', 'staged-update');
 });
 

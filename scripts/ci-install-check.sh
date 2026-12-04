@@ -2868,6 +2868,17 @@ staged_level_log() { db -c "select json_build_object('id',id,'subject',subject,'
 level_before=$(staged_level_log) || fail 'read the level change from the log'
 staged_level_column() { db -c "select count(*) from information_schema.columns where table_schema='public' and table_name='companies' and column_name='agent_level'"; }
 staged_cutovers() { db -c "select count(*) from gtmworks_install.schema_migrations where name like '%\\_cutover.sql'"; }
+# Whether the Company profile's Engine offers the one fixed set of tools once every cutover is applied: the managed list is
+# every profile's list, the main Agent's plugin toolset may be offered beside it once its plugin loads, and no tool no
+# Agent gets may be on (ADR 0040, #1055). Both staged areas ask it after their update.
+fixed_tools_offered() {
+compose exec -T web node --input-type=module -e "
+  const {engineOf}=await import('/app/lib/company-engine.mjs'); const {readToolsets}=await import('/app/lib/engine/agents.mjs'); const {fixedToolsets,forbiddenOf,mainAgentToolset,companyProfile}=await import('/app/lib/agent-toolsets.mjs');
+  const engine=await engineOf('$company'); const read=await readToolsets({address:engine.address,key:engine.key,profile:companyProfile('$company')});
+  console.log(read.state,(read.toolsets||[]).join(' '));
+  const got=[...new Set((read.toolsets||[]).filter(name=>name!==mainAgentToolset))]; const wanted=fixedToolsets();
+  if(read.state!=='found'||got.length!==wanted.length||wanted.some(name=>!got.includes(name))||forbiddenOf(got).length) process.exit(1);" < /dev/null
+}
 web=$(compose ps -q web) worker=$(compose ps -q worker)
 engine_image=$(docker inspect -f '{{.Config.Image}}' gtmworks-engine-first)
 }
@@ -2938,6 +2949,7 @@ sh install.sh update > update.log 2>&1 || fail_update 'the update to this releas
   || fail_update 'the update after the failed updates applies every cutover'
 [[ $(grep -n 'Applying migration: [0-9]*_[a-z0-9_]*_cutover\.sql' update.log | head -n 1 | cut -d: -f1) -gt $(grep -n 'gateway:8080/api/health 200' update.log | head -n 1 | cut -d: -f1) ]] \
   || fail_update 'the update after the failed updates applies its cutovers only once this release answers'
+fixed_tools_offered || fail_update "the Company profile's Engine offers the one fixed set of tools after the update that follows the failed updates"
 probe 'after the update that follows the failed updates'
 }
 
@@ -2967,15 +2979,7 @@ compose exec -T -e LEVEL_ROW="$level_before" web node --input-type=module -e "co
   || fail "the cutover removes the previous release's level functions"
 # The Company's profile stays recorded made: nothing confirms it again (#1057).
 [[ $(db -c "select count(*) from public.company_profiles where company_id='$company'") == 1 ]] || fail 'the Company profile stays recorded after the cutover'
-compose exec -T web node --input-type=module -e "
-  const {engineOf}=await import('/app/lib/company-engine.mjs'); const {readToolsets}=await import('/app/lib/engine/agents.mjs'); const {fixedToolsets,forbiddenOf,mainAgentToolset,companyProfile}=await import('/app/lib/agent-toolsets.mjs');
-  const engine=await engineOf('$company'); const read=await readToolsets({address:engine.address,key:engine.key,profile:companyProfile('$company')});
-  console.log(read.state,(read.toolsets||[]).join(' '));
-  // The managed list is every profile's list; the main Agent's plugin toolset may be offered beside it once its plugin
-  // loads, and no tool no Agent gets may be on (ADR 0040, #1055).
-  const got=[...new Set((read.toolsets||[]).filter(name=>name!==mainAgentToolset))]; const wanted=fixedToolsets();
-  if(read.state!=='found'||got.length!==wanted.length||wanted.some(name=>!got.includes(name))||forbiddenOf(got).length) process.exit(1);" < /dev/null \
-  || fail "the Company profile's Engine offers the one fixed set of tools after the cutover"
+fixed_tools_offered || fail "the Company profile's Engine offers the one fixed set of tools after the cutover"
 # A later release whose cutover drops a table (#1295, ADR 0036 item 6): this release with the cutover that drops a table
 # the install holds. Its update backs the whole install up and checks the archive before its first migration.
 db -c "create table public.backup_before_drop(value text); insert into public.backup_before_drop values ('in the backup');" > /dev/null \
