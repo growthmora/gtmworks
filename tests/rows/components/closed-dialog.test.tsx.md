@@ -1,0 +1,1 @@
+| `components/closed-dialog.test.tsx` | A closed native `gw modal` dialog the server draws is hidden by `shell.css` alone, before its own lazily loaded CSS arrives, shows once opened and hides again once closed; the copied Radix dialog, a `div.gw.modal`, keeps its box (#1414). | 1 s | new-card.test.tsx, team-dialog, archive-confirm (each dialog opened and closed) | new |

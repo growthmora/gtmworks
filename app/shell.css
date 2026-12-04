@@ -900,6 +900,9 @@
   font-family: var(--gw-font); font-size: var(--gw-fs-base); line-height: 1.5; -webkit-font-smoothing: antialiased;
   transition: none; animation: gw-rise var(--gw-dur-slow) var(--gw-ease-out);
 }
+/* A closed native dialog stays hidden from the first paint (#1414): `display: block` above would show one the server drew
+   until its own CSS arrived with its script, and a person could type into it then. */
+dialog.gw.modal:not([open]) { display: none; }
 /* The leave (design-reference: .modal.is-closing, closeModal): a dialog that waits for it before the page moves carries
    is-closing and is taken out once it has run (#130); one closed at once plays it as it closes. The gallery's scrim
    comes and goes at once, as the reference's ::backdrop does. */
