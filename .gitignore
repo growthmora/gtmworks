@@ -20,8 +20,6 @@ backups/
 .ci-tmp/
 ci-ledger/
 
-# The error log release.yml writes into its working directory; tests/release.test.mjs runs that step from the repo
-registry-error
 docker-compose.engines.yml
 
 # Python bytecode, never shipped (the Engine plugin is mounted from lib/engine/gtmworks-plugin/)
