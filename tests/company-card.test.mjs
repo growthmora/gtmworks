@@ -366,3 +366,19 @@ test('what a person does to a Card long after its restore is drawn as theirs, ev
   assert.deepEqual(card.activity.map(event=>[event.kind,event.to?.agent?.name??null]),[['created',null],['archived',null],['restored',null],['assigned','Lead'],['assigned','Ads']]);
  } finally { await fake.close(); }
 });
+
+test('a Card with no Agent restored to planned and then finished by a person keeps that finish and its Run', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const engine=await companyEngine(company);
+  const id=kanban.task({title:'Reel script',status:'ready'}).id;
+  assert.equal((await engine.board.archive(id)).state,'archived');
+  assert.deepEqual(await engine.board.restore(id),{state:'restored',was:'ready'});
+  // At once a person moves it to Done: a completion of no profile that no claim names, as a restore's would be.
+  assert.equal(kanban.status(id,'done',{summary:'Written by hand.'}),null);
+  const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
+  assert.deepEqual(card.activity.map(event=>event.kind),['created','archived','restored','completed']);
+  assert.deepEqual(card.runs.map(run=>[run.n,run.state,run.summary]),[[1,'done','Written by hand.']]);
+ } finally { await fake.close(); }
+});
