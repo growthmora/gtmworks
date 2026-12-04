@@ -241,7 +241,8 @@ test('the Owner edits a Routine\'s text, gives it its own model and Skills and p
 // "Running" the moment it is pressed, is told the run started once the Engine lists it, follows it, and shows its last run
 // when it has ended: no "That didn't work", no second press, and the run is one row of the log.
 test('Run now on a long run says Running at once, follows the run to its end and is logged once',async({page})=>{
- fake.settings.cronRunTakes=8000;
+ // A run of 60 seconds, ended by the test once the row has shown it running.
+ fake.settings.cronRunTakes=60000;
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
   const brief=row(page,'Morning brief');
@@ -251,11 +252,16 @@ test('Run now on a long run says Running at once, follows the run to its end and
   await expect(page.locator('.toast')).toContainText('“Morning brief” started',{timeout:6000});
   await expect(brief.getByRole('status')).toHaveText('Running…');
   await expect(brief.getByRole('button',{name:'Run “Morning brief” now'})).toHaveCount(0);
-  await expect(brief.getByRole('button',{name:'Run “Morning brief” now'})).toBeVisible({timeout:15000});
+  // Followed past a pass of its run history, still running and never said to have failed.
+  await page.waitForResponse(response=>response.url().includes('/api/agent-routines?')&&response.url().includes('routine=aa00000000a1'));
+  await expect(brief.getByRole('status')).toHaveText('Running…');
+  await expect(brief.locator('.set-err')).toHaveCount(0);
+  fake.settings.finishCronRuns();
+  await expect(brief.getByRole('button',{name:'Run “Morning brief” now'})).toBeVisible({timeout:10000});
   expect(fake.settings.cron.get(profile)![0].last_run_at).not.toBe(was);
   await expect(brief.locator('.panel-row__d')).toHaveText(/^Every day · 8:00 AM · Last run (Today|Yesterday) /);
   await expect(brief.locator('.set-err')).toHaveCount(0);
   expect(fake.settings.cronRunsUsed.filter(run=>run.id==='aa00000000a1')).toHaveLength(1);
   expect(logRows('routine_run')).toHaveLength(before+1);
- } finally { fake.settings.cronRunTakes=0; }
+ } finally { fake.settings.cronRunTakes=0; fake.settings.finishCronRuns(); }
 });

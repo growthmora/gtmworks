@@ -712,8 +712,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // offered that toolset, in that Run's own profile (tools/cronjob_tools.py).
   // `cronRunTakes` (ms) is how long a run now lasts: the pinned release answers the trigger only when the run has ended
   // (web_routers/cron.py _trigger_cron_job_sync), its session listed as active meanwhile, and a second trigger while it
-  // runs is 409 (#1356). `loseCronTriggers` of them close unanswered once the run has started.
-  cron:/** @type {Map<string,any[]>} */(new Map()),cronOutcome:/** @type {'ok'|'error'} */('ok'),loseCronCreates:0,loseCronEdits:0,cronRunTakes:0,loseCronTriggers:0,
+  // runs is 409 (#1356). `finishCronRuns()` ends every held run now, so a test holds a long run without waiting it out.
+  // `loseCronTriggers` of them close unanswered once the run has started; `silentCronTriggers` of them start no run and
+  // never answer, as an Engine that does not answer.
+  cron:/** @type {Map<string,any[]>} */(new Map()),cronOutcome:/** @type {'ok'|'error'} */('ok'),loseCronCreates:0,loseCronEdits:0,cronRunTakes:0,loseCronTriggers:0,silentCronTriggers:0,
+  cronHeld:/** @type {Set<()=>void>} */(new Set()),finishCronRuns(){ for(const end of [...this.cronHeld]) end(); },
   // What each run now used (#1258), and the job fields a change leaves as they were, as an Engine that did not keep them.
   cronRunsUsed:/** @type {{id:string,profile:string,prompt:string,model:string|null,provider:string|null,skills:string[]}[]} */([]),cronDrops:/** @type {Set<string>} */(new Set()),
   // The Engine's default Kanban board (spec #831): its tasks, links and comments, served on the management listener's
@@ -2545,6 +2548,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(request.method==='POST'&&cronPath[2]==='resume') { Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,paused_reason:null,next_run_at:nextRun()}); return send(response,200,annotated(job,owner)); }
     // A paused job run now is resumed and claimed at once (_trigger_cron_job_sync's force).
     if(request.method==='POST'&&cronPath[2]==='trigger') {
+     if(settings.silentCronTriggers>0) { settings.silentCronTriggers--; return; }
      if([...settings.sessions].some(([id,found])=>found.active&&id.startsWith(`cron_${job.id}_`))) return send(response,409,{detail:'Job is already running or was claimed by another scheduler'});
      const started=Date.now()/1000;
      // What the run used (#1258): the job's own model, else its profile's; and the Skills it loaded ahead of the prompt.
@@ -2552,16 +2556,18 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const session={profile:owner,started_at:started,ended_at:started+0.01,active:settings.cronRunTakes>0,messages:[{role:'user',content:job.prompt,timestamp:started}]};
      settings.sessions.set(`cron_${job.id}_${Math.round(started*1000)}`,session);
      const lose=settings.loseCronTriggers>0; if(lose) settings.loseCronTriggers--;
+     let ended=false; let timer;
      const end=()=>{
-      const ended=Date.now()/1000;
-      Object.assign(session,{active:false,ended_at:Math.max(ended,started+0.01)});
+      if(ended) return;
+      ended=true; settings.cronHeld.delete(end); clearTimeout(timer);
+      Object.assign(session,{active:false,ended_at:Math.max(Date.now()/1000,started+0.01)});
       if(settings.cronOutcome==='ok') session.messages.push({role:'assistant',content:typeof settings.cronReply==='function'?settings.cronReply(job):settings.cronReply,timestamp:started+0.005});
       Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(started*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
       toBotChat(job,owner);
       // The run goes on whether or not the caller still waits for its answer (run_in_threadpool).
       if(lose) request.socket.destroy(); else if(!response.destroyed) send(response,200,annotated(job,owner));
      };
-     if(settings.cronRunTakes>0) { setTimeout(end,settings.cronRunTakes); return; }
+     if(settings.cronRunTakes>0) { settings.cronHeld.add(end); timer=setTimeout(end,settings.cronRunTakes); return; }
      return end();
     }
    }
