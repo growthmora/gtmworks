@@ -27,10 +27,19 @@ function upgrade(headers) {
  return new Promise((resolve,reject)=>{
   const offered=randomBytes(16).toString('base64');
   const asked=request({host:'127.0.0.1',port,path:'/live',headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':offered,...headers}});
-  asked.on('upgrade',(answer,socket)=>{
+  asked.on('upgrade',(answer,socket,early)=>{
    // RFC 6455's accept for the key offered, as a browser checks it before it opens the socket.
    assert.equal(answer.headers['sec-websocket-accept'],createHash('sha1').update(`${offered}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64'));
-   socket.once('data',data=>{ socket.destroy(); resolve({status:101,said:data.subarray(2).toString('utf8')}); });
+   // The first frame (an unmasked text frame under 126 bytes) may come with the upgrade answer itself, in `early`, or
+   // after it, whole or in parts.
+   let got=early;
+   const whole=()=>{
+    if(got.length<2||got.length<2+(got[1]&0x7f)) return;
+    socket.destroy();
+    resolve({status:101,said:got.subarray(2,2+(got[1]&0x7f)).toString('utf8')});
+   };
+   socket.on('data',data=>{ got=Buffer.concat([got,data]); whole(); });
+   whole();
   });
   asked.on('response',answer=>{ answer.resume(); resolve({status:answer.statusCode}); });
   asked.on('error',reject);
