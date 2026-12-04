@@ -101,8 +101,11 @@ function frame(opcode,payload) {
  const head=length<126?Buffer.from([0x80|opcode,length]):length<65536?Buffer.from([0x80|opcode,126,length>>8,length&255]):Buffer.concat([Buffer.from([0x80|opcode,127]),(()=>{ const size=Buffer.alloc(8); size.writeBigUInt64BE(BigInt(length)); return size; })()]);
  return Buffer.concat([head,payload]);
 }
+const largestFrame=64*1024;
 server.on('upgrade',(request,socket)=>{
  socket.on('error',()=>{});
+ // An upgraded socket is half-open once its peer stops sending: when gtmworks's gate closes it, this side closes too.
+ socket.on('end',()=>socket.end());
  const at=cameThroughGate(request.headers,key);
  const path=new URL(request.url??'/','http://plan-board').pathname;
  const offered=request.headers['sec-websocket-key'];
@@ -113,7 +116,9 @@ server.on('upgrade',(request,socket)=>{
  const accept=createHash('sha1').update(`${offered}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
  socket.write(frame(1,Buffer.from(JSON.stringify({kind:'hello',role:at.role}))));
- // The browser's frames: a close is answered and ends the socket, a ping is answered; nothing else is read yet.
+ // The browser's frames: a close is answered and ends the socket, a ping is answered; nothing else is read yet. A frame
+ // larger than `largestFrame` is never kept: the socket is closed with 1009 (too big), so no one can hold the Add-on's
+ // memory that every Company shares (RFC 6455, section 10.4).
  let held=Buffer.alloc(0);
  socket.on('data',chunk=>{
   held=Buffer.concat([held,chunk]);
@@ -122,6 +127,7 @@ server.on('upgrade',(request,socket)=>{
    let length=held[1]&127, at=2;
    if(length===126) { if(held.length<4) return; length=held.readUInt16BE(2); at=4; }
    else if(length===127) { if(held.length<10) return; length=Number(held.readBigUInt64BE(2)); at=10; }
+   if(length>largestFrame) { held=Buffer.alloc(0); socket.removeAllListeners('data'); socket.end(frame(8,Buffer.from([0x03,0xf1]))); return; }
    const mask=masked?held.subarray(at,at+4):null; if(masked) at+=4;
    if(held.length<at+length) return;
    const payload=Buffer.from(held.subarray(at,at+length));

@@ -81,6 +81,44 @@ test('a request that skips the gate gets the missing page, on a page, an API rou
  }
 });
 
+test('a socket that sends a frame larger than the Add-on keeps is closed as too big, and the Add-on still answers',{timeout:10000},async()=>{
+ const closed=await new Promise((resolve,reject)=>{
+  const asked=request({host:'127.0.0.1',port,path:'/live',headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...gate()}});
+  asked.on('upgrade',(_answer,socket,early)=>{
+   let got=early;
+   socket.on('data',data=>{ got=Buffer.concat([got,data]); });
+   socket.on('close',()=>resolve(got));
+   // A masked text frame that says its payload is 1 GiB, and its first bytes.
+   const head=Buffer.alloc(14); head[0]=0x81; head[1]=0x80|127; head.writeBigUInt64BE(1n<<30n,2); randomBytes(4).copy(head,10);
+   socket.write(Buffer.concat([head,randomBytes(1024)]));
+  });
+  asked.on('response',answer=>reject(new Error(`HTTP ${answer.statusCode}`)));
+  asked.on('error',reject);
+  asked.end();
+ });
+ // The hello frame, then a close frame whose code is 1009 (message too big).
+ const hello=2+(closed[1]&0x7f);
+ assert.deepEqual([...closed.subarray(hello,hello+4)],[0x88,2,0x03,0xf1]);
+ assert.equal((await ask('/api/me',gate())).status,200);
+});
+
+test('when gtmworks\'s side of a socket ends, the Add-on closes its own',{timeout:10000},async()=>{
+ await new Promise((resolve,reject)=>{
+  const asked=request({host:'127.0.0.1',port,path:'/live',headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...gate()}});
+  asked.on('upgrade',(_answer,socket)=>{ socket.resume(); socket.on('end',resolve); socket.end(); });
+  asked.on('response',answer=>reject(new Error(`HTTP ${answer.statusCode}`)));
+  asked.on('error',reject);
+  asked.end();
+ });
+});
+
+test('the Add-on refuses to start without the install\'s gate key, or with one that is not one',async()=>{
+ for(const given of ['','short','g'.repeat(64)]) {
+  const started=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:given,PORT:String(port+1),HOST:'127.0.0.1'},stdio:'ignore'});
+  assert.notEqual(await new Promise(resolve=>started.once('exit',resolve)),0,JSON.stringify(given));
+ }
+});
+
 test('each of the Add-on\'s strings is in both of its catalogues, and its look is gtmworks\'s values from DESIGN.md',()=>{
  const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')), ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));
  assert.deepEqual(Object.keys(ar).sort(),Object.keys(en).sort());

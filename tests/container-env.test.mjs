@@ -36,7 +36,7 @@ test('the web and worker containers name each value they get, and none of the ho
  assert.match(JSON.stringify(compose.services.db.environment),/POSTGRES_PASSWORD/);
  assert.match(JSON.stringify(compose.services.auth.environment),/SUPABASE_JWT_SECRET/);
  // The Plan board Add-on (#1366, ADR 0045) gets its gate key alone, and is reached only through the app: no port.
- assert.deepEqual(compose.services['plan-board'].environment,{PLAN_BOARD_KEY:'${PLAN_BOARD_KEY:?Run scripts/install.sh}'});
+ assert.deepEqual(compose.services['plan-board'].environment,{PLAN_BOARD_KEY:'${PLAN_BOARD_KEY:-}'});
  assert.equal(compose.services['plan-board'].ports,undefined);
 });
 

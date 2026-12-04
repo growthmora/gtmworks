@@ -189,7 +189,7 @@ esac
  const at=(lines,pattern)=>lines.findIndex(line=>pattern.test(line));
  const check=/ run --rm --no-deps gateway nginx -t$/, migrate=/exec -T db psql .*--single-transaction$/;
  const companies=/count\(\*\) from public\.companies/;
- const app=/ up -d --no-deps --wait --wait-timeout 300 auth web worker$/;
+ const app=/ up -d --no-deps --wait --wait-timeout 300 auth web worker plan-board$/;
  const gateway=/ up -d --no-deps --force-recreate --wait --wait-timeout 300 gateway$/;
 
  const updated=run(['update','main']);

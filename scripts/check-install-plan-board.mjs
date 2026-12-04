@@ -103,12 +103,19 @@ await json('/rest/v1/people',{method:'POST',headers:{...asService,Prefer:'resolu
 const [engine]=await json('/rest/v1/company_engines',{method:'POST',headers:{...asService,Prefer:'return=representation'},body:JSON.stringify({address:'http://127.0.0.1:9',key_encrypted:'never-asked'})});
 const [otherCompany]=await json('/rest/v1/companies',{method:'POST',headers:{...asService,Prefer:'return=representation'},body:JSON.stringify({id:randomUUID(),slug:'plan-other-company',name:'Another Plan Company',engine_id:engine.id})});
 await json('/rest/v1/members',{method:'POST',headers:asService,body:JSON.stringify({company_id:otherCompany.id,person_id:other.id,role:'owner'})});
-const {cookie:otherCookie}=await sessionOf(otherEmail,otherSecret);
-for(const [who,cookie] of [['an Administrator of another Company only',otherCookie],['a signed-out person','']]) {
- for(const path of [prefix,`${prefix}/b/sample`,`${prefix}/api/me`]) {
-  const answer=await get(path,cookie);
-  assert.deepEqual(answer,missing,`${who} gets the missing page at ${path}`);
+// The Company's Owner leaves it once the checks end, so the proxy area's later checks, which wait for every Company with
+// an Owner to have its Engine's plugin, do not wait for this one's, whose Engine is never started (as the Engine
+// dashboard's check does).
+try {
+ const {cookie:otherCookie}=await sessionOf(otherEmail,otherSecret);
+ for(const [who,cookie] of [['an Administrator of another Company only',otherCookie],['a signed-out person','']]) {
+  for(const path of [prefix,`${prefix}/b/sample`,`${prefix}/api/me`]) {
+   const answer=await get(path,cookie);
+   assert.deepEqual(answer,missing,`${who} gets the missing page at ${path}`);
+  }
+  assert.equal((await socketOf(`${prefix}/live`,cookie)).status,404,`${who} opens no socket`);
  }
- assert.equal((await socketOf(`${prefix}/live`,cookie)).status,404,`${who} opens no socket`);
+} finally {
+ await json(`/rest/v1/members?company_id=eq.${otherCompany.id}&person_id=eq.${other.id}`,{method:'PATCH',headers:asService,body:JSON.stringify({removed_at:new Date().toISOString()})});
 }
 console.log('An Administrator of another Company only and a signed-out person got the missing page on the Add-on\'s page and API route, and no socket');

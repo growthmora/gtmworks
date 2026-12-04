@@ -156,8 +156,10 @@ services:
     build: addons/plan-board
     image: gtmworks-plan-board-local:1
     restart: unless-stopped
+    # Not `:?`: compose reads this file for every command, and an install made before the key existed runs an update's
+    # first checks before the installer adds it (complete_env). The Add-on itself refuses to start without the key.
     environment:
-      PLAN_BOARD_KEY: ${PLAN_BOARD_KEY:?Run scripts/install.sh}
+      PLAN_BOARD_KEY: ${PLAN_BOARD_KEY:-}
 volumes:
   database:
   database-config:

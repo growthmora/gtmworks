@@ -138,17 +138,16 @@ test('a Member of another Company, a signed-out person and a request that skips 
 
 test('an open socket closes within five seconds of the person\'s Role changing, and the page opens none again',async({browser})=>{
  const {context,page}=await signedIn(browser,'viewer@example.com',`${frame}/b/sample`);
- let opened=0;
- page.on('websocket',socket=>{ if(socket.url().endsWith(`${addon}/live`)) opened++; });
  try {
   await expect(inside(page).locator('#live')).toHaveText('Live');
   const changed=Date.now();
   query(`update public.members set role='contributor' where company_id='${company}' and person_id='${viewer}'`);
   await expect(inside(page).locator('#live')).toHaveText('Disconnected',{timeout:line+2000});
   expect(Date.now()-changed).toBeLessThan(line+500);
-  // Nothing reopens it: the page shows it closed and asked for no other.
-  await expect.poll(async()=>(await inside(page).locator('#live').textContent()),{timeout:3000,intervals:[1000,1000,1000]}).toBe('Disconnected');
-  expect(opened).toBe(0);
+  // Nothing reopens it: for three seconds after it closed the page asks for no other socket, and shows it closed.
+  const reopened=await page.waitForEvent('websocket',{predicate:socket=>socket.url().endsWith(`${addon}/live`),timeout:3000}).then(()=>true,()=>false);
+  expect(reopened).toBe(false);
+  await expect(inside(page).locator('#live')).toHaveText('Disconnected');
   // Loaded again, the page is told the new Role.
   await page.reload();
   await expect(inside(page).getByText('Your role here: Contributor')).toBeVisible();

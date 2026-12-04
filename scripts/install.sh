@@ -2108,8 +2108,9 @@ engine_files=
 # The per-profile copies the update took out are no longer needed: a rollback cannot follow this point.
 drop_stashed_profile_plugins || echo 'The old per-profile plugin copies could not all be removed: remove .gtmworks-plugin under each profile.' >&2
 if [ "$operation" = update ] && [ -z "$release_image" ]; then
-  # auth is recreated when its settings changed (password rules, session length) and must be healthy.
-  compose up -d --no-deps --wait --wait-timeout 300 auth web worker
+  # auth is recreated when its settings changed (password rules, session length) and must be healthy. The Plan board
+  # Add-on (#1366) is made, or recreated from the image this update built, with the app whose gate reaches it.
+  compose up -d --no-deps --wait --wait-timeout 300 auth web worker plan-board
 else
   # A release pins every service by digest: compose recreates each one the release changed and leaves the rest running.
   compose up -d --wait --wait-timeout 300
