@@ -273,7 +273,7 @@ test('a finished Card archived and restored twice keeps its one Run, and its Act
   Object.assign(kanban.tasks.find(task=>task.id===id),{status:'done'});
   kanban.event(id,'completed',{summary:'Sent'},run.id);
   const before=(await readCompanyCard(reader(),{company,me:omar,card:id})).card;
-  for(const _ of [1,2]) {
+  for(let time=0;time<2;time++) {
    assert.equal((await engine.board.archive(id)).state,'archived');
    assert.deepEqual(await engine.board.restore(id,{resume:true}),{state:'restored',was:'done'});
   }
@@ -358,10 +358,11 @@ test('what a person does to a Card long after its restore is drawn as theirs, ev
   // A restore that cleared the Agent and moved the Card out, whose landing the Engine refused: it never gave the Agent back.
   const id=kanban.task({title:'Weekly report',status:'ready',assignee:profileOf(ads)}).id;
   for(const [kind,payload] of [['archived',null],['assigned',{assignee:null}],['status',{status:'ready'}]]) kanban.event(id,kind,payload);
-  // An hour later a person gives it to Lead.
+  // At once a person gives it to Lead, another Agent than the one the restore cleared; an hour later, back to Ads.
   kanban.event(id,'assigned',{assignee:companyProfile});
+  kanban.event(id,'assigned',{assignee:profileOf(ads)});
   kanban.events.at(-1).created_at+=3600;
   const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
-  assert.deepEqual(card.activity.map(event=>[event.kind,event.to?.agent?.name??null]),[['created',null],['archived',null],['restored',null],['assigned','Lead']]);
+  assert.deepEqual(card.activity.map(event=>[event.kind,event.to?.agent?.name??null]),[['created',null],['archived',null],['restored',null],['assigned','Lead'],['assigned','Ads']]);
  } finally { await fake.close(); }
 });
