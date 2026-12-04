@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { ComponentProps } from 'react';
+import { act, type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { MessageBox } from '@/app/conversation-composer';
@@ -94,4 +94,24 @@ test('a shortcode that turns while the caret is before it leaves the caret where
  expect(area.selectionStart).toBe(2);
  await userEvent.keyboard('!');
  await expect.element(field).toHaveValue('hi! 😄');
+});
+
+test('a refused message brought back by a shortcode that turns after a file was added goes with a key of its own', async () => {
+ const send = vi.fn<Send>(async () => 'conversationHermesFailed');
+ const { field } = await box(send);
+ await userEvent.fill(field, 'hi 😄');
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ await userEvent.fill(field, 'hi ');
+ await userEvent.type(field, ':smile:');
+ const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
+ const carried = new DataTransfer();
+ carried.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'shot.png', { type: 'image/png' }));
+ await act(async () => { input.files = carried.files; input.dispatchEvent(new Event('change', { bubbles: true })); });
+ held.release();
+ await expect.element(field).toHaveValue('hi 😄');
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(2);
+ expect(send.mock.calls[1][2]).toHaveLength(1);
+ expect(send.mock.calls[1][1]).not.toBe(send.mock.calls[0][1]);
 });

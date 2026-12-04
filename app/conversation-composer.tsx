@@ -36,7 +36,7 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // cross that takes it off and gives the focus back, and Send is on with a file and no text. `attach` names whether this composer may carry them. What may
 // be attached is decided once for the composer and the route
 // (lib/attachments.mjs, conversationFilesProblem), and a refused pick says why in one line under the box.
-// One send key per typed message, so a double click or a retry runs once; a new text gets a new key.
+// One send key per message: a refused message sent again as it was keeps its key, so a double click or a retry runs once; any other message gets a new key.
 // While the Agent works (design-reference: syncComposer), an empty box turns the send arrow into a stop square for a
 // person allowed to stop the run (`stop`); typed text is still sent, and waits for the current reply.
 // `focus` opens the box focused ("New agent" opens Lead's chat ready to type, #13). A new chat opened with "N" (app/new-chat-key)
@@ -149,7 +149,7 @@ const refusalOf=(problem:'type'|'count'|'size'|'request')=>problem==='type'?'att
 // with its session's queue full. A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
 const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull']);
 export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,history,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[])=>Promise<string|null>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],ref?:Ref<MessageBoxHandle>}) {
- const {t}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [key,setKey]=useState(newId); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
+ const {t}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // The Agent being written to listens while the field holds words (#700, lib/live-runs): the chat's own Agent (`to`).
  // An empty field, or a sent one, stops it.
  useReportTyping(!text.trim()||!to?[]:[to]);
@@ -186,14 +186,15 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  }
  // The box shows `next` with the caret at `at`, as an edit, an undo or a redo leaves it.
  // A shortcode turned after the person has moved to another field (`focus` false) leaves the focus where they put it.
- function show(next:string,at:number,focus=true) { caret.current=at; focusing.current=focus; setText(next); setKey(keyFor(next)); setList(null); }
- // A refused send's text, files and key (#877): whenever the box holds that same message again (an undo, a redo, a word
- // typed and taken back, a file added and taken off) it keeps that key, so Try again replays the Run the Engine may have
- // started rather than a second one. Any other message is a new one, with a key of its own.
+ function show(next:string,at:number,focus=true) { caret.current=at; focusing.current=focus; setText(next); setList(null); }
+ // A refused send's text, files and key (#877). The key is chosen as a message goes: the same message as the refused one
+ // (sent again as it was, or brought back by an undo, a redo, a word typed and taken back, a file added and taken off)
+ // goes with that key, so Try again replays the Run the Engine may have started rather than a second one. Any other
+ // message is a new one, with a key of its own.
  const refused=useRef<{text:string,files:readonly File[],key:string}|null>(null);
- const keyFor=(next:string,nextFiles:readonly File[]=files)=>{
+ const keyFor=(said:string,carried:readonly File[])=>{
   const was=refused.current;
-  return was&&was.text===next&&was.files.length===nextFiles.length&&was.files.every((file,at)=>file===nextFiles[at])?was.key:newId();
+  return was&&was.text===said&&was.files.length===carried.length&&was.files.every((file,at)=>file===carried[at])?was.key:newId();
  };
  useImperativeHandle(ref,()=>({insert(sentence) {
   if(busy) return;
@@ -224,7 +225,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const value=event.target.value; const at=event.target.selectionStart??value.length; const input=event.nativeEvent as InputEvent;
   undo.record({text,caret:selected.current},{typed:typing.test(input.inputType??'')});
   walk.current=notWalking;
-  setText(value); setKey(keyFor(value)); updateList(value,at);
+  setText(value); updateList(value,at);
   if(input.inputType==='insertText'&&input.data?.includes(':')) void turnShortcode(value,at);
  }
  async function turnShortcode(value:string,at:number) {
@@ -311,13 +312,12 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const picked=Array.from(event.target.files??[]); event.target.value='';
   if(!picked.length) return;
   const next=[...files,...picked]; const problem=conversationFilesProblem(next,text);
-  if(problem) setError(refusalOf(problem)); else { setError(''); setFiles(next); setKey(keyFor(text,next)); }
+  if(problem) setError(refusalOf(problem)); else { setError(''); setFiles(next); }
   field.current?.focus();
  }
  // design-reference: unattach. The cross takes one off and gives the focus back to the field.
  function remove(index:number) {
-  const next=files.filter((_,at)=>at!==index);
-  setFiles(next); setKey(keyFor(text,next)); field.current?.focus();
+  setFiles(current=>current.filter((_,at)=>at!==index)); field.current?.focus();
  }
  // An inert box (behind the phone drawer) leaves the request to the frame, which focuses it once the drawer has closed.
  useEffect(()=>{ const take=()=>{ if(field.current&&!field.current.closest('[inert]')&&takeComposerFocus(search?`${pathname}?${search}`:pathname)) field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
@@ -330,11 +330,11 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   flying.current=true; sends.current+=1; walk.current=notWalking;
   setBusy(true); setError(''); setList(null);
   flights.fly(sendButton.current);
-  const said=text; const carried=files;
+  const said=text; const carried=files; const key=keyFor(said,carried);
   if(drawn) { setText(''); setFiles([]); }
   const failure=await send(said,key,carried).finally(()=>{ flying.current=false; });
   setBusy(false);
-  if(failure) { setError(failure); refused.current={text:said,files:carried,key}; if(drawn) { setText(said); setFiles(carried); } } else { setText(''); setFiles([]); setKey(newId()); undo.reset(); refused.current=null; }
+  if(failure) { setError(failure); refused.current={text:said,files:carried,key}; if(drawn) { setText(said); setFiles(carried); } } else { setText(''); setFiles([]); undo.reset(); refused.current=null; }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');
