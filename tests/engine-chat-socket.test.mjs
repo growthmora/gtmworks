@@ -66,7 +66,13 @@ function openSocket({token=KEY,capabilities=true,onRequest=null}={}) {
    waiting.get(frame.id)?.(frame); waiting.delete(frame.id);
   });
  });
- const call=(method,params={})=>new Promise(resolve=>{ const at=++id; waiting.set(at,resolve); ws.send(JSON.stringify({jsonrpc:'2.0',id:at,method,params})); });
+ // A call the fake never answers fails the test within the deadline instead of holding the run.
+ const call=(method,params={})=>new Promise((resolve,reject)=>{
+  const at=++id;
+  const late=setTimeout(()=>{ waiting.delete(at); reject(new Error(`${method}: no answer`)); },5000);
+  waiting.set(at,frame=>{ clearTimeout(late); resolve(frame); });
+  ws.send(JSON.stringify({jsonrpc:'2.0',id:at,method,params}));
+ });
  const socket={ws,events,requests,call,
   must:async(method,params)=>{ const got=await call(method,params); assert.equal(got.error,undefined,`${method}: ${JSON.stringify(got.error)}`); return got.result; },
   failed:false,
@@ -129,6 +135,7 @@ test('1. a turn, start to end, answers as the pinned Engine did', async()=>{
  const global=new Set(socket.events.filter(event=>!event.session_id&&event.type!=='gateway.ready').map(event=>event.type));
  line('1.7','events with no session arrive on the same socket',global.has('sessions.changed')?'yes, sessions.changed among them':[...global].join(', ')||'none');
  const toolDone=socket.events.find(event=>event.session_id===first.session_id&&event.type==='tool.complete')?.payload;
+ assert.deepEqual(toolDone?.args,{category:'none'},'the call\'s own arguments');
  line('1.8','tool.complete carries',`name ${toolDone?.name}, args, result ${toolDone?.result?.success===true?'(the tool\'s own answer, parsed)':JSON.stringify(toolDone?.result)}`);
  line('1.9','message.complete carries',`text "${one.complete.text}", usage with ${Object.keys(one.complete.usage??{}).length} fields`);
  line('1.10','every event of the turn carries a seq',socket.events.filter(event=>event.session_id===first.session_id).every(event=>Number.isInteger(event.seq))?'yes':'no');
@@ -305,7 +312,15 @@ test('7. the record: a socket session is stored as a Run\'s, refuses a Run, and 
  const stop=await crossing.must('session.interrupt',{session_id:takeOver.session_id});
  const read=await (await fetch(`${fake.address}/p/${PROFILE}/v1/runs/${heldRun.run_id}`,{headers:{authorization:`Bearer ${KEY}`}})).json();
  line('7.9','session.interrupt on the socket while a Run of the same session is held',`${JSON.stringify(stop)}; within 8 s the Run reads ${read.status}`);
+ // Let go, the Run ends as if nobody had stopped it.
  fake.settings.liveHold=false; run.release?.();
+ const ends=Date.now()+5000; let ended;
+ for(;;) {
+  ended=await (await fetch(`${fake.address}/p/${PROFILE}/v1/runs/${heldRun.run_id}`,{headers:{authorization:`Bearer ${KEY}`}})).json();
+  if(ended.status!=='running'||Date.now()>ends) break;
+  await new Promise(resolve=>setTimeout(resolve,5));
+ }
+ assert.equal(ended.status,'completed'); assert.equal(ended.output,'never seen by a Run');
  fake.settings.reply=reply;
  await crossing.close();
 });
@@ -330,8 +345,11 @@ test('8. a dropped socket loses nothing, as on the pinned Engine', async()=>{
  assert.deepEqual(since.events.map(event=>event.seq),since.events.map((_,at)=>lastSeen+at+1),'every missed event, in its order');
  const many=[];
  for(let i=0;i<4;i++) many.push(await create(back));
- const all=await Promise.all(many.map((one,i)=>turn(back,one.session_id,`${mark()}\nREPLY session ${i}`)));
- line('8.4','four sessions on one socket, a turn in each at once',all.map(one=>`"${one.complete.text}"`).join(', '));
+ // Each held until all four run at once, as the probe's DELAY 2 held them.
+ const all=Promise.all(many.map((one,i)=>turn(back,one.session_id,`${mark()}\nDELAY 2\nREPLY session ${i}`)));
+ for(const one of many) await held(one.session_id);
+ for(const one of many) fake.settings.chat.release(one.session_id);
+ line('8.4','four sessions on one socket, a turn in each at once',(await all).map(one=>`"${one.complete.text}"`).join(', '));
  await back.close();
  const sockets=Array.from({length:16},()=>openSocket());
  const opened=await Promise.allSettled(sockets.map(one=>one.ready));

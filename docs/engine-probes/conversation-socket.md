@@ -43,7 +43,9 @@ same answers; the stack's header lines, which name its addresses, are left out o
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
 probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8 and lines 6.1 and 9.1 (not 4.8 to 4.11, which
-read the plugin inside the real Engine, nor 7.8, a model of the session's own), so a line that changes
+read the plugin inside the real Engine, nor 7.8, a model of the session's own; lines 5.1
+and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
+so a line that changes
 here at a pin bump fails that test until the fake learns it. On a rootless Docker run it as `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/conversation-socket/run.sh`.
 
 The socket's two ids: `session.create` answers a live `session_id` (eight hex characters, the one every method and event

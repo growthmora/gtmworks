@@ -118,7 +118,8 @@ export function chatSocket(settings,engine) {
   const frame={jsonrpc:'2.0',id,method,params:{session_id:chat.live,...params}};
   if(open(chat.socket)&&!state.answering.has(chat.socket)) return Promise.resolve({withdrawn:true});
   return new Promise(resolve=>{
-   const timer=timeout?setTimeout(()=>settle({timedOut:true},'timeout'),timeout):null;
+   // Unreferenced: a request left open when a test ends never keeps the test's process alive.
+   const timer=timeout?setTimeout(()=>settle({timedOut:true},'timeout'),timeout).unref():null;
    const settle=(outcome,reason)=>{
     if(!chat.pending.has(id)) return;
     chat.pending.delete(id); if(timer) clearTimeout(timer);
