@@ -1925,5 +1925,10 @@
   "logActSkillHubUpdatedFor": "حدّث مهارة المكتبة عند {0}",
   "logActSkillHubUpdatedEvery": "حدّث مهارة المكتبة عند كل الوكلاء",
   "logActSkillHubRemovedFor": "شال من {0} مهارة المكتبة",
-  "logActSkillHubRemovedEvery": "شال من كل الوكلاء مهارة المكتبة"
+  "logActSkillHubRemovedEvery": "شال من كل الوكلاء مهارة المكتبة",
+  "memberRemoveTitle": "شيل {0}",
+  "memberRemoveConfirm": "تشيل {0} من التيم؟ هيبطل يشوف الشركة دي ووكلاءها على طول، وسجل النشاط هيفضل فيه اسمه.",
+  "memberRemoveGo": "شيل {0}",
+  "memberRemoved": "{0} اتشال من التيم",
+  "memberRoleChanged": "{0} بقى {1}"
 }

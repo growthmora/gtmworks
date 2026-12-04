@@ -8,7 +8,6 @@ import { Inbox } from 'lucide-react';
 import Page from '@/app/page-frame';
 import { approvalQueue } from '@/lib/approval-queue';
 import { canCreateCard } from '@/lib/card-permissions.mjs';
-import Members from './members';
 import { pageAlert } from '@/lib/page-alert.mjs';
 import Home from './home';
 import CompanyHermesAgents from './company-hermes-agents';
@@ -36,9 +35,10 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // Usage is the Owner's and the Managers' (#32), checked here as the database checks each read. Its page is Settings ›
  // Usage (#900, ADR 0030): this address opens it on the last 30 days it always showed, waiting on no Engine read.
  if(section==='usage') { if(!manage) notFound(); redirect(overlayHref(slug,'usage',{period:'30'})); }
+ // The Members page is Settings › Members (#1351): every Member's Role, removal and change log are there, so the old
+ // address opens it, for a Company with a team as for one worked alone (#10).
+ if(section==='settings/members') redirect(overlayHref(slug,'members'));
  if(!sections[section]) notFound(); const title=t(sections[section]);
- // A Company worked alone has no Member permissions to set (#10); its Invite link form is in the settings overlay.
- if(section==='settings/members'&&company.work_mode==='alone') redirect(`/c/${slug}/settings?section=members`);
  const canCreate=canCreateCard({role:role});
  // The board (spec #831): the Company's Engine's own Kanban board. Its frame is drawn here from nothing the Engine keeps,
  // and the browser reads its Cards after (ADR 0030); a person who is no Member found no Company above. A Card opens over
@@ -49,12 +49,8 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  if(section==='work/new'||section==='work/board') return <Page title={title}><main className="content"><Board key={company.id} company={company.id} slug={slug} writer={canCreate} reviewer={manage} me={user.id} creating={section==='work/new'}/></main></Page>;
  // The list and the calendar read the same board (#845): their frame is drawn here and their Cards are the board's read.
  if(section==='work/list'||section==='work/calendar') return <Page title={title}><main className="content"><BoardViews key={`${company.id}:${section}`} company={company.id} slug={slug} view={section==='work/list'?'list':'calendar'} writer={canCreate}/></main></Page>;
- const {data:members}=section==='settings/members'?await db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).order('role'): {data:[]};
- // The Owner's Invite link form on the legacy Members page (#953): the Agents they may show beside the main one.
- const {data:inviteAgents}=section==='settings/members'&&canOwner?await db.from('hermes_agents').select('id,connection_id,name,is_default').eq('company_id',company.id).order('is_default',{ascending:false}).order('name'):{data:[]};
  const {data:companyHermesAgents}=section==='agents'?await db.from('hermes_agents').select('id,connection_id,name,speciality,is_default').eq('company_id',company.id).order('name'):{data:[]};
  const skillAgents=section==='skills'?await companySkillAgents(company.id):null;
- const {data:audit}=section==='settings/members'?await db.from('member_audit').select('id,actor_id,actor_name,person_id,person_name,action,created_at,before_data,after_data').eq('company_id',company.id).order('created_at',{ascending:false}):{data:[]};
  const query=await searchParams; const message=pageAlert(query.message,t);
  if(section==='approvals') {
   const {items}=await approvalQueue(db,company.id,user.id,role);
@@ -62,7 +58,5 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
    people={{slug}}/></main></Page>;
  }
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;
- const settingsLeaf:Record<string,string>={'settings/members':'members'};
- const crumbs=settingsLeaf[section]?[{label:company.name,href:`/c/${slug}/home`},{label:t('settings'),href:`/c/${slug}/settings`},{label:t(settingsLeaf[section])}]:undefined;
- return <Page title={title} crumbs={crumbs}><main className="content">{section==='skills'?<Skills company={company.id} slug={slug} agents={skillAgents} manage={manage} owner={canOwner} refused={query.refused} failed={!!query.failed}/>:section==='agents'?<div className="stack"><CompanyHermesAgents key={company.id} company={company.id} owner={canOwner} initial={companyHermesAgents || []}/></div>:section==='settings/members'?<Members members={(members || []) as unknown as Parameters<typeof Members>[0]['members']} agents={(inviteAgents || []) as unknown as Parameters<typeof Members>[0]['agents']} audit={audit || []} slug={slug} company={company.id} manage={manage} canOwner={canOwner} me={user.id} message={message}/>:section==='home'?<Home slug={slug} companyId={company.id} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={placeholders[section]?t(placeholders[section]):t('noDataToDisplayYet')}/></section>}</main></Page>;
+ return <Page title={title}><main className="content">{section==='skills'?<Skills company={company.id} slug={slug} agents={skillAgents} manage={manage} owner={canOwner} refused={query.refused} failed={!!query.failed}/>:section==='agents'?<div className="stack"><CompanyHermesAgents key={company.id} company={company.id} owner={canOwner} initial={companyHermesAgents || []}/></div>:section==='home'?<Home slug={slug} companyId={company.id} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={placeholders[section]?t(placeholders[section]):t('noDataToDisplayYet')}/></section>}</main></Page>;
 }

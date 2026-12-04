@@ -184,6 +184,12 @@
 .gw :is(.sov, .modal.team-dlg) .ta-link .ta-who { min-width: 0; }
 .gw :is(.sov, .modal.team-dlg) .ta-link-act { display: inline-flex; align-items: center; gap: var(--s2); }
 .gw :is(.sov, .modal.team-dlg) .ta-link-act .link-btn { flex: none; }
+/* A Member's Role and removal (#1351): under the name, the Role select with Save and Remove, or the line that asks first. */
+.gw :is(.sov, .modal.team-dlg) .ta-change { display: grid; gap: var(--s1); margin-top: var(--s2); padding-inline-start: calc(28px + var(--s2)); }
+.gw :is(.sov, .modal.team-dlg) .ta-change__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.gw :is(.sov, .modal.team-dlg) .ta-change select.set-input { appearance: auto; width: auto; height: 30px; padding-block: 0; padding-inline-end: 6px; }
+.gw :is(.sov, .modal.team-dlg) .ta-confirm { display: grid; gap: var(--s2); max-width: 40ch; }
+.gw :is(.sov, .modal.team-dlg) .ta-confirm__p { font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-1); font-weight: var(--gw-fw-regular); white-space: normal; }
 /* The invitation form: the button lines up with the fields under their labels. */
 .gw :is(.sov, .modal.team-dlg) .inv { display: grid; gap: var(--s2); }
 .gw :is(.sov, .modal.team-dlg) .inv select.set-input { appearance: auto; padding-inline-end: 6px; }

@@ -1925,5 +1925,10 @@
   "logActSkillHubUpdatedFor": "updated {0}’s hub skill",
   "logActSkillHubUpdatedEvery": "updated every agent’s hub skill",
   "logActSkillHubRemovedFor": "took from {0} the hub skill",
-  "logActSkillHubRemovedEvery": "took from every agent the hub skill"
+  "logActSkillHubRemovedEvery": "took from every agent the hub skill",
+  "memberRemoveTitle": "Remove {0}",
+  "memberRemoveConfirm": "Remove {0} from the team? They stop seeing this Company and its Agents at once. The Activity log keeps their name.",
+  "memberRemoveGo": "Remove {0}",
+  "memberRemoved": "{0} was removed from the team",
+  "memberRoleChanged": "{0} is now {1}"
 }

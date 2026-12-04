@@ -49,16 +49,17 @@ test('a Company that cannot be read shows could not be read on every page, never
 });
 
 test('an Owner whose membership cannot be read is not shown the page without their controls', async ({ page }) => {
- await signIn(page, 'omar@example.com', '/c/rs-learning/settings/members');
- await expect(page.getByRole('button', { name: 'Save' }).first()).toBeVisible();
+ // Settings › Members, where an Administrator changes a Member's Role (#1351).
+ await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=members');
+ await expect(page.getByRole('button', { name: 'Save · مشاهد' })).toBeVisible();
  const members = failing('members'); members.on();
- const opened = await page.goto('/c/rs-learning/settings/members');
+ const opened = await page.goto('/c/rs-learning/settings?section=members');
  expect(opened?.status()).toBe(500);
  await expect(page.getByRole('heading', { name: 'Could not load this page' })).toBeVisible();
- await expect(page.getByRole('heading', { name: 'Team members' })).toHaveCount(0);
+ await expect(page.getByRole('combobox', { name: 'Member role · مشاهد' })).toHaveCount(0);
  members.off();
  await page.getByRole('button', { name: 'Try again' }).click();
- await expect(page.getByRole('button', { name: 'Save' }).first()).toBeVisible();
+ await expect(page.getByRole('button', { name: 'Save · مشاهد' })).toBeVisible();
 });
 
 test('a person who is not a Member of a Company still gets not found, with nothing that tells them it exists', async ({ page }) => {
