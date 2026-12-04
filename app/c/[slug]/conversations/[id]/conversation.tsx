@@ -414,9 +414,12 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
    if(stopped.signal.aborted) return;
    // The Conversation waits behind a turn the Engine lost (#1407): nothing works until its person discards it, and the
    // messages sent after it stay drawn as sent, since the Engine keeps them and runs them once it is discarded.
+   // A follow asked while this read ran (a Discard, or a send) is read next: the Engine may no longer hold it back.
    if(heldBy) {
+    const asked=again.current;
     reading.current=null; again.current=false; setView(null); setReply(''); setAsking(null);
     setWorking(false); setFollowing(false); setLostRun(heldBy);
+    if(asked) follow(true);
     return;
    }
    if(end==='ended'||end==='gone'||end==='none') {

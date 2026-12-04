@@ -123,7 +123,12 @@ export async function GET(request:NextRequest) {
   };
   const main=target.agent.main===true;
   const settled=await told();
-  if(settled&&'heldBy' in settled) return only(settled);
+  // The lost turn may have made or changed Agents before the restart cut it (#885, #1134): what its session holds is
+  // adopted as a Run's end would, since Discard ends it with no live read to do so.
+  if(settled&&'heldBy' in settled) {
+   const made=main?await adopted():null;
+   return made?new Response(new Blob([line(made),line(settled)]),{headers}):only(settled);
+  }
   if(settled) {
    await db.rpc('end_conversation_run',{conversation,run});
    // A Run that ended before this read began is never followed: its own connections call is kept here, so the link in its
@@ -151,7 +156,10 @@ export async function GET(request:NextRequest) {
       if(heldBy) { yield {heldBy}; return; }
       if(runEnd(read)) { yield {end:'ended'}; return; }
      }
-     await new Promise(resolve=>{ const timer=setTimeout(resolve,1000); stopped.signal.addEventListener('abort',()=>{ clearTimeout(timer); resolve(null); },{once:true}); });
+     await new Promise<void>(resolve=>{
+      const done=()=>{ clearTimeout(timer); stopped.signal.removeEventListener('abort',done); resolve(); };
+      const timer=setTimeout(done,1000); stopped.signal.addEventListener('abort',done,{once:true});
+     });
     }
     return;
    }
@@ -173,7 +181,11 @@ export async function GET(request:NextRequest) {
       for(let tries=0;value.end==='ended'&&!read&&tries<3;tries++) { await new Promise(resolve=>setTimeout(resolve,300)); read=await told(); }
       value=read??value;
      }
-     if('heldBy' in value) { controller.enqueue(line(value)); controller.close(); return; }
+     if('heldBy' in value) {
+      const made=main?await adopted():null;
+      if(made) controller.enqueue(line(made));
+      controller.enqueue(line(value)); controller.close(); return;
+     }
      if('end' in value&&(value.end==='ended'||value.end==='gone')) {
       await db.rpc('end_conversation_run',{conversation,run});
       // The Run's own connections call, kept once more at its end: the answer is surely in the session by now.

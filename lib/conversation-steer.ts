@@ -55,7 +55,12 @@ export async function discardLostTurn(db:Database,steer:Steer):Promise<{discarde
  const read=await target.engine.runs.read(steer.run);
  if(read.state==='unreachable') return {error:'conversationEngineNotReached',status:502};
  if(read.session!==found.hermes_session_id) return {error:'conversationNotFound',status:404};
- if(read.state!=='paused'||!read.discardId) return {discarded:read.state==='stopped'};
+ // A turn already let go (another tab's Discard, or this one's whose answer was lost) is let go by the row too.
+ if(read.state!=='paused'||!read.discardId) {
+  if(read.state!=='stopped') return {discarded:false};
+  await db.rpc('end_conversation_run',{conversation:steer.conversation,run:steer.run});
+  return {discarded:true};
+ }
  const discarded=await target.engine.runs.discard?.(steer.run,read.discardId)??'unreachable';
  if(discarded==='unreachable') return {error:'conversationEngineNotReached',status:502};
  // The Engine refused it while the turn was still lost: the person is told, and the note stays.
