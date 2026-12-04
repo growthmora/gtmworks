@@ -1,0 +1,6 @@
+{
+ "issue": 1417,
+ "date": "2026-12-04",
+ "en": { "title": "Enter sends a message typed as the page opens", "body": "A message typed and sent with Enter while a chat is still loading is now sent as soon as it has loaded, instead of only adding a line, and Shift+Enter still starts a new line." },
+ "ar": { "title": "Enter بيبعت الرسالة اللي اتكتبت والصفحة بتفتح", "body": "الرسالة اللي بتكتبها وتبعتها بـEnter والشات لسه بيحمّل بقت بتتبعت أول ما يخلص تحميل، بدل ما Enter يزوّد سطر بس، وShift+Enter لسه بيبدأ سطر جديد." }
+}

@@ -71,6 +71,36 @@ test('a page that starts in the middle of a turn reads the page before it, so it
  } finally { await fake.close(); }
 });
 
+// #1408: the oldest page is short of a whole one, yet newer messages follow it: it reads them too, so a turn that goes on
+// past its end is not taken as ended there.
+test('the oldest page, short of a whole one, reads the newer page after it',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-short',{profile,messages:[
+   user(1000,'Plan the ads'),
+   asked(1002,[call('call_1','web_search',{query:'ads'})]),
+   result(1005,'call_1','web_search',{results:[]}),
+   replied(1041.4,'Here is the plan.')]});
+  const read=await readSessionMessages(connection(fake),'session-short',{offset:3,limit:3});
+  assert.equal(read.state,'found');
+  assert.deepEqual(read.state==='found'&&read.messages.map(message=>message.content),['Plan the ads']);
+  assert.deepEqual(read.state==='found'&&read.suffix.map(message=>message.content),['','{"results":[]}','Here is the plan.'],'the newer page, for context');
+ } finally { await fake.close(); }
+});
+
+// #1408: a turn longer than two pages is read back to its start, so its first message is the person's.
+test('a page in the middle of a turn longer than two pages reads back to the turn\'s start',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const steps=Array.from({length:60},(_,n)=>[asked(1001+n,[call(`call_${n}`,'web_search',{query:`q${n}`})]),result(1001+n,`call_${n}`,'web_search',{results:[]})]).flat();
+  fake.settings.sessions.set('session-long',{profile,messages:[user(1000,'Plan the year'),...steps]});
+  const read=await readSessionMessages(connection(fake),'session-long',{offset:0,limit:50});
+  assert.equal(read.state,'found');
+  assert.equal(read.state==='found'&&read.prefix.length,71,'the two pages before, to the person\'s message');
+  assert.equal(read.state==='found'&&read.prefix[0].content,'Plan the year');
+ } finally { await fake.close(); }
+});
+
 test('a session the Engine does not know is missing, a read past its page size is refused, and no odd id is sent',async()=>{
  const fake=await fakeHermes();
  try {
