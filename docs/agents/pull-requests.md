@@ -42,7 +42,11 @@ run cancelled or missing too. Its group's run is the `merge_group` run whose bra
 | A merge conflict | the pull request's `mergeable_state` is `dirty` (`gh api repos/growthmora/gtmworks/pulls/<n>`): a change that merged ahead of it touched the same lines | merge `main` into the branch, resolve the conflict, run the checks, push, and arm auto-merge again |
 | A red group | the group's run ended `failure` | read the failed run and follow the cases below |
 | A timeout | the group's `check` did not finish within 110 minutes, the queue's status check timeout (`docs/testing.md`): the run is still going or was cancelled, with no failed job | arm auto-merge again, which queues it again. If it times out a second time, write it on its issue with both runs |
-| Anything else | a push to the branch while it was queued, or a person removed it | after a push, arm auto-merge again once its own run is green; a person's removal is left as it is and written on its issue |
+| A person removed it | `removed_from_merge_queue` with a person as its actor, and the group's run did not fail | leave it as it is and write it on its issue |
+
+A push to a queued branch does not remove it: GitHub refuses the push (`GH006: … Branches that are queued for merging
+cannot be updated`, seen on #1410). A change found while it is queued, such as a late review, waits for the merge and
+goes in a new pull request (below).
 
 A red group is read by where its run failed:
 
