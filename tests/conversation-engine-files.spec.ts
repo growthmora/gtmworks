@@ -118,6 +118,7 @@ test('a message of images alone shows each image and none of the Engine\'s own w
  expect(await sent.innerHTML()).not.toMatch(/Image attached|screenshot|native-inputs|\/opt\/data/);
  const href=(await sent.locator('.msg-files a.file-thumb').nth(1).getAttribute('href'))!;
  expect(Buffer.from(await (await page.request.get(href)).body())).toEqual(png);
+ expect((await page.request.get(href.replace(/-1$/,'-2'))).status(),'a message has only the images it carries').toBe(404);
  // The Engine sweeps a settled image after its media cache age.
  const folder=/\[Image attached at: (.+)\/[^/]+\]/.exec(stored)![1];
  const files=fake.settings.files.get(folder); fake.settings.files.delete(folder);

@@ -60,7 +60,7 @@ const toolTurn=(message?:SessionMessage)=>message?.role==='assistant'&&(message.
 // marks the question as its own.
 const imageHint=/^\[Image attached at: (.+)\]$/;
 const imageMarker=/^\[screenshot(?: detail=(?:low|high|auto))?\]$/;
-const noWords='What do you see in this image?';
+const engineQuestion='What do you see in this image?';
 const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 /** @param {SessionMessage} [message] */
 function messageParts(message?:SessionMessage):{body:string,paths:string[],images:string[]} {
@@ -72,7 +72,7 @@ function messageParts(message?:SessionMessage):{body:string,paths:string[],image
  if(!images.length||(markers&&markers!==images.length)||lines.length<2||lines.at(-1)!=='') return {body:text,paths:[],images:[]};
  lines.pop();
  const body=lines.join('\n');
- return {body:body===noWords?'':body,paths:[],images};
+ return {body:body===engineQuestion?'':body,paths:[],images};
 }
 const replyText=(message?:SessionMessage)=>messageParts(message).body;
 // The Run that submitted a person's message (#980): the Engine stamps each API Run's input row with its own id
