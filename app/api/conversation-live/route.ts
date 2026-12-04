@@ -12,9 +12,9 @@ import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
-import { adoptMadeAgents, madeAgentTool, type LiveMade } from '@/lib/made-agents.mjs';
+import { adoptMadeAgents, type LiveMade } from '@/lib/made-agents.mjs';
 import { connectionsTool, noteToolSignIns } from '@/lib/company-apps.mjs';
-import { adoptAgentActs, agentRemovalTool, agentSettingTool, giveAppsTool } from '@/lib/agent-acts.mjs';
+import { adoptAgentActs, agentRemovalTool, madeAgentTool, agentSettingTool, giveAppsTool } from '@/lib/agent-acts.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // The open Run of a Conversation whose messages are the Engine's, as it happens (#876): gtmworks's web server follows the

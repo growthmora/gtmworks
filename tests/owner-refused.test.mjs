@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { engineServing, engineRecord } from './engine-records.mjs';
 import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { madeAgentTool } from '../lib/made-agents.mjs';
+import { madeAgentTool } from '../lib/agent-acts.mjs';
 import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
 import { liveLines } from '../lib/live-steps.mjs';
 import { startConversationRun } from '../lib/conversation-start.mjs';
