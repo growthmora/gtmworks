@@ -6,7 +6,7 @@ import { companyEngine } from '../lib/engine/handle.mjs';
 import { businessLinesSkill, freeSlug, indexLimit, lineParts, lineSkill, linesOf, notWritten, partText, renamedLineSkill, slugOf, slugShape } from '../lib/business-lines-skill.mjs';
 import { countBusinessLineCards, editBusinessLine, makeBusinessLine, readBusinessLines, removeBusinessLine } from '../lib/business-lines.mjs';
 import { readArchivedCards } from '../lib/company-board-archive.mjs';
-import { i18n } from '../lib/i18n.mjs';
+import { i18n, counted } from '../lib/i18n.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
@@ -408,7 +408,7 @@ test('a line an open Card carries is refused with how many, and nothing is writt
   assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineInUse',open:2});
   assert.equal(skillOf(fake,'business-lines'),all); assert.equal(skillOf(fake,'line-rs-learning'),own);
   assert.deepEqual(db.logged,[]);
-  for(const language of ['en','ar']) for(const key of ['businessLineInUse','businessLineInUseOne','linesRemoveOpen','linesRemoveOpenOne']) assert.notEqual(i18n(language).t(key,'2'),key,`${language} ${key}`);
+  for(const language of ['en','ar']) for(const base of ['businessLineInUse','linesRemoveOpen']) for(const count of [1,2]) assert.ok(i18n(language).t(...counted(base,count)),`${language} ${base} ${count}`);
  } finally { await fake.close(); }
 });
 

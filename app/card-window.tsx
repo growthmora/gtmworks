@@ -21,6 +21,7 @@ import en from '@/lib/messages/card-window.en.json';
 import ar from '@/lib/messages/card-window.ar.json';
 import './log.css';
 import './card-window.css';
+import { counted } from '@/lib/i18n.mjs';
 
 // The Card window (spec #831, #835; design-reference-card: openCard, renderCardWin, cwHeadHTML, cwSideHTML,
 // cwTabsHTML, cwRunsHTML, cwListHTML): one modal window over the board, two columns, full screen in one column on a
@@ -218,7 +219,7 @@ export function CardWindow({company,id,seen,writer,reviewer=false,board=[],lines
  const editable=writer&&!!card&&!card.archived;
  const saved=(answer:ChangeAnswer)=>{ onBoard(answer as BoardAnswer); read.reread(); };
  const columnName=column?t(columnLabel(column,writer)):'';
- const symbolName=(kind:CardSymbol)=>kind.kind==='waits'&&kind.count>1?t('symWaitsN',kind.count):t(symbolKey[kind.kind]);
+ const symbolName=(kind:CardSymbol)=>kind.kind==='waits'?t(...counted('symWaitsN',kind.count)):t(symbolKey[kind.kind]);
  const sym=(kind:CardSymbol)=>{ const look=symbols[kind.kind]; const name=symbolName(kind);
   return <span className={`sym sym--${look.tone}`} data-sym={kind.kind} role="img" aria-label={name} title={name}>{look.icon?<ShellIcon name={look.icon==='sendBack'&&ui==='ltr'?'sendBackLtr':look.icon}/>:<span className="sym__dot"/>}</span>; };
  const at=(epoch:number|null,more:Intl.DateTimeFormatOptions={hour:'numeric',minute:'2-digit'})=>epoch==null?'':new Date(epoch*1000).toLocaleString(locale,{day:'numeric',month:'short',...more});

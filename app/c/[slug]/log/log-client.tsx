@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
+import { counted } from '@/lib/i18n.mjs';
 import { dayOf, daysBack, groupByDay } from '@/lib/activity-log.mjs';
 import { workDate } from '@/lib/work-date.mjs';
 import Link from '@/lib/link';
@@ -74,6 +75,6 @@ export function LogFilters({slug,who,people,agents,count}:{slug:string,who:strin
     {who!=='all'&&who!=='s'&&![...people,...agents].some(option=>option.value===who)&&<option value={who}>{t('logNotListed')}</option>}
    </select></div>
   {filtered&&<Link className="link-btn lgp-clear" href={`/c/${slug}/log`}>{t('logShowAll')}</Link>}
-  <span className="lgp-count num" aria-live="polite">{t(count===1?'logEntry':'logEntries',count)}</span>
+  <span className="lgp-count num" aria-live="polite">{t(...counted('logEntries',count))}</span>
  </div>;
 }

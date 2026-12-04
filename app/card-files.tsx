@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import type { CardFile } from '@/lib/company-card.mjs';
 import './card-files.css';
+import { counted } from '@/lib/i18n.mjs';
 
 // A Card's files (spec #831, #843; design-reference-card: cwSideHTML's files row, cwFiles, fileChip, cwResultHTML's
 // .cw-files). The details list every file of the Card, a person's and those its Agent named, each a chip that downloads
@@ -49,7 +50,7 @@ export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded}:{c
   // A file past the cap is never sent: it is named with the cap, and the rest go on.
   const over=chosen.filter(file=>file.size>limit); const going=chosen.filter(file=>file.size<=limit&&file.size>0);
   const lines:string[]=over.map(file=>c('cwFileTooLarge',file.name,limitMb));
-  setAdding(true); setSaid(going.length?{text:going.length===1?c('cwFileAdding',going[0].name):c('cwFilesAdding',going.length),bad:false}:null);
+  setAdding(true); setSaid(going.length?{text:c(...counted('cwFilesAdding',going.length,going.length,going[0].name)),bad:false}:null);
   let added=0;
   for(const file of going) {
    const form=new FormData(); form.append('file',file,file.name);
@@ -61,7 +62,7 @@ export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded}:{c
   }
   setAdding(false);
   if(added) onAdded();
-  setSaid(lines.length?{text:lines.join(' '),bad:true}:added?{text:added===1?c('cwFileAdded'):c('cwFilesAdded',added),bad:false}:null);
+  setSaid(lines.length?{text:lines.join(' '),bad:true}:added?{text:c(...counted('cwFilesAdded',added)),bad:false}:null);
  }
  const picker=<input ref={input} type="file" multiple hidden onChange={event=>{ const chosen=[...event.currentTarget.files??[]]; event.currentTarget.value=''; void add(chosen); }}/>;
  const addLabel=c('cwAddFiles');

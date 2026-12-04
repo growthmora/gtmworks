@@ -8,6 +8,7 @@ import { countBusinessLineCards, editBusinessLine, makeBusinessLine, removeBusin
 import { partUrl, useSettingsPart, firstReading, PartReading } from './settings-part-read';
 import { toast } from './toast';
 import { rereadBoard } from './board-read';
+import { counted } from '@/lib/i18n.mjs';
 
 // Settings → Business lines (#1157, spec #1050): the Company's lines, read from the business-lines Skill of its shared
 // space in the Engine (lib/business-lines.mjs), each with its name, its short description and the slug its Cards carry.
@@ -105,16 +106,16 @@ function RemoveLine({company,line,id,onCancel,onChanged}:{company:string,line:Bu
  const remove=()=>{ if(pending) return; startTransition(async()=>{
   const answer=await removeBusinessLine(company,line.slug).catch(()=>({outcome:'businessLineFailed'} as {outcome:string,open?:number}));
   if(answer.outcome==='businessLineRemoved'||answer.outcome==='businessLineGone') { toast(t(answer.outcome,line.name)); onChanged(); return; }
-  if(answer.outcome==='businessLineInUse'&&typeof answer.open==='number') { setCount(now=>({open:answer.open??0,archived:now?.archived??0})); setError(answer.open===1?'businessLineInUseOne':'businessLineInUse'); return; }
+  if(answer.outcome==='businessLineInUse'&&typeof answer.open==='number') { setCount(now=>({open:answer.open??0,archived:now?.archived??0})); setError('businessLineInUse'); return; }
   setError(answer.outcome);
  }); };
  let told='';
- if(count) told=count.open?(count.open===1?t('linesRemoveOpenOne'):t('linesRemoveOpen',String(count.open)))
-  :count.archived?(count.archived===1?t('linesRemoveArchivedOne'):t('linesRemoveArchived',String(count.archived))):t('linesRemoveNone');
- const refusal=error==='businessLineInUse'?t(error,String(count?.open??'')):error?t(error):'';
+ if(count) told=count.open?t(...counted('linesRemoveOpen',count.open))
+  :count.archived?t(...counted('linesRemoveArchived',count.archived)):t('linesRemoveNone');
+ const refusal=error==='businessLineInUse'?t(...counted(error,count?.open??0)):error?t(error):'';
  return <div className="sub-step danger-confirm" id={`${id}-removal`} role="group" aria-label={t('linesRemoveLabel',line.name)} aria-busy={pending||!count&&!error||undefined}>
   {!count&&!error&&<p id={`${id}-counting`} role="status">{t('linesRemoveCounting')}</p>}
-  {count&&!error.startsWith('businessLineInUse')&&<p id={`${id}-count`} role="status">{told}</p>}
+  {count&&error!=='businessLineInUse'&&<p id={`${id}-count`} role="status">{told}</p>}
   {refusal&&<p className="set-err" id={`${id}-remove-err`} role="alert">{refusal}</p>}
   <div className="panel-form__row panel-form__row--end">
    <button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove-cancel`} disabled={pending} onClick={onCancel}>{t('cancel')}</button>
