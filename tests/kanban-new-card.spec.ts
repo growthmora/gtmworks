@@ -1,4 +1,5 @@
 import { test, expect, freshSeed, laneRows, type Page } from './fresh-seed';
+import type { Route } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -115,7 +116,7 @@ test('a Contributor gives a Card to themselves: it has no Agent on the Engine, t
 test('New card cannot be opened or typed in before the page is ready, and what is typed at once is kept',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/work/board');
  await expect(board(page).locator('.col__name')).toHaveCount(5);
- const held:{continue:()=>Promise<void>}[]=[]; let holding=true;
+ const held:Route[]=[]; let holding=true;
  await page.route(/\/_next\/static\/.*\.js(\?|$)/,route=>{ if(holding) held.push(route); else void route.continue(); });
  // DOMContentLoaded comes once the whole answer, streamed parts and all, is parsed; the held scripts are async.
  await page.goto('/c/rs-learning/work/new',{waitUntil:'domcontentloaded'});
