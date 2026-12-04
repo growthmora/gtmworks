@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 const nine: TeamAgent[] = ['Lead', 'Meta Ads', 'SEO', 'Content', 'Email', 'Wednesday Reminder', 'Reports', 'Social', 'Research']
  .map((name, i) => ({ id: `a-${i}`, connection_id: `c-${i}`, name, is_default: i === 0 }));
 const members: TeamMember[] = [
- { person_id: 'p-0', role: 'manager', people: { name: 'Hermes (test)' } },
+ { person_id: 'p-0', role: 'manager', people: { name: 'Huda (test)' } },
  { person_id: 'p-1', role: 'contributor', people: { name: 'Karim (test)' } },
  { person_id: 'p-2', role: 'viewer', people: { name: 'Mona Abdelrahman Elsayed Mostafa (test)' } },
 ];
@@ -95,9 +95,14 @@ test('a long name is cut with an ellipsis, keeps its full text as a title, and t
  expect(rect(document.querySelector('tbody th')!).width).toBeLessThanOrEqual(rect(wrap()).width / 3 + 1);
 });
 
-test('in a wide panel a name that fits the column is never cut', async () => {
+test('in a wide panel a name that fits the column is never cut, and stays in view beside its last switch', async () => {
  await show('en', { width: 895, members: members.slice(0, 2) });
  await toEnd('en');
+ for (const member of members.slice(0, 2)) {
+  const row = document.querySelector(`tr:has([aria-label="${member.people!.name} · Research"])`)!;
+  expect(inside(rect(row.querySelector('.ta-name')!), rect(wrap()))).toBe(true);
+  expect(inside(rect(row.querySelector('[aria-label$="Research"]')!), rect(wrap()))).toBe(true);
+ }
  for (const name of document.querySelectorAll<HTMLElement>('.ta-name')) expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
 });
 
@@ -132,4 +137,3 @@ test('scrolled, the names column has a hairline at its edge, and back at the sta
  await expect.poll(() => wrap().hasAttribute('data-scrolled')).toBe(false);
  expect(after().content).toBe('none');
 });
-
