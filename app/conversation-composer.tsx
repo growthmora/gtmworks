@@ -185,7 +185,11 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   show(next,at); walk.current=notWalking;
  }
  // The box shows `next` with the caret at `at`, as an edit, an undo or a redo leaves it.
- function show(next:string,at:number) { caret.current=at; setText(next); setKey(newId()); setList(null); }
+ function show(next:string,at:number) { caret.current=at; setText(next); setKey(keyFor(next)); setList(null); }
+ // A refused send's text and key (#877): whenever the box holds that same text again (an undo, a redo, a word typed and
+ // taken back) it keeps that key, so Try again replays the Run the Engine may have started rather than a second one.
+ const refused=useRef<{text:string,key:string}|null>(null);
+ const keyFor=(next:string)=>refused.current?.text===next?refused.current.key:newId();
  useImperativeHandle(ref,()=>({insert(sentence) {
   if(busy) return;
   const next=text.trim()?`${text.trimEnd()}\n${sentence}`:sentence;
@@ -215,7 +219,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const value=event.target.value; const at=event.target.selectionStart??value.length; const input=event.nativeEvent as InputEvent;
   undo.record({text,caret:selected.current},{typed:typing.test(input.inputType??'')});
   walk.current=notWalking;
-  setText(value); setKey(newId()); updateList(value,at);
+  setText(value); setKey(keyFor(value)); updateList(value,at);
   if(input.inputType==='insertText'&&input.data?.includes(':')) void turnShortcode(value,at);
  }
  async function turnShortcode(value:string,at:number) {
@@ -321,7 +325,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(drawn) { setText(''); setFiles([]); }
   const failure=await send(said,key,carried).finally(()=>{ flying.current=false; });
   setBusy(false);
-  if(failure) { setError(failure); if(drawn) { setText(said); setFiles(carried); } } else { setText(''); setFiles([]); setKey(newId()); undo.reset(); }
+  if(failure) { setError(failure); refused.current={text:said,key}; if(drawn) { setText(said); setFiles(carried); } } else { setText(''); setFiles([]); setKey(newId()); undo.reset(); refused.current=null; }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');

@@ -149,3 +149,19 @@ test('a time such as 10:30:45, an unknown code and a pasted shortcode are left a
  // The heart is the last thing typed: once it has turned, everything before it has been looked at.
  await expect.element(field).toHaveValue('at 10:30:45 :not_an_emoji: :smile: ❤️');
 });
+
+test('after a refused send, the same text brought back by an undo and a redo is sent again with the same key', async () => {
+ const send = vi.fn<Send>().mockResolvedValueOnce('conversationHermesFailed').mockResolvedValue(null);
+ const screen = await box({ send });
+ const field = fieldOf(screen);
+ await userEvent.type(field, 'great :smile:');
+ await expect.element(field).toHaveValue('great 😄');
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ await expect.element(field).toHaveValue('great 😄');
+ await undo(); await expect.element(field).toHaveValue('great :smile:');
+ await redo(); await expect.element(field).toHaveValue('great 😄');
+ await screen.getByRole('button', { name: 'Try again' }).click();
+ await expect.poll(() => send.mock.calls.length).toBe(2);
+ expect(send.mock.calls[1].slice(0, 2)).toEqual(send.mock.calls[0].slice(0, 2));
+});
