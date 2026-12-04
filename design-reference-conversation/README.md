@@ -15,7 +15,9 @@ Open it: `python3 -m http.server -d design-reference-conversation 8800`, then `h
 | `7-conversations-list.html` | 22 | #1469 | The Conversations list and moving inside a long Conversation |
 | `9-projects-floating-box.html` | 24 | #1472 | Projects, IDEA.md, importing a session, the floating box |
 
-`BRIEF.md` is what the designer was asked for. `NOTES.md` holds the designer's decisions for each round, with the reason. `PROPOSALS.md` lists every component, icon and word that is new to the product; Omar's approval accepts them as drawn. `tokens.css` is the copy of the product's tokens the files were drawn from; no token was added.
+`NOTES.md` holds the designer's decisions for each round, with the reason. `PROPOSALS.md` lists every component, icon and word that is new to the product; Omar's approval accepts them as drawn. No token was added: each file carries the product's own tokens inside it.
+
+One line differs from the Open Design project: a CSS comment in `3-steer-queue-shelf.html` named the repository's owner, which this repository writes in `lib/repository.json` alone, so the comment now says only the commit. Nothing drawn changed. The designer's brief and its separate tokens copy are not kept here: the brief named paths on the build host, and the copy repeated what each file already holds.
 
 ## Where this copy is not the rule
 
