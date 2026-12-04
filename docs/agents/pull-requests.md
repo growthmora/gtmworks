@@ -27,19 +27,47 @@ required (#1219): a clean pull request is added to the queue instead of merged; 
 ## A pull request leaves the merge queue
 
 The `main` ruleset requires the merge queue (#1219, `docs/testing.md`). An armed pull request enters it by itself when
-its requirements are met, and GitHub removes it when its group's `check` fails. GitHub posts no comment and no review:
-the timeline gets `removed_from_merge_queue` and auto-merge is turned off. A subscribed session gets a
-`pull_request.dequeued` notice, but in the drill it arrived 25 minutes late (`docs/merge-queue-drill.md`, #1342). So
-while a pull request is queued, read its timeline until it is `merged` or removed: `gh api "repos/growthmora/gtmworks/issues/<n>/timeline?per_page=100&page=<N>"`, the last page (the timeline
+its requirements are met. GitHub posts no comment and no review when it leaves: the timeline gets
+`removed_from_merge_queue` and auto-merge is turned off. A subscribed session gets a `pull_request.dequeued` notice
+with its reason, but in the drill it arrived 25 minutes late (`docs/merge-queue-drill.md`, #1342). So while a pull
+request is queued, read its timeline until it is `merged` or removed: `gh api "repos/growthmora/gtmworks/issues/<n>/timeline?per_page=100&page=<N>"`, the last page (the timeline
 is oldest first).
 
-Once removed, read the failed run of its group: the `merge_group` run whose branch is `gh-readonly-queue/main/pr-<n>-…`
-(`gh api "repos/growthmora/gtmworks/actions/runs?event=merge_group&per_page=20"`).
+Once removed, tell which way it left. Its group's run is the `merge_group` run whose branch is
+`gh-readonly-queue/main/pr-<n>-…` (`gh api "repos/growthmora/gtmworks/actions/runs?event=merge_group&per_page=20"`).
 
-- A failure in what the pull request changed is fixed on its branch: push, and arm auto-merge again.
+| Way out | How it reads | What the session does |
+| --- | --- | --- |
+| A red group | the group's run ended `failure` (notice reason `CI_FAILURE`) | read the failed run and follow the cases below |
+| A timeout | the group's `check` did not finish within 110 minutes, the queue's status check timeout (`docs/testing.md`): the run is still going or was cancelled, with no failed job (`CI_TIMEOUT`) | arm auto-merge again, which queues it again. If it times out a second time, write it on its issue with both runs |
+| A merge conflict | the pull request's `mergeable_state` is `dirty` (`gh api repos/growthmora/gtmworks/pulls/<n>`): a change that merged ahead of it touched the same lines (`MERGE_CONFLICT`) | merge `main` into the branch, resolve the conflict, run the checks, push, and arm auto-merge again |
+
+A red group is read by where its run failed:
+
+- A failure in what the pull request changed, or in a test whose code under it the pull request changed, is fixed on
+  its branch: push, and arm auto-merge again.
 - A failure in how it meets a pull request ahead of it in the queue (two migrations with one version, #1071; two rows
-  for one test case in `tests/rows/`, the drill): its own run stays green, because it never saw the other change. Once
-  that pull request has merged, merge `main` into the branch so its own run fails the same way, fix it there, push,
-  and arm auto-merge again.
-- A failure in a test it did not touch is an unstable test: arm auto-merge again, which queues it again, and open a
-  `flaky` issue for the test unless one is open (`docs/testing.md`, Setting a test aside).
+  for one test case in `tests/rows/`, the drill): its own run stays green, because it never saw the other change. Wait
+  for that pull request to leave the queue:
+  - It merged: merge `main` into the branch so its own run fails the same way, fix it there, push, and arm auto-merge
+    again.
+  - It left without merging: the collision is not on `main`, so arm auto-merge again with the branch as it is, which
+    queues it on `main` alone. The pull request that left meets the collision when it comes back, and fixes it there.
+- A failure in a test the pull request did not edit, and whose code it did not change, is unstable only when that
+  test is also red on `main` at that time (the latest push runs:
+  `gh api "repos/growthmora/gtmworks/actions/runs?branch=main&event=push&per_page=10"`) or passes on its retry.
+  Arm auto-merge again, which queues it again: that is the retry.
+  - Red on `main` too, or green on the retry: it is unstable. Open a `flaky` issue for the test unless one is open
+    (`docs/testing.md`, Setting a test aside).
+  - Red again on the retry and green on `main`: the failure is the pull request's own. Find what it changed under the
+    test and fix it on its branch.
+
+## A review that lands after a pull request is queued
+
+The queue checks review threads once, when the pull request enters it, and not again: #1345 entered at 19:44:57Z,
+CodeRabbit's review opened a thread at 19:46Z, and the queue merged it at 19:51Z with the thread open (#1346). Omar's
+rule of 2026-11-15 (`AGENTS.md`, Merge) stands: a session arms auto-merge once its pull request is ready and does not
+wait for CodeRabbit to post. A thread opened after the pull request was queued or merged is still answered in its
+thread by the session that built the pull request. A finding that is real is fixed in a new pull request, under an
+issue that links the thread; the thread is answered with that issue and resolved. If Omar decides that reviews must
+finish before a pull request is armed, this rule and the merge line of `AGENTS.md` change with it.
