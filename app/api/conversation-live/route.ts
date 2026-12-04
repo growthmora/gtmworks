@@ -136,7 +136,27 @@ export async function GET(request:NextRequest) {
   request.signal.addEventListener('abort',()=>stopped.abort(),{once:true});
   const {data:may}=await db.rpc('permission_choices',{c:company});
   let doneCalls=0; let doneSettings=0; let doneRemovals=0; let doneSignIns=0;
-  const lines=conversationLines(run,liveLines(run,engine.sessions.follow(run,{signal:stopped.signal}),{reply:true}),{read:()=>engine.runs.read(run),may:(may as PermissionChoice[]|null)??[],held})[Symbol.asyncIterator]();
+  // A Run sent behind a lost turn has its events end at once (`paused`, #1407) and runs once that turn is discarded: unless
+  // a lost turn still holds it, it is followed by its record until it ends, with no steps or words to show meanwhile; the
+  // card it asks meanwhile is read from that record as for any Run (conversationLines). A reader who leaves stops it with
+  // nothing ended: the stream closes, and the row keeps the Run.
+  const followed=run; const ownSession=session;
+  async function* byRecord(source:AsyncIterable<Line>):AsyncGenerator<Line|LiveHeld> {
+   for await (const each of source) {
+    if(!('end' in each&&each.end==='ended'&&'paused' in each&&each.paused===true)) { yield each; continue; }
+    while(!stopped.signal.aborted) {
+     const read=await engine.runs.read(followed).catch(()=>null);
+     if(read&&read.state!=='unreachable') {
+      const heldBy=await pausedTurn(engine,{run:followed,read,session:ownSession});
+      if(heldBy) { yield {heldBy}; return; }
+      if(runEnd(read)) { yield {end:'ended'}; return; }
+     }
+     await new Promise(resolve=>{ const timer=setTimeout(resolve,1000); stopped.signal.addEventListener('abort',()=>{ clearTimeout(timer); resolve(null); },{once:true}); });
+    }
+    return;
+   }
+  }
+  const lines=conversationLines(run,byRecord(liveLines(run,engine.sessions.follow(run,{signal:stopped.signal}),{reply:true})),{read:()=>engine.runs.read(run),may:(may as PermissionChoice[]|null)??[],held})[Symbol.asyncIterator]();
   return new Response(new ReadableStream({
    async pull(controller) {
     try {
@@ -148,12 +168,9 @@ export async function GET(request:NextRequest) {
      // The record may not say so the moment the events end: it is read again a few times, and an end it never names
      // is told plainly, which the page shows as no reply under the person's message.
      // A Run the Engine no longer streams may be a turn it lost in a restart (#1407): its record says so.
-     // A Run sent behind a lost turn has its events end at once (`paused`), and runs once that turn is discarded: unless a
-     // lost turn still holds it, it is followed by its record until it ends, with no steps or words to show meanwhile.
      if('end' in value&&(value.end==='ended'||value.end==='gone')) {
-      const behind='paused' in value&&value.paused===true;
       let read=await told();
-      for(let tries=0;value.end==='ended'&&!read&&(behind?!stopped.signal.aborted:tries<3);tries++) { await new Promise(resolve=>setTimeout(resolve,behind?1000:300)); read=await told(); }
+      for(let tries=0;value.end==='ended'&&!read&&tries<3;tries++) { await new Promise(resolve=>setTimeout(resolve,300)); read=await told(); }
       value=read??value;
      }
      if('heldBy' in value) { controller.enqueue(line(value)); controller.close(); return; }

@@ -33,6 +33,7 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{
  fake.settings.liveHold=false; fake.settings.livePace=10;
+ fake.settings.questions=()=>[]; fake.settings.reply=(input:string)=>`Reply to: ${input}`;
  for(const run of fake.settings.runs) if(!run.released&&!run.lost) fake.settings.release(run.id);
 });
 
@@ -108,4 +109,31 @@ test('a lost turn the Conversation already let go of is found by Try again, and 
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Make the Monthly Recap/,{timeout:30000});
  await expect(line).toHaveCount(0);
  await expect(none).toHaveCount(0);
+});
+
+test('a message behind the lost turn that asks a question once discarded shows its card, also after a reload, and its answer reaches it',async({page})=>{
+ test.setTimeout(180000);
+ const {conversation}=await openConversation(page);
+ fake.settings.liveHold=true;
+ await send(page,'Make the Weekly Digest');
+ await expect.poll(()=>fake.settings.runs.find(run=>run.input==='Make the Weekly Digest')?.turnStarted,{timeout:20000}).toBe(true);
+ fake.settings.restart();
+ fake.settings.liveHold=false;
+ await expect(lostLine(page)).toBeVisible({timeout:30000});
+ fake.settings.questions=input=>input.includes('city')?[{question:'Which city?',choices:['Cairo','Giza']}]:[];
+ fake.settings.reply=(input,answers)=>`${input}: ${answers.join(', ')}`;
+ await send(page,'Pick a city');
+ await expect.poll(()=>fake.settings.runs.at(-1)?.input,{timeout:20000}).toBe('Pick a city');
+ const behind=fake.settings.runs.at(-1)!.id;
+ await lostLine(page).getByRole('button',{name:'Discard'}).click();
+ // The Run behind it now runs, followed by its record: the question it asks is drawn as its card.
+ const card=page.getByRole('group',{name:'Which city?'});
+ await expect(card).toBeVisible({timeout:30000});
+ // Leaving while it waits ends nothing: the row keeps the Run, and the card is there again on coming back.
+ await page.reload();
+ await expect(card).toBeVisible({timeout:30000});
+ expect(list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs).toContain(behind);
+ await card.getByRole('button',{name:/Giza/}).click();
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Pick a city: Giza/,{timeout:30000});
+ await expect.poll(()=>list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{timeout:20000}).toEqual([]);
 });
