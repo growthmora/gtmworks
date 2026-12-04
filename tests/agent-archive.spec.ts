@@ -57,7 +57,7 @@ test('a Manager turns it on at 7 days and saves with the bar: the Agent\'s own p
  await expect(overlay.locator('#set-archive-days')).toBeDisabled();
  await overlay.locator('#set-archive').click();
  await expect(overlay.locator('#set-archive')).toHaveAttribute('aria-checked','true');
- await expect(overlay.locator('#set-archive-d')).toContainText('moves to Archived, where anyone can restore it');
+ await expect(overlay.locator('#set-archive-d')).toContainText('moves to Archived within a day, where anyone can restore it');
  await overlay.locator('#set-archive-days').fill('7');
  await expect(bar).toBeVisible();
  await overlay.getByRole('button',{name:'Save',exact:true}).click();

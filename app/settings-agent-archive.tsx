@@ -22,8 +22,8 @@ export function AgentArchive({agent,on,days}:{agent:string,on:boolean,days:numbe
     onClick={()=>setDraftValue('archive.on',switched?'off':'on')}/>
   </li>
   <li className="panel-row"><span className="panel-row__text"><label className="panel-row__t" htmlFor="set-archive-days">{t('settingsArchiveDays')}</label></span>
-   <span className="vc-row"><input className="set-input" id="set-archive-days" type="number" inputMode="numeric" min={1} step={1} dir="ltr" value={count} disabled={!switched}
-     aria-describedby="set-archive-unit" onChange={event=>setDraftValue('archive.days',event.target.value.replace(/\D+/g,''))}
+   <span className="vc-row"><input className="set-input" id="set-archive-days" type="number" inputMode="numeric" min={1} max={999999} step={1} dir="ltr" value={count} disabled={!switched}
+     aria-describedby="set-archive-unit" onChange={event=>setDraftValue('archive.days',event.target.value.replace(/\D+/g,'').slice(0,6))}
      // An empty field puts back the days the Engine holds: the Engine counts whole days of one or more here.
      onBlur={()=>{ if(!/^[1-9]\d*$/.test(count)) setDraftValue('archive.days',String(days)); }}/>
     <span className="panel-row__d" id="set-archive-unit">{t('settingsArchiveDaysUnit')}</span></span>

@@ -673,7 +673,7 @@
   "settingsGroupMore": "More",
   "settingsGroupConversations": "Conversations",
   "settingsArchiveIdle": "Archive idle conversations",
-  "settingsArchiveIdleHint": "A conversation with no new message for this many days moves to Archived, where anyone can restore it. Pinned conversations stay.",
+  "settingsArchiveIdleHint": "A conversation with no new message for this many days moves to Archived within a day, where anyone can restore it. One restored and still quiet moves back at the next daily check. Pinned conversations stay.",
   "settingsArchiveDays": "After",
   "settingsArchiveDaysUnit": "days without activity",
   "settingsArchiveOff": "Off: conversations stay until someone archives them",

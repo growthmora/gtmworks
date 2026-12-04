@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(21);
 -- #161: an Agent's page saves its About on the Agent's own Engine profile; the database checks the save before the
 -- Engine is written and logs one row of the Company log with who, the Agent, the field and the old and new values.
 -- RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Aleem (…0003) is another Company.
@@ -32,6 +32,7 @@ select throws_ok($$select public.log_agent_setting('10000000-0000-0000-0000-0000
 select public.log_agent_setting('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000b1','archive','off','7');
 select is((select details from public.company_log where action='agent_setting_changed' order by id desc limit 1),
  jsonb_build_object('agent_name','Probe','field','archive','old','off','new','7'),'archiving keeps Off or the days, before and after');
+select lives_ok($$select public.log_agent_setting('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000b1','archive','0.5','off')$$,'the days before may be a fraction the Engine held');
 select throws_ok($$select public.log_agent_setting('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000b1','archive','7','0')$$,'22023','agentSettingInvalid','no day count below one');
 select throws_ok($$select public.log_agent_setting('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000b1','archive','off','seven days')$$,'22023','agentSettingInvalid','and no text of its own');
 select throws_ok($$select public.log_agent_setting('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000b1','archive',null,null)$$,'22023','agentSettingInvalid','nor a row without its values');
@@ -39,7 +40,7 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003'
 select throws_ok($$select public.check_agent_setting('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000b1')$$,'42501','agentSettingNotAllowed','a Contributor may not');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
 select throws_ok($$select public.log_agent_setting('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000b1','about',null,null)$$,'42501','agentSettingNotAllowed','nor a Viewer');
-select is(pg_temp.setting_rows(),3::bigint,'refused changes write no row');
+select is(pg_temp.setting_rows(),4::bigint,'refused changes write no row');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select throws_ok($$select public.check_agent_setting('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000b3')$$,'42501','agentSettingNotAllowed','an Agent of another Company is refused');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);

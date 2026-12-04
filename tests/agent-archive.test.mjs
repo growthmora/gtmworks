@@ -70,6 +70,13 @@ test('the Agent\'s own profile is read: off with the Engine\'s 3 days when it sa
   profileOn(fake,{sessions:{auto_archive:true,auto_archive_days:14}});
   assert.deepEqual(await run(fake,()=>readAgentArchive(db,{company,agent:lead})),{state:'found',own:true,on:true,days:14});
   assert.equal((await run(fake,()=>readAgentArchive(db,{company,agent:helper}))).own,false);
+  // A fraction the Engine holds (it takes one; Advanced settings can write one) reads as the next whole day, and turning
+  // it off logs the days it held.
+  profileOn(fake,{sessions:{auto_archive:true,auto_archive_days:0.5}});
+  assert.deepEqual(await run(fake,()=>readAgentArchive(db,{company,agent:lead})),{state:'found',own:true,on:true,days:1});
+  const {db:saver,logged}=sessions(fake);
+  assert.equal((await run(fake,()=>changeAgentArchive(saver,{company,agent:lead,archive:{on:false,days:1}}))).state,'written');
+  assert.deepEqual(logged.at(-1),{c:company,agent:lead,field:'archive',old_value:'0.5',new_value:'off'});
   assert.equal(await run(fake,()=>readAgentArchive(db,{company,agent:'3b200000-0000-0000-0000-0000000000ff'})),null,'an Agent the person does not see');
  } finally { await fake.close(); }
 });
@@ -99,7 +106,7 @@ test('a value the Engine would not count as whole days, a Contributor, and an Ag
  try {
   profileOn(fake,{});
   const {db,logged}=sessions(fake);
-  for(const archive of [{on:true,days:0},{on:true,days:-1},{on:true,days:1.5},{on:true,days:'7'},{on:'yes',days:7},{on:true},null,[],{on:true,days:7,extra:1}])
+  for(const archive of [{on:true,days:0},{on:true,days:1000000},{on:true,days:-1},{on:true,days:1.5},{on:true,days:'7'},{on:'yes',days:7},{on:true},null,[],{on:true,days:7,extra:1}])
    assert.equal((await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive}))).state,'invalid',JSON.stringify(archive));
   assert.equal((await run(fake,()=>changeAgentArchive(db,{company,agent:helper,archive:{on:true,days:7}}))).state,'notOwn');
   const contributor=sessions(fake,{refuse:'agentSettingNotAllowed'});

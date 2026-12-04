@@ -6290,10 +6290,10 @@ CREATE FUNCTION public.log_agent_setting(c uuid, agent uuid, field text, old_val
 begin
  perform public.check_agent_setting(c,agent);
  -- A field this version has no words for is never written, and a row this page writes keeps no text: the field alone,
- -- except the archive setting, whose two values are off or a whole number of days.
+ -- except the archive setting, whose two values are off or its days.
  if field is null or field not in ('about','voice','archive') then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
  if field<>'archive' and (old_value is not null or new_value is not null) then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
- if field='archive' and (old_value is null or new_value is null or old_value !~ '^(off|[1-9][0-9]{0,5})$' or new_value !~ '^(off|[1-9][0-9]{0,5})$')
+ if field='archive' and (old_value is null or new_value is null or old_value !~ '^(off|[0-9]{1,12}(\.[0-9]{1,6})?)$' or new_value !~ '^(off|[1-9][0-9]{0,5})$')
   then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
   values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select name from public.people where id=auth.uid()),
