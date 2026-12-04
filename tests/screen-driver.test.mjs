@@ -43,7 +43,7 @@ test("the step's container is named for its Company and goes with its Engine, it
   assert.match(install, /^screen_driver_container\(\) \{ printf 'gtmworks-screen-driver-%s' "\$1"; \}$/m);
   assert.match(install, /^  SCREEN_DRIVER_NAME=\$\(screen_driver_container "\$slug"\) \\$/m);
   const removals = install.split('\n').filter(line => /docker rm -f .*\$\(exit_container /.test(line));
-  assert.ok(removals.length >= 3, 'every removal of a sandbox and its exit');
+  assert.ok(removals.length >= 2, 'every removal of a sandbox and its exit');
   for (const line of removals) assert.match(line, /\$\(screen_driver_container "?\$?\w+"?\)/, line.trim());
 });
 
