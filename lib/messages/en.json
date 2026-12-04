@@ -944,6 +944,7 @@
   "logActInviteLinkMade": "made an invite link for",
   "logActInviteLinkUsed": "joined with the invite link for",
   "logActInviteLinkCancelled": "cancelled an invite link for",
+  "logInviteRoleAgents": "{0} · sees {1}",
   "newAgentHint": "Tell {0} what you need an agent for, in your own words, and it makes it right away.",
   "newAgentExample": "e.g. I want someone to follow up on WhatsApp leads",
   "agentNew": "New",
