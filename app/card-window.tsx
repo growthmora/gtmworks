@@ -93,7 +93,7 @@ const symbols:{[kind in CardSymbol['kind']]:{icon?:ShellIconName,tone:'ok'|'wait
 const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',waits:'symWaits',sentBack:'symSentBack',passed:'symPassed'} as const;
 const runKey={running:'runRunning',done:'runDone',question:'runQuestion',review:'runReview',sentBack:'runSentBack',passed:'runPassed',failed:'runFailed',stopped:'runStopped',moved:'runMoved'} as const;
 const eventKey:Record<string,string>={created:'evCreated',claimed:'evClaimed',completed:'evCompleted',blocked:'evBlocked',unblocked:'evUnblocked',commented:'evCommented',
- review_requested:'evReviewRequested',passed:'evPassed',changes_requested:'evChangesRequested',review_reopened:'evReviewReopened',archived:'evArchived',reclaimed:'evReclaimed',crashed:'evCrashed',
+ review_requested:'evReviewRequested',passed:'evPassed',changes_requested:'evChangesRequested',review_reopened:'evReviewReopened',archived:'evArchived',restored:'evRestored',reclaimed:'evReclaimed',crashed:'evCrashed',
  timed_out:'evTimedOut',gave_up:'evGaveUp',promoted:'evPromoted',promoted_manual:'evPromoted',edited:'evEdited',reprioritized:'evReprioritized',linked:'evLinked',unlinked:'evUnlinked',
  attached:'evAttached',attachment_removed:'evAttachmentRemoved',scheduled:'evScheduled',decomposed:'evDecomposed',status:'evStatus'};
 // The window's leave (card-window.css, gw-modal-out).

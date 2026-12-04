@@ -52,6 +52,7 @@
   "evReviewReopened": "رجعت",
   "evPassed": "عدّت",
   "evArchived": "اتأرشفت",
+  "evRestored": "رجعت من الأرشيف",
   "evReclaimed": "اتوقف",
   "evCrashed": "التشغيل وقع",
   "evTimedOut": "التشغيل خد وقت أكتر من اللازم",

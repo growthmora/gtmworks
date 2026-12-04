@@ -52,6 +52,7 @@
   "evReviewReopened": "Sent back",
   "evPassed": "Passed",
   "evArchived": "Archived",
+  "evRestored": "Restored",
   "evReclaimed": "Stopped",
   "evCrashed": "The run failed",
   "evTimedOut": "The run took too long",

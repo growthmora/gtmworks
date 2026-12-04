@@ -256,3 +256,74 @@ test('a Card is read under its line, Whole Company or a name that is not a line'
   assert.deepEqual((await lineOf('November')).line,{kind:'other',name:'November'});
  } finally { await fake.close(); }
 });
+
+// #1357: the Engine has no move from the archive to done, so a restore (lib/engine/board.mjs restoreCard) brings a done
+// Card back by clearing its Agent, moving it to ready, completing it again with its own summary and giving its Agent
+// back. The Engine writes a Run for that second completion, with no profile and no claim, and five events. The Card
+// window reads that as what it is: the archive and its restore, two lines, and no Run.
+test('a finished Card archived and restored twice keeps its one Run, and its Activity reads Archived and Restored', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const engine=await companyEngine(company);
+  const id=kanban.task({title:'Weekly report',status:'ready',assignee:profileOf(ads)}).id;
+  const run=kanban.run(id,{profile:profileOf(ads)});
+  kanban.event(id,'claimed',{lock:'host:1',run_id:run.id},run.id);
+  Object.assign(run,{status:'done',outcome:'completed',summary:'Sent the weekly report.',ended_at:2});
+  Object.assign(kanban.tasks.find(task=>task.id===id),{status:'done'});
+  kanban.event(id,'completed',{summary:'Sent'},run.id);
+  const before=(await readCompanyCard(reader(),{company,me:omar,card:id})).card;
+  for(const _ of [1,2]) {
+   assert.equal((await engine.board.archive(id)).state,'archived');
+   assert.deepEqual(await engine.board.restore(id,{resume:true}),{state:'restored',was:'done'});
+  }
+  // On the Engine, as it wrote them: two more Runs and every event of both restores.
+  assert.equal(kanban.runs.filter(one=>one.task_id===id).length,3);
+  const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
+  assert.equal(card.column,'done');
+  assert.equal(card.summary,'Sent the weekly report.');
+  assert.deepEqual(card.runs,before.runs,'its one real Run, as before');
+  assert.deepEqual(card.activity.map(event=>event.kind),[...before.activity.map(event=>event.kind),'archived','restored','archived','restored']);
+  assert.deepEqual(card.activity.slice(-4).map(event=>[event.agent,event.to??null,event.by??null]),Array(4).fill([null,null,null]));
+ } finally { await fake.close(); }
+});
+
+test('a Card that was not finished comes back from the archive with its Runs, and Archived and Restored in its Activity', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const engine=await companyEngine(company);
+  // A planned Card, back to ready with its Agent.
+  const planned=kanban.task({title:'December ad copy',status:'ready',assignee:profileOf(ads)}).id;
+  // A Card stopped on a question, back stopped with its Agent; its Run stays its own.
+  const asked=kanban.task({title:'Which week?',status:'ready',assignee:profileOf(ads)}).id;
+  const run=kanban.run(asked,{profile:profileOf(ads)});
+  kanban.event(asked,'claimed',{lock:'host:1',run_id:run.id},run.id);
+  assert.equal(kanban.status(asked,'blocked'),null);
+  for(const id of [planned,asked]) {
+   const before=(await readCompanyCard(reader(),{company,me:omar,card:id})).card;
+   assert.equal((await engine.board.archive(id)).state,'archived');
+   assert.equal((await engine.board.restore(id)).state,'restored');
+   const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
+   assert.deepEqual(card.agent,{id:ads,name:'Ads'});
+   assert.deepEqual(card.runs,before.runs);
+   assert.deepEqual(card.activity.map(event=>event.kind),[...before.activity.map(event=>event.kind),'archived','restored']);
+  }
+  assert.equal(kanban.tasks.find(task=>task.id===asked).status,'scheduled');
+ } finally { await fake.close(); }
+});
+
+test('a Card archived and not restored reads Archived, and a later change of hands is still drawn', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const engine=await companyEngine(company);
+  const id=kanban.task({title:'December ad copy',status:'ready',assignee:profileOf(ads)}).id;
+  assert.equal((await engine.board.archive(id)).state,'archived');
+  assert.deepEqual((await readCompanyCard(reader(),{company,me:omar,card:id})).card.activity.map(event=>event.kind),['created','archived']);
+  assert.equal((await engine.board.restore(id)).state,'restored');
+  assert.equal((await engine.board.assign({id,assignee:companyProfile})).state,'assigned');
+  const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
+  assert.deepEqual(card.activity.map(event=>[event.kind,event.to?.agent?.name??null]),[['created',null],['archived',null],['restored',null],['assigned','Lead']]);
+ } finally { await fake.close(); }
+});

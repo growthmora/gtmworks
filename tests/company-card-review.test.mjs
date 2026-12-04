@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
+import { companyEngine } from '../lib/engine/handle.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
 import { passCard, sendBackCard } from '../lib/company-card-review.mjs';
 
@@ -177,4 +178,24 @@ test('no word of the Card window\'s catalogues, or of a board symbol\'s name, sa
   assert.ok(symbols.some(([key])=>key==='symPassed'));
   for(const [key,value] of [...Object.entries(card),...symbols]) assert.doesNotMatch(String(value),words[language],`${language} ${key}`);
  }
+});
+
+// #1357: a restore completes a done Card again on the Engine; a person's pass still reads as theirs after it.
+test('a Card a person passed, archived and restored, still reads as that person\'s pass', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=handedIn(kanban);
+  assert.deepEqual(await passCard(reader(),{company,person:omar,card:id}),{state:'passed'});
+  const {card:before}=await readCompanyCard(reader(),{company,card:id});
+  const engine=await companyEngine(company);
+  assert.equal((await engine.board.archive(id)).state,'archived');
+  assert.deepEqual(await engine.board.restore(id,{resume:true}),{state:'restored',was:'done'});
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(card.symbol,{kind:'passed'});
+  assert.equal(card.summary,'Wrote the article, 1,850 words.');
+  assert.deepEqual(card.review,{...before.review,at:card.review.at});
+  assert.deepEqual(card.runs,before.runs);
+  assert.deepEqual(card.activity.map(event=>[event.kind,event.by??null]).slice(-3),[['passed','Omar Abdo'],['archived',null],['restored',null]]);
+ } finally { await fake.close(); }
 });
