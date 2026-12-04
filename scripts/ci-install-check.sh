@@ -2242,10 +2242,10 @@ done
 [[ $(grep -c . engines-before) == 2 ]] || fail 'the release before the work sandbox runs an Engine for each Company'
 }
 
-# sandbox-update-failed: three updates of that install that fail, each leaving the release before the work sandbox
-# serving with nothing of a sandbox begun: one whose migration fails; one whose work sandbox image cannot be pulled; and
-# one whose second Company's sandbox does not start after the first Company's was made (#479), after which this release's
-# update on that same install gives each Company its sandbox.
+# sandbox-update-failed: two updates of that install that fail before they begin anything, each leaving the release
+# before the work sandbox serving with nothing of a sandbox begun: one whose migration fails and one whose work sandbox
+# image cannot be pulled. The update that fails after the first Company's sandbox was made runs in sandbox-update, before
+# the update itself, on the same install (#1446).
 sandbox_update_failed() {
 sandbox_update_install
 cd "$root"
@@ -2296,6 +2296,16 @@ if grep -Fq 'Applying migration:' update.log; then fail_update 'the update whose
 probe 'after the update whose sandbox image cannot be pulled'
 [[ -z $(sandbox_parts) && ! -e .work-sandbox-image ]] || fail_update 'the update whose sandbox image cannot be pulled begins no sandbox'
 previous_engine_files || fail_update "the update whose sandbox image cannot be pulled leaves the previous release's own Engine files"
+}
+
+# sandbox-update: first an update whose second Company's sandbox does not start after the first Company's was made
+# (#479), which leaves the release before the work sandbox serving; then the update of that same install itself, after which each Company has its own sandbox, exit and work folder,
+# its Engine is pinned to that sandbox, an Agent made before the update runs a command there and still remembers, the
+# Company's level is gone and its past change still reads in the log; and the install command again keeps every sandbox
+# and its work folder.
+sandbox_update() {
+sandbox_update_install
+web=$(compose ps -q web)
 # An update whose second Company's sandbox does not start, after its migrations applied and the first Company's sandbox,
 # exit, work folder and networks were made (#479): its Company is given more CPUs than Docker has, which Docker refuses at
 # the sandbox's start. The previous release keeps serving with its own Engines, and nothing of a sandbox is left: no
@@ -2319,30 +2329,8 @@ done < engines-before
 half=$(sandbox_parts)
 [[ -z $half ]] || fail_update "the failed sandbox start leaves no half-made sandbox: $half"
 [[ ! -e .work-sandbox-image ]] || fail_update 'the failed sandbox start records no work sandbox image'
-# The corrected update on this same install (#1446): once the second Company's sandbox can start, this release's own files
-# update it, and each Company gets its own sandbox and exit, healthy, on the image the install records, from the state the
-# failed start left.
+# Once the second Company's sandbox can start, the update itself runs on the install the failed start left (#479, #1446).
 sed -i '/^SANDBOX_CPUS=/d' ".engines/$second_slug/.env"
-cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place after the failed sandbox start'
-sh install.sh update > update.log 2>&1 || { cat update.log; fail_update 'the update to this release after the failed sandbox start'; }
-[[ $(cat .install-release) == "$first" ]] || fail_update 'the update after the failed sandbox start records this release'
-while read -r name _; do
-  slug=${name#gtmworks-engine-}
-  for part in sandbox exit; do
-    container=$(docker ps -q --filter "name=^gtmworks-$part-$slug$")
-    [[ -n $container && $(health_of "$container") == healthy && $(docker inspect -f '{{.Config.Image}}' "$container") == "$(cat .work-sandbox-image)" ]] \
-      || fail_update "the update after the failed sandbox start starts the $part of $name, healthy, on the recorded image"
-  done
-done < engines-before
-probe 'after the update that follows the failed sandbox start'
-}
-
-# sandbox-update: the update of that install itself, after which each Company has its own sandbox, exit and work folder,
-# its Engine is pinned to that sandbox, an Agent made before the update runs a command there and still remembers, the
-# Company's level is gone and its past change still reads in the log; and the install command again keeps every sandbox
-# and its work folder.
-sandbox_update() {
-sandbox_update_install
 # The update to this release: each Company gets its own sandbox, exit and work folder, and its Engine, recreated on its own
 # volume, is pinned to that sandbox.
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'

@@ -372,10 +372,16 @@ test('the sandbox-update and staged-update areas are each split in two, each hal
   // sandbox-update's failed updates, then its update itself.
   once("fail 'build the release whose update fails'", 'sandbox-update-failed');
   once('release-no-sandbox', 'sandbox-update-failed');
-  once('SANDBOX_CPUS=100000', 'sandbox-update-failed');
   once("fail 'the update of the release before the work sandbox'", 'sandbox-update');
-  // The corrected update runs on the two-Company install the failed sandbox start left (#479), as before the split.
-  once("fail_update 'the update to this release after the failed sandbox start'", 'sandbox-update-failed');
+  // The failed second-Company sandbox start leaves the most of an update behind (#479), so the update itself, with every
+  // check, runs on the install it left, as before the split; one update less than a retry of its own, which took
+  // sandbox-update-failed past the limit (job 145250053016).
+  once('SANDBOX_CPUS=100000', 'sandbox-update');
+  once("sed -i '/^SANDBOX_CPUS=/d'", 'sandbox-update');
+  const update = halves['sandbox-update'][0];
+  assert.ok(update.indexOf('SANDBOX_CPUS=100000') < update.indexOf("sed -i '/^SANDBOX_CPUS=/d'"), 'the failed sandbox start comes first');
+  assert.ok(update.indexOf("sed -i '/^SANDBOX_CPUS=/d'") < update.indexOf("fail 'the update of the release before the work sandbox'"), 'then the update itself');
+  once("fail_update 'the update to this release after the failed sandbox start'", '');
   once('check-install-engines.mjs', 'sandbox-update');
   // staged-update's failed updates, then the cutover and the drop.
   once('publish_broken_sandbox_release', 'staged-update-failed');
