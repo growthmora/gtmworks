@@ -171,6 +171,9 @@ case "$*" in
  *'count(*) from public.companies'*) echo 1;;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
+ # The migrations a database applied, read before an update that drops tables backs up (#1295): none recorded, so these
+ # cases take no backup; tests/install.test.mjs proves the backup itself.
+ *"to_regclass('gtmworks_install.schema_migrations')"*) echo f;;
  *'exec -T db psql'*)
   # The cutover's own transaction is kept apart from the migrations before it (ADR 0023).
   cat > "$MIGRATION_SQL.in"
@@ -430,13 +433,19 @@ test('CI updates a release install on a real database, applying a new migration 
   /node scripts\/release-assets\.mjs "\$next" release-next "\$sandbox" \|\|/,
   /\[\[ \$\(ls -A "\$dir" \| wc -l\) == 2 \]\]/,
   /sh "\$dir\/install\.sh" \|\| fail 'the previous release install'/,
-  /sh install\.sh update \|\| fail 'release update'/,
+  // The update from the one-Engine release is refused since this release drops tables (#1296); the next release's
+  // migration through the running bind mount is the one-line and updater areas' own.
+  /fail 'an update of the one-Engine release to a release that drops tables must be refused'/,
+  // The release that refusal names updates to this one in the release-update area, from its own published files,
+  // backing up before the drop (#1296, #1295).
+  /stable=\$\(node scripts\/latest-release\.mjs "\$dir" "\$1"\)/,
+  /\[\[ \$stable != v0\.3\.0 \|\| \$dropping == \*20270609000001_old_board_dropped_cutover\.sql\* \]\]/,
   /to_regclass\('gtmworks_install\.release_update_probe'\)/,
   /exec -T db ls \/migrations/,
   /\.install-release/,
   /\/api\/health \/sign-in/,
  ]) assert.match(run,pattern);
- assert.ok(run.indexOf("update || fail 'release update'")>run.indexOf("|| fail 'the previous release install'"));
+ assert.ok(run.indexOf("fail 'an update of the one-Engine release to a release that drops tables must be refused'")>run.indexOf("|| fail 'the previous release install'"));
 });
 
 test('the install proof runs on one Docker machine per area and a GitHub-hosted runner does not wait for its removal', () => {

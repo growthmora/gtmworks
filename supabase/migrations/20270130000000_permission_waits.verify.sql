@@ -1,10 +1,10 @@
+-- The reply cards' and a Card's waits this checked were dropped by 20270609000001_old_board_dropped_cutover.sql (#1296),
+-- whose own check proves them gone.
 -- A permission request is a waiting kind in a Conversation and a Card's wait, a channel's requests have their table, read
 -- under the channel's rule and written only by its functions, a channel Run's end closes them, a decision is logged from
 -- their source, and the functions keep their grants. Since #1093 a channel's requests are no part of "Waiting on you".
 select json_build_object(
- 'permission_waits',position('''permission''' in pg_get_functiondef('public.reply_card_waits(public.reply_cards)'::regprocedure))>0
-  and position('''permission''' in pg_get_functiondef('public.card_wait(public.work_cards)'::regprocedure))>0
-  and position('''channel_permission''' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0,
+ 'permission_waits',position('''channel_permission''' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0,
  'channel_table',(select relrowsecurity from pg_class where oid='public.channel_permissions'::regclass)
   and exists(select 1 from pg_policies where schemaname='public' and tablename='channel_permissions' and policyname='channel_permissions_read' and cmd='SELECT')
   and has_table_privilege('authenticated','public.channel_permissions','select')

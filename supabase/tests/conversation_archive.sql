@@ -1,12 +1,13 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(67);
+select plan(64);
 -- #674 (spec #667). A person archives and restores their own Conversations. RS Learning's Ari is shown to the Manager
--- (…02), a Contributor (…03) and the Viewer (…04). The Manager has "Plans" (tied to the "Plans card" Card, its session
--- named in the Engine), "Busy" (its Run is open, a turn waits behind it, and the Run asks a question, a permission and
+-- (…02), a Contributor (…03) and the Viewer (…04). The Manager has "Plans" (its session named in the Engine),
+-- "Busy" (its Run is open, a turn waits behind it, and the Run asks a question, a permission and
 -- hands a step), "Quiet" and "Later"; the Contributor has "Theirs"; the Viewer has "Seen". Busy's open Run is the one its
 -- row holds; since the old Conversation record was switched off (#883) its question, permission and handed step, and the
 -- turn behind its Run, are no one's work, so what archiving stops names the Run alone.
+-- The old board's part of this test left with its tables (#1296).
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('a6740000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c6740000-0000-0000-0000-000000000001','Ari','Writes the posts.',false,'archive-chat');
 insert into public.member_agent_access(company_id,person_id,agent_id)
@@ -36,12 +37,6 @@ insert into public.reply_cards(company_id,conversation_id,run_id,call_id,kind,ti
  ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000002','busy-run','q1','question','Which offer?','{"question":"Which offer?","choices":[],"multiple":false}','open'),
  ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000002','busy-run','p1','permission','Publish the draft','{"description":"Publish the draft","command":"publish","choices":["once","deny"]}','open'),
  ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000002','busy-run','h1','hand','Press Publish','{"app":"WordPress","line":"The draft is ready; you press Publish.","rows":[]}','open');
-insert into public.work_cards(company_id,stage_id,title,agent_id,conversation_id) values
- ('10000000-0000-0000-0000-000000000001',3,'Plans card','a6740000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000001'),
- ('10000000-0000-0000-0000-000000000001',3,'Later card','a6740000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000004');
-create temporary table ids on commit drop as select title,id from public.work_cards where title in ('Plans card','Later card');
-grant select on ids to authenticated,service_role;
-create function pg_temp.card(title text) returns bigint language sql as $$ select id from ids where ids.title=card.title $$;
 create function pg_temp.chat(n int) returns uuid language sql as $$ select ('e6740000-0000-0000-0000-00000000000'||n)::uuid $$;
 create function pg_temp.answer(call text) returns text language plpgsql as $$
 declare result text;
@@ -59,7 +54,7 @@ create function pg_temp.listed(archived boolean) returns text language sql as $$
 create function pg_temp.waits() returns text language sql as $$
  select coalesce(string_agg(x.kind,',' order by x.kind),'') from public.waiting_list('10000000-0000-0000-0000-000000000001') x
  where x.conversation_id='e6740000-0000-0000-0000-000000000002' $$;
-grant execute on function pg_temp.card(text),pg_temp.chat(int),pg_temp.answer(text),pg_temp.stops(uuid[]),pg_temp.listed(boolean),pg_temp.waits() to authenticated,service_role;
+grant execute on function pg_temp.chat(int),pg_temp.answer(text),pg_temp.stops(uuid[]),pg_temp.listed(boolean),pg_temp.waits() to authenticated,service_role;
 
 select ok(not has_function_privilege('anon','public.archive_conversations(uuid,uuid[])','execute')
  and not has_function_privilege('anon','public.restore_conversations(uuid,uuid[])','execute')
@@ -94,7 +89,6 @@ select is((select coalesce(string_agg(subject,','),'') from public.company_log w
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select is(pg_temp.stops(array[pg_temp.chat(2)]),'2 run Ari','what archiving would stop is read from the Conversation''s work alone, not from the row''s old mark (#1098): the Run its row holds is named until the Engine says it ended');
 select is(pg_temp.waits(),'','and nothing waits on its person any more');
-select is((select count(*)::int from public.work_cards where title='Plans card'),1,'its Card is left on the board');
 
 reset role;
 select is((select string_agg(kind||':'||state,',' order by kind) from public.reply_cards where conversation_id=pg_temp.chat(2)),'hand:open,permission:open,question:open',
@@ -113,12 +107,8 @@ select ok(not public.conversation_session_marked(pg_temp.chat(3),true),'and none
 select is((select string_agg(right(conversation::text,1),',') from public.conversation_sessions_to_mark()),'2','a settled mark is not sent again');
 reset role;
 
--- Archiving a Card leaves its Conversation as it was.
-set local role authenticated;
-select is(pg_temp.answer($$select card from public.archive_cards('10000000-0000-0000-0000-000000000001',array[pg_temp.card('Later card')])$$),pg_temp.card('Later card')::text,'the Manager archives the Card of "Later"');
-select is(pg_temp.listed(false),'4,3','"Later" stays a current Conversation');
-
 -- Restoring: only the caller's own.
+set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select is(pg_temp.answer($$select public.restore_conversations('10000000-0000-0000-0000-000000000001',array[pg_temp.chat(1)])$$),'','another person restores nothing of the Manager''s');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);

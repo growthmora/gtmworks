@@ -1,5 +1,7 @@
 -- #622: the Company's Fallback model is read by its Members, written only through the Owner's function and listed for
 -- the worker alone; every Run's end, its closers and a channel's handovers take `no_access`.
+-- The old board's functions this checked were dropped by 20270609000001_old_board_dropped_cutover.sql (#1296), whose own
+-- check proves them gone.
 select json_build_object(
  'rls',(select relrowsecurity from pg_class where oid='public.company_fallback_models'::regclass),
  'members_read',has_table_privilege('authenticated','public.company_fallback_models','select')
@@ -15,10 +17,9 @@ select json_build_object(
   'agent_handovers_target_outcome','agent_handovers_follow_up_outcome','note_runs_outcome_check') and pg_get_constraintdef(oid) like '%no_access%'),
  'closers_take_no_access',(select bool_and(position('''no_access''' in pg_get_functiondef(f::regprocedure))>0)
   from unnest(array['public.close_conversation_run(uuid,text,text,text,text,bigint,bigint,boolean)',
-   'public.close_channel_run(bigint,text,text,text,bigint,bigint)','public.close_handover_target(bigint,text,text,text)',
-   'public.close_handover_follow_up(bigint,text,text,text)','public.close_handover_answer(bigint,text,text,text)',
-   'public.close_note_run(bigint,text,text,text,bigint,bigint)','public.channel_handovers(uuid)']) f),
+   'public.close_channel_run(bigint,text,text,text,bigint,bigint)',
+   'public.close_handover_follow_up(bigint,text,text,text)','public.channel_handovers(uuid)']) f),
  'closers_still_service_only',(select bool_and(has_function_privilege('service_role',f,'execute') and not has_function_privilege('authenticated',f,'execute'))
   from unnest(array['public.close_conversation_run(uuid,text,text,text,text,bigint,bigint,boolean)',
-   'public.close_channel_run(bigint,text,text,text,bigint,bigint)','public.close_note_run(bigint,text,text,text,bigint,bigint)']) f)
+   'public.close_channel_run(bigint,text,text,text,bigint,bigint)']) f)
 );

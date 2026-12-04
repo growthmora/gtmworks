@@ -1,6 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(63);
+select plan(61);
+-- The old board's part of this test left with its tables (#1296).
 -- RS Learning (1): Lead on the Company's own profile, an Owner's (Omar's) and a Manager's Conversation with Lead.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('a7000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','a7000000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001');
 insert into public.company_profiles(company_id,profile,skills_shared,tools_confirmed) values ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true,true);
@@ -159,12 +160,6 @@ insert into public.channel_messages(id,company_id,channel_id,author,person_id,au
 insert into public.channel_runs(message_id,company_id,channel_id,agent_id,agent_name,session,input) values
  (-1,'10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','a7000000-0000-0000-0000-000000000021','Copy',gen_random_uuid(),'Omar: hello'),
  (-2,'10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001',(select agent from own),'Writer',gen_random_uuid(),'Omar: hello');
-insert into public.work_comments(id,company_id,card_id,body,author_id) overriding system value values
- (-1,'10000000-0000-0000-0000-000000000001',-1,'@Copy hello','20000000-0000-0000-0000-000000000001'),
- (-2,'10000000-0000-0000-0000-000000000001',-1,'@Writer hello','20000000-0000-0000-0000-000000000001');
-insert into public.note_runs(note_id,company_id,card_id,agent_id,agent_name,session,input) values
- (-1,'10000000-0000-0000-0000-000000000001',-1,'a7000000-0000-0000-0000-000000000021','Copy',gen_random_uuid(),'Omar: hello'),
- (-2,'10000000-0000-0000-0000-000000000001',-1,(select agent from own),'Writer',gen_random_uuid(),'Omar: hello');
 set local session_replication_role=origin;
 set local role authenticated;
 select throws_ok($$select public.reserve_conversation_run('a7200000-0000-0000-0000-000000000021','10000000-0000-0000-0000-000000000001','a7000000-0000-0000-0000-000000000021','a7300000-0000-0000-0000-000000000031','Hello')$$,
@@ -176,7 +171,6 @@ select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 select is((select count(*)::int from public.claim_conversation_turn('a7200000-0000-0000-0000-000000000021')),0,'another Agent''s waiting turn is not started');
 select is((select count(*)::int from public.begin_channel_start(-1)),0,'nor its channel Run');
-select is((select count(*)::int from public.begin_note_start(-1)),0,'nor its note Run');
 reset role;
 select ok((select failed_at is not null from public.conversation_queued_turns where send_key='a7300000-0000-0000-0000-000000000021'),'the turn is failed, as on another Company''s profile');
 set local role service_role;
@@ -193,7 +187,6 @@ select ok((select failed_at is null from public.conversation_queued_turns where 
 set local role service_role;
 select results_eq($$select connection from public.claim_conversation_turn('a7200000-0000-0000-0000-000000000002')$$,$$select connection from own$$,'its turn starts on its own profile while it is marked as changing');
 select results_eq($$select profile from public.begin_channel_start(-2)$$,$$select profile from made where name='own'$$,'and its channel Run');
-select results_eq($$select profile from public.begin_note_start(-2)$$,$$select profile from made where name='own'$$,'and its note Run');
 select public.record_agent_profile((select agent from own),(select profile from made where name='own'),false);
 
 select ok(public.forget_company_profile((select profile from made where name='own')),'tool health forgets the lost profile');

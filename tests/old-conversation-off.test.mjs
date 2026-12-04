@@ -31,8 +31,10 @@ test('the Conversation spec\'s migrations drop no table and delete no row of the
  assert.ok(specMigrations().includes('20270430000000_conversation_record_off.sql'), 'the switch-off\'s own migration is read');
  for (const name of specMigrations()) {
   const sql = readFileSync(`supabase/migrations/${name}`, 'utf8').replace(/--.*$/gm, '');
-  assert.doesNotMatch(sql, /\bdrop\s+table\b/i, name);
+  // Another group's removal spec drops its own tables (#1296), never one of the old record's.
+  const drops = [...sql.matchAll(/\bdrop\s+table\b([^;]*);/gi)].map(match => match[1]).join(' ');
   for (const table of oldConversationTables) {
+   assert.doesNotMatch(drops, new RegExp(`\\b(?:public\\.)?${table}\\b`, 'i'), `${name} drops ${table}`);
    assert.doesNotMatch(sql, new RegExp(`\\b(?:delete\\s+from|truncate(?:\\s+table)?)\\s+(?:only\\s+)?(?:public\\.)?${table}\\b`, 'i'), `${name}: ${table}`);
    assert.doesNotMatch(sql, new RegExp(`\\b(?:update|alter\\s+table)\\s+(?:only\\s+)?(?:public\\.)?${table}\\b`, 'i'), `${name}: ${table}`);
   }

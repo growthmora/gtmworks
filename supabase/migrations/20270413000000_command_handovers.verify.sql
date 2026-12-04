@@ -1,6 +1,8 @@
 -- #358: a handover row says whether its target answers the person, and the four functions that move a Run or a leg know
 -- it, so a command's handover is no Run of the chat's Agent, never reaches a follow-up leg, and keeps the target's reply
 -- as the chat's message.
+-- The old board's functions this checked were dropped by 20270609000001_old_board_dropped_cutover.sql (#1296), whose own
+-- check proves them gone.
 select json_build_object(
  'answers_person_column',(select count(*)=1 and bool_and(attnotnull and not attisdropped) from pg_attribute
   where attrelid='public.agent_handovers'::regclass and attname='answers_person'),
@@ -19,7 +21,6 @@ select json_build_object(
   and has_function_privilege('service_role','public.open_conversation_runs(uuid,uuid,bigint)','execute')
   and not has_function_privilege('authenticated','public.open_conversation_runs(uuid,uuid,bigint)','execute'),
  'begin_handover_knows_it',position('answers_person' in pg_get_functiondef('public.begin_handover(bigint)'::regprocedure))>0,
- 'close_target_knows_it',position('answers_person' in pg_get_functiondef('public.close_handover_target(bigint,text,text,text)'::regprocedure))>0,
  -- Since #883 no message of the old record holds a move, a job command's included (20270430000001).
  'agent_move_skips_the_command',position('conversation_messages' in pg_get_functiondef('public.agent_move_blocked(uuid)'::regprocedure))=0,
  'company_move_skips_the_command',position('conversation_messages' in pg_get_functiondef('public.move_company_profile(uuid)'::regprocedure))=0

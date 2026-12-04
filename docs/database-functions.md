@@ -8,7 +8,6 @@ Each group has a page of its own, and this index holds no count, so a ticket tha
 
 ## Groups
 
-- [The old board](database-functions/old-board.md): guarded by `tests/old-board-off.test.mjs`
 - [The old Conversation record](database-functions/old-conversation.md): guarded by `tests/old-conversation-off.test.mjs`
 - [Channels](database-functions/channels.md): guarded by `tests/channels-off.test.mjs`
 - [The Company's old stored choices](database-functions/stored-choices.md): guarded by `tests/old-company-choices-off.test.mjs`

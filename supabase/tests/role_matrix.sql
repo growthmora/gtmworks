@@ -1,30 +1,17 @@
 begin;
 create extension if not exists pgtap with schema extensions;
+-- The old board's part of this test left with its tables (#1296).
 -- What each Role may do in its own Company, proven at the database (#337). One member of RS Learning holds each Role in
 -- turn and tries every action below; each action names the Roles that may take it, and every other Role must be refused.
 -- Every Role of member_role must appear, with at least one action it may take and one it may not.
 create temp table role_matrix(action text primary key, statement text not null, allowed text[] not null);
 insert into role_matrix values
- ('read the board',
-  $$select count(*) > 0 from public.work_cards where company_id = '10000000-0000-0000-0000-000000000001'$$,
-  '{owner,manager,contributor,viewer}'),
  ('read the Company''s members',
   $$select count(*) > 1 from public.members where company_id = '10000000-0000-0000-0000-000000000001'$$,
   '{owner,manager,contributor,viewer}'),
  ('set their own language',
   $$select true from public.set_language('ar')$$,
   '{owner,manager,contributor,viewer}'),
- ('create a card',
-  $$select public.create_work_card('10000000-0000-0000-0000-000000000001',
-    (select min(id) from public.work_stages where company_id = '10000000-0000-0000-0000-000000000001'), 'Role matrix') is not null$$,
-  '{owner,manager,contributor}'),
- ('change a card',
-  $$with changed as (update public.work_cards set title = title where company_id = '10000000-0000-0000-0000-000000000001' returning 1)
-    select count(*) > 0 from changed$$,
-  '{owner,manager,contributor}'),
- ('save an approval step',
-  $$select true from public.save_approval_step('10000000-0000-0000-0000-000000000001', null, 'Role matrix', 99, null, 'manager')$$,
-  '{owner,manager}'),
  ('remove a member',
   $$select true from public.remove_member('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000005')$$,
   '{owner,manager}'),

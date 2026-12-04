@@ -116,7 +116,7 @@ test('gtmworks\'s own cards and the stopped Runs (#1059) list their two tables a
  // card's press, the Screen's hand read, the card checks and pins, the app ask. stopped_runs_open is the Handover
  // entry's (its last reader went there, #1031); the old stored question and permission record's functions change with
  // their table's drop and are no part of this list.
- assert.deepEqual(functions,['agent_show_card','mark_hand_done','may_show_reply_cards','pin_run','postpone_app_card','reply_card_waits','run_tools','screen_hands']);
+ assert.deepEqual(functions,['agent_show_card','mark_hand_done','may_show_reply_cards','pin_run','postpone_app_card','run_tools','screen_hands']);
  const schema=readFileSync('supabase/schema.sql','utf8');
  for(const table of tables) assert.match(schema,new RegExp(`^CREATE TABLE public\\.${table} \\(`,'m'),table);
  for (const name of functions) assert.match(schema,new RegExp(`^CREATE FUNCTION public\\.${name}\\(`,'m'),name);

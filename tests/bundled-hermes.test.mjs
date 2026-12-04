@@ -481,7 +481,8 @@ test('the Engine network probe checks the install services by name and by their 
  assert.match(script,/reachable\(address,port\)/);
  const ci=installJob().steps.map(step=>step.run||'').join('\n');
  assert.match(ci,/for service in db auth rest storage gateway; do/);
- assert.equal((ci.match(/-e INSTALL_SERVICE_IPS="\$\(install_service_ips\)"/g)||[]).length,3,'every Engine-network probe passes the addresses');
+ // Two probes: the first and the second Engine's; the adopted Engine's left with the move from the one-Engine release (#1296).
+ assert.equal((ci.match(/-e INSTALL_SERVICE_IPS="\$\(install_service_ips\)"/g)||[]).length,2,'every Engine-network probe passes the addresses');
  // #803: both diagnostics endpoints are flooded with forged forwarding headers from the Engine's network.
  for(const path of ['/api/client-errors','/api/waits']) assert.ok(script.includes(`['${path}',`),`the probe floods ${path}`);
  assert.match(script,/forgedIdentity\(attempt\)/);

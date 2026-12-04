@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { storedChoiceNames } from './switched-off.mjs';
+import { storedChoiceNames, storedChoiceTables } from './switched-off.mjs';
 
 // Spec #935: a Company-wide setting is applied, not stored, and this list is the one the removal spec reads (ADR 0036
 // item 6). Each name stays in the database, untouched, with its rows, until Omar removes it himself there.
@@ -75,7 +75,9 @@ test('the Fallback model\'s migrations drop nothing and delete no row of the sto
  const stored = new Set(storedChoiceNames);
  for (const name of ticketMigrations()) {
   const sql = readFileSync(`supabase/migrations/${name}`, 'utf8').replace(/--.*$/gm, '');
-  assert.doesNotMatch(sql, /\bdrop\s+table\b/i, name);
+  // Another group's removal spec drops its own tables (#1296), never one of the stored choice's.
+  for (const [, dropped] of sql.matchAll(/\bdrop\s+table\b([^;]*);/gi))
+   for (const table of storedChoiceTables) assert.doesNotMatch(dropped, new RegExp(`\\b(?:public\\.)?${table}\\b`, 'i'), `${name} drops ${table}`);
   if (name < own) assert.doesNotMatch(sql, /\bdrop\s+function\b/i, name);
   for (const [, dropped] of sql.matchAll(/\bdrop\s+function(?:\s+if\s+exists)?\s+(?:public\.)?(\w+)/gi)) {
    assert.ok(!stored.has(dropped), `${name} drops ${dropped}, a name of the stored choice`);

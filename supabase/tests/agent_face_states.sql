@@ -1,6 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(23);
+-- The old board's part of this test left with its tables (#1296).
 -- The one state read of #699 (spec #694), worked out from what exists today (#1092, spec #1089): for the reader, every
 -- Agent they see is waiting, working, stuck, asleep or idle. RS Learning's Agents, each set up for one case. The
 -- Contributor (…03) and the Viewer (…04) are shown Ads, Copy and Writer; SEO is hidden from them. Aleem's Lead is
@@ -23,7 +24,7 @@ select plan(24);
 --         end, so no reader is told it is stuck
 --  Hook   a row of every removed feature and no work of its own: a Routine the worker last saw running seconds ago and
 --         its result, a team channel's Run with its question and a permission request, a question kept for the Owner in
---         its Conversation and on its old Card, a Card's note Run that failed, a failed Handover leg, a request for an
+--         its Conversation, a Card's note Run that failed, a failed Handover leg, a request for an
 --         Agent, an access request, a change proposal and a learning suggestion: idle, and none of them makes it wait,
 --         work or fail for anyone
 --  New    made today, no work at all: idle
@@ -62,10 +63,7 @@ create temp table chat(name text primary key, id uuid) on commit drop;
 insert into chat select agent_name,id from public.conversations where id::text like 'b6990000-%';
 grant select on chat to authenticated;
 
--- Hook's old Card, and the rows every removed feature left behind.
-insert into public.work_cards(id,company_id,stage_id,title,agent_id) overriding system value
- select -6991,'10000000-0000-0000-0000-000000000001',(select id from public.work_stages where company_id='10000000-0000-0000-0000-000000000001' order by position limit 1),'Hook card',agent
- from named where name='Hook';
+-- The rows every removed feature left behind.
 set local session_replication_role=replica;
 -- A Routine the worker last saw running seconds ago, and its result from two days ago.
 insert into public.routine_runs_open(company_id,agent_id,profile,routine_id,started_at,seen_at)
@@ -81,10 +79,10 @@ insert into public.reply_cards(company_id,channel_message_id,channel_ordinal,run
  ('10000000-0000-0000-0000-000000000001',-6991,1,'hook-run','q1','question','Which audience?','{"question":"Which audience?","choices":["New","Old"],"multiple":false}','open');
 insert into public.channel_permissions(company_id,channel_id,message_id,run_id,request_id,title,content,state) values
  ('10000000-0000-0000-0000-000000000001','c6990000-0000-0000-0000-000000000001',-6991,'hook-run','p1','Post it','{"description":"Post it","command":"post","choices":["once","deny"]}','open');
--- A question the old Conversation record kept for the Owner, on Hook's Conversation and on its old Card, a learning
+-- A question the old Conversation record kept for the Owner on Hook's Conversation, a learning
 -- suggestion, and the requests for an Agent, to open one and to change its settings.
-insert into public.waiting_items(company_id,person_id,kind,title,card_id,conversation_id) values
- ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','question','Which day?',-6991,(select id from chat where name='Hook'));
+insert into public.waiting_items(company_id,person_id,kind,title,conversation_id) values
+ ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','question','Which day?',(select id from chat where name='Hook'));
 insert into public.agent_rules(id,company_id,agent_id,body,said_by,conversation_id,run_id,call_id,suggestion)
  select 'd6990000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',agent,'Say “launch” not “go live”','20000000-0000-0000-0000-000000000001',(select id from chat where name='Hook'),'hook-run','call-rule','pending'
  from named where name='Hook';
@@ -100,8 +98,6 @@ insert into public.agent_change_proposals(company_id,conversation_id,run_id,call
  select '10000000-0000-0000-0000-000000000001',(select id from chat where name='Hook'),'hook-run','call-3',agent,agent,'20000000-0000-0000-0000-000000000001','instructions','"Be brief."','A new instruction'
  from named where name='Hook';
 -- A Card's note that called Hook and failed, and a Handover leg to it that failed.
-insert into public.work_comments(id,company_id,card_id,body,author_id,created_at) overriding system value values
- (-6991,'10000000-0000-0000-0000-000000000001',-6991,'@Hook go','20000000-0000-0000-0000-000000000001',now()-interval '61 minutes');
 insert into public.note_runs(note_id,company_id,card_id,agent_id,agent_name,session,input,created_at,outcome,closed_at)
  select -6991,'10000000-0000-0000-0000-000000000001',-6991,agent,'Hook',gen_random_uuid(),'go',now()-interval '60 minutes','failed',now()-interval '59 minutes'
  from named where name='Hook';
@@ -179,10 +175,5 @@ select is((select state from pg_temp.states() where name='Lead'),'asleep','and s
 select set_config('request.jwt.claim.sub','',true);
 select is(public.wake_agent('10000000-0000-0000-0000-000000000001',(select agent from named where name='Lead')),false,'nor wakes an Agent with no session');
 
--- The previous release's read still answers on this schema, in its own shape: it lists no stored question on Hook's old
--- Card, as #1093's list leaves it out.
-select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select results_eq($$select running,waiting_mine from public.agent_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Hook')$$,
- $$values (false,false)$$,'the previous release''s agent_states keeps its columns, and waits on no stored question (#1093)');
 select * from finish();
 rollback;

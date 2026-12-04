@@ -32,7 +32,7 @@ select is((select jsonb_agg(name order by name) from public.conversation_attachm
 select throws_ok($$insert into public.conversation_attachments(company_id,conversation_id,name,content_type,size,path) values ('10000000-0000-0000-0000-000000000001','c2100000-0000-0000-0000-000000000001','added.pdf','application/pdf',1,'10000000-0000-0000-0000-000000000001/added.pdf')$$,
  '42501',null,'nobody adds a file by hand');
 select is((select jsonb_agg(name order by name) from storage.objects where bucket_id='creatives' and name like '%/conversation%'),
- jsonb_build_array('10000000-0000-0000-0000-000000000001/conversation-files-card/brief.pdf','10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000001/owner-brief.pdf'),'the Owner reads the bytes of their own Conversation files and the Company''s Card files, not another person''s');
+ jsonb_build_array('10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000001/owner-brief.pdf'),'the Owner reads the bytes of their own Conversation files, not another person''s, nor an old Card''s file, closed since the old board''s tables were dropped (#1296)');
 select throws_ok($$insert into storage.objects(bucket_id,name) values ('creatives','10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000002/planted.pdf')$$,'42501',null,'nobody puts bytes in a Conversation''s folder by hand');
 select throws_ok($$update public.conversation_attachments set name='renamed.pdf'$$,'42501',null,'nobody renames a file');
 select throws_ok($$delete from public.conversation_attachments$$,'42501',null,'nobody deletes a file');

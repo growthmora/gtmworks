@@ -1,3 +1,5 @@
+-- The note Run entry this checked was dropped by 20270609000001_old_board_dropped_cutover.sql (#1296), whose own check
+-- proves it gone.
 -- An Agent's own profile (#120, ADR 0016): its owner record is closed to every client, its name is derived from the
 -- Agent, it lives and dies with its Agent, both tables refuse a Connection or an Agent it does not name, every Run entry
 -- checks it, the Company's work leaves it alone, and one lead_create_agent still makes every Agent.
@@ -13,7 +15,7 @@ select json_build_object(
   and confrelid='public.hermes_agents'::regclass and condeferrable and condeferred and confdeltype='c'),
  'guarded_both_tables',exists(select 1 from pg_trigger where tgrelid='public.hermes_agents'::regclass and tgname='agent_profile_agent' and tgenabled='O'),
  'every_run_entry_checks',(select bool_and(position('agent_profile_refusal' in pg_get_functiondef(f::regprocedure))>0) from unnest(array[
-  'public.reserve_conversation_run(uuid,uuid,uuid,uuid,text)','public.claim_conversation_turn(uuid)','public.begin_channel_start(bigint)','public.begin_note_start(bigint)']) f),
+  'public.reserve_conversation_run(uuid,uuid,uuid,uuid,text)','public.claim_conversation_turn(uuid)','public.begin_channel_start(bigint)']) f),
  -- Since #1057 an Agent's made profile waits for no confirmation, only for its Company's Provider keys (20270508000001);
  -- since #992 its own profile is read from its row (agent_own_profile, 20270531000001), not from agent_profiles.
  'ready_needs_confirmation',position('tools_confirmed' in pg_get_functiondef('public.agent_profile_refusal(text,uuid,uuid)'::regprocedure))=0

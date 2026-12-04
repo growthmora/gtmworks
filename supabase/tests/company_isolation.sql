@@ -3,10 +3,11 @@ create extension if not exists pgtap with schema extensions;
 -- Company isolation at the database (ADR 0004, #337): the Owner of Aleem, a member of no other Company, can neither read
 -- nor change RS Learning's rows in any table that carries company_id. The matrix names every such table; a new one turns
 -- the first test red until it is added here.
+-- The old board's part of this test left with its tables (#1296).
 create temp table isolation_matrix(name text primary key, fixed jsonb not null default '{}');
 insert into isolation_matrix(name) values
  ('agent_access_requests'),('agent_change_proposals'),('agent_looks'),('agent_reader_marks'),('agent_permission_allowed'),('agent_permission_revoked'),('agent_permission_revokes'),('agent_handovers'),('agent_key_waits'),('agent_morning_leases'),('agent_profile_leftovers'),('agent_profiles'),
- ('agent_requests'),('agent_rules'),('approval_steps'),
+ ('agent_requests'),('agent_rules'),
  ('channel_agents'),('channel_archives'),('channel_attachments'),('channel_invitees'),('channel_messages'),('channel_notes'),('channel_people'),('channel_permissions'),('channel_reads'),('channel_runs'),('channels'),
  ('company_app_sign_ins'),('company_link_agents'),('company_links'),('company_audit'),('company_key_holds'),('company_key_unfinished'),('company_log'),
  ('company_fallback_models'),('company_profile_keepers'),('company_profiles'),('company_provider_models'),('company_shared_spaces'),
@@ -19,8 +20,7 @@ insert into isolation_matrix(name) values
  ('note_runs'),('provider_names'),('provider_order'),('reply_cards'),('role_permissions'),('routine_results'),('routine_runs_open'),('stopped_runs'),('team_chat_opens'),('team_chat_writers'),
  ('unshared_profiles'),
  ('waiting_items'),
- ('work_activity'),('work_assignees'),('work_attachments'),('work_card_labels'),('work_card_moves'),('work_card_visits'),('work_cards'),
- ('work_checklist'),('work_comments'),('work_creatives'),('work_labels'),('work_projects'),('work_stages'),('work_versions');
+ ('work_projects');
 -- Values a table's own checks need, as SQL (RS Learning is 10000000-...-0001). The member row names a person of no
 -- Company, as naming the caller would make them a member of RS Learning, and a Contributor, so the Owner-only guard
 -- does not answer before the policy does.
@@ -46,7 +46,6 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  ('agent_permission_revoked', $${"entry": "'isolation'", "revoked_at": "now()"}$$),
  -- A revoke's hold on an Agent (#166) names who holds it.
  ('agent_permission_revokes', $${"held_by": "'e3370000-0000-0000-0000-000000000001'", "held_until": "now()"}$$),
- ('approval_steps', $${"person_id": "'e3370000-0000-0000-0000-000000000001'", "role": "null"}$$),
  ('channel_attachments', $${"channel_id": "'e3370000-0000-0000-0000-00000000000d'",
    "path": "'10000000-0000-0000-0000-000000000001/channels/e3370000-0000-0000-0000-00000000000d/isolation'"}$$),
  ('channel_messages', $${"author": "'person'", "send_key": "gen_random_uuid()"}$$),
@@ -92,10 +91,7 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  ('company_fallback_models', $${"provider": "'anthropic'", "model": "'claude-sonnet-4-6'"}$$),
  -- A team chat message's writer (#1027) is named by the Engine's delivery id, whose check its shape holds.
  ('team_chat_writers', $${"delivery_id": "'0123456789abcdef0123456789abcdef'"}$$),
- ('waiting_items', $${"card_id": "1"}$$),
- ('work_attachments', $${"path": "'10000000-0000-0000-0000-000000000001/isolation'"}$$),
- ('work_stages', $${"board_column": "'ideas'"}$$),
- ('work_versions', $${"path": "'10000000-0000-0000-0000-000000000001/isolation'"}$$)
+ ('waiting_items', $${"card_id": "1"}$$)
 ) v(name, fixed) where m.name = v.name;
 select plan((select 1 + 4 * count(*)::int from isolation_matrix));
 select set_eq(

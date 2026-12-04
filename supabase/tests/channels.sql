@@ -1,6 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(84);
+select plan(76);
+-- The old board's part of this test left with its tables (#1296).
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,instructions,profile) values('a2300000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f2300000-0000-0000-0000-000000000001', 'Lead', 'General', true, null, 'co-10000000000000000000000000000001'),
  ('a2300000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f2300000-0000-0000-0000-000000000002','Faye','Marketing',false,'Write short.','default'),
  ('a2300000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','f2300000-0000-0000-0000-000000000003','Lead Writer','Copy',false,null,'default'),
@@ -135,10 +136,11 @@ select is((select array_agg(message) from public.channel_runs_due(null,(select i
 select is((select attempt from public.begin_channel_start((select id from sent where label='faye'))),1,'the first attempt');
 select is((select profile from public.channel_runs_due(null,(select id from sent where label='faye'),0)),'default','pins the Agent''s profile');
 select is((select run from public.channel_runs_due(null,(select id from sent where label='faye'),0)),null,'and has no Run before it started');
-select ok(public.answer_channel_start((select id from sent where label='faye'),1,'run-faye'),'the run id is recorded');
+reset role;
+update public.channel_runs set run_id='run-faye' where message_id=(select id from sent where label='faye') and ordinal=1;
+set local role service_role;
 select ok((select profile from public.channel_runs_due(null,(select id from sent where label='faye'),0)) is not null,'a started Run comes with its pinned profile');
 select is((select count(*)::int from public.channel_runs_due(null,null,(select id from sent where label='faye')) where message=(select id from sent where label='faye')),0,'a page starts after the message it is given');
-select ok(public.answer_channel_start((select id from sent where label='faye'),2,'run-faye'),'the same run named again by another attempt is the same');
 select is((select count(*)::int from public.begin_channel_start((select id from sent where label='faye'))),0,'a started Run is not started again');
 select ok(public.close_channel_run((select id from sent where label='faye'),'run-faye','completed','Here is the week.',120,30),'the Run ends with its reply');
 select ok(not public.close_channel_run((select id from sent where label='faye'),'run-faye','completed','Here is the week.',120,30),'a second close changes nothing');
@@ -148,13 +150,8 @@ select is((select outcome from public.channel_runs where message_id=(select id f
 set local role service_role;
 select is((select attempt from public.begin_channel_start((select id from sent where label='first'))),1,'one attempt');
 select is((select attempt from public.begin_channel_start((select id from sent where label='first'))),2,'and a second at the same time');
-select ok(not public.answer_channel_start((select id from sent where label='first'),1,null),'the first one refused does not end it');
-select ok(public.answer_channel_start((select id from sent where label='first'),2,'run-first'),'the second names the Run');
-select is((select attempt from public.begin_channel_start((select id from sent where label='longest'))),1,'a lone attempt');
-select ok(public.answer_channel_start((select id from sent where label='longest'),1,null),'refused, it ends');
 reset role;
-select is((select outcome from public.channel_runs where message_id=(select id from sent where label='longest')),'failed','as failed');
-select is((select count(*)::int from public.channel_messages where reply_to=(select id from sent where label='longest')),0,'with no reply');
+update public.channel_runs set run_id='run-first' where message_id=(select id from sent where label='first') and ordinal=1;
 update public.channel_runs set created_at=now()-interval '11 minutes' where message_id=(select id from sent where label='arabic');
 set local role service_role;
 select is((select array_agg(message) from public.channel_runs_due(null,null,0) where message=(select id from sent where label='arabic')),array[(select id from sent where label='arabic')],'after its first minute any driver takes a Run');
@@ -171,7 +168,7 @@ select is((select count(*)::int from public.channel_runs_due(null,null,0) where 
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
-select is((select count(*)::int from public.channel_runs where outcome is null),3,'a Viewer reads which Runs are still open, both Agents of a message that called two included (#152)');
+select is((select count(*)::int from public.channel_runs where outcome is null),4,'a Viewer reads which Runs are still open, both Agents of a message that called two included (#152)');
 
 reset role;
 set local role service_role;

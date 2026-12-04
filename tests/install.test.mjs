@@ -344,7 +344,12 @@ esac
 // the refusal; the downloaded installer that already has the new files says how to recover.
 test('a source update to the release that moves Agents skips the profile guard, and the downloaded installer says how to recover', () => {
  const install=readFileSync('scripts/install.sh','utf8');
- assert.match(install,/case "\$ref" in v0\.2\.\*\|v0\.3\.\*\) ;; \*\) refuse_agents_on_company_profile \|\| return 1; refuse_moved_main_agent \|\| return 1;; esac/);
+ assert.match(install,/case "\$ref" in v0\.2\.\*\|v0\.3\.\*\) ;; \*\) refuse_agents_on_company_profile \|\| return 1; refuse_moved_main_agent \|\| return 1; refuse_one_engine_update \|\| return 1;; esac/);
+ // #1296: a one-Engine install is refused with them, before anything is pulled or replaced, on every update but the
+ // source one to the releases that move it; a release install's update and a plain install run refuse it the same way.
+ assert.match(install,/refuse_moved_main_agent \|\| return 1\n  refuse_one_engine_update \|\| return 1\nelif \[ "\$operation" = update \] && \[ "\$GTMWORKS_UPDATE_DOWNLOADED" = 1 \]/);
+ assert.match(install,/if \[ "\$operation" = install \] && previous_release_engine; then [^\n]*refuse_one_engine_update \|\| exit 1; fi/);
+ assert.ok(install.indexOf('refuse_one_engine_update || return 1')<install.indexOf('  docker pull "$release_image"'),'refused before the pull');
  assert.match(install,/Run sh scripts\/install\.sh update v0\.3\.0 first, then run this update again\./);
  assert.match(install,/No migration ran: the release you run still serves\./);
  assert.match(install,/compose up -d --wait --wait-timeout 300 db\n  # An archive whose Agents still share[\s\S]*?refuse_agents_on_company_profile \|\| return 1\n  refuse_moved_main_agent \|\| return 1\n  apply_migrations \|\| return 1/);
@@ -368,7 +373,7 @@ test('a restore --version asks the target release the same archive check a resto
  assert.match(get,/check-restore "\$archive"/);
 });
 
-test('the install job updates a real previous-release install with one Company, and refuses one with two', () => {
+test('the install job refuses to update a real previous-release install, with one Company or two, to a release that drops tables', () => {
  const step=installJob().steps.find(step=>step.env?.INSTALL_REF);
  const run=step.run;
  const lines=run.split('\n');
@@ -396,34 +401,39 @@ test('the install job updates a real previous-release install with one Company, 
   "[[ -n $(docker ps -q --filter 'name=^gtmworks-install-hermes-1$') ]] || fail 'the previous release runs its Engine'",
  ]) assert.ok(run.includes(text),text);
  assert.equal(run.includes('docker run -d --name gtmworks-install-hermes-1'),false,'the job no longer fakes a previous release');
- // First run on it, then the fact the Agent was told and the sign-in the Company made, both in the Engine's data, and the
- // backup that release's own installer takes of it (#378, C3).
- const memory=at('/memories/MEMORY.md'),signIn=at('.anthropic_oauth.json'),update=at("sh install.sh update || fail 'release update'");
- for(const [index,name] of [[memory,'the memory'],[signIn,'the sign-in']]) assert.ok(index>=0,`the job writes ${name}`);
- assert.ok(memory<update&&signIn<update,'both are written before the update');
+ // First run on it, then the sign-in the Company made in the Engine's data, and the backup that release's own installer
+ // takes of it (#378, C3), all before the update.
+ const signIn=at('.anthropic_oauth.json'),update=at("fail 'an update of the one-Engine release to a release that drops tables must be refused'");
+ assert.ok(signIn>=0,'the job writes the sign-in');
+ assert.ok(signIn<update,'it is written before the update');
  const backup=at('sh install.sh backup "$RUNNER_TEMP/previous-release-backup"');
  assert.ok(backup>signIn&&backup<update,'the previous release backs up its one Company before the update');
  for(const text of [
   "grep -Eq '^opt/data(/|$)' \"$RUNNER_TEMP/previous-release.list\"",
   "if grep -Eq '^\\.?engines' \"$RUNNER_TEMP/previous-release.list\"; then fail 'the previous release backup holds no Engine folders'; fi",
  ]) assert.ok(run.includes(text),text);
- // After it: the adopted Engine (its key, its volume, its own network and container), the memory and the sign-in.
- const adopted=[
-  "[[ $(first_engine_key) == \"$key\" ]] || fail 'the update adopted the Engine key'",
-  "if grep -q '^HERMES_API_KEY=' .env.install; then fail 'the update left no Engine key in .env.install'; fi",
-  "== gtmworks-install_hermes ]] || fail 'the Engine keeps the volume the previous release used'",
-  "== $'gtmworks-engine-first\\ngtmworks-work-first' ]] || fail \"the Engine joins its install network and its work network only (got: $engine_networks)\"",
-  'node /check/check-install-engine-network.mjs',
-  "fail 'the container the previous release ran the Engine in is retired'",
-  "|| fail \"the updated install's Company answers from its Engine record with the adopted key\"",
-  'check-install-update.mjs',
-  "|| fail \"the Agent remembers what it was told and the Company's sign-in still serves\"",
-  "sh install.sh || fail 'the install command again'",
-  "fail 'the install command again keeps the adopted Engine key'",
-  "fail 'the install command again leaves the adopted Engine running'",
- ];
- for(const text of adopted) assert.ok(run.includes(text),text);
- for(const text of adopted) assert.ok(run.indexOf(text)>update,text);
+ // This release drops the old board's tables (#1296): its backup cannot hold the one-Engine release's Engine, so the
+ // update is refused with the other refusals, before it pulls or replaces anything, names v0.3.0, and leaves that release
+ // serving and recorded (#1295).
+ for(const text of [
+  "grep -F 'This install still runs its one Engine in its old container, and this release drops tables'",
+  "if grep -Fq 'Pulling the work sandbox image' \"$RUNNER_TEMP/drop.log\"; then fail 'the drop refusal pulled nothing'; fi",
+  "grep -F 'update to v0.3.0 first, then run this update again'",
+  "fail 'the drop refusal replaced the previous release web container'",
+  "fail 'the drop refusal left the release it runs'",
+  "fail 'the drop refusal applied no migration'",
+  "fail 'the drop refusal made no Engine folder'",
+  "fail 'the drop refusal took no backup'",
+  "fail \"the previous release's hermes Engine keeps serving\"",
+ ]) assert.ok(lines.findIndex(line=>line.includes(text))>update,text);
+ // The path that refusal names is proved from published v0.3.0 in the release-update area, whatever the latest is.
+ assert.match(run,/^releases=\(v0\.3\.0\)$/m,'the release-update area updates from v0.3.0');
+ // #1096's probe puts the main mark back in one transaction, the moved Agent letting it go first: a Company holds one
+ // main Agent at a time (hermes_one_default), so the other order fails the area.
+ const restore=run.slice(run.indexOf("# The Company's own Agent back with the mark"),run.indexOf("|| fail \"put the main mark back on the Company's own Agent\""));
+ const released=restore.indexOf("set is_default=false where id='$moved_agent'"),marked=restore.indexOf("set profile='$profile', is_default=true where id='$lead_agent'");
+ assert.ok(restore.includes('db -c "begin;')&&restore.includes(' commit;"'),'one transaction');
+ assert.ok(released>0&&marked>released&&restore.indexOf("delete from public.hermes_agents where id='$moved_agent'")>marked,restore);
  // The archive the previous release made is restored onto a fresh install of this release after all of that (#378, C3):
  // its one Company reaches its own Engine, and its Agent remembers what it was told.
  const previousArchive=at('sh install.sh restore "$previous_backup"');
@@ -444,9 +454,6 @@ test('the install job updates a real previous-release install with one Company, 
  // The security check sits after the archive was restored, not only in the install part (#378, X3).
  assert.ok(run.indexOf('the $service starts with no Engine key in its environment')>previousArchive);
  assert.ok(run.indexOf('check-install-conversation.mjs')>previousArchive);
- // #384: the command reaches that Company's Engine and prints the provider's address, without finishing the sign-in.
- assert.ok(run.includes('--command --dir "$dir" sign-in claude --company "$company"'),run);
- assert.ok(run.includes("grep -Eq 'https://(claude\\.ai|console\\.anthropic\\.com)'"),run);
  // Two Companies on the previous release's schema: refused, with the reason, and nothing migrated, replaced or
  // restarted. The probe Company is made on main's own companies table, before the update.
  const two=at("insert into public.companies (id,slug,name) values ('00000000-0000-4000-8000-000000000239','release-probe','Release probe');");
@@ -464,6 +471,10 @@ test('the install job updates a real previous-release install with one Company, 
   "delete from public.companies where id='00000000-0000-4000-8000-000000000239'",
  ]) assert.ok(run.includes(text),text);
  assert.ok(run.indexOf("delete from public.companies")>two,'the probe Company is removed after the refusal');
+ // #384: the command reaches the updated Company's Engine and prints the provider's address, without finishing the
+ // sign-in; since #1296 in the release-update area, whose update succeeds.
+ assert.ok(run.includes('--command --dir "$dir" sign-in claude --company "$company"'),run);
+ assert.ok(run.includes("grep -Eq 'https://(claude\\.ai|console\\.anthropic\\.com)'"),run);
 });
 
 // The every-Engine check runs inside the installed web container after every Engine was restored and after an update
@@ -747,6 +758,8 @@ test('backup and restore round-trip every Engine\'s volume and key; failed extra
   'volumes/gtmworks-folder-first/co-first/.cache','volumes/gtmworks-folder-second-company/ag-second/site/node_modules/pkg']) {
   mkdirSync(join(directory,folder),{recursive:true});
  }
+ // Each Company's work disk, as an install of this release has one (#507): the backup mounts it, never makes one.
+ for(const folder of ['first','second-company']) { mkdirSync(join(directory,'.work-disks',folder,'fs'),{recursive:true}); writeFileSync(join(directory,'.work-disks',folder,'fs.img'),''); }
  copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
  copyFileSync('scripts/engine-template.yml',join(directory,'scripts/engine-template.yml'));
  const secrets=Object.entries(generateInstallEnv()).map(([name,value])=>`${name}=${value}`).join('\n');

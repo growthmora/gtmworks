@@ -13,7 +13,7 @@ const failing = (table: string) => ({
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({}, testInfo) => { freshSeed(testInfo); });
 test.afterEach(() => {
- for (const table of ['companies', 'members', 'work_attachments']) failing(table).off();
+ for (const table of ['companies', 'members']) failing(table).off();
 });
 
 // #776: the sidebar's poll answers only for the reader it was drawn for. After another tab signed in as someone else, the

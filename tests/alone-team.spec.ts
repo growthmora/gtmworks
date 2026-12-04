@@ -9,7 +9,7 @@ const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','qu
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000002';
 const omar='20000000-0000-0000-0000-000000000001';
-const counts=()=>rows(`select (select count(*) from public.conversations where company_id='${company}')::int conversations, (select count(*) from public.work_cards where company_id='${company}')::int cards`)[0];
+const counts=()=>rows(`select (select count(*) from public.conversations where company_id='${company}')::int conversations`)[0];
 const logRows=(upTo?:number)=>rows(`select id,actor_id,actor_kind,actor_name,subject,card_id,person_id,agent_id,action,details,body,source,source_id,created_at from public.company_log where company_id='${company}'${upTo===undefined?'':` and id<=${upTo}`} order by id`);
 const channels=(page:Page)=>page.getByRole('heading',{name:'Channels',exact:true});
 
@@ -23,13 +23,10 @@ test.beforeAll(({},testInfo)=>{
   if not exists(select 1 from public.conversations where company_id='${company}') then
    insert into public.conversations(id,company_id,person_id,agent_name) values (gen_random_uuid(),'${company}','${omar}','Lead');
   end if;
-  if not exists(select 1 from public.work_cards where company_id='${company}') then
-   insert into public.work_cards(company_id,stage_id,title) select '${company}',id,'Alone card' from public.work_stages where company_id='${company}' order by position limit 1;
-  end if;
  end $$;`);
  before=counts(); earlierLog=logRows();
- expect(before).toEqual({conversations:expect.any(Number),cards:expect.any(Number)});
- expect(Number(before.conversations)).toBeGreaterThan(0); expect(Number(before.cards)).toBeGreaterThan(0);
+ expect(before).toEqual({conversations:expect.any(Number)});
+ expect(Number(before.conversations)).toBeGreaterThan(0);
 });
 
 test('alone: the sidebar has no channels and keeps the log; settings has no members, permissions or per-member agents',async({page})=>{

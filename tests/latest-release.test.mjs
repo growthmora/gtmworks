@@ -49,3 +49,34 @@ test('no release, a missing file, or two files of different releases write nothi
   assert.equal(existsSync(dir), false, `nothing written: ${error}`);
  }
 });
+
+// #1296: the area also updates from v0.3.0, the last release before the old board's tables were dropped, whatever the
+// latest is: the tag names one published stable release, read by its own address, with the same checks on its files.
+test('a named release\'s two files are written from its own address, and a draft, a prerelease or a bad tag writes nothing', async () => {
+ const byTag = (answer, files = good) => {
+  const asked = [];
+  const fetch = async (url, init) => {
+   asked.push([url, init?.headers?.authorization]);
+   if (url === 'https://api.test/releases/tags/v1.3.0') return answer ? new Response(JSON.stringify(answer), { status: 200 }) : new Response('not found', { status: 404 });
+   return url in files ? new Response(files[url], { status: 200 }) : new Response('not found', { status: 404 });
+  };
+  return { fetch, asked };
+ };
+ const dir = mkdtempSync(join(tmpdir(), 'latest-release-'));
+ const { fetch, asked } = byTag(release('v1.3.0'));
+ assert.equal(await downloadLatestRelease(dir, { fetch, source, token: 't', tag: 'v1.3.0' }), 'v1.3.0');
+ assert.equal(readFileSync(join(dir, 'install.sh'), 'utf8'), good['https://download.test/v1.3.0/install.sh']);
+ assert.deepEqual(asked.map(([url]) => url), ['https://api.test/releases/tags/v1.3.0', 'https://download.test/v1.3.0/docker-compose.install.yml', 'https://download.test/v1.3.0/install.sh']);
+ assert.equal(asked[0][1], 'Bearer t');
+ const cases = [
+  [release('v1.3.0', { draft: true }), 'v1.3.0', /not a published stable release/],
+  [release('v1.3.0', { prerelease: true }), 'v1.3.0', /not a published stable release/],
+  [null, 'v1.3.0', /answered 404/],
+  [release('v1.3.0'), 'main', /not a release tag/],
+ ];
+ for (const [answer, tag, error] of cases) {
+  const out = join(mkdtempSync(join(tmpdir(), 'latest-release-')), 'out');
+  await assert.rejects(downloadLatestRelease(out, { fetch: byTag(answer).fetch, source, token: '', tag }), error);
+  assert.equal(existsSync(out), false, `nothing written: ${error}`);
+ }
+});

@@ -1,6 +1,8 @@
 -- #150: a handover is kept in a Conversation or in a channel message, and a channel's is moved and drawn on its own
 -- terms. Grants are kept: only the worker keeps and moves a handover or pins a channel Run's tools, a signed-in Member
 -- reads the channel's record, and who may hand over stays private.
+-- The old board's functions this checked were dropped by 20270609000001_old_board_dropped_cutover.sql (#1296), whose own
+-- check proves them gone.
 select json_build_object(
  'one_place',exists(select 1 from information_schema.columns where table_schema='public' and table_name='agent_handovers'
    and column_name='conversation_id' and is_nullable='YES')
@@ -14,10 +16,6 @@ select json_build_object(
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='agent_handovers'
    and column_name='reply')
   and position('r.conversation_id is null' in pg_get_functiondef('public.close_handover_follow_up(bigint,text,text,text)'::regprocedure))>0,
- 'handover_kept',has_function_privilege('service_role','public.channel_hand_to_agent(bigint,text,text,text,text,text)','execute')
-  and not has_function_privilege('authenticated','public.channel_hand_to_agent(bigint,text,text,text,text,text)','execute')
-  and position('channel_message_id' in pg_get_functiondef('public.channel_hand_to_agent(bigint,text,text,text,text,text)'::regprocedure))>0
-  and position('channel_can_hand_over' in pg_get_functiondef('public.channel_hand_to_agent(bigint,text,text,text,text,text)'::regprocedure))>0,
  'channel_pins_handover',position('''hand_to_agent''' in pg_get_functiondef('public.pin_channel_run(bigint,jsonb)'::regprocedure))>0
   and position('channel_can_hand_over' in pg_get_functiondef('public.pin_channel_run(bigint,jsonb)'::regprocedure))>0,
  'agents_named',has_function_privilege('service_role','public.channel_handover_agents(bigint)','execute')
@@ -28,10 +26,7 @@ select json_build_object(
   and has_function_privilege('service_role','public.handovers_due(uuid,bigint,uuid)','execute')
   and not has_function_privilege('authenticated','public.handovers_due(uuid,bigint,uuid)','execute')
   and position('md5(chan::text' in pg_get_functiondef('public.begin_handover(bigint)'::regprocedure))>0
-  and position('in this channel' in pg_get_functiondef('public.begin_handover(bigint)'::regprocedure))>0
-  and position('target_closed_at' in pg_get_functiondef('public.close_handover_target(bigint,text,text,text)'::regprocedure))>0,
- 'reaches_its_card',position('card_id' in pg_get_functiondef('public.channel_hand_to_agent(bigint,text,text,text,text,text)'::regprocedure))>0
-  and position('channel_handover_replies' in pg_get_functiondef('public.close_handover_target(bigint,text,text,text)'::regprocedure))>0,
+  and position('in this channel' in pg_get_functiondef('public.begin_handover(bigint)'::regprocedure))>0,
  'channel_reads_its_record',has_function_privilege('authenticated','public.channel_handovers(uuid)','execute')
   and not has_function_privilege('anon','public.channel_handovers(uuid)','execute')
   and not has_function_privilege('service_role','public.channel_handovers(uuid)','execute')

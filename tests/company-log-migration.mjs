@@ -15,15 +15,20 @@ select plan(8);
 ${connectionsAsTheyStood}
 -- The legacy role agents the migration reads, removed since (spec #695).
 ${roleAgentsAsTheyStood}
+-- The old board's comments and activity the migration copies, as far as it reads them; the tables were dropped since (#1296).
+create table public.work_comments(id bigint generated always as identity primary key, company_id uuid not null, card_id bigint not null,
+ author_id uuid, body text not null, created_at timestamptz not null default now());
+create table public.work_activity(id bigint generated always as identity primary key, company_id uuid not null, card_id bigint not null,
+ actor_id uuid, action text not null, details jsonb not null default '{}', created_at timestamptz not null default now());
 drop table public.company_log;
-drop function public.refuse_log_change(), public.log_card_activity(), public.log_card_comment(), public.log_member_change(), public.log_agent_change() cascade;
+drop function public.refuse_log_change(), public.log_member_change(), public.log_agent_change() cascade;
 drop function public.log_actor_kind(uuid,uuid), public.log_member_details(text,jsonb,jsonb), public.log_member_action(text), public.log_agent_action(text);
 -- The earlier records: a comment written by Omar and a stage move made by the writer Agent, both two days old.
 select set_config('request.jwt.claim.sub','${omar}',true);
-insert into public.work_comments(id,company_id,card_id,body,created_at) overriding system value
- values(911001,'${rs}',(select min(id) from public.work_cards where company_id='${rs}'),'تعليق قديم','2026-11-11 09:30:00+00');
+insert into public.work_comments(id,company_id,card_id,author_id,body,created_at) overriding system value
+ values(911001,'${rs}',1,'${omar}','تعليق قديم','2026-11-11 09:30:00+00');
 insert into public.work_activity(id,company_id,card_id,actor_id,action,details,created_at) overriding system value
- values(911002,'${rs}',(select min(id) from public.work_cards where company_id='${rs}'),'${writer}','card_changed','{"field":"stage_id","old":1,"new":2,"old_name":"أفكار","new_name":"كتابة"}','2026-11-11 10:15:00+00');
+ values(911002,'${rs}',1,'${writer}','card_changed','{"field":"stage_id","old":1,"new":2,"old_name":"أفكار","new_name":"كتابة"}','2026-11-11 10:15:00+00');
 select ok(to_regclass('public.company_log') is null,'before the migration there is no log');
 ${migration}
 select is((select concat_ws('|',actor_id::text,actor_kind,actor_name,action,body,created_at::text) from public.company_log where source='work_comments' and source_id=911001),
@@ -33,7 +38,7 @@ select is((select concat_ws('|',actor_id::text,actor_kind,action,details->>'new_
 select is((select count(*)::int from public.company_log where source='work_activity' and source_id in (select id from public.work_activity where action='comment_added')),0,'the comment is not copied a second time as activity');
 select is((select count(*)::int from public.company_log where source='member_audit'),(select count(*)::int from public.member_audit),'every earlier Member change is in the log');
 select is((select count(*)::int from public.company_log where source='hermes_agent_audit'),(select count(*)::int from public.hermes_agent_audit),'every earlier Agent change is in the log');
-select is((select (array_agg(source order by created_at desc, id desc))[1] from public.company_log where card_id=(select min(id) from public.work_cards where company_id='${rs}') and created_at<'2026-11-12'),'work_activity','the log orders the earlier rows by their own time');
+select is((select (array_agg(source order by created_at desc, id desc))[1] from public.company_log where card_id=1 and created_at<'2026-11-12'),'work_activity','the log orders the earlier rows by their own time');
 select is((select string_agg(key||'='||value,',' order by key) from (${verify}) v, json_each_text(v.json_build_object) where value<>'true'),null,'every verify check passes after the migration');
 select * from finish();
 rollback;

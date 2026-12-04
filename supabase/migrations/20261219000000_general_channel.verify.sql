@@ -1,3 +1,5 @@
+-- The Channel start's answer this checked was dropped by 20270609000001_old_board_dropped_cutover.sql (#1296), whose own
+-- check proves it gone.
 -- #23's channel, its one Run and one reply per calling message now one per Agent it calls (#152 keeps the index below).
 -- #1091 removed the trigger that gave every new Company its general Channel: a Company may hold none, and one at most.
 select json_build_object(
@@ -19,7 +21,7 @@ select json_build_object(
   and not has_column_privilege('authenticated','public.channel_runs','connection_id','select')
   and not has_column_privilege('authenticated','public.channel_runs','run_id','select'),
  'lifecycle_service_only',(select bool_and(has_function_privilege('service_role',f,'execute') and not has_function_privilege('authenticated',f,'execute') and not has_function_privilege('anon',f,'execute'))
-  from unnest(array['public.channel_runs_due(uuid,bigint,bigint)','public.begin_channel_start(bigint)','public.answer_channel_start(bigint,integer,text,smallint)','public.close_channel_run(bigint,text,text,text,bigint,bigint)']) f),
+  from unnest(array['public.channel_runs_due(uuid,bigint,bigint)','public.begin_channel_start(bigint)','public.close_channel_run(bigint,text,text,text,bigint,bigint)']) f),
  'internals_uncallable',(select bool_and(not has_function_privilege('authenticated',f,'execute') and not has_function_privilege('anon',f,'execute') and not has_function_privilege('service_role',f,'execute'))
   from unnest(array['public.channel_member(uuid,uuid)','public.channel_mention(uuid,uuid,text)','public.refuse_channel_change()']) f),
  'members_callable',(select bool_and(has_function_privilege('authenticated',f,'execute') and not has_function_privilege('anon',f,'execute'))

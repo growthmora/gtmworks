@@ -81,7 +81,9 @@ export function withoutComments(text, file = 'code.tsx') {
 
 // The lists the six checks hold, kept here so the register of tables (supabase/register.json, #1033) reads the same
 // ones: a table is "off" on the register exactly when one of these checks lists it.
-// tests/old-board-off.test.mjs (#846): the old Card tables.
+// tests/old-board-off.test.mjs (#846): the old Card tables. They were dropped by
+// 20270609000001_old_board_dropped_cutover.sql (#1296), so they are no switched-off group of the register any more; the
+// check stays, so no product code names them again.
 export const oldCardTables = ['work_cards', 'work_stages', 'work_labels', 'work_card_labels', 'work_checklist', 'work_activity',
  'work_creatives', 'work_versions', 'work_comments', 'work_attachments', 'work_assignees', 'work_card_moves', 'work_card_visits',
  'approval_steps'];
@@ -144,7 +146,6 @@ for (const { columns = {} } of Object.values(removedNames)) for (const [table, n
 // tables, columns and functions it lists. A group's label is what the generated page calls it.
 /** @type {{key:string,label:string,check:string,tables?:string[],columns?:Record<string,string[]>,functions?:string[]}[]} */
 export const switchOffGroups = [
- { key: 'old-board', label: 'The old board', check: 'tests/old-board-off.test.mjs', tables: oldCardTables },
  { key: 'old-conversation', label: 'The old Conversation record', check: 'tests/old-conversation-off.test.mjs', tables: oldConversationTables },
  { key: 'channels', label: 'Channels', check: 'tests/channels-off.test.mjs', tables: channelNames.tables, functions: channelNames.functions },
  { key: 'stored-choices', label: 'The Company\'s old stored choices', check: 'tests/old-company-choices-off.test.mjs', tables: storedChoiceTables, columns: storedChoiceColumns, functions: storedChoiceNames },

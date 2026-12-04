@@ -11,6 +11,10 @@ import { inbox } from './lane.mjs';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const rs='10000000-0000-0000-0000-000000000001';
+// A waiting item names what it waits on; since the old board left (#1296) an item of a test kind names a Conversation of
+// its own, so it opens that chat.
+const waitOn=(person:string,title:string,body='')=>query(`with chat as (insert into public.conversations(id,company_id,person_id,agent_name) values (gen_random_uuid(),'${rs}','${person}','Lead') returning id)
+ insert into public.waiting_items(company_id,person_id,kind,title,body,conversation_id) select '${rs}','${person}','test_kind','${title}','${body}',id from chat`);
 // The sidebar's count has come once it shows a number: the board's Cards that wait on the reader are counted after the
 // page's first content (#841), so the list is read whole only then.
 const counted=async(page:import('@playwright/test').Page)=>{ const pill=page.locator('.sidebar .sb-count[href$="/approvals"] .sb-count__n'); await expect(pill).toHaveText(/^\d+$/); return Number(await pill.textContent()); };
@@ -19,9 +23,9 @@ test('Waiting on you shows exactly the reader\'s own list, items newest first, n
  // Omar has an item from before and one from after; the Manager has one of their own. The old board is switched off
  // (#846): none of its Cards or approvals is part of the list.
  const omar='20000000-0000-0000-0000-000000000001', manager='20000000-0000-0000-0000-000000000002', stamp=Date.now();
- query(`select public.add_waiting_item('${rs}','${omar}','test_kind','Older ${stamp}','',1)`);
- query(`select public.add_waiting_item('${rs}','${omar}','test_kind','Newer ${stamp}','',1)`);
- query(`select public.add_waiting_item('${rs}','${manager}','test_kind','For the Manager ${stamp}','',1)`);
+ waitOn(omar,`Older ${stamp}`);
+ waitOn(omar,`Newer ${stamp}`);
+ waitOn(manager,`For the Manager ${stamp}`);
  query(`update public.waiting_items set created_at=now()-case when title like 'Older%' then interval '2 minutes' else interval '1 minute' end where title in ('Older ${stamp}','Newer ${stamp}')`);
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/approvals');
@@ -82,8 +86,8 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   const mailCount=async()=>{const mail=await (await page.request.get(inbox)).json(); return Number(mail.total ?? mail.messages?.length ?? 0);};
   const mailBefore=await mailCount();
   query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${rs}','${manager}','${attachedAgent.id}','Lead')`);
-  query(`select public.add_waiting_item('${rs}','${manager}','test_kind','A new kind ${stamp}','Seeded by the test',1)`);
-  query(`select public.add_waiting_item('${rs}','${omar}','test_kind','For Omar only ${stamp}','',1)`);
+  waitOn(manager,`A new kind ${stamp}`,'Seeded by the test');
+  waitOn(omar,`For Omar only ${stamp}`);
   // Nothing leaves gtmworks: no mail (there are no webhooks since #341).
   expect(await mailCount()).toBe(mailBefore);
   await page.goto('/c/rs-learning/approvals');
@@ -93,9 +97,8 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   await expect(waiting.getByText(`For Omar only ${stamp}`)).toHaveCount(0);
   await counted(page);
   const count=Number(await waiting.locator('.col__count').textContent());
-  // The item of the new kind names no chat, so it opens nothing (the old board's Card it names is switched off, #846);
-  // it leaves once what it waited for is done.
-  await expect(other).not.toHaveAttribute('href',/./);
+  // The item of the new kind opens the Conversation it names; it leaves once what it waited for is done.
+  await expect(other).toHaveAttribute('href',/^\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
   query(`update public.waiting_items set resolved_at=now() where title='A new kind ${stamp}'`);
   await page.goto('/c/rs-learning/approvals');
   await expect(other).toHaveCount(0);

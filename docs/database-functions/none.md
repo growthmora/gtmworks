@@ -1,10 +1,10 @@
-# No switched-off table (unreached by current code) (39)
+# No switched-off table (unreached by current code) (38)
 
 Generated from `supabase/schema.sql`, `supabase/register.json` and `tests/database-offenders.json` by `node scripts/database-functions.mjs write`; never edit it by hand. Back to [the index](../database-functions.md).
 
 No switched-off table, check, trigger or policy names these functions: they leave on their own when a clean-up drops them.
 
-**Functions (39):**
+**Functions (38):**
 
 - `agent_fields_valid`
 - `agent_may_move`
@@ -25,7 +25,6 @@ No switched-off table, check, trigger or policy names these functions: they leav
 - `log_memory_edit`
 - `log_memory_forget`
 - `log_memory_reset`
-- `log_note_edit`
 - `log_skill_change`
 - `make_administrator_password_link`
 - `manage_hermes_agent`

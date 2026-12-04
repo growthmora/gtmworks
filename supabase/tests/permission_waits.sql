@@ -1,9 +1,10 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(25);
+select plan(23);
+-- The old board's part of this test left with its tables (#1296).
 -- #165. Ads in RS Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees every
 -- Agent. Each of them has one Conversation with Ads, and in it the message of one Run that asks to be allowed an action.
--- Contributor 3's chat has a Card on the board. Karim is a Manager of Aleem only. In the general channel Contributor 3
+-- Karim is a Manager of Aleem only. In the general channel Contributor 3
 -- calls Ads, and its Run asks too.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values
  ('e1650000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e1650000-0000-0000-0000-000000000001','Ads','Ads','permission-waits-test');
@@ -13,9 +14,6 @@ insert into public.conversations(id,company_id,person_id,agent_id,agent_name)
  select ('e2650000-0000-0000-0000-00000000000'||n)::uuid,'10000000-0000-0000-0000-000000000001'::uuid,('20000000-0000-0000-0000-00000000000'||n)::uuid,'e1650000-0000-0000-0000-000000000002'::uuid,'Ads' from generate_series(1,5) n;
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id)
  select '10000000-0000-0000-0000-000000000001',('e2650000-0000-0000-0000-00000000000'||n)::uuid,'person',('20000000-0000-0000-0000-00000000000'||n)::uuid,'Someone','Clean up the exports',gen_random_uuid(),'w-run-'||n from generate_series(1,5) n;
-insert into public.work_cards(company_id,stage_id,title,agent_id,conversation_id)
- select company_id,id,'Clean up the exports','e1650000-0000-0000-0000-000000000002','e2650000-0000-0000-0000-000000000003' from public.work_stages
- where company_id='10000000-0000-0000-0000-000000000001' and board_column='progress' and kind='before_review' order by position,id limit 1;
 insert into auth.users(id,email) values ('e3650000-0000-0000-0000-000000000001','karim.waits@example.test');
 insert into public.people(id,name) values ('e3650000-0000-0000-0000-000000000001','Karim');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000003','e3650000-0000-0000-0000-000000000001','manager');
@@ -45,7 +43,6 @@ set local role service_role;
 select public.track_run_permission(('e2650000-0000-0000-0000-00000000000'||n)::uuid,'w-run-'||n,current_setting('test.asking')::jsonb,false,'2026-06-10T10:14:00Z') from generate_series(1,5) n;
 reset role;
 select set_config('test.card'||n,(select id::text from public.reply_cards where conversation_id=('e2650000-0000-0000-0000-00000000000'||n)::uuid and kind='permission'),true) from generate_series(1,5) n;
-select set_config('test.board',(select id::text from public.work_cards where conversation_id='e2650000-0000-0000-0000-000000000003'),true);
 
 -- A pending request is one item for the Conversation's own person, with the Agent and what it asks; a Viewer, who
 -- cannot decide, has none, and nobody sees another's private Conversation.
@@ -55,14 +52,6 @@ select pg_temp.read_all();
 reset role;
 select is_empty($$select who,kind,id,title,asked_by,card_id,conversation_id from waits order by who$$,
  'no permission request is a row of "Waiting on you": the kind left with its feature (#1093)');
-
--- The chat's Card waits on its person, as a question or a handed step does (#146), so the board draws it under
--- "Waiting on you", and every reader of the Card reads that wait.
-set local role authenticated;
-select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
-select is((select public.card_wait(w) from public.work_cards w where w.id=current_setting('test.board')::bigint),
- jsonb_build_object('person','20000000-0000-0000-0000-000000000003','kind','permission','title','delete the old exports'),'the chat''s Card reads the request it waits on');
-reset role;
 
 -- A Member who can no longer see the Agent has no item and no count for its request.
 delete from public.member_agent_access where person_id='20000000-0000-0000-0000-000000000005' and agent_id='e1650000-0000-0000-0000-000000000002';
@@ -89,7 +78,6 @@ set local role authenticated;
 select pg_temp.read_all();
 reset role;
 select is((select count(*)::int from waits),0,'a request allowed, refused, closed by the Engine or ended with its Run leaves the list');
-select is((select public.card_wait(w) from public.work_cards w where w.id=current_setting('test.board')::bigint),null,'and its Card waits no more');
 
 -- A later read of a Run still waiting on the same request never brings it back.
 set local role service_role;

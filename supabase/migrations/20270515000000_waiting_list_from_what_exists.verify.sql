@@ -3,6 +3,8 @@
 -- Conversation record's cards, Channels and the rule record leave it. The waiting items' and the Company log's rules keep
 -- what exists: the item's person, Company and Conversation's Agent, and the log's Member, Agent and private rows. The old
 -- board's Card rules and the Channel log rule are gone, and nothing is dropped but those three policies.
+-- The old board's functions this checked were dropped by 20270609000001_old_board_dropped_cutover.sql (#1296), whose own
+-- check proves them gone.
 select json_build_object(
  'list_from_what_exists',position('work_cards' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0
   and position('work_stages' in pg_get_functiondef('public.waiting_list(uuid)'::regprocedure))=0
@@ -42,16 +44,8 @@ select json_build_object(
  'card_rows_name_their_agent',exists(select 1 from information_schema.columns where table_schema='public' and table_name='company_log'
    and column_name='card_agent_id')
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='company_log'
-   and column_name='card_conversation_agent_id')
-  and (select bool_and(position('card_agent_id' in pg_get_functiondef(f))>0 and position('card_conversation_agent_id' in pg_get_functiondef(f))>0)
-   from unnest(array['public.log_card_activity()','public.log_card_comment()',
-    'public.handover_hand_to_agent(bigint,text,text,text,text,text)','public.conversation_reply_card()','public.close_note_run(bigint,text,text,text,bigint,bigint)',
-    'public.channel_run_card()','public.channel_reply_card()','public.channel_hand_to_agent(bigint,text,text,text,text,text)',
-    'public.close_handover_answer(bigint,text,text,text)','public.close_handover_target(bigint,text,text,text)']::regprocedure[]) f),
- 'channel_rows_name_their_channel',position('channel_id' in pg_get_functiondef('public.channel_reply_card()'::regprocedure))>0
-  and position('channel_id' in pg_get_functiondef('public.channel_hand_to_agent(bigint,text,text,text,text,text)'::regprocedure))>0
-  and position('channel_id' in pg_get_functiondef('public.handover_hand_to_agent(bigint,text,text,text,text,text)'::regprocedure))>0
-  and position('channel_id' in pg_get_functiondef('public.mark_channel_hand_done(uuid,uuid,bigint)'::regprocedure))>0,
+   and column_name='card_conversation_agent_id'),
+ 'channel_rows_name_their_channel',position('channel_id' in pg_get_functiondef('public.mark_channel_hand_done(uuid,uuid,bigint)'::regprocedure))>0,
  'waiting_items_follow_their_card',exists(select 1 from information_schema.columns where table_schema='public' and table_name='waiting_items' and column_name='card_agent_id')
   and exists(select 1 from information_schema.columns where table_schema='public' and table_name='waiting_items' and column_name='card_conversation_agent_id')
   and position('card_agent_id' in (select qual from pg_policies where schemaname='public' and tablename='waiting_items' and policyname='waiting_items_read'))>0

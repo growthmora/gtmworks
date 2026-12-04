@@ -76,12 +76,10 @@
    "good_morning_agents",
    "good_morning_night",
    "good_morning_seen",
-   "good_morning_waits",
    "good_morning_work",
    "keep_routine_results",
    "log_agent_morning",
    "morning_lease_profiles",
-   "record_good_morning",
    "renew_morning_lease",
    "routine_results_seen",
    "take_morning_lease"
@@ -90,7 +88,7 @@
  "storedCards": {
   "issue": 1059,
   "tables": ["reply_cards", "stopped_runs"],
-  "functions": ["agent_show_card", "mark_hand_done", "may_show_reply_cards", "pin_run", "postpone_app_card", "reply_card_waits", "run_tools", "screen_hands"]
+  "functions": ["agent_show_card", "mark_hand_done", "may_show_reply_cards", "pin_run", "postpone_app_card", "run_tools", "screen_hands"]
  },
  "handover": {
   "issue": 1031,
@@ -98,14 +96,11 @@
   "functions": [
    "answer_handover",
    "begin_handover",
-   "close_handover_answer",
    "close_handover_follow_up",
-   "close_handover_target",
    "command_handover",
    "conversation_handover_agents",
    "conversation_handovers",
    "end_handovers_stopped",
-   "handover_hand_to_agent",
    "handover_not_finished",
    "handover_root",
    "handover_run_stopped",
@@ -114,7 +109,6 @@
    "handover_writer",
    "handovers_due",
    "keep_marked_handover_stopped",
-   "lead_hand_to_agent",
    "may_hand_to_agent",
    "pin_handover_tools",
    "release_handover_start",

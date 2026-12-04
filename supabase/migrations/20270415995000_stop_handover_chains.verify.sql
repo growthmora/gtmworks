@@ -2,6 +2,8 @@
 -- there as stopped and name its Runs, for the person on Stop's own rule; only the worker keeps stopping a Run until its
 -- Engine says it ended;
 -- the chat keeps its Stop square while a chain moves; and both places' rows say which were stopped.
+-- The old board's functions this checked were dropped by 20270609000001_old_board_dropped_cutover.sql (#1296), whose own
+-- check proves them gone.
 select json_build_object(
  'stop_ends_the_chain',position('stopped' in pg_get_functiondef('public.stop_open_handovers(uuid,bigint)'::regprocedure))>0
   and not has_function_privilege('authenticated','public.stop_open_handovers(uuid,bigint)','execute')
@@ -19,10 +21,7 @@ select json_build_object(
   and exists(select 1 from pg_trigger where tgname='agent_handovers_marked_stays_stopped' and tgrelid='public.agent_handovers'::regclass),
  'a_moving_chain_keeps_stop',position('agent_handovers' in pg_get_functiondef('public.conversation_working_for(uuid)'::regprocedure))>0,
  'a_stopped_run_hands_nothing_on',(select relrowsecurity from pg_class where oid='public.stopped_runs'::regclass)
-  and not has_table_privilege('authenticated','public.stopped_runs','select')
-  and position('stopped_runs' in pg_get_functiondef('public.lead_hand_to_agent(uuid,text,text,text,text,text)'::regprocedure))>0
-  and position('stopped_runs' in pg_get_functiondef('public.channel_hand_to_agent(bigint,text,text,text,text,text)'::regprocedure))>0
-  and position('for no key update' in pg_get_functiondef('public.handover_hand_to_agent(bigint,text,text,text,text,text)'::regprocedure))>0,
+  and not has_table_privilege('authenticated','public.stopped_runs','select'),
  'rows_say_stopped',exists(select 1 from pg_proc p where p.oid='public.conversation_handovers(uuid)'::regprocedure and 'stopped'=any(p.proargnames))
   and exists(select 1 from pg_proc p where p.oid='public.channel_handovers(uuid)'::regprocedure and 'stopped'=any(p.proargnames))
 );

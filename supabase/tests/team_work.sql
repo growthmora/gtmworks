@@ -1,6 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(32);
+-- The old board's part of this test left with its tables (#1296).
 -- RS Learning: Omar (1) is Owner, 2 Manager (مدير), 3 and 5 Contributors, 4 Viewer.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('e1000000-0000-0000-0000-000000000211','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000211','Mona','Writing',false,'team');
 -- Mona is shown to every Member (#15), as the update shows each Agent that existed before it.
@@ -60,11 +61,6 @@ reset role;
 select is((select string_agg(author||':'||body||':'||coalesce(author_name,''),',' order by id) from public.conversation_messages where conversation_id='e2000000-0000-0000-0000-000000000201'),'person:First:عمر,agent:Done:Mona,person:Second:عمر','two turns in order, each its own message under its sender');
 select throws_ok($$select public.record_conversation_turn('e2000000-0000-0000-0000-000000000201','e3000000-0000-0000-0000-000000000299','team_run_9','e0000000-0000-0000-0000-000000000211')$$,'P0002','conversationNotFound','a turn that was never queued cannot be recorded');
 
--- (a) A comment's author is the signed-in person, whatever the request named.
-set local role authenticated;
-select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
-insert into public.work_comments(company_id,card_id,body,author_id) values ('10000000-0000-0000-0000-000000000001',(select min(id) from public.work_cards where company_id='10000000-0000-0000-0000-000000000001'),'Forged author','20000000-0000-0000-0000-000000000001');
-select is((select author_id::text from public.work_comments where body='Forged author'),'20000000-0000-0000-0000-000000000005','a comment naming another author is stored under the signed-in person');
 
 select * from finish();
 rollback;

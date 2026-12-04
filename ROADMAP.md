@@ -97,7 +97,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 
 ## 4. Work: board, cards, projects, routines
 
-- ✅ **The board.** The Company's Engine's own Kanban board: five columns over the Engine's statuses, followed live, with drag and Undo and filters by Assignee and Project; the old board is switched off, its tables kept and unread until they are removed. [#34, #131, #168, #174, ADR 0013, ADR 0033, #831, #846]
+- ✅ **The board.** The Company's Engine's own Kanban board: five columns over the Engine's statuses, followed live, with drag and Undo and filters by Assignee and Project; the old board is switched off and its tables were dropped after a checked backup. [#34, #131, #168, #174, ADR 0013, ADR 0033, #831, #846, #1296]
 - ✅ **The Card window.** A Card opens over the board in the Engine's Card window, with its Comments, Activity, Runs and files. [#116, #835, #843]
 - ✅ **Board, calendar and list views of Cards.** The list and the calendar read the board's own Cards from the Engine: the list sorts and filters them by Assignee, status and Project, and the calendar places each on its publishing date, undated Cards beside it. [#34, #845]
 - ✅ **Reviews.** A Card handed in for review is passed or sent back by an Administrator, a Manager or an Agent that reviews the work; the old board's Versions and Approvals left with it (#846). [#839, GLOSSARY.md Review]

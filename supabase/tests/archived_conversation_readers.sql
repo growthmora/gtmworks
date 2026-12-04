@@ -1,6 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(4);
+-- The old board's part of this test left with its tables (#1296).
 -- #674 (spec #667). Every list of current Conversations leaves archived ones out in the database. A Conversation's read
 -- rule does not change (its person still opens an archived one), so each function that runs as its owner and names the
 -- Conversations table, or the reader's own Conversations (own_conversations), either says what it does with
@@ -30,8 +31,7 @@ insert into decisions
   'public.claim_conversation_turn(uuid)','public.set_conversation_model(uuid,uuid,jsonb)','public.answer_question(uuid,uuid,bigint,integer,text,uuid,integer[])',
   'public.decide_permission(uuid,uuid,bigint,text)','public.mark_hand_done(uuid,uuid,bigint)','public.postpone_app_card(uuid,uuid,bigint)',
   'public.stop_conversation_handovers(uuid,uuid)','public.can_see_conversation_agent(uuid,uuid)','public.lead_key_settle(uuid)','public.conversation_agent_access(uuid)',
-  'public.pin_run_model(uuid,uuid)','public.refuse_run_model(uuid,uuid)','public.refuse_conversation_model(uuid,uuid,jsonb)','public.answer_agent_request(uuid,bigint,boolean,text)',
-  'public.card_chat_person(uuid,bigint)','public.card_wait(public.work_cards)','public.reply_card_waits(public.reply_cards)']) fn
+  'public.pin_run_model(uuid,uuid)','public.refuse_run_model(uuid,uuid)','public.refuse_conversation_model(uuid,uuid,jsonb)','public.answer_agent_request(uuid,bigint,boolean,text)']) fn
  union all select 'public.start_engine_conversation(uuid,uuid,uuid,text)','exempt','a send on the Engine (#876, #883) in the one Conversation its caller names: the app brings an archived one back in its Engine, where the mark is kept since #1098, and it lists no Conversations'
  union all select 'public.record_permission_allowed(uuid,uuid,text[])','exempt','who allowed a command for good on the one Conversation its caller names (#883): it reads that row for its Agent, archived or not, and lists no Conversations'
  union all select fn,'exempt','the Agent''s hold for an Always allow on the one Conversation its caller names (#1125): it reads that row for its Agent, archived or not, and lists no Conversations' from unnest(array[
@@ -45,28 +45,22 @@ insert into decisions
   'public.track_run_permission(uuid,text,jsonb,boolean,timestamptz,timestamptz,text)','public.settle_permission(bigint,text)',
   'public.agent_show_card(uuid,text,text,text,text,jsonb)','public.agent_save_rule(uuid,text,text,text)','public.agent_propose_change(uuid,text,text,text,text,text,jsonb,text)',
   'public.agent_ask_to_open(uuid,text,text,text)','public.lead_agent_profile(uuid,text,text,text)','public.lead_create_agent(uuid,text,text,text,text,text[],text,text,boolean,boolean)',
-  'public.lead_request_agent(uuid,text,text,text,text,text[],text,text)','public.lead_agent_temperament(uuid,text,text,text)','public.lead_hand_to_agent(uuid,text,text,text,text,text)',
-  'public.command_handover(uuid,uuid,uuid,uuid,text,text,text)','public.begin_handover(bigint)','public.handover_hand_to_agent(bigint,text,text,text,text,text)',
+  'public.lead_request_agent(uuid,text,text,text,text,text[],text,text)','public.lead_agent_temperament(uuid,text,text,text)',
+  'public.command_handover(uuid,uuid,uuid,uuid,text,text,text)','public.begin_handover(bigint)',
   'public.close_handover_follow_up(bigint,text,text,text)','public.handover_writer(bigint)','public.open_conversation_runs(uuid,uuid,bigint)','public.stopped_runs_open()',
   'public.stop_open_handovers(uuid,bigint)','public.pin_run_history(uuid,uuid)','public.queue_unknown_start(public.conversation_run_reservations)']) fn
  union all select fn,'exempt','reads an Agent''s own state across the Conversations it is in (whether it works now, may move, what it was allowed, what it suggested): archiving a Conversation changes nothing the Agent did or holds' from unnest(array[
-  'public.agent_move_blocked(uuid)','public.move_company_profile(uuid)','public.agent_open_run(uuid,uuid)','public.agent_run_facts(uuid,uuid)','public.agent_work(uuid)','public.rule_suggestions_sent_to(uuid)']) fn
+  'public.agent_move_blocked(uuid)','public.move_company_profile(uuid)','public.agent_open_run(uuid,uuid)','public.agent_work(uuid)','public.rule_suggestions_sent_to(uuid)']) fn
  union all select fn,'exempt','makes a Conversation, which is current, or finds the one it made before' from unnest(array[
-  'public.choose_work_mode(uuid,text)','public.open_lead_conversation(uuid,uuid,uuid,text)',
-  'public.record_good_morning(uuid,uuid,text,date,timestamptz,text,jsonb)','public.start_card_conversation(uuid,bigint,uuid)']) fn
- union all select fn,'exempt','asks whether a Card is archived, not its Conversation: archiving a Conversation leaves its Card''s work and waits as they are' from unnest(array[
-  'public.add_waiting_item(uuid,uuid,text,text,text,bigint,uuid,text)','public.card_archive_stops(uuid,bigint[])']) fn
+  'public.choose_work_mode(uuid,text)','public.open_lead_conversation(uuid,uuid,uuid,text)']) fn
  union all select fn,'exempt','answers for, or writes in, the one Conversation its caller names (#764, #767): a message stored as its sender''s turn there (a message its person writes in an archived one brings it back), or the stamp of what changed in it; it lists no Conversations' from unnest(array[
-  'public.queue_conversation_turn(uuid,uuid,uuid,uuid,text,boolean)','public.conversation_stamp(uuid)']) fn
- union all select fn,'exempt','a trigger: it runs on a write the table''s own rules admitted and answers no caller; it reads the Conversation only to name its Agent on the log row (#1093)' from unnest(array[
-  'public.conversation_reply_card()','public.keep_conversation_newest()','public.log_card_activity()','public.log_card_comment()','public.note_mentions()']) fn
+  'public.queue_conversation_turn(uuid,uuid,uuid,uuid,text,boolean)']) fn
+ union all select fn,'exempt','a trigger: it runs on a write the table''s own rules admitted and answers no caller; it stamps the one Conversation''s newest message' from unnest(array[
+  'public.keep_conversation_newest()']) fn
  union all select 'public.remove_agent_for_good(uuid,uuid)','exempt','removes every Conversation with the Agent an Owner removes for good (#1099), archived or not, once the Engine deleted its profile and sessions; it lists none'
  union all select fn,'exempt','deletes, or asks whether it can delete, the one Conversation of its own its caller names (#1261), archived or not, once the Engine deleted its session; it lists none' from unnest(array[
   'public.conversation_deletable(uuid,uuid)','public.delete_conversation(uuid,uuid,text,text)']) fn
- union all select 'public.record_main_agent_removal(uuid,text,uuid,uuid,text,double precision)','exempt','removes every Conversation with the Agent the main Agent removed for an Administrator (#1136), archived or not, once the Engine deleted its profile and sessions, as remove_agent_for_good does; it lists none'
- union all select fn,'exempt','the worker''s, callable by the service role only: it answers the worker, never a Member, and reads the Conversation only to name its Agent on the log row (#1093)' from unnest(array[
-  'public.channel_reply_card()','public.channel_hand_to_agent(bigint,text,text,text,text,text)','public.close_handover_answer(bigint,text,text,text)',
-  'public.close_handover_target(bigint,text,text,text)','public.close_note_run(bigint,text,text,text,bigint,bigint)','public.channel_run_card()']) fn;
+ union all select 'public.record_main_agent_removal(uuid,text,uuid,uuid,text,double precision)','exempt','removes every Conversation with the Agent the main Agent removed for an Administrator (#1136), archived or not, once the Engine deleted its profile and sessions, as remove_agent_for_good does; it lists none';
 
 select set_eq($$select fn::text from conversation_table_readers$$,$$select coalesce(to_regprocedure(fn)::text,fn) from decisions$$,
  'every function that reads the Conversations table as its owner is decided, and the table names no other');

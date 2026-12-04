@@ -1,6 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(97);
+select plan(67);
+-- The old board's part of this test left with its tables (#1296).
 -- #152. RS Learning's seeded Members: the Owner (1), the Manager (2), a Contributor (3) and the Viewer (4). Lead is the
 -- main Agent, seen by everyone; Faye is shown to the Manager and the Contributor, and SEO, Reach and Lead Writer to the
 -- Contributor only; Secret is shown to nobody but the Owner. The general channel is 69000000-0000-0000-0000-000000000001.
@@ -89,11 +90,15 @@ select is((select attempt from public.begin_channel_start((select id from sent w
 select is((select attempt from public.begin_channel_start((select id from sent where label='two'))),2,'a resend is a second attempt of the same Run');
 select is((select count(*)::int from public.channel_runs_due(null,(select id from sent where label='two'),0)),1,'and still only one Run is due');
 select is((select count(*)::int from public.channel_runs_due(null,null,0) where message=(select id from sent where label='two') and ordinal=2),0,'the second Agent''s Run is never sent before the first has ended');
-select ok(public.answer_channel_start((select id from sent where label='two'),2,'run-two-1'),'the first Run''s engine run id is recorded once');
+reset role;
+update public.channel_runs set run_id='run-two-1' where message_id=(select id from sent where label='two') and ordinal=1;
+set local role service_role;
 select ok(public.close_channel_run((select id from sent where label='two'),'run-two-1','completed','Here are the first scripts.',null,null),'the first Agent''s Run ends');
 select is((select array_agg(ordinal order by ordinal) from public.channel_runs_due(null,(select id from sent where label='two'),0)),array[2]::smallint[],'then the second Agent''s Run is due');
 select is((select attempt from public.begin_channel_start((select id from sent where label='two'))),1,'the second Run is started for the first time');
-select ok(public.answer_channel_start((select id from sent where label='two'),1,'run-two-2'),'with its own engine run id');
+reset role;
+update public.channel_runs set run_id='run-two-2' where message_id=(select id from sent where label='two') and ordinal=(select min(ordinal) from public.channel_runs where message_id=(select id from sent where label='two') and outcome is null);
+set local role service_role;
 select ok(public.close_channel_run((select id from sent where label='two'),'run-two-2','completed','And here are the second.',null,null),'and it ends too');
 reset role;
 select is((select array_agg(m.reply_ordinal||':'||m.author_name||':'||m.body order by m.reply_ordinal) from public.channel_messages m where m.reply_to=(select id from sent where label='two')),
@@ -105,7 +110,9 @@ set local role service_role;
 select ok(public.close_channel_run((select id from sent where label='four'),null,'failed',null,null,null),'the first Agent of the message could not reply');
 select is((select array_agg(ordinal order by ordinal) from public.channel_runs_due(null,(select id from sent where label='four'),0)),array[2]::smallint[],'the next Agent''s Run is still due');
 select is((select attempt from public.begin_channel_start((select id from sent where label='four'))),1,'and is started');
-select ok(public.answer_channel_start((select id from sent where label='four'),1,'run-four-2'),'with its own engine run id');
+reset role;
+update public.channel_runs set run_id='run-four-2' where message_id=(select id from sent where label='four') and ordinal=(select min(ordinal) from public.channel_runs where message_id=(select id from sent where label='four') and outcome is null);
+set local role service_role;
 select ok(public.close_channel_run((select id from sent where label='four'),'run-four-2','completed','The second Agent''s answer.',null,null),'it replies');
 reset role;
 select is((select array_agg(reply_ordinal||':'||author_name||':'||body order by reply_ordinal) from public.channel_messages where reply_to=(select id from sent where label='four')),
@@ -153,71 +160,21 @@ insert into sent values ('perm',public.post_channel_message('69000000-0000-0000-
 reset role;
 set local role service_role;
 select is((select count(*)::int from public.begin_channel_start((select id from sent where label='perm'))),1,'the first Agent''s Run starts');
-select ok(public.answer_channel_start((select id from sent where label='perm'),1,'run-perm-1'),'with its engine run id');
+reset role;
+update public.channel_runs set run_id='run-perm-1' where message_id=(select id from sent where label='perm') and ordinal=(select min(ordinal) from public.channel_runs where message_id=(select id from sent where label='perm') and outcome is null);
+set local role service_role;
 select is(public.track_channel_permission((select id from sent where label='perm'),'run-perm-1','{"id":"a1","description":"delete the exports","command":"rm -r exports","choices":["once","deny"]}'::jsonb,false,now())::text,'[]','the first Run''s request is kept');
 select ok(public.close_channel_run((select id from sent where label='perm'),'run-perm-1','completed','Cleaned them.',null,null),'the first Run ends');
 select is((select count(*)::int from public.begin_channel_start((select id from sent where label='perm'))),1,'the second Agent''s Run starts');
-select ok(public.answer_channel_start((select id from sent where label='perm'),1,'run-perm-2'),'with its own engine run id');
+reset role;
+update public.channel_runs set run_id='run-perm-2' where message_id=(select id from sent where label='perm') and ordinal=(select min(ordinal) from public.channel_runs where message_id=(select id from sent where label='perm') and outcome is null);
+set local role service_role;
 select is(public.track_channel_permission((select id from sent where label='perm'),'run-perm-2','{"id":"b1","description":"delete the backups","command":"rm -r backups","choices":["once","deny"]}'::jsonb,false,now())::text,'[]','and its request is kept too');
 reset role;
 select is((select array_agg(ordinal||':'||state order by ordinal) from public.channel_permissions where message_id=(select id from sent where label='perm')),
  array['1:closed','2:open'],'each request is under its own Agent''s place, and only the ended Run''s request closed');
 select is((select array_agg(run_id order by ordinal) from public.channel_permissions where message_id=(select id from sent where label='perm')),
  array['run-perm-1','run-perm-2'],'each request is linked to the Run that asked, not to the message alone');
-
--- #354: the answer names the place of the Run that began, and a Run that already closed takes no answer, so a refusal for
--- one Agent's first attempt never ends another's, whose number is also 1.
-set local role authenticated;
-select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
-insert into sent values ('bind',public.post_channel_message('69000000-0000-0000-0000-000000000001',gen_random_uuid(),'@Faye @SEO bind the place'));
-reset role;
-set local role service_role;
-select is((select attempt from public.begin_channel_start((select id from sent where label='bind'))),1,'the first Agent''s Run starts');
-select is(public.answer_channel_start((select id from sent where label='bind'),1,'run-bind-2',2::smallint),false,'an answer naming the second place records nothing on the first Run');
-reset role;
-select is((select run_id from public.channel_runs where message_id=(select id from sent where label='bind') and ordinal=1),null::text,'so the Run it did not name stays without one');
-set local role service_role;
-select is(public.answer_channel_start((select id from sent where label='bind'),1,'run-bind-1',1::smallint),true,'the answer that names the Run that began keeps its id');
-select is(public.answer_channel_start((select id from sent where label='bind'),2,'run-bind-later',1::smallint),false,'and one from a later attempt of that place records nothing');
-select ok(public.close_channel_run((select id from sent where label='bind'),'run-bind-1','completed','Bound reply.',null,null),'the first Run ends');
-select is(public.answer_channel_start((select id from sent where label='bind'),1,null,1::smallint),false,'a refusal for a Run that already closed changes nothing');
-
--- #375: the previous app version answers a start without its place. Once an earlier Run of the message could have made
--- the same attempt, that answer cannot be told apart from the next Run's, so it changes nothing: a late refusal of the
--- first Run's first attempt never fails the second Run, and a late run id of a first Run given up is never recorded on
--- the second. With no such earlier attempt the call still answers the Run it reaches.
-set local role authenticated;
-select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
-insert into sent values ('late refusal',public.post_channel_message('69000000-0000-0000-0000-000000000001',gen_random_uuid(),'@Faye @SEO refuse late'));
-insert into sent values ('late run',public.post_channel_message('69000000-0000-0000-0000-000000000001',gen_random_uuid(),'@Faye @SEO start late'));
-insert into sent values ('no earlier attempt',public.post_channel_message('69000000-0000-0000-0000-000000000001',gen_random_uuid(),'@Faye @SEO nobody tried'));
-reset role;
-set local role service_role;
-select is((select attempt from public.begin_channel_start((select id from sent where label='late refusal'))),1,'the first Run''s first attempt is sent, and its refusal is delayed');
-select is((select attempt from public.begin_channel_start((select id from sent where label='late refusal'))),2,'a retry of the first Run is sent');
-select ok(public.answer_channel_start((select id from sent where label='late refusal'),2,'run-late-refusal-1',1::smallint),'and the retry started it');
-select ok(public.close_channel_run((select id from sent where label='late refusal'),'run-late-refusal-1','completed','First reply.',null,null),'the first Run ends');
-select is((select attempt from public.begin_channel_start((select id from sent where label='late refusal'))),1,'the second Run''s first attempt begins');
-select is(public.answer_channel_start((select id from sent where label='late refusal'),1,null),false,'the first Run''s late refusal, sent without a place, changes nothing');
-reset role;
-select is((select outcome from public.channel_runs where message_id=(select id from sent where label='late refusal') and ordinal=2),null::text,'so the second Run is still open, never failed by it');
-select is((select count(*)::int from public.channel_messages where reply_to=(select id from sent where label='late refusal') and reply_ordinal=2),0,'and no reply of the second Run was written for it');
-set local role service_role;
-select ok(public.answer_channel_start((select id from sent where label='late refusal'),1,'run-late-refusal-2',2::smallint),'the second Run''s own answer, naming its place, still lands');
-select is((select attempt from public.begin_channel_start((select id from sent where label='late run'))),1,'a first Run''s start is sent, and its answer is lost');
-select ok(public.close_channel_run((select id from sent where label='late run'),null,'lost',null,null,null),'that Run is given up as a lost start');
-select is((select attempt from public.begin_channel_start((select id from sent where label='late run'))),1,'the second Run''s first attempt begins');
-select is(public.answer_channel_start((select id from sent where label='late run'),1,'run-late-first'),false,'the given-up Run''s late run id, sent without a place, records nothing');
-reset role;
-select is((select array_agg(coalesce(run_id,'none') order by ordinal) from public.channel_runs where message_id=(select id from sent where label='late run')),
- array['none','none'],'neither Run takes the run id the call could not place');
-set local role service_role;
-select ok(public.close_channel_run((select id from sent where label='no earlier attempt'),null,'failed',null,null,null),'a first Run that never attempted a start fails');
-select is((select attempt from public.begin_channel_start((select id from sent where label='no earlier attempt'))),1,'the second Run''s first attempt begins');
-select ok(public.answer_channel_start((select id from sent where label='no earlier attempt'),1,null),'and its refusal, sent without a place, still ends it: no earlier Run could have made that attempt');
-reset role;
-select is((select array_agg(outcome order by ordinal) from public.channel_runs where message_id=(select id from sent where label='no earlier attempt')),
- array['failed','failed'],'so the second Run is failed by its own refusal');
 
 -- #354: a later Agent's ten minutes begin when the Agent before it ended, not at the message's own time, and its day of
 -- attempts begins at its own first attempt.

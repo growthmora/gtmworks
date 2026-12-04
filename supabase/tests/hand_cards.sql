@@ -1,6 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(19);
+select plan(18);
+-- The old board's part of this test left with its tables (#1296).
 -- #139. Writer in RS Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees
 -- every Agent. One Conversation with Writer each, and in it the message of one run.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values ('f7000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f7000000-0000-0000-0000-000000000001','Writer','Articles','hand-test');
@@ -24,10 +25,6 @@ select results_eq($$select public.pin_run(('f9000000-0000-0000-0000-00000000000'
   ('[{"name":"suggest_team_rule"},{"name":"show_draft"},{"name":"show_review"},{"name":"hand_over"}]'),(null)$$,
  'the Owner''s, the Manager''s and the Contributor''s runs are offered hand_over after show_review, and the Viewer''s nothing');
 reset role;
-
--- Nothing else changes when a step is handed over or marked done: no Approval, no Card move, no Version.
-create temporary table work_before as select (select count(*) from public.work_activity) activity,(select count(*) from public.work_versions) versions,
- (select string_agg(id||':'||stage_id||':'||coalesce(approval_step_id::text,'-'),',' order by id) from public.work_cards) cards;
 
 select set_config('test.hand','{"app":"WordPress","line":"مقال «إزاي تبدأ في المحاسبة» جاهز كمسودة","rows":[{"label":"الكلمة المفتاحية","value":"كورس محاسبة"},{"label":"الطول","value":"1,450 كلمة"}],"url":"https://rslearning.example/wp-admin/post.php?post=812&action=edit","note":"هتابع ترتيبه في Search Console بعد أسبوع."}',true);
 set local role service_role;
@@ -100,10 +97,6 @@ select results_eq($$select actor_id,actor_kind,actor_name,subject,agent_id,actio
  $$select '20000000-0000-0000-0000-000000000003'::uuid,'person',(select name from public.people where id='20000000-0000-0000-0000-000000000003'),'agent','f7000000-0000-0000-0000-000000000002'::uuid,'agent_hand_done',
   '{"hand":{"title":"انشر المقال"},"private":true,"teller":"20000000-0000-0000-0000-000000000003"}'::jsonb,current_setting('test.card')::bigint,current_setting('test.done_at')::timestamptz$$,
  'the press is logged once, privately, as the person who did it, with the step''s title');
-select results_eq($$select (select count(*) from public.work_activity),(select count(*) from public.work_versions),
-  (select string_agg(id||':'||stage_id||':'||coalesce(approval_step_id::text,'-'),',' order by id) from public.work_cards)$$,
- $$select activity,versions,cards from work_before$$,
- 'handing a step over and marking it done record no Approval or Card activity, move no Card and add no Version');
 
 -- Who reads them: each hand card only its Conversation's person, the Owner included; the done row its person, the Owner
 -- and the Manager.
