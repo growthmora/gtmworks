@@ -428,12 +428,28 @@ test('the install job refuses to update a real previous-release install, with on
  ]) assert.ok(lines.findIndex(line=>line.includes(text))>update,text);
  // The path that refusal names is proved from published v0.3.0 in the release-update area, whatever the latest is.
  assert.match(run,/^releases=\(v0\.3\.0\)$/m,'the release-update area updates from v0.3.0');
- // #1096's probe puts the main mark back in one transaction, the moved Agent letting it go first: a Company holds one
- // main Agent at a time (hermes_one_default), so the other order fails the area.
- const restore=run.slice(run.indexOf("# The Company's own Agent back with the mark"),run.indexOf("|| fail \"put the main mark back on the Company's own Agent\""));
- const released=restore.indexOf("set is_default=false where id='$moved_agent'"),marked=restore.indexOf("set profile='$profile', is_default=true where id='$lead_agent'");
- assert.ok(restore.includes('db -c "begin;')&&restore.includes(' commit;"'),'one transaction');
- assert.ok(released>0&&marked>released&&restore.indexOf("delete from public.hermes_agents where id='$moved_agent'")>marked,restore);
+ // The update proofs the update area held before its update was refused (#1349): #1030, #1096 and #872 are the update
+ // from v0.3.0's in release-update, each with the promise it made there, and the update area holds none of them.
+ const updateArea=run.slice(run.indexOf('\nupdate() {'),run.indexOf('\n}\n',run.indexOf('\nupdate() {')));
+ const stable=run.slice(run.indexOf('\nstable_release_update() {'),run.indexOf('\n}\n',run.indexOf('\nstable_release_update() {')));
+ for(const text of ['moved-main','Good morning','dashboard_theme']) assert.ok(!updateArea.includes(text),`the update area no longer holds ${text}`);
+ const staged=stable.indexOf("fail \"stage the Good morning job of $stable\""),refused=stable.indexOf("fail 'the moved-main refusal names the Company'");
+ const updated=stable.indexOf('sh install.sh update > stable-update.log');
+ assert.ok(staged>0&&refused>staged&&updated>refused,'#1030 is staged and #1096 refused before the update');
+ assert.ok(stable.indexOf("fail 'the moved-main refusal applied no migration'")>refused,'the refusal changed nothing');
+ for(const text of [
+  "fail \"the update put the main mark back on the Company's own Agent\"",
+  "fail 'the update logged the restored main mark once, as gtmworks itself'",
+  "fail \"the Engine the update from $stable brought up shows gtmworks's theme by default\"",
+  "fail \"the update's first start sends the Good morning job to the main Agent's team chat with its time, and a run of it lands there\"",
+  "fail \"the update's first start records the Company's Good morning switch once\"",
+ ]) assert.ok(stable.indexOf(text)>updated,text);
+ // Each runs only while its migration is still to apply, and the update from v0.3.0 must run both.
+ assert.match(stable,/if ! grep -Fxq 20270509000000_good_morning_routine\.sql <<< "\$applied"; then\n  morning_job=yes/);
+ assert.match(stable,/if ! grep -Fxq 20270513000003_main_agent_companys_own_cutover\.sql <<< "\$applied"; then\n  moved_main=yes/);
+ assert.match(stable,/\[\[ \$stable != v0\.3\.0 \|\| \( \$morning_job == yes && \$moved_main == yes \) \]\]/);
+ // The theme is read before the Good morning check points the main Agent's profile at the fake model.
+ assert.ok(stable.indexOf('dashboard_theme')<stable.indexOf('check-install-good-morning.mjs'));
  // The archive the previous release made is restored onto a fresh install of this release after all of that (#378, C3):
  // its one Company reaches its own Engine, and its Agent remembers what it was told.
  const previousArchive=at('sh install.sh restore "$previous_backup"');
