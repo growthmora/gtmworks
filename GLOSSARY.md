@@ -173,7 +173,7 @@ A column of a Plan board, named and ordered by the people who use it; a Plan car
 _Avoid_: column, status, stage
 
 **Add-on / إضافة**:
-A package that a gtmworks user installs or not, with its own version, adding a whole feature for people to gtmworks, such as the Plan board. An Administrator installs it from gtmworks's official catalogue on the Add-ons page and turns it on for their Company; it runs as a container of its own, reached only through gtmworks behind its sign-in (ADR 0045). It is not gtmworks's plugin, which runs inside the Engine (ADR 0039), and not a Skill from the Skills hub.
+A package that a gtmworks user installs or not, with its own version, adding a whole feature for people to gtmworks, such as the Plan board. An Administrator installs it from gtmworks's official catalogue on the Add-ons page and turns it on for their Company; people reach it inside gtmworks, signed in as they already are (ADR 0045). It is not gtmworks's plugin (ADR 0039), and not a Skill from the Skills hub.
 _Avoid_: plugin, Power-Up, extension, app, module
 
 **Guest / ضيف**:
