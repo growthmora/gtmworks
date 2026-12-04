@@ -135,9 +135,10 @@ const refusalOf=(problem:'type'|'count'|'size'|'request')=>problem==='type'?'att
 const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull']);
 // The words typed after an early Enter (#1417) while a box that is not `drawn` sends the message before them: a new
 // chat's send moves the page to the Conversation it started, whose box is a new one, so they are handed to the next box
-// drawn, once. A send that answers takes them back.
-let handedDraft:string|null=null;
-const takeHandedDraft=()=>{ const draft=handedDraft; handedDraft=null; return draft; };
+// drawn for the same Agent, once. The send that handed them takes them back when it answers; no other send touches them.
+type HandedDraft={to:string,text:string};
+let handedDraft:HandedDraft|null=null;
+const takeHandedDraft=(to:string|null|undefined)=>{ const draft=handedDraft; if(!draft||!to||draft.to!==to) return null; handedDraft=null; return draft.text; };
 export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[])=>Promise<string|null>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,ref?:Ref<MessageBoxHandle>}) {
  const {t}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [key,setKey]=useState(newId); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // The Agent being written to listens while the field holds words (#700, lib/live-runs): the chat's own Agent (`to`).
@@ -168,7 +169,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  useEffect(()=>{
   const box=field.current; if(!box||taken.current) return; taken.current=true;
   const typed=box.value; const early=box.getAttribute(earlyEnterKept); box.removeAttribute(earlyEnterKept);
-  if(early===null) { const handed=typed||takeHandedDraft(); if(handed) setText(current=>current||handed); return; }
+  if(early===null) { const handed=typed||takeHandedDraft(to); if(handed) setText(current=>current||handed); return; }
   void submit(early,[],typed.startsWith(early)?typed.slice(early.length):typed);
  },[]); // eslint-disable-line react-hooks/exhaustive-deps -- the box is taken once, as its code arrives
  const caret=useRef<number|null>(null);
@@ -242,14 +243,16 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   // A second press before the first one's draw sends nothing more (#877): one press, one message.
   if(!(said.trim()||carried.length)||busy||flying.current) return;
   const problem=conversationFilesProblem(carried,said);
-  if(problem) { setError(refusalOf(problem)); return; }
+  // A refused early message (#1417) stays in the box as it was typed: the box held nothing of it until now.
+  if(problem) { setError(refusalOf(problem)); if(said!==text) setText(said+after); return; }
   flying.current=true;
   setBusy(true); setError(''); setList(null);
   flights.fly(sendButton.current);
   const rest=after||heldAfter.current;
-  if(drawn) { setText(rest); setFiles([]); } else { setText(said); if(rest) handedDraft=rest; }
+  const handed=!drawn&&rest&&to?{to,text:rest}:null;
+  if(drawn) { setText(rest); setFiles([]); } else { setText(said); if(handed) handedDraft=handed; }
   const failure=await send(said,key,carried).finally(()=>{ flying.current=false; });
-  setBusy(false); handedDraft=null;
+  setBusy(false); if(handed&&handedDraft===handed) handedDraft=null;
   // A refused message goes back alone with its send key, so Try again replays a Run the Engine did start; the words typed
   // after an early Enter wait aside and come back once it is sent.
   if(failure) { setError(failure); heldAfter.current=rest; setText(said); setFiles(carried); } else { heldAfter.current=''; setText(rest); setFiles([]); setKey(newId()); }
