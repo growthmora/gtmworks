@@ -368,17 +368,17 @@ def make_agent(args: dict, **kwargs) -> str:
         return _refused(f"The Engine could not make the Agent: {type(exc).__name__}: {str(exc)[:200]}.{left}")
     # The new Agent starts with every App the main Agent has (#1135), by the give tool's own code. The Agent is made
     # already: an App that could not be given is said, and the Administrator gives it again or connects it.
-    given, unread, logged = [], False, True
+    given, unread, unlogged = [], False, {}
     try:
         given = apps.give(_home(), path, apps.held(_home()))
     except Exception:  # noqa: BLE001 - the Agent is made; its Apps are said not given
         unread = True
     else:
-        logged = _given(str(kwargs.get("session_id") or ""), mark["person"], profile, name, given, path)
+        unlogged = _given(str(kwargs.get("session_id") or ""), mark["person"], profile, name, given, path)
     return _answer(True, profile=profile, name=name, speciality=speciality, apps=given,
                    **({"apps_error": "The main Agent's Apps could not be given just now; ask again with gtmworks_give_apps."}
                       if unread else {}),
-                   **({} if logged else _unlogged("The Agent is made with the main Agent's Apps")), note=GIVEN_NOTE)
+                   **unlogged, note=GIVEN_NOTE)
 
 
 def _profile() -> str:
@@ -693,25 +693,25 @@ def _team(profiles) -> list:
             if str(getattr(one, "name", "")).startswith("ag-") and (getattr(one, "display_name", "") or "").strip()]
 
 
-def _given(session: str, person: str, profile: str, name: str, given: list[dict], home=None) -> bool:
+def _given(session: str, person: str, profile: str, name: str, given: list[dict], home=None) -> dict:
     """The acts gtmworks writes the Activity log from: one per App given, never one left as the Agent had it. An App that
-    works is asked to connect at the Agent's next turn (servers.py), so its next Run has it. Answers whether every act
-    was written; the caller says so when one was not (#1447)."""
+    works is asked to connect at the Agent's next turn (servers.py), so its next Run has it. Answers, for the tool's answer,
+    the Apps whose act could not be written (#1447), or nothing when every act was."""
     working = [one["app"] for one in given if one["state"] == apps.WORKING]
     if working and home is not None:
         try:
             servers.ask_in(home, working)
         except Exception:  # noqa: BLE001 - the Engine's housekeeping connects it within a few minutes anyway
             pass
-    written = True
+    missed = []
     for one in given:
         if one["state"] == apps.HAD:
             continue
         try:
             acts.add(GIVE_TOOL, session, person, profile, name, one["app"], new=one["state"])
-        except Exception:  # noqa: BLE001 - the App is already given; the caller says the missing line
-            written = False
-    return written
+        except Exception:  # noqa: BLE001 - the App is already given; said in the answer, never dropped
+            missed.append(one["app"])
+    return _unlogged(f"{', '.join(missed)} {'is' if len(missed) == 1 else 'are'} given to {name}") if missed else {}
 
 
 def give_apps(args: dict, **kwargs) -> str:
@@ -762,9 +762,8 @@ def give_apps(args: dict, **kwargs) -> str:
                 answered.append({"agent": target.display_name, "profile": target.name, "apps": [],
                                  "error": f"The Engine could not give the Apps ({type(exc).__name__})."})
                 continue
-            logged = _given(session, mark["person"], target.name, target.display_name, given, path)
-            answered.append({"agent": target.display_name, "profile": target.name, "apps": given,
-                             **({} if logged else _unlogged("The App is given"))})
+            unlogged = _given(session, mark["person"], target.name, target.display_name, given, path)
+            answered.append({"agent": target.display_name, "profile": target.name, "apps": given, **unlogged})
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
         return _refused(f"The Engine could not give the App ({type(exc).__name__}).")
     return _answer(True, given=answered, note=GIVEN_NOTE)
