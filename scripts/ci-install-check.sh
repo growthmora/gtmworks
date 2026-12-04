@@ -2244,7 +2244,8 @@ done
 
 # sandbox-update-failed: three updates of that install that fail, each leaving the release before the work sandbox
 # serving with nothing of a sandbox begun: one whose migration fails; one whose work sandbox image cannot be pulled; and
-# one whose second Company's sandbox does not start after the first Company's was made (#479).
+# one whose second Company's sandbox does not start after the first Company's was made (#479), after which this release's
+# update on that same install gives each Company its sandbox.
 sandbox_update_failed() {
 sandbox_update_install
 cd "$root"
@@ -2318,6 +2319,22 @@ done < engines-before
 half=$(sandbox_parts)
 [[ -z $half ]] || fail_update "the failed sandbox start leaves no half-made sandbox: $half"
 [[ ! -e .work-sandbox-image ]] || fail_update 'the failed sandbox start records no work sandbox image'
+# The corrected update on this same install (#1446): once the second Company's sandbox can start, this release's own files
+# update it, and each Company gets its own sandbox and exit, healthy, on the image the install records, from the state the
+# failed start left.
+sed -i '/^SANDBOX_CPUS=/d' ".engines/$second_slug/.env"
+cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place after the failed sandbox start'
+sh install.sh update > update.log 2>&1 || { cat update.log; fail_update 'the update to this release after the failed sandbox start'; }
+[[ $(cat .install-release) == "$first" ]] || fail_update 'the update after the failed sandbox start records this release'
+while read -r name _; do
+  slug=${name#gtmworks-engine-}
+  for part in sandbox exit; do
+    container=$(docker ps -q --filter "name=^gtmworks-$part-$slug$")
+    [[ -n $container && $(health_of "$container") == healthy && $(docker inspect -f '{{.Config.Image}}' "$container") == "$(cat .work-sandbox-image)" ]] \
+      || fail_update "the update after the failed sandbox start starts the $part of $name, healthy, on the recorded image"
+  done
+done < engines-before
+probe 'after the update that follows the failed sandbox start'
 }
 
 # sandbox-update: the update of that install itself, after which each Company has its own sandbox, exit and work folder,

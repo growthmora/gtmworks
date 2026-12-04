@@ -374,6 +374,8 @@ test('the sandbox-update and staged-update areas are each split in two, each hal
   once('release-no-sandbox', 'sandbox-update-failed');
   once('SANDBOX_CPUS=100000', 'sandbox-update-failed');
   once("fail 'the update of the release before the work sandbox'", 'sandbox-update');
+  // The corrected update runs on the two-Company install the failed sandbox start left (#479), as before the split.
+  once("fail_update 'the update to this release after the failed sandbox start'", 'sandbox-update-failed');
   once('check-install-engines.mjs', 'sandbox-update');
   // staged-update's failed updates, then the cutover and the drop.
   once('publish_broken_sandbox_release', 'staged-update-failed');
