@@ -80,7 +80,8 @@ export function AppsList({place,owner,items:read,text}:{place:AppsPlace,owner:bo
  const shown=items.filter(item=>(category==='all'||item.category===category)&&searchFold(item.words).includes(needle));
  const card=(item:AppItem)=>{
   // An unchecked app is tried again (its page does it), never asked for a new sign-in: the Engine never judged it (#1025).
-  const action=item.state==='unchecked'?'retry':item.state==='connected'||item.state==='checking'||item.source==='custom'?'manage':item.state==='attention'?'reconnect':item.state==='waiting'?'signInDo':'connect';
+  // An app nobody signed in to asks for its sign-in, a server the Owner added included (#1362).
+  const action=item.state==='unchecked'?'retry':item.state==='waiting'?'signInDo':item.state==='connected'||item.state==='checking'||item.source==='custom'?'manage':item.state==='attention'?'reconnect':'connect';
   return <article key={item.key} className="app-card" aria-labelledby={`app-t-${item.key}`}>
    <div className="app__top"><AppTile app={item} size="lg"/><div className="app__titles"><h5 className="app__name" id={`app-t-${item.key}`}><bdi>{item.name}</bdi></h5><span className="app__cat">{say(`category.${item.category}`)}</span></div></div>
    <p className="app__use od-clamp-2">{item.use}</p>

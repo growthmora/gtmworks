@@ -405,6 +405,8 @@
   "agentToolChecking": "بنتأكد…",
   "agentToolAttention": "محتاج يتوصل تاني",
   "agentToolUnchecked": "معرفناش نتأكد",
+  "agentToolSignIn": "ادخل",
+  "agentToolSignInTo": "ادخل على {0}",
   "agentToolWaiting": "مستني الدخول",
   "agentToolMissing": "مش متوصل",
   "agentToolMissingLine": "مش متوصل · {0}",

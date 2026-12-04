@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { ConnectedTools, type AgentToolItem } from '@/app/connected-tools';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { appsChanged } from '@/app/company-apps-read';
+import { AppsContext } from '@/app/apps-sheet-open';
 import '@/app/shell.css';
 
 const { toast, signInToApp } = vi.hoisted(() => ({ toast: vi.fn(), signInToApp: vi.fn() }));
@@ -51,6 +52,15 @@ test('an app nobody signed in to yet reads Waits for a sign-in, in either langua
  const arabic = await drawn({ tools: waiting }, 'ar');
  await expect.element(arabic.getByText('مستني الدخول')).toBeVisible();
  expect(rows(arabic).map(row => row[2])).toContain('مستني الدخول');
+});
+test('the Owner signs in to a waiting app from its row, on its page in the sheet for this Agent', async () => {
+ const open = vi.fn();
+ const screen = await render(<AppsContext.Provider value={{ company: 'co-1', person: 'p-1', open }}><LanguageProvider language="en">
+  <div className="gw"><div className="details is-open"><ConnectedTools company="co-1" agent="ag-1" name="Mona" owner tools={[{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'waiting', use: 'x' }]}/></div></div>
+ </LanguageProvider></AppsContext.Provider>);
+ await expect.element(screen.getByText('Waits for a sign-in')).toBeVisible();
+ await screen.getByRole('button', { name: 'Sign in to Meta Ads' }).click();
+ expect(open).toHaveBeenCalledWith(expect.any(HTMLElement), 'meta-ads', 'ag-1');
 });
 
 test('the Owner has Manage in the heading and Connect on a row not connected; Manage turns connected rows into Disconnect and reads Done, and Done restores them', async () => {

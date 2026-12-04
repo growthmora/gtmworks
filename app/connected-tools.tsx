@@ -99,7 +99,9 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
   // A sign-in that stopped working, as Settings, Apps shows it (the reference has no such state).
   if(state==='attention') return <span className="panel-row__meta panel-row__meta--wait">{t('agentToolAttention')}</span>;
   // On for it and never signed in to (#1362): it waits for its first sign-in, nothing broke.
-  if(state==='waiting') return <span className="panel-row__meta panel-row__meta--wait">{t('agentToolWaiting')}</span>;
+  // The Owner signs in on the app's page in the sheet, for this Agent; the row is read again once the sheet changes.
+  if(state==='waiting') return <><span className="panel-row__meta panel-row__meta--wait">{t('agentToolWaiting')}</span>
+   {owner&&openSheet&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('agentToolSignInTo',tool.name)} onClick={event=>{ handedOff.current=true; openSheet(event.currentTarget,tool.key,agent); }}>{t('agentToolSignIn')}</button>}</>;
   // The Engine gave no answer to this app's test, so the row says it was not checked, never that it needs a new sign-in (#1025).
   if(state==='unchecked') return <span className="panel-row__meta panel-row__meta--wait">{t('agentToolUnchecked')}</span>;
   return <span className="panel-row__meta"><ShellIcon name="check"/>{t('agentToolConnected')}</span>;

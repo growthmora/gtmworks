@@ -179,6 +179,11 @@ test('an App nobody signed in to yet reads Waits for a sign-in with Sign in, and
   await expect.element(screen.getByRole('link', { name: 'Sign in to Meta Ads' })).toHaveTextContent('Sign in');
   expect(screen.container.textContent).not.toMatch(/Needs attention|Reconnect/);
 });
+test('a server the Owner added that nobody signed in to asks for its sign-in, not Manage', async () => {
+  const custom: AppItem = { ...waitingMeta(), key: 'my-crm', name: 'My CRM', source: 'custom', use: '', can: '', words: 'My CRM' };
+  const screen = await render(<AppsList place={settings} owner items={[custom]} text={text}/>);
+  await expect.element(screen.getByRole('link', { name: 'Sign in to My CRM' })).toHaveTextContent('Sign in');
+});
 test('with one App connected and one waiting, the count says 1 connected', async () => {
   const list = items.map(entry => entry.key === 'meta-ads' ? waitingMeta() : entry.key === 'notion' ? { ...entry, state: 'off' as const, agents: entry.agents.map(each => ({ ...each, state: 'off' as const })) } : entry);
   const screen = await render(<AppsList place={settings} owner items={list} text={text}/>);

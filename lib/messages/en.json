@@ -405,6 +405,8 @@
   "agentToolChecking": "Checking…",
   "agentToolAttention": "Needs attention",
   "agentToolUnchecked": "Couldn’t check",
+  "agentToolSignIn": "Sign in",
+  "agentToolSignInTo": "Sign in to {0}",
   "agentToolWaiting": "Waits for a sign-in",
   "agentToolMissing": "Not connected",
   "agentToolMissingLine": "Not connected · {0}",
