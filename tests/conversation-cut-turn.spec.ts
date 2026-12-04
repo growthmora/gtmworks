@@ -1,0 +1,120 @@
+import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { fakeHermes } from './fake-hermes.mjs';
+import { laneHermes } from './lane-hermes';
+import { signIn } from './sign-in';
+
+// #1408: a turn the Engine's restart cut off ends in the session with the steps it made and neither a reply nor the row
+// that closes a stopped turn. The Conversation draws it as a stopped turn is drawn, read from the Engine's session on
+// every read: its steps, the Routine line for the Routine it made and the "cut off" note, with Try again under them, so
+// its person sees what was done before asking again. The Run still working is drawn as working, never as cut off.
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const company='10000000-0000-0000-0000-000000000001';
+const omar='20000000-0000-0000-0000-000000000001';
+const profile=`co-${company.replaceAll('-','')}`;
+const lead=randomUUID();
+let fake:Awaited<ReturnType<typeof fakeHermes>>;
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ query(`update public.people set language='en' where id='${omar}'`);
+ query(`do $$ begin
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Ads','Ads',false,'${profile}');
+  insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
+   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+ end $$;`);
+});
+test.afterAll(async()=>{ await fake.close(); });
+test.afterEach(()=>{ Object.assign(fake.settings,{liveSteps:()=>[],livePace:10,reply:(input:string)=>`Reply to: ${input}`}); });
+
+// The turn the restart cut, as the Engine's session held it (#1408, "Lead Sorter"): the person's message, the Agent made,
+// the Routine set up, each with its result, and nothing after.
+const sentAt=Date.parse('2026-12-04T08:05:00Z')/1000;
+const cutTurn=(words:string,at:number)=>{
+ const agent={id:`call_a${at}`,type:'function',function:{name:'gtmworks_make_agent',arguments:JSON.stringify({name:'Lead Sorter',speciality:'Sorts the new leads'})}};
+ const routine={id:`call_r${at}`,type:'function',function:{name:'cronjob_manage',arguments:JSON.stringify({action:'create',name:'Lead Sorter',schedule:'0 14 * * 4',prompt:'Sort the new leads'})}};
+ return [
+  {role:'user',content:words,timestamp:at,display_kind:'internal_notification',display_metadata:{submission_id:`run_${randomUUID().slice(0,8)}`}},
+  {role:'assistant',content:'',tool_calls:[agent],finish_reason:'tool_calls',timestamp:at+2},
+  {role:'tool',tool_call_id:agent.id,tool_name:'gtmworks_make_agent',content:JSON.stringify({success:true,profile:'ag-491725df',name:'Lead Sorter'}),timestamp:at+4},
+  {role:'assistant',content:'',tool_calls:[routine],finish_reason:'tool_calls',timestamp:at+5},
+  {role:'tool',tool_call_id:routine.id,tool_name:'cronjob_manage',content:JSON.stringify({success:true,job_id:'ca1fbe171886',name:'Lead Sorter',schedule:'0 14 * * 4'}),timestamp:at+7},
+ ];
+};
+// A Conversation of Omar's on a session that holds `messages`, opened.
+const opened=async(page:Page,messages:object[])=>{
+ const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Ads','${session}')`);
+ fake.settings.sessions.set(session,{profile,messages});
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ return conversation;
+};
+const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
+const cutOf=(page:Page)=>page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=cut]')});
+// The cut turn as it is drawn: its name, its two steps, the Routine it made, and the one note, with no "No reply".
+const drawnCut=async(page:Page)=>{
+ const turn=cutOf(page);
+ await expect(turn).toHaveCount(1,{timeout:20000});
+ await expect(turn.locator('.sender')).toContainText('Ads');
+ await expect(turn.locator('.steps__toggle')).toHaveText(/^Used 2 tools/);
+ await expect(turn.locator('[data-outcome=cut]')).toContainText('Cut off. Ads was cut off before replying');
+ await expect(page.locator('.turns .note[data-kind="routine"]')).toContainText('Routine created: Lead Sorter');
+ await expect(page.locator('[data-outcome=no-reply]')).toHaveCount(0);
+ return turn;
+};
+
+test('a turn the Engine\'s restart cut keeps its steps and the Routine it made, says it was cut off, and Try again asks once more',async({page})=>{
+ test.setTimeout(150000);
+ await opened(page,cutTurn('Make me an Agent that sorts the new leads every Thursday at 2',sentAt));
+ const turn=await drawnCut(page);
+ await turn.locator('.steps__toggle').click();
+ await expect(turn.locator('.step')).toHaveCount(2);
+ await expect(turn.locator('.step').first()).toContainText('gtmworks_make_agent');
+ // It is the Engine's session, drawn again on a reload.
+ await page.reload();
+ await drawnCut(page);
+ // Try again is under the steps: one Run on the same words, its reply under the cut turn, which keeps its note.
+ const starts=fake.settings.counts().runStart??0;
+ await cutOf(page).getByRole('button',{name:'Try again'}).click();
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Make me an Agent/,{timeout:30000});
+ expect(fake.settings.counts().runStart??0,'one Run started for the press').toBe(starts+1);
+ expect(fake.settings.runs.at(-1)?.input).toBe('Make me an Agent that sorts the new leads every Thursday at 2');
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Make me an Agent'})).toHaveCount(1);
+ await expect(cutOf(page)).toHaveCount(1);
+ await expect(cutOf(page).getByRole('button',{name:'Try again'})).toHaveCount(0);
+});
+
+test('a cut turn in the middle of a Conversation is drawn in its own place, with no Try again',async({page})=>{
+ test.setTimeout(120000);
+ await opened(page,[...cutTurn('Make me the lead sorter',sentAt),
+  {role:'user',content:'Is it working?',timestamp:sentAt+60,display_kind:'internal_notification'},
+  {role:'assistant',content:'Yes, Lead Sorter runs every Thursday.',finish_reason:'stop',timestamp:sentAt+62}]);
+ await drawnCut(page);
+ await expect(page.locator('.turns > li.msg')).toHaveText([/Make me the lead sorter/,/Cut off\. Ads was cut off before replying/,/Is it working\?/,/Yes, Lead Sorter runs every Thursday\./]);
+ await expect(cutOf(page).getByRole('button',{name:'Try again'})).toHaveCount(0);
+});
+
+test('the same turn while its Run still works is drawn as working, never as cut off',async({page})=>{
+ test.setTimeout(150000);
+ await opened(page,[]);
+ fake.settings.livePace=2500;
+ fake.settings.liveSteps=()=>[{tool:'web_search',preview:'leads'},{tool:'read_file',preview:'leads.csv'},{tool:'terminal',preview:'sort'}];
+ await send(page,'Sort the leads');
+ await expect(page.locator('li[data-live] .steps__toggle')).toBeVisible({timeout:20000});
+ // The session now holds the person's message and a step with no reply: read again while the Run works, it is the live
+ // turn, as it is in the tab that sent it.
+ await page.reload();
+ await expect(page.locator('li[data-live]')).toBeVisible({timeout:20000});
+ const reply=page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Sort the leads'});
+ while(!await reply.count()) {
+  await expect(page.locator('[data-outcome=cut],[data-outcome=no-reply]'),'no cut note while the Run works').toHaveCount(0);
+  await page.waitForTimeout(200);
+ }
+ await expect(reply.locator('.steps__toggle')).toHaveText(/^Used 3 tools/);
+ await expect(page.locator('[data-outcome]')).toHaveCount(0);
+});

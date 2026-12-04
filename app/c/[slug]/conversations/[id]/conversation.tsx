@@ -571,6 +571,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   try { sessionStorage.setItem(retryKey,JSON.stringify([...next])); } catch { /* The ids stay in memory only. */ }
   return next;
  });
+ // The cut turns (#1408) whose Try again was pressed here, which stay drawn while the Run that answers them works.
+ const [retriedCuts,setRetriedCuts]=useState<ReadonlySet<number>>(()=>new Set());
  const shown=useMemo(()=>{
   // A Run waiting on its question is not working for the box (#138), which keeps its send arrow: the typed words answer it.
   const questioning=run.asking?.card.kind==='question'&&!run.asking.settled;
@@ -608,6 +610,13 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   });
   const keptEnded=sent.waiting.filter(message=>message.ended);
   const activeSends=sent.waiting.filter(message=>!message.ended);
+  // A turn the session holds with steps and no reply yet is the Run working now while the page follows it (#1408): its
+  // live turn draws it, never as cut off. It is that Run's only while no person's message came after it, and one Try
+  // again was pressed on here stays drawn under the Run that answers it.
+  const lastCut=asked.at(-1)?.cut?asked.at(-1):undefined;
+  const cutIsLive=!!lastCut&&runFollowed&&!activeSends.length&&!retriedCuts.has(lastCut.id)
+   &&!(engine.page?.messages??[]).slice((engine.page?.messages??[]).indexOf(lastCut)+1).some(message=>message.author==='person');
+  if(cutIsLive) asked.pop();
   // A kept message takes its place by its time among the session's own, which keep the Engine's order; active sends are
   // last (#1101).
   const merged=page?asked:[];
@@ -618,7 +627,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const base=page?{...record,messages:[...merged,...activeSends],pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
- },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,retryRuns]);
+ },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,retryRuns,retriedCuts]);
  // Stop and a typed answer go to the Run the page follows (#878): only its person writes here (`writer`).
  const followed=run.view?.run??run.asking?.card.run??null;
  const waiting=run.asking&&!run.asking.settled?run.asking.card:null;
@@ -684,12 +693,14 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const drawnSaid=engine.page?.messages.filter(message=>!isAsked(message));
  const said=drawnSaid?.at(-1);
  // The person's message the Run that did not finish carried: the last one, or the one before the turn the session holds
- // for it when it was stopped (#1330).
- const retried=said?.author==='agent'&&said.stopped?drawnSaid?.at(-2):said;
+ // for it when it was stopped (#1330) or cut off before it replied (#1408).
+ const retried=said?.author==='agent'&&(said.stopped||said.cut)?drawnSaid?.at(-2):said;
  // A kept message newer than the session's last one is the one a person means to retry; it was never stored, so the
  // no-reply action on the older message is not offered (#1101).
  const keptNewer=sent.waiting.some(message=>message.ended&&message.created_at>(said?.created_at??''));
  const noReply=writer&&engine.mode==='engine'&&said?.author==='person'&&!run.following&&!run.working&&!sent.waiting.some(message=>!message.ended)&&!keptNewer;
+ // A turn cut off before it replied (#1408) offers the same Try again under its steps, once nothing works on it.
+ const cutAgain=writer&&engine.mode==='engine'&&said?.author==='agent'&&!!said.cut&&retried?.author==='person'&&!run.following&&!run.working&&!sent.waiting.some(message=>!message.ended)&&!keptNewer;
  const [asking,setAsking]=useState(false);
  // One send key per message left with no reply: a second press after an answer that was lost replays that Run.
  const againKeys=useRef(new Map<number,string>());
@@ -710,6 +721,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const askAgain=async()=>{
   if(retried?.author!=='person'||asking) return;
   setAsking(true);
+  if(said?.author==='agent'&&said.cut) { const cutTurn=said.id; setRetriedCuts(current=>new Set([...current,cutTurn])); }
   const key=againKeys.current.get(retried.id)??crypto.randomUUID(); againKeys.current.set(retried.id,key);
   // The message's images go again with its words (#880), read back from the session that holds them: gtmworks has no copy.
   const images=await imagesOf(retried);
@@ -739,7 +751,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
   {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>run.follow()} details={!!agent} live={{...(stored?{view:null,reply:'',working:false}:{view:run.view,reply:run.reply,working:run.working,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
-   ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,again:asking||!run.unfinished?.run||retried?.run!==run.unfinished.run?undefined:()=>void askAgain()}}/>}
+   ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,again:asking||!run.unfinished?.run||retried?.run!==run.unfinished.run?undefined:()=>void askAgain(),
+   retry:cutAgain&&!asking?()=>void askAgain():undefined}}/>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}
   {engine.failed&&engine.page&&<p className="note convo-status" role="alert" data-outcome="refresh" data-refresh>{c('conversationNoRefresh')} <button type="button" className="link-btn" onClick={engine.refresh}>{c('conversationTryAgain')}</button></p>}
  </div></div>;

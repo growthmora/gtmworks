@@ -69,6 +69,23 @@ test('a page that starts in the middle of a turn reads the page before it, so it
  } finally { await fake.close(); }
 });
 
+// #1408: the oldest page is short of a whole one, yet newer messages follow it: it reads them too, so a turn that goes on
+// past its end is not taken as ended there.
+test('the oldest page, short of a whole one, reads the newer page after it',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-short',{profile,messages:[
+   user(1000,'Plan the ads'),
+   asked(1002,[call('call_1','web_search',{query:'ads'})]),
+   result(1005,'call_1','web_search',{results:[]}),
+   replied(1041.4,'Here is the plan.')]});
+  const read=await readSessionMessages(connection(fake),'session-short',{offset:3,limit:3});
+  assert.equal(read.state,'found');
+  assert.deepEqual(read.state==='found'&&read.messages.map(message=>message.content),['Plan the ads']);
+  assert.deepEqual(read.state==='found'&&read.suffix.map(message=>message.content),['','{"results":[]}','Here is the plan.'],'the newer page, for context');
+ } finally { await fake.close(); }
+});
+
 test('a session the Engine does not know is missing, a read past its page size is refused, and no odd id is sent',async()=>{
  const fake=await fakeHermes();
  try {
