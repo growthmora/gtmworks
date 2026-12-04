@@ -783,6 +783,7 @@ test('a sign-in the vendor refuses says why, and hands Hermes\'s words on only f
 test('one Engine’s app tests reach it one after another, whatever profile they are for, and another Engine’s do not wait (#1363)', async () => {
  const {fake,target}=await companyEngine();
  const other=await companyEngine();
+ /** @type {()=>void} */ let release=()=>{};
  try {
   const agent={...target,profile:'agent-one'};
   await provideProfile({...target,profile:'default'},{name:agent.profile,soul:'',config:profileConfig(agent.profile)});
@@ -790,7 +791,6 @@ test('one Engine’s app tests reach it one after another, whatever profile they
   other.fake.settings.catalog.push('alltrails'); other.fake.settings.catalogAuth.alltrails='none';
   for(const at of [target,agent,other.target]) assert.equal(await prepareApp(at,'alltrails',null),null);
   await prepareApp(target,'meta-ads',back('meta-ads'));
-  /** @type {()=>void} */ let release=()=>{};
   const held=new Promise(resolve=>{ release=()=>resolve(undefined); });
   const testOf=path=>/^\/api\/mcp\/servers\/([^/]+)\/test\?profile=([^&]+)/.exec(path)?.slice(1).map(decodeURIComponent).join('@');
   fake.settings.managedDelay=(method,path)=>method==='POST'&&testOf(path)===`meta-ads@${target.profile}`?held:null;
@@ -800,6 +800,7 @@ test('one Engine’s app tests reach it one after another, whatever profile they
   const second=testServer(target,'alltrails');
   const third=testServer(agent,'alltrails');
   for(let wait=0;!tests().length&&wait<200;wait++) await new Promise(resolve=>setTimeout(resolve,5));
+  assert.deepEqual(tests(),[`meta-ads@${target.profile}`],'the first test reached the Engine');
   assert.deepEqual(await testServer(other.target,'alltrails'),{state:'connected',tools:['get_alltrails','delete_alltrails']},'another Engine’s test does not wait');
   await new Promise(resolve=>setTimeout(resolve,50));
   assert.deepEqual(tests(),[`meta-ads@${target.profile}`],'the next test waits while the first is with the Engine');
@@ -808,5 +809,5 @@ test('one Engine’s app tests reach it one after another, whatever profile they
   assert.equal((await second).state,'connected','the working app answers once the failing one has');
   assert.equal((await third).state,'connected');
   assert.deepEqual(tests(),[`meta-ads@${target.profile}`,`alltrails@${target.profile}`,`alltrails@${agent.profile}`],'in the order they were asked');
- } finally { await fake.close(); await other.fake.close(); }
+ } finally { release(); await fake.close(); await other.fake.close(); }
 });

@@ -75,6 +75,17 @@ async function testApp(reader:Reader,key:string,app:string,asked:number,list:num
  listeners.forEach(listener=>listener());
 }
 
+// "Try again" on one app (#1025) asks that app's test alone (#1363): its row reads checking again and the other apps'
+// rows and tests are left as they are. With no list held for this reader yet, the list is read, which tests them all.
+export function retestApp(reader:Reader,app:string) {
+ if(!current(reader)) return;
+ const key=keyOf(reader); const entry=held.get(key);
+ if(!entry?.apps?.some(item=>item.key===app)) return void readApps(reader);
+ held.set(key,{...entry,apps:entry.apps.map(item=>item.key!==app?item:{...item,state:'checking',agents:item.agents.map(agent=>agent.state==='unchecked'?{...agent,state:'checking'}:agent)})});
+ listeners.forEach(listener=>listener());
+ void testApp(reader,key,app,signIns,entry.list);
+}
+
 // An app was connected or disconnected: every language's read of this Company for this person is stale (no one else's
 // copy is held), and this one is read now.
 export function appsChanged(reader:Reader) {

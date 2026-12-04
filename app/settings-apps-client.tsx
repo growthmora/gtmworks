@@ -11,7 +11,7 @@ import { AgentFace } from '@/components/agent-face';
 import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
 import { toast } from './toast';
-import { appsChanged } from './company-apps-read';
+import { appsChanged, retestApp } from './company-apps-read';
 import { useAppsReader } from './apps-sheet-open';
 import type { AppAgent, AppCategory, CompanyApp } from '@/lib/app-catalogue.mjs';
 
@@ -163,8 +163,8 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  const address=place.kind==='address';
  const refreshApps=()=>{ void appsChanged(reader); if(address) router.refresh(); };
  // A test the Engine never answered is asked again as its page opens (#1025): the card's Try again is one click to the
- // test. Once per page, so a test that stays unchecked never loops.
- const retest=()=>{ void appsChanged(reader); };
+ // test of this app alone (#1363). Once per page, so a test that stays unchecked never loops.
+ const retest=()=>{ retestApp(reader,item.key); };
  const retried=useRef(false);
  useEffect(()=>{ if(retried.current||state!=='unchecked') return; retried.current=true; retest(); },[state,retest]);
  // The vendor's window, and the sign-in being followed in it, for the page closing under it (the sheet closed, Settings

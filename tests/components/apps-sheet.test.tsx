@@ -316,29 +316,31 @@ test('a Member who is not the Owner opens the sheet and reads the states with no
 });
 
 // #1025: an unchecked card's Try again is one click to the test: the page it opens asks the Engine again and shows the result.
-test('an app whose test never reached the Engine says it could not be checked, and its Try again runs the test and shows the result', async () => {
- const unchecked = items.map(entry => entry.key === 'linear' ? { ...entry, state: 'unchecked' as const, agents: entry.agents.map(agent => ({ ...agent, state: 'unchecked' as const })) } : entry);
- const checking = unchecked.map(entry => entry.key === 'linear' ? { ...entry, state: 'checking' as const, agents: entry.agents.map(agent => ({ ...agent, state: 'checking' as const })) } : entry);
+// #1363: it asks that app's test alone, not every app's again, so it never tests them together with the rest.
+test('an app whose test never reached the Engine says it could not be checked, and its Try again runs its test alone and shows the result', async () => {
+ const unchecked = items.map(entry => ['linear', 'klaviyo'].includes(entry.key) ? { ...entry, state: 'unchecked' as const, agents: entry.agents.map(agent => ({ ...agent, state: 'unchecked' as const })) } : entry);
  let lists = 0; const tests: string[] = [];
  vi.stubGlobal('fetch', (url: string) => {
   if (url.includes('&test=')) {
-   tests.push(url);
+   tests.push(new URL(url, 'http://gtm.test').searchParams.get('test')!);
    return Promise.resolve(new Response(JSON.stringify({ state: 'attention', agents: [{ id: '3a000000-0000-0000-0000-000000000011', state: 'attention', reason: 'Invalid key' }] }), { status: 200 }));
   }
   lists++;
-  // The page's own read and the sheet's open read are the unchecked list; the page's retry then reads the on apps as checking.
-  return Promise.resolve(new Response(JSON.stringify({ apps: lists <= 2 ? unchecked : checking }), { status: 200 }));
+  return Promise.resolve(new Response(JSON.stringify({ apps: unchecked }), { status: 200 }));
  });
  const screen = await render(shell(true, 'c-unchecked'));
  await screen.getByRole('button', { name: /^Connect apps/ }).click();
  const card = dialog().querySelector('[aria-labelledby="app-t-linear"]')!;
  expect(card.textContent).toContain(text.stateUnchecked);
  expect(card.querySelector('[aria-label="Reconnect Linear"]'), 'an unchecked app is never shown as needing a new sign-in').toBeNull();
+ const listed = lists;
  await screen.getByRole('button', { name: 'Try Linear again' }).click();
  await expect.element(screen.getByRole('heading', { name: 'Linear' })).toBeVisible();
- await expect.poll(() => tests.length).toBe(1);
+ await expect.poll(() => tests).toEqual(['linear']);
  await expect.element(screen.getByRole('dialog').getByText('Invalid key')).toBeVisible();
  expect(dialog().querySelector('.sheet__meta .badge')?.textContent).toBe('Needs attention');
+ expect(tests, 'Klaviyo, unchecked too, is not tested with it').toEqual(['linear']);
+ expect(lists, 'the list is not read again').toBe(listed);
 });
 
 // Tab walks the sheet and then leaves the document for the browser's own controls (here the test runner's page), as a
