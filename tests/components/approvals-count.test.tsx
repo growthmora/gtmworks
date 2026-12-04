@@ -59,6 +59,6 @@ test('in a Company with no board to read, the pill counts the list\'s rows alone
  const fetched = vi.spyOn(window, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ error: 'boardNoEngine' }), { status: 503, headers: { 'content-type': 'application/json' } }));
  try {
   const screen = await render(<div className="gw"><ApprovalsCount slug="rs-learning" company="co-841-none" count={1}/></div>);
-  await expect.element(screen.getByRole('link', { name: '1 things waiting on you' })).toHaveTextContent('1');
+  await expect.element(screen.getByRole('link', { name: 'One thing waiting on you' })).toHaveTextContent('1');
  } finally { fetched.mockRestore(); }
 });
