@@ -159,19 +159,23 @@ test('with the work sandbox stopped the Agent\'s file is listed and says it cann
  } finally { fake.settings.sandboxDown=false; }
 });
 
-// #1338: a picture the Engine generated lies in the profile's own generated folder and is read from the Engine itself, not
-// from the work sandbox: while the sandbox is stopped it opens all the same, and only the work folder's file waits on it.
-test('with the work sandbox stopped a picture the Engine generated still opens, and only the work folder\'s file waits',async({page})=>{
+// #1338: a picture or video the Engine generated lies in the profile's own generated folder and is read from the Engine
+// itself, not from the work sandbox: while the sandbox is stopped it opens all the same, and only the work folder's file
+// waits on it.
+test('with the work sandbox stopped a picture or video the Engine generated still opens, and only the work folder\'s file waits',async({page})=>{
  test.setTimeout(120000);
  const generated=`/opt/data/profiles/${profile}/cache/generated/images`;
+ const videos=`/opt/data/profiles/${profile}/cache/generated/videos`;
  fake.settings.files.set(generated,[{name:'banner.png',size:png.length}]);
  fake.settings.fileBytes.set(`${generated}/banner.png`,{body:new Uint8Array(png),type:'image/png'});
+ fake.settings.files.set(videos,[{name:'clip.mp4',size:9}]);
+ fake.settings.fileBytes.set(`${videos}/clip.mp4`,{body:'the video',type:'video/mp4'});
  fake.settings.sandboxDown=true;
  try {
   const {conversation}=await openConversation(page,[{role:'user',content:'Make the banner',timestamp:1},
-   {role:'assistant',content:`Here is the banner and the plan.\nMEDIA:${generated}/banner.png\nMEDIA:/work/${profile}/report.pdf`,finish_reason:'stop',timestamp:2}]);
+   {role:'assistant',content:`Here is the banner and the plan.\nMEDIA:${generated}/banner.png\nMEDIA:${videos}/clip.mp4\nMEDIA:/work/${profile}/report.pdf`,finish_reason:'stop',timestamp:2}]);
   const reply=page.locator('.msg[data-author=agent]');
-  await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['banner.png','report.pdf'],{timeout:20000});
+  await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['banner.png','clip.mp4','report.pdf'],{timeout:20000});
   await expect(reply.locator('[data-outcome=file-not-now]')).toHaveText(['report.pdf can’t be read now: the work sandbox is stopped.']);
   const banner=reply.locator('a.file-thumb');
   await expect(banner).toHaveCount(1);
@@ -181,7 +185,10 @@ test('with the work sandbox stopped a picture the Engine generated still opens, 
   const opened=await page.request.get(href);
   expect(opened.status()).toBe(200);
   expect(Buffer.from(await opened.body())).toEqual(png);
- } finally { fake.settings.sandboxDown=false; fake.settings.files.delete(generated); }
+  const video=await page.request.get((await reply.locator('a.file-chip',{hasText:'clip.mp4'}).getAttribute('href'))!);
+  expect(video.status()).toBe(200);
+  expect(await video.text()).toBe('the video');
+ } finally { fake.settings.sandboxDown=false; fake.settings.files.delete(generated); fake.settings.files.delete(videos); }
 });
 
 test('only the Conversation\'s own person downloads its files',async({page,browser})=>{
