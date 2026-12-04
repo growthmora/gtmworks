@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { TeamTable, type SaveSwitch, type TeamAgent, type TeamMember } from '@/app/team-table';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { Language } from '@/lib/i18n.mjs';
@@ -21,11 +21,13 @@ const members: TeamMember[] = [
  { person_id: 'p-2', role: 'viewer', people: { name: 'Mona Abdelrahman Elsayed Mostafa (test)' } },
 ];
 const save = vi.fn<SaveSwitch>(async () => '');
-afterEach(() => { delete document.documentElement.dataset.theme; });
+afterEach(async () => { delete document.documentElement.dataset.theme; await page.viewport(414, 896); });
 
 // The Settings overlay's panel (`.sov .sov-ta`) at a phone's 357 px, or the account menu's Team dialog.
-const show = (language: Language, { agents = nine, width = 357, where = 'settings', members: rows = members }: { agents?: TeamAgent[], width?: number, where?: 'settings' | 'dialog', members?: TeamMember[] } = {}) => {
- const table = <TeamTable company="co-1" members={rows} ended={[]} agents={agents} allowed={new Set()} userId="p-9" owner={false} save={save}/>;
+const show = (language: Language, { agents = nine, width = 357, where = 'settings', members: rows = members, links = false }: { agents?: TeamAgent[], width?: number, where?: 'settings' | 'dialog', members?: TeamMember[], links?: boolean } = {}) => {
+ // With links, the Administrator's password link stands beside each name (#954).
+ const table = <TeamTable company="co-1" members={rows} ended={[]} agents={agents} allowed={new Set()} userId="p-9" owner={links} save={save}
+  makePasswordLink={links ? async () => ({ link: 'https://example.test/l' }) : undefined}/>;
  const dir = language === 'ar' ? 'rtl' : 'ltr';
  return render(<LanguageProvider language={language}>{where === 'settings'
   // The overlay's own root, drawn in place rather than over the page: it holds the overlay's spacing steps.
@@ -104,6 +106,21 @@ test('in a wide panel a name that fits the column is never cut, and stays in vie
   expect(inside(rect(row.querySelector('[aria-label$="Research"]')!), rect(wrap()))).toBe(true);
  }
  for (const name of document.querySelectorAll<HTMLElement>('.ta-name')) expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
+});
+
+// CodeRabbit on #1536: between a phone and a wide desktop the panel is narrow while the window is not; a password link
+// beside a name must not squeeze the name away, and in a wide panel it stays beside it.
+for (const [window, panel, under] of [[800, 357, true], [1440, 895, false]] as const) test(`in a ${window} px window with a ${panel} px panel the password link ${under ? 'moves under' : 'stays beside'} the name`, async () => {
+ await page.viewport(window, 900);
+ // The wide case with names that fit beside a link in a third of the panel; the long name would rightly wrap.
+ await show('en', { width: panel, links: true, members: under ? members : members.slice(0, 2) });
+ await toEnd('en');
+ for (const name of document.querySelectorAll<HTMLElement>('tbody .ta-name')) {
+  const link = name.closest('th')!.querySelector('.link-btn')!;
+  expect(rect(name).width).toBeGreaterThan(40);
+  expect(rect(link).top >= rect(name).bottom - 1).toBe(under);
+ }
+ expect(rect(document.querySelector('tbody th')!).width).toBeLessThanOrEqual(rect(wrap()).width / 3 + 1);
 });
 
 for (const language of ['en', 'ar'] as const) test(`in ${language} a switch reached by the keyboard scrolls clear of the names column`, async () => {

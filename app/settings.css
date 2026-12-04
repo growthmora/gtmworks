@@ -188,8 +188,8 @@
    corner stay at the starting edge while the Agent columns pass under them (#1457). They are as opaque as the surface
    the table sits on (the overlay's panel, the dialog itself), and only once the table is scrolled a hairline marks
    their edge, so a table that fits looks as before. The column takes at most a third of the panel: a long name ends
-   in an ellipsis (its title holds it whole) and is never cut while it fits, and on a phone a password link drops under
-   the name. An Agent's cells keep their face's layers to themselves, so none passes over the column. Separate borders,
+   in an ellipsis (its title holds it whole) and is never cut while it fits, and a password link that does not fit beside
+   it drops under the name. An Agent's cells keep their face's layers to themselves, so none passes over the column. Separate borders,
    because a collapsed border is painted by the table and would stay behind while its sticky cell moves. */
 .gw :is(.sov, .modal.team-dlg) .table-wrap:has(> .ta-table) { container-type: inline-size; }
 .gw :is(.sov, .modal.team-dlg) .ta-table { border-collapse: separate; border-spacing: 0; }
@@ -206,7 +206,9 @@
 .gw :is(.sov, .modal.team-dlg) .ta-table tbody .ta-names .ta-who { width: max-content; min-width: 0; }
 .gw :is(.sov, .modal.team-dlg) .ta-table tbody .ta-names .ta-link > .ta-who { max-width: 100%; }
 .gw :is(.sov, .modal.team-dlg) .ta-table tbody .ta-names .ta-name { display: block; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 767px) { .gw :is(.sov, .modal.team-dlg) .ta-table tbody .ta-names .ta-link { flex-wrap: wrap; } }
+/* A name with a password link: the row is as wide as both up to the column's cap, so a column with room never folds
+   it, and past the cap the link wraps under the name at any width rather than squeezing it away. */
+.gw :is(.sov, .modal.team-dlg) .ta-table tbody .ta-names .ta-link { flex-wrap: wrap; width: max-content; min-width: 100%; }
 /* The invitation form: the button lines up with the fields under their labels. */
 .gw :is(.sov, .modal.team-dlg) .inv { display: grid; gap: var(--s2); }
 .gw :is(.sov, .modal.team-dlg) .inv select.set-input { appearance: auto; padding-inline-end: 6px; }
