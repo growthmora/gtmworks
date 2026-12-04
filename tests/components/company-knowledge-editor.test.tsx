@@ -68,3 +68,42 @@ test('a read again that fails leaves the open editor with the words and shows no
  await expect.element(screen.getByText('Decision 1')).toBeVisible();
  expect(screen.getByRole('button', { name: 'Edit' }).query()).toBeNull();
 });
+
+test('a read that lands while the refused save was on its way is not taken as the page now', async () => {
+ const screen = await render(editor('Decision 1', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await field.fill('My words');
+ let answer: (outcome: string) => void = () => {};
+ save.mockReturnValueOnce(new Promise<string>(resolve => { answer = resolve; }));
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+ // A read made before the refusal: already old when the refusal comes.
+ await screen.rerender(editor('Decision 1, edited', 2));
+ answer('companyKnowledgeChanged');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(changed);
+ expect(document.querySelector('.know-now')).toBeNull();
+ // The read asked for by the refusal is the page now.
+ await screen.rerender(editor('Decision 1, edited twice', 3));
+ await expect.element(screen.getByText('Decision 1, edited twice')).toBeVisible();
+});
+
+test('the page taken as opened stays shown under the field when a later read again fails', async () => {
+ const screen = await render(editor('Decision 1', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await field.fill('My words');
+ save.mockResolvedValueOnce('companyKnowledgeChanged');
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(changed);
+ await screen.rerender(editor('Decision 2', 2));
+ await expect.element(screen.getByText('Decision 2')).toBeVisible();
+ // A later read fails: the page keeps that read, and it stays under the field the next save is made over.
+ await screen.rerender(editor('Decision 2', 2, false));
+ await expect.element(screen.getByText('Decision 2')).toBeVisible();
+ await expect.element(field).toHaveValue('My words');
+ save.mockResolvedValueOnce('companyKnowledgeSaved');
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+ expect(save).toHaveBeenLastCalledWith(company, 'decisions', 'Decision 2', 'My words');
+});

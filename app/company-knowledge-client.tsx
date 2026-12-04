@@ -18,15 +18,18 @@ const saved:KnowledgeOutcome[]=['companyKnowledgeSaved','companyKnowledgeCleared
 // stay in the field, and the page is read again and shown under it; the next save is made over that text. Edit is offered
 // only on this visit's own read (`fresh`); an editor already open stays when a read again fails. The page is shown as it
 // is now, and taken as what the editor opened, only once a read made after the refusal has come back (its `readAt`): a
-// read again that fails keeps the text from before, which is never shown as the page now.
+// read again that fails keeps the text from before, which is never shown as the page now. The refusal is set against the
+// latest read when it comes back, not the one its save was sent from, so a read that landed on the way is not taken as
+// newer. Once taken, the page stays shown under the field while a later read fails: the read kept is that same page.
 export default function KnowledgeEditor({company,part,title,body,fresh,readAt,children}:{company:string,part:string,title:string,body:string,fresh:boolean,readAt:number,children:ReactNode}) {
  const {t}=useI18n(); const router=useRouter();
  const [draft,setDraft]=useState<string|null>(null); const [error,setError]=useState<KnowledgeOutcome|''>('');
  // `behind`: the read the page held when a save was refused as changed; `now`: a read made since has come back.
  const [opened,setOpened]=useState(body); const [behind,setBehind]=useState<number|null>(null);
- const now=behind!==null&&fresh&&readAt!==behind;
+ const latestRead=useRef(readAt); useEffect(()=>{ latestRead.current=readAt; },[readAt]);
+ const now=behind!==null&&readAt!==behind;
  // Refused as changed, the editor takes the page as read again (shown under the field) as what it now opened.
- if(now&&opened!==body) setOpened(body);
+ if(now&&fresh&&opened!==body) setOpened(body);
  const [pending,startTransition]=useTransition();
  const editButton=useRef<HTMLButtonElement>(null); const field=useRef<HTMLTextAreaElement>(null); const moved=useRef(false);
  const editing=draft!==null; const dirty=draft!==null&&draft.trim()!==body.trim();
@@ -48,7 +51,7 @@ export default function KnowledgeEditor({company,part,title,body,fresh,readAt,ch
  const close=()=>{ moved.current=true; setError(''); setBehind(null); setDraft(null); };
  const save=()=>{ if(draft===null||pending) return; startTransition(async()=>{
   const outcome=await saveCompanyKnowledge(company,part,opened,draft).catch(():KnowledgeOutcome=>'companyKnowledgeFailed');
-  if(outcome==='companyKnowledgeChanged') { setBehind(readAt); router.refresh(); }
+  if(outcome==='companyKnowledgeChanged') { setBehind(latestRead.current); router.refresh(); }
   if(!saved.includes(outcome)) { setError(outcome); field.current?.focus(); return; }
   toast(t(outcome,title));
   // The page leaves edit mode together with the text read again, so the old text is never shown in between.
