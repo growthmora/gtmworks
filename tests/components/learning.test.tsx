@@ -245,6 +245,6 @@ test('"Asks first" says a new note or Skill is held unsaved, and the page never 
   expect(en(key), key).not.toMatch(/waits? here|for an OK here|right away[^.]*either way/i);
   expect(ar(key), key).not.toMatch(/بتستنى هنا|موافقة هنا|في الحالتين/);
  }
- expect(en('settingsLearnSuggestNone')).toMatch(/not saved/);
- expect(en('settingsLearnAskD')).toMatch(/not saved/);
+ expect(en('settingsLearnAskD')).toMatch(/held as a suggestion/);
+ expect(en('settingsLearnSuggestNone')).toMatch(/can’t show or approve/);
 });
