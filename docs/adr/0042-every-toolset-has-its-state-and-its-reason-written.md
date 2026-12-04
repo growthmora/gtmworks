@@ -31,8 +31,8 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
 
 ## Decision
 
-1. **`video`, `video_gen`, `x_search` and `connections` are on for every Agent**, on both platforms the install's
-   managed configuration names (`api_server` and `cli`). The run on the pinned Engine found:
+1. **`video`, `video_gen`, `x_search` and `connections` are on for every Agent**, on every platform the install's
+   managed configuration names (`api_server`, `cli` and, since #1355, `cron`). The run on the pinned Engine found:
    - `video`'s `video_analyze` reads a video the Agent names through the `ssh` terminal backend and copies it only into
      the Engine's own `cache/video/temp_video_files`, then sends it to the vision model from the Engine's container. An
      install's backend is `ssh`, so a path on the Engine's disk is not a path an Agent can name.
@@ -60,7 +60,15 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
    fails when one is missing, unstated, or disagrees with `lib/agent-toolsets.mjs`; the install proof reads
    `toolsets.py` from the pinned Engine the install runs and fails when it finds a toolset these rows lack. A bump of
    the pin that gains a toolset therefore fails until this record names it and says why.
-5. **A tool that is on may still lack its key.** Turning on a toolset does not configure a provider, a command or an
+5. **A Routine's run gets the same list (#1355).** A Routine runs on the Engine's `cron` platform, which took Hermes's
+   default while the managed file named only `api_server` and `cli`: 16 toolsets, without `kanban`, `video`,
+   `video_gen`, `x_search` and the plugin's, so a Routine could not read the board its Agent reads in a Conversation.
+   The managed file names `platform_toolsets.cron` with the same list as the other two, Hermes's own key, and
+   `lib/agent-toolsets.mjs` (`managedPlatforms`) names the three platforms. The plugin's toolset is on there too: its
+   tools act only in a session an Administrator's private Conversation marked, and no person marks a Routine's run, so
+   they refuse there. Hermes itself keeps `clarify` out of a run with no person to ask. A shorter list for Routines is a
+   limit, added only after a real problem (ADR 0020).
+6. **A tool that is on may still lack its key.** Turning on a toolset does not configure a provider, a command or an
    account; giving a tool its key is another ticket of #1126.
 
 ## The 36 toolsets of the pinned Engine
@@ -118,7 +126,7 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
 
 ## Consequences
 
-- The two lists of `lib/agent-toolsets.mjs` and `scripts/engine-managed.yml` change together, and
+- The two lists of `lib/agent-toolsets.mjs` and `scripts/engine-managed.yml`, on all three platforms, change together, and
   `tests/agent-toolsets.test.mjs` holds them and this table to each other.
 - The install proof's `check-install-profiles.mjs` reads an Agent's toolsets on the pinned Engine and finds the newly
   turned-on three; it also reads the Engine's own `toolsets.py`, so a pin bump that gains a toolset is red here until

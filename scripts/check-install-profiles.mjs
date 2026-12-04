@@ -382,6 +382,9 @@ try {
   const sent=await until(`the Routine's run on ${profile} reached the model`,async()=>asked.slice(before).map(promptOf)
    .find(one=>one?.body?.tools?.length&&JSON.stringify(one.body.messages).includes(routineMarker))??null,90);
   assert.ok(rules.every(rule=>sent.text.includes(rule)),`both rules are in the Routine's prompt on ${profile}`);
+  // #1355: a Routine's run is offered the board as the same Agent's Conversation is, from the managed `cron` list.
+  const routineTools=sent.body.tools.map(tool=>tool?.function?.name);
+  for(const name of ['kanban_list','kanban_show']) assert.ok(routineTools.includes(name),`the Routine on ${profile} is offered ${name}: ${routineTools.join(',')}`);
   await manage(firstEngine,`/api/cron/jobs/${encodeURIComponent(job.id)}?profile=${encodeURIComponent(profile)}`,{method:'DELETE'});
  }
  // A Team chat turn is the Engine's Bot Chat session, where the Agent's message between Agents and a person's turns both
