@@ -69,11 +69,16 @@ test('a start answered late is answered with its Run when the Engine closes, and
  try {
   const started=startRun({...connection(fake),input:'Plan the December campaign',sessionKey:'s',idempotencyKey:'k'});
   for(const until=Date.now()+5000;!fake.settings.runs.length;) { assert.ok(Date.now()<until,'the start reached the Engine'); await new Promise(resolve=>setTimeout(resolve,5)); }
+  // A second start has reached the Engine and is still being read when the close begins: it is answered too.
+  fake.settings.answerDelay=300;
+  const during=startRun({...connection(fake),input:'And the newsletter',sessionKey:'s2',idempotencyKey:'k2'});
+  for(const until=Date.now()+5000;fake.settings.openNow<2;) { assert.ok(Date.now()<until,'the second start reached the Engine'); await new Promise(resolve=>setTimeout(resolve,5)); }
   const began=Date.now();
   await fake.close(); closed=true;
   assert.equal(await started,fake.settings.runs[0].id);
+  assert.equal(await during,fake.settings.runs[1].id);
   assert.ok(Date.now()-began<5000,'the close does not wait out the delay');
-  assert.equal(fake.settings.requests.filter(request=>request.method==='POST').length,1);
+  assert.equal(fake.settings.runs.length,fake.settings.requests.filter(request=>request.method==='POST').length);
  } finally { if(!closed) await fake.close(); }
 });
 
