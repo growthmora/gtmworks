@@ -30,7 +30,7 @@ suite runs when its own files change, as the list below the table says.
 | `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | when the journeys' area changes | yes | yes | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | with the browser suite | yes | yes | | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | with the browser suite | yes | yes | | |
-| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | when its own area changes | yes | yes | | |
+| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | when the install's own files change; the code it drives meets it in the merge queue (#1544) | yes | yes | | |
 | `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the browser suite | after the browser suite | | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | with the browser suite | | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | with the install proof | | |
@@ -173,9 +173,13 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   #411), and the installer skips its build for it and says so in one line (`GTMWORKS_IMAGE_PREBUILT`, tests only); the
   update area still builds the previous release, the last one before the Engines at a fixed commit, which is a different
   image (#378, C1), so only it checks the history out in full. A job on a GitHub-hosted runner does not wait for its Docker machine's removal. It
-  runs when the image, its build inputs, the install and release files, the migrations it applies or its own checks
-  change, and when `lib/` outside the catalogues, `worker/`, `next.config.mjs` or `server.js` change: only the install
-  drives that code against the real bundled Hermes.
+  On a pull request it runs only when the install's own files change: the image and its build inputs, the install
+  and release files and its own checks (#1544). The code it drives against the real bundled Hermes (`lib/` outside
+  the catalogues, `worker/`, `next.config.mjs`, `server.js`, the migrations it applies) meets every area in a group of
+  the merge queue and on a push to `main`, so no commit reaches `main` without them. A pull request whose change
+  breaks an area is removed from the queue, and its session reads that group's run. Before #1544 such a change ran
+  the areas on the pull request and again in the queue; with 20 jobs at once that left the queue's own runs waiting
+  past their time limit (2026-12-04: one merge in six hours).
   Its profile proof (#126) runs on the pinned Engine: two Companies with a main and a second
   Agent each, every Agent on its own profile and every Company on its one shared space, the tools off and a Run on a
   shared space refused, memory and a shared Skill reaching only the first Company's Agents, a key set for one Company
