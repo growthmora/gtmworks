@@ -135,9 +135,10 @@ select is(public.answer_agent_access(current_setting('test.c')::uuid,current_set
 select throws_ok(format('select public.answer_agent_access(%L,%s,true)',current_setting('test.c'),current_setting('test.five')),'22023','agentAccessAnswered','a card answered "no" is never answered');
 select is((select count(*)::int from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_access'),0,'nothing waits on the Owner now');
 reset role;
-select results_eq($$select id::text,state,answered_by from public.agent_access_requests where state in ('opened','declined') order by id$$,
- $$values (current_setting('test.a'),'opened','20000000-0000-0000-0000-000000000002'::uuid),(current_setting('test.a2'),'opened','20000000-0000-0000-0000-000000000002'::uuid),
-  (current_setting('test.q'),'declined','20000000-0000-0000-0000-000000000001'::uuid)$$,'both asks for Reach are opened by the one answer, and Quill is declined');
+-- The ids are compared as numbers: sorted as text, 10 comes before 8 and 9 (#1350).
+select results_eq($$select id,state,answered_by from public.agent_access_requests where state in ('opened','declined') order by id$$,
+ $$values (current_setting('test.a')::bigint,'opened','20000000-0000-0000-0000-000000000002'::uuid),(current_setting('test.a2')::bigint,'opened','20000000-0000-0000-0000-000000000002'::uuid),
+  (current_setting('test.q')::bigint,'declined','20000000-0000-0000-0000-000000000001'::uuid)$$,'both asks for Reach are opened by the one answer, and Quill is declined');
 select results_eq($$select agent_id from public.member_agent_access where person_id='20000000-0000-0000-0000-000000000003'$$,
  $$values ('fa000000-0000-0000-0000-000000000004'::uuid)$$,'the Member now sees Reach, and Quill stays hidden');
 select results_eq($$select action,actor_id,agent_id,details->>'asked_by',details->>'private' from public.company_log where action in ('agent_opened_for','agent_kept_hidden') order by id$$,
