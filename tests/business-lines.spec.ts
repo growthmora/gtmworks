@@ -180,7 +180,7 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
 
  // Another Administrator changes the line while this form is open (#1437): the save is refused, the words stay in the
  // fields, the line as it is now shows under them, and nothing is written or logged. Sent again, it lands over it.
- await row.locator('#bl-rs-learning-cancel').click();
+ await expect(row.locator('#bl-rs-learning-form')).toHaveCount(0);
  await row.locator('#bl-rs-learning-edit').click();
  const all=skill('business-lines')!;
  const theirs={...line,description:'Courses and live rounds.'};
