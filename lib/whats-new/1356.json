@@ -1,0 +1,6 @@
+{
+ "issue": 1356,
+ "date": "2026-12-04",
+ "en": { "title": "Run now on a recurring task says it started and follows the run", "body": "Run now on a recurring task now says Running the moment you press it and that the task started once your agent has begun, then shows its last run when it ends, instead of saying it didn’t work when the run took more than 30 seconds." },
+ "ar": { "title": "«شغّله دلوقتي» في المهمة المتكررة بتقول إنها بدأت وبتتابع التشغيل", "body": "«شغّله دلوقتي» في المهمة المتكررة بقت بتقول «بيشتغل» أول ما تدوس وإن المهمة بدأت أول ما وكيلك يبدأ، وبعدين بتبيّن آخر تشغيل لما تخلص، بدل ما تقول إنها ما نجحتش لما التشغيل ياخد أكتر من 30 ثانية." }
+}

@@ -80,7 +80,7 @@ test('the Owner sees this Agent\'s Routines alone with #31\'s row, and switches 
  expect(jobs(ads)[1].state).toBe('scheduled');
  // Run now: it runs once and its last run shows.
  await row(page,'Ads','Ads summary').getByRole('button',{name:'Run “Ads summary” now'}).click();
- await expect(page.locator('.toast')).toContainText('“Ads summary” ran');
+ await expect(page.locator('.toast')).toContainText('“Ads summary” started');
  await expect(row(page,'Ads','Ads summary').locator('.panel-row__d')).toHaveText(/^Every day · 9:00 AM · Last run (Today|Yesterday) /);
  expect(jobs(ads)[0].last_status).toBe('ok');
  expect(jobs(lead).map(each=>each.state),'Lead\'s Routine untouched').toEqual(['scheduled']);
