@@ -805,6 +805,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // Whether a reader follows a run's event stream now, as a page's live read does once it found the run (#1253).
   following(/** @type {string} */ run) { return (streams.get(run)?.readers.size??0)>0; },
   sweep(/** @type {string} */ run) { const stream=streams.get(run); streams.delete(run); for(const reader of stream?.readers||[]) reader.end(); },
+  // A read of a session's messages page that fails (#1408): given the page's offset and limit, true answers 500.
+  messagesFail:/** @type {(offset:number,limit:number)=>boolean} */(()=>false),
   backlogLimit:1000,runSeconds:41,sessionDelay:0,memoryDelay:0,memoryInFlight:0,memoryAtOnce:0,
   // The folders the dashboard's file routes read (#194), by the Engine's own absolute path: each entry is the folder's
   // path to the entries `/api/files?path=` reports (a name, whether it is a folder, its size, its mtime, and `resolves`:
@@ -1918,6 +1920,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const id=decodeURIComponent(sessionMessages[1]); const found=settings.sessions.get(id);
     if(!found||found.profile!==(url.searchParams.get('profile')||'default')) return send(response,404,{detail:'Session not found'});
     const limit=Math.min(Number(url.searchParams.get('limit')??500),500); const offset=Number(url.searchParams.get('offset')??0);
+    if(settings.messagesFail(offset,limit)) return send(response,500,{detail:'Internal Server Error'});
     let messages=found.messages;
     if(url.searchParams.get('include_compacted')!=='true') {
      const summary=messages.findIndex(message=>message.role==='user'&&String(message.content).startsWith('[CONTEXT COMPACTION'));
