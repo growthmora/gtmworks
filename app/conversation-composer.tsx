@@ -1,5 +1,5 @@
 'use client';
-import { createContext, lazy, Suspense, useContext, useEffect, useImperativeHandle, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { createContext, lazy, Suspense, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
@@ -16,6 +16,7 @@ import { conversationFilesProblem, imageTypes, maxFiles } from '@/lib/attachment
 import { PreviewDialog } from './preview-dialog';
 import { useComposerDictation, type DictationTarget } from './composer-mic';
 import type { Accepted } from '@/lib/sending';
+import { earlyEnterKept, earlyEnterReady } from '@/lib/early-enter';
 
 // Loaded when drawn, so a composer outside a Company's pages loads neither.
 const ConnectApps=lazy(()=>import('./plus-menu-apps'));
@@ -154,7 +155,17 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const [shapeShown,setShapeShown]=useState(shape); const [morphed,setMorphed]=useState(false);
  if(shape!==shapeShown) { setShapeShown(shape); setMorphed(true); }
  const morph=morphed?'is-morph':'';
- useEffect(()=>{ const typed=field.current?.value; if(typed) setText(current=>current||typed); },[]);
+ // An Enter pressed before then (#1417, lib/early-enter) is the person's too: the words typed until it are sent now, once,
+ // and those typed after it stay in the box as the next message's start. The box is marked as taken first, so from
+ // here its Enter is this code's alone.
+ useLayoutEffect(()=>{ field.current?.setAttribute(earlyEnterReady,''); },[]);
+ const taken=useRef(false);
+ useEffect(()=>{
+  const box=field.current; if(!box||taken.current) return; taken.current=true;
+  const typed=box.value; const early=box.getAttribute(earlyEnterKept); box.removeAttribute(earlyEnterKept);
+  if(early===null) { if(typed) setText(current=>current||typed); return; }
+  void submit(early,[],typed.startsWith(early)?typed.slice(early.length):typed);
+ },[]); // eslint-disable-line react-hooks/exhaustive-deps -- the box is taken once, as its code arrives
  const caret=useRef<number|null>(null);
  useImperativeHandle(ref,()=>({insert(sentence) {
   if(busy) return;
@@ -219,20 +230,20 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  }
  // An inert box (behind the phone drawer) leaves the request to the frame, which focuses it once the drawer has closed.
  useEffect(()=>{ const take=()=>{ if(field.current&&!field.current.closest('[inert]')&&takeComposerFocus(search?`${pathname}?${search}`:pathname)) field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
- async function submit() {
+ // `after`: what stays in the box once the message has gone, the words typed after an early Enter (#1417).
+ async function submit(said=text,carried=files,after='') {
   if(dictation.recording) dictation.finish(false);
   // A second press before the first one's draw sends nothing more (#877): one press, one message.
-  if(!canSend||busy||flying.current) return;
-  const problem=conversationFilesProblem(files,text);
+  if(!(said.trim()||carried.length)||busy||flying.current) return;
+  const problem=conversationFilesProblem(carried,said);
   if(problem) { setError(refusalOf(problem)); return; }
   flying.current=true;
   setBusy(true); setError(''); setList(null);
   flights.fly(sendButton.current);
-  const said=text; const carried=files;
-  if(drawn) { setText(''); setFiles([]); }
+  if(drawn) { setText(after); setFiles([]); } else setText(said);
   const failure=await send(said,key,carried).finally(()=>{ flying.current=false; });
   setBusy(false);
-  if(failure) { setError(failure); if(drawn) { setText(said); setFiles(carried); } } else { setText(''); setFiles([]); setKey(newId()); }
+  if(failure) { setError(failure); setText(said+after); setFiles(carried); if(after) setKey(newId()); } else { setText(after); setFiles([]); setKey(newId()); }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');
@@ -246,7 +257,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry}/>}
   <div className="composer__row">
    {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) setList(null); setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} pickFile={()=>picker.current?.click()} insert={insertAtCaret}/>}
-   <textarea ref={field} className="composer__input" dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&!dictation.recording?`${listId}-${list.index}`:undefined}
+   <textarea ref={field} className="composer__input" data-early-enter="" dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&!dictation.recording?`${listId}-${list.index}`:undefined}
     onChange={event=>{ const value=event.target.value; setText(value); setKey(newId()); updateList(value,event.target.selectionStart??value.length); }} onKeyDown={typeKeys}/>
    {dictation.recording&&dictation.wave}
    {dictation.recording&&dictation.clock}
