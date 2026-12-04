@@ -40,7 +40,10 @@ Run it again with `sh docs/engine-probes/conversation-socket/run.sh` (about two 
 once). It stands up the throwaway Engine, runs `conversation-socket/probe.mjs`, prints the lines in section 4, and
 removes every container, volume and network it made. The answer lines hold no ids and no times, so two runs print the
 same answers; the stack's header lines, which name its addresses, are left out of section 4. The probe exits non-zero when a step fails, not when an
-answer differs from this record: compare the lines by hand at a pin bump. On a rootless Docker run it as `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/conversation-socket/run.sh`.
+answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
+this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
+probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, so a line that changes
+here at a pin bump fails that test until the fake learns it. On a rootless Docker run it as `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/conversation-socket/run.sh`.
 
 The socket's two ids: `session.create` answers a live `session_id` (eight hex characters, the one every method and event
 uses) and a `stored_session_id` (the id of the session row, the one gtmworks's session routes use). `session.resume`
