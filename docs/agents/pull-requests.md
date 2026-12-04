@@ -53,8 +53,9 @@ A red group is read by where its run failed:
   for that pull request to leave the queue:
   - It merged: merge `main` into the branch so its own run fails the same way, fix it there, push, and arm auto-merge
     again.
-  - It left without merging: the collision is not on `main`, so arm auto-merge again with the branch as it is, which
-    queues it on `main` alone. The pull request that left meets the collision when it comes back, and fixes it there.
+  - It left without merging: the collision is not on `main`, so arm auto-merge again with the branch as it is. Its new
+    group may hold other pull requests ahead of it: if it fails again, read that group's run the same way, as a new
+    collision may be there. The pull request that left meets the collision when it comes back, and fixes it there.
 - A failure in a test the pull request did not edit, and whose code it did not change, that the collision case above
   does not explain (no pull request ahead of it in the group touched that test or its code), is unstable only when that
   test is also red on `main` at that time (the latest push runs:
