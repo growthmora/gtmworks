@@ -157,9 +157,9 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
   // session's last, drawn with the steps the two pages hold.
   // shortcut: its steps before those two pages are not counted, as a reply's are not (lib/engine/sessions.mjs).
   const started=startsTurn(all[turn])?!kanbanNotice.test(replyText(all[turn])):newest&&turn===0;
-  // Its end is known only where a message follows it or the session ends: a turn that reaches the end of what was read
-  // on an older page (its newer page not read) may still reply there, and is drawn on the newer page instead.
-  const ended=newest||index<all.length-1;
+  // Its end is known only where the next turn starts or the session ends: a turn that reaches the end of what was read on
+  // an older page (its newer page not read, a hidden row its last) may still reply there, and is drawn on the newer page.
+  const ended=newest||all.slice(index+1).some(startsTurn);
   const cut=lastOf.get(turn)===index&&!lastText.has(turn)&&!stopRow.has(turn)&&started&&ended;
   if(stopRow.get(turn)===index&&!((lastText.get(turn)??-1)>index)||cut) {
    const {words,questions}=stoppedTurn(all.slice(turn,index+1));

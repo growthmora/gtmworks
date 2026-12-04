@@ -29,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
 });
 test.afterAll(async()=>{ await fake.close(); });
-test.afterEach(()=>{ Object.assign(fake.settings,{liveSteps:()=>[],livePace:10,reply:(input:string)=>`Reply to: ${input}`}); });
+test.afterEach(()=>{ Object.assign(fake.settings,{messagesFail:()=>false,liveSteps:()=>[],livePace:10,reply:(input:string)=>`Reply to: ${input}`}); });
 
 // The turn the restart cut, as the Engine's session held it (#1408, "Lead Sorter"): the person's message, the Agent made,
 // the Routine set up, each with its result, and nothing after.
@@ -124,4 +124,25 @@ test('the same turn while its Run still works is drawn as working, never as cut 
  await expect(reply.locator('.steps__toggle')).toHaveText(/^Used 3 tools/);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the old ones/,{timeout:60000});
  await expect(page.locator('[data-outcome]')).toHaveCount(0);
+});
+
+// The older page ends inside a turn whose reply is on the newer page, the last row it holds one the Engine hides: when that
+// newer page cannot be read as the older one's context, the turn's end is not known there and it is not drawn as cut
+// (the server's rule; the page also draws one Agent turn once, from the newer page).
+test('a turn whose end is on a newer page that could not be read is not drawn as cut off',async({page})=>{
+ test.setTimeout(120000);
+ const call=(n:number)=>[{role:'assistant',content:'',tool_calls:[{id:`call_${n}`,type:'function',function:{name:'web_search',arguments:JSON.stringify({query:`q${n}`})}}],finish_reason:'tool_calls',timestamp:sentAt+n*2},
+  {role:'tool',tool_call_id:`call_${n}`,tool_name:'web_search',content:'{"results":[]}',timestamp:sentAt+n*2+1}];
+ // 22 older messages (the person's, ten steps, a hidden row), then a page of 50 (24 steps, a hidden row, the reply).
+ const older=[{role:'user',content:'Plan the long quarter',timestamp:sentAt,display_kind:'internal_notification'},...Array.from({length:10},(_,n)=>call(n+1)).flat(),{role:'user',content:'[System note]',display_kind:'hidden',timestamp:sentAt+30}];
+ const newer=[...Array.from({length:24},(_,n)=>call(n+20)).flat(),{role:'user',content:'[System note]',display_kind:'hidden',timestamp:sentAt+100},{role:'assistant',content:['Here is the quarter.',...Array.from({length:60},(_,n)=>`Week ${n+1}: one more line of the plan.`)].join('\n\n'),finish_reason:'stop',timestamp:sentAt+101}];
+ await opened(page,[...older,...newer]);
+ await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Here is the quarter.',{timeout:20000});
+ // The newest page scrolls, so the older one is read only when the reader scrolls up: by then the newest page cannot be
+ // read again as its context.
+ await expect(page.locator('.msg[data-author=person]'),'the older page is not read yet').toHaveCount(0);
+ fake.settings.messagesFail=offset=>offset===0;
+ await page.locator('.transcript').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); });
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the long quarter'})).toHaveCount(1,{timeout:20000});
+ await expect(page.locator('[data-outcome=cut],[data-outcome=no-reply]')).toHaveCount(0);
 });
