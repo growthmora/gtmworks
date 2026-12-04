@@ -50,8 +50,6 @@ test.afterAll(async()=>{ await fake?.close(); });
 const language=(sql:string)=>query(sql);
 const openModels=(page:Page,email:string)=>signIn(page,email,'/c/rs-learning/settings?section=models');
 // "Give a key" opens the field; a click before React has hydrated does nothing, so it is repeated until the field opens.
-// A click before React hydrated the switch does nothing: wait until it has its handlers.
-const switchHydrated=(page:Page)=>hydrated(page.locator('[id^="mdl-sub-"]').first());
 const openKeyField=(row:Locator)=>expect(async()=>{
  if(!await row.locator('#mdl-key-anthropic-value').count()) await row.getByRole('button',{name:'Give a key'}).click();
  await expect(row.locator('#mdl-key-anthropic-value')).toBeVisible({timeout:2000});
@@ -92,7 +90,7 @@ test('the Owner applies the Company default and chooses one Agent\'s own model, 
  await openModels(page,'omar@example.com');
  // The model rows are drawn by the same section that holds the switch: a click before React has hydrated them does
  // nothing, so the default model is chosen only once it has its handlers.
- await switchHydrated(page);
+ await hydrated(page.locator('[id^="mdl-sub-"]').first());
  // The key given above gave both Agents a model of its own: one for all, read from their profiles.
  await expect(page.locator('#md-default-held')).toHaveText(/^Every agent runs on /);
  // OpenRouter's entry (`anthropic/claude-opus-4.6`), not Anthropic's own `claude-opus-4-6` the same test's key adds.
@@ -126,7 +124,7 @@ test('the Owner changes the main Agent\'s model from its own page; it stays unti
  expect(storedChoices()).toEqual({writer:'-',lead:'-'});
  // Lead now runs on what the Writer runs on; the default applied again writes over both, naming them first.
  await page.goto('/c/rs-learning/settings?section=models');
- await switchHydrated(page);
+ await hydrated(page.locator('[id^="mdl-sub-"]').first());
  await expect(page.locator(`#mdl-agent-${lead}-model`)).toContainText('openrouter/openai/gpt-5.5');
  await applyDefault(page,/^anthropic\/claude-opus-4\.6/,['Lead','Writer']);
  await expect.poll(()=>fake.settings.profiles.get(co)?.model).toBe('anthropic/claude-opus-4.6');
@@ -137,7 +135,7 @@ test('the Owner changes the main Agent\'s model from its own page; it stays unti
 test('no Agent draws a sub-agents switch, every Agent has the Engine\'s sub-agent settings, and an old cached write changes nothing', async({page,browser})=>{
  language(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
  await openModels(page,'omar@example.com');
- await switchHydrated(page);
+ await hydrated(page.locator('[id^="mdl-sub-"]').first());
  // #1055: every Agent has sub-agents, so no page draws the switch that turned them on for one.
  await expect(page.getByRole('switch',{name:'Sub-agents'})).toHaveCount(0);
  await expect(page.locator(`#mdl-sub-${writer}`)).toHaveCount(0);
