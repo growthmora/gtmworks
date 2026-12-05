@@ -32,7 +32,7 @@ import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile,forbiddenOf,fixedToolsets}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
 const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState,readAgentActs,readMadeAgents}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
-const {adoptAgentActs,agentSettingTool,agentRemovalTool,giveAppsTool}=await import(`${process.cwd()}/lib/agent-acts.mjs`);
+const {adoptAgentActs,agentSettingTool,agentRemovalTool,giveAppsTool,madeAgentTool}=await import(`${process.cwd()}/lib/agent-acts.mjs`);
 const {prepareServer,prepareCommandServer,testServer,readApps,disconnectApp}=await import(`${process.cwd()}/lib/engine/apps.mjs`);
 
 const [step,marker]=process.argv.slice(2);
@@ -394,11 +394,14 @@ if(step==='make') {
   assert.equal(recorded.written,4,'the four changes are read once');
   assert.ok(recorded.cursor>=4,`the reader keeps the act's place: ${recorded.cursor}`);
   assert.equal((await adoptAgentActs(service,{company:company.id,from:{on,session:owner},since:recorded.cursor})).written,0,'and written once');
-  // The plugin kept all four acts; the database wrote one row for each, once (the row's actor and details are held by
-  // the database test, which the service role cannot read without a grant the product does not give it).
+  // The plugin kept all four acts, and the make tool's own act naming the Administrator who asked for the Agent (#1353);
+  // the database wrote one row for each change, once (the row's actor and details are held by the database test, which
+  // the service role cannot read without a grant the product does not give it).
   const kept=await readAgentActs(connection,{session:owner});
   assert.equal(kept.state,'found');
-  assert.deepEqual(kept.acts.map(one=>one.setting).sort(),['agent.reasoning_effort','fallback_model','instructions','model']);
+  assert.deepEqual(kept.acts.map(one=>one.setting).sort(),['agent.reasoning_effort','fallback_model','instructions','made','model']);
+  assert.deepEqual(kept.acts.filter(one=>one.setting==='made').map(one=>[one.tool,one.agent_profile,one.person]),[[madeAgentTool,made.profile,ownerId]],
+   'the make tool kept its act naming the Administrator');
   // #1135: the main Agent has a test App of each kind of sign-in the probe passed, added as gtmworks adds one: a header
   // key, a command server's key, run in the Work sandbox, and a browser sign-in. In the marked session it gives them to
   // the Agent it made, and an Agent it makes next starts with them: each key App works there (gtmworks's own test, and a

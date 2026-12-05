@@ -1011,6 +1011,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    settings.profiles.set(profile,{soul:String(asked.instructions||'').trim(),provider:main.provider||'auto',model:main.model||'',key:settings.key,config,credentials:{},
     display_name:name,description:String(asked.speciality).split(/\s+/).filter(Boolean).join(' '),description_auto:true,bot_title:null,env:{API_SERVER_KEY:settings.key}});
    settings.agentsMade.push(profile);
+   // As the plugin keeps the make tool's own act, naming the person the session was marked for (#1353).
+   settings.settingActs.push({seq:settings.settingActs.length+1,id:randomUUID().replaceAll('-',''),tool:'gtmworks_make_agent',session:run.sessionId,
+    person:mark.person,agent_profile:profile,agent_name:name,setting:'made',old:null,new:null,old_chars:null,new_chars:null,at});
    answer={success:true,profile,name,speciality:settings.profiles.get(profile).description};
   }
   run.told=[...(run.told??[]),answer];

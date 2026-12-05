@@ -167,7 +167,9 @@ test('asked for recurring work, the Routine is on the new Agent\'s own profile a
  assert.deepEqual(asked[0],[made.profile,{name:'Weekly marketing report',prompt:'Read the board and write a short report of the week.',schedule:'0 9 * * 4',deliver:'local',timezone:'Africa/Cairo'}]);
  assert.deepEqual(routine.routine,{id:made_jobs[0].id,name:'Weekly marketing report',schedule:'0 9 * * 4',timezone:'Africa/Cairo',next_run_at:'2026-12-10T09:00:00+02:00'});
  // The act gtmworks writes the Activity log from, naming the Administrator whose session asked.
- assert.deepEqual(recorded,[['gtmworks_add_routine','s','owner-1',made.profile,'Marketing Weekly Reporter','Weekly marketing report','0 9 * * 4']]);
+ // The make act naming who asked for the Agent (#1353), then the Routine's act.
+ assert.deepEqual(recorded,[['gtmworks_make_agent','s','owner-1',made.profile,'Marketing Weekly Reporter','made',null],
+  ['gtmworks_add_routine','s','owner-1',made.profile,'Marketing Weekly Reporter','Weekly marketing report','0 9 * * 4']]);
 });
 
 test('the answer names where the result goes, and never a chat it does not reach', () => {
@@ -200,7 +202,7 @@ test('the main Agent, an Agent not on this Company\'s team, a bad schedule or zo
  assert.equal(engine_refused.success,false);
  assert.match(engine_refused.error,/^The Engine did not make the task: Invalid cron expression/);
  assert.deepEqual([main_jobs,writer_jobs],[[],[]]);
- assert.equal(recorded.length,1,'only the task made is recorded');
+ assert.deepEqual(recorded.map(act=>act[0]),['gtmworks_make_agent','gtmworks_add_routine'],'only the Agent and the task made are recorded');
 });
 
 test('a name the Activity log would refuse is refused before the Engine is asked, and a record not kept is said (#1352 review)', () => {
