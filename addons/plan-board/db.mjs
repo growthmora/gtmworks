@@ -40,6 +40,8 @@ const step=16384;
 const closest=1;
 
 const notFound=()=>new Refused(404,'notFound');
+/** A board's name as kept: its spaces folded too. @param {unknown} value */
+const boardNameOf=value=>nameOf(typeof value==='string'?value.replace(/\s+/g,' '):value,200);
 /** A name as kept: trimmed, its lines joined (a Plan card's name is one line), and within its length. @param {unknown} value @param {number} longest */
 function nameOf(value,longest) {
  if(typeof value!=='string') throw new Refused(400,'nameMissing');
@@ -217,9 +219,12 @@ export function mayComment(access,by) {
  * says so. A Member adds no Admin and removes none. @param {Access} access
  */
 export const mayAdd=access=>!access.closed&&(access.role==='admin'||(access.role==='member'&&access.member&&access.settings.addingMembers==='members'));
-/** The board when the person reads it; the missing page otherwise. @param {Connection} db @param {Asker} by @param {string} id */
-const readBoard=async(db,by,id)=>{
- const access=await accessOf(db,by,id);
+/**
+ * The board when the person reads it, locked when `lock` is set; the missing page otherwise.
+ * @param {Connection} db @param {Asker} by @param {string} id @param {{lock?:boolean}} [options]
+ */
+const readBoard=async(db,by,id,{lock=false}={})=>{
+ const access=await accessOf(db,by,id,{lock});
  if(!access.reads) throw notFound();
  return access;
 };
@@ -230,16 +235,14 @@ const readBoard=async(db,by,id)=>{
  * @param {Connection} db @param {Asker} by @param {string} id @param {'member'|'admin'} least @param {{closed?:boolean}} [options]
  */
 const boardFor=async(db,by,id,least,{closed=false}={})=>{
- const access=await accessOf(db,by,id,{lock:true});
- if(!access.reads) throw notFound();
+ const access=await readBoard(db,by,id,{lock:true});
  if(access.role!=='admin'&&(least==='admin'||access.role!=='member')) throw new Refused(403,least==='admin'?'adminOnly':'readOnly');
  if(access.closed&&!closed) throw new Refused(409,'boardClosed');
  return access;
 };
 /** The board, locked, when the person may add and remove its members (mayAdd). @param {Connection} db @param {Asker} by @param {string} id */
 const adderBoard=async(db,by,id)=>{
- const access=await accessOf(db,by,id,{lock:true});
- if(!access.reads) throw notFound();
+ const access=await readBoard(db,by,id,{lock:true});
  // Who may change the board is told it is closed; anyone else that adding members is not theirs (#1370's word).
  if(access.closed&&(access.role==='admin'||access.role==='member')) throw new Refused(409,'boardClosed');
  if(!mayAdd(access)) throw new Refused(403,'adminOnly');
@@ -839,7 +842,7 @@ export function boardStore(url) {
    const asked=['name','description','visibility','closed',...Object.keys(settingColumns)].filter(field=>body[field]!==undefined);
    const [field]=asked;
    const access=await boardFor(db,by,boardId,field==='name'||field==='description'?'member':'admin',{closed:field==='closed'&&body.closed===false});
-   if(asked.length!==1) throw new Refused(400,asked.length?'oneChange':'visibilityInvalid');
+   if(asked.length!==1) throw new Refused(400,'oneChange');
    /** @param {string} column @param {unknown} value @param {unknown} was @param {string} kind */
    const set=async(column,value,was,kind)=>{
     if(value===was) return;
@@ -848,7 +851,7 @@ export function boardStore(url) {
    };
    if(field==='name') {
     // Its spaces folded, as a board's name is when it is made (app.mjs boardName).
-    const name=nameOf(typeof body.name==='string'?body.name.replace(/\s+/g,' '):body.name,200);
+    const name=boardNameOf(body.name);
     await set('name',name,access.name,'board.renamed');
     return {id:access.id,name};
    }
@@ -895,8 +898,7 @@ export function boardStore(url) {
    */
   watchBoard:(by,boardId,body)=>inCompany(by.company,async db=>{
    if(!by.person) throw notFound();
-   const access=await accessOf(db,by,boardId,{lock:true});
-   if(!access.reads) throw notFound();
+   const access=await readBoard(db,by,boardId,{lock:true});
    if(typeof body.watching!=='boolean') throw new Refused(400,'watchingInvalid');
    const changed=body.watching
     ?await db.query('insert into plan_board.board_watchers(company_id,board_id,person_id) values ($1,$2,$3) on conflict do nothing returning board_id',[by.company,access.id,by.person])
@@ -914,8 +916,9 @@ export function boardStore(url) {
    */
   copyBoard:(by,boardId,body)=>inCompany(by.company,async db=>{
    if(!by.person) throw notFound();
-   const source=await readBoard(db,by,boardId);
-   const name=nameOf(typeof body.name==='string'?body.name.replace(/\s+/g,' '):body.name,200);
+   // Locked, so a change made to the board meanwhile is copied whole or not at all.
+   const source=await readBoard(db,by,boardId,{lock:true});
+   const name=boardNameOf(body.name);
    const visibility=body.visibility??'company';
    if(typeof visibility!=='string'||!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
    if(body.cards!==undefined&&typeof body.cards!=='boolean') throw new Refused(400,'cardsInvalid');
@@ -930,10 +933,10 @@ export function boardStore(url) {
      select company_id,$2,name,position,colour,collapsed,pinned,card_limit,$3 from plan_board.lists where id=$1 returning ${listColumns}`,[list.id,row.id,by.person]);
     await recordActivity(db,by,{board:row.id,list:copy.id,kind:'list.created',after:{name:copy.name,position:copy.position,copiedFrom:list.id}});
     if(!keepCards) continue;
-    for(const source of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[list.id])) {
+    for(const original of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[list.id])) {
      const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,complete,created_by)
-      select company_id,$2,$3,name,position,due_at,complete,$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[source.id,row.id,copy.id,by.person]);
-     await recordActivity(db,by,{board:row.id,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:source.id}});
+      select company_id,$2,$3,name,position,due_at,complete,$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,row.id,copy.id,by.person]);
+     await recordActivity(db,by,{board:row.id,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:original.id}});
     }
    }
    return boardOf(row);
@@ -945,6 +948,7 @@ export function boardStore(url) {
   deleteBoard:(by,boardId)=>inCompany(by.company,async db=>{
    const access=await boardFor(db,by,boardId,'admin',{closed:true});
    if(!access.closed) throw new Refused(409,'notClosed');
+   // The entry's row goes with the board, but its change reaches the pages open on it after the commit.
    await recordActivity(db,by,{board:access.id,kind:'board.deleted',before:{name:access.name}});
    await db.query('delete from plan_board.boards where id=$1',[access.id]);
    return {id:access.id};

@@ -385,8 +385,8 @@ test('a list restored while an earlier move is still on its way goes back where 
   await inner.getByRole('menuitem',{name:en.archiveList}).click();
   await expect.poll(()=>listNames(inner)).toEqual(['D','A','C']);
   await inner.getByRole('button',{name:en.boardMenu,exact:true}).click();
-   await inner.getByRole('button',{name:en.archivedItems,exact:true}).click();
-   await inner.getByRole('tab',{name:en.archivedLists}).click();
+  await inner.getByRole('button',{name:en.archivedItems,exact:true}).click();
+  await inner.getByRole('tab',{name:en.archivedLists}).click();
   await inner.getByRole('button',{name:fill(en.restoreList,'B')}).click();
   await inner.getByRole('button',{name:en.close,exact:true}).click();
   await expect.poll(()=>listNames(inner)).toEqual(['D','A','B','C']);
