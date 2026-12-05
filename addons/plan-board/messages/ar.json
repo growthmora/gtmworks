@@ -32,6 +32,7 @@
   "nameMissing": "اكتب اسم الأول.",
   "nameTooLong": "الاسم ده طويل أوي.",
   "live": "متصل",
+  "liveReconnecting": "بيتوصل تاني…",
   "liveClosed": "الاتصال اتقطع",
   "shortcutsHint": "دوس ? عشان تشوف اختصارات الكيبورد",
   "shortcutsTitle": "اختصارات الكيبورد",

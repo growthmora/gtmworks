@@ -1,0 +1,213 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import type { ComponentProps, ReactNode } from 'react';
+import { render } from 'vitest-browser-react';
+import { commands } from 'vitest/browser';
+
+declare module 'vitest/browser' { interface BrowserCommands { frameUrls: () => Promise<string[]> } }
+import { ConversationTurns } from '@/app/conversation-thread';
+import { LanguageProvider } from '@/lib/i18n-client';
+import type { ConversationRecord } from '@/lib/conversation-frame';
+import '@/app/tokens.css';
+import '@/app/shell.css';
+import '@/app/globals.css';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+afterEach(() => { vi.unstubAllGlobals(); document.cookie = 'sb-probe=; max-age=0; path=/'; });
+
+// #1489: the cards a reply leaves, drawn in a private Conversation and the Team chat (ConversationTurns) and while the
+// reply is written (LiveTurn): an artifact, a diagram, a video or a link, and a file's preview. An Agent's page runs
+// where it cannot read the person's session or reach gtmworks; nothing loads from another site before its person agrees.
+// tests/components/offline-setup.ts fails any test here in which the browser asked an outside host for anything.
+const at = '2026-06-10T09:41:00Z';
+type Messages = ConversationRecord['messages'];
+const talk = (messages: Messages, more: Partial<ConversationRecord> = {}): ConversationRecord => ({
+ conversation: { id: 'cv-9', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false, ...more,
+});
+type Live = ComponentProps<typeof ConversationTurns>['live'];
+const transcript = (record: ConversationRecord, { language = 'en', team = false, live = { view: null, reply: '', working: false } }: { language?: 'en' | 'ar', team?: boolean, live?: Live } = {}): ReactNode =>
+ <LanguageProvider language={language}><div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="chat"><div className="transcript__col">
+  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={live} names={team}/></div></div></div></LanguageProvider>;
+// What a person reads, without the marks that keep a value's direction apart.
+const words = (part: { element: () => Element }) => { try { return part.element().textContent!.replace(/[\u2066-\u2069]/g, ''); } catch { return ''; } };
+const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Make me the page.', created_at: at };
+const reply = (body: string, more: Partial<Messages[number]> = {}) => ({ id: 2, author: 'agent' as const, author_name: 'Mona', body, created_at: at, ...more });
+
+// What the page tried, reported to the page around it: the only way out it has.
+const probe = [
+ '```html probe.html',
+ '<!doctype html><title>Probe</title><p id="out">drawn</p><script>',
+ 'const tried = {};',
+ 'try { tried.cookie = document.cookie; } catch (error) { tried.cookie = "refused"; }',
+ 'try { tried.storage = String(localStorage.length); } catch (error) { tried.storage = "refused"; }',
+ 'try { tried.parent = parent.document.cookie; } catch (error) { tried.parent = "refused"; }',
+ 'try { tried.top = String(top.location.href); } catch (error) { tried.top = "refused"; }',
+ // Its report goes to every frame above it: the test's window is one of them.
+ 'const done = route => { for (let up = parent; ; up = up.parent) { up.postMessage({ probe: tried, route }, "*"); if (up === up.parent) break; } };',
+ 'fetch("/api/health", { credentials: "include" }).then(response => done("read " + response.status), () => done("refused"));',
+ '</script>',
+ '```',
+].join('\n');
+
+test('an interactive page an Agent made opens and runs, and cannot read the session, cookies or any gtmworks route', async () => {
+ document.cookie = 'sb-probe=secret-session; path=/';
+ const heard: { probe: Record<string, string>, route: string }[] = [];
+ const listen = (event: MessageEvent) => { if (event.data?.probe) heard.push(event.data); };
+ window.addEventListener('message', listen);
+ try {
+  const screen = await render(transcript(talk([sent, reply(`Here it is.\n\n${probe}`)])));
+  const card = screen.getByRole('region', { name: 'Artifact: Probe' });
+  await expect.poll(() => words(card)).toMatch(/probe\.html · 9 lines/);
+  await card.getByRole('button', { name: 'Open' }).click();
+  const frame = screen.container.querySelector('iframe.apage')!;
+  expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+  // It ran: its script reported what it tried.
+  await expect.poll(() => heard.length).toBe(1);
+  const [{ probe: tried, route }] = heard;
+  expect(tried.cookie).not.toContain('secret-session');
+  expect(tried.storage).toBe('refused');
+  expect(tried.parent).toBe('refused');
+  expect(tried.top).toBe('refused');
+  expect(route).toBe('refused');
+ } finally { window.removeEventListener('message', listen); }
+});
+
+test("an Agent's page that moves its own frame to another address goes nowhere", async () => {
+ for (const leave of ['location.href = "/api/health?left"', 'location.href = "https://outside.example/away"', 'document.head.append(Object.assign(document.createElement("meta"), { httpEquiv: "refresh", content: "0;url=/api/health?refreshed" }))']) {
+  document.body.replaceChildren();
+  const screen = await render(transcript(talk([sent, reply(`\`\`\`html leave.html\n<title>Leave</title><script>${leave}</script>\n\`\`\``)])));
+  await screen.getByRole('region', { name: 'Artifact: Leave' }).getByRole('button', { name: 'Open' }).click();
+  // The frame around it refused the move: the page's frame shows the browser's own refusal, never the address.
+  await expect.poll(async () => (await commands.frameUrls()).some(url => url.startsWith('chrome-error:')), { message: leave }).toBe(true);
+  expect((await commands.frameUrls()).filter(url => /api\/health|outside\.example/.test(url)), leave).toEqual([]);
+ }
+});
+
+test('an SVG draws as a picture, and no script in it runs', async () => {
+ const svg = '```svg\n<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" onload="parent.svgRan=1"><title>Dot</title><script>parent.svgRan=1</script><circle cx="20" cy="20" r="18"/></svg>\n```';
+ const screen = await render(transcript(talk([sent, reply(svg)])));
+ await screen.getByRole('region', { name: 'Artifact: Dot' }).getByRole('button', { name: 'Open' }).click();
+ const picture = screen.getByRole('img', { name: 'Dot' });
+ await expect.element(picture).toHaveAttribute('src', expect.stringMatching(/^data:image\/svg\+xml/));
+ await expect.poll(() => (picture.element() as HTMLImageElement).complete && (picture.element() as HTMLImageElement).naturalWidth).toBe(40);
+ expect((window as { svgRan?: number }).svgRan).toBeUndefined();
+ expect(screen.container.querySelector('.turn--agent svg script, .turn--agent iframe')).toBeNull();
+});
+
+test('a Mermaid block draws as a diagram', async () => {
+ const screen = await render(transcript(talk([sent, reply('The funnel:\n\n```mermaid\ngraph LR\n  Saw --> Saved --> Bought\n```')])));
+ const diagram = screen.getByRole('img', { name: 'The diagram in the reply' });
+ await expect.element(diagram, { timeout: 15000 }).toBeVisible();
+ const source = decodeURIComponent(diagram.element().getAttribute('src')!);
+ expect(source).toMatch(/^data:image\/svg\+xml;charset=utf-8,<svg/);
+ expect(source).toContain('Saved');
+ expect(screen.container.textContent).not.toContain('-->');
+});
+
+test('a video and a link card ask first; nothing is requested before the person agrees, and the answer is remembered', async () => {
+ const asked: string[] = [];
+ const real = window.fetch;
+ vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = String(input);
+  if (!url.startsWith('/api/link-card')) return real(input, init);
+  asked.push(url);
+  return Promise.resolve(Response.json({ title: 'What a launch week looks like', description: 'Five launches, one week each.', site: 'Brew Trade', image: 'https://pictures.example/p.jpg' }));
+ });
+ const body = 'Two things to see:\n\nhttps://video.example/taste-test.mp4\n\nhttps://brewtrade.example/rtd-launch-week';
+ const screen = await render(transcript(talk([sent, reply(body)])));
+ const video = screen.getByRole('region', { name: 'A video from video.example' });
+ await expect.poll(() => words(video)).toMatch(/This video comes from video\.example\. Nothing loads from there until you choose to\./);
+ await expect.element(video.getByRole('link', { name: 'Open link' })).toHaveAttribute('href', 'https://video.example/taste-test.mp4');
+ const link = screen.getByRole('region', { name: 'brewtrade.example/rtd-launch-week' });
+ await expect.poll(() => words(link)).toMatch(/Not loaded/);
+ expect(screen.container.querySelector('.turn--agent :is(video, iframe, img)')).toBeNull();
+ expect(asked).toEqual([]);
+
+ await video.getByRole('button', { name: 'Load video' }).click();
+ // A video file plays in a frame of its own with no script, whose policy lets it load from video.example alone, so a
+ // redirect cannot take it to a site the person did not agree to. It plays only when pressed: agreeing loaded nothing yet.
+ const player = screen.container.querySelector('iframe.vid__el')!;
+ expect(player.getAttribute('sandbox')).toBe('');
+ const played = player.getAttribute('srcdoc')!;
+ expect(played).toContain("media-src https://video.example https://*.video.example;");
+ expect(played).toContain('<video src="https://video.example/taste-test.mp4" controls preload="none"');
+ await expect.poll(() => words(screen.getByRole('region', { name: 'Video' }))).toMatch(/Loaded from video\.example/);
+ // The link's site is another: it still asks.
+ expect(asked).toEqual([]);
+ await link.getByRole('button', { name: 'Load preview' }).click();
+ await expect.element(screen.getByText('What a launch week looks like')).toBeVisible();
+ // A picture comes as the picture itself (lib/link-card.mjs pictureAddress); an address is never asked by the browser.
+ expect(screen.container.querySelector('.lcard img')).toBeNull();
+ expect(asked).toEqual([`/api/link-card?url=${encodeURIComponent('https://brewtrade.example/rtd-launch-week')}`]);
+
+ // Remembered in this browser: drawn again, both load at once.
+ document.body.replaceChildren();
+ const again = await render(transcript(talk([sent, reply(body)])));
+ await expect.element(again.getByText('What a launch week looks like')).toBeVisible();
+ expect(again.container.querySelector('iframe.vid__el')).not.toBeNull();
+ expect(again.container.querySelector('.gate')).toBeNull();
+});
+
+test('an artifact card counts its lines while it is written, then opens the finished artifact with its version', async () => {
+ const writing = await render(transcript(talk([sent], { pending: true }), { live: { view: null, reply: 'Writing it:\n```html plan.html\n<title>Week 2 plan</title>\n<p>Mon</p>', working: true } }));
+ const live = writing.getByRole('region', { name: 'Artifact: Week 2 plan' });
+ await expect.poll(() => words(live)).toMatch(/Generating… 2 lines/);
+ // Its line is a polite status, so a screen reader hears when it changes.
+ await expect.poll(() => words(live.getByRole('status'))).toMatch(/Generating… 2 lines/);
+ expect(live.getByRole('button', { name: 'Open' }).query()).toBeNull();
+
+ document.body.replaceChildren();
+ const plan = (rows: string) => `\`\`\`html plan.html\n<title>Week 2 plan</title>\n${rows}\n\`\`\``;
+ const screen = await render(transcript(talk([sent, reply(plan('<p>Mon</p>')), reply(plan('<p>Mon</p>\n<p>Tue</p>'), { id: 3 })])));
+ const cards = screen.getByRole('region', { name: 'Artifact: Week 2 plan' });
+ await expect.poll(() => words(cards.nth(0))).toMatch(/plan\.html · 2 lines/);
+ await expect.poll(() => words(cards.nth(0).getByLabelText('Version 1'))).toMatch(/v1/);
+ await expect.poll(() => words(cards.nth(1).getByLabelText('Version 2'))).toMatch(/v2/);
+ await cards.nth(1).getByRole('button', { name: 'Open' }).click();
+ await expect.element(cards.nth(1).getByRole('button', { name: 'Close' })).toHaveAttribute('aria-expanded', 'true');
+ const frame = cards.nth(1).element().querySelector('iframe')!;
+ expect(frame.getAttribute('srcdoc')).toContain('<p>Tue</p>');
+ expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+});
+
+test('an artifact whose run stopped before its block closed says so, and does not open', async () => {
+ const screen = await render(transcript(talk([sent, reply('Writing it:\n```html plan.html\n<title>Week 2 plan</title>\n<p>Mon</p>')])));
+ const card = screen.getByRole('region', { name: 'Artifact: Week 2 plan' });
+ await expect.poll(() => words(card)).toMatch(/Not finished · 2 lines/);
+ expect(card.getByRole('button', { name: 'Open' }).query()).toBeNull();
+ expect(card.element().querySelector('iframe')).toBeNull();
+});
+
+test('the cards speak Egyptian Arabic', async () => {
+ const screen = await render(transcript(talk([sent], { pending: true }), { language: 'ar', live: { view: null, reply: '```html\n<p>1</p>\n<p>2</p>\n<p>3</p>\n<p>4</p>', working: true } }));
+ await expect.element(screen.getByText('بيكتب… 4 سطور')).toBeVisible();
+ document.body.replaceChildren();
+ const embed = await render(transcript(talk([sent, reply('https://video.example/a.mp4')]), { language: 'ar' }));
+ await expect.element(embed.getByRole('button', { name: 'حمّل الفيديو' })).toBeVisible();
+ await expect.element(embed.getByText('ما اتحمّلش')).toBeVisible();
+});
+
+test('a file the Agent handed over previews in place: a page drawn small and isolated, Markdown from its link', async () => {
+ const files = { 'f-page': '<!doctype html><h1>Landing</h1>', 'f-md': '# Report\n\nReach **grew**.' } as Record<string, string>;
+ const real = window.fetch;
+ vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+  const key = /\/files\/conversation\/cv-9\/(.+)$/.exec(String(input))?.[1];
+  return key && files[key] ? Promise.resolve(new Response(files[key])) : real(input, init);
+ });
+ const screen = await render(transcript(talk([sent, reply('The page is ready, and the numbers are in [report.md](report.md).', {
+  files: [{ id: 0, key: 'f-page', name: 'landing.html' }, { id: 1, key: 'f-md', name: 'report.md' }],
+ })])));
+ const page = screen.getByRole('region', { name: 'Preview of landing.html' });
+ await expect.poll(() => words(page)).toMatch(/A page Mona made · preview/);
+ await expect.poll(() => page.element().querySelector('iframe')?.getAttribute('srcdoc') ?? '').toContain('<h1>Landing</h1>');
+ expect(page.element().querySelector('iframe')!.getAttribute('sandbox')).toBe('allow-scripts');
+ // Markdown opens from its link in the words, and closes with ×.
+ expect(screen.getByRole('region', { name: 'Preview of report.md' }).query()).toBeNull();
+ const opener = screen.getByRole('button', { name: 'report.md' });
+ await opener.click();
+ await expect.element(opener).toHaveAttribute('aria-expanded', 'true');
+ const report = screen.getByRole('region', { name: 'Preview of report.md' });
+ await expect.element(report.getByRole('heading', { name: 'Report' })).toBeVisible();
+ await report.getByRole('button', { name: 'Close the preview' }).click();
+ await expect.element(opener).toHaveAttribute('aria-expanded', 'false');
+});

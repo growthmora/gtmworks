@@ -24,7 +24,10 @@ const boards=[{company,...plan},{company:otherCompany,id:'70000000-0000-4000-800
 const shown=({company:_,...board})=>board;
 // Each is read by every Member of its Company, a Company Administrator its Admin; a visitor reads the public one alone
 // (#1370: db.mjs works out who reads which).
+// Who watches each board's changes (db.mjs `watch`), which the tests hand changes to as the store does after a commit.
+const watching=new Map();
 const store={
+ watch:(board,watcher)=>{ watching.set(board,watcher); return ()=>watching.delete(board); },
  boards:async by=>boards.filter(board=>board.company===by.company).map(shown),
  board:async(by,id)=>{
   const found=boards.find(board=>board.company===by.company&&board.id===id);
@@ -45,10 +48,10 @@ const gate=(over={})=>({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmw
  'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon',...over});
 const ask=(path,headers={})=>fetch(`http://127.0.0.1:${port}${path}`,{headers});
 /** The status an upgrade to the Add-on's socket is answered with, and its first frame's text when it opened. */
-function upgrade(headers) {
+function upgrade(headers,path='/live') {
  return new Promise((resolve,reject)=>{
   const offered=randomBytes(16).toString('base64');
-  const asked=request({host:'127.0.0.1',port,path:'/live',headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':offered,...headers}});
+  const asked=request({host:'127.0.0.1',port,path,headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':offered,...headers}});
   asked.on('upgrade',(answer,socket,early)=>{
    // RFC 6455's accept for the key offered, as a browser checks it before it opens the socket.
    assert.equal(answer.headers['sec-websocket-accept'],createHash('sha1').update(`${offered}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64'));
@@ -103,6 +106,102 @@ test('a request that skips the gate gets the missing page, on a page, an API rou
   }
   assert.deepEqual(await upgrade(headers),{status:404},`${how}: the socket`);
  }
+});
+
+/** The text frames the Add-on sends (unmasked, each under 64 KiB), from the bytes read so far. @param {Buffer} bytes */
+function textFrames(bytes) {
+ const said=[];
+ for(let at=0;at+2<=bytes.length;) {
+  let length=bytes[at+1]&0x7f, head=2;
+  if(length===126) { if(at+4>bytes.length) break; length=bytes.readUInt16BE(at+2); head=4; }
+  if(at+head+length>bytes.length) break;
+  if((bytes[at]&0x0f)===1) said.push(JSON.parse(bytes.subarray(at+head,at+head+length).toString('utf8')));
+  at+=head+length;
+ }
+ return said;
+}
+
+test('a board\'s socket opens for a board of the person\'s Company alone, says hello with its beat, then sends each change its store hands it, in order, telling its own page\'s apart, and closes when told a change may have been missed (#1369)',{timeout:10000},async()=>{
+ const other=boards[1].id;
+ for(const path of [`/live?board=${other}`,'/live?board=not-a-board','/live?board=70000000-0000-4000-8000-00000000dead']) assert.deepEqual(await upgrade(gate(),path),{status:404},path);
+ assert.equal(watching.size,0,'nothing is watched for a socket refused');
+ const said=await new Promise((resolve,reject)=>{
+  const asked=request({host:'127.0.0.1',port,path:`/live?board=${plan.id}&page=${'ab'.repeat(16)}`,headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...gate()}});
+  asked.on('upgrade',(_answer,socket,early)=>{
+   let got=early, handed=false, lostTold=false;
+   const read=()=>{
+    const frames=textFrames(got);
+    // Once it said hello, the board is watched: three changes, handed once, the second with the neighbours the store
+    // spread out.
+    if(frames.length>=1&&!handed) {
+     handed=true;
+     const entry=(id,kind)=>({id,kind,at:'2026-12-05T00:00:00.000Z',list:'l',card:'c',before:null,after:{name:'One'},person:{id:person,name:'مشاهد'},board:plan.id});
+     watching.get(plan.id).change({entry:entry(7,'card.created'),page:null});
+     watching.get(plan.id).change({entry:entry(8,'card.moved'),page:'ab'.repeat(16),spreadOut:[{id:'c',position:1}]});
+     watching.get(plan.id).change({entry:entry(9,'card.renamed'),page:'cd'.repeat(16)});
+    }
+    // A change the store may have missed (a commit whose answer was lost) closes the socket, so its page reads again.
+    if(frames.length===4&&!lostTold) { lostTold=true; socket.once('close',()=>resolve(frames)); watching.get(plan.id).lost(); }
+   };
+   socket.on('data',data=>{ got=Buffer.concat([got,data]); read(); });
+   read();
+  });
+  asked.on('response',answer=>reject(new Error(`HTTP ${answer.statusCode}`)));
+  asked.on('error',reject);
+  asked.end();
+ });
+ assert.deepEqual(said.map(({kind,id,own,spreadOut})=>({kind,id,own,spreadOut})),[
+  {kind:'hello',id:undefined,own:undefined,spreadOut:undefined},
+  {kind:'change',id:7,own:false,spreadOut:undefined},
+  {kind:'change',id:8,own:true,spreadOut:[{id:'c',position:1}]},
+  {kind:'change',id:9,own:false,spreadOut:undefined},
+ ]);
+ assert.deepEqual(said[0],{kind:'hello',role:'viewer',boardRole:null,beat:15000});
+ assert.equal(said[1].entry.kind,'card.created');
+ // No page is told another page's name.
+ assert.ok(said.every(message=>!('page' in message)));
+ // Closed, it watches the board no more.
+ await new Promise(resolve=>setTimeout(resolve,100));
+ assert.equal(watching.size,0);
+});
+
+/** The text frames a board's socket sends until it closes, the store handed `changes` once it said hello. */
+function watched(headers,board,changes) {
+ return new Promise((resolve,reject)=>{
+  const asked=request({host:'127.0.0.1',port,path:`/live?board=${board}`,headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...headers}});
+  asked.on('upgrade',(_answer,socket,early)=>{
+   let got=early, handed=false;
+   const read=()=>{ if(!handed&&textFrames(got).length>=1) { handed=true; for(const change of changes) watching.get(board)?.change(change); } };
+   socket.on('data',data=>{ got=Buffer.concat([got,data]); read(); });
+   socket.on('close',()=>resolve(textFrames(got)));
+   setTimeout(()=>socket.end(),1000);
+   read();
+  });
+  asked.on('response',answer=>reject(new Error(`HTTP ${answer.statusCode}`)));
+  asked.on('error',reject);
+  asked.end();
+ });
+}
+
+test('a board\'s socket opens for a person who reads the board alone, sends a board\'s links and requests to its Admins alone, and closes once a change may narrow who reads it (#1370)',{timeout:10000},async()=>{
+ const entry=(id,kind)=>({entry:{id,kind,at:'2026-12-05T00:00:00.000Z',list:null,card:null,before:null,after:null,person:{id:person,name:'مشاهد'},board:plan.id},page:null});
+ // A visitor, who reads a public board's page, gets no socket, not even the public board's.
+ assert.deepEqual(await upgrade(gate({'x-gtmworks-role':'visitor','x-gtmworks-person':''}),`/live?board=${open.id}`),{status:404});
+ assert.equal(watching.size,0);
+ const kinds=frames=>frames.map(frame=>frame.entry?.kind??frame.kind);
+ // A Viewer (no board role) is not told of a link made or a request to join; a Company Administrator, Admin, is.
+ const changes=[entry(1,'link.made'),entry(2,'join.asked'),entry(3,'card.created')];
+ const viewer=await watched(gate(),plan.id,changes);
+ assert.deepEqual(kinds(viewer),['hello','card.created']);
+ const owner=await watched(gate({'x-gtmworks-role':'owner'}),plan.id,changes);
+ assert.deepEqual(kinds(owner),['hello','link.made','join.asked','card.created']);
+ assert.equal(owner[0].boardRole,'admin');
+ // A change that may narrow who reads the board is sent, then the socket closes, so the page asks again what it may read.
+ for(const kind of ['board.visibility','member.role','member.removed','member.left']) {
+  assert.deepEqual(kinds(await watched(gate(),plan.id,[entry(4,kind),entry(5,'card.created')])),['hello',kind],kind);
+ }
+ await new Promise(resolve=>setTimeout(resolve,100));
+ assert.equal(watching.size,0);
 });
 
 test('a Viewer\'s write to the board is refused before the board is asked, and a board\'s page carries the board its script draws (#1368)',async()=>{

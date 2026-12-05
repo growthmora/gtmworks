@@ -1,0 +1,6 @@
+{
+ "issue": 1369,
+ "date": "2026-12-05",
+ "en": { "title": "Plan boards show everyone's changes as they happen", "body": "A Plan card someone adds, moves or renames, and a list someone renames or archives, appears on everyone's open board within a second, without a reload; a board that lost its connection catches up when it is back." },
+ "ar": { "title": "بوردات الخطة بتتحدّث عند الكل أول بأول", "body": "أي شغل حد يضيفه على البورد أو ينقله أو يغيّر اسمه، وأي قايمة حد يغيّر اسمها أو يأرشفها، بيظهر على البورد المفتوح عند الكل في أقل من ثانية من غير ما تعمل ريلود؛ ولو البورد الاتصال بتاعه اتقطع، أول ما يرجع بيجيب كل اللي اتغيّر." }
+}
