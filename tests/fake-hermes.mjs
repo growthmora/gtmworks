@@ -2966,5 +2966,21 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  await new Promise(resolve=>server.listen(port,host,resolve));
  await new Promise(resolve=>management.listen(managementPort,host,resolve));
  const shut=listener=>new Promise(resolve=>{listener.close(resolve);listener.closeAllConnections();});
- return {settings,address:`http://${host}:${server.address().port}`,managementAddress:`http://${host}:${management.address().port}`,close:async()=>{ try { await payOwed(); } finally { for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); } }};
+ // The Engine's own sweep of stale sessions (#1470), as one tick of its housekeeping runs it for every served profile
+ // (gateway/run.py _housekeeping_state_db_maintenance, hermes_state_maintenance.py archive_stale_sessions): on a profile
+ // whose config has sessions.auto_archive on, every session not archived whose last activity is older than
+ // sessions.auto_archive_days (3 when unset) gets the archived mark. A test calls it where the Engine's tick would come.
+ const sweepStaleSessions=(now=Date.now()/1000)=>{
+  for(const [name,home] of settings.profiles) {
+   const sessionsConfig=merge(settings.configDefaults?.sessions??{},home.config?.sessions??{});
+   if(sessionsConfig.auto_archive!==true) continue;
+   const cutoff=now-Number(sessionsConfig.auto_archive_days??3)*86400;
+   for(const [id,session] of settings.sessions) {
+    if(session.profile!==name||settings.archivedSessions.has(`${name}:${id}`)) continue;
+    const times=session.messages.map(message=>Number(message.timestamp)).filter(Number.isFinite);
+    if(Math.max(session.started_at??times[0]??0,...times)<cutoff) settings.archivedSessions.add(`${name}:${id}`);
+   }
+  }
+ };
+ return {settings,sweepStaleSessions,address:`http://${host}:${server.address().port}`,managementAddress:`http://${host}:${management.address().port}`,close:async()=>{ try { await payOwed(); } finally { for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); } }};
 }
