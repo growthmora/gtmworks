@@ -78,24 +78,32 @@ export default function AllConversations({slug,company,person,tab,counts,first,c
  const search=(value:string)=>load({...asked,q:value},value.trim()?searchPause:0);
  const filter=(filters:ListFilters)=>load({...asked,filters});
  const order=(sort:ConversationSort)=>{ keepSort(person,sort); load({...asked,sort}); };
+ // The list the page opened on.
+ const [opened]=useState(tab);
  // The order this person chose before, in this browser, once the page is in it: drawn with its first page, unless the
  // person asked for something else meanwhile.
  useEffect(()=>{
   const kept=storedSort(person); if(!kept||kept==='updated') return;
-  const mine=++ask.current; const next:Asked={show:tab,filters:noFilters,sort:kept,q:''};
+  const mine=++ask.current; const next:Asked={show:opened,filters:noFilters,sort:kept,q:''};
   // A read that failed leaves the server's page as it is, in Updated.
   void conversationListPage(company,next.show,choicesOf(next),null).catch(()=>null).then(found=>{ if(found&&mine===ask.current) { setAsked(next); setPage(found); setShownFor(next); } });
- },[person,company,tab,conversationListPage]);
+ },[person,company,opened,conversationListPage]);
+ const [selected,setSelected]=useState<Set<string>|null>(null);
  // The server's page read again (an archive or a restore from the sidebar or a chat's head refreshes it): the list
  // follows it, and what is asked is asked again, so a row that changed list elsewhere leaves this one.
  const [served,setServed]=useState(first);
  const [reread,setReread]=useState<Asked|null>(null);
  const plain=(value:Asked)=>value.show===tab&&!value.q.trim()&&!filtersOn(value.filters)&&value.sort==='updated';
- if(served!==first) { setServed(first); if(plain(asked)) { setPage(first); setShownFor(asked); } else setReread(asked); }
+ // A page read for another list (a link to it, or the address Show wrote) is that Show, with the filters, the order and the
+ // search kept.
+ if(served!==first) {
+  const asking:Asked=asked.show===tab?asked:{...asked,show:tab};
+  setServed(first); if(asking!==asked) { setAsked(asking); setSelected(null); }
+  if(plain(asking)) { setPage(first); setShownFor(asking); } else setReread(asking);
+ }
  useEffect(()=>{ if(!reread) return; const mine=++ask.current;
   void conversationListPage(company,reread.show,choicesOf(reread),null).catch(()=>null).then(found=>{ if(mine===ask.current) { setPage(found); setShownFor(reread); } });
  },[reread,company,conversationListPage]);
- const [selected,setSelected]=useState<Set<string>|null>(null);
  // The list the rows shown are of.
  const archived=shownFor.show==='archived', both=shownFor.show==='both';
  // Archived or restored rows leave this list at once, unless it shows both; Undo, or a change from elsewhere, reads it again.

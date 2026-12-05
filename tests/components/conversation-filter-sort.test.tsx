@@ -36,7 +36,7 @@ const pageOf = (asked: object): ConversationPage => {
 const listPage = vi.fn<ListPageReader>();
 beforeEach(() => { listPage.mockReset(); listPage.mockImplementation(async (_company, tab, asked) => pageOf({ ...asked, show: tab })); });
 // Drawn as the page draws it (app/c/[slug]/conversations/page.tsx), its toolbar a row.
-const tree = (person = 'p-nour', key = 'first') => <LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations key={key} slug="saltmarsh" company={company} person={person} tab="current" counts={{ current: 4, archived: 0 }} first={pageOf({})} conversationListPage={listPage}/></main></div></LanguageProvider>;
+const tree = (person = 'p-nour', key = 'first', tab: 'current' | 'archived' = 'current') => <LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations key={key} slug="saltmarsh" company={company} person={person} tab={tab} counts={{ current: 4, archived: 0 }} first={pageOf({ show: tab })} conversationListPage={listPage}/></main></div></LanguageProvider>;
 const draw = (person?: string) => render(tree(person));
 const titles = () => [...document.querySelectorAll('.cv-list .cv-t')].map(title => title.textContent);
 
@@ -95,4 +95,16 @@ test('the order is chosen from its menu, shows tokens by tokens used, and is rem
  await screen.rerender(tree('p-other', 'someone else'));
  await expect.element(screen.getByRole('button', { name: 'Sort: Updated' })).toBeVisible();
  expect(titles()).toEqual(['Launch-week emails', 'Stockist outreach list', 'Shelf photos', 'The brewing reel']);
+});
+
+test('the page read again for another list (the address Show wrote, or a link) opens that Show and keeps the filters', async () => {
+ const screen = await draw();
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ await screen.getByRole('dialog', { name: 'Filter conversations' }).getByRole('checkbox', { name: /Juno/ }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos']));
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ // An archive or a restore refreshes the server's page; the page now reads ?tab=archived.
+ await screen.rerender(tree('p-nour', 'first', 'archived'));
+ await vi.waitFor(() => expect(listPage).toHaveBeenLastCalledWith(company, 'archived', expect.objectContaining({ agents: ['a-juno'] }), null));
+ await expect.element(screen.getByRole('button', { name: 'Remove the filter Juno' })).toBeVisible();
 });

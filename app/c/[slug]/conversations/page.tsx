@@ -25,6 +25,6 @@ export default async function AllConversationsPage({params,searchParams}:{params
   conversationCounts(db,company.id,t,language),
  ]);
  return <Page title={t('allConversations')}>
-  <main className="board-view board-view--page all-convos h-full"><AllConversations key={tab} slug={slug} company={company.id} person={user.id} tab={tab} counts={counts} first={first} conversationListPage={conversationListPage}/></main>
+  <main className="board-view board-view--page all-convos h-full"><AllConversations slug={slug} company={company.id} person={user.id} tab={tab} counts={counts} first={first} conversationListPage={conversationListPage}/></main>
  </Page>;
 }
