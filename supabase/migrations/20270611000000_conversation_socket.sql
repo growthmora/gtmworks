@@ -5,7 +5,8 @@
 -- A Conversation's first Turn on the socket makes its session, and the Engine names it (session.create answers its stored
 -- id), where a Run took the id the database chose. The server then writes that id on the row, once, in place of the id
 -- the database chose and nothing was made under: hold_conversation_session, as hold_conversation_run, for the server
--- alone, for the Conversation's own person while they may write.
+-- alone, for the Conversation's own person while they may write. A row that already holds that id (two tabs' first sends
+-- at once, each holding the chosen id) answers held; one holding any other id is left as it is.
 --
 -- Only adds (ADR 0023): a column with a default and one function; the previous release reads neither.
 alter table public.companies add column conversation_socket boolean not null default false;
@@ -15,7 +16,7 @@ create or replace function public.hold_conversation_session(conversation uuid, p
  language sql security definer set search_path='' as $$
  with written as (
   update public.conversations v set hermes_session_id=session
-  where v.id=conversation and v.person_id=person and v.hermes_session_id=held and session ~ '^[A-Za-z0-9_.:-]{1,200}$'
+  where v.id=conversation and v.person_id=person and v.hermes_session_id in (held,session) and session ~ '^[A-Za-z0-9_.:-]{1,200}$'
    and exists(select 1 from public.members m where m.company_id=v.company_id and m.person_id=person and m.removed_at is null and m.role<>'viewer')
   returning 1)
  select exists(select 1 from written);

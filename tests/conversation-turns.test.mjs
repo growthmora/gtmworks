@@ -166,6 +166,19 @@ test('a message whose answer is lost is taken as started, never sent again, and 
  assert.deepEqual(fake.settings.sessions.get(session).messages.filter(row=>row.role==='user').map(row=>row.content),['REPLY taken once']);
 });
 
+test('a reply longer than the events kept is read back whole, from its Turn\'s start',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const words=Array.from({length:2500},(_,at)=>`w${at}`);
+ await sendTurn({conversation,text:`CALL skills_list {}\nREPLY ${words.join(' ')}`});
+ await ended(conversation);
+ const events=turnEvents(conversation,0);
+ assert.ok(events.length<=2000);
+ assert.deepEqual(events.slice(0,3).map(event=>event.kind==='step'?`${event.step.tool} ${event.step.state}`:event.kind),['turn','skills_list started','skills_list done']);
+ assert.equal(events.filter(event=>event.kind==='delta').map(event=>event.text).join(''),words.join(' '));
+ assert.equal(events.at(-1).kind,'end');
+});
+
 test('an Engine that cannot be reached is answered unreachable, and nothing is sent',async()=>{
  const conversation=randomUUID();
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};

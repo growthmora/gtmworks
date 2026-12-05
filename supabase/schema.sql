@@ -5578,7 +5578,7 @@ CREATE FUNCTION public.hold_conversation_session(conversation uuid, person uuid,
     AS $_$
  with written as (
   update public.conversations v set hermes_session_id=session
-  where v.id=conversation and v.person_id=person and v.hermes_session_id=held and session ~ '^[A-Za-z0-9_.:-]{1,200}$'
+  where v.id=conversation and v.person_id=person and v.hermes_session_id in (held,session) and session ~ '^[A-Za-z0-9_.:-]{1,200}$'
    and exists(select 1 from public.members m where m.company_id=v.company_id and m.person_id=person and m.removed_at is null and m.role<>'viewer')
   returning 1)
  select exists(select 1 from written);
