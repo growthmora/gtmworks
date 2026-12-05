@@ -1,0 +1,226 @@
+import { test, expect, freshSeed, type BrowserContext } from './fresh-seed';
+import type { Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { request as httpRequest } from 'node:http';
+import { createServerClient } from '@supabase/ssr';
+import WebSocket from 'ws';
+import { dbContainerOf, planBoardHostOf } from './lane.mjs';
+import { signIn } from './sign-in';
+
+// #1366 (spec #1365, ADR 0045): the Plan board Add-on, a program of its own (addons/plan-board), opens inside gtmworks's
+// frame behind its gate. A Member of the Company sees its page in gtmworks's frame, signed in as they already are; the
+// address follows its pages; a key pressed there reaches it; anyone else, and anything that skips the gate, gets the
+// missing page; its socket closes within five seconds of the person's Role, membership or session changing.
+const company='10000000-0000-0000-0000-000000000001';
+const viewer='20000000-0000-0000-0000-000000000004';
+const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+// The line (spec #1365, story 11): every live connection closed within five seconds of the change.
+const line=5000;
+const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
+
+const inside=(page:Page)=>page.frameLocator('iframe');
+async function signedIn(browser:import('@playwright/test').Browser,email:string,path=frame,viewport?:{width:number,height:number}) {
+ const context=await browser.newContext(viewport?{viewport}:{});
+ const page=await context.newPage();
+ await signIn(page,email,path);
+ return {context,page};
+}
+
+test('a Member opens the Plan board inside gtmworks\'s frame, signed in as they are, and the address follows its pages',async({browser})=>{
+ const {context,page}=await signedIn(browser,'viewer@example.com');
+ try {
+  await expect(page).toHaveURL(frame);
+  // gtmworks's own frame: its sidebar and the page's top bar; the Add-on's page inside it, told who they are.
+  await expect(page.getByRole('navigation').first()).toBeVisible();
+  await expect(page.locator('header.topbar h1')).toHaveText('Plan board');
+  await expect(inside(page).getByRole('heading',{name:'Plan boards'})).toBeVisible();
+  await inside(page).getByRole('link',{name:'Open Content plan'}).click();
+  await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
+  await expect(page).toHaveURL(`${frame}/b/sample`);
+  await expect(inside(page).getByText('Your role here: Viewer')).toBeVisible();
+  await expect(inside(page).locator('#live')).toHaveText('Live');
+  // Back, forward and reload land on the same page.
+  await page.goBack();
+  await expect(inside(page).getByRole('heading',{name:'Plan boards'})).toBeVisible();
+  await expect(page).toHaveURL(frame);
+  await page.goForward();
+  await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
+  await expect(page).toHaveURL(`${frame}/b/sample`);
+  await page.reload();
+  await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
+  await expect(page).toHaveURL(`${frame}/b/sample`);
+  await page.screenshot({path:test.info().outputPath('plan-board-en.png')});
+  // A shared link opens the same page for another Member, and after sign-in for one who was signed out.
+  const other=await signedIn(browser,'manager@example.com',`${frame}/b/sample`);
+  try {
+   await expect(other.page).toHaveURL(`${frame}/b/sample`);
+   await expect(inside(other.page).getByText('Your role here: Manager')).toBeVisible();
+  } finally { await other.context.close(); }
+ } finally { await context.close(); }
+});
+
+for(const size of [{name:'desktop',viewport:{width:1280,height:800}},{name:'phone',viewport:{width:390,height:844}}]) {
+ test(`keyboard focus reaches the Add-on's page and a key pressed there reaches it, at ${size.name} size`,async({browser})=>{
+  const {context,page}=await signedIn(browser,'viewer@example.com',`${frame}/b/sample`,size.viewport);
+  try {
+   await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
+   // Opened, focus is inside the page: the shortcut answers.
+   await expect.poll(()=>page.evaluate(()=>document.activeElement?.tagName)).toBe('IFRAME');
+   await page.keyboard.press('?');
+   await expect(inside(page).getByRole('dialog',{name:'Keyboard shortcuts'})).toBeVisible();
+   await page.keyboard.press('Escape');
+   await expect(inside(page).getByRole('dialog',{name:'Keyboard shortcuts'})).toBeHidden();
+   // From gtmworks's frame, Tab reaches the page and its links.
+   await page.locator('header.topbar').click({position:{x:2,y:2}});
+   await expect.poll(()=>page.evaluate(()=>document.activeElement?.tagName)).not.toBe('IFRAME');
+   for(let presses=0;presses<60&&await page.evaluate(()=>document.activeElement?.tagName)!=='IFRAME';presses++) await page.keyboard.press('Tab');
+   await expect.poll(()=>page.evaluate(()=>document.activeElement?.tagName)).toBe('IFRAME');
+   await page.keyboard.press('?');
+   await expect(inside(page).getByRole('dialog',{name:'Keyboard shortcuts'})).toBeVisible();
+  } finally { await context.close(); }
+ });
+}
+
+// Whether an upgrade to a socket opens (101), or the status it was refused with.
+function upgrade(url:string,cookie=''):Promise<number> {
+ return new Promise(resolve=>{
+  const asked=httpRequest(url,{headers:{Connection:'Upgrade',Upgrade:'websocket','Sec-WebSocket-Version':'13','Sec-WebSocket-Key':randomBytes(16).toString('base64'),origin:new URL(test.info().project.use.baseURL!).origin,...(cookie?{cookie}:{})}});
+  asked.on('upgrade',(_answer,socket)=>{ socket.destroy(); resolve(101); });
+  asked.on('response',answer=>{ answer.resume(); resolve(answer.statusCode??0); });
+  asked.on('error',()=>resolve(0));
+  asked.end();
+ });
+}
+const cookieOf=async(context:BrowserContext)=>(await context.cookies()).map(({name,value})=>`${name}=${value}`).join('; ');
+
+test('a Member of another Company, a signed-out person and a request that skips the gate each get the missing page, on a page, an API route and a socket',async({browser,request})=>{
+ const origin=new URL(test.info().project.use.baseURL!).origin;
+ // viewer@ is a Member of RS Learning only.
+ const {context,page}=await signedIn(browser,'viewer@example.com');
+ try {
+  const cookie=await cookieOf(context);
+  const elsewhere='/c/rs-consultations/plan';
+  expect((await page.goto(elsewhere))?.status()).toBe(404);
+  for(const path of [`${elsewhere}/addon`,`${elsewhere}/addon/b/sample`,`${elsewhere}/addon/api/me`]) {
+   const answer=await context.request.get(path,{maxRedirects:0});
+   expect([answer.status(),await answer.text()],path).toEqual([404,'Not found']);
+  }
+  expect(await upgrade(`${origin}${elsewhere}/addon/live`,cookie)).toBe(404);
+  // Through the gate, the same person is answered.
+  expect(await upgrade(`${origin}${addon}/live`,cookie)).toBe(101);
+  expect((await (await context.request.get(`${addon}/api/me`)).json()).role).toBe('viewer');
+ } finally { await context.close(); }
+ // Signed out: the frame sends them to sign in; the Add-on's page, API and socket are the missing page.
+ for(const path of [`${addon}`,`${addon}/b/sample`,`${addon}/api/me`]) {
+  const answer=await request.get(path,{maxRedirects:0});
+  expect([answer.status(),await answer.text()],path).toEqual([404,'Not found']);
+ }
+ expect(await upgrade(`${origin}${addon}/live`)).toBe(404);
+ const signedOut=await browser.newContext();
+ try {
+  const visit=await signedOut.newPage();
+  await visit.goto(`${frame}/b/sample`);
+  await expect(visit).toHaveURL(/\/sign-in\?next=%2Fc%2Frs-learning%2Fplan%2Fb%2Fsample/);
+ } finally { await signedOut.close(); }
+ // Straight to the Add-on's own address, skipping the gate, with a cookie or with the gate's own headers of a client's making.
+ const direct=`http://${planBoardHostOf()}:8644`;
+ const forged={'x-gtmworks-gate':'1'.repeat(64),'x-gtmworks-person':viewer,'x-gtmworks-company':company,'x-gtmworks-role':'owner','x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':addon};
+ for(const path of ['/','/b/sample','/api/me']) for(const headers of [{},forged]) {
+  const answer=await request.get(`${direct}${path}`,{headers});
+  expect([answer.status(),await answer.text()],path).toEqual([404,'Not found']);
+ }
+ expect(await upgrade(`${direct}/live`)).toBe(404);
+});
+
+test('an open socket closes within five seconds of the person\'s Role changing, and the page opens none again',async({browser})=>{
+ const {context,page}=await signedIn(browser,'viewer@example.com',`${frame}/b/sample`);
+ try {
+  await expect(inside(page).locator('#live')).toHaveText('Live');
+  const changed=Date.now();
+  query(`update public.members set role='contributor' where company_id='${company}' and person_id='${viewer}'`);
+  await expect(inside(page).locator('#live')).toHaveText('Disconnected',{timeout:line+2000});
+  expect(Date.now()-changed).toBeLessThan(line+500);
+  // Nothing reopens it: for three seconds after it closed the page asks for no other socket, and shows it closed.
+  const reopened=await page.waitForEvent('websocket',{predicate:socket=>socket.url().endsWith(`${addon}/live`),timeout:3000}).then(()=>true,()=>false);
+  expect(reopened).toBe(false);
+  await expect(inside(page).locator('#live')).toHaveText('Disconnected');
+  // Loaded again, the page is told the new Role.
+  await page.reload();
+  await expect(inside(page).getByText('Your role here: Contributor')).toBeVisible();
+ } finally {
+  query(`update public.members set role='viewer' where company_id='${company}' and person_id='${viewer}'`);
+  await context.close();
+ }
+});
+
+// A socket of the Add-on's opened as its page opens it, with the person's cookies.
+async function openSocket(context:BrowserContext) {
+ const origin=new URL(test.info().project.use.baseURL!).origin;
+ const url=new URL(`${addon}/live`,origin); url.protocol='ws:';
+ const socket=new WebSocket(url.href,{headers:{cookie:await cookieOf(context),origin}});
+ const live={closedAt:null as number|null};
+ socket.on('close',()=>{ live.closedAt??=Date.now(); });
+ socket.on('error',()=>{});
+ await new Promise<void>((resolve,reject)=>{ socket.on('message',()=>resolve()); socket.on('unexpected-response',(_request,answer)=>reject(new Error(`refused with ${answer.statusCode}`))); });
+ return live;
+}
+async function closedWithin(context:BrowserContext,live:{closedAt:number|null},changed:number) {
+ await expect.poll(()=>live.closedAt,{timeout:line+2000}).not.toBeNull();
+ expect(live.closedAt!-changed).toBeLessThan(line);
+ expect(await upgrade(`${new URL(test.info().project.use.baseURL!).origin}${addon}/live`,await cookieOf(context))).toBe(404);
+}
+
+test('an open socket closes within five seconds of the person\'s membership ending, and no new one opens',async({browser})=>{
+ const {context}=await signedIn(browser,'viewer@example.com');
+ try {
+  const live=await openSocket(context);
+  const changed=Date.now();
+  query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${viewer}'`);
+  await closedWithin(context,live,changed);
+ } finally {
+  query(`update public.members set removed_at=null where company_id='${company}' and person_id='${viewer}'`);
+  await context.close();
+ }
+});
+
+test('an open socket closes within five seconds of the person\'s session ending, and no new one opens',async({browser})=>{
+ const {context,page}=await signedIn(browser,'viewer@example.com');
+ try {
+  const live=await openSocket(context);
+  const config=await (await page.request.get('/api/config')).json();
+  const cookies=await context.cookies();
+  const db=createServerClient(config.url,config.anonKey,{cookieOptions:config.cookieOptions,cookies:{getAll:()=>cookies,setAll:()=>{}}});
+  const changed=Date.now();
+  expect((await db.auth.signOut({scope:'local'})).error).toBeNull();
+  await closedWithin(context,live,changed);
+ } finally { await context.close(); }
+});
+
+test('in Arabic the frame and the Add-on\'s page read right to left in Egyptian Arabic',async({browser})=>{
+ query(`update public.people set language='ar' where id='${viewer}'`);
+ const {context,page}=await signedIn(browser,'viewer@example.com',`${frame}/b/sample`);
+ try {
+  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
+  await expect(page.locator('header.topbar h1')).toHaveText('بورد الخطة');
+  await expect(inside(page).locator('html')).toHaveAttribute('dir','rtl');
+  await expect(inside(page).getByRole('heading',{name:'خطة المحتوى'})).toBeVisible();
+  await expect(inside(page).getByText('دورك هنا: مشاهد')).toBeVisible();
+  await expect(inside(page).locator('#live')).toHaveText('متصل');
+  // The lists run from the right: the first list is right of the second.
+  const [first,second]=await Promise.all([0,1].map(index=>inside(page).locator('.list').nth(index).boundingBox()));
+  expect(first!.x).toBeGreaterThan(second!.x);
+  await page.keyboard.press('?');
+  await expect(inside(page).getByRole('dialog',{name:'اختصارات الكيبورد'})).toBeVisible();
+  await page.screenshot({path:test.info().outputPath('plan-board-ar.png')});
+  await inside(page).getByRole('link',{name:'كل بوردات الخطة'}).click();
+  await expect(page).toHaveURL(frame);
+  await expect(inside(page).getByRole('heading',{name:'بوردات الخطة'})).toBeVisible();
+ } finally {
+  query(`update public.people set language='en' where id='${viewer}'`);
+  await context.close();
+ }
+});

@@ -208,3 +208,30 @@ test('on a chat page the chat fades in and the details panel and its scrim do no
   starts.length = 0;
  }
 });
+
+// #1456: a press on a link in the open drawer closes it, even when the page it opens keeps the pathname ("New agent" from
+// Chats opens /chat?new=agent; "New chat" from /chat opens the same address), so the person sees where the press led. A
+// press that opens the link elsewhere (a new tab or window) leaves the drawer as it is.
+test('on a narrow screen a press on any link in the drawer closes it, even to the page shown', async () => {
+ const screen = await show(390);
+ const menu = screen.getByRole('button', { name: 'Open menu' });
+ const chats = screen.getByRole('link', { name: 'Chats' });
+ await menu.click();
+ await expect.element(screen.getByRole('dialog', { name: 'Main menu' })).toBeVisible();
+ await userEvent.keyboard('{Control>}');
+ await chats.click();
+ await userEvent.keyboard('{/Control}');
+ await expect.element(menu, { message: 'a press for a new tab' }).toHaveAttribute('aria-expanded', 'true');
+ await chats.click();
+ await expect.element(sidebar()).not.toBeVisible();
+ await expect.element(menu).toHaveAttribute('aria-expanded', 'false');
+ await expect.element(menu).toHaveFocus();
+ expect(content().inert).toBe(false);
+ await menu.click();
+ await expect.element(screen.getByRole('dialog', { name: 'Main menu' })).toBeVisible();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(sidebar(), { message: 'Enter on a link' }).not.toBeVisible();
+ await menu.click();
+ await screen.getByRole('button', { name: 'Account menu' }).click();
+ await expect.element(screen.getByRole('dialog', { name: 'Main menu' }), { message: 'a button that is no link' }).toBeVisible();
+});

@@ -33,3 +33,23 @@ test('the web server takes the Screen\'s, the board\'s and the Hermes dashboard\
  assert.deepEqual(taken,[[true,'screen','a'],[true,'board','c'],[true,'dashboard','/c/rs-learning/hermes/api/ws'],
   [false,'screen','a'],[false,'board','c'],[false,'dashboard','/c/rs-learning/hermes/api/ws']]);
 });
+
+// #1366 (ADR 0045): a socket of a Company's Plan board Add-on goes to its own gate (lib/plan-board-gate.mjs), and a path
+// that only looks like one is not taken.
+test('the web server takes a Plan board socket to the Add-on\'s gate',()=>{
+ const taken=[];
+ const socket=()=>new Duplex({read(){},write(_chunk,_encoding,done){ done(); }});
+ const asked=path=>new URL(path,'http://gtmworks'), request=/** @type {any} */({});
+ for(const dev of [true,false]) {
+  const route=webUpgrades({dev,streams:{},dashboard:(_request,_socket,_head,at)=>{ taken.push([dev,'dashboard',at.pathname]); },planBoard:(_request,_socket,_head,at)=>{ taken.push([dev,'plan',at.pathname]); }});
+  const plan=socket(), frame=socket(), near=socket();
+  assert.equal(route(asked('/c/rs-learning/plan/addon/live'),request,plan,Buffer.alloc(0)),true);
+  // The frame's own address is gtmworks's page, never a socket of the Add-on.
+  route(asked('/c/rs-learning/plan/live'),request,frame,Buffer.alloc(0));
+  route(asked('/c/rs-learning/plan/addonx/live'),request,near,Buffer.alloc(0));
+  assert.equal(plan.destroyed,false);
+  assert.equal(frame.destroyed,!dev);
+  assert.equal(near.destroyed,!dev);
+ }
+ assert.deepEqual(taken,[[true,'plan','/c/rs-learning/plan/addon/live'],[false,'plan','/c/rs-learning/plan/addon/live']]);
+});

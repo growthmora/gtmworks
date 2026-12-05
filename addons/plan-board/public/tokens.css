@@ -1,0 +1,25 @@
+/* Written by scripts/plan-board-tokens.mjs from DESIGN.md: do not edit by hand. */
+:root {
+  --pb-pane: light-dark(#FFFFFF, #161616);
+  --pb-surface: light-dark(#ffffff, oklch(0.235 0 0));
+  --pb-hover: light-dark(#1C1C1C0F, #F5F5F50F);
+  --pb-hairline: light-dark(#dedede, oklch(1 0 0 / 11%));
+  --pb-text-1: light-dark(#1C1C1C, #F5F5F5);
+  --pb-text-2: light-dark(#1C1C1CB8, #F5F5F5B8);
+  --pb-focus-ring: light-dark(oklch(0.708 0 0), oklch(0.556 0 0));
+  --pb-fs-sm: 13px;
+  --pb-fs-msg: 15px;
+  --pb-fs-xl: 22px;
+  --pb-fw-regular: 400;
+  --pb-fw-medium: 500;
+  --pb-fw-semibold: 600;
+  --pb-space-sm: 8px;
+  --pb-space-md: 12px;
+  --pb-space-lg: 16px;
+  --pb-list-width: 260px;
+  --pb-radius-sm: 4.8px;
+  --pb-radius-md: 6.4px;
+  --pb-radius-lg: 8px;
+  --pb-radius-full: 999px;
+  --pb-shadow: #1C1C1C1A 0 10px 20px -3px, #1C1C1C14 0 4px 6px -4px;
+}

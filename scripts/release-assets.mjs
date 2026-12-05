@@ -17,10 +17,28 @@ function checkApp(app, what = 'app') {
  if (!appPattern.test(app || '')) throw new Error(`The ${what} image must be a reference with a sha256 digest: ${app}`);
 }
 
+// The Plan board Add-on (#1366, ADR 0045) is built from its own folder by a source install, and has no published image
+// yet: a release leaves its service and the app's address of it out, so its gate answers the missing page there. Its
+// registry and release tag are Omar's to set up (ASK-HERMES on #1366); once they are, its image is pinned here as the
+// app's is.
+const addonService = /^  plan-board:\s*$/;
+const addonAddress = /^\s*PLAN_BOARD_ADDRESS:/;
+/** The compose file's lines without the Add-on's service block. @param {string[]} lines */
+function withoutAddon(lines) {
+ const start = lines.findIndex(line => addonService.test(line));
+ if (start < 0) return lines;
+ let end = start + 1;
+ while (end < lines.length && (lines[end].trim() === '' || /^ {3,}/.test(lines[end]))) end++;
+ // The comment lines just above the service are its own.
+ let from = start;
+ while (from > 0 && /^  #/.test(lines[from - 1])) from--;
+ return [...lines.slice(0, from), ...lines.slice(end)];
+}
+
 export function releaseCompose(text, app) {
  checkApp(app);
  let apps = 0;
- const lines = text.split('\n').flatMap(line => {
+ const lines = withoutAddon(text.split('\n')).filter(line => !addonAddress.test(line)).flatMap(line => {
   if (/^\s*build:/.test(line)) {
    if (!/^\s*build: \.\s*$/.test(line)) throw new Error(`Unexpected build line in the install compose file: ${line.trim()}`);
    return [];
