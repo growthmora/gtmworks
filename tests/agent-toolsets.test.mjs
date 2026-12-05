@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
-import { everyAgentGets, noAgentGets, managedSettings, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
+import { everyAgentGets, noAgentGets, managedPlatforms, managedSettings, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
 
 // The 36 toolsets the pinned release names for a session (toolsets.py, TOOLSETS keys of v0.23.0, without the `hermes-*`
 // entries, which are whole Hermes surfaces rather than a session's toolset), so a misspelt name fails here instead of
@@ -31,11 +31,14 @@ test('every Agent gets the terminal, files, code and sub-agents in the work sand
   assert.equal(Object.hasOwn(profileConfig('ag-a0000000000000000000000000000001'),'platform_toolsets'),false);
 });
 
-test('the install\'s managed configuration is this module\'s list, for the Run API and for a board worker and team chat turn', () => {
+test('the install\'s managed configuration is this module\'s list, for the Run API, a board worker and team chat turn, and a Routine', () => {
   // ADR 0040: the Engine holds every Agent's tools once, in the file every Engine mounts. A managed list is every
   // profile's list and a profile's own write cannot change it (docs/engine-probes/profile-setup.md, question 1).
   const managed=load(readFileSync('scripts/engine-managed.yml','utf8'));
-  assert.deepEqual(managed.platform_toolsets,{api_server:[...managedToolsets],cli:[...managedToolsets]});
+  // #1355: a Routine's run is the Engine's `cron` platform, which falls back to Hermes's default (no `kanban`, no video
+  // tools, no X search, no plugin toolset) unless the managed file names it: every Agent gets the same list there too.
+  assert.deepEqual(managed.platform_toolsets,{api_server:[...managedToolsets],cli:[...managedToolsets],cron:[...managedToolsets]});
+  assert.deepEqual([...managedPlatforms],Object.keys(managed.platform_toolsets),'the module names every platform the file holds');
   assert.deepEqual(managedToolsets,[...everyAgentGets,mainAgentToolset]);
   assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets]);
   assert.equal(managed.approvals.unattended_mode,'approve','code runs unattended');

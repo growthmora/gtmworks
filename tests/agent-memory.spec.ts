@@ -156,6 +156,8 @@ test('the Owner edits a note in place, cancels one, and a note too long is refus
  await edit('Runs the June campaign').click();
  const field=panel.getByRole('textbox',{name:'Edit note'});
  await expect(field).toBeFocused();
+ // A multi-line box in the details panel, not one line of the single-line input (#1454).
+ expect((await field.boundingBox())?.height??0).toBeGreaterThanOrEqual(88);
  await field.fill('Runs the July campaign.');
  await panel.getByRole('button',{name:'Save',exact:true}).click();
  await expect(panel.locator('.mem-note__t')).toHaveText(['Runs the July campaign.']);

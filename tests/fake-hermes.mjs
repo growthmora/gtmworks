@@ -4,7 +4,7 @@ import { WebSocketServer } from 'ws';
 import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { noteRoute } from './engine-routes.mjs';
-import { managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
+import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
 // failure's user_text around AuthError no_provider_configured in hermes_cli/auth.py).
@@ -662,7 +662,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // The install's managed configuration (ADR 0040): the Engine applies it after every profile's own config, and a list
   // it names replaces the profile's own. The install always has it (scripts/engine-managed.yml); a test overrides it to
   // prove a profile cannot change it.
-  managedConfig:/** @type {any} */({platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets]},agent:{disabled_toolsets:[...noAgentGets]},
+  managedConfig:/** @type {any} */({platform_toolsets:Object.fromEntries(managedPlatforms.map(platform=>[platform,[...managedToolsets]])),agent:{disabled_toolsets:[...noAgentGets]},
    approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:['company-knowledge','business-lines'],write_approval:false},memory:{write_approval:false}}),
   // The root profile's model block, which a new profile copies (hermes_cli/profiles.py, _seed_model_config); none
   // leaves a new profile with no model. A removal whose identity settlement stays pending still answers ok.
@@ -805,6 +805,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // Whether a reader follows a run's event stream now, as a page's live read does once it found the run (#1253).
   following(/** @type {string} */ run) { return (streams.get(run)?.readers.size??0)>0; },
   sweep(/** @type {string} */ run) { const stream=streams.get(run); streams.delete(run); for(const reader of stream?.readers||[]) reader.end(); },
+  // A read of a session's messages page that fails (#1408): given the page's offset and limit, true answers 500.
+  messagesFail:/** @type {(offset:number,limit:number)=>boolean} */(()=>false),
   backlogLimit:1000,runSeconds:41,sessionDelay:0,memoryDelay:0,memoryInFlight:0,memoryAtOnce:0,
   // The folders the dashboard's file routes read (#194), by the Engine's own absolute path: each entry is the folder's
   // path to the entries `/api/files?path=` reports (a name, whether it is a folder, its size, its mtime, and `resolves`:
@@ -1909,6 +1911,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const id=decodeURIComponent(sessionMessages[1]); const found=settings.sessions.get(id);
     if(!found||found.profile!==(url.searchParams.get('profile')||'default')) return send(response,404,{detail:'Session not found'});
     const limit=Math.min(Number(url.searchParams.get('limit')??500),500); const offset=Number(url.searchParams.get('offset')??0);
+    if(settings.messagesFail(offset,limit)) return send(response,500,{detail:'Internal Server Error'});
     let messages=found.messages;
     if(url.searchParams.get('include_compacted')!=='true') {
      const summary=messages.findIndex(message=>message.role==='user'&&String(message.content).startsWith('[CONTEXT COMPACTION'));
@@ -2336,12 +2339,15 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(server[2]==='enabled'&&request.method==='PUT') { keepServers({...servers,[name]:{...servers[name],enabled:Boolean(body?.enabled)}}); return send(response,200,{ok:true,name,enabled:Boolean(body?.enabled)}); }
     if(!server[2]&&request.method==='DELETE') { if(settings.serverDeleteFail.has(`${scoped}:${name}`)) { settings.serverDeleteFail.delete(`${scoped}:${name}`); return send(response,500,{detail:'Internal Server Error'}); } const rest={...servers}; delete rest[name]; keepServers(rest); return send(response,200,{ok:true}); }
     if(server[2]==='test'&&request.method==='POST') {
-     if(Object.hasOwn(settings.appVerdicts,name)) return send(response,200,settings.appVerdicts[name]);
-     if(typeof settings.appErrors[name]==='string') return send(response,200,{ok:false,error:settings.appErrors[name],tools:[]});
-     if(settings.appsUnreachable.has(name)) return send(response,200,{ok:false,error:'Connection failed: /opt/data/mcp-tokens secret detail',tools:[]});
+     // A Test's own staged server (`<key>_probe_<8 hex>`, #1448) answers what a test set for `<key>_probe`, whichever
+     // Test staged it; every other server answers what was set for its own name.
+     const named=name.replace(/_probe_[a-f0-9]{8}$/,'_probe');
+     if(Object.hasOwn(settings.appVerdicts,named)) return send(response,200,settings.appVerdicts[named]);
+     if(typeof settings.appErrors[named]==='string') return send(response,200,{ok:false,error:settings.appErrors[named],tools:[]});
+     if(settings.appsUnreachable.has(named)) return send(response,200,{ok:false,error:'Connection failed: /opt/data/mcp-tokens secret detail',tools:[]});
      if(servers[name].auth==='oauth'&&!settings.appTokens.has(`${scoped}:${name}`)) return send(response,200,{ok:false,error:'OAuth authentication required — no token found.',tools:[]});
      if(servers[name].auth==='header'&&!settings.serverTokens.has(`${scoped}:${name}`)) return send(response,200,{ok:false,error:'Bearer token required.',tools:[]});
-     return send(response,200,{ok:true,tools:(settings.appTools[name]||[`get_${name}`,`delete_${name}`]).map(tool=>({name:tool,description:''})),prompts:0,resources:0});
+     return send(response,200,{ok:true,tools:(settings.appTools[named]||[`get_${named}`,`delete_${named}`]).map(tool=>({name:tool,description:''})),prompts:0,resources:0});
     }
     if(server[2]==='auth'&&request.method==='POST') {
      if([...settings.appFlows.values()].some(flow=>flow.server===name&&flow.profile===scoped&&['authorization_required','callback_received'].includes(flow.status))) return send(response,409,{detail:`MCP OAuth for '${name}' is already in progress`});

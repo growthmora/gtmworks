@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '../offline-browser';
 
 import { signIn } from '../sign-in';
+import { hydrated } from '../hydrated';
 
 // Everything here runs against the production image behind a reverse proxy on https://app.gtmworks.test.
 // What the browser sees is printed ("[evidence] ...") so a failure shows the failing request or error, not a guess.
@@ -71,7 +72,7 @@ test('a rejection nobody handled is shown on the page', async ({ page }) => {
   await page.goto('/sign-in');
   await expect(alerts(page)).toHaveCount(0);
   // The notice listens once React has hydrated the page; a rejection forced before that has no listener yet.
-  await page.waitForFunction(() => { const button = document.querySelector('button'); return !!button && Object.getOwnPropertyNames(button).some(name => name.startsWith('__reactProps$')); });
+  await hydrated(page.locator('button').first());
   await page.evaluate(() => { void Promise.reject(new Error('forced failure')); });
   await expect(alerts(page)).toContainText('Something went wrong');
 });
