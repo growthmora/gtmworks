@@ -699,10 +699,11 @@ test('a Dates or Move form being filled in on an open card is kept when an earli
   });
   await page.goto(`${frame}/c/${card}`);
   const dialog=inside(page).getByRole('dialog',{name:'Brief'});
+  // The refusal is given and the board drawn again from its new read: the lists drawn before are gone from the page.
   const refusedAndReadAgain=async()=>{
-   const read=page.waitForResponse(response=>response.url().endsWith(`/boards/${board}`)&&response.request().method()==='GET');
+   const before=await inside(page).locator('#canvas .lists').elementHandle();
    open();
-   await read;
+   await expect.poll(()=>before!.evaluate(element=>element.isConnected)).toBe(false);
    await expect(inside(page).locator('#status')).toHaveText(en.saveFailed);
   };
   // The Dates form: a due date typed while Join waits stays typed after the refusal, and Save saves it.
