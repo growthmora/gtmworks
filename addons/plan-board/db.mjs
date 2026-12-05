@@ -10,10 +10,10 @@ import { isZone, nextDue, reminders, repeats } from './dates.mjs';
 
 // The Plan board's data (#1367, ADR 0045 item 2): a schema of its own in gtmworks's database, `plan_board`, reached by the
 // Add-on's own role, which reaches nothing of gtmworks's but the Companies its rows belong to, and whether the Plan board
-// is still on for one (public.plan_board_on, asked before each person's read or write; erase says why). So a backup of
-// the install holds the boards and a restore puts them back. Its tables are made by its own migrations (./migrations),
-// each applied once, in name order, when the container starts; every table they make is on supabase/register.json under
-// the Add-on.
+// is still on for one (public.plan_board_on, asked in each person's transaction but a snapshot read; erase says why). So
+// a backup of the install holds the boards and a restore puts them back. Its tables are made by its own migrations
+// (./migrations), each applied once, in name order, when the container starts; every table they make is on
+// supabase/register.json under the Add-on.
 //
 // A board holds lists and Plan cards (#1368, spec #1365), and every change people make is written to the board's
 // activity in the same transaction as the change itself, with who made it, when, and the values before and after. Every
@@ -360,7 +360,8 @@ export function boardStore(url) {
   * tables), and each query names the Company too. The changes it recorded are sent once it has committed, never before.
   * `snapshot` reads every query from one view of the database (a board and the newest of its changes it holds).
   * Every other transaction is `fenced` (#1628): it holds the Company's lock shared and goes on only while the Plan board
-  * is on for the Company (erase says why); only the Add-on's own work, not a person's, leaves it out.
+  * is on for the Company (erase says why). A snapshot is read only, so it leaves nothing behind for the fence to keep
+  * out; the Add-on's own work, not a person's, leaves it out too (remind).
   * @template T @param {string} company @param {(db:Connection)=>Promise<T>} work @param {{snapshot?:boolean,fenced?:boolean}} [options] @returns {Promise<T>}
   */
  const inCompany=async(company,work,{snapshot=false,fenced=!snapshot}={})=>{
@@ -1191,7 +1192,8 @@ export function boardStore(url) {
    * so instead every person's transaction (inCompany, fenced) takes the Company's lock shared and asks the database
    * whether the Plan board is still on for the Company, and this takes the same lock alone before it deletes anything:
    * - a transaction that held it first is waited for, and what it wrote is dated (its transaction's time) before it
-   *   asked, so before the Company was turned off and before the request: it is deleted with the rest;
+   *   asked, so before the Company was turned off and before the request: it is deleted with the rest. That holds because
+   *   the turn-off commits before the request is made (public.delete_addon_data refuses while the Plan board is on);
    * - one that takes it after is refused, the Company being off, as the gate now refuses it. A reinstall therefore starts
    *   empty; a request that waits past a reinstall too finds the Plan board on, and writes as a request let through then.
    * The lock is the Company's alone: another Company's people wait for nothing.

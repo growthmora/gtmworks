@@ -63,10 +63,13 @@ async function heldWay() {
 const held=()=>laneRows(`select (select count(*) from plan_board.boards where company_id='${rsLearning}')::int as boards,
  (select count(*) from plan_board.person_settings where company_id='${rsLearning}')::int as settings,
  (select count(*) from plan_board.activity where company_id='${rsLearning}')::int as activity`)[0];
-/** The Plan board turned off for the Company and its data asked to be deleted, as the Add-ons page does it. */
+/**
+ * The Plan board turned off for the Company, then its data asked to be deleted, each in its own transaction, as the
+ * Add-ons page does it (public.remove_addon, then public.delete_addon_data, which refuses while it is on).
+ */
 function turnOffAndDelete() {
- query(`update public.company_addons set turned_on=false,changed_at=now() where company_id='${rsLearning}' and addon='plan-board';
-  insert into public.addon_erasures(company_id,addon,requested_by) values('${rsLearning}','plan-board','${omar}')`);
+ query(`update public.company_addons set turned_on=false,changed_at=now() where company_id='${rsLearning}' and addon='plan-board'`);
+ query(`insert into public.addon_erasures(company_id,addon,requested_by) values('${rsLearning}','plan-board','${omar}')`);
 }
 /** Whether the Add-on has erased the Company's data (it looks every two seconds, scripts/web.sh). */
 const erased=()=>query(`select erased_at is not null from public.addon_erasures where company_id='${rsLearning}' order by id desc limit 1`)==='t';
