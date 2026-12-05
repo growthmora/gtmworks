@@ -76,8 +76,12 @@
       // A drag or a rename under way keeps the board it started on: the board is read once it ends (idle).
       if (busy()) { stale = true; return; }
       loading = true;
+      const writesBefore = writesMade;
       api('GET', `boards/${boardId}`).then(read => {
         if (busy()) { stale = true; return; }
+        // A write made on the page while the board was read may be missing from what was read: the page keeps its own
+        // board, and reads it again once that write is saved (its own change comes back marked as its own, not applied).
+        if (writesMade !== writesBefore) { if (waiting > 0) stale = true; else loadAgain = true; return; }
         board = read;
         lastChange = read.lastChange ?? 0;
         if (composer && !listOf(composer.list)) composer = null;
@@ -101,11 +105,12 @@
      * and are put on the page. After a refusal the board is read again, once no write waits any more, so nothing added
      * on the page meanwhile is dropped from it.
      */
-    let writes = Promise.resolve(), waiting = 0, stale = false;
+    let writes = Promise.resolve(), waiting = 0, stale = false, writesMade = 0;
     /** The lists whose move is still waiting, and how many of their moves wait. */
     const moving = new Map();
     const write = (method, path, body) => {
       waiting++;
+      writesMade++;
       const run = writes.then(async () => {
         try {
           const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body);
