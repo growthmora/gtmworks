@@ -26,6 +26,7 @@ import { formOf, scheduleLabel } from '@/lib/routine-schedule.mjs';
 import { MadeCard } from '@/app/agent-card';
 import { AgentMadeToast, ReaderTime, clockOf, useZone } from '@/app/agent-made';
 import { MessageActions } from '@/app/message-actions';
+import { ReactButton, ReactionRow, useReactions } from '@/app/message-reactions';
 import { ReplyCard } from '@/app/reply-card';
 import { ModelLine } from '@/app/model-line';
 import { modelOutcome } from '@/lib/model-causes';
@@ -36,6 +37,7 @@ import { useArrivals, useSentIntoNewChat, type Arrival } from '@/lib/arrivals';
 import { useSending, type Send, type Sending } from '@/lib/sending';
 import { ReadAloudButton, ReadingTag, useReadingReply, useReadNewReplies } from '@/app/read-aloud';
 import { counted } from '@/lib/i18n.mjs';
+import type { Reaction } from '@/lib/message-reactions.mjs';
 
 export type ThreadConversation=ConversationRecord['conversation'];
 type Text=(key:string,...values:unknown[])=>string;
@@ -170,6 +172,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // On a phone, a tap on a reply, or on a person's message, opens the row under it (design-reference-conversation/NOTES.md,
  // Phone); the keyboard reaches the row by focus, so the tap has no key of its own.
  const row=useOpenRow();
+ // Reactions on a reply (#1492): the person's choice is drawn at once; a refused one says why on the polite line.
+ const reacting=useReactions({company,conversation:conversation.id,failed:error=>setSaid(t(error))});
+ useEffect(()=>{ reacting.settle(messages); },[messages]); // eslint-disable-line react-hooks/exhaustive-deps
  const isOn=(index:number)=>row.open===drawn[index].element;
  // The open Run's face, on the page and in a Card's sheet alike (#184, #700): thinking until its first step, working
  // after it, done once it ended well in front of the reader. A Run waiting on its person's answer (#138) has ended for
@@ -222,6 +227,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
       {/* eslint-disable-next-line @next/next/no-img-element -- the file's own private route, never an optimised image */}
       <img src={fileHref(file)} alt={file.name||c('conversationImage',file.id+1)} loading="lazy"/></a>
     :<a key={file.id} className="file-chip" href={fileHref(file)} target="_blank" rel="noreferrer"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></a>)}</div>}
+   {/* The Agent's own reaction to the person's message (#1492), with its face. */}
+   <ReactionRow reaction={message.reaction} agent={conversation.agent_name} face={conversation.face} c={c}/>
    {/* Copy under a person's message (#1477), once it is sent: their own, or in a team chat a Member's, named. */}
    {!!message.body.trim()&&!message.posting&&<MessageActions user text={message.body} c={c} say={setSaid} open={isOn(index)}
     label={names&&message.author_name?c('messageActsTheirs',message.author_name,clock(message.created_at)):c('messageActsYours',clock(message.created_at))}/>}
@@ -242,10 +249,14 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
        folds, unless it landed while its person watched it being written. */}
    {(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} open={landing.landed(message.id)||landing.kept(message.id)} before={artifacts[index]} agent={message.author_name}/>}
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
+   {/* The reactions on the reply (#1492): its person's own, which they take off by pressing it, and its Agent's. */}
+   <ReactionRow reaction={reacting.shown(message.reaction)} agent={message.author_name} face={message.face||conversation.face} c={c}
+    remove={writer&&message.reaction?.row!==undefined?()=>reacting.react(message.reaction!,null):undefined}/>
    {/* The row under the Agent's words (#1477; group 6's): Copy, "Copy full response" when its Turn wrote them in several
-       parts, and Read aloud after them in a person's own Conversation (#1482). */}
+       parts, Read aloud after them in a person's own Conversation (#1482), and React where its reply can take one (#1492). */}
    {(!!message.body.trim()||!!message.parts?.length)&&<ReplyActions message={message} readable={writer&&readAloudable(message)} c={c} say={setSaid}
-    latest={message.id===readable?.id||(message.id===newest&&!working)} open={isOn(index)} label={c('messageActsReply',message.author_name,clock(message.created_at))}/>}
+    latest={message.id===readable?.id||(message.id===newest&&!working)} open={isOn(index)} label={c('messageActsReply',message.author_name,clock(message.created_at))}
+    react={writer&&message.reaction?.row!==undefined?{mine:reacting.shown(message.reaction)?.mine??null,label:c('messageReactTo',message.author_name,clock(message.created_at)),choose:mine=>reacting.react(message.reaction!,mine)}:undefined}/>}
    {/* A tool the Engine could not run because the Company's work sandbox is down (#398): one plain line under the reply,
        which the Conversation still gave. */}
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
@@ -304,11 +315,12 @@ function useOpenRow() {
 function SenderReading({reply}:{reply:number}) {
  return useReadingReply(reply)?<ReadingTag/>:null;
 }
-// The row under a reply (#1477, #1482; design-reference-conversation: .msg-acts): Copy, then Read aloud where it works
+// The row under a reply (#1477, #1482, #1492; design-reference-conversation: .msg-acts): Copy, then Read aloud where it works
 // (a person's own Conversation, a reply with words to speak). It shows in full on the newest reply and while it reads.
-function ReplyActions({message,readable,...row}:{message:ConversationMessage,readable:boolean,c:(key:string,...values:unknown[])=>string,say:(words:string)=>void,latest:boolean,open:boolean,label:string}) {
+function ReplyActions({message,readable,react,...row}:{message:ConversationMessage,readable:boolean,react?:{mine:Reaction|null,label:string,choose:(reaction:Reaction|null)=>void},c:(key:string,...values:unknown[])=>string,say:(words:string)=>void,latest:boolean,open:boolean,label:string}) {
  const reading=useReadingReply(message.id);
- return <MessageActions text={message.body} parts={message.parts} reading={reading} {...row}>{readable&&<ReadAloudButton reply={message.id} at={message.created_at}/>}</MessageActions>;
+ return <MessageActions text={message.body} parts={message.parts} reading={reading} {...row}>{readable&&<ReadAloudButton reply={message.id} at={message.created_at}/>}
+  {react&&<ReactButton mine={react.mine} label={react.label} c={row.c} choose={react.choose}/>}</MessageActions>;
 }
 
 // A Run its person stopped (#878; design-reference: stopRun's note): it stopped mid-reply, or before it replied, and

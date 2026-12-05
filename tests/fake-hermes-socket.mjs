@@ -351,6 +351,28 @@ export function chatSocket(settings,engine) {
    if(name==='help') return ok({output:`Available Commands\n${state.commands.map(each=>`/${each}`).join('\n')}`}),true;
    return ok({output:''}),true;
   }
+  // A reaction on one of the session's rows (docs/engine-probes/message-reactions.md, lines 1.2 to 1.8): kept in the row's
+  // display_metadata.reactions, one per author; another emoji replaces, the same one or null takes it off.
+  case 'message.react': {
+   const chat=chatOf(); if(!chat) return true;
+   const rowId=params.row_id;
+   if(rowId===undefined||rowId===null) return fail(4023,'row_id or newest_role required'),true;
+   let emoji=params.emoji;
+   if(emoji!==undefined&&emoji!==null&&!(emoji=String(emoji).trim())) return fail(4024,'emoji must be a non-empty string or null'),true;
+   const author=String(params.author||'user').trim();
+   if(!['user','agent'].includes(author)) return fail(4025,"author must be 'user' or 'agent'"),true;
+   const row=store(chat)?.messages.find(message=>message.id===Number(rowId));
+   if(!row) return fail(4040,'message not found in this session'),true;
+   const existing=Array.isArray(row.display_metadata?.reactions)?row.display_metadata.reactions:[];
+   const previous=existing.find(each=>each.author===author);
+   const reactions=existing.filter(each=>each.author!==author);
+   if(emoji&&previous?.emoji!==emoji) reactions.push({emoji,author,at:at()});
+   const rest={...row.display_metadata}; delete rest.reactions;
+   if(reactions.length) row.display_metadata={...rest,reactions};
+   else if(Object.keys(rest).length) row.display_metadata=rest;
+   else delete row.display_metadata;
+   return ok({row_id:Number(rowId),reactions}),true;
+  }
   // The pinned Engine lacks these (line 9.1).
   case 'session.model': case 'session.rewind':
    return fail(-32601,`unknown method: ${method} — not available on this Hermes backend`),true;

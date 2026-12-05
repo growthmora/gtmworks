@@ -155,5 +155,17 @@
   "movesPrompts": "رسايلك",
   "movesPromptsCount": "رسايلك · {0}",
   "movesHere": "{0} · انت هنا",
-  "movesClose": "اقفل"
+  "movesClose": "اقفل",
+  "messageReact": "اعمل رياكشن",
+  "messageReactTo": "رياكشن على رد {0} الساعة {1}",
+  "reactionGood": "تمام",
+  "reactionNotRight": "مش مظبوط",
+  "reactionLove": "عجبني",
+  "reactionDone": "اتعمل",
+  "reactionLooking": "ببص عليه",
+  "reactionIdea": "فكرة",
+  "reactionMine": "الرياكشن بتاعك: {0}. دوس عشان تشيله",
+  "reactionRemove": "دوس عشان تشيله",
+  "reactionAgent": "{0} عمل رياكشن: {1}",
+  "reactionClose": "اقفل"
 }

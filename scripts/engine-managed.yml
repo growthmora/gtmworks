@@ -67,6 +67,12 @@ skills:
 # Every Agent saves its notes by itself, as its Skills (#1483, ADR 0046).
 memory:
   write_approval: false
+# A person's reaction on a message of a private Conversation (#1492) reaches its Agent: Hermes keeps it on the message's
+# row and tells the Agent of it once, at the start of its next Turn on the Engine's socket, as Desktop's own switch does
+# (tui_gateway/methods_prompt.py _pending_reaction_notes; docs/engine-probes/message-reactions.md, section 3). Off, the
+# reaction is kept and shown, and the Agent never hears of it.
+display:
+  message_reactions: true
 # The tools no Agent gets (ADR 0018, lib/agent-toolsets.mjs noAgentGets), pinned so a write from the Owner's Hermes
 # dashboard (#871) cannot turn one on: the dashboard's toolset switch takes a toolset it turns on out of the profile's
 # disabled list (hermes_cli/tools_config.py _save_platform_tools), and its config pages write any key. This list is

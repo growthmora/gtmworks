@@ -13,6 +13,8 @@ import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
 import { agentWords, isCutRow, isStopRow, stoppedTurn } from './stopped-turn';
 import { speechParts } from './reply-speech.mjs';
+import { rowReactions } from './message-reactions.mjs';
+import { turnsOnSocket } from './conversation-start.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
@@ -99,6 +101,15 @@ const rowOf=(message?:SessionMessage)=>{
  const id=(message as {id?:unknown}|undefined)?.id;
  return typeof id==='number'&&Number.isSafeInteger(id)&&id>0?id:null;
 };
+// The reactions on a message as the Engine keeps them on its row (#1492, lib/message-reactions.mjs). An Agent's reply
+// carries its row, which its person reacts to, and what is on it; a person's message carries only the Agent's own
+// reaction: a person does not react to their own words (design-reference-conversation/NOTES.md, "The row under a message").
+const reactionOn=(message:SessionMessage|undefined,whose:'reply'|'person'):{reaction?:ConversationMessage['reaction']}=>{
+ const held=rowReactions(message?.display_metadata);
+ if(whose==='person') return held?.agent?{reaction:{mine:null,agent:held.agent}}:{};
+ const row=rowOf(message);
+ return row===null&&!held?{}:{reaction:{...(row!==null?{row}:{}),mine:held?.mine??null,agent:held?.agent??null}};
+};
 // Whether an Agent's message is a reply a person reads: words, or a file it names.
 const hasReply=(message:SessionMessage|undefined,profile:string)=>{ const {body,paths}=messageParts(message,profile); return !!body.trim()||paths.length>0; };
 // A Conversation's file (#880) is told by the message it is in and its place there: `i<message>-<n>` a person's n-th
@@ -164,7 +175,7 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
    if(summary.test(body)) { shown.push({id:idOf(message),author:'engine',author_name:'',body:summaryText(textOf(message.content)),created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); continue; }
    if(message.display_kind==='hidden'||kanbanNotice.test(body)) continue;
    const {files}=namedFiles(message,idOf(message),profile);
-   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{})}); }
+   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...reactionOn(message,'person')}); }
    continue;
   }
   const stoppedLater=(stopRow.get(turn)??-1)>index;
@@ -209,7 +220,7 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
    const steps=stepsBetween(all,turn,index);
    const {files,missed}=namedFiles(message,idOf(message),profile);
    shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,profile),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
-    ...(files.length?{files}:{}),...(missed.length?{missed}:{})});
+    ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...reactionOn(message,'reply')});
   }
  }
  return shown;
@@ -277,6 +288,10 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   const waits=messages.some(message=>message.author==='agent'&&message.files?.some(file=>(file as NamedFile).work));
   const stopped=waits&&(await target.engine.files.sandbox().catch(()=>null))?.state!=='running';
   messages=messages.map(message=>message.files?{...message,files:message.files.map(({work,...file}:NamedFile)=>stopped&&work&&message.author==='agent'?{...file,state:'notNow' as const}:file)}:message);
+  // A reaction is written on the Engine's socket (#1492): where the Company's Turns are not on it yet, what the Engine
+  // keeps is shown and none is offered.
+  if(messages.some(message=>message.reaction?.row!==undefined)&&!await turnsOnSocket(db,company).catch(()=>false))
+   messages=messages.map(({reaction,...message})=>reaction&&(reaction.mine||reaction.agent)?{...message,reaction:{mine:reaction.mine,agent:reaction.agent}}:message);
   const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns));
   let named=messages as ConversationMessage[];
   if(made) {

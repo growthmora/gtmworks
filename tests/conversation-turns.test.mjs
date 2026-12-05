@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { followTurns, forgetTurns, heldSession, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { followTurns, forgetTurns, heldSession, openTurn, openTurns, reactTurn, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -391,4 +391,41 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};
  assert.deepEqual(await openTurns(gone,{conversation,session:null}),{state:'unreachable'});
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
+});
+
+// #1492: a person's reaction on a message of their Conversation, kept by the Engine on the message's own row.
+test('a reaction on a reply is kept on its row of the session, replaced by another, taken off, and starts no Turn',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'REPLY Here are the three subject lines.'});
+ await ended(conversation);
+ const rows=fake.settings.sessions.get(session).messages;
+ const reply=rows.findLast(row=>row.role==='assistant'&&row.content);
+ const turns=turnEvents(conversation,0).length;
+ assert.deepEqual(await reactTurn({conversation,row:reply.id,emoji:'👍'}),{state:'reacted',reactions:[{emoji:'👍',author:'user'}]});
+ assert.deepEqual(reply.display_metadata.reactions.map(({emoji,author})=>({emoji,author})),[{emoji:'👍',author:'user'}]);
+ assert.deepEqual(await reactTurn({conversation,row:reply.id,emoji:'❤️'}),{state:'reacted',reactions:[{emoji:'❤️',author:'user'}]});
+ assert.deepEqual(await reactTurn({conversation,row:reply.id,emoji:null}),{state:'reacted',reactions:[]});
+ assert.equal(reply.display_metadata,undefined,'nothing is left on the row');
+ assert.equal(turnEvents(conversation,0).length,turns,'no Turn began');
+ assert.equal(openTurn(conversation),null);
+});
+
+test('a reaction on a row that is not the Conversation\'s session is refused, and one on a Conversation not open is not sent',async()=>{
+ const conversation=randomUUID(); const other=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const {session:theirs}=await openTurns(connection,{conversation:other,session:null});
+ await sendTurn({conversation:other,text:'REPLY theirs'});
+ await ended(other);
+ const row=fake.settings.sessions.get(theirs).messages.findLast(each=>each.role==='assistant').id;
+ assert.deepEqual(await reactTurn({conversation,row,emoji:'👍'}),{state:'missing'});
+ assert.equal(fake.settings.sessions.get(theirs).messages.find(each=>each.id===row).display_metadata,undefined);
+ assert.deepEqual(await reactTurn({conversation:randomUUID(),row,emoji:'👍'}),{state:'notOpen'});
+});
+
+test('opened only to react, a session the Engine does not hold is missing, and none is made for it',async()=>{
+ const conversation=randomUUID(); const sessions=fake.settings.sessions.size;
+ assert.deepEqual(await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`,make:false}),{state:'missing'});
+ assert.equal(fake.settings.sessions.size,sessions);
+ assert.equal(heldSession(conversation),null);
 });

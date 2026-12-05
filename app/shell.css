@@ -1489,6 +1489,65 @@ dialog.gw.modal:not([open]) { display: none; }
   .gw .msg-acts { opacity: 1; }
   .gw .msg-acts.is-shut:not(:focus-within) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
+/* #1492: reactions on a message (design-reference-conversation/6-acting-on-a-message.html, .rx-row, .rx, .rx-pick,
+   .rx-opt and .rx-grid). The chips are grey on purpose, each with its mark and its word. The person's own has the stronger
+   ring and, under the pointer or the keyboard, its mark becomes a cross over "Press to remove"; the Agent's carries its
+   small face and cannot be pressed. React opens the six over the row; on a phone they are a sheet in three columns. */
+.gw .rx-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.gw .turn--user .rx-row { justify-content: flex-end; }
+.gw .rx {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; min-height: 0; margin: 0; padding-block: 0; padding-inline: 8px 10px;
+  border: 0; border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); box-shadow: var(--gw-ring-hairline);
+  font: inherit; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 1; color: var(--gw-text-1); white-space: nowrap;
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), box-shadow var(--gw-dur-fast) var(--gw-ease-out), transform var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .rx .gw-icon { width: 14px; height: 14px; color: var(--gw-text-2); }
+.gw button.rx { cursor: pointer; }
+.gw button.rx:active { transform: scale(0.96); }
+.gw .rx.is-mine { box-shadow: var(--gw-ring-strong); }
+.gw .rx--agent { gap: 5px; padding-inline-start: 4px; cursor: default; }
+.gw .rx--agent > span[aria-hidden] { display: inline-flex; }
+.gw .rx__x, .gw .rx__tip { display: none; }
+.gw .rx.is-mine:focus-visible { background: var(--gw-bg-active); }
+.gw .rx.is-mine:focus-visible .rx__x { display: inline-block; color: var(--gw-text-1); }
+.gw .rx.is-mine:focus-visible .rx__ic { display: none; }
+.gw .rx.is-mine:focus-visible .rx__tip { display: block; }
+@media (hover: hover) {
+  .gw .rx.is-mine:hover { background: var(--gw-bg-active); }
+  .gw .rx.is-mine:hover .rx__x { display: inline-block; color: var(--gw-text-1); }
+  .gw .rx.is-mine:hover .rx__ic { display: none; }
+  .gw .rx.is-mine:hover .rx__tip { display: block; }
+}
+.gw .rx__tip {
+  position: absolute; bottom: calc(100% + 6px); inset-inline-start: 0; padding: 4px 8px; border-radius: var(--gw-r-xs); background: var(--gw-bg-pane);
+  box-shadow: var(--gw-block-ring), var(--gw-shadow-popover); font-size: var(--gw-fs-xs); line-height: 1.4; color: var(--gw-text-1); white-space: nowrap; pointer-events: none;
+}
+.gw .mact[aria-expanded="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw .msg-acts > .pop { position: absolute; z-index: 30; bottom: calc(100% + 4px); inset-inline-start: 0; }
+.gw .rx-pick {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; width: 408px; max-width: calc(100vw - 32px); padding: 4px; border-radius: var(--gw-r-md);
+  background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-2); box-shadow: var(--gw-shadow-popover); animation: gw-rise 120ms var(--gw-ease-out);
+}
+.gw .rx-opt {
+  display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 60px; margin: 0; padding: 8px 2px 6px; border: 0; border-radius: var(--gw-r-sm);
+  background: none; font: inherit; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 1.2; color: var(--gw-text-2); text-align: center; cursor: pointer;
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), box-shadow var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out), transform var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .rx-opt .gw-icon { width: 20px; height: 20px; color: var(--gw-text-1); }
+.gw .rx-opt:active { transform: scale(0.96); }
+.gw .rx-opt[aria-pressed="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); box-shadow: var(--gw-ring-strong); }
+@media (hover: hover) { .gw .rx-opt:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .rx-sheet { gap: 16px; padding-bottom: 24px; }
+.gw .rx-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.gw .rx-grid .rx-opt { min-height: 76px; background: var(--gw-bg-subtle); }
+.gw .rx-grid .rx-opt .gw-icon { width: 22px; height: 22px; }
+.gw .rx-grid .rx-opt[aria-pressed="true"] { background: var(--gw-bg-active); }
+.gw .rx-sheet__close { justify-self: center; min-height: 44px; }
+@media (prefers-reduced-motion: reduce) { .gw :is(.rx, .rx-opt) { transition: none; } .gw .rx-pick { animation: none; } }
+@media (max-width: 767px) {
+  .gw .rx { height: 32px; }
+  .gw .rx.is-mine::before { content: ""; position: absolute; inset: -6px 0; }
+}
 /* Any touch screen, a tablet's too, presses the row's 36px buttons over 44px (DESIGN.md's touch target). */
 @media (max-width: 767px), (pointer: coarse) {
   .gw .msg-acts { gap: 4px; }
