@@ -662,6 +662,7 @@
   "settingsAgentShown": "{0} now shows for {1}",
   "settingsAgentHidden": "{0} is hidden from {1}",
   "agentVisibilityFailed": "Couldn’t change who sees this agent. Try again.",
+  "agentVisibilityNotSent": "Not saved: no connection. Try again.",
   "settingsTeamHint": "Changes apply to the member right away. A contributor writes with the agents they’re allowed; a viewer only reads.",
   "settingsAskLead": "Ask {0} for an agent",
   "settingsAskAgent": "Ask for an agent",
