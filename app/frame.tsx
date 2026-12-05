@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { usePathname } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -34,6 +34,17 @@ export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,c
  const [shown,setShown]=useState(pathname);
  if(shown!==pathname) { setShown(pathname); setOpen(false); }
  const drawer=useRef<HTMLElement>(null); const shell=useRef<HTMLDivElement>(null);
+ // A press on a link in the drawer closes it too, wherever the link leads (#1456): a link to the page shown, or one that
+ // changes only the search ("New agent" from Chats, /chat?new=agent), keeps the pathname, and the drawer would stay over
+ // the page that answered the press. A press that opens the link elsewhere (a new tab or window, a download) leaves it
+ // open. The press is not asked whether it was prevented: lib/link hands it to Next's Link, which prevents every press it
+ // opens in place before it reaches here.
+ const closeOnLinkPress=(event:MouseEvent<HTMLElement>)=>{
+  const link=(event.target as Element).closest('a[href]');
+  if(!(link instanceof HTMLAnchorElement)||(link.target&&link.target!=='_self')||link.hasAttribute('download')) return;
+  if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey) return;
+  setOpen(false);
+ };
  // "N" (app/new-chat-key) closes the drawer, as a new page does.
  useEffect(()=>onComposerFocus(()=>setOpen(false)),[]);
  // On a narrow screen the open drawer covers the page: the page behind it (all but the menu button) is inert, so
@@ -84,7 +95,7 @@ export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,c
  return <div className={`gw app-layout bg-background${isChat?' is-chat':''}`}>
   {/* The page's title counts the unread Conversations (#1479, G67), whatever the list shows. */}
   <UnreadTitle/>
-  <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={covered?'dialog':undefined} aria-modal={covered||undefined}>{sidebar}</aside>
+  <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={covered?'dialog':undefined} aria-modal={covered||undefined} onClick={closeOnLinkPress}>{sidebar}</aside>
   <div className="scrim" hidden={!open} onClick={()=>setOpen(false)}/>
   <div ref={shell} className="shell"><DrawerContext value={value}>{children}</DrawerContext></div>
  </div>;
