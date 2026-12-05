@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { agentEngine, companyEngine, turnEnded } from '@/lib/engine/handle.mjs';
+import { agentEngine, companyEngine, turnEnded, turnRows } from '@/lib/engine/handle.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { liveLines, type LiveDelta, type LiveHeld, type LiveLine } from '@/lib/live-steps.mjs';
 import { runEnd, type RunEnd } from '@/lib/run-outcome.mjs';
@@ -220,8 +220,8 @@ export async function GET(request:NextRequest) {
 // written into the Activity log (`adopted`, a `{made}` line for the page when it changed a list); and the sign-in Hermes's
 // connections tool started (#1133), kept for the way back (`signIns`): the vendor's link comes back to gtmworks, the open
 // sign-in row it matches names the person, the Company and the Agent whose profile the tool ran in, and nothing of it is
-// told to the page. `run` names the Run whose turn it reads; a Turn's is the
-// session's last.
+// told to the page. `run` names the Run whose turn it reads; Turns on the socket name their messages' rows, and without
+// either the session's last turn is read.
 function sessionHooks(db:Database,{company,conversation,person,engine,session,run}:{company:string,conversation:string,person:string,engine:Engine,session:string|null,run?:string}) {
  const adopted=async():Promise<LiveMade|null>=>{
   if(!session) return null;
@@ -233,23 +233,25 @@ function sessionHooks(db:Database,{company,conversation,person,engine,session,ru
   const added=[...new Set([...made,...acts.added])];
   return added.length||acts.removed.length?{made:added,...(acts.removed.length?{removed:acts.removed}:{})}:null;
  };
- const signIns=async():Promise<void>=>{
+ // `rows`: the Engine's rows of the messages of the Turns to read (#1473), each read from its own message on.
+ const signIns=async(rows?:number[]):Promise<void>=>{
   if(!session) return;
-  await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,person,on:engine,...(run?{run}:{})}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
+  await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,person,on:engine,...(run?{run}:{}),...(rows?.length?{rows}:{})}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
  };
  return {adopted,signIns};
 }
 
 // The Conversation's open Turn on the Engine's socket, as its live lines (#1473). What the Turn did is kept as a Run's is,
-// by the same hooks: when one of the team tools' calls or a connections call ends, and when the Turn ends. A Turn that
-// ended in this process while nobody read it is kept when its person next opens the Conversation.
+// by the same hooks: when one of the team tools' calls or a connections call ends, and when the Turn ends. The Turns that
+// ended in this process while nobody read them are kept when their person next opens the Conversation; the sign-ins of
+// every Turn this process knows are read, each from its own message, so a queued Turn that began first hides none.
 function turnStream(request:NextRequest,db:Database,{company,conversation,person,session,engine,main=false}:{company:string,conversation:string,person:string,session:string|null,engine?:Engine,main?:boolean}) {
  const ended=new AbortController();
  request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
  const hooks=engine?sessionHooks(db,{company,conversation,person,engine,session}):null;
  const kept=async(controller:ReadableStreamDefaultController)=>{
   if(!hooks) return;
-  await hooks.signIns();
+  await hooks.signIns(turnRows(conversation));
   const made=main?await hooks.adopted():null;
   if(made) controller.enqueue(line(made));
  };
@@ -267,7 +269,7 @@ function turnStream(request:NextRequest,db:Database,{company,conversation,person
      const done=value.steps.filter(step=>[madeAgentTool,agentSettingTool,giveAppsTool,agentRemovalTool].includes(step.tool)&&step.state==='done').length;
      const signs=value.steps.filter(step=>step.tool===connectionsTool&&step.state==='done').length;
      if(done>doneCalls) { doneCalls=done; const made=main?await hooks.adopted():null; if(made) controller.enqueue(line(made)); }
-     if(signs>doneSignIns) { doneSignIns=signs; await hooks.signIns(); }
+     if(signs>doneSignIns) { doneSignIns=signs; await hooks.signIns(turnRows(conversation)); }
     }
     controller.enqueue(line(value));
    } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { followTurns, forgetTurns, openTurn, openTurns, sendTurn, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { followTurns, forgetTurns, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -283,6 +283,24 @@ test('a queued message\'s Turn, once it begins and is stopped, names the Engine\
  const end=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===second.turn);
  assert.equal(end.outcome,'stopped');
  assert.equal(end.row,fake.settings.sessions.get(session).messages.find(row=>row.role==='user'&&row.content===text).id);
+});
+
+test('each Turn names the Engine\'s row of its message, a queued one\'s too, so what each Turn did is read from its own',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ const rowOf=text=>fake.settings.sessions.get(session).messages.find(row=>row.role==='user'&&row.content===text).id;
+ assert.deepEqual(turnRows(conversation),[rowOf('DELAY 1\nREPLY first')],'the open Turn\'s row');
+ const second=await sendTurn({conversation,text:'DELAY 1\nREPLY second'});
+ assert.equal(second.state,'queued');
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>openTurn(conversation)===second.turn,'the queued Turn to begin');
+ await until(()=>turnRows(conversation).length===2,'the queued Turn\'s row');
+ assert.deepEqual(turnRows(conversation),[rowOf('DELAY 1\nREPLY first'),rowOf('DELAY 1\nREPLY second')],'the ended Turn\'s and the one running now');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ assert.deepEqual(turnRows(conversation),[rowOf('DELAY 1\nREPLY first'),rowOf('DELAY 1\nREPLY second')]);
 });
 
 test('a reader away while its Turn ends and two more begin still reads its Turn\'s end',async()=>{

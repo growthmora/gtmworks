@@ -712,6 +712,41 @@ test('a sign-in Hermes’s connections tool started is kept for its Agent and fi
  } finally { await fake.close(); }
 });
 
+// #1473: a Conversation's Turns on the Engine's socket name the Engine's row of each one's message. A Turn's sign-in is
+// read from the answers after its own message, though a queued Turn began after it before it was read, and the sign-ins
+// of the Turns that ended while nobody read them are kept when the person comes back. Of one App authorized in two of
+// those Turns, the later is the one kept; a Turn not named is never read.
+test('a socket Turn\'s sign-in is read by its message\'s row, though a later Turn began before it was read', async () => {
+ const fake=await engineServing(company);
+ try {
+  const profile=companyProfile(company);
+  makeProfile(fake,profile);
+  const signIns=[];
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns,agents:[leadRow]});
+  const conversation='40000000-0000-0000-0000-000000000003';
+  const said=Date.now()/1000-60;
+  const authorize=(at,name,state)=>({role:'tool',timestamp:at,tool_name:'manage_connections',content:JSON.stringify({targets:[{name,kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=${state}&redirect_uri=${encodeURIComponent(callbackOf(name))}`}]})});
+  const messages=[
+   {id:2,role:'user',timestamp:said-30,content:'an earlier Turn, not named'},
+   {...authorize(said-29,'unnamed-app','state-unnamed-0'),id:3},
+   {id:10,role:'user',timestamp:said,content:'connect my apps'},
+   {...authorize(said+1,'my-oauth','state-first-01'),id:11},
+   {...authorize(said+2,'other-app','state-other-02'),id:12},
+   {id:13,role:'assistant',timestamp:said+3,content:'Open the links.'},
+   {id:14,role:'user',timestamp:said+4,content:'the queued message'},
+   {id:15,role:'assistant',timestamp:said+5,content:'Done.'}];
+  const on=list=>({profile,sessions:{messages:async()=>({state:'found',messages:list})}});
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-3',person:owner,on:on(messages),rows:[10,14]}),['my-oauth','other-app'],'the first Turn\'s, though the queued one is the newest');
+  assert.deepEqual(signIns.map(row=>row.app),['my-oauth','other-app'],'never a Turn not named');
+  // A later Turn authorized my-oauth again: of the two, its link is the one kept.
+  const again=[...messages,{id:16,role:'user',timestamp:said+6,content:'once more'},{...authorize(said+7,'my-oauth','state-again-03'),id:17}];
+  const firstFlow=signIns.find(row=>row.app==='my-oauth').flow_id;
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-3',person:owner,on:on(again),rows:[10,14,16]}),['my-oauth']);
+  assert.notEqual(signIns.find(row=>row.app==='my-oauth').flow_id,firstFlow,'the later Turn\'s sign-in is kept');
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-3',person:owner,on:on(again),rows:[10,14,16]}),[],'each kept once');
+ } finally { await fake.close(); }
+});
+
 test('a no-sign-in server is on at once, and an OAuth server comes back through gtmworks like every app', async () => {
  const fake=await engineServing(company);
  try {
