@@ -120,3 +120,16 @@ test('the row speaks Egyptian Arabic', async () => {
  await expect.element(row.getByRole('button', { name: 'الرد كله اتنسخ' })).toBeVisible();
  await expect.element(row.getByRole('button', { name: 'انسخ آخر جزء' })).toBeVisible();
 });
+
+test('on a phone, tapping an older reply that is a file alone opens its row', async () => {
+ const { page } = await import('vitest/browser');
+ await page.viewport(390, 800);
+ const screen = await transcript(talk([asked, { ...reply, body: '', parts: ['Here is the report.'] }, { ...reply, id: 3, body: 'Anything else?' }]));
+ const row = screen.getByRole('toolbar', { name: /Mona’s/ }).first();
+ // The row under an older reply is out of sight on a phone until its person taps the reply.
+ await expect.element(row).toHaveClass(/is-shut/);
+ await userEvent.click((row.element() as HTMLElement).closest('li')!.querySelector('.sender bdi')!);
+ await expect.element(row).not.toHaveClass(/is-shut/);
+ await row.getByRole('button', { name: 'Copy full response' }).click();
+ expect(copied).toEqual(['Here is the report.']);
+});

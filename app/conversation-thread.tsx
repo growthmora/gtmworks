@@ -163,8 +163,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // The message whose row under it its person tapped open (#1477): on a phone the row shows under the latest reply and
  // under this one.
  const [tapped,setTapped]=useState<string|null>(null);
- // A link in a message opens it and leaves the row as it is.
- const tap=(key:string)=>(event:MouseEvent)=>{ if(!(event.target as Element).closest('a')) setTapped(open=>open===key?null:key); };
+ // A link or a button in a turn does its own work and leaves the row as it is.
+ const tap=(key:string)=>(event:MouseEvent)=>{ if(!(event.target as Element).closest('a,button,summary')) setTapped(open=>open===key?null:key); };
  const isOn=(index:number)=>tapped===drawn[index].element;
  const clock=(at:string)=>clockOf(at,language,zone,'2-digit');
  // What a Copy under a message last said, on one polite line a screen reader reads (#1477).
@@ -243,7 +243,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {message.kind==='answer'&&message.failed&&<p className="note" role="status">{c('conversationAnswerNotDelivered')}</p>}
    {message.kind==='note'&&<span className="queued" data-addressed>{c('conversationAddressed',message.to||'')}</span>}
    {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
-  </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${isOn(index)?' is-on':''}${rise(index)}`} data-author="agent" data-kind={message.kind}>
+  </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${isOn(index)?' is-on':''}${rise(index)}`} data-author="agent" data-kind={message.kind} onClick={tap(drawn[index].element)}>
    <div className="sender">{face(20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
     {/* Another Agent's message or reply in a team chat, and this Agent's own message to another (#1031): the other side
         named on the sender line, as the Engine's head names it, never the head itself. */}
@@ -251,7 +251,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {/* A Routine's result in the team chat (#1029): the Agent's own output, named as that Routine's. */}
     {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} className="sender__time"/></div>
    {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)}/>}
-   {message.body&&<div className="bubble bubble--agent" dir="auto" onClick={tap(drawn[index].element)}>{linked(message.body)}</div>}
+   {message.body&&<div className="bubble bubble--agent" dir="auto">{linked(message.body)}</div>}
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
    {/* Copy under the Agent's words (#1477), and "Copy full response" when its Turn wrote them in several parts. The
        latest reply's row stays at full strength. */}
