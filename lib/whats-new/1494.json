@@ -1,0 +1,6 @@
+{
+ "issue": 1494,
+ "date": "2026-12-05",
+ "en": { "title": "Attach any file, a link or a long paste to a message", "body": "In a chat that runs on your company’s Engine, a message can now carry PDFs, spreadsheets, documents and text files as well as images, added from “+”, dropped onto the chat or pasted, and links the agent reads when you send; a long paste becomes one attachment, and each one can be previewed before it goes." },
+ "ar": { "title": "ابعت أي ملف أو لينك أو نص طويل مع رسالتك", "body": "في الشات اللي شغال على المحرك بتاع شركتك، الرسالة بقت تشيل ملفات PDF وجداول ومستندات وملفات نصية جنب الصور، تضيفها من «+» أو تسحبها على الشات أو تلزقها، ولينكات الوكيل بيقراها لما تبعت؛ والنص الطويل اللي بتلزقه بيبقى مرفق واحد، وكل مرفق تقدر تشوفه قبل ما يتبعت." }
+}
