@@ -8,5 +8,9 @@ select json_build_object(
   and not has_function_privilege('authenticated','public.plan_board_files_to_erase()','execute')
   and not has_function_privilege('anon','public.plan_board_files_to_erase()','execute')
   and has_function_privilege('service_role','public.plan_board_files_erased(bigint)','execute')
-  and not has_function_privilege('authenticated','public.plan_board_files_erased(bigint)','execute')
+  and not has_function_privilege('authenticated','public.plan_board_files_erased(bigint)','execute'),
+ 'drops_reached_by_the_server_alone',has_table_privilege('service_role','public.plan_board_file_drops','insert')
+  and not has_table_privilege('authenticated','public.plan_board_file_drops','select')
+  and not has_table_privilege('authenticated','public.plan_board_file_drops','insert')
+  and not has_table_privilege('anon','public.plan_board_file_drops','insert')
 );

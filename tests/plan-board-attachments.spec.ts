@@ -150,6 +150,8 @@ test('through the gate, files go to the install\'s storage under the Company, ar
   expect(deleted.body.attachments.map((one:{id:string})=>one.id)).not.toContain(photo.body.attachment);
   await expect.poll(()=>stored()).not.toContain(attached.file);
   expect((await request.get(`${addon}/api/files/${attached.file}`)).status()).toBe(404);
+  // Deleted at once, nothing is left on the worker's list of files waiting to go.
+  expect(laneRows(`select count(*)::int as n from public.plan_board_file_drops where company_id='${company}'`)).toEqual([{n:0}]);
 
   const kinds=(await activity(request,board)).filter(entry=>entry.card===card).map(entry=>entry.kind);
   expect(kinds.slice(0,14)).toEqual(['card.cover_changed','card.attachment_deleted','card.cover_changed','card.cover_changed','card.cover_changed',

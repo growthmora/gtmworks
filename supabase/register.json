@@ -5,6 +5,10 @@
    "group": "people",
    "why": "Which Administrator asked to delete a Company's data of an Add-on; the Add-on erases it as its own role and marks it (#1367, ADR 0045)."
   },
+  "plan_board_file_drops": {
+   "group": "people",
+   "why": "A Plan board file whose attachment or sticker a person deleted, until it is gone from the install's storage: the gate deletes it at once and the worker retries what is left (#1375)."
+  },
   "agent_looks": {
    "group": "people",
    "why": "An Agent's Look: its face's colours and features, which only gtmworks draws."
@@ -516,7 +520,7 @@
   },
   "Plan board files": {
    "kind": "checks and corrects",
-   "does": "Deletes from the install's storage every Plan board file of a Company stored before its Plan board data was deleted, once the Add-on has erased its boards (#1375, #1367)."
+   "does": "Deletes from the install's storage the Plan board files whose delete did not finish at once, and every Plan board file of a Company stored before its Plan board data was deleted, once the Add-on has erased its boards (#1375, #1367)."
   },
   "Agent key waits": {
    "kind": "pushes to the Engine",

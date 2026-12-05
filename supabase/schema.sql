@@ -13368,6 +13368,18 @@ CREATE TABLE public.note_runs (
 ALTER TABLE public.note_runs OWNER TO postgres;
 
 --
+-- Name: plan_board_file_drops; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.plan_board_file_drops (
+    company_id uuid NOT NULL,
+    file uuid NOT NULL,
+    asked_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+ALTER TABLE public.plan_board_file_drops OWNER TO postgres;
+
+--
 -- Name: provider_names; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -14445,6 +14457,13 @@ ALTER TABLE ONLY public.people
     ADD CONSTRAINT people_pkey PRIMARY KEY (id);
 
 --
+-- Name: plan_board_file_drops plan_board_file_drops_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_file_drops
+    ADD CONSTRAINT plan_board_file_drops_pkey PRIMARY KEY (company_id, file);
+
+--
 -- Name: provider_names provider_names_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -14879,6 +14898,12 @@ CREATE INDEX note_runs_connection ON public.note_runs USING btree (connection_id
 --
 
 CREATE INDEX note_runs_open ON public.note_runs USING btree (note_id) WHERE (outcome IS NULL);
+
+--
+-- Name: plan_board_file_drops_asked; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX plan_board_file_drops_asked ON public.plan_board_file_drops USING btree (asked_at);
 
 --
 -- Name: reply_cards_channel_call; Type: INDEX; Schema: public; Owner: postgres
@@ -16338,6 +16363,13 @@ ALTER TABLE ONLY public.people
     ADD CONSTRAINT people_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id);
 
 --
+-- Name: plan_board_file_drops plan_board_file_drops_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_file_drops
+    ADD CONSTRAINT plan_board_file_drops_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
 -- Name: provider_names provider_names_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -17376,6 +17408,12 @@ CREATE POLICY permission_read ON public.role_permissions FOR SELECT TO authentic
 --
 
 CREATE POLICY person_read ON public.people FOR SELECT TO authenticated USING ((id = ( SELECT auth.uid() AS uid)));
+
+--
+-- Name: plan_board_file_drops; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.plan_board_file_drops ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: provider_names; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -21760,6 +21798,12 @@ GRANT SELECT(created_at) ON TABLE public.note_runs TO authenticated;
 --
 
 GRANT SELECT(closed_at) ON TABLE public.note_runs TO authenticated;
+
+--
+-- Name: TABLE plan_board_file_drops; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.plan_board_file_drops TO service_role;
 
 --
 -- Name: TABLE provider_names; Type: ACL; Schema: public; Owner: postgres

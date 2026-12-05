@@ -2,7 +2,7 @@
 // private bucket, at most 10 MiB, and a deleted Company's files erased by the worker up to its request.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dropFiles, erasePlanBoardFiles, fileType, readFile, storeFile } from '../lib/plan-board-files.mjs';
+import { dropFiles, dropForgottenFiles, erasePlanBoardFiles, fileType, forgetFiles, readFile, storeFile } from '../lib/plan-board-files.mjs';
 
 const company='10000000-0000-0000-0000-000000000001';
 const storage={url:'http://storage.test',key:'service-key'};
@@ -45,6 +45,9 @@ test('a file past 10 MiB is refused before anything is stored, and one the stora
 test('a type that is no plain media type is kept as bytes', () => {
  for(const type of [null,undefined,'','text','<script>/x','image/svg+xml\r\nx: y']) assert.equal(fileType(type),'application/octet-stream',String(type));
  assert.equal(fileType('application/pdf'),'application/pdf');
+ // At most 191 letters, as the Add-on's column keeps.
+ assert.equal(fileType(`${'a'.repeat(64)}/${'b'.repeat(126)}`),`${'a'.repeat(64)}/${'b'.repeat(126)}`);
+ assert.equal(fileType(`${'a'.repeat(64)}/${'b'.repeat(127)}`),'application/octet-stream');
  assert.equal(fileType('image/svg+xml'),'image/svg+xml');
 });
 
@@ -96,4 +99,48 @@ test('a Company whose files could not be deleted is not marked erased, so the ne
  const db={rpc:async(/** @type {string} */ name)=>{ rpcs.push(name); return {data:[{id:1,company_id:company,requested_at:'2026-12-01T00:00:00Z'}],error:null}; }};
  await assert.rejects(erasePlanBoardFiles(db,{storage,fetching}),/failed/);
  assert.deepEqual(rpcs,['plan_board_files_to_erase']);
+});
+
+/** A fake of the server's database client for public.plan_board_file_drops: its rows, and every call made of it. */
+function fakeDrops(rows=/** @type {{company_id:string,file:string,asked_at:string}[]} */([]),{failUpsert=false}={}) {
+ /** @type {string[]} */
+ const calls=[];
+ const table={
+  upsert:async(/** @type {any[]} */ added)=>{ calls.push('upsert'); if(failUpsert) return {error:{message:'down'}}; for(const row of added) if(!rows.some(one=>one.company_id===row.company_id&&one.file===row.file)) rows.push({...row,asked_at:new Date().toISOString()}); return {error:null}; },
+  delete:()=>({eq:(/** @type {string} */ _c,/** @type {string} */ company)=>({in:async(/** @type {string} */ _f,/** @type {string[]} */ files)=>{ calls.push('delete'); for(let index=rows.length-1;index>=0;index--) if(rows[index].company_id===company&&files.includes(rows[index].file)) rows.splice(index,1); return {error:null}; }})}),
+  select:()=>({lt:(/** @type {string} */ _a,/** @type {string} */ before)=>({order:()=>({limit:async()=>{ calls.push('select'); return {data:rows.filter(row=>row.asked_at<before),error:null}; }})})}),
+ };
+ return {rows,calls,db:{from:(/** @type {string} */ name)=>{ assert.equal(name,'plan_board_file_drops'); return table; }}};
+}
+const one='0b0a0000-0000-4000-8000-000000000001', two='0b0a0000-0000-4000-8000-000000000002';
+
+test('a file whose row is gone is listed, deleted, then taken off the list; one the storage refused stays listed', async () => {
+ const drops=fakeDrops();
+ const {calls,fetching}=fakeStorage();
+ await forgetFiles(company,[one,'../x',one],{storage,fetching,db:drops.db});
+ assert.deepEqual(drops.calls,['upsert','delete']);
+ assert.deepEqual(drops.rows,[]);
+ assert.deepEqual(JSON.parse(String(calls[0].init.body)),{prefixes:[`${company}/${one}`]});
+ const refusing=fakeStorage(()=>new Response('no',{status:500}));
+ await forgetFiles(company,[two],{storage,fetching:refusing.fetching,db:drops.db});
+ assert.deepEqual(drops.rows.map(row=>row.file),[two]);
+ // With the list out of reach the file is still deleted at once.
+ const down=fakeDrops([],{failUpsert:true});
+ const again=fakeStorage();
+ await forgetFiles(company,[one],{storage,fetching:again.fetching,db:down.db});
+ assert.equal(again.calls.length,1);
+ assert.deepEqual(down.calls,['upsert']);
+});
+
+test('the worker deletes the files listed more than a minute ago and takes them off the list, and leaves newer ones', async () => {
+ const now=Date.parse('2026-12-05T12:00:00Z');
+ const drops=fakeDrops([{company_id:company,file:one,asked_at:'2026-12-05T11:58:00.000Z'},{company_id:company,file:two,asked_at:'2026-12-05T11:59:30.000Z'}]);
+ const {calls,fetching}=fakeStorage();
+ assert.equal(await dropForgottenFiles(drops.db,{storage,fetching,now}),1);
+ assert.deepEqual(JSON.parse(String(calls[0].init.body)),{prefixes:[`${company}/${one}`]});
+ assert.deepEqual(drops.rows.map(row=>row.file),[two]);
+ // A delete the storage refuses keeps the row for the next pass.
+ const kept=fakeDrops([{company_id:company,file:one,asked_at:'2026-12-05T11:58:00.000Z'}]);
+ await assert.rejects(dropForgottenFiles(kept.db,{storage,fetching:fakeStorage(()=>new Response('no',{status:500})).fetching,now}),/failed/);
+ assert.equal(kept.rows.length,1);
 });

@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 86 |
+| Tables | 87 |
 |---|---|
-| people | 24 |
+| people | 25 |
 | install | 9 |
 | exception | 8 |
 | off | 45 |
@@ -42,11 +42,12 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (24)
+## Tables: people (25)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
 | `addon_erasures` | Which Administrator asked to delete a Company's data of an Add-on; the Add-on erases it as its own role and marks it (#1367, ADR 0045). |  |
+| `plan_board_file_drops` | A Plan board file whose attachment or sticker a person deleted, until it is gone from the install's storage: the gate deletes it at once and the worker retries what is left (#1375). |  |
 | `agent_looks` | An Agent's Look: its face's colours and features, which only gtmworks draws. |  |
 | `agent_permission_allowed` | Who allowed an Agent's command for good from a Conversation (#166): the entry is the Engine's, the person's choice is gtmworks's. |  |
 | `agent_reader_marks` | What each person did that changes an Agent's face for them alone: since when they saw its last failure, and when they last opened its chat. |  |
@@ -185,7 +186,7 @@ Made by the Add-on's own migrations in its own schema when its container starts 
 | Made Agents | copies from the Engine | Adds to the Company's list an Agent the main Agent made with the Engine's tool that no Conversation saw made, and writes each act of its team tools into the Activity log that the Conversation did not see (#885, #1134). | A written exception of ADR 0036 item 3 (#1100): an Agent needs its row in gtmworks for what is about people (its Look, who talks to it, who asked for it), and the pinned Engine tells nobody when its tool made one; the Activity log of an act the main Agent carried out is about a person, and the Engine's plugin keeps the act until gtmworks writes it. It goes when the Engine reports a made profile and tells gtmworks its acts. |
 | Provider accounts | copies from the Engine | Gives each Company's Engine its subscription accounts in the Owner's order, and copies each move the Engine made from one account to the next into the Activity log once (#621). | The Engine keeps only its last 100 moves and logs none of them for a person; a written exception of ADR 0036, it goes with the edits of item 7 once Hermes takes them. |
 | Held changes | serves the Activity log | Logs once a memory or Skill change whose log the app could not write (#370). |  |
-| Plan board files | checks and corrects | Deletes from the install's storage every Plan board file of a Company stored before its Plan board data was deleted, once the Add-on has erased its boards (#1375, #1367). |  |
+| Plan board files | checks and corrects | Deletes from the install's storage the Plan board files whose delete did not finish at once, and every Plan board file of a Company stored before its Plan board data was deleted, once the Add-on has erased its boards (#1375, #1367). |  |
 | Agent key waits | pushes to the Engine | Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys. It moves no Agent between profiles (#1058) and makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057). |  |
 
 ## Worker loops gone (1)

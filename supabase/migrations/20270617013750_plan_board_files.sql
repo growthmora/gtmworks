@@ -28,3 +28,18 @@ language sql security definer set search_path='' as $$
 $$;
 revoke all on function public.plan_board_files_erased(bigint) from public;
 grant execute on function public.plan_board_files_erased(bigint) to service_role;
+
+-- A file whose row the Add-on deleted (an attachment or a sticker upload), waiting to go from storage. The gate writes it
+-- here before it deletes the file and takes it off once the file is gone, so a delete the storage refused, or one cut off
+-- by the server stopping, is not lost: the worker deletes what is left here a minute later. Only the server's own key
+-- reaches it: a person who could name a file here could have another person's file deleted.
+create table public.plan_board_file_drops (
+ company_id uuid not null references public.companies(id) on delete cascade,
+ file uuid not null,
+ asked_at timestamptz not null default now(),
+ primary key (company_id,file)
+);
+create index plan_board_file_drops_asked on public.plan_board_file_drops(asked_at);
+alter table public.plan_board_file_drops enable row level security;
+revoke all on public.plan_board_file_drops from public,anon,authenticated,service_role;
+grant select,insert,delete on public.plan_board_file_drops to service_role;
