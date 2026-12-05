@@ -7,7 +7,6 @@
   width: min(560px, calc(100vw - 32px)); height: fit-content; max-height: min(820px, calc(100dvh - 48px)); overflow: visible;
 }
 .gw.modal.nc-dlg::backdrop { background: var(--gw-bg-scrim); }
-.gw.modal.nc-dlg:not([open]) { display: none; }
 .gw.modal.nc-dlg :where(h2, p) { margin: 0; letter-spacing: normal; text-transform: none; }
 .gw.modal.nc-dlg .modal__inner { display: flex; flex-direction: column; max-height: inherit; }
 .gw.modal.nc-dlg .modal__inner > * { flex: none; }

@@ -1,0 +1,6 @@
+{
+ "issue": 1437,
+ "date": "2026-12-04",
+ "en": { "title": "Two Administrators editing the same business line no longer erase each other", "body": "When someone saved a business line while you were editing it, your save is now refused instead of replacing their name and description: your words stay in the form, and the line as it is now shows under it so you can check it and save again." },
+ "ar": { "title": "اتنين أدمن بيعدّلوا نفس خط العمل مبقوش بيمسحوا كلام بعض", "body": "لو حد حفظ خط عمل وانت بتعدّله، الحفظ بتاعك بقى بيترفض بدل ما يمسح اسمه ووصفه: كلامك بيفضل في الفورم، والخط زي ما هو دلوقتي بيظهر تحته عشان تبص عليه وتحفظ تاني." }
+}
