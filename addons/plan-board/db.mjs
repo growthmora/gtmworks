@@ -820,6 +820,8 @@ export function boardStore(url) {
    const leaving=Boolean(by.person)&&idOf(personId)===by.person;
    const access=leaving?await accessOf(db,by,boardId,{lock:true}):await adderBoard(db,by,boardId);
    if(leaving&&!access.member) throw notFound();
+   // Nobody leaves a closed board either: it is kept as it was closed until it is reopened.
+   if(leaving&&access.closed) throw new Refused(409,'boardClosed');
    const [member]=await db.query(`select m.person_id as id,m.role,p.role as "companyRole" from plan_board.members m
     left join plan_board.people p on p.person_id=m.person_id and p.company_id=$3 where m.board_id=$1 and m.person_id=$2`,[access.id,idOf(personId),by.company]);
    if(!member) throw notFound();
@@ -1050,14 +1052,14 @@ export function boardStore(url) {
 
   /**
    * What an invite link of the Company leads to: the board's name and the role it gives the person who opened it (a
-   * Viewer of the Company an Observer), and whether they are on it already; the missing page for an address that is
+   * Viewer of the Company an Observer), whether they are on it already and whether it is closed; the missing page for an address that is
    * no live link. @param {Asker} by @param {string} token
    */
   invitation:(by,token)=>inCompany(by.company,async db=>{
-   const [link]=await db.query(`select l.board_id as board,b.name,l.role,m.role as member from plan_board.invite_links l join plan_board.boards b on b.id=l.board_id
+   const [link]=await db.query(`select l.board_id as board,b.name,l.role,m.role as member,b.closed_at is not null as closed from plan_board.invite_links l join plan_board.boards b on b.id=l.board_id
     left join plan_board.members m on m.board_id=l.board_id and m.person_id=$3::uuid where l.token=$1 and l.company_id=$2`,[String(token),by.company,by.person||null]);
    if(!link||!by.person) throw notFound();
-   return {board:link.board,name:link.name,role:actingRole(by.role,link.role),member:Boolean(link.member)};
+   return {board:link.board,name:link.name,role:actingRole(by.role,link.role),member:Boolean(link.member),closed:link.closed};
   }),
   /**
    * The person joins a board by its invite link, with the role it gives (a Viewer of the Company as an Observer). One
@@ -1067,8 +1069,10 @@ export function boardStore(url) {
    const linked='select board_id as board,role from plan_board.invite_links where token=$1 and company_id=$2';
    const [found]=await db.query(linked,[String(token),by.company]);
    if(!found||!by.person) throw notFound();
-   await db.query('select id from plan_board.boards where id=$1 for update',[found.board]);
+   const [locked]=await db.query('select closed_at from plan_board.boards where id=$1 for update',[found.board]);
    db.took(found.board);
+   // A closed board takes no one new by its link until it is reopened.
+   if(locked.closed_at) throw new Refused(409,'boardClosed');
    // Read again under the board's lock: a link deleted or given another role while this waited is the one there is now.
    const [link]=await db.query(linked,[String(token),by.company]);
    if(!link) throw notFound();
@@ -1090,6 +1094,8 @@ export function boardStore(url) {
    if(!by.person) throw notFound();
    const access=await accessOf(db,by,boardId,{lock:true});
    if(access.member) throw new Refused(409,'alreadyMember');
+   // A closed board is asked to join once it is reopened.
+   if(access.closed) throw new Refused(409,'boardClosed');
    const [asked]=await db.query(`insert into plan_board.join_requests(company_id,board_id,person_id) values($1,$2,$3)
     on conflict (board_id,person_id) do nothing returning person_id`,[by.company,access.id,by.person]);
    if(asked) await recordActivity(db,by,{board:access.id,kind:'join.asked',after:{person:by.person}});

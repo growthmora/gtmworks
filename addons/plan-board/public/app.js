@@ -1228,7 +1228,10 @@
 
     function drawBoardMenu() {
       if (!menuOpen || !board) return;
-      const focused = document.activeElement && drawer.contains(document.activeElement) ? document.activeElement.id : null;
+      const active = document.activeElement && drawer.contains(document.activeElement) ? document.activeElement : null;
+      const focused = active?.id || null;
+      // A field being typed in keeps where its caret was when the panel is drawn again by a change from elsewhere.
+      const caret = active && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
       const titles = { menu: 'boardMenu', about: 'aboutBoard', visibility: 'visibility', settings: 'boardSettings', activity: 'activityTitle', archived: 'archivedItems', copy: 'copyBoard', close: 'closeBoard', delete: 'deleteBoard' };
       const head = el('div', { class: 'panel-head' },
         menuPanel !== 'menu' ? el('button', { type: 'button', class: 'back', id: 'board-menu-back', text: `${rtl ? '›' : '‹'} ${t('back')}`, onclick: () => showPanel('menu') }) : null,
@@ -1238,7 +1241,7 @@
       ({ menu: drawMenuItems, about: drawAbout, visibility: drawVisibilityPanel, settings: drawSettings, activity: drawActivity, archived: drawArchive, copy: drawCopy, close: drawClose, delete: drawDelete })[menuPanel](body);
       if (menuSaid) body.append(el('p', { class: 'share-said', role: 'status', text: menuSaid }));
       drawer.replaceChildren(head, body);
-      if (focused) document.getElementById(focused)?.focus();
+      if (focused) { const again = document.getElementById(focused); again?.focus(); if (caret && again && typeof again.setSelectionRange === 'function') again.setSelectionRange(...caret); }
     }
 
     function drawMenuItems(body) {
@@ -1275,14 +1278,19 @@
         el('h3', { text: t('description') }));
       if (!canChange) { body.append(el('p', { class: 'description', dir: 'auto', text: board.description || t('noDescription') })); return; }
       const text = el('textarea', { id: 'board-description', rows: '6', maxlength: '16384', dir: 'auto', 'aria-label': t('description'), placeholder: t('descriptionPlaceholder') });
-      text.value = board.description ?? '';
+      // What is typed and not yet saved stays while the panel is drawn again; a description changed elsewhere shows
+      // only in a box not being edited.
+      const typed = document.getElementById('board-description');
+      const edited = typed && typed.value !== typed.dataset.from;
+      text.dataset.from = edited ? typed.dataset.from : board.description ?? '';
+      text.value = edited ? typed.value : board.description ?? '';
       body.append(text, el('button', { type: 'button', class: 'primary', id: 'save-description', text: t('save'), onclick: async () => {
         const description = text.value.trim();
         const before = board.description;
         board.description = description;
         const made = await write('PATCH', `boards/${boardId}`, { description });
         menuSaid = made ? t('descriptionSaved') : t('saveFailed');
-        if (!made) board.description = before;
+        if (!made) board.description = before; else text.dataset.from = text.value;
         drawBoardMenu();
       } }));
     }

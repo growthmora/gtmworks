@@ -114,14 +114,15 @@ function privatePage(at,board) {
 }
 /**
  * An invite link opened by a Member of the Company: the board it leads to and the role it gives them, and a button
- * that joins. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} token @param {{board:string,name:string,role:keyof typeof roleWords,member:boolean}} invitation
+ * that joins. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} token @param {{board:string,name:string,role:keyof typeof roleWords,member:boolean,closed?:boolean}} invitation
  */
 function invitationPage(at,token,invitation) {
  const t=wordsOf(at.language);
+ // A closed board takes no one by its link until it is reopened (#1381).
  const act=invitation.member?`<a class="button" href="b/${escape(invitation.board)}">${escape(t('openBoard',invitation.name))}</a>`
-  :`<form method="post" action="join/${escape(token)}"><button type="submit">${escape(t('joinBoard'))}</button></form>`;
+  :invitation.closed?'':`<form method="post" action="join/${escape(token)}"><button type="submit">${escape(t('joinBoard'))}</button></form>`;
  return page(at,invitation.name,`<main class="home closed"><a class="back" href="./">${escape(t('allBoards'))}</a><h1><bdi>${escape(invitation.name)}</bdi></h1>`
-  +`<p>${escape(invitation.member?t('alreadyOnBoard'):t('invitedAs',t(roleWords[invitation.role])))}</p>${act}</main>`);
+  +`<p>${escape(invitation.member?t('alreadyOnBoard'):invitation.closed?t('closedInvitation'):t('invitedAs',t(roleWords[invitation.role])))}</p>${act}</main>`);
 }
 
 /** @param {import('node:http').ServerResponse} response */
@@ -269,7 +270,12 @@ export function planBoardServer({key,store}) {
    try {
     if(reading) return send(invitationPage(at,invited[1],await store.invitation(by,invited[1])));
     if(request.method==='POST') return seeOther(`b/${(await store.join(by,invited[1])).board}`);
-   } catch(error) { if(error instanceof Refused&&error.status===404) return missing(response); throw error; }
+   } catch(error) {
+    if(error instanceof Refused&&error.status===404) return missing(response);
+    // Closed while its link was open: the link's page says so.
+    if(error instanceof Refused&&error.reason==='boardClosed') return seeOther(`join/${invited[1]}`);
+    throw error;
+   }
   }
   // A new board: made by its name, then opened at its own address. A Viewer makes none.
   if(request.method==='POST'&&path==='/boards') {

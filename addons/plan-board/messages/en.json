@@ -151,6 +151,7 @@
   "unstarBoard": "Unstar this board",
   "boardMenu": "Menu",
   "boardClosedSaid": "This board is closed. Reopen it to change it.",
+  "closedInvitation": "This board is closed. Its invite link works again once it is reopened.",
   "reopenBoard": "Reopen board",
   "deleteBoard": "Delete board…",
   "aboutBoard": "About this board",

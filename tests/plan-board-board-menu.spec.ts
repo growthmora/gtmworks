@@ -212,7 +212,18 @@ test('through the gate, a board is starred, watched, copied with or without its 
   expect(activityCount(bare.id)).toBe(3);
 
   // Closed by its Admin: read by everyone as it was, changed by no one, out of the boards list and in the closed ones.
+  const link=(await call(admin.request,'PUT',`boards/${board}/link`,{role:'member'})).body.token as string;
   expect((await call(admin.request,'PATCH',`boards/${board}`,{closed:true})).body).toEqual({id:board,closed:true});
+  // Nobody joins it, by its link or by asking, and nobody leaves it, while it is closed; its link's page says so.
+  const origin=new URL(admin.page.url()).origin;
+  const before=activityCount(board);
+  expect(await (await viewer.request.get(`${addon}/join/${link}`)).text()).toContain(en.closedInvitation);
+  const joined=await viewer.request.post(`${addon}/join/${link}`,{maxRedirects:0,headers:{origin}});
+  expect([joined.status(),joined.headers().location?.endsWith(`join/${link}`)]).toEqual([303,true]);
+  expect((await call(viewer.request,'POST',`boards/${board}/requests`)).body).toEqual({error:'boardClosed'});
+  expect((await call(member.request,'DELETE',`boards/${board}/members/${people.manager}`)).body).toEqual({error:'boardClosed'});
+  expect(laneRows(`select count(*)::int as n from plan_board.members where board_id='${board}'`)).toEqual([{n:2}]);
+  expect(activityCount(board)).toBe(before);
   const closed=(await call(member.request,'GET',`boards/${board}`)).body;
   expect([closed.closed,closed.you.mayComment,closed.lists.length]).toEqual([true,false,2]);
   for(const [method,path,body] of [['POST',`boards/${board}/lists`,{name:'No'}],['PATCH',`lists/${ideas.id}`,{name:'No'}],['POST',`lists/${ideas.id}/cards`,{name:'No'}],
@@ -350,7 +361,15 @@ for(const language of ['en','ar'] as const) {
    await openPanel(inner,t,'about');
    await expect(inner.getByRole('dialog',{name:t.aboutBoard})).toBeVisible();
    await expect(inner.locator('.about-admins')).toContainText('مراجع');
-   await inner.getByRole('textbox',{name:t.description}).fill('What we post in December.');
+   // What is typed stays, with its caret, while a change from someone else draws the panel again.
+   const description=inner.getByRole('textbox',{name:t.description});
+   await description.fill('What we post');
+   expect((await call(member.request,'POST',`lists/${done}/cards`,{name:'Meanwhile'})).status).toBe(201);
+   await expect(inner.locator('.card',{hasText:'Meanwhile'})).toBeVisible();
+   await expect(description).toHaveValue('What we post');
+   await expect(description).toBeFocused();
+   await page.keyboard.type(' in December.');
+   await expect(description).toHaveValue('What we post in December.');
    await inner.locator('#save-description').click();
    await expect(inner.getByText(t.descriptionSaved)).toBeVisible();
 
@@ -408,9 +427,10 @@ for(const language of ['en','ar'] as const) {
    // Many at once: both lists' cards archived from their menus, then all chosen and restored together.
    await call(admin.request,'POST',`lists/${done}/archive-cards`,{which:'all'});
    await call(admin.request,'POST',`lists/${ideas}/archive-cards`,{which:'complete'});
-   await expect(inner.locator('.archive-items li')).toHaveCount(2);
+   // Done's two (the card restored above and the one added while the description was typed) and Ideas' complete one.
+   await expect(inner.locator('.archive-items li')).toHaveCount(3);
    await inner.locator('#archive-all').check();
-   await expect(inner.getByText(fill(t.chosenCount,2))).toBeVisible();
+   await expect(inner.getByText(fill(t.chosenCount,3))).toBeVisible();
    await inner.locator('#restore-chosen').click();
    await expect(inner.getByText(t.noArchivedCards)).toBeVisible();
    await expect(card('Finished')).toBeVisible();
