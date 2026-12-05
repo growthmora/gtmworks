@@ -193,9 +193,20 @@ test('a step past its limit is stopped and red, naming the processes still runni
   assert.ok(Date.now() - started < 15000, 'the run returns soon after the limit');
   assert.deepEqual(results, [{ name: 'node', result: 'failure' }, { name: 'lint', result: 'success' }]);
   const text = written.join('');
-  assert.match(text, /^fast node: still running after 1 s, its limit: stopped\. What ran under it:$/m);
+  assert.match(text, /^fast node: still running 1 s after the run began, its limit: stopped\. What ran under it:$/m);
   assert.match(text, /# stuck-step/);
   assert.match(text, /tests\/stuck\.test\.mjs started/);
+});
+
+test('a slow gate leaves the steps after it less time, so no step outlives the run\'s limit', async () => {
+  const { write } = quiet();
+  const started = Date.now();
+  const results = await run([
+    { name: 'discovery', command: 'sleep 1.5', gate: true },
+    { name: 'node', command: 'exec sleep 30' },
+  ], { write, env: {}, limit: 2000 });
+  assert.deepEqual(results, [{ name: 'discovery', result: 'success' }, { name: 'node', result: 'failure' }]);
+  assert.ok(Date.now() - started < 3000, 'the node step is stopped at the run\'s limit, not a whole limit after the gate');
 });
 
 test('a step\'s limit ends before the fast job\'s, with room for the job\'s setup, so its listing reaches the log', async () => {

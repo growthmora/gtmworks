@@ -28,8 +28,9 @@ export const steps = [
   { name: 'components', command: '{ [ "${CI:-}" = true ] || npx playwright install chromium; } && npm run test:components -- --reporter=default ${GITHUB_ACTIONS:+--reporter=github-actions}', yields: true },
 ];
 
-// A step still running after this long is stopped and red, and its log lists what still ran under it (#1635). The
-// slowest step, components, ends in about two minutes on CI's runner; a node step of a push to main once hung for six
+// A step still running this long after the run began is stopped and red, and its log lists what still ran under it
+// (#1635). One deadline for the whole run, so a slow gate leaves the steps after it less time, never more than the job
+// has. The slowest step, components, ends in about two minutes on CI's runner; a node step of a push to main once hung for six
 // hours, and its log named nothing, since a step's output is printed when it ends. The fast job's own limit leaves room
 // for its setup after this one, so the listing is seen (tests/ci-fast.test.mjs).
 export const stepLimit = 20 * 60 * 1000;
@@ -49,10 +50,11 @@ const infrastructure = output => output.split('\n').some(line => fatal.some(rule
 const seconds = started => ((Date.now() - started) / 1000).toFixed(1);
 
 /**
- * Runs the `gate` steps, then, when they passed, every other step at once; when one failed the others are skipped. Prints each step's output when it ends. A step still running after `limit` ms is stopped and red. Resolves to [{ name, result }] in step order.
+ * Runs the `gate` steps, then, when they passed, every other step at once; when one failed the others are skipped. Prints each step's output when it ends. A step still running `limit` ms after the run began is stopped and red. Resolves to [{ name, result }] in step order.
  */
 export async function run(list, { skip = [], env = process.env, write = text => process.stdout.write(text), limit = stepLimit } = {}) {
   const github = env.GITHUB_ACTIONS === 'true';
+  const deadline = Date.now() + limit;
   const running = new Set();
   const failed = [];
   const show = (name, result, output, started, code) => {
@@ -101,11 +103,11 @@ export async function run(list, { skip = [], env = process.env, write = text => 
       // Past its limit the step's whole session is killed. A process that left the session can still hold the step's
       // output open, so the step ends a moment later whether or not its output has closed.
       const timer = setTimeout(() => {
-        pastLimit = `fast ${name}: still running after ${Math.round(limit / 1000)} s, its limit: stopped. What ran under it:\n${listSession(child.pid)}Its output until then:\n`;
+        pastLimit = `fast ${name}: still running ${Math.round(limit / 1000)} s after the run began, its limit: stopped. What ran under it:\n${listSession(child.pid)}Its output until then:\n`;
         log?.write(pastLimit);
         killSession(child.pid);
         grace = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); end(null, 'SIGKILL'); }, 2000);
-      }, limit);
+      }, Math.max(0, deadline - Date.now()));
     });
   };
   const gates = new Map(list.filter(step => step.gate).map(step => [step.name, start(step)]));
