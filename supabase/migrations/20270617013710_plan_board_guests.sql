@@ -20,6 +20,17 @@ alter table public.company_guests enable row level security;
 revoke all on public.company_guests from public, anon, authenticated, service_role;
 comment on table public.company_guests is 'A Guest of a Company: a person with no Role there, invited to Plan boards alone (#1371, ADR 0045).';
 
+-- Someone who becomes a Member of the Company, however they join, is a Guest there no longer: their Role is their
+-- standing, and a later removal leaves them with none rather than a Guest standing again.
+create function public.member_ends_guest() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ update public.company_guests set removed_at=now() where company_id=new.company_id and person_id=new.person_id and removed_at is null;
+ return null;
+end $$;
+revoke all on function public.member_ends_guest() from public, anon, authenticated, service_role;
+create trigger member_ends_guest after insert or update of removed_at on public.members
+ for each row when (new.removed_at is null) execute function public.member_ends_guest();
+
 -- A Guest link: an invite link of its own kind, with no Role (a Guest has none) and the email the board Admin typed for
 -- its label, made by the Add-on for a board Admin (plan_board_guest_link). It is claimed on /join as any invite link is.
 alter table public.company_links drop constraint company_links_kind_check;
@@ -50,10 +61,12 @@ $$;
 revoke all on function public.guest_companies() from public;
 grant execute on function public.guest_companies() to authenticated;
 
--- The Add-ons on for a Company, now answered for its Guests too: the Plan board is what a Guest reaches.
+-- The Add-ons on for a Company, now answered for its Guests too, of the Plan board alone: it is all a Guest reaches, and
+-- which other Add-ons the Company has on is not theirs to know.
 create or replace function public.addons_on(c uuid) returns text[] language sql stable security definer set search_path='' as $$
  select coalesce(array_agg(a.addon order by a.addon),'{}') from public.company_addons a join public.install_addons i on i.addon=a.addon
-  where a.company_id=c and a.turned_on and i.version is not null and (public.is_member(c) or public.is_company_guest(c));
+  where a.company_id=c and a.turned_on and i.version is not null
+   and (public.is_member(c) or (a.addon='plan-board' and public.is_company_guest(c)));
 $$;
 
 -- A Guest link made for a board Admin. The Add-on decides who is a board's Admin and calls this as its own role; here the
@@ -80,7 +93,8 @@ revoke all on function public.plan_board_guest_link(uuid,uuid,text,text) from pu
 grant execute on function public.plan_board_guest_link(uuid,uuid,text,text) to plan_board;
 
 -- A Guest's standing ended by a Company Administrator, from the Plan board's Guests page. The Add-on takes them off its
--- boards in the same transaction; here the Administrator is checked again. Whether it ended anything is answered.
+-- boards in the same transaction; here the Administrator is checked again. Every Guest link still open for their email is
+-- cancelled with it, so a link sent before the removal brings no one back. Whether it ended anything is answered.
 create function public.plan_board_end_guest(c uuid, guest uuid, administrator uuid) returns boolean
 language plpgsql security definer set search_path='' as $$
 declare named text;
@@ -89,6 +103,9 @@ begin
   raise exception 'guestRemoveNotAllowed' using errcode='42501'; end if;
  update public.company_guests set removed_at=now(),removed_by=administrator where company_id=c and person_id=guest and removed_at is null;
  if not found then return false; end if;
+ update public.company_links l set cancelled_at=now()
+  where l.company_id=c and l.kind='guest' and l.used_at is null and l.cancelled_at is null
+   and lower(l.label)=(select lower(u.email) from auth.users u where u.id=guest);
  select p.name into named from public.people p where p.id=guest;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,person_id,action,details,source,source_id,created_at)
   values(c,administrator,'person',(select name from public.people where id=administrator),'member',guest,'guest_removed',

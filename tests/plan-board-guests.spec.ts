@@ -124,6 +124,9 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   // and the role it gives. The invitation is in the activity its Admins read, and in no one else's.
   expect(laneRows(`select kind,role,label,used_at is null as unused,made_by from public.company_links where kind='guest'`)).toEqual([{kind:'guest',role:null,label:email,unused:true,made_by:people.reviewer}]);
   expect(laneRows(`select board_id,role,email from plan_board.guest_invitations`)).toEqual([{board_id:board,role:'member',email}]);
+  // A second invitation for the same email, to another board, waits on a link of its own: claiming one link puts them on
+  // its board alone, and the other link still waits.
+  const pending=secretOf((await call(admin.request,'POST',`boards/${publicBoard}/guests`,{email,role:'observer'})).body.link);
   expect(laneRows(`select count(*)::int as n from public.company_links where secret_hash like '%${secret}%'`)[0].n).toBe(0);
   expect((await call(admin.request,'GET',`boards/${board}/activity`)).body.map((entry:{kind:string})=>entry.kind)).toContain('guest.invited');
   expect((await call(member.request,'GET',`boards/${board}/activity`)).body.map((entry:{kind:string})=>entry.kind)).not.toContain('guest.invited');
@@ -152,7 +155,7 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect((await call(guest,'GET','boards')).body.map((one:{id:string})=>one.id)).toEqual([board]);
   expect((await call(guest,'GET',`boards/${board}`)).body.you).toEqual({role:'member',member:true});
   expect(laneRows(`select kind,after from plan_board.activity where board_id='${board}' and kind='member.joined'`)).toEqual([{kind:'member.joined',after:{person:guestId,role:'member',guest:true}}]);
-  expect(laneRows('select count(*)::int as n from plan_board.guest_invitations')[0].n).toBe(1);
+  expect(laneRows('select board_id,email from plan_board.guest_invitations order by email')).toEqual([{board_id:companyBoard,email:'later@example.com'},{board_id:publicBoard,email}]);
   expect((await call(guest,'POST',`boards/${board}/lists`,{name:'From Sara'})).status).toBe(201);
   expect((await call(guest,'POST',`lists/${list}/cards`,{name:'First draft'})).status).toBe(201);
   // What a Member of the board may not do, a Guest may not either; and they make no board of the Company.
@@ -179,16 +182,17 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
    expect((await guest.get(path,{maxRedirects:0})).status(),path).toBe(404);
   }
   // Its API routes refuse them, and the Agents never reach them: no Agent of the Company is listed or opened.
-  for(const path of [`/api/hermes-agents?company=${company}`,`/api/sidebar?company=${company}`,`/api/company-apps?company=${company}`,`/api/conversations?company=${company}`]) {
+  // Each answers as it answers anyone outside the Company: the missing page, or the Apps' own refusal (403 appsNotAllowed).
+  for(const [path,status] of [[`/api/hermes-agents?company=${company}`,404],[`/api/sidebar?company=${company}`,404],[`/api/company-apps?company=${company}`,403],[`/api/conversations?company=${company}`,404]] as const) {
    const refused=await guest.get(path,{maxRedirects:0});
-   expect(refused.status(),path).toBeGreaterThanOrEqual(400);
+   expect(refused.status(),path).toBe(status);
    expect(await refused.text(),path).not.toMatch(/Lead|"agents?"\s*:\s*\[\s*\{/);
   }
   // Its sockets too: the Agents' board's stream, the Engine dashboard's, and the Plan board's of a board they are not on.
   const cookie=await cookieOf(guestContext);
   // The Agents' board's stream answers a refusal as its close code, 4404, once upgraded, and sends nothing first.
   expect(await closedWith(`/api/board/events?company=${company}`,cookie)).toEqual({messages:0,code:4404});
-  expect(await upgrade(`${origin()}/c/rs-learning/hermes/api/ws`,cookie)).not.toBe(101);
+  expect(await upgrade(`${origin()}/c/rs-learning/hermes/api/ws`,cookie)).toBe(404);
   for(const other of [companyBoard,publicBoard]) expect(await upgrade(`${origin()}${addon}/live?board=${other}`,cookie),other).toBe(404);
   expect(await upgrade(`${origin()}${addon}/live?board=${board}`,cookie)).toBe(101);
   // The database answers them nothing of the Company's own rows either.
@@ -232,11 +236,23 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect(laneRows(`select count(*)::int as n from plan_board.members where person_id='${guestId}'`)[0].n).toBe(0);
   expect(laneRows(`select board_id,kind from plan_board.activity where kind='member.removed' and before->>'person'='${guestId}' order by board_id`)).toEqual([board,companyBoard].sort().map(one=>({board_id:one,kind:'member.removed'})));
   expect(laneRows(`select action,actor_id from public.company_log where action like 'guest_%' order by id`)).toEqual([
-   {action:'guest_link_made',actor_id:people.reviewer},{action:'guest_link_used',actor_id:guestId},{action:'guest_link_made',actor_id:people.reviewer},{action:'guest_removed',actor_id:people.omar}]);
+   {action:'guest_link_made',actor_id:people.reviewer},{action:'guest_link_made',actor_id:people.reviewer},{action:'guest_link_used',actor_id:guestId},{action:'guest_link_made',actor_id:people.reviewer},{action:'guest_removed',actor_id:people.omar}]);
+  // The link that still waited for their email is cancelled with their standing, and its invitation is gone: it brings no
+  // one back. Another email's invitation stays.
+  expect((await (await browser.newContext()).request.post('/join/submit',{form:{code:pending,check:'1'},maxRedirects:0})).status()).toBe(410);
+  expect(laneRows('select email from plan_board.guest_invitations')).toEqual([{email:'later@example.com'}]);
   for(const path of [`${addon}`,`${addon}/b/${board}`,`${addon}/api/me`,`${frame}/b/${board}`]) expect((await guest.get(path,{maxRedirects:0})).status(),path).toBe(404);
   expect(await upgrade(`${origin()}${addon}/live`,cookie)).toBe(404);
   expect(await call(owner.request,'DELETE',`guests/${guestId}`)).toEqual({status:404,body:{error:'notFound'}});
   expect(await call(owner.request,'GET','guests')).toEqual({status:200,body:[]});
+  // Someone who was a Guest and becomes a Member is a Guest no longer, so a later removal leaves them with no standing.
+  query(`update public.company_guests set removed_at=null,removed_by=null where person_id='${guestId}'`);
+  expect(guestStanding(email)?.active).toBe(true);
+  query(`insert into public.members(company_id,person_id,role) values('${company}','${guestId}','contributor')`);
+  expect(guestStanding(email)?.active).toBe(false);
+  query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${guestId}'`);
+  expect(await call(owner.request,'GET','guests')).toEqual({status:200,body:[]});
+  expect((await guest.get(`${addon}/api/me`,{maxRedirects:0})).status()).toBe(404);
  } finally { for(const context of contexts) await context.close(); }
 });
 

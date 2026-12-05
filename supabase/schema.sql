@@ -126,7 +126,8 @@ CREATE FUNCTION public.addons_on(c uuid) RETURNS text[]
     SET search_path TO ''
     AS $$
  select coalesce(array_agg(a.addon order by a.addon),'{}') from public.company_addons a join public.install_addons i on i.addon=a.addon
-  where a.company_id=c and a.turned_on and i.version is not null and (public.is_member(c) or public.is_company_guest(c));
+  where a.company_id=c and a.turned_on and i.version is not null
+   and (public.is_member(c) or (a.addon='plan-board' and public.is_company_guest(c)));
 $$;
 
 ALTER FUNCTION public.addons_on(c uuid) OWNER TO postgres;
@@ -7433,6 +7434,21 @@ $$;
 ALTER FUNCTION public.may_use_lead_tools(c uuid, agent uuid, person uuid) OWNER TO postgres;
 
 --
+-- Name: member_ends_guest(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.member_ends_guest() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ update public.company_guests set removed_at=now() where company_id=new.company_id and person_id=new.person_id and removed_at is null;
+ return null;
+end $$;
+
+ALTER FUNCTION public.member_ends_guest() OWNER TO postgres;
+
+--
 -- Name: member_turns_team(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -8193,6 +8209,9 @@ begin
   raise exception 'guestRemoveNotAllowed' using errcode='42501'; end if;
  update public.company_guests set removed_at=now(),removed_by=administrator where company_id=c and person_id=guest and removed_at is null;
  if not found then return false; end if;
+ update public.company_links l set cancelled_at=now()
+  where l.company_id=c and l.kind='guest' and l.used_at is null and l.cancelled_at is null
+   and lower(l.label)=(select lower(u.email) from auth.users u where u.id=guest);
  select p.name into named from public.people p where p.id=guest;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,person_id,action,details,source,source_id,created_at)
   values(c,administrator,'person',(select name from public.people where id=administrator),'member',guest,'guest_removed',
@@ -15284,6 +15303,12 @@ CREATE TRIGGER member_audit_company_log AFTER INSERT ON public.member_audit FOR 
 CREATE TRIGGER member_audit_trigger AFTER INSERT OR DELETE OR UPDATE ON public.members FOR EACH ROW EXECUTE FUNCTION public.audit_member();
 
 --
+-- Name: members member_ends_guest; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER member_ends_guest AFTER INSERT OR UPDATE OF removed_at ON public.members FOR EACH ROW WHEN ((new.removed_at IS NULL)) EXECUTE FUNCTION public.member_ends_guest();
+
+--
 -- Name: members member_guard; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -20037,6 +20062,12 @@ REVOKE ALL ON FUNCTION public.may_tell_agent_rules(c uuid, agent uuid, person uu
 --
 
 REVOKE ALL ON FUNCTION public.may_use_lead_tools(c uuid, agent uuid, person uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION member_ends_guest(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.member_ends_guest() FROM PUBLIC;
 
 --
 -- Name: FUNCTION member_turns_team(); Type: ACL; Schema: public; Owner: postgres

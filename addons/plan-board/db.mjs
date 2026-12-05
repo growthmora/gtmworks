@@ -904,7 +904,8 @@ export function boardStore(url) {
    */
   inviteGuest:(by,boardId,body)=>inCompany(by.company,async db=>{
    const access=await boardFor(db,by,boardId,'admin');
-   const role=typeof body.role==='string'&&body.role==='admin'?(()=>{ throw new Refused(400,'guestNotAdmin'); })():roleOf(body.role,['member','observer']);
+   if(body.role==='admin') throw new Refused(400,'guestNotAdmin');
+   const role=roleOf(body.role,['member','observer']);
    const email=emailOf(body.email);
    const [known]=await db.query('select 1 from plan_board.people where email=$1 and company_id=$2',[email,by.company]);
    if(known) throw new Refused(409,'personInCompany');
@@ -961,7 +962,7 @@ export function boardStore(url) {
    */
   removeGuest:(by,personId)=>inCompany(by.company,async db=>{
    if(by.role!=='owner') throw new Refused(403,'adminOnly');
-   const [found]=await db.query(`select person_id as id from plan_board.people where person_id=$1 and company_id=$2 and role='guest'`,[idOf(personId),by.company]);
+   const [found]=await db.query(`select person_id as id,email from plan_board.people where person_id=$1 and company_id=$2 and role='guest'`,[idOf(personId),by.company]);
    if(!found) throw notFound();
    const on=await db.query('select board_id as board from plan_board.members where person_id=$1 and company_id=$2 order by board_id',[found.id,by.company]);
    for(const {board} of on) {
@@ -970,6 +971,10 @@ export function boardStore(url) {
     const [gone]=await db.query('delete from plan_board.members where board_id=$1 and person_id=$2 returning role',[board,found.id]);
     if(gone) await recordActivity(db,by,{board,kind:'member.removed',before:{person:found.id,role:gone.role,guest:true}});
    }
+   // Invitations still waiting for them, by a link they claimed or one sent to their email, go too: gtmworks cancels those
+   // links with the standing, and a later Guest link puts them on its own board alone.
+   await db.query(`delete from plan_board.guest_invitations where company_id=$1
+    and (email=$2 or link_id in (select id from plan_board.guest_links where used_by=$3))`,[by.company,found.email,found.id]);
    try { await db.query('select public.plan_board_end_guest($1,$2,$3)',[by.company,found.id,by.person]); }
    catch(error) { if(/** @type {{code?:string}} */(error).code==='42501') throw new Refused(403,'adminOnly'); throw error; }
    return {id:found.id};

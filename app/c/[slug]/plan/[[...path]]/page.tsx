@@ -20,6 +20,11 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
  const {slug,path=[]}=await params;
  const query=new URLSearchParams(Object.entries(await searchParams).flatMap(([name,value])=>(Array.isArray(value)?value:value===undefined?[]:[value]).map(one=>[name,one]))).toString();
  const page=`${path.map(segment=>`/${encodeURIComponent(segment)}`).join('')}${query?`?${query}`:''}`;
+ /** The frame with nothing of the Company around it: a Guest's, or a public board's read signed out. */
+ const alone=async()=>{
+  const {t}=await getI18n();
+  return <div className="h-dvh"><PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page}/></div>;
+ };
  const reader=await companyReader(slug);
  if(reader&&!reader.company&&planBoardRuns()) {
   const db=await supabase();
@@ -28,14 +33,10 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
    // Their boards' list, and a board they are on; any other address is the missing page, as inside.
    const theirs=path.length===0||(path.length===2&&path[0]==='b'&&await planBoardGuestReads(db,slug,reader.user.id,path[1]));
    if(!theirs) notFound();
-   const {t}=await getI18n();
-   return <div className="h-dvh"><PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page}/></div>;
+   return alone();
   }
  }
- if(!reader?.company&&path.length===2&&path[0]==='b'&&await planBoardPublic(await supabase(),slug,path[1])) {
-  const {t}=await getI18n();
-  return <div className="h-dvh"><PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page}/></div>;
- }
+ if(!reader?.company&&path.length===2&&path[0]==='b'&&await planBoardPublic(await supabase(),slug,path[1])) return alone();
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/plan${page}`)}`);
  if(!reader.company||!planBoardRuns()||!await planBoardOn(await supabase(),reader.company.id)) notFound();
  const {t}=await getI18n();
