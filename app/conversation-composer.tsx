@@ -199,7 +199,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
     // The lost line shows even when the person typed before the files were read, and goes at their next change.
     const left=[...found]; const back:File[]=[]; const missing:string[]=[];
     for(const name of kept.files) { const at=left.findIndex(file=>file.name===name); if(at<0) missing.push(name); else back.push(...left.splice(at,1)); }
-    setFiles(current=>[...back,...current]); setLost(missing);
+    // With an attachment missing, what is sent is not what was sent before: it goes with a new key.
+    setFiles(current=>[...back,...current]); setLost(missing); if(missing.length) setKey(newId());
    }
    setKeepingFiles(true);
   });
@@ -298,12 +299,13 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const picked=Array.from(event.target.files??[]); event.target.value='';
   if(!picked.length) return;
   const next=[...files,...picked]; const problem=conversationFilesProblem(next,text);
-  if(problem) setError(refusalOf(problem)); else { setError(''); setFiles(next); touched(); }
+  // Another attachment makes it another message, with its own send key (CodeRabbit on #1575).
+  if(problem) setError(refusalOf(problem)); else { setError(''); setFiles(next); setKey(newId()); touched(); }
   field.current?.focus();
  }
  // design-reference: unattach. The cross takes one off and gives the focus back to the field.
  function remove(index:number) {
-  setFiles(current=>current.filter((_,at)=>at!==index)); touched(); field.current?.focus();
+  setFiles(current=>current.filter((_,at)=>at!==index)); setKey(newId()); touched(); field.current?.focus();
  }
  // An inert box (behind the phone drawer) leaves the request to the frame, which focuses it once the drawer has closed.
  useEffect(()=>{ const take=()=>{ if(field.current&&!field.current.closest('[inert]')&&takeComposerFocus(search?`${pathname}?${search}`:pathname)) field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);

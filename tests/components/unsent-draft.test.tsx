@@ -209,6 +209,35 @@ test('a refused message sent again from its restored draft keeps its send key un
  expect(send.mock.calls[2][1]).not.toBe(first);
 });
 
+test('a refused message with an attachment added, taken off or not restored is a new message with its own key', async () => {
+ const send = vi.fn<Send>(async () => 'conversationHermesFailed');
+ let screen = await box({ place: 'c1', send });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'The shots');
+ await picked([image('one.png')]);
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ // Another file added: a new key.
+ await picked([image('two.png')]);
+ await screen.getByRole('button', { name: 'Send' }).click();
+ await expect.poll(() => send.mock.calls.length).toBe(2);
+ expect(send.mock.calls[1][1]).not.toBe(send.mock.calls[0][1]);
+ // One taken off: a new key again.
+ await screen.getByRole('button', { name: 'Remove two.png' }).click();
+ await screen.getByRole('button', { name: 'Send' }).click();
+ await expect.poll(() => send.mock.calls.length).toBe(3);
+ expect(send.mock.calls[2][1]).not.toBe(send.mock.calls[1][1]);
+ // Its file not restored: what goes is not what was sent, so a new key.
+ await expect.poll(kept).toContain('one.png');
+ await expect.poll(() => (async () => (await import('@/lib/unsent-draft')).readDraftFiles('p1', 'c1'))().then(files => files.length)).toBe(1);
+ await leave();
+ await new Promise(done => { const gone = indexedDB.deleteDatabase('gtmworks-unsent'); gone.onsuccess = gone.onerror = gone.onblocked = () => done(null); });
+ screen = await box({ place: 'c1', send });
+ await expect.poll(() => lines(screen)).toContain('1 attachment could not be restored: one.png.');
+ await screen.getByRole('button', { name: 'Send' }).click();
+ await expect.poll(() => send.mock.calls.length).toBe(4);
+ expect(send.mock.calls[3][1]).not.toBe(send.mock.calls[2][1]);
+});
+
 test('a send refused after its box was left keeps its words and files for the next open', async () => {
  let refuse: (failure: string | null) => void = () => {};
  const send = vi.fn<Send>(() => new Promise(done => { refuse = done; }));
