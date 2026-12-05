@@ -9,7 +9,7 @@
 import { useState, type ReactNode } from 'react';
 import { AgentFace } from '@/components/agent-face';
 import { useAgentState } from '@/app/sidebar-live';
-import { StepsList, type StepsBidiText, type StepsText } from '@/app/run-steps';
+import { StepsList, stepName, type StepsBidiText, type StepsText } from '@/app/run-steps';
 import type { LiveView } from '@/lib/live-steps.mjs';
 import { anyAgent, takeFileTags } from '@/lib/media-tags.mjs';
 import { AgentBubble } from '@/app/reply-markdown';
@@ -56,7 +56,7 @@ export function WorkingLine({view,writing,working,agent,face,c,cb}:{view:LiveVie
 // "Thinking" before the first. Each new step rises in and breathes (`is-swap`); the first does not rise.
 function ActivityLine({view,writing,working,agent,face,c,cb}:{view:LiveView,writing?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
  const now=view.now;
- const said=now?(now.preview?cb('stepLine',now.tool,now.preview):[<bdi key="tool">{now.tool}</bdi>]):[c(view.steps.length||writing?'activityWriting':'activityThinking')];
+ const said=now?(now.preview?cb('stepLine',stepName(now.tool,c),now.preview):[<bdi key="tool">{stepName(now.tool,c)}</bdi>]):[c(view.steps.length||writing?'activityWriting':'activityThinking')];
  const key=now?`${view.steps.length}:${now.tool}:${now.preview??''}`:`${view.steps.length}:none`;
  const [first]=useState(key);
  return <p className="activity convo-status" role="status" aria-live="polite" data-live>

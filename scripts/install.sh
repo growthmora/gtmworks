@@ -591,37 +591,17 @@ write_plugin_revisions() {
     chmod 600 "$file.tmp" && mv "$file.tmp" "$file" || return 1
   done
 }
-# A container from the one-Hermes install (before ADR 0018) is not part of this compose file any more. It must stop
-# before the Engine template uses the same volume, and its volume is the first Engine's data. It is stopped, never
-# removed, until the first Company's Engine answers (#502): an update whose new Engine or work sandbox does not start
-# starts it again (restore_old_engine), on the networks Docker kept for it, so the previous release's app and worker keep
-# their Engine. Its id is kept under .install-lock, with the sandbox parts the install has (keep_sandbox_parts) when no
-# earlier step listed them, before anything of a sandbox is made.
-stop_old_engine() {
-  old=$(docker ps -aq --filter 'label=com.docker.compose.project=gtmworks-install' \
-    --filter 'label=com.docker.compose.service=hermes') || return 1
-  [ -n "$old" ] || return 0
-  # An install that already had its Engine folder before this run, whose old container is stopped, is not that release:
-  # an earlier run moved its Engine and left the container it could not remove (remove_old_engine). That container goes
-  # now, and is never what a failed start brings back. One still running is that release's Engine, whatever the folder.
-  running=$(docker ps -q --filter 'label=com.docker.compose.project=gtmworks-install' \
-    --filter 'label=com.docker.compose.service=hermes') || return 1
-  if [ "$1" != yes ] && [ -z "$running" ]; then
-    docker rm -f $old > /dev/null \
-      || echo "The previous release's Engine container is stopped but could not be removed; the next install run removes it." >&2
-    return 0
-  fi
-  [ -f .install-lock/previous-engine/sandbox-parts ] || { mkdir -p .install-lock/previous-engine && keep_sandbox_parts; } || return 1
-  printf '%s\n' $old > .install-lock/old-engine || return 1
-  docker stop $old > /dev/null || return 1
-}
-# The old container goes once the first Company's Engine answers in its place. A removal Docker refuses fails nothing: the
-# new Engine serves, and the next run finds the stopped container by its labels and removes it then.
+# A container from the one-Hermes install (before ADR 0018) is not part of this compose file any more. An install whose
+# one Engine still runs there is refused before anything changes (previous_release_engine, #1296), so the one this run can
+# meet is the stopped container an earlier release's update moved its Engine out of and could not remove. It goes before
+# the first Company's Engine starts on its volume. Only a stopped one is listed, so a running Engine is never removed; a
+# removal Docker refuses fails nothing, and the next run removes it then.
 remove_old_engine() {
-  [ -f .install-lock/old-engine ] || return 0
-  docker rm -f $(cat .install-lock/old-engine) > /dev/null \
+  old=$(docker ps -aq --filter 'label=com.docker.compose.project=gtmworks-install' \
+    --filter 'label=com.docker.compose.service=hermes' --filter status=exited --filter status=created) || return 1
+  [ -n "$old" ] || return 0
+  docker rm -f $old > /dev/null \
     || echo "The previous release's Engine container is stopped but could not be removed; the next install run removes it." >&2
-  rm -f .install-lock/old-engine
 }
 # The app and the worker reach every Engine by its container name. Compose recreates them on an update, which drops the
 # extra networks, so each connection is made again after every start of the stack. The app answers on each Engine's
@@ -711,16 +691,12 @@ engine_destroy() {
   rm -rf "$(engine_folder "$slug")"
 }
 first_engine_up() {
-  # Whether the install is still the release before ADR 0018's own shape, read before its key moves into the folder.
-  single_engine=no
-  [ -f "$(engine_folder first)/.env" ] || single_engine=yes
   adopt_engine_key || return 1
   key=$(engine_key)
   test -n "$key" || { echo 'The install has no Engine key: run sh scripts/install.sh.' >&2; return 1; }
-  stop_old_engine "$single_engine" || return 1
+  remove_old_engine || return 1
   engine_start first || return 1
   join_engine_network gtmworks-engine-first || return 1
-  remove_old_engine
 }
 # Every Engine the install has, the first one included: an update starts each from its own folder after the release's
 # template replaced the one on disk, so a release that pins another Engine image recreates every Company's Engine with
@@ -898,60 +874,12 @@ remove_new_sandbox_parts() {
   done
   [ -z "$left" ] || echo "What this update made for the work sandboxes could not all be removed, and an update run again keeps it as it is: remove${left%,}; then run the update again." >&2
 }
-# A run from the release before ADR 0018 whose first Company's Engine or work sandbox did not start (#502): that release
-# shipped no Engine template to put back, and its one Engine is the `hermes` container stop_old_engine kept. The Engine the
-# template made goes first, with its sandbox and exit but never its data volume, which is the old Engine's; what it made
-# for the sandbox goes as remove_new_sandbox_parts removes it. The old container then starts on the networks Docker kept,
-# answering as `hermes` to the app and the worker that were never replaced, and the install is that release's own shape
-# again: the key back in .env.install and no Engine folder. Non-zero, with the old container left stopped, when the new
-# Engine is still there to write its volume, or when the old one does not start or become healthy.
-restore_old_engine() {
-  old_engine=$(cat .install-lock/old-engine)
-  remove_new_work_disks
-  rm -f .install-lock/work-sandbox-image
-  engine first down --remove-orphans > /dev/null 2>&1 || true
-  docker rm -f "$(engine_project first)" "$(sandbox_container first)" "$(exit_container first)" "$(screen_driver_container first)" > /dev/null 2>&1 || true
-  # A listing Docker could not give is never read as "removed": both Engines would write the one volume.
-  left_engine=$(docker ps -aq --filter "name=^$(engine_project first)\$" 2> /dev/null) \
-    || { echo "Docker could not say whether the Engine $(engine_project first) is gone, so the previous release's Engine stays stopped." >&2; return 1; }
-  [ -z "$left_engine" ] \
-    || { echo "The Engine $(engine_project first) could not be removed, so the previous release's Engine stays stopped." >&2; return 1; }
-  # No Engine of this release is left to restart on the files it brought (#554); that release shipped none.
-  new_engine_files_removed || return 1
-  first_network=$(engine_network_of first)
-  for service in web worker; do
-    id=$(compose ps -q "$service" 2> /dev/null || true)
-    [ -z "$id" ] || docker network disconnect -f "$first_network" "$id" > /dev/null 2>&1 || true
-  done
-  docker network rm "$first_network" > /dev/null 2>&1 || true
-  remove_new_sandbox_parts
-  # The previous release's own shape before its Engine starts, so a start that fails leaves that shape too: its installer
-  # reads the Engine key from .env.install, as its app and worker, never replaced, already hold it in their environment;
-  # no container of this release reads that file's key (#378, C7 still holds for every Engine folder).
-  old_key=$(engine_key first)
-  if [ -n "$old_key" ] && ! grep -q '^HERMES_API_KEY=' .env.install; then
-    { cat .env.install && printf 'HERMES_API_KEY=%s\n' "$old_key"; } > .install-lock/env.tmp || return 1
-    chmod 600 .install-lock/env.tmp || return 1
-    mv .install-lock/env.tmp .env.install || return 1
-  fi
-  # A release before #1056 loads a main Agent's plugin from its profile: put back what this update moved out (#1056).
-  restore_stashed_profile_plugins || return 1
-  rm -rf "$(engine_folder first)"
-  rmdir .engines 2> /dev/null || true
-  rm -f .install-lock/old-engine
-  docker start $old_engine > /dev/null || return 1
-  # The previous release's own wait: its Engine's health check allows a two-minute start and five minutes in all.
-  for id in $old_engine; do
-    healthy_within "$id" 300 || { echo "The previous release's Engine did not become healthy again." >&2; return 1; }
-  done
-}
 # An update whose Engines or work sandboxes did not all start (ADR 0023): the previous release's own Engine files go back,
 # and every Engine starts again from them, without the containers this release's template added beside it (each
 # Company's sandbox and exit). The previous release's app and worker were never replaced and keep serving, on a schema it
 # was built for, since the cutover had not run; their networks to each Engine are the Engines' own and stay. Non-zero when
 # there were no files to put back or an Engine did not start from them.
 restore_previous_engine() {
-  if [ -f .install-lock/old-engine ]; then restore_old_engine; return; fi
   [ -f .install-lock/previous-engine/engine-template.yml ] || return 1
   # The work disks this update made go first, with the image this run recorded still at hand to unmount them (#507).
   remove_new_work_disks
@@ -979,8 +907,7 @@ restore_previous_engine() {
   return "$restored"
 }
 # Every Engine stopped before its data volume is copied: a live Engine writes under its volume while the archive reads
-# it, and a restore replaces what is in it (#386). An install the previous release made has no .engines/first until its
-# key is adopted; its one Engine is the first one.
+# it, and a restore replaces what is in it (#386).
 engine_stop() {
   for name in $(engine_names); do
     # Its sandbox too (#399): it writes the Company's work folder, which a backup copies and a restore replaces.
@@ -1009,12 +936,18 @@ engines_stopped() {
 # An install the previous release made runs its one Engine in a `hermes` container of the install project and has no
 # Engine folder (#385): this release's backup would take no Engine data and its restore would take the Engine away, so
 # both refuse before stopping anything and name the update that moves the Engine into its own container first
-# (#378, C6).
+# (#378, C6). An install whose move by an earlier release stopped after its Engine folder was written still runs that
+# container, and is the same install: this release has no code that moves an Engine out of it (#1349), so every run
+# that would is refused before it changes anything. A stopped one beside an Engine folder is a container an earlier
+# move left behind, which remove_old_engine takes away.
 previous_release_engine() {
-  [ ! -f "$(engine_folder first)/.env" ] || return 1
   old=$(docker ps -aq --filter 'label=com.docker.compose.project=gtmworks-install' \
     --filter 'label=com.docker.compose.service=hermes' 2> /dev/null) || return 1
-  [ -n "$old" ]
+  [ -n "$old" ] || return 1
+  [ -f "$(engine_folder first)/.env" ] || return 0
+  running=$(docker ps -q --filter 'label=com.docker.compose.project=gtmworks-install' \
+    --filter 'label=com.docker.compose.service=hermes' 2> /dev/null) || return 1
+  [ -n "$running" ]
 }
 # Since #1296 this release, and every one after it, drops tables an install backs up first (#1295), and that backup cannot
 # hold the Engine the one-Engine release runs in its old container. Such an install is refused before anything is pulled,
@@ -2005,9 +1938,9 @@ elif [ "$operation" = engines ]; then
 elif [ "$operation" != install ]; then
   echo 'Usage: sh scripts/install.sh [update [ref] | backup [directory] | restore <archive> | company add --name <Company> [--owner <email>] [--memory <size>] [--cpus <number>] [--disk <size>] | company limits <Company> [--memory <size>] [--cpus <number>] [--disk <size>] | company link <Company> | company password-link <Company> --email <email> | company list | engines]' >&2; exit 1
 fi
-# A plain install run on an install the previous release made (its `hermes` container, no Engine folder) moves it to this
-# release as an update does, so it is refused the same way when that install holds several Companies on its one Engine,
-# before anything is pulled, migrated or replaced.
+# A plain install run on an install the previous release made (its `hermes` container, previous_release_engine) would
+# move it to this release as an update does, so it is refused the same way, before anything is pulled, migrated or
+# replaced.
 if [ "$operation" = install ] && previous_release_engine; then refuse_several_companies || exit 1; refuse_agents_on_company_profile || exit 1; refuse_moved_main_agent || exit 1; refuse_one_engine_update || exit 1; fi
 if [ -n "$release_image" ]; then
   docker pull "$release_image"
@@ -2081,15 +2014,14 @@ if [ -z "$release_image" ]; then
 fi
 # Every Engine is made from the template before the app and the worker start, recreated when the release pins a new
 # image, and left running otherwise. An update whose Engines or sandboxes do not all start puts the previous release's
-# Engines back and stops before its app or worker is replaced (ADR 0023); the release before ADR 0018 had no Engine
-# files, and the exit handler removes this release's after its rollback.
+# Engines back and stops before its app or worker is replaced (ADR 0023), and the exit handler removes this release's
+# Engine files after its rollback.
 if [ -n "$engine_files" ]; then engine_files=rollback; fi
 # The release's plugin revision reaches every Engine's file before its start, so a plugin-only release recreates the Engine
 # and Hermes loads it (#1056).
 write_plugin_revisions || exit 1
 if ! engines_up; then
-  # A plain install run on the release before ADR 0018 moves its Engine as an update does, and puts it back the same way.
-  if [ "$operation" = update ] || [ -f .install-lock/old-engine ]; then
+  if [ "$operation" = update ]; then
     if restore_previous_engine; then
       # The release that serves again is the one the install records (#583).
       previous_release_recorded_again || echo 'The install could not record the previous release again: run the install command with its files.' >&2

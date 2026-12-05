@@ -1,0 +1,6 @@
+{
+ "issue": 1482,
+ "date": "2026-12-05",
+ "en": { "title": "Hear a reply read aloud", "body": "Read aloud under an agent’s reply speaks it in the agent’s own voice, with Stop and a line that says it is reading, and Read replies aloud in the message box’s + menu reads each new reply for you as it lands." },
+ "ar": { "title": "اسمع الرد بصوت عالي", "body": "«اقرأ بصوت عالي» تحت رد الوكيل بيقراه بصوت الوكيل نفسه، مع «وقّف» وسطر بيقول إنه بيقرا، و«اقرأ الردود بصوت عالي» في قايمة + في خانة الرسالة بيقرالك كل رد جديد أول ما يوصل." }
+}

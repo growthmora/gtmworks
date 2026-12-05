@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useId, type FocusEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useId, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { writeClipboard } from '@/lib/clipboard';
 import { isRich, parseReply, type Block, type Inline } from '@/lib/reply-markdown.mjs';
@@ -105,7 +105,7 @@ function blockParts(blocks:Block[],c:Text,files:MessageFile[],href?:FileHref):Re
 // message is long is measured where it is drawn, at its width; `open` starts it expanded (a reply that landed while its
 // person watched it being written, so it does not fold away under them). A message still being written never folds.
 // `time`: drawn beside the bubble in its row, as a person's message has it; the fold's button is under the row.
-export function Bubble({className,c,fold=true,open:opened=false,writing,time,children}:{className:string,c:Text,fold?:boolean,open?:boolean,writing?:boolean,time?:ReactNode,children:ReactNode}) {
+export function Bubble({className,c,fold=true,open:opened=false,writing,time,onClick,children}:{className:string,c:Text,fold?:boolean,open?:boolean,writing?:boolean,time?:ReactNode,onClick?:(event:MouseEvent<HTMLDivElement>)=>void,children:ReactNode}) {
  const ref=useRef<HTMLDivElement>(null);
  const id=useId();
  const [long,setLong]=useState(false);
@@ -142,7 +142,7 @@ export function Bubble({className,c,fold=true,open:opened=false,writing,time,chi
   const bottom=event.target.getBoundingClientRect().bottom-box.getBoundingClientRect().top+box.scrollTop;
   if(bottom>box.clientHeight) { box.scrollTop=0; setPressed(true); }
  };
- const bubble=<div ref={ref} id={id} className={`${className}${folded?' is-folded':''}`} dir="auto" data-writing={writing||undefined} onFocus={reveal}>{children}</div>;
+ const bubble=<div ref={ref} id={id} className={`${className}${folded?' is-folded':''}`} dir="auto" data-writing={writing||undefined} onFocus={reveal} onClick={onClick}>{children}</div>;
  return <>
   {time?<div className="bubble-row">{time}{bubble}</div>:bubble}
   {fold&&long&&<button type="button" className="link-btn fold-btn" aria-expanded={!folded} aria-controls={id} onClick={()=>setPressed(!open)}>
@@ -153,8 +153,8 @@ export function Bubble({className,c,fold=true,open:opened=false,writing,time,chi
 // The words of an Agent's message, drawn as Markdown inside its bubble. A reply of words alone keeps today's bubble; one
 // with a heading, a list, a table or a block is the wider Markdown bubble (NOTES: "A Markdown bubble is 560px wide").
 // It folds when long.
-export function AgentBubble({text,c,files=[],href,fold=true,open,writing=false}:{text:string,c:Text,files?:MessageFile[],href?:FileHref,fold?:boolean,open?:boolean,writing?:boolean}) {
+export function AgentBubble({text,c,files=[],href,fold=true,open,writing=false,onClick}:{text:string,c:Text,files?:MessageFile[],href?:FileHref,fold?:boolean,open?:boolean,writing?:boolean,onClick?:(event:MouseEvent<HTMLDivElement>)=>void}) {
  const parts=useMemo(()=>parseReply(text),[text]);
  const body=blockParts(parts,c,files,href), rich=isRich(parts);
- return <Bubble className={`bubble bubble--agent md${rich?' bubble--md':''}`} c={c} fold={fold&&!writing} open={open} writing={writing}>{body}</Bubble>;
+ return <Bubble className={`bubble bubble--agent md${rich?' bubble--md':''}`} c={c} fold={fold&&!writing} open={open} writing={writing} onClick={onClick}>{body}</Bubble>;
 }

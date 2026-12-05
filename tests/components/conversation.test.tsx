@@ -412,7 +412,7 @@ for (const [language, waits, works, signIn] of [['en', 'Notion waits for your si
  const opened = { location: { href: '' }, closed: false, close: vi.fn() };
  vi.stubGlobal('open', vi.fn(() => opened));
  const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Lead', body: 'The Analyst has Klaviyo; Notion waits for your sign-in.', created_at: at,
-  steps: { list: [{ tool: 'tool_call', preview: null, state: 'done' as const, signIns: [{ app: 'notion', agent: { id: 'a-analyst', name: 'Analyst' } }] }], seconds: 2 } }]);
+  steps: { list: [{ tool: 'gtmworks_give_apps', preview: null, state: 'done' as const, signIns: [{ app: 'notion', agent: { id: 'a-analyst', name: 'Analyst' } }] }], seconds: 2 } }]);
  const screen = await render(transcript(initial, language));
  const row = document.querySelector('.turns [data-kind="sign-in"]');
  expect(row?.textContent).toBe(`${waits}${signIn}`);
@@ -420,6 +420,14 @@ for (const [language, waits, works, signIn] of [['en', 'Notion waits for your si
  await expect.poll(() => document.querySelector('.turns [data-kind="sign-in"]')?.textContent, { timeout: 10000 }).toBe(works);
  expect(asked.map(body => [body.agent, body.app, body.action])).toEqual([['a-analyst', 'notion', 'connect'], ['a-analyst', 'notion', 'poll']]);
  expect(opened.location.href).toBe('https://vendor.example/sign-in');
+});
+
+// #1453: Hermes's tool search is named in words in the finished steps, never by its tool's name.
+for (const [language, search, details] of [['en', 'Searching tools · schedule', 'Reading tool details'], ['ar', 'بيدوّر على أدوات · schedule', 'بيقرا تفاصيل الأدوات']] as const) test(`in ${language} a finished tool search reads in words`, async () => {
+ const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Lead', body: 'Done.', created_at: at,
+  steps: { list: [{ tool: 'tool_search', preview: 'schedule', state: 'done' as const }, { tool: 'tool_describe', preview: null, state: 'done' as const }, { tool: 'cronjob_manage', preview: 'Excel reminder', state: 'done' as const }], seconds: 2 } }]);
+ await render(transcript(initial, language));
+ expect([...document.querySelectorAll('.turns .step__label')].map(label => label.textContent)).toEqual([search, details, 'cronjob_manage · Excel reminder']);
 });
 
 // #1330: a turn its person stopped is drawn as a finished turn is, with the stop note under what it did: its name, its

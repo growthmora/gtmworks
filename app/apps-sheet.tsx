@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { leave } from '@/lib/motion';
-import { AppsList, AppDetail, connectedCount, type AppsPlace } from './settings-apps-client';
+import { AppsList, AppDetail, type AppsPlace } from './settings-apps-client';
+import { appsTally } from '@/lib/app-catalogue.mjs';
 import { readApps, useCompanyApps, useHeldApps, useSignedIn } from './company-apps-read';
 import en from '@/lib/messages/apps.en.json';
 import ar from '@/lib/messages/apps.ar.json';
@@ -74,14 +75,17 @@ export function AppsSheetProvider({company,person,owner,rtl,children}:{company:s
  </AppsContext.Provider>;
 }
 
-// "N connected", once the apps are read; left out when the Engine could not be read.
+// "N connected", counting only the apps connected (#1362), once the apps are read, with the apps waiting for a sign-in
+// and those needing attention told after it in a few words; left out when the Engine could not be read.
 export function AppsCount({company,className}:{company:string,className:string}) {
  return <Count company={company} className={className}/>;
 }
 function Count({company,className}:{company:string,className:string}) {
  const {language}=useI18n(); const items=useHeldApps(useAppsReader(company));
  if(!items) return null;
- return <span className={className}>{connectedCount(items)} {(language==='ar'?ar:en).connected}</span>;
+ const words:Record<string,string>=language==='ar'?ar:en; const tally=appsTally(items);
+ const beside=[tally.waiting>0&&words.countWaitingShort.replace('{0}',String(tally.waiting)),tally.attention>0&&words.countAttentionShort.replace('{0}',String(tally.attention))].filter(Boolean);
+ return <span className={className}>{[`${tally.connected} ${words.connected}`,...beside].join(' · ')}</span>;
 }
 
 // What opens the sheet, for the account menu; null where the Shell drew no sheet.

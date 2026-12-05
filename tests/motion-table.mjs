@@ -131,6 +131,9 @@ export const motionTable = [
   // An Agent page's save bar rises in when the draft starts to differ, and flashes when a way out is tried (#161).
   { built: '.gw .sov .dp-savebar', file: 'app/settings.css', html: '<div class="gw sov-root"><div class="sov" role="dialog"><div class="dp-savebar sov-savebar" role="region"></div></div></div>' },
   { built: '.gw .sov .dp-savebar.is-flash', file: 'app/settings.css', html: '<div class="gw sov-root"><div class="sov" role="dialog"><div class="dp-savebar sov-savebar is-flash" role="region"></div></div></div>' },
+  // The one search box (#1476): it rises in over its scrim, a full sheet on a phone, and a row is pressed.
+  { built: '.gw.pal[open]', file: 'app/command-search.css', html: '<dialog class="gw pal" open aria-label="Search"></dialog>' },
+  { built: '.gw.pal .pal__item', file: 'app/command-search.css', html: '<dialog class="gw pal" open aria-label="Search"><div role="listbox"><div role="option" aria-selected="false" class="pal__item">Home</div></div></dialog>', held: 0.985 },
   // First run.
   { built: '.gw .btn', file: 'app/first-run-choice.css', html: '<div class="gw"><div class="fr" role="dialog"><div class="fr__actions"><button type="submit" class="btn btn--primary">Open</button></div></div></div>', held: 0.96 },
   { built: '.gw .btn', file: 'app/first-run-choice.css', html: '<div class="gw"><div class="fr" role="dialog"><div class="fr__actions"><button type="submit" class="btn btn--primary" disabled>Open</button></div></div></div>', held: 1 },
