@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
@@ -11,10 +11,20 @@ import Link from '@/lib/link';
 // recClock, WAVE_N, phFor, syncMic, waveTick, startMic, stopMic, composerHTML 1350-1356, the mic press and click, Escape
 // and insertAtCaret). The recording is made by the browser and sent once to the Engine, which turns it into text for the
 // Agent's own profile; nothing keeps it here, and the Engine's answer is only its words.
+// The shortcut (#1481, design-reference-conversation/4-voice.html): Ctrl+Shift+Space, ⌘+Shift+Space on a Mac, starts
+// dictation in the box that holds the focus and stops it again, keeping the words as the second click does. The longest
+// recording is the Agent profile's own `voice.max_recording_seconds`, read with the listening language, as Hermes Desktop
+// reads it; until the read lands the Engine's default holds.
 export type DictationTarget={company:string,agent:string};
 const WAVE_N=28;
 const HOLD_MS=400;
-const LIMIT_S=60;
+const LIMIT_S=120;
+const isMac=()=>typeof navigator!=='undefined'&&/Mac|iPhone|iPad|iPod/.test(navigator.platform||navigator.userAgent||'');
+/** The shortcut's keys as this computer names them. */
+export const shortcutKeys=()=>[isMac()?'⌘':'Ctrl','Shift','Space'];
+const isShortcut=(event:KeyboardEvent)=>event.code==='Space'&&event.shiftKey&&!event.altKey&&(isMac()?event.metaKey&&!event.ctrlKey:event.ctrlKey&&!event.metaKey);
+// The boxes that can dictate, so the shortcut pressed with the focus on no box at all starts the one box on the page.
+const boxes=new Set<object>();
 const TICK_MS=140;
 // With reduced motion the bars stand still, at the reference's own heights (design-reference: waveTick).
 const baseBars=()=>Array.from({length:WAVE_N},(_,index)=>0.3+0.5*Math.abs(Math.sin(index*0.9)));
@@ -29,15 +39,17 @@ const audioUrl=async(blob:Blob)=>{
  return `data:${blob.type||'audio/webm'};base64,${btoa(binary)}`;
 };
 
-type Mode='press'|'hold'|'click';
+type Mode='press'|'hold'|'click'|'key';
 type Session={mode:Mode,started:number};
 
 // The microphone's own state and its four parts in the composer: the cross, the waveform with its hint, the dot and
 // clock, and the button. `insert` puts the words in at the caret; `field` gives the field the focus again.
-export function useComposerDictation({target,insert,field,onStart}:{target?:DictationTarget,insert:(text:string)=>void,field:()=>void,onStart?:()=>void}) {
+// `holds` says whether a node is inside this box, for the shortcut.
+export function useComposerDictation({target,insert,field,holds,onStart}:{target?:DictationTarget,insert:(text:string)=>void,field:()=>void,holds?:(node:Node|null)=>boolean,onStart?:()=>void}) {
  // The clock's own count, so reaching 60 stops the recording once, outside React's state updater.
  const counted=useRef(0);
  const {t,language:interfaceLanguage}=useI18n();
+ const tipId=`${useId()}-tip`;
  const [session,setSession]=useState<Session|null>(null);
  const [seconds,setSeconds]=useState(0);
  const [bars,setBars]=useState<number[]>(baseBars);
@@ -52,6 +64,8 @@ export function useComposerDictation({target,insert,field,onStart}:{target?:Dict
  const placeKey=placeKeyOf(target);
  const [spoken,setSpoken]=useState<{key:string,language:string}|null>(null);
  const listening=spoken?.key===placeKey?spoken.language:null;
+ // The longest recording, per Agent as the language is, so another Agent's limit never stops this one's recording.
+ const limits=useRef(new Map<string,number>());
  const live=useRef<Session|null>(null); const askedFor=useRef('');
  const clockTimer=useRef<ReturnType<typeof setInterval>|null>(null);
  const waveTimer=useRef<ReturnType<typeof setInterval>|null>(null);
@@ -118,7 +132,10 @@ export function useComposerDictation({target,insert,field,onStart}:{target?:Dict
   askedFor.current=key;
   const query=new URLSearchParams({company:place.company,agent:place.agent});
   void fetch(`/api/dictation?${query}`,{cache:'no-store'}).then(response=>response.ok?response.json():null)
-   .then(body=>{ if(mounted.current&&typeof body?.language==='string'&&body.language) setSpoken({key,language:body.language}); }).catch(()=>{});
+   .then(body=>{
+    if(typeof body?.limit==='number'&&Number.isFinite(body.limit)&&body.limit>0) limits.current.set(key,body.limit);
+    if(mounted.current&&typeof body?.language==='string'&&body.language) setSpoken({key,language:body.language});
+   }).catch(()=>{});
  }
  async function start(mode:Mode) {
   if(live.current||!targetNow.current||unavailable) return;
@@ -135,7 +152,8 @@ export function useComposerDictation({target,insert,field,onStart}:{target?:Dict
   clockTimer.current=setInterval(()=>{
    if(!live.current) return;
    counted.current+=1;
-   if(counted.current>=LIMIT_S) { setSeconds(LIMIT_S); finish(true); return; }
+   const limit=limits.current.get(recordingFor.current?.key??'')??LIMIT_S;
+   if(counted.current>=limit) { setSeconds(limit); finish(true); return; }
    setSeconds(counted.current);
   },1000);
   try {
@@ -273,23 +291,48 @@ export function useComposerDictation({target,insert,field,onStart}:{target?:Dict
   document.addEventListener('pointercancel',cancelled);
   return ()=>{ document.removeEventListener('keydown',keys); document.removeEventListener('pointerup',up); document.removeEventListener('pointercancel',cancelled); };
  },[session]);
+ // The shortcut: pressed in this box, or with the focus on no box while this is the only one, it starts dictation; pressed
+ // anywhere while this box records, it finishes the recording and keeps the words. A held key's repeats do nothing.
+ const startNow=useRef(start); startNow.current=start;
+ const holdsNow=useRef(holds); holdsNow.current=holds;
+ const able=!!target;
+ useEffect(()=>{
+  if(!able) return;
+  const me={}; boxes.add(me);
+  const keys=(event:KeyboardEvent)=>{
+   if(!isShortcut(event)||event.defaultPrevented) return;
+   if(live.current) { event.preventDefault(); if(!event.repeat&&!press.current) finishNow.current(true); return; }
+   const focused=document.activeElement;
+   const mine=!!holdsNow.current?.(focused);
+   const nowhere=(!focused||focused===document.body)&&boxes.size===1;
+   if(!mine&&!nowhere) return;
+   event.preventDefault();
+   if(!event.repeat) void startNow.current('key');
+  };
+  document.addEventListener('keydown',keys);
+  return ()=>{ boxes.delete(me); document.removeEventListener('keydown',keys); };
+ },[able]);
  useEffect(()=>{ mounted.current=true; return ()=>{ mounted.current=false; clearTimers(); for(const assets of owned.current.values()) { stopAudio(assets); try { assets.recorder?.stop(); } catch {} } owned.current.clear(); }; },[]); // eslint-disable-line react-hooks/exhaustive-deps
 
  const mode=session?.mode;
  // The catalogue's "Listening ·" keeps its separator; the language and its own separator are left out when none was read,
  // so the hint never shows two separators in a row.
  const listeningLine=t('chatDictationListening').replace(/\s*·\s*$/,'');
- const hint=session?`${listeningLine}${listening?` · ${languageName(listening,interfaceLanguage)}`:''}${mode==='hold'?` ${t('chatDictationHold')}`:mode==='click'?` ${t('chatDictationClick')}`:''}`:'';
+ const keyNames=shortcutKeys().join('+');
+ const hint=session?`${listeningLine}${listening?` · ${languageName(listening,interfaceLanguage)}`:''}${mode==='hold'?` ${t('chatDictationHold')}`:mode==='click'?` ${t('chatDictationClick')}`:mode==='key'?` ${t('chatDictationKey',keyNames)}`:''}`:'';
  const disabled=unavailable?'true':undefined;
  const label=session?t('chatDictationFinish'):unavailable?t('chatDictationUnavailable'):t('chatDictationStart');
  const cancelButton=<button type="button" className="composer__btn" aria-label={t('chatDictationCancel')} title={t('chatDictationCancel')} onClick={cancel}><ShellIcon name="x"/></button>;
  const wave=<div className="wave"><span className="wave__bars" aria-hidden="true">{bars.map((value,index)=><span key={index} className="wave__bar" style={{transform:`scaleY(${value.toFixed(2)})`}}/>)}</span><span className="wave__hint">{hint}</span></div>;
  const rec=<span className="composer__rec"><span className="rec-dot" aria-hidden="true"/><span className="num">{clock(seconds)}</span></span>;
  const button=<button type="button" className="composer__btn composer__mic" aria-pressed={!!session} aria-disabled={disabled} aria-label={label}
-  title={session?t('chatDictationFinish'):unavailable?t('chatDictationUnavailable'):t('chatDictationTitle')}
+  title={session?t('chatDictationFinish'):unavailable?t('chatDictationUnavailable'):t('chatDictationTitle',keyNames)} aria-describedby={session||unavailable?undefined:tipId}
   onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClick={onClick}><ShellIcon name={session?'stop':'mic'}/></button>;
+ // The mic's tip (#1481): what the mic does and the shortcut, shown while the mic is pointed at or has the keyboard's focus.
+ const tip=<div className="mtip" role="tooltip" id={tipId}><p className="mtip__t">{t('chatDictation')}</p><p className="mtip__d">{t('chatDictationTipStart')}</p>
+  <p className="mtip__k"><span className="kbds">{shortcutKeys().map(name=><kbd key={name} className="kbd">{name}</kbd>)}</span><span>{t('chatDictationTipKeys')}</span></p></div>;
  const help=error==='chatDictationUnavailable'&&noProvider?(noProvider.owner&&noProvider.slug
   ?<> <Link className="composer-error__link" href={`${overlayHref(noProvider.slug,'models')}#md-stt`}>{t('chatDictationSetProvider')}</Link></>
   :!noProvider.owner?<> {t('chatDictationAskOwner')}</>:null):null;
- return {recording:!!session,writing,error,help,unavailable,cancel:cancelButton,wave,clock:rec,button,finish};
+ return {recording:!!session,writing,error,help,unavailable,cancel:cancelButton,wave,clock:rec,button,tip,finish};
 }

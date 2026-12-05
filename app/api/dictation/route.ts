@@ -44,8 +44,9 @@ async function respond(request:NextRequest) {
   const engine=agent.engine?.speech;
   if(!engine) return reply({error:'dictationNotFound'},404);
   if(!writing) {
+   // The listening language and the longest recording are the Agent profile's own (#1481): Hermes keeps both per profile.
    const read=await engine.dictation();
-   return reply({language:read.state==='found'?read.language:null});
+   return reply({language:read.state==='found'?read.language:null,limit:read.limit});
   }
   if(typeof body.dataUrl!=='string'||!body.dataUrl.startsWith('data:audio/')) return reply({error:'dictationInvalid'},400);
   if(typeof body.mimeType!=='string'||!body.mimeType.startsWith('audio/')) return reply({error:'dictationInvalid'},400);

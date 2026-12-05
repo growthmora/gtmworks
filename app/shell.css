@@ -475,6 +475,25 @@
 .gw .composer__rec { display: inline-flex; align-items: center; gap: 6px; height: 28px; margin: 8px 0; flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; }
 .gw .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gw-text-1); animation: gw-breathe 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .gw .rec-dot { animation: none; } .gw .wave__bar { transition: none; } }
+/* The mic's tip, with the dictation shortcut (design-reference-conversation/4-voice.html .mtip, .kbds, .kbd; #1481): shown
+   while the mic is pointed at or has the keyboard's focus, and never on a phone, where there is no shortcut to name. */
+.gw .mtip {
+  display: none; position: absolute; z-index: 30; bottom: calc(100% + 8px); inset-inline-end: 44px; width: 264px; padding: 10px 12px; border-radius: var(--gw-r-md);
+  background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-2); box-shadow: var(--gw-shadow-popover); animation: gw-fade-in var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .composer:has(.composer__mic:is(:hover, :focus-visible)) .mtip { display: block; }
+.gw .composer:has(.composer__mic:is(:hover, :focus-visible)) .composer__mic:not([aria-pressed="true"]):not([aria-disabled="true"]) { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+.gw .mtip p { margin: 0; }
+.gw .mtip__t { font-size: var(--gw-fs-sm); line-height: 1.5; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .mtip__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw .mtip__k { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px !important; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .kbds { display: inline-flex; align-items: center; gap: 4px; direction: ltr; }
+.gw .kbd {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 22px; padding: 0 6px; border-radius: var(--gw-r-xs);
+  background: var(--gw-bg-tertiary); border: 0.5px solid var(--gw-border-2); font-family: inherit; font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-1);
+}
+@media (max-width: 599px) { .gw .composer .mtip { display: none; } }
+@media (prefers-reduced-motion: reduce) { .gw .mtip { animation: none; } }
 /* The "+" button while its menu is open (#153; design-reference: .composer__btn[aria-expanded]): its plus turns to a cross. */
 .gw .composer__btn[aria-expanded="true"] { background: var(--gw-bg-secondary-hover); }
 .gw .composer__btn .gw-icon { transition: transform var(--gw-dur-fast) var(--gw-ease-out); }

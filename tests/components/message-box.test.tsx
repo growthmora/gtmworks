@@ -522,12 +522,12 @@ const mic = (deny = false) => {
  vi.stubGlobal('MediaRecorder', FakeRecorder);
  return { getUserMedia, track };
 };
-type DictationReply = { text?: string, state?: string, language?: string | null, deferred?: boolean, owner?: boolean, slug?: string };
+type DictationReply = { text?: string, state?: string, language?: string | null, limit?: number, deferred?: boolean, owner?: boolean, slug?: string };
 const dictate = (reply: DictationReply = {}) => {
  const calls: { url: string, body: Record<string, unknown> }[] = [];
  let finish: (value: Response) => void = () => {};
  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-  if (init?.method !== 'POST') return Response.json(reply.language === null ? {} : { language: reply.language ?? 'en' });
+  if (init?.method !== 'POST') return Response.json({ ...(reply.language === null ? {} : { language: reply.language ?? 'en' }), ...(reply.limit === undefined ? {} : { limit: reply.limit }) });
   calls.push({ url, body: JSON.parse(String(init.body)) });
   if (reply.deferred) return new Promise<Response>(resolve => { finish = resolve; });
   return Response.json(reply.state ? { state: reply.state, ...(reply.owner === undefined ? {} : { owner: reply.owner, slug: reply.slug }) } : { text: reply.text ?? '' });
@@ -765,15 +765,89 @@ test('with no listening language read the dictation hint leaves it and its separ
  expect(screen.container.querySelector('.wave__hint')?.textContent).not.toContain('· ·');
 });
 
-test('recording stops by itself at 60 seconds and keeps the words', async () => {
+test('recording stops by itself at the Engine\'s 120 seconds when the profile names no limit, and keeps the words', async () => {
  vi.useFakeTimers(); mic(); const engine = dictate({ text: 'the long thought' });
  const screen = await voiced({ send: async () => null }); const button = boxOf(screen);
  await pointer(button, 'pointerdown'); await flush(); await pointer(button, 'pointerup'); await flush();
- await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+ await act(async () => { await vi.advanceTimersByTimeAsync(119_000); });
+ expect(engine.calls).toHaveLength(0);
+ await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
  await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
  await expect.poll(() => engine.calls.length).toBe(1);
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('the long thought');
  await expect.element(screen.getByRole('button', { name: 'Voice dictation: hold and talk, or click once to start' })).toBeVisible();
+});
+
+// #1481: the longest recording is the Agent profile's own `voice.max_recording_seconds`, read with the language.
+test('recording stops by itself at the profile\'s own longest recording (#1481)', async () => {
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'a short thought', limit: 30 });
+ const screen = await voiced({ send: async () => null }); const button = boxOf(screen);
+ await pointer(button, 'pointerdown'); await flush(); await pointer(button, 'pointerup'); await flush();
+ await act(async () => { await vi.advanceTimersByTimeAsync(29_000); });
+ expect(engine.calls).toHaveLength(0);
+ expect(screen.container.querySelector('.composer__rec')?.textContent).toBe('0:29');
+ await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+ await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
+ await expect.poll(() => engine.calls.length).toBe(1);
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('a short thought');
+});
+
+// #1481: Ctrl+Shift+Space starts dictation in the box that holds the focus and stops it, keeping the words.
+const shortcut = (target: EventTarget = document.activeElement ?? document.body, init: KeyboardEventInit = {}) => act(async () => {
+ target.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true, ...init }));
+});
+test('the shortcut starts dictation in the focused box and stops it; the words land at the caret as with the mic (#1481)', async () => {
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'said by the shortcut' });
+ const send = vi.fn<Send>(async () => null); const screen = await voiced({ send });
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(message, 'Plan the launch'); field(screen).setSelectionRange(4, 4);
+ await shortcut(field(screen)); await flush();
+ expect(FakeRecorder.made[0].state).toBe('recording');
+ await expect.element(screen.getByText('Listening · English · Ctrl+Shift+Space to finish')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Finish recording' })).toHaveAttribute('aria-pressed', 'true');
+ // A key held down repeats: the repeats neither stop nor start anything.
+ await shortcut(document.body, { repeat: true }); await flush();
+ expect(FakeRecorder.made[0].state).toBe('recording');
+ // The field is hidden while it records, so the second press comes from wherever the focus is now.
+ await shortcut(document.body); await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
+ await expect.poll(() => engine.calls.length).toBe(1);
+ expect(engine.calls[0].body).toMatchObject({ company: 'co-1', agent: 'ag-1' });
+ await expect.element(message).toHaveValue('Plan said by the shortcut the launch');
+ await expect.element(message).toHaveFocus();
+ expect(send).not.toHaveBeenCalled();
+});
+
+test('the shortcut leaves a box without the focus alone, and Escape cancels what it started (#1481)', async () => {
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'never used' });
+ const screen = await render(<LanguageProvider language="en"><MessageBox placeholder="Write" voice={voice} send={async () => null} /><MessageBox placeholder="Other" voice={voice} send={async () => null} /><input aria-label="Elsewhere" /></LanguageProvider>);
+ const [first, second] = Array.from(screen.container.querySelectorAll('textarea'));
+ // Focus on something that is no box: two boxes are on the page, so neither is picked.
+ screen.container.querySelector<HTMLInputElement>('input[aria-label="Elsewhere"]')!.focus();
+ await shortcut(); await flush();
+ expect(FakeRecorder.made).toHaveLength(0);
+ second.focus(); await shortcut(second); await flush();
+ expect(FakeRecorder.made).toHaveLength(1);
+ expect(screen.container.querySelectorAll('.composer.is-rec')).toHaveLength(1);
+ expect(screen.container.querySelectorAll('.composer')[1].classList.contains('is-rec')).toBe(true);
+ await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await flush();
+ expect(screen.container.querySelectorAll('.composer.is-rec')).toHaveLength(0);
+ expect(engine.calls).toHaveLength(0);
+ expect(first.value).toBe('');
+});
+
+test('the mic\'s tip names the shortcut, tied to the mic for a screen reader, in English and in Arabic (#1481)', async () => {
+ for (const [language, words, keys] of [['en', 'Hold and talk, or click once to start', 'starts and stops it · Esc cancels'], ['ar', 'اضغط واتكلم، أو دوس مرة تبدأ', 'يبدأه ويوقفه · Esc يلغي']] as const) {
+  mic(); dictate();
+  const screen = await voiced({ send: async () => null }, language);
+  const button = boxOf(screen);
+  const tip = screen.container.querySelector<HTMLElement>(`#${CSS.escape(button.getAttribute('aria-describedby')!)}`)!;
+  expect(tip.getAttribute('role')).toBe('tooltip');
+  expect(tip.querySelector('.mtip__d')?.textContent).toBe(words);
+  expect(Array.from(tip.querySelectorAll('kbd')).map(key => key.textContent)).toEqual(['Ctrl', 'Shift', 'Space']);
+  expect(tip.querySelector('.mtip__k > span:last-child')?.textContent).toBe(keys);
+  expect(button.getAttribute('title')).toContain('Ctrl+Shift+Space');
+  await screen.unmount();
+ }
 });
 
 test('the waveform stands still with reduced motion', async () => {

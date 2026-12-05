@@ -7,7 +7,8 @@ import { signIn } from './sign-in';
 // #160: voice dictation. The browser records with the microphone, the route sends that one recording to the Engine for
 // the Agent's own profile, and the words land in the composer. A Contributor may dictate only for an Agent they see in
 // their own Company: a hidden Agent and another Company are not found. The component tests cover hold, click, Escape,
-// the cross, 60 seconds, send and reduced motion; this drives the real browser microphone (a fake device) once.
+// the cross, the longest recording, send and reduced motion; this drives the real browser microphone (a fake device)
+// by a hold and by the shortcut (#1481).
 test.use({ permissions: ['microphone'], launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
 
 const query = (sql: string) => execFileSync('npx', ['--no-install', 'supabase', 'db', 'query', sql, '-o', 'json', '--agent', 'no'], { encoding: 'utf8' });
@@ -46,6 +47,33 @@ test('a Member holds the microphone and the Engine\'s words land in the composer
  await expect(box).toHaveValue('Plan: Draft the launch note');
  await expect(box).toBeFocused();
  expect(fake.settings.transcriptions.length).toBeGreaterThan(0);
+});
+
+// #1481: Ctrl+Shift+Space starts dictation in the box that holds the focus and stops it, and the longest recording is the
+// Agent profile's own `voice.max_recording_seconds`, which the route answers with the listening language.
+test('a Member starts and stops dictation with Ctrl+Shift+Space, and the route answers the profile\'s longest recording', async ({ page }) => {
+ const profile = `co-${company.replaceAll('-', '')}`;
+ if (!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile, { soul: '', provider: 'openrouter', model: 'test/model', key: null, config: {}, credentials: {} });
+ fake.settings.profiles.get(profile)!.config = { voice: { max_recording_seconds: 45 } };
+ await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
+ const main = (JSON.parse(query(`select id from public.hermes_agents where company_id='${company}' and is_default`) || '[]') as { id: string }[])[0]?.id;
+ expect(main).toBeTruthy();
+ const read = await page.request.get(`/api/dictation?company=${company}&agent=${main}`);
+ expect(read.status()).toBe(200);
+ expect((await read.json()).limit).toBe(45);
+ const box = page.getByRole('textbox', { name: 'Message' });
+ await box.fill('Plan:');
+ await box.focus();
+ const heard = fake.settings.transcriptions.length;
+ await page.keyboard.press('Control+Shift+Space');
+ await expect(page.locator('.composer.is-rec')).toBeVisible();
+ await expect(page.locator('.wave__hint')).toContainText('Ctrl+Shift+Space to finish');
+ // A second of sound, so the recorder has something to hand over.
+ await expect(page.locator('.composer__rec')).toContainText('0:01');
+ await page.keyboard.press('Control+Shift+Space');
+ await expect(box).toHaveValue('Plan: Draft the launch note');
+ await expect(box).toBeFocused();
+ expect(fake.settings.transcriptions.length).toBeGreaterThan(heard);
 });
 
 test('a Contributor cannot transcribe for a hidden Agent or in another Company', async ({ page }) => {
