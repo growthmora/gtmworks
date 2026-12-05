@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, heldSession, type ProfileEngine } from './engine/handle.mjs';
@@ -89,7 +90,11 @@ export async function branchConversation(db:Database,service:Service,{company,pe
  const opened=await engine.turns.open({conversation:found.id,session});
  if(opened.state==='missing') return refused('conversationAgentMissing',409);
  if(opened.state!=='open') return refused('conversationHermesFailed',502);
- const made=await engine.turns.branch({conversation:found.id,count,...(name?{name}:{}),key:`gtmworks-branch:${branch}`});
+ // The Engine's idempotency key is named by the original, its person and the page's branch id together, so the same
+ // press asked again gets the same branch back, while an id the page chose can never answer another person's branch or a
+ // branch of another Conversation, whatever the Engine keys its branches by.
+ const key=`gtmworks-branch:${createHash('sha256').update(`${found.id}:${person}:${branch}`).digest('hex')}`;
+ const made=await engine.turns.branch({conversation:found.id,count,...(name?{name}:{}),key});
  if(made.state!=='branched') return refused('conversationBranchFailed',made.state==='empty'?409:502);
  const {data:kept,error:keptError}=await service.rpc('branch_conversation',{c:company,person,original:found.id,conversation:branch,session:made.session});
  if(keptError) return {state:'refused',code:keptError.code??''};
