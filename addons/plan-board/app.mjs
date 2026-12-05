@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cameThroughGate, uuid } from './contract.mjs';
+import { adminsAlone, cameThroughGate, uuid, visitor, visitorPath } from './contract.mjs';
 import { frameReader } from './frames.mjs';
 import { Refused } from './refused.mjs';
 
@@ -40,15 +40,16 @@ const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${ma
 const files=Object.fromEntries([['/app.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8']]
  .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
 
-const roleWords=/** @type {const} */({owner:'roleOwner',manager:'roleManager',contributor:'roleContributor',viewer:'roleViewer'});
-// A Company Viewer reads the boards and makes none (spec #1365: a Viewer is at most an Observer).
-const writes=(/** @type {string} */ role)=>role!=='viewer';
+const roleWords=/** @type {const} */({admin:'roleAdmin',member:'roleMember',observer:'roleObserver'});
+// A Company Viewer reads the boards and makes none (spec #1365: a Viewer is at most an Observer); a visitor only reads a
+// public board.
+const writes=(/** @type {string} */ role)=>role!=='viewer'&&role!==visitor;
 
 /**
  * A page of the Add-on, in the person's language and direction and their light or dark.
  * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} title @param {string} body
  */
-function page(at,title,body) {
+function page(at,title,body,canChange=writes(at.role)) {
  const t=wordsOf(at.language);
  const scheme=at.theme==='device'?'light dark':at.theme;
  // The words the page's script draws the board with, in the person's language.
@@ -56,7 +57,7 @@ function page(at,title,body) {
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
   +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><script src="app.js" defer></script></head>`
-  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${writes(at.role)}">${body}`
+  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}">${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
@@ -74,26 +75,55 @@ function homePage(at,boards,refused=false) {
   :`<p class="empty">${escape(t('noBoards'))}</p>`;
  const make=writes(at.role)?`<form class="make" method="post" action="boards"><label for="board-name">${escape(t('boardName'))}</label>`
   +`<input id="board-name" name="name" type="text" dir="auto" maxlength="200" required autocomplete="off">`
+  +`<label for="board-visibility">${escape(t('visibility'))}</label><select id="board-visibility" name="visibility">`
+  +['company','private','public'].map(one=>`<option value="${one}">${escape(t(visibilityWords[/** @type {'company'} */(one)]))}</option>`).join('')+'</select>'
   +`<button type="submit">${escape(t('makeBoard'))}</button>${refused?`<p class="error" role="alert">${escape(t('boardNameNeeded'))}</p>`:''}</form>`:'';
  return page(at,t('planBoards'),`<main class="home"><header><h1>${escape(t('planBoards'))}</h1></header>${make}${list}</main>`);
 }
+const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
 /**
- * One board: its name, and its lists and Plan cards, which public/app.js draws from the API.
- * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {{id:string,name:string}} board
+ * One board: its name, the person's role on it, its visibility and its people (public/app.js draws the Share dialog),
+ * and its lists and Plan cards, which public/app.js draws from the API. Only its Members and Admins are offered changes.
+ * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {import('./db.mjs').Access} board
  */
 function boardPage(at,board) {
  const t=wordsOf(at.language);
- return page(at,board.name,`<main class="board" id="board" data-board="${escape(board.id)}"><a class="back" href="./">${escape(t('allBoards'))}</a><header class="board-head">`
-  +`<h1 id="board-name"><bdi>${escape(board.name)}</bdi></h1><p class="role">${escape(t('yourRole',t(roleWords[at.role])))}</p>`
-  +`<p class="live" id="live" data-live="opening" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
-  +`<div class="canvas" id="canvas"></div></main>`);
+ const role=board.role?t('yourRole',t(roleWords[board.role])):t(at.role===visitor?'publicReadOnly':'notOnBoard');
+ return page(at,board.name,`<main class="board" id="board" data-board="${escape(board.id)}" data-role="${escape(board.role??'')}" data-member="${board.member}"`
+  +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}">${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
+  +`<h1 id="board-name"><bdi>${escape(board.name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
+  +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
+  +`<div class="canvas" id="canvas"></div></main>`,board.role==='admin'||board.role==='member');
+}
+/**
+ * A private board's address opened by a Member of the Company who is not on it: nothing of the board is shown, and
+ * they may ask its Admins to join.
+ * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {{id:string,asked?:boolean}} board
+ */
+function privatePage(at,board) {
+ const t=wordsOf(at.language);
+ const ask=board.asked?`<p class="asked" role="status">${escape(t('askedToJoin'))}</p>`
+  :`<form method="post" action="b/${escape(board.id)}/ask"><button type="submit">${escape(t('askToJoin'))}</button></form>`;
+ return page(at,t('privateBoard'),`<main class="home closed"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('privateBoard'))}</h1>`
+  +`<p>${escape(t('privateBoardSaid'))}</p>${ask}</main>`);
+}
+/**
+ * An invite link opened by a Member of the Company: the board it leads to and the role it gives them, and a button
+ * that joins. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} token @param {{board:string,name:string,role:keyof typeof roleWords,member:boolean}} invitation
+ */
+function invitationPage(at,token,invitation) {
+ const t=wordsOf(at.language);
+ const act=invitation.member?`<a class="button" href="b/${escape(invitation.board)}">${escape(t('openBoard',invitation.name))}</a>`
+  :`<form method="post" action="join/${escape(token)}"><button type="submit">${escape(t('joinBoard'))}</button></form>`;
+ return page(at,invitation.name,`<main class="home closed"><a class="back" href="./">${escape(t('allBoards'))}</a><h1><bdi>${escape(invitation.name)}</bdi></h1>`
+  +`<p>${escape(invitation.member?t('alreadyOnBoard'):t('invitedAs',t(roleWords[invitation.role])))}</p>${act}</main>`);
 }
 
 /** @param {import('node:http').ServerResponse} response */
 const missing=response=>{ response.writeHead(404,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end('Not found'); };
 const pageHeaders={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 /** @param {import('node:http').ServerResponse} response @param {number} status @param {unknown} body */
-const json=(response,status,body)=>{ response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(JSON.stringify(body)); };
+const json=(response,status,body)=>{ response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(body===undefined?undefined:JSON.stringify(body)); };
 
 const largestBody=64*1024;
 /** A write's JSON body, at most 64 KiB, or a Refused. @param {import('node:http').IncomingMessage} request @returns {Promise<Record<string,unknown>>} */
@@ -119,8 +149,9 @@ function bodyOf(request) {
  });
 }
 
-// The board's API: a route by its method and its path, with the ids its path names. A write is refused to a Viewer,
-// who reads the board as an Observer (spec #1365, "Board roles").
+// The board's API: a route by its method and its path, with the ids its path names. Who may make each change is the
+// store's to say, from the person's role on the board (db.mjs, #1370): an Observer is refused every change (403), a
+// Member changes lists and Plan cards, an Admin also the board's visibility, members, invite link and requests to join.
 const id=`(${uuid.source.slice(1,-1)})`;
 /** @typedef {ReturnType<typeof import('./db.mjs').boardStore>} BoardStore */
 /** @typedef {import('./db.mjs').Asker} Asker */
@@ -131,13 +162,28 @@ const id=`(${uuid.source.slice(1,-1)})`;
 const pageOf=request=>pageNamed(request.headers['x-plan-board-page']);
 /** A page's name as it gives it, or nothing. @param {unknown} page */
 const pageNamed=page=>typeof page==='string'&&/^[0-9a-f]{32}$/.test(page)?page:undefined;
-/** @type {Array<[string,RegExp,(store:BoardStore,by:Asker,ids:string[],request:import('node:http').IncomingMessage)=>Promise<[number,unknown]>]>} */
+// A Company Viewer is at most an Observer on every board: their every change is refused before the board is asked, but
+// asking to join a board and leaving one, which a Viewer may (the last element, true).
+/** @type {Array<[string,RegExp,(store:BoardStore,by:Asker,ids:string[],request:import('node:http').IncomingMessage)=>Promise<[number,unknown]>,boolean?]>} */
 const routes=[
  ['POST',/^\/api\/boards$/,async(store,by,_,request)=>{
-  const name=boardName((await bodyOf(request)).name);
+  const body=await bodyOf(request);
+  const name=boardName(body.name);
   if(!name) throw new Refused(400,'nameMissing');
-  return [201,await store.make(by.company,by.person,name)];
+  return [201,await store.make(by,name,body.visibility)];
  }],
+ ['PATCH',new RegExp(`^/api/boards/${id}$`,'i'),async(store,by,[board],request)=>[200,await store.changeBoard(by,board,await bodyOf(request))]],
+ ['GET',new RegExp(`^/api/boards/${id}/members$`,'i'),async(store,by,[board])=>[200,await store.members(by,board)]],
+ ['GET',new RegExp(`^/api/boards/${id}/people$`,'i'),async(store,by,[board],request)=>
+  [200,await store.invitable(by,board,new URL(request.url??'/','http://plan-board').searchParams.get('q')?.slice(0,320)??'')]],
+ ['POST',new RegExp(`^/api/boards/${id}/members$`,'i'),async(store,by,[board],request)=>[201,await store.addMember(by,board,await bodyOf(request))]],
+ ['PATCH',new RegExp(`^/api/boards/${id}/members/${id}$`,'i'),async(store,by,[board,person],request)=>[200,await store.changeMember(by,board,person,await bodyOf(request))]],
+ ['DELETE',new RegExp(`^/api/boards/${id}/members/${id}$`,'i'),async(store,by,[board,person])=>[200,await store.removeMember(by,board,person)],true],
+ ['PUT',new RegExp(`^/api/boards/${id}/link$`,'i'),async(store,by,[board],request)=>[200,await store.setLink(by,board,await bodyOf(request))]],
+ ['DELETE',new RegExp(`^/api/boards/${id}/link$`,'i'),async(store,by,[board])=>[200,await store.deleteLink(by,board)]],
+ ['POST',new RegExp(`^/api/boards/${id}/requests$`,'i'),async(store,by,[board])=>[201,await store.ask(by,board)],true],
+ ['PUT',new RegExp(`^/api/boards/${id}/requests/${id}$`,'i'),async(store,by,[board,person],request)=>[200,await store.answer(by,board,person,await bodyOf(request))]],
+ ['DELETE',new RegExp(`^/api/boards/${id}/requests/${id}$`,'i'),async(store,by,[board,person])=>[200,await store.answer(by,board,person,null)]],
  ['GET',new RegExp(`^/api/boards/${id}$`,'i'),async(store,by,[board])=>[200,await store.contents(by,board)]],
  ['GET',new RegExp(`^/api/boards/${id}/activity$`,'i'),async(store,by,[board],request)=>{
   const asked=new URL(request.url??'/','http://plan-board').searchParams;
@@ -181,33 +227,62 @@ export function planBoardServer({key,store}) {
   if(!at) return missing(response);
   const path=new URL(request.url??'/','http://plan-board').pathname;
   const reading=request.method==='GET'||request.method==='HEAD';
-  const send=(/** @type {string} */ html)=>response.writeHead(200,pageHeaders).end(request.method==='HEAD'?undefined:html);
-  if(reading&&path==='/') return send(homePage(at,await store.boards(at.company)));
+  // A visitor reaches a public board's page and its read alone (contract.mjs); the gate passes them for nothing else.
+  if(at.role===visitor&&(!reading||!visitorPath.test(path))) return missing(response);
+  /** @type {Asker} */
+  const by={person:at.person,company:at.company,role:at.role};
+  const send=(/** @type {string} */ html,status=200)=>response.writeHead(status,pageHeaders).end(request.method==='HEAD'?undefined:html);
+  const seeOther=(/** @type {string} */ to)=>response.writeHead(303,{Location:`${at.prefix}/${to}`,'Cache-Control':'no-store'}).end();
+  if(reading&&path==='/') return send(homePage(at,await store.boards(by)));
   const opened=reading&&/^\/b\/([^/]+)$/.exec(path);
   if(opened) {
-   const board=await store.board(at.company,opened[1]);
-   return board?send(boardPage(at,board)):missing(response);
+   const board=await store.board(by,opened[1]);
+   // A visitor gets the missing page for anything but a public board, as for any other address.
+   if(!board||(at.role===visitor&&!board.reads)) return missing(response);
+   return send(board.reads?boardPage(at,board):privatePage(at,board));
+  }
+  // A Member of the Company asks to join a private board from its address.
+  const asking=request.method==='POST'&&/^\/b\/([^/]+)\/ask$/.exec(path);
+  if(asking&&store.ask) {
+   try { await store.ask(by,asking[1]); }
+   catch(error) { if(!(error instanceof Refused)) throw error; if(error.status===404) return missing(response); }
+   return seeOther(`b/${asking[1].toLowerCase()}`);
+  }
+  // An invite link: what it leads to, and joining by it.
+  const invited=/^\/join\/([A-Za-z0-9_-]{32,})$/.exec(path);
+  if(invited&&store.invitation&&store.join) {
+   try {
+    if(reading) return send(invitationPage(at,invited[1],await store.invitation(by,invited[1])));
+    if(request.method==='POST') return seeOther(`b/${(await store.join(by,invited[1])).board}`);
+   } catch(error) { if(error instanceof Refused&&error.status===404) return missing(response); throw error; }
   }
   // A new board: made by its name, then opened at its own address. A Viewer makes none.
   if(request.method==='POST'&&path==='/boards') {
    if(!writes(at.role)) return missing(response);
-   const name=boardName((await formOf(request))?.get('name'));
-   if(!name) return response.writeHead(400,pageHeaders).end(homePage(at,await store.boards(at.company),true));
-   const board=await store.make(at.company,at.person,name);
-   return response.writeHead(303,{Location:`${at.prefix}/b/${board.id}`,'Cache-Control':'no-store'}).end();
+   const form=await formOf(request);
+   const name=boardName(form?.get('name'));
+   if(!name) return response.writeHead(400,pageHeaders).end(homePage(at,await store.boards(by),true));
+   const board=await store.make(by,name,form?.get('visibility')??undefined);
+   return seeOther(`b/${board.id}`);
   }
   // Who the gate said the person is, and the Company's boards: the API every later route of the board reads people from.
   if(reading&&path==='/api/me') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({person:at.person,company:at.company,role:at.role,language:at.language,version}));
-  if(reading&&path==='/api/boards') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(await store.boards(at.company)));
-  for(const [method,pattern,route] of routes) {
+  if(reading&&path==='/api/boards') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(await store.boards(by)));
+  for(const [method,pattern,route,viewerMay] of routes) {
    const matched=pattern.exec(path);
-   if(!matched||method!==request.method) continue;
-   if(method!=='GET'&&!writes(at.role)) { request.resume(); return json(response,403,{error:'readOnly'}); }
+   // A HEAD is answered as its GET is, with no body.
+   if(!matched||method!==(request.method==='HEAD'?'GET':request.method)) continue;
+   if(method!=='GET'&&!viewerMay&&!writes(at.role)) { request.resume(); return json(response,403,{error:'readOnly'}); }
    try {
-    const [status,body]=await route(/** @type {BoardStore} */(store),{person:at.person,company:at.company,page:pageOf(request)},matched.slice(1).map(one=>one.toLowerCase()),request);
-    return json(response,status,body);
+    const [status,body]=await route(/** @type {BoardStore} */(store),{...by,page:pageOf(request)},matched.slice(1).map(one=>one.toLowerCase()),request);
+    return json(response,status,request.method==='HEAD'?undefined:body);
    } catch(error) {
-    if(error instanceof Refused) return json(response,error.status,{error:error.reason});
+    if(error instanceof Refused) {
+     request.resume();
+     // A visitor is told nothing of why: what they may not read is the missing page, as the gate's own.
+     if(at.role===visitor) return missing(response);
+     return json(response,error.status,{error:error.reason});
+    }
     throw error;
    }
   }
@@ -236,6 +311,8 @@ export function planBoardServer({key,store}) {
   return Buffer.concat([head,payload]);
  }
  const largestFrame=64*1024;
+ // Changes that may narrow who reads a board or what they may do on it (its Admins alone are told of what adminsAlone names).
+ const narrowing=new Set(['board.visibility','member.role','member.removed','member.left']);
  // A page that stopped reading is closed once this much waits for it, so it holds no more of the Add-on's memory; the
  // page opens another socket and reads the board again.
  const largestBehind=1024*1024;
@@ -250,12 +327,14 @@ export function planBoardServer({key,store}) {
   const at=cameThroughGate(request.headers,key);
   const asked=new URL(request.url??'/','http://plan-board');
   const offered=request.headers['sec-websocket-key'];
-  if(!at||asked.pathname!=='/live'||typeof offered!=='string'||String(request.headers.upgrade).toLowerCase()!=='websocket') return refuse(socket,404);
+  // A visitor reads a public board without its socket: what they see is the board as it was when they opened it.
+  if(!at||at.role===visitor||asked.pathname!=='/live'||typeof offered!=='string'||String(request.headers.upgrade).toLowerCase()!=='websocket') return refuse(socket,404);
   const boardAsked=asked.searchParams.get('board'), ownPage=pageNamed(asked.searchParams.get('page'));
   void (async()=>{
-   // A board's socket opens for a board of the person's Company alone.
-   const board=boardAsked===null?null:uuid.test(boardAsked)?await store.board(at.company,boardAsked):null;
-   if(boardAsked!==null&&!board) return refuse(socket,404);
+   // A board's socket opens for a board of the person's Company that they read (#1370) alone.
+   const by={person:at.person,company:at.company,role:at.role};
+   const board=boardAsked===null?null:uuid.test(boardAsked)?await store.board(by,boardAsked):null;
+   if(boardAsked!==null&&!board?.reads) return refuse(socket,404);
    if(socket.destroyed) return;
    const accept=createHash('sha1').update(`${offered}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
@@ -268,14 +347,22 @@ export function planBoardServer({key,store}) {
    };
    // Watched before the hello, so no change made after it is missed; one that may have been (a commit whose answer was
    // lost) closes the socket, so its page reads the board again.
+   // The board's invite link and its requests to join are its Admins' alone (#1370), so is each change of them. A change
+   // that may narrow who reads the board, or what they may do on it, closes the socket once it is sent: the page opens
+   // another, and is let in, and told its role, as it is now.
    const unwatch=board?/** @type {BoardStore} */(store).watch(board.id,{
-    change:({entry,page,spreadOut})=>send({kind:'change',id:entry.id,own:Boolean(ownPage)&&page===ownPage,entry,...(spreadOut?{spreadOut}:{})}),
+    change:({entry,page,spreadOut})=>{
+     if(adminsAlone.includes(entry.kind)&&board.role!=='admin') return;
+     send({kind:'change',id:entry.id,own:Boolean(ownPage)&&page===ownPage,entry,...(spreadOut?{spreadOut}:{})});
+     if(narrowing.has(entry.kind)&&!socket.destroyed) socket.end(frame(8,Buffer.from([0x03,0xe8])));
+    },
     lost:()=>socket.destroy(),
    }):()=>{};
    const beat=board?setInterval(()=>send({kind:'beat'}),beatEvery):null;
    socket.once('close',()=>{ unwatch(); if(beat) clearInterval(beat); });
    // A board's hello says how often it beats, so the page knows how long a silence means the connection is gone.
-   send(board?{kind:'hello',role:at.role,beat:beatEvery}:{kind:'hello',role:at.role});
+   // It says the person's role on the board too, for a page drawn for another to stop offering what they may not do.
+   send(board?{kind:'hello',role:at.role,boardRole:board.role,beat:beatEvery}:{kind:'hello',role:at.role});
    // The browser's frames (addons/plan-board/frames.mjs): a close is answered and ends the socket, a ping is answered;
    // nothing else is read. A frame larger than `largestFrame` closes the socket with 1009 (too big).
    const reader=frameReader(largestFrame);
