@@ -116,10 +116,13 @@ const actingRole=(companyRole,role)=>companyRole==='owner'?'admin':cappedRole(co
  * @param {Connection} db @param {Asker} by @param {string} id @param {{lock?:boolean}} [options] @returns {Promise<Access>}
  */
 async function accessOf(db,by,id,{lock=false}={}) {
- const [board]=await db.query(`select b.id,b.name,b.visibility,m.role as member from plan_board.boards b
-  left join plan_board.members m on m.board_id=b.id and m.person_id=$3::uuid where b.id=$1 and b.company_id=$2${lock?' for update of b':''}`,
- [idOf(id),by.company,by.person||null]);
+ const [board]=await db.query(`select b.id,b.name,b.visibility from plan_board.boards b where b.id=$1 and b.company_id=$2${lock?' for update':''}`,
+  [idOf(id),by.company]);
  if(!board) throw notFound();
+ // The person's role is read after the board is locked, in a statement of its own: one waiting on the lock then reads the
+ // role a change committed meanwhile gave or took, not the one there was when it started to wait.
+ const [{role:member}={role:null}]=by.person?await db.query('select role from plan_board.members where board_id=$1 and person_id=$2',[board.id,by.person]):[];
+ board.member=member;
  /** @type {BoardRole|null} */
  const role=by.role==='owner'?'admin':board.member?cappedRole(by.role,board.member):null;
  const reads=role!==null||board.visibility==='public'||(board.visibility==='company'&&by.role!=='visitor');
@@ -162,12 +165,13 @@ async function personOf(db,by,body) {
  return found;
 }
 /**
- * Whether the board would be left with no member who acts as its Admin if this person stopped being one: only an Admin
- * still in the Company and no Viewer there counts. @param {Connection} db @param {Asker} by @param {string} board @param {string} person
+ * Whether the board would be left with no member who acts as its Admin if this person stopped being one: a member still
+ * in the Company who acts as Admin (actingRole) counts, so a Company Administrator on it whatever they were given, and a
+ * Viewer never. @param {Connection} db @param {Asker} by @param {string} board @param {string} person
  */
 const lastAdmin=async(db,by,board,person)=>{
  const admins=(await db.query(`select m.person_id from plan_board.members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$2
-  where m.board_id=$1 and m.role='admin' and p.role<>'viewer'`,[board,by.company])).map(row=>row.person_id);
+  where m.board_id=$1 and (p.role='owner' or (m.role='admin' and p.role<>'viewer'))`,[board,by.company])).map(row=>row.person_id);
  return admins.length===1&&admins[0]===person;
 };
 /** A new invite link's address: 32 random bytes, as a URL writes them. */
@@ -252,10 +256,10 @@ export function boardStore(url) {
   /**
    * A new board of the Company, its maker its first Admin, in the board's activity. It is the Company's unless the
    * maker chose private or public.
-   * @param {Asker} by @param {string} name @param {string} [visibility] @returns {Promise<Board>}
+   * @param {Asker} by @param {string} name @param {unknown} [visibility] as the request named it @returns {Promise<Board>}
    */
   make:(by,name,visibility='company')=>inCompany(by.company,async db=>{
-   if(!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
+   if(typeof visibility!=='string'||!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
    const [row]=await db.query('insert into plan_board.boards(company_id,name,made_by,visibility) values($1,$2,$3,$4) returning id,name,made_at,visibility',[by.company,name,by.person,visibility]);
    await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[by.company,row.id,by.person]);
    await recordActivity(db,by,{board:row.id,kind:'board.created',after:{name,visibility}});
@@ -518,9 +522,13 @@ export function boardStore(url) {
    * already on it keeps their role. @param {Asker} by @param {string} token
    */
   join:(by,token)=>inCompany(by.company,async db=>{
-   const [link]=await db.query('select board_id as board,role from plan_board.invite_links where token=$1 and company_id=$2',[String(token),by.company]);
-   if(!link||!by.person) throw notFound();
-   await db.query('select id from plan_board.boards where id=$1 for update',[link.board]);
+   const linked='select board_id as board,role from plan_board.invite_links where token=$1 and company_id=$2';
+   const [found]=await db.query(linked,[String(token),by.company]);
+   if(!found||!by.person) throw notFound();
+   await db.query('select id from plan_board.boards where id=$1 for update',[found.board]);
+   // Read again under the board's lock: a link deleted or given another role while this waited is the one there is now.
+   const [link]=await db.query(linked,[String(token),by.company]);
+   if(!link) throw notFound();
    const role=cappedRole(by.role,link.role);
    const [made]=await db.query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,$4,$3)
     on conflict (board_id,person_id) do nothing returning role`,[by.company,link.board,by.person,role]);

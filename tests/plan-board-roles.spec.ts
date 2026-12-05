@@ -219,14 +219,15 @@ test('through the gate, an Admin invites by name or email, changes roles, remove
   expect(kinds.find(one=>one.kind==='member.left')?.person).toBe(people.manager);
 
   // Only who acts as Admin keeps a board its Admin: a Company Viewer given Admin before they were one acts as an
-  // Observer, is listed so, and does not let the last real Admin go. A Company Administrator is listed as Admin whatever
-  // they were given, and leaves no board they are not on.
+  // Observer, is listed so, and does not let the last real Admin go. A Company Administrator on the board acts as its
+  // Admin whatever they were given, is listed so, and lets the other Admin go; they leave no board they are not on.
   query(`update plan_board.members set role='admin' where board_id='${board}' and person_id='${people.viewer}'`);
+  expect((await call(admin.request,'PATCH',`boards/${board}/members/${people.reviewer}`,{role:'member'})).body).toEqual({error:'lastAdmin'});
+  expect((await call(admin.request,'DELETE',`boards/${board}/members/${people.reviewer}`)).body).toEqual({error:'lastAdmin'});
   query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('10000000-0000-0000-0000-000000000001','${board}','${people.omar}','observer','${people.reviewer}')`);
   const listed=(await call(admin.request,'GET',`boards/${board}/members`)).body.members;
   expect(listed.map((one:{id:string,role:string})=>[one.id,one.role])).toEqual([[people.reviewer,'admin'],[people.manager,'member'],[people.viewer,'observer'],[people.omar,'admin']]);
-  expect((await call(admin.request,'PATCH',`boards/${board}/members/${people.reviewer}`,{role:'member'})).body).toEqual({error:'lastAdmin'});
-  expect((await call(admin.request,'DELETE',`boards/${board}/members/${people.reviewer}`)).body).toEqual({error:'lastAdmin'});
+  expect((await call(admin.request,'PATCH',`boards/${board}/members/${people.reviewer}`,{role:'member'})).body).toEqual({id:people.reviewer,role:'member'});
   const owner=await signedIn(browser,'omar@example.com');
   try {
    const elsewhere=(await call(admin.request,'POST','boards',{name:'Not Omar\'s'})).body.id;

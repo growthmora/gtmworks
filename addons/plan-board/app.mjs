@@ -122,7 +122,7 @@ function invitationPage(at,token,invitation) {
 const missing=response=>{ response.writeHead(404,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end('Not found'); };
 const pageHeaders={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 /** @param {import('node:http').ServerResponse} response @param {number} status @param {unknown} body */
-const json=(response,status,body)=>{ response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(JSON.stringify(body)); };
+const json=(response,status,body)=>{ response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(body===undefined?undefined:JSON.stringify(body)); };
 
 const largestBody=64*1024;
 /** A write's JSON body, at most 64 KiB, or a Refused. @param {import('node:http').IncomingMessage} request @returns {Promise<Record<string,unknown>>} */
@@ -162,7 +162,7 @@ const routes=[
   const body=await bodyOf(request);
   const name=boardName(body.name);
   if(!name) throw new Refused(400,'nameMissing');
-  return [201,await store.make(by,name,body.visibility===undefined?undefined:String(body.visibility))];
+  return [201,await store.make(by,name,body.visibility)];
  }],
  ['PATCH',new RegExp(`^/api/boards/${id}$`,'i'),async(store,by,[board],request)=>[200,await store.changeBoard(by,board,await bodyOf(request))]],
  ['GET',new RegExp(`^/api/boards/${id}/members$`,'i'),async(store,by,[board])=>[200,await store.members(by,board)]],
@@ -257,11 +257,12 @@ export function planBoardServer({key,store}) {
   if(reading&&path==='/api/boards') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(await store.boards(by)));
   for(const [method,pattern,route,viewerMay] of routes) {
    const matched=pattern.exec(path);
-   if(!matched||method!==request.method) continue;
+   // A HEAD is answered as its GET is, with no body.
+   if(!matched||method!==(request.method==='HEAD'?'GET':request.method)) continue;
    if(method!=='GET'&&!viewerMay&&!writes(at.role)) { request.resume(); return json(response,403,{error:'readOnly'}); }
    try {
     const [status,body]=await route(/** @type {BoardStore} */(store),by,matched.slice(1).map(one=>one.toLowerCase()),request);
-    return json(response,status,body);
+    return json(response,status,request.method==='HEAD'?undefined:body);
    } catch(error) {
     if(error instanceof Refused) { request.resume(); return json(response,error.status,{error:error.reason}); }
     throw error;

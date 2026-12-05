@@ -432,9 +432,11 @@
     const roleWord = one => t({ admin: 'roleAdmin', member: 'roleMember', observer: 'roleObserver' }[one]);
     const visibilityWord = one => t({ private: 'visibilityPrivate', company: 'visibilityCompany', public: 'visibilityPublic' }[one]);
     const refusal = error => t(['lastAdmin', 'alreadyMember', 'noSuchPerson', 'viewerObserverOnly', 'adminOnly'].includes(error?.reason) ? error.reason : 'saveFailed');
-    let visibility = boardPage.dataset.visibility;
+    // What the board's visibility is as the server last said it; one change is sent at a time, the menu offering no other
+    // choice until it is answered, and a refused one goes back to what the server said.
+    let visibility = boardPage.dataset.visibility, savingVisibility = false;
     /** The Share dialog's read: members, the asker's standing, and for an Admin the link and the requests. */
-    let people = null, shareOpen = false, visibilityOpen = false, found = [], foundFor = '', typed = '', tab = 'members', shareSaid = '';
+    let people = null, shareOpen = false, visibilityOpen = false, found = [], foundFor = '', typed = '', inviteRole = 'member', tab = 'members', shareSaid = '';
     let asking = 0;
 
     const visibilityButton = el('button', { type: 'button', class: 'visibility-button', id: 'visibility-button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'visibility-menu',
@@ -445,20 +447,24 @@
       visibilityButton.textContent = t('visibilityIs', visibilityWord(visibility));
       visibilityText.textContent = t('visibilityIs', visibilityWord(visibility));
       visibilityButton.setAttribute('aria-expanded', String(visibilityOpen));
+      visibilityButton.setAttribute('aria-busy', String(savingVisibility));
       visibilityMenu.hidden = !visibilityOpen;
       if (!visibilityOpen) return;
       visibilityMenu.replaceChildren(...['private', 'company', 'public'].map(one => el('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(one === visibility), 'data-visibility': one,
-        onclick: () => changeVisibility(one) }, el('strong', { text: visibilityWord(one) }), el('span', { text: t(`visibility${one[0].toUpperCase()}${one.slice(1)}Said`) }))));
+        disabled: savingVisibility, onclick: () => changeVisibility(one) }, el('strong', { text: visibilityWord(one) }), el('span', { text: t(`visibility${one[0].toUpperCase()}${one.slice(1)}Said`) }))));
     }
     async function changeVisibility(one) {
+      if (savingVisibility) return;
       visibilityOpen = false;
       const was = visibility;
       visibility = one;
+      savingVisibility = one !== was;
       drawVisibility();
       visibilityButton.focus();
       if (one === was) return;
-      try { await api('PATCH', `boards/${boardId}`, { visibility: one }); }
-      catch (error) { visibility = was; drawVisibility(); say(refusal(error)); }
+      try { visibility = (await api('PATCH', `boards/${boardId}`, { visibility: one })).visibility ?? one; }
+      catch (error) { visibility = was; say(refusal(error)); }
+      finally { savingVisibility = false; drawVisibility(); }
     }
 
     const shareButton = el('button', { type: 'button', class: 'share-button primary', id: 'share-button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'share', text: t('share'),
@@ -472,7 +478,7 @@
     }
     drawVisibility();
 
-    const readPeople = () => api('GET', `boards/${boardId}/members`).then(read => { people = read; visibility = read.visibility; drawVisibility(); drawShare(); drawAsk(); }, () => say(t('loadFailed')));
+    const readPeople = () => api('GET', `boards/${boardId}/members`).then(read => { people = read; if (!savingVisibility) visibility = read.visibility; drawVisibility(); drawShare(); drawAsk(); }, () => say(t('loadFailed')));
     function drawAsk() {
       if (me.member || !people) return;
       askButton.disabled = people.you.asked;
@@ -505,11 +511,15 @@
         // Inviting a person of the Company, by their name or email, with a role.
         const who = el('input', { type: 'text', id: 'invite-who', dir: 'auto', autocomplete: 'off', value: typed, placeholder: t('nameOrEmail'), 'aria-label': t('nameOrEmail'), 'aria-controls': 'invite-found' });
         let chosen = found.length === 1 && found[0].picked ? found[0] : null;
-        const picker = rolePicker({ id: 'invite-role', 'aria-label': t('role') }, 'member', chosen?.companyRole);
+        // The role chosen for the invitation stays chosen as the dialog is drawn again; a Viewer of the Company is offered Observer alone.
+        const picker = rolePicker({ id: 'invite-role', 'aria-label': t('role') }, inviteRole, chosen?.companyRole);
+        picker.addEventListener('change', () => { inviteRole = picker.value; });
         // The people found for what is typed, drawn in the dialog as it stands when they come (it may have been drawn
         // again meanwhile); "no one" only once the search for exactly this text has answered.
         who.addEventListener('input', async () => {
           typed = who.value;
+          // A person picked from the list is no longer the one meant once the text changes.
+          if (chosen) { chosen = null; found = []; drawFound(); }
           const mine = ++asking, said = typed;
           const read = said.trim() ? await api('GET', `boards/${boardId}/people?q=${encodeURIComponent(said)}`).catch(() => []) : [];
           if (mine !== asking) return;
@@ -527,10 +537,10 @@
         drawFound(list);
         const invite = el('form', { class: 'invite', onsubmit: async event => {
           event.preventDefault();
-          const target = chosen ? { person: chosen.id } : typed.includes('@') ? { email: typed.trim() } : found.length === 1 ? { person: found[0].id } : null;
+          const target = chosen ? { person: chosen.id } : typed.includes('@') ? { email: typed.trim() } : foundFor === typed && found.length === 1 ? { person: found[0].id } : null;
           if (!target) { shareSaid = t('noSuchPerson'); drawShare(); return; }
           const made = await shareWrite('POST', `boards/${boardId}/members`, { ...target, role: picker.value });
-          if (made) { typed = ''; found = []; drawShare(); document.getElementById('invite-who')?.focus(); }
+          if (made) { typed = ''; found = []; inviteRole = 'member'; drawShare(); document.getElementById('invite-who')?.focus(); }
         } }, el('div', { class: 'row' }, who, picker, el('button', { type: 'submit', class: 'primary', id: 'invite-button', text: t('invite') })), list);
         parts.push(invite);
         // The invite link: made with the role it gives, copied, deleted.

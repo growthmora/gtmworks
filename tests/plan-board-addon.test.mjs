@@ -280,6 +280,12 @@ test('a visitor, passed by the gate with no person, reads a public board\'s page
   assert.doesNotMatch(await closed.text(),/Content plan/,path);
  }
  assert.equal((await (await ask(`/api/boards/${open.id}`,visitor)).json()).name,'Open plan');
+ // A HEAD is answered as its GET, with no body: the public board's read is there, the other board's is not.
+ for(const [board,status] of [[open.id,200],[plan.id,404]]) {
+  const head=await fetch(`http://127.0.0.1:${port}/api/boards/${board}`,{method:'HEAD',headers:visitor});
+  assert.equal(head.status,status,`HEAD ${board}`);
+  assert.equal(await head.text(),'');
+ }
  for(const path of ['/','/api/me','/api/boards',`/api/boards/${plan.id}/members`,`/api/boards/${plan.id}/activity`,'/join/'+'a'.repeat(43)]) {
   assert.equal((await ask(path,visitor)).status,404,path);
  }

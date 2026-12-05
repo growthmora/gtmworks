@@ -20045,8 +20045,7 @@ REVOKE ALL ON FUNCTION public.pinned_run_note(conversation uuid, message_key uui
 --
 
 REVOKE ALL ON FUNCTION public.plan_board_visited(s text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.plan_board_visited(s text) TO anon;
-GRANT ALL ON FUNCTION public.plan_board_visited(s text) TO authenticated;
+GRANT ALL ON FUNCTION public.plan_board_visited(s text) TO service_role;
 
 --
 -- Name: FUNCTION post_channel_message(ch uuid, message_key uuid, message text); Type: ACL; Schema: public; Owner: postgres
