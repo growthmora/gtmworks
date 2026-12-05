@@ -61,6 +61,10 @@ const idOf=id=>{ if(!uuid.test(id)) throw notFound(); return id.toLowerCase(); }
  * spread the change's neighbours out again, where each of them stands now.
  * @typedef {{entry:Entry,page:string|null,spreadOut?:Array<{id:string,position:number}>}} Change
  */
+/**
+ * Who watches a board: handed each change once it is committed, and told when one may have been missed (a commit whose
+ * answer was lost). @typedef {{change:(change:Change)=>void,lost:()=>void}} Watcher
+ */
 /** An activity entry, as the board's activity reads it. @typedef {{id:number,kind:string,at:string,list:string|null,card:string|null,before:unknown,after:unknown,person:{id:string,name:string|null},board:string}} Entry */
 /**
  * A transaction's place in the line of a board's changes, taken when it locks the board: its changes are sent once it
@@ -130,12 +134,12 @@ export function boardStore(url) {
  // The activity's ids are bigints, which are numbers the page pages by: well within a double.
  const pool=new pg.Pool({connectionString:url,max:5,types:{getTypeParser:(oid,format)=>oid===20?Number:pg.types.getTypeParser(oid,format)}});
  pool.on('error',()=>{});
- /** Who watches each board's changes, by the board's id. @type {Map<string,Set<(change:Change)=>void>>} */
+ /** Who watches each board's changes, by the board's id. @type {Map<string,Set<Watcher>>} */
  const watchers=new Map();
  /** A committed change, handed to everyone watching its board. @param {Change} change */
  const broadcast=change=>{
   for(const watcher of watchers.get(change.entry.board)??[]) {
-   try { watcher(change); } catch(error) { console.error(`A watcher of a board failed: ${/** @type {Error} */(error).message}`); }
+   try { watcher.change(change); } catch(error) { console.error(`A watcher of a board failed: ${/** @type {Error} */(error).message}`); }
   }
  };
  /**
@@ -171,11 +175,12 @@ export function boardStore(url) {
   const changes=[];
   /** @type {Map<string,Turn>} */
   const turns=new Map();
-  let committed=false;
+  let committed=false, committing=false;
   try {
    await client.query(snapshot?'begin isolation level repeatable read read only':'begin');
    await client.query("select set_config('plan_board.company',$1,true)",[company]);
    const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns});
+   committing=true;
    await client.query('commit');
    committed=true;
    return done;
@@ -185,6 +190,9 @@ export function boardStore(url) {
    // A change is sent once its transaction has committed, never before; one that rolled back sends nothing, and its
    // turn lets the next go.
    if(committed) for(const change of changes) { const turn=turns.get(change.entry.board); if(turn) turn.changes.push(change); else broadcast(change); }
+   // A commit whose answer was lost may have been saved all the same: whoever watches its boards may have missed a
+   // change, and is told so (their page reads the board again).
+   else if(committing) for(const board of new Set(changes.map(change=>change.entry.board))) for(const watcher of watchers.get(board)??[]) watcher.lost();
    for(const [board,turn] of turns) { turn.done=true; sendInTurn(board); }
   }
  };
@@ -254,8 +262,8 @@ export function boardStore(url) {
    return {...board,lists:open,archivedLists:lists.filter(list=>list.archivedAt),lastChange:last};
   },{snapshot:true}),
   /**
-   * Watches a board's changes: `watcher` is handed each one once it is committed, in the order they were made, until
-   * the answer is called. @param {string} board @param {(change:Change)=>void} watcher @returns {()=>void}
+   * Watches a board's changes: `watcher` is handed each one once it is committed, in the order they were made, and told
+   * when one may have been missed, until the answer is called. @param {string} board @param {Watcher} watcher @returns {()=>void}
    */
   watch(board,watcher) {
    const id=board.toLowerCase();

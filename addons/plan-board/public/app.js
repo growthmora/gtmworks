@@ -26,6 +26,9 @@
   // come back on its socket.
   const pageId = [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
 
+  /** How long to wait before trying again, after `tries` tries: at once nearly, then 1 s, 2 s, 4 s… up to 15 s. */
+  const later = tries => tries === 0 ? 200 : Math.min(1000 * 2 ** (tries - 1), 15000);
+
   /** The Add-on's API, under the gate's address (the page's base). */
   async function api(method, path, body) {
     const answer = await fetch(new URL(`api/${path}`, document.baseURI), {
@@ -70,8 +73,12 @@
      * once that one is back, as the first may have been read before something it must hold.
      */
     let loading = false, loadAgain = false, lastChange = 0;
+    // A read that failed is tried again, at once and then less often; until one is back, others' changes wait (the board
+    // shown may be missing some made before them).
+    let readTries = 0, readAgain = 0, behind = false;
     const busy = () => dragging || renaming !== null;
     const load = () => {
+      clearTimeout(readAgain);
       if (loading) { loadAgain = true; return; }
       // A drag or a rename under way keeps the board it started on: the board is read once it ends (idle).
       if (busy()) { stale = true; return; }
@@ -84,11 +91,24 @@
         if (writesMade !== writesBefore) { if (waiting > 0) stale = true; else loadAgain = true; return; }
         board = read;
         lastChange = read.lastChange ?? 0;
+        // Every write of this page is saved and in what was read.
+        ownOnItsWay = 0;
+        readTries = 0;
+        if (behind) { behind = false; say(canChange ? '' : t('readOnly')); }
         if (composer && !listOf(composer.list)) composer = null;
         draw();
       }, error => {
-        board = null;
-        canvas.replaceChildren(el('p', { class: 'empty', text: t(error.status === 404 ? 'boardMissing' : 'loadFailed') }));
+        // A board deleted, or no longer the person's to see, is not read again.
+        if (error.status === 404 || error.status === 403) {
+          board = null;
+          canvas.replaceChildren(el('p', { class: 'empty', text: t(error.status === 404 ? 'boardMissing' : 'loadFailed') }));
+          return;
+        }
+        // The board read last stays shown, and is read again.
+        if (board) say(t('loadFailed'));
+        else canvas.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') }));
+        behind = true;
+        readAgain = setTimeout(load, later(readTries++));
       }).finally(() => {
         loading = false;
         if (loadAgain) { loadAgain = false; load(); } else drain();
@@ -106,6 +126,9 @@
      * on the page meanwhile is dropped from it.
      */
     let writes = Promise.resolve(), waiting = 0, stale = false, writesMade = 0;
+    // This page's writes saved whose change has not come back on its socket yet: a change of someone else's that comes
+    // before it was made before it, and put on the page it could undo it there, so the board is read again instead.
+    let ownOnItsWay = 0;
     /** The lists whose move is still waiting, and how many of their moves wait. */
     const moving = new Map();
     const write = (method, path, body) => {
@@ -114,6 +137,7 @@
       const run = writes.then(async () => {
         try {
           const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body);
+          ownOnItsWay++;
           if (made?.spreadOut) placed(made.spreadOut);
           return made;
         }
@@ -145,15 +169,16 @@
       drain();
     };
     function drain() {
-      if (!board || loading || busy()) return;
+      if (!board || loading || behind || busy()) return;
       let changed = false;
       while (inbox.length) {
         const message = inbox.shift();
         if (!(message.id > lastChange)) continue;
         lastChange = message.id;
         // This page's own change is on it already.
-        if (message.own) continue;
+        if (message.own) { ownOnItsWay--; continue; }
         if (waiting > 0) { stale = true; continue; }
+        if (ownOnItsWay > 0) { inbox.length = 0; refresh(); return; }
         if (!apply(message)) { inbox.length = 0; refresh(); return; }
         changed = true;
       }
@@ -441,6 +466,8 @@
       const move = moved => {
         if (!ghost) {
           if (Math.hypot(moved.clientX - startX, moved.clientY - startY) < 5) return;
+          // The board was drawn again since the press (someone else's change): the press drags nothing.
+          if (!source.isConnected) return end(moved);
           begin();
         }
         ghost.style.transform = `translate(${moved.clientX - offsetX}px, ${moved.clientY - offsetY}px) rotate(2deg)`;
@@ -566,6 +593,8 @@
       const socket = new WebSocket(url.href);
       let silence = 0;
       const heard = () => { clearTimeout(silence); silence = setTimeout(() => socket.close(), silenceAfter); };
+      // A socket that never says hello is taken as dropped too, and the board read without it.
+      heard();
       socket.addEventListener('message', event => {
         heard();
         let message;
@@ -601,7 +630,7 @@
           if (error.status === 404) { say(t('boardMissing')); return stayClosed(); }
         }
       }
-      setTimeout(connect, tries++ === 0 ? 200 : Math.min(1000 * 2 ** (tries - 1), 15000));
+      setTimeout(connect, later(tries++));
     }
     connect();
   }

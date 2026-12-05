@@ -299,3 +299,58 @@ test('a person typing a list\'s new name or a Plan card keeps what they type whi
   await expect.poll(()=>held(one.page.request,board)).toEqual([['Ideas for May',['Two']],['Doing now',['One']]]);
  } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });
+
+test('an edit saved before others\' earlier changes reach the page stays on it, and a board read that fails keeps the board shown and is tried again',async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const {board,lists}=await boardWith(one.page.request,'Late frames',['Ideas','Doing']);
+  // The second person's socket: what the Add-on sends it can be held back, and the socket dropped.
+  let holding=false;
+  const heldBack:Array<()=>void>=[];
+  const open:Array<()=>Promise<void>>=[];
+  await other.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
+   const server=socket.connectToServer();
+   server.onMessage(message=>{ if(holding) heldBack.push(()=>socket.send(message)); else socket.send(message); });
+   open.push(async()=>{ await server.close().catch(()=>{}); await socket.close().catch(()=>{}); });
+  });
+  // The board's reads, failed while `failing` says so.
+  let failing=0, failed=0;
+  await other.context.route(url=>url.pathname===`${addon}/api/boards/${board}`,route=>{
+   if(failing>0&&route.request().method()==='GET') { failing--; failed++; return route.fulfill({status:500,contentType:'application/json',body:'{}'}); }
+   return route.continue();
+  });
+  await other.page.goto(`${frame}/b/${board}`);
+  const theirs=inside(other.page);
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  await expect.poll(()=>shown(theirs)).toEqual([['Ideas',['One']],['Doing',[]]]);
+  await mark(other.page);
+  // Someone else renames Ideas, then this page renames it too and its save is answered, before either change reaches
+  // it: the page keeps the name it saved, the one the store holds.
+  holding=true;
+  await call(one.page.request,'PATCH',`lists/${lists.Ideas}`,{name:'Theirs'});
+  await theirs.getByRole('button',{name:fill(en.renameList,'Ideas')}).click();
+  const answer=saved(other.page,'PATCH','lists/');
+  await theirs.getByRole('textbox',{name:en.listName}).fill('Mine');
+  await theirs.getByRole('textbox',{name:en.listName}).press('Enter');
+  await answer;
+  await expect.poll(()=>heldBack.length).toBe(2);
+  holding=false;
+  for(const send of heldBack.splice(0)) send();
+  await expect.poll(()=>held(one.page.request,board)).toEqual([['Mine',['One']],['Doing',[]]]);
+  await expect.poll(()=>listNames(theirs)).toEqual(['Mine','Doing']);
+  // Dropped, and its board read failing twice once it is back: the board stays shown, and is read again until it is.
+  failing=2;
+  await Promise.all(open.splice(0).map(close=>close()));
+  await call(one.page.request,'POST',`lists/${lists.Doing}/cards`,{name:'Meanwhile'});
+  await expect.poll(()=>failed).toBeGreaterThanOrEqual(1);
+  expect(await listNames(theirs)).toEqual(['Mine','Doing']);
+  await expect.poll(()=>shown(theirs),{timeout:10000}).toEqual([['Mine',['One']],['Doing',['Meanwhile']]]);
+  expect(failed).toBe(2);
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  // Later changes come as they happen.
+  await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'After'});
+  await expect.poll(()=>cardNames(theirs,'Mine'),{timeout:second}).toEqual(['One','After']);
+  expect(await stayed(other.page)).toBe(true);
+ } finally { await Promise.all([one.context.close(),other.context.close()]); }
+});

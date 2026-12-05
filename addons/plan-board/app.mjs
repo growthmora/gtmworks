@@ -254,13 +254,19 @@ export function planBoardServer({key,store}) {
    if(socket.destroyed) return;
    const accept=createHash('sha1').update(`${offered}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+   // A socket that would fall more than `largestBehind` behind is closed: its page opens another and reads the board.
    const send=(/** @type {unknown} */ message)=>{
     if(socket.destroyed) return;
-    if(socket.writableLength>largestBehind) { socket.destroy(); return; }
-    socket.write(frame(1,Buffer.from(JSON.stringify(message))));
+    const framed=frame(1,Buffer.from(JSON.stringify(message)));
+    if(socket.writableLength+framed.length>largestBehind) { socket.destroy(); return; }
+    socket.write(framed);
    };
-   // Watched before the hello, so no change made after it is missed.
-   const unwatch=board?/** @type {BoardStore} */(store).watch(board.id,({entry,page,spreadOut})=>send({kind:'change',id:entry.id,own:Boolean(ownPage)&&page===ownPage,entry,...(spreadOut?{spreadOut}:{})})):()=>{};
+   // Watched before the hello, so no change made after it is missed; one that may have been (a commit whose answer was
+   // lost) closes the socket, so its page reads the board again.
+   const unwatch=board?/** @type {BoardStore} */(store).watch(board.id,{
+    change:({entry,page,spreadOut})=>send({kind:'change',id:entry.id,own:Boolean(ownPage)&&page===ownPage,entry,...(spreadOut?{spreadOut}:{})}),
+    lost:()=>socket.destroy(),
+   }):()=>{};
    const beat=board?setInterval(()=>send({kind:'beat'}),beatEvery):null;
    socket.once('close',()=>{ unwatch(); if(beat) clearInterval(beat); });
    // A board's hello says how often it beats, so the page knows how long a silence means the connection is gone.

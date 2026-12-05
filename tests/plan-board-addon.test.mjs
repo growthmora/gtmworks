@@ -110,24 +110,27 @@ function textFrames(bytes) {
  return said;
 }
 
-test('a board\'s socket opens for a board of the person\'s Company alone, says hello with its beat, then sends each change its store hands it, in order, telling its own page\'s apart (#1369)',{timeout:10000},async()=>{
+test('a board\'s socket opens for a board of the person\'s Company alone, says hello with its beat, then sends each change its store hands it, in order, telling its own page\'s apart, and closes when told a change may have been missed (#1369)',{timeout:10000},async()=>{
  const other=boards[1].id;
  for(const path of [`/live?board=${other}`,'/live?board=not-a-board','/live?board=70000000-0000-4000-8000-00000000dead']) assert.deepEqual(await upgrade(gate(),path),{status:404},path);
  assert.equal(watching.size,0,'nothing is watched for a socket refused');
  const said=await new Promise((resolve,reject)=>{
   const asked=request({host:'127.0.0.1',port,path:`/live?board=${plan.id}&page=${'ab'.repeat(16)}`,headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...gate()}});
   asked.on('upgrade',(_answer,socket,early)=>{
-   let got=early;
+   let got=early, handed=false, lostTold=false;
    const read=()=>{
     const frames=textFrames(got);
-    // Once it said hello, the board is watched: two changes, the second with the neighbours the store spread out.
-    if(frames.length===1) {
+    // Once it said hello, the board is watched: three changes, handed once, the second with the neighbours the store
+    // spread out.
+    if(frames.length>=1&&!handed) {
+     handed=true;
      const entry=(id,kind)=>({id,kind,at:'2026-12-05T00:00:00.000Z',list:'l',card:'c',before:null,after:{name:'One'},person:{id:person,name:'مشاهد'},board:plan.id});
-     watching.get(plan.id)({entry:entry(7,'card.created'),page:null});
-     watching.get(plan.id)({entry:entry(8,'card.moved'),page:'ab'.repeat(16),spreadOut:[{id:'c',position:1}]});
-     watching.get(plan.id)({entry:entry(9,'card.renamed'),page:'cd'.repeat(16)});
+     watching.get(plan.id).change({entry:entry(7,'card.created'),page:null});
+     watching.get(plan.id).change({entry:entry(8,'card.moved'),page:'ab'.repeat(16),spreadOut:[{id:'c',position:1}]});
+     watching.get(plan.id).change({entry:entry(9,'card.renamed'),page:'cd'.repeat(16)});
     }
-    if(frames.length===4) { socket.destroy(); resolve(frames); }
+    // A change the store may have missed (a commit whose answer was lost) closes the socket, so its page reads again.
+    if(frames.length===4&&!lostTold) { lostTold=true; socket.once('close',()=>resolve(frames)); watching.get(plan.id).lost(); }
    };
    socket.on('data',data=>{ got=Buffer.concat([got,data]); read(); });
    read();
