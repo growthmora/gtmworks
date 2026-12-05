@@ -943,6 +943,8 @@
     let opened = null, popover = null, editing = null, search = '', windowKept = null;
     // The attachment shown in the viewer (#1375), the files of each card being sent, and whether files are dragged over.
     let viewing = null, droppingOver = false;
+    // The link being typed in the Attach popover, kept while the board is drawn again under it (a change by someone else).
+    let linkDraft = { url: '', text: '' };
     const uploading = new Map();
     const ownStickers = JSON.parse(document.getElementById('stickers')?.textContent || '[]');
     const stickerWords = name => t(`sticker${name[0].toUpperCase()}${name.slice(1)}`);
@@ -1111,6 +1113,8 @@
           for (const file of pasted) upload(card, file);
         });
       }
+      // The viewer is modal: the card behind it is out of reach of the keyboard and of screen readers while it is open.
+      if (viewing) for (const part of box.children) if (!part.classList.contains('viewer')) part.inert = true;
       cardWindow.replaceChildren(box);
       cardWindow.hidden = false;
       boardInert(true);
@@ -1118,7 +1122,7 @@
       const searchInput = box.querySelector('.popover input[type="search"]');
       if (searchInput && keptAt) { searchInput.focus(); searchInput.setSelectionRange(...keptAt); }
     }
-    function openPopover(name) { popover = popover === name ? null : name; editing = null; search = ''; drawCard(); cardWindow.querySelector('.popover input, .popover button')?.focus(); }
+    function openPopover(name) { popover = popover === name ? null : name; editing = null; search = ''; linkDraft = { url: '', text: '' }; drawCard(); cardWindow.querySelector('.popover input, .popover button')?.focus(); }
 
     /** A label as a chip: its colour, its name, and in colour-blind mode its hue's pattern. */
     function chip(label, extra = {}) {
@@ -1390,8 +1394,8 @@
     }
 
     function drawAttachPopover(card, shell) {
-      const address = el('input', { type: 'url', dir: 'ltr', placeholder: 'https://', 'aria-label': t('linkAddress') });
-      const text = el('input', { type: 'text', dir: 'auto', maxlength: '256', 'aria-label': t('linkText') });
+      const address = el('input', { type: 'url', dir: 'ltr', placeholder: 'https://', 'aria-label': t('linkAddress'), value: linkDraft.url });
+      const text = el('input', { type: 'text', dir: 'auto', maxlength: '256', 'aria-label': t('linkText'), value: linkDraft.text });
       const preview = el('div', { class: 'link-preview', 'aria-live': 'polite' });
       const error = el('p', { class: 'error', role: 'alert' });
       const show = () => {
@@ -1402,13 +1406,15 @@
           el('div', { class: 'attachment' }, el('span', { class: 'thumb link', 'aria-hidden': 'true', text: url.hostname.replace(/^www\./, '').slice(0, 1).toUpperCase() }),
             el('div', { class: 'attachment-text' }, el('p', { class: 'attachment-name', dir: 'auto', text: text.value.trim() || url.href }), el('p', { class: 'muted', dir: 'ltr', text: url.hostname.replace(/^www\./, '') })))] : []));
       };
-      address.addEventListener('input', show);
-      text.addEventListener('input', show);
+      address.addEventListener('input', () => { linkDraft.url = address.value; show(); });
+      text.addEventListener('input', () => { linkDraft.text = text.value; show(); });
+      show();
       const insert = () => {
         const typed = address.value.trim();
         try { const read = new URL(typed); if (read.protocol !== 'http:' && read.protocol !== 'https:') throw new Error(); }
         catch { error.textContent = t('linkInvalid'); address.focus(); return; }
         popover = null;
+        linkDraft = { url: '', text: '' };
         saveCard(card, '/attachments', 'POST', { url: typed, name: text.value.trim() }).then(made => { if (!made) say(t('linkInvalid')); });
         cardWindow.querySelector('[data-focus="attach-action"]')?.focus();
       };
@@ -1487,7 +1493,12 @@
     function readMyStickers() {
       if (myStickers !== null || !canChange) return;
       myStickers = [];
-      api('GET', 'me/stickers').then(read => { myStickers = read; if (popover === 'stickers') drawCard(); }, () => { myStickers = null; });
+      // An upload that finished while the list was on its way is kept: the list may have been read before it.
+      api('GET', 'me/stickers').then(read => {
+        const uploaded = (myStickers ?? []).filter(one => !read.some(known => known.id === one.id));
+        myStickers = [...uploaded, ...read];
+        if (popover === 'stickers') drawCard();
+      }, () => { myStickers = null; });
     }
     function placeSticker(card, chosen) {
       // Placed near the middle of the front, a little to one side and turned a little, as a hand would stick it.
@@ -1537,7 +1548,9 @@
             onclick: () => { nudgeSticker(card, sticker, x, y); drawCard(); cardWindow.querySelector(`[data-focus="${words}-${sticker.id}"]`)?.focus(); } })),
         el('button', { type: 'button', class: 'act', 'data-focus': `left-${sticker.id}`, 'aria-label': t('turnLeft', label(sticker)), text: '↺', onclick: () => { turnSticker(card, sticker, -15); drawCard(); cardWindow.querySelector(`[data-focus="left-${sticker.id}"]`)?.focus(); } }),
         el('button', { type: 'button', class: 'act', 'data-focus': `right-${sticker.id}`, 'aria-label': t('turnRight', label(sticker)), text: '↻', onclick: () => { turnSticker(card, sticker, 15); drawCard(); cardWindow.querySelector(`[data-focus="right-${sticker.id}"]`)?.focus(); } }),
-        el('button', { type: 'button', class: 'act danger', 'aria-label': t('takeOffSticker', label(sticker)), text: '×', onclick: () => {
+        el('button', { type: 'button', class: 'act danger', 'aria-label': t('takeOffSticker', label(sticker)), text: '×', disabled: sticker.id.startsWith('pending-'), onclick: () => {
+          // One still being placed has no id of its own yet: it is taken off once it has.
+          if (sticker.id.startsWith('pending-')) return;
           card.stickers = card.stickers.filter(one => one !== sticker);
           saveCard(card, '', 'DELETE', undefined, { path: () => `stickers/${sticker.id}` });
           redrawFront(card);
@@ -1616,7 +1629,8 @@
 
     /** Tab and Shift+Tab go round the open card's controls, its open popover's among them: focus does not leave it while it is open. */
     function keepFocusIn(event) {
-      const box = cardWindow.querySelector('.card-window');
+      // With an attachment open in the viewer, the focus stays in the viewer.
+      const box = cardWindow.querySelector(viewing ? '.viewer' : '.card-window') ?? cardWindow.querySelector('.card-window');
       const stops = [...box.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')]
         .filter(one => !one.disabled && one.getClientRects().length);
       if (!stops.length) { event.preventDefault(); return; }

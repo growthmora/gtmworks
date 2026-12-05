@@ -170,3 +170,21 @@ test('a file a listing skipped, as one deleted meanwhile shifts the pages, is fo
  assert.deepEqual(live,[]);
  assert.deepEqual(rpcs,['plan_board_files_to_erase','plan_board_files_erased']);
 });
+
+test('a Company whose files cannot be deleted holds up no other: the next is erased and marked, and the pass then fails', async () => {
+ const other='10000000-0000-0000-0000-000000000003';
+ const {fetching}=fakeStorage((url,init)=>{
+  const body=JSON.parse(String(init.body));
+  if(url.endsWith('/list/plan-board')) {
+   if(body.prefix===`${company}/`) return new Response('down',{status:500});
+   return Response.json([]);
+  }
+  return new Response('[]');
+ });
+ /** @type {{name:string,args?:any}[]} */
+ const rpcs=[];
+ const db={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{ rpcs.push({name,args}); return name==='plan_board_files_to_erase'
+  ?{data:[{id:1,company_id:company,requested_at:'2026-12-01T00:00:00Z'},{id:2,company_id:other,requested_at:'2026-12-01T00:00:00Z'}],error:null}:{data:null,error:null}; }};
+ await assert.rejects(erasePlanBoardFiles(db,{storage,fetching}),/Listing/);
+ assert.deepEqual(rpcs.filter(one=>one.name==='plan_board_files_erased').map(one=>one.args),[{erasure:2}]);
+});

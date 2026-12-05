@@ -119,7 +119,7 @@ test('through the gate, files go to the install\'s storage under the Company, ar
   // A file that is no image is no cover, and is not kept.
   const kept=stored();
   expect(await send(request,`cards/${card}/attachments?cover=true`,'notes.txt','text/plain',text)).toEqual({status:400,body:{error:'notImage'}});
-  expect(stored()).toEqual(kept);
+  await expect.poll(()=>stored()).toEqual(kept);
   // Removed.
   expect((await call(request,'DELETE',`cards/${card}/cover`)).body.cover).toBeNull();
   await call(request,'PUT',`cards/${card}/cover`,{attachment:photo.body.attachment});
@@ -131,7 +131,7 @@ test('through the gate, files go to the install\'s storage under the Company, ar
   expect(await call(viewer.page.request,'PATCH',`attachments/${photo.body.attachment}`,{name:'Mine'})).toEqual({status:403,body:{error:'readOnly'}});
   expect(await call(viewer.page.request,'DELETE',`attachments/${photo.body.attachment}`)).toEqual({status:403,body:{error:'readOnly'}});
   expect(await call(viewer.page.request,'PUT',`cards/${card}/cover`,{colour:'red'})).toEqual({status:403,body:{error:'readOnly'}});
-  expect(stored()).toEqual(kept);
+  await expect.poll(()=>stored()).toEqual(kept);
   query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
    on conflict (company_id,addon) do update set turned_on=true`);
   expect((await other.page.request.get(`/c/aleem/plan/addon/api/files/${attached.file}`)).status()).toBe(404);
@@ -192,7 +192,7 @@ test('through the gate, stickers of gtmworks\'s own set and a person\'s uploads 
   // A person's upload: an image alone, theirs to place; another person neither places nor deletes it.
   const before=stored();
   expect(await send(request,'me/stickers','sticker.txt','text/plain',text)).toEqual({status:400,body:{error:'notImage'}});
-  expect(stored()).toEqual(before);
+  await expect.poll(()=>stored()).toEqual(before);
   const mine=await send(request,'me/stickers','sticker.png','image/png',png);
   expect(mine.status).toBe(201);
   expect(stored()).toEqual([...before,mine.body.file].sort());
@@ -308,6 +308,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(viewer.locator('img')).toBeVisible();
    await expect.poll(()=>viewer.locator('img').evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBe(1);
    await expect(viewer).toContainText(fill(t.viewerOf,'2','2'));
+   // The viewer is modal: Tab goes round its own controls, and the card behind it is out of reach.
+   for(let press=0;press<6;press++) await page.keyboard.press('Tab');
+   expect(await viewer.evaluate(box=>box.contains(document.activeElement))).toBe(true);
+   await expect(inner.locator('.card-window > .card-actions')).toHaveJSProperty('inert',true);
    await viewer.getByRole('button',{name:t.previous}).click();
    const pdfViewer=inner.getByRole('dialog',{name:'brief.pdf'});
    await expect(pdfViewer.locator('iframe')).toBeVisible();
