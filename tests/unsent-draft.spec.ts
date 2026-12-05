@@ -93,6 +93,8 @@ test('a message the Engine took whose answer was lost, sent again from its resto
   if(first||route.request().method()!=='POST') return route.fallback();
   const taken=await route.fetch(); first=await taken.json() as {run?:string}; await route.abort('failed');
  });
+ // The Runs the Engine created; a replay under the same key adds none.
+ const created=fake.settings.runs.length;
  await box(page).fill('Draft the Friday post');
  await box(page).press('Enter');
  await expect.poll(()=>first?.run).toBeTruthy();
@@ -107,6 +109,7 @@ test('a message the Engine took whose answer was lost, sent again from its resto
  expect((await (await again).json() as {run?:string}).run).toBe(first!.run);
  await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Draft the Friday post'})).toHaveCount(1,{timeout:20000});
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Draft the Friday post'})).toHaveCount(1);
+ expect(fake.settings.runs.length).toBe(created+1);
 });
 
 test('Undo empties the box; an image the browser no longer holds is named and the words stay',async({page})=>{
