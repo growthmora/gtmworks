@@ -293,6 +293,10 @@ shadows:
   gw-bubble-ring-dark: '#F5F5F50F 0 0 0 0.5px inset'
   gw-block-ring: '#1C1C1C1F 0 0 0 0.5px inset'
   gw-block-ring-dark: '#F5F5F51A 0 0 0 0.5px inset'
+  gw-ring-control: '#1C1C1C1F 0 0 0 1px inset'
+  gw-ring-control-dark: '#F5F5F51A 0 0 0 1px inset'
+  gw-ring-hairline: '#1C1C1C14 0 0 0 0.5px inset'
+  gw-ring-hairline-dark: '#F5F5F50F 0 0 0 0.5px inset'
   gw-shadow-card: '#1C1C1C1F 0 0 0 0.5px, #1C1C1C09 0 2px 8px'
   gw-shadow-card-dark: '#F5F5F51A 0 0 0 0.5px'
 motion:
@@ -477,6 +481,8 @@ The front matter's `shadows` section holds every shadow token, each a value the 
 - **Modal** (`gw-shadow-modal`): the reference's dialogs (`.gw.modal`, the file preview, the look window), the narrow-screen drawer and a board card while it is dragged.
 - **Bubble ring** (`gw-bubble-ring`): the hairline inside an Agent's message bubble and a log note.
 - **Block ring** (`gw-block-ring`): the hairline inside a reply's table, code or terminal frame (#1474; `design-reference-conversation/5-reading-a-reply.html`, `.mdblock`).
+- **Control ring** (`gw-ring-control`): the 1px ring of a list tool, Filter and the order on All conversations (#1495).
+- **Hairline ring** (`gw-ring-hairline`): the 0.5px ring of a filter chip and of a filter's empty result on All conversations (#1495).
 - **Focus** (`outline: 2px solid var(--ring); outline-offset: 2px` on `:focus-visible`; the copied `Button` and `Input` replace the outline with a 3px ring at 50% of the ring colour, `focus-visible:ring-ring/50`; the destructive `Button` variant instead uses a 3px ring at 20% of the destructive colour, `focus-visible:ring-destructive/20`): never removed. The root also defines a 3px halo at 20% of the ring colour (`--focus-ring-halo`, `components/paperclip/theme.css`); the copied controls do not apply it.
 
 The reference's hairline rings (`var(--gw-border-2) 0 0 0 0.5px inset` and the like) are written in place with a colour token; they are on the exceptions list until they become tokens.

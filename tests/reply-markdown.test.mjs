@@ -168,3 +168,11 @@ test('a mark inside a link, an image or a web address does not close the emphasi
  assert.deepEqual(words('*go <https://example.com/a*b> now*'), [{ kind: 'em', children: [text('go '), link('https://example.com/a*b', 'https://example.com/a*b'), text(' now')] }]);
  assert.deepEqual(words('*go https://example.com/a*b now*'), [{ kind: 'em', children: [text('go '), link('https://example.com/a*b', 'https://example.com/a*b'), text(' now')] }]);
 });
+
+test('a copied table cell a spreadsheet would read as a formula starts with an apostrophe; a number is copied as it is', () => {
+ const table = rows => parseReply(['| A |', '| --- |', ...rows.map(row => `| ${row} |`)].join('\n'))[0];
+ const part = table(['=HYPERLINK("https://example.com","x")', '+cmd', '-1+1', '@SUM(A1)', '-14%', '+3.5', '1,200', 'plain', '- note']);
+ assert.equal(part.copy, ['A', `'=HYPERLINK("https://example.com","x")`, "'+cmd", "'-1+1", "'@SUM(A1)", '-14%', '+3.5', '1,200', 'plain', "'- note"].join('\n'));
+ // The table drawn on the page keeps its words as written.
+ assert.deepEqual(part.rows[1][0], [text('+cmd')]);
+});
