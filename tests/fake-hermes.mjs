@@ -2874,7 +2874,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // The viewer ids display.observe minted on this connection: acquire and release take only those (methods_display.py
    // _foreign_viewer_id), so an id read off the wire or minted for another connection is refused.
    const minted=new Set();
-   ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type:'gateway.ready',payload:{heartbeat:true}}}));
+   // `replay_epoch` names this Engine process's numbering of events (tui_gateway/entry.py, event_replay.py): a client
+   // that comes back to a new one knows the Engine restarted.
+   ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type:'gateway.ready',payload:{heartbeat:true,replay_epoch:chat.state.epoch}}}));
    ws.on('message',async raw=>{
     let call; try { call=JSON.parse(String(raw)); } catch { return; }
     // The client's answer to one of the Engine's own requests (an approval, a clarify; #1462).

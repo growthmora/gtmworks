@@ -162,7 +162,9 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
   const body=replyText(message,profile);
   if(message?.role==='user') {
    if(summary.test(body)) { shown.push({id:idOf(message),author:'engine',author_name:'',body:summaryText(textOf(message.content)),created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); continue; }
-   if(message.display_kind==='hidden'||kanbanNotice.test(body)) continue;
+   // The Engine's note a turn its restart cut is run again with (display_kind auto_continue, #1486) is not the person's
+   // words: the reply after it is drawn, under the cut turn.
+   if(message.display_kind==='hidden'||message.display_kind==='auto_continue'||kanbanNotice.test(body)) continue;
    const {files}=namedFiles(message,idOf(message),profile);
    if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{})}); }
    continue;
