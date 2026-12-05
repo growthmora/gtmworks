@@ -370,7 +370,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
   // view every read opens with is neither), across the reads a cut-short one repeats.
   let seen=!next&&!opened;
   // The Run the read follows, as its view lines name it, and the Run a terminal line names when no view came first.
-  let readRun:string|null=null; let endRun:string|null=null;
+  let readRun:string|null=null; let endRun:string|null=null; let dropped:string[]=[];
   const read=async(failures:number):Promise<void>=>{
    let end:string|null=null; let said=''; let told:Unfinished|null=null; let heldBy:string|null=null;
    try {
@@ -392,6 +392,8 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
        if('heldBy' in line) heldBy=line.heldBy.run;
        else if('end' in line) {
         end=line.end; const named=(line as {run?:unknown}).run; endRun=typeof named==='string'?named:null;
+        // Messages queued behind this Turn that the Engine let go with it: their sends end with it.
+        const gone=(line as {dropped?:unknown}).dropped; dropped=Array.isArray(gone)?gone.filter((each):each is string=>typeof each==='string'):[];
         told='outcome' in line&&line.outcome?line as Unfinished:null;
         // The reply's wait starts as the end line is read, not when the stream closes after it. A Run that failed or
         // was stopped has no reply to wait for: only one that ended well is timed.
@@ -433,6 +435,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
      const bare=told?.run??endRun??readRun;
      if(bare) namedRunRef.current(bare);
      letGoRef.current(bare);
+     for(const each of dropped) letGoRef.current(each);
      // A Run that did not finish says so; one that ended well, or one the Engine no longer knows, says nothing more.
      if(end==='ended'||end==='gone') setUnfinished(told?.outcome==='stopped'?{...told,said:!!said.trim()}:told);
     };

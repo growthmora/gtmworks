@@ -190,6 +190,27 @@ test('Stop ends the Turn with the Engine\'s own stop, and Try again sends its wo
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY answered'})).toHaveCount(1);
 });
 
+test('Stop with a message queued behind the Turn ends both: the Agent is not left working, and the queued words stay drawn',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'DELAY 30\nREPLY first answer');
+ await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ const stored=storedOf(conversation);
+ await send(page,'REPLY never run');
+ await expect.poll(()=>liveOf(stored).queue.length,{timeout:10000}).toBe(1);
+ await page.getByRole('button',{name:'Stop Ads'}).click();
+ await expect(page.getByText('Ads stopped before replying')).toBeVisible({timeout:20000});
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0,{timeout:20000});
+ const dropped=page.locator('.msg[data-author=person]').filter({hasText:'REPLY never run'});
+ await expect(dropped).toHaveCount(1);
+ // The queued message is the person's again, no longer drawn waiting its turn behind work that has ended.
+ await expect(dropped).not.toHaveClass(/is-queued/,{timeout:10000});
+ await expect.poll(()=>liveOf(stored).running).toBe(false);
+ expect(fake.settings.sessions.get(stored)!.messages.some((row:{content?:unknown})=>row.content==='never run')).toBe(false);
+});
+
 test('archiving a Conversation while its Turn runs names that work in the one confirmation, and stops the Turn',async({page})=>{
  test.setTimeout(120000);
  const conversation=fresh();

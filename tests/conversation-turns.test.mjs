@@ -205,8 +205,9 @@ test('Stop ends the running Turn and the ones queued behind it, which the Engine
  assert.equal(second.state,'queued');
  assert.equal(await stopTurn({conversation}),'stopped');
  await ended(conversation,2);
- assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='end').map(event=>[event.turn,event.outcome]).sort(),
-  [[first.turn,'stopped'],[second.turn,'stopped']].sort());
+ // The queued Turn is told ended first, so the running Turn's end can name it (lib/conversation-live.mjs).
+ assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='end').map(event=>[event.turn,event.outcome]),
+  [[second.turn,'stopped'],[first.turn,'stopped']]);
  assert.equal(openTurn(conversation),null);
  assert.ok(!fake.settings.sessions.get(session).messages.some(row=>row.content==='never run'));
 });
