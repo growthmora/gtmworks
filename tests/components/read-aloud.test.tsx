@@ -145,6 +145,31 @@ test('with the switch on, the next reply is read when it lands and none already 
  await thread.unmount();
 });
 
+test('with the switch on and a message waiting its turn, each reply is read when its own turn ends, not only the last', async () => {
+ const screen = await page();
+ await screen.getByRole('button', { name: 'More: attach' }).click();
+ await screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ }).click();
+ await screen.unmount();
+ const record = (messages: Messages): ConversationRecord => ({ conversation: conversation('cv-queued'), messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false });
+ const where = { company: 'co-1', conversation: 'cv-queued', person: 'p-nour', slug: 'rs-learning', agent: { id: 'a-mira', name: 'Mira' } };
+ const turns = (messages: Messages, working: boolean) => <LanguageProvider language="en"><ReadAloudPlace where={where}><div className="gw"><ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer asked={() => {}} live={{ view: null, reply: '', working }}/><ReadAloudBar/></div></ReadAloudPlace></LanguageProvider>;
+ const second = { ...asked, id: 3, body: 'Add the two new shops', turn: 't2' };
+ const first = { id: 4, author: 'agent' as const, author_name: 'Mira', body: 'Done: the shops are in.', created_at: at, turn: 't2' };
+ const third = { ...asked, id: 5, body: 'And the prices', turn: 't3' };
+ const last = { id: 6, author: 'agent' as const, author_name: 'Mira', body: 'The prices are in too.', created_at: at, turn: 't3' };
+ const thread = await render(turns([asked, reply, second], true));
+ // The second turn's words land while the third message still waits: the Agent is still working.
+ await thread.rerender(turns([asked, reply, second, first], true));
+ expect(asks, 'a turn still going may say more').toHaveLength(0);
+ // The third turn starts: the second's reply is final, and read now.
+ await thread.rerender(turns([asked, reply, second, first, third], true));
+ await expect.poll(() => asks.map(ask => ask.reply)).toEqual([4]);
+ // The third turn's reply lands and the Agent stops working: it is read too.
+ await thread.rerender(turns([asked, reply, second, first, third, last], false));
+ await expect.poll(() => asks.map(ask => ask.reply)).toEqual([4, 6]);
+ await thread.unmount();
+});
+
 test('with no voice engine, Read aloud says an Administrator sets it up and where; an Administrator gets the way there', async () => {
  speech = () => Response.json({ state: 'unavailable', admin: false });
  const screen = await page();

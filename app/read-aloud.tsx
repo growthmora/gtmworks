@@ -214,17 +214,18 @@ export function ReadRepliesLine({off}:{off?:()=>void}) {
   <button type="button" className="link-btn" onClick={()=>{ chooseSwitch(where,false,c); off?.(); }}>{c('readRepliesAloudTurnOff')}</button></p>;
 }
 
-/** With the switch on, each new reply is read as it lands, never one already there: a reply is new when it is the
- * newest after the Agent was seen working. A newer reply takes over from one being read. */
+/** With the switch on, each new reply is read as its turn ends, never one already there. `newest` is the newest reply
+ * whose turn has ended; it is new when it differs from the one there when the Agent was first seen working, so a reply
+ * whose turn ends while a later message still waits is read then, not passed over for the last. A newer reply takes
+ * over from one being read. */
 export function useReadNewReplies({newest,working}:{newest:{id:number,at:string}|null,working:boolean}) {
  const where=useReadAloudPlace(); const {on}=useReadRepliesAloud(); const c=useText(); const {language}=useI18n(); const zone=useZone();
- // The newest reply when the Agent was last seen working; undefined while nothing is awaited.
- const awaited=useRef<number|null|undefined>(undefined);
+ // The newest ended reply already known while the Agent works; undefined while nothing is awaited.
+ const known=useRef<number|null|undefined>(undefined);
  const id=newest?.id??null;
  useEffect(()=>{
-  if(working) { if(awaited.current===undefined) awaited.current=id; return; }
-  if(awaited.current===undefined||id===awaited.current||!newest) return;
-  awaited.current=undefined;
-  if(on&&where) void readAloud(where,{reply:newest.id,at:newest.at,language,zone,announce:()=>c('readAloudNewReply',where.agent.name)});
+  if(known.current===undefined) { if(working) known.current=id; return; }
+  if(id!==known.current&&newest&&on&&where) void readAloud(where,{reply:newest.id,at:newest.at,language,zone,announce:()=>c('readAloudNewReply',where.agent.name)});
+  known.current=working?id:undefined;
  },[working,id]); // eslint-disable-line react-hooks/exhaustive-deps
 }

@@ -179,7 +179,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const landing=useLanding({working,live:steps,newest});
  // Read replies aloud (#1482): the newest reply that can be read, read as it lands while the person's switch is on.
  const readable=messages.findLast(readAloudable);
- useReadNewReplies({newest:readable?{id:readable.id,at:readable.created_at}:null,working});
+ // The newest reply whose turn has ended: the Agent is done, or a later turn has started (a message that waited its turn).
+ const ended=messages.findLast((message,index)=>readAloudable(message)&&(!working||messages.slice(index+1).some(later=>!!later.turn&&later.turn!==message.turn)));
+ useReadNewReplies({newest:ended?{id:ended.id,at:ended.created_at}:null,working});
  // The open Run's face, on the page and in a Card's sheet alike (#184, #700): thinking until its first step, working
  // after it, done once it ended well in front of the reader. A Run waiting on its person's answer (#138) has ended for
  // the face, as the reference's has when its question card is drawn, and waits on them; one that failed or was stopped
