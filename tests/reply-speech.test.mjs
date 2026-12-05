@@ -43,6 +43,8 @@ test('a fence closes only on a fence of its own kind at least as long, so a long
  assert.deepEqual(speechParts('Before.\n```\nnever closed'),['Before.']);
  assert.deepEqual(speechParts('Before.\n```js\nconst x = 1;\nconst y = 2;\n```\nAfter.'),['Before. After.']);
  assert.deepEqual(speechParts('Before.\n```\nnever\nclosed at all'),['Before.']);
+ assert.deepEqual(speechParts('Before.\n```js\n```\nAfter.'),['Before. After.']);
+ assert.deepEqual(speechParts('Before.\n~~~\n~~~\nAfter.'),['Before. After.']);
 });
 
 test('a reply with Windows line ends (CRLF or a lone CR) closes its fence as one with \\n does, so the words after it are read', () => {
