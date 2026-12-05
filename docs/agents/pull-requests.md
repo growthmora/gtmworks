@@ -54,9 +54,10 @@ A red group is read by where its run failed:
 
 - A failure in what the pull request changed, or in a test whose code under it the pull request changed, is fixed on
   its branch: push, and arm auto-merge again.
-- A failure in how it meets a pull request ahead of it in the queue (two migrations with one version, #1071; two rows
-  for one test case in `tests/rows/`, the drill): its own run stays green, because it never saw the other change. Wait
-  for that pull request to leave the queue:
+- A failure in how it meets a pull request ahead of it in the queue (two migrations that change one function, seen in
+  the schema snapshot; two rows for one test case in `tests/rows/`, the drill): its own run stays green, because it
+  never saw the other change. Two migrations no longer meet on one version: each takes its version from its own ticket
+  (`scripts/migration-version.mjs`, ADR 0047), and keeps it. Wait for that pull request to leave the queue:
   - It merged: merge `main` into the branch so its own run fails the same way, fix it there, push, and arm auto-merge
     again.
   - It left without merging: the collision is not on `main`, so arm auto-merge again with the branch as it is. Its new

@@ -5,22 +5,22 @@
 
 alter table plan_board.cards add constraint cards_id_board unique (id,board_id);
 
--- A card's dates. A repeating rule, a reminder and a done due date need a due date; the start is not after the due.
+-- A card's dates. A repeating rule and a reminder need a due date; the start is not after the due. Whether the card is
+-- complete is 0004_list_menu.sql's `complete`, which the open card sets for its due date.
 -- `repeat_zone` is the time zone the rule was set in, whose wall clock the next due date keeps (dates.mjs).
 alter table plan_board.cards
  add column start_at timestamptz,
- add column due_at timestamptz,
- add column due_complete boolean not null default false,
  add column repeat text check (repeat in ('daily','weekly','monthly','yearly')),
  add column repeat_zone text check (char_length(repeat_zone) between 1 and 64),
  add column reminder integer check (reminder in (0,5,10,15,60,120,1440,2880)),
- add constraint cards_due_first check (due_at is not null or (repeat is null and reminder is null and not due_complete)),
+ add constraint cards_due_first check (due_at is not null or (repeat is null and reminder is null)),
  add constraint cards_start_before_due check (start_at is null or due_at is null or start_at<=due_at),
  add constraint cards_repeat_zone check ((repeat is null)=(repeat_zone is null));
 -- The cards whose reminder is still to come, for the loop that looks for those due (db.mjs remind).
-create index cards_reminder on plan_board.cards(company_id,due_at) where reminder is not null and not due_complete and archived_at is null;
+create index cards_reminder on plan_board.cards(company_id,due_at) where reminder is not null and not complete and archived_at is null;
 
--- The people on a card: its owners (story 39).
+-- The people on a card: its owners (story 39). They and a card's reminders follow it when its list moves to another
+-- board (#1380); its labels are the board's, and db.mjs puts the same ones of the board it moves to on it.
 create table plan_board.card_members (
  company_id uuid not null,
  board_id uuid not null,
@@ -29,7 +29,7 @@ create table plan_board.card_members (
  added_by uuid not null,
  added_at timestamptz not null default now(),
  primary key (card_id,person_id),
- foreign key (card_id,board_id) references plan_board.cards(id,board_id) on delete cascade,
+ foreign key (card_id,board_id) references plan_board.cards(id,board_id) on update cascade on delete cascade,
  foreign key (board_id,company_id) references plan_board.boards(id,company_id) on delete cascade
 );
 
@@ -72,7 +72,7 @@ create table plan_board.reminders (
  people uuid[] not null,
  at timestamptz not null default now(),
  unique (card_id,due_at),
- foreign key (card_id,board_id) references plan_board.cards(id,board_id) on delete cascade,
+ foreign key (card_id,board_id) references plan_board.cards(id,board_id) on update cascade on delete cascade,
  foreign key (board_id,company_id) references plan_board.boards(id,company_id) on delete cascade
 );
 
@@ -111,8 +111,10 @@ alter table plan_board.boards force row level security;
 
 alter table plan_board.activity drop constraint activity_kind_check;
 alter table plan_board.activity add constraint activity_kind_check check (kind in ('board.created','list.created','list.renamed','list.moved',
- 'list.archived','list.restored','card.created','card.moved','card.renamed','card.member_added','card.member_removed','card.label_added',
- 'card.label_removed','label.created','label.changed','label.deleted','card.start_changed','card.due_changed','card.due_completed',
+ 'list.archived','list.restored','card.created','card.moved','card.renamed',
+ 'list.copied','list.sorted','list.colourChanged','list.collapsed','list.expanded','list.pinned','list.unpinned',
+ 'list.watched','list.unwatched','list.limitChanged','card.archived','card.member_added','card.member_removed','card.label_added',
+ 'card.label_removed','label.created','label.changed','label.deleted','card.start_changed','card.due_changed','card.completed',
  'card.repeat_changed','card.reminder_changed','card.repeated'));
 
 do $$ declare t text; begin

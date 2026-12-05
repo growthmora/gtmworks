@@ -13,6 +13,11 @@
 // the end of a list or, from the list's menu, at its top, Enter adding it and keeping the composer open for the next;
 // a card is dragged within its list or to another, and lands at the position between its new neighbours; the board
 // scrolls sideways with Shift and the wheel, and by dragging its background.
+//
+// A list's menu (#1380, spec #1365 stories 27 and 28) acts on the whole list: add card, copy it, move it on its board or
+// to another, move all its cards, sort them, archive all or the completed ones, watch it, pin it (pinned lists come
+// first and stay in view while the board scrolls), collapse it to a strip, give it a colour and set a card limit, past
+// which the list warns.
 (() => {
   const words = JSON.parse(document.getElementById('words')?.textContent || '{}');
   const t = (name, ...values) => (words[name] ?? name).replace(/\{(\d+)\}/g, (_, index) => values[Number(index)] ?? '');
@@ -65,6 +70,10 @@
     // What is open on the board: the card composer (its list and where it adds), the list composer, the list whose
     // name is being changed, the list whose menu is open, and Archived items.
     let composer = null, draft = '', addingList = false, listDraft = '', renaming = null, menu = null, archivedOpen = false;
+    // Which panel of the open list menu shows (#1380): its acts, or one act's own panel; and the collapsed lists a Viewer
+    // opened on this page for themselves.
+    let panel = 'menu';
+    const openedHere = new Set();
     let dragged = false, dragging = false;
     const listOf = id => board.lists.find(list => list.id === id);
 
@@ -198,7 +207,11 @@
         if (!apply(message)) { inbox.length = 0; refresh(); return; }
         changed = true;
       }
-      if (changed) draw();
+      if (changed) {
+        draw();
+        // The open card's list went to another board.
+        if (opened && !cardOf(opened)) closeCard(false);
+      }
     }
     const byPosition = (one, other) => one.position - other.position;
     /**
@@ -215,10 +228,24 @@
       switch (entry.kind) {
         case 'board.created': break;
         case 'list.created':
-          if (!anyList(entry.list)) board.lists.push({ id: entry.list, name: after.name, position: after.position, archivedAt: null, cards: [] });
+          if (!anyList(entry.list)) board.lists.push({ id: entry.list, name: after.name, position: after.position, archivedAt: null, colour: null, collapsed: false, pinned: false, cardLimit: null, watching: false, cards: [] });
           break;
         case 'list.renamed': { const list = anyList(entry.list); if (!list) return false; list.name = after.name; break; }
-        case 'list.moved': { const list = anyList(entry.list); if (!list) return false; list.position = after.position; break; }
+        case 'list.moved': {
+          const list = anyList(entry.list);
+          // To another board (#1380): it leaves this one; one that came here with its Plan cards is read with them.
+          if (after.board && after.board !== boardId) {
+            if (!list) break;
+            const from = list.archivedAt ? board.archivedLists : board.lists;
+            from.splice(from.indexOf(list), 1);
+            if (composer?.list === list.id) composer = null;
+            if (menu === list.id) menu = null;
+            break;
+          }
+          if (!list) return false;
+          list.position = after.position;
+          break;
+        }
         case 'list.archived': {
           const list = listOf(entry.list);
           if (!list) return false;
@@ -232,8 +259,12 @@
         case 'card.created': {
           const list = listOf(after.list);
           if (!list) return false;
-          if (!cardOf(entry.card)) list.cards.push({ id: entry.card, list: list.id, name: after.name, position: after.position,
-            start: null, due: null, dueComplete: false, repeat: null, reminder: null, members: [], labels: [] });
+          // A copy of a card (#1380) has its dates, members and labels (#1372).
+          const source = after.copiedFrom ? cardOf(after.copiedFrom)?.card : null;
+          if (after.copiedFrom && !source) return false;
+          if (!cardOf(entry.card)) list.cards.push({ start: null, due: null, complete: false, repeat: null, reminder: null,
+            ...(source && { start: source.start, due: source.due, complete: source.complete, repeat: source.repeat, reminder: source.reminder }),
+            members: [...(source?.members ?? [])], labels: [...(source?.labels ?? [])], id: entry.card, list: list.id, name: after.name, position: after.position });
           break;
         }
         case 'card.moved': {
@@ -262,11 +293,11 @@
           const field = entry.kind.slice(5, -8);
           found.card[field] = entry.after?.[field] ?? null;
           // A due date changed is not done.
-          if (field === 'due') found.card.dueComplete = false;
+          if (field === 'due') found.card.complete = false;
           break;
         }
-        case 'card.due_completed': { const found = cardOf(entry.card); if (!found) return false; found.card.dueComplete = after.dueComplete; break; }
-        case 'card.repeated': { const found = cardOf(entry.card); if (!found) return false; Object.assign(found.card, { start: after.start, due: after.due, dueComplete: false }); break; }
+        case 'card.completed': { const found = cardOf(entry.card); if (!found) return false; found.card.complete = after.complete; break; }
+        case 'card.repeated': { const found = cardOf(entry.card); if (!found) return false; Object.assign(found.card, { start: after.start, due: after.due, complete: false }); break; }
         case 'label.created':
           if (!board.labels.some(label => label.id === after.label)) board.labels.push({ id: after.label, name: after.name, colour: after.colour });
           break;
@@ -280,7 +311,8 @@
         default: return false;
       }
       if (spreadOut) placed(spreadOut);
-      board.lists.sort(byPosition);
+      // The pinned lists first (#1380), each group in its order.
+      board.lists.sort((one, other) => Number(other.pinned) - Number(one.pinned) || byPosition(one, other));
       board.archivedLists.sort(byPosition);
       for (const list of board.lists) list.cards.sort(byPosition);
       // A composer below a Plan card that went to another list stays open at the end of its own.
@@ -318,13 +350,39 @@
       if (canChange) lists.append(drawAddList());
       canvas.replaceChildren(lists);
       for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = kept.get(cards.dataset.cards) ?? 0;
+      holdPinned();
       drawArchived();
       redraw();
       if (focus) canvas.querySelector(focus)?.focus();
       if (typing) canvas.querySelector(focus)?.setSelectionRange(typing.selectionStart, typing.selectionEnd, typing.selectionDirection);
     }
 
+    /** A pinned list stays in view at the board's start while the board scrolls (#1380): each after the pinned before it, as wide as they are drawn. */
+    function holdPinned() {
+      const lists = canvas.querySelector('.lists');
+      if (!lists) return;
+      const gap = parseFloat(getComputedStyle(lists).columnGap) || 0;
+      let offset = 0;
+      for (const pinned of lists.querySelectorAll(':scope > .list.pinned')) {
+        pinned.style.insetInlineStart = `${offset}px`;
+        offset += pinned.getBoundingClientRect().width + gap;
+      }
+    }
+
     function drawList(list) {
+      const over = list.cardLimit != null && list.cards.length > list.cardLimit;
+      const folded = list.collapsed && !openedHere.has(list.id);
+      const look = { class: `list${list.pinned ? ' pinned' : ''}${folded ? ' collapsed' : ''}${over ? ' over-limit' : ''}`, 'data-list': list.id, 'data-colour': list.colour ?? undefined, 'aria-label': list.name };
+      // A collapsed list is a narrow strip with its name and how many cards it holds; pressing it opens it again. A
+      // Viewer, who changes nothing on the board, opens it for themselves alone.
+      if (folded) {
+        const strip = el('li', look,
+          el('button', { type: 'button', class: 'expand', 'aria-label': t('expandList', list.name),
+            onclick: () => { if (dragged) return; if (canChange) setList(list, 'collapsed', false); else { openedHere.add(list.id); draw(); } } },
+          el('span', { class: 'expand-name', dir: 'auto', text: list.name }), countOf(list)));
+        if (canChange) strip.firstChild.addEventListener('pointerdown', event => startDrag(event, strip, 'list'));
+        return strip;
+      }
       const head = el('div', { class: 'list-head' });
       if (renaming === list.id) {
         const input = el('input', { type: 'text', class: 'list-name-input', value: list.name, maxlength: '512', 'aria-label': t('listName') });
@@ -358,12 +416,9 @@
         head.append(input);
         queueMicrotask(() => { input.focus(); input.select(); });
       } else head.append(...headOf(list));
-      const item = el('li', { class: 'list', 'data-list': list.id, 'aria-label': list.name }, head);
-      if (menu === list.id) {
-        item.append(el('div', { class: 'list-menu', role: 'menu', 'aria-label': t('listActions', list.name), onkeydown: event => { if (event.key === 'Escape') { menu = null; draw(`[data-list="${list.id}"] .list-menu-button`); } } },
-          el('button', { type: 'button', role: 'menuitem', text: t('menuAddCard'), onclick: () => { menu = null; openComposer(list.id, null); } }),
-          el('button', { type: 'button', role: 'menuitem', text: t('archiveList'), onclick: () => archiveList(list, true) })));
-      }
+      const item = el('li', look, head);
+      if (over) item.append(el('p', { class: 'limit-note', text: t('overLimit') }));
+      if (menu === list.id) item.append(drawMenu(list));
       // The board's names are the people's own words, each read in its own direction, whichever way the page reads.
       const cards = el('ol', { class: 'cards', 'data-cards': list.id, 'aria-label': t('cardsIn', list.name) });
       if (composer?.list === list.id && composer.after === null) cards.append(drawComposer(list));
@@ -382,14 +437,238 @@
       return item;
     }
 
-    /** A list's head: its name, which a Member presses to rename it, and its menu's button. */
+    /** A card that takes a list past its card limit says so, besides the list's own mark (#1380). */
+    const warnPast = list => { if (list.cardLimit != null && list.cards.length > list.cardLimit) say(t('passedLimit', list.name)); };
+    /** How many cards a list holds against its card limit, when it has one. */
+    function countOf(list) {
+      if (list.cardLimit == null) return list.collapsed ? el('span', { class: 'count', text: String(list.cards.length) }) : null;
+      return el('span', { class: 'count limit', 'aria-label': t('cardCountLabel', list.cards.length, list.cardLimit), text: t('cardCount', list.cards.length, list.cardLimit) });
+    }
+
+    /** A list's head: its name, which a Member presses to rename it, what is set on it, and its menu's button. */
     function headOf(list) {
       const name = el('h2', { dir: 'auto' }, canChange
         ? el('button', { type: 'button', class: 'list-name', text: list.name, 'aria-label': t('renameList', list.name), onclick: () => { if (dragged) return; renaming = list.id; menu = null; draw(); } })
         : el('span', { class: 'list-name', text: list.name }));
-      if (!canChange) return [name];
-      return [name, el('button', { type: 'button', class: 'list-menu-button', 'aria-label': t('listActions', list.name), 'aria-expanded': menu === list.id ? 'true' : 'false', text: '⋯',
-        onclick: () => { menu = menu === list.id ? null : list.id; draw(menu ? `[data-list="${list.id}"] .list-menu button` : `[data-list="${list.id}"] .list-menu-button`); } })];
+      const marks = [
+        list.pinned && el('span', { class: 'mark pinned-mark', title: t('pinned'), 'aria-label': t('pinned'), role: 'img', text: '⊤' }),
+        list.watching && el('span', { class: 'mark watching-mark', title: t('watching'), 'aria-label': t('watching'), role: 'img', text: '◉' }),
+        countOf(list),
+      ].filter(Boolean);
+      if (!canChange) return [name, ...marks];
+      return [name, ...marks, el('button', { type: 'button', class: 'list-menu-button', 'aria-label': t('listActions', list.name), 'aria-expanded': menu === list.id ? 'true' : 'false', text: '⋯',
+        onclick: () => { menu = menu === list.id ? null : list.id; panel = 'menu'; draw(menu ? `[data-list="${list.id}"] .list-menu button` : `[data-list="${list.id}"] .list-menu-button`); } })];
+    }
+
+    // ---------- the list menu (#1380) ----------
+    const listColours = ['green', 'amber', 'red', 'violet', 'blue', 'sky', 'teal', 'rose', 'indigo', 'slate'];
+    const colourWord = colour => t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`);
+    /** Closes the menu and puts the focus back on its button. */
+    const closeMenu = list => { menu = null; panel = 'menu'; draw(`[data-list="${list.id}"] .list-menu-button`); };
+    /** Another panel of the menu, its first control focused. */
+    const openPanel = (list, name) => { panel = name; draw(`[data-list="${list.id}"] .list-menu input, [data-list="${list.id}"] .list-menu select, [data-list="${list.id}"] .list-menu .panel-body button`); };
+
+    function drawMenu(list) {
+      const onkeydown = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(list); } };
+      if (panel === 'menu') {
+        const item = (text, onclick, extra = {}) => el('button', { type: 'button', role: 'menuitem', text, onclick, ...extra });
+        const check = (text, on, onclick) => el('button', { type: 'button', role: 'menuitemcheckbox', 'aria-checked': on ? 'true' : 'false', class: 'check', text, onclick });
+        const swatch = colour => el('button', { type: 'button', role: 'menuitemradio', class: 'swatch', 'data-colour': colour ?? 'none', 'aria-checked': list.colour === colour ? 'true' : 'false',
+          'aria-label': colour ? colourWord(colour) : t('noColour'), title: colour ? colourWord(colour) : t('noColour'), onclick: () => { menu = null; setList(list, 'colour', colour); } });
+        return el('div', { class: 'list-menu', role: 'menu', 'aria-label': t('listActions', list.name), onkeydown },
+          el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listMenuTitle') }),
+          item(t('menuAddCard'), () => { menu = null; openComposer(list.id, null); }),
+          item(t('copyList'), () => openPanel(list, 'copy')),
+          item(t('moveList'), () => openPanel(list, 'move')),
+          item(t('moveAllCards'), () => openPanel(list, 'moveCards')),
+          item(t('sortBy'), () => openPanel(list, 'sort')),
+          el('hr', { role: 'separator' }),
+          check(t('watchList'), list.watching, () => { menu = null; setList(list, 'watching', !list.watching); }),
+          check(t('pinList'), list.pinned, () => { menu = null; setList(list, 'pinned', !list.pinned); }),
+          item(t('collapseList'), () => { menu = null; setList(list, 'collapsed', true); }),
+          item(t('setCardLimit'), () => openPanel(list, 'limit')),
+          el('div', { role: 'group', class: 'swatches', 'aria-label': t('listColour') }, el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listColour') }), swatch(null), listColours.map(swatch)),
+          el('hr', { role: 'separator' }),
+          item(t('archiveList'), () => archiveList(list, true)),
+          item(t('archiveAllCards'), () => openPanel(list, 'archiveAll')),
+          item(t('archiveCompleteCards'), () => openPanel(list, 'archiveComplete')));
+      }
+      const titles = { copy: 'copyList', move: 'moveList', moveCards: 'moveAllCards', sort: 'sortBy', limit: 'setCardLimit', archiveAll: 'archiveAllCards', archiveComplete: 'archiveCompleteCards' };
+      const title = t(titles[panel]).replace(/…$/, '');
+      const body = el('div', { class: 'panel-body' });
+      const box = el('div', { class: 'list-menu panel', role: 'dialog', 'aria-label': title, onkeydown },
+        el('div', { class: 'panel-head' }, el('button', { type: 'button', class: 'back', text: `${rtl ? '›' : '‹'} ${t('back')}`, onclick: () => openPanel(list, 'menu') }), el('p', { class: 'menu-title', text: title })), body);
+      if (panel === 'copy') {
+        const name = el('input', { type: 'text', id: 'copy-name', maxlength: '512', value: list.name });
+        const go = () => { const named = name.value.trim(); if (!named) return name.focus(); menu = null; copyList(list, named); };
+        name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
+        body.append(el('label', { for: 'copy-name', text: t('listName') }), name, el('button', { type: 'button', class: 'primary', text: t('copyListButton'), onclick: go }));
+        queueMicrotask(() => name.select());
+      } else if (panel === 'move') body.append(...drawMovePanel(list));
+      else if (panel === 'moveCards') {
+        const others = board.lists.filter(one => one !== list);
+        body.append(others.length
+          ? el('div', { role: 'group', class: 'choices', 'aria-label': t('moveAllCardsTo') }, others.map(one => el('button', { type: 'button', dir: 'auto', text: one.name, onclick: () => { menu = null; moveAllCards(list, one); } })))
+          : el('p', { class: 'empty', text: t('noOtherList') }));
+      } else if (panel === 'sort') {
+        body.append(el('div', { role: 'group', class: 'choices', 'aria-label': title },
+          [['newest', 'sortNewest'], ['oldest', 'sortOldest'], ['name', 'sortName'], ['due', 'sortDue']].map(([by, word]) => el('button', { type: 'button', text: t(word), onclick: () => { menu = null; sortCards(list, by); } }))));
+      } else if (panel === 'limit') {
+        const limit = el('input', { type: 'number', id: 'card-limit', min: '1', max: '5000', step: '1', inputmode: 'numeric', value: list.cardLimit ?? '', 'aria-describedby': 'card-limit-hint' });
+        const go = () => {
+          const value = Number(limit.value);
+          if (!Number.isInteger(value) || value < 1 || value > 5000) { limit.setCustomValidity(t('cardLimitHint')); limit.reportValidity(); return; }
+          menu = null; setList(list, 'cardLimit', value);
+        };
+        limit.addEventListener('input', () => limit.setCustomValidity(''));
+        limit.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); go(); } });
+        body.append(el('label', { for: 'card-limit', text: t('cardLimit') }), limit, el('p', { class: 'hint-line', id: 'card-limit-hint', text: t('cardLimitHint') }),
+          el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('save'), onclick: go }),
+            list.cardLimit != null && el('button', { type: 'button', text: t('removeLimit'), onclick: () => { menu = null; setList(list, 'cardLimit', null); } })));
+      } else {
+        const which = panel === 'archiveAll' ? 'all' : 'complete';
+        body.append(el('p', { text: t(which === 'all' ? 'archiveAllSure' : 'archiveCompleteSure') }),
+          el('button', { type: 'button', class: 'danger', text: t('archiveCardsButton'), onclick: () => { menu = null; archiveCards(list, which); } }));
+      }
+      return box;
+    }
+
+    /** One change to what is set on a list, on the page at once and then saved. */
+    function setList(list, field, value) {
+      const before = list[field];
+      list[field] = value;
+      // A list pinned or unpinned goes to its place among the pinned ones or the others, as the board reads them.
+      if (field === 'pinned') arrange(list);
+      draw(`[data-list="${list.id}"] .list-menu-button, [data-list="${list.id}"] .expand`);
+      write('PATCH', () => `lists/${list.id}`, { [field]: value }).then(changed => { if (!changed) list[field] = before; });
+    }
+    /** Puts a list where its group (pinned or not) and its saved position place it. */
+    function arrange(list) {
+      board.lists.splice(board.lists.indexOf(list), 1);
+      const index = board.lists.findIndex(one => list.pinned ? !one.pinned || (one.position != null && one.position > list.position) : !one.pinned && one.position != null && one.position > list.position);
+      board.lists.splice(index === -1 ? board.lists.length : index, 0, list);
+    }
+
+    /** The list's place among the lists of its group (pinned or not): this board's, or another's it may move to. */
+    function drawMovePanel(list) {
+      const boardSelect = el('select', { id: 'move-board' }, el('option', { value: board.id, text: t('currentBoard', board.name) }));
+      const positionSelect = el('select', { id: 'move-position' });
+      let target = { id: board.id, lists: board.lists };
+      const fillPositions = () => {
+        const group = target.lists.filter(one => one.pinned === list.pinned);
+        const here = target.id === board.id ? group.indexOf(list) : -1;
+        const count = here === -1 ? group.length + 1 : group.length;
+        positionSelect.replaceChildren(...Array.from({ length: count }, (_, index) => el('option', { value: String(index), selected: index === (here === -1 ? count - 1 : here),
+          text: index === here ? t('currentPosition', String(index + 1)) : String(index + 1) })));
+      };
+      fillPositions();
+      // The Company's other boards, read when the panel opens; another board's lists when it is chosen.
+      api('GET', 'boards').then(boards => {
+        for (const one of boards) if (one.id !== board.id) boardSelect.append(el('option', { value: one.id, dir: 'auto', text: one.name }));
+      }, () => {});
+      // Until the chosen board's lists are read, there is nothing to move to: Move waits for them.
+      boardSelect.addEventListener('change', async () => {
+        const chosen = boardSelect.value;
+        target = null;
+        move.disabled = true;
+        positionSelect.replaceChildren();
+        if (chosen === board.id) target = { id: board.id, lists: board.lists };
+        else {
+          try { const read = await api('GET', `boards/${chosen}`); if (boardSelect.value === chosen) target = { id: chosen, lists: read.lists }; }
+          catch { if (boardSelect.value === chosen) say(t('loadFailed')); return; }
+        }
+        if (target?.id !== boardSelect.value) return;
+        fillPositions();
+        move.disabled = false;
+      });
+      const go = () => {
+        if (target?.id !== boardSelect.value) return;
+        const index = Number(positionSelect.value);
+        menu = null;
+        if (target.id === board.id) placeListAt(list, index);
+        else moveListAway(list, target, index);
+      };
+      const move = el('button', { type: 'button', class: 'primary', text: t('moveListButton'), onclick: go });
+      return [el('label', { for: 'move-board', text: t('boardLabel') }), boardSelect, el('label', { for: 'move-position', text: t('positionLabel') }), positionSelect, move];
+    }
+
+    /** A list moved on its board to a place among the lists of its group (pinned or not), saved between its new neighbours. */
+    function placeListAt(list, index, focus = `[data-list="${list.id}"] .list-menu-button`) {
+      if (board.lists.filter(one => one.pinned === list.pinned).indexOf(list) === index) return draw(focus);
+      const group = board.lists.filter(one => one !== list && one.pinned === list.pinned);
+      const before = group[index - 1], after = group[index];
+      board.lists.splice(board.lists.indexOf(list), 1);
+      board.lists.splice(after ? board.lists.indexOf(after) : before ? board.lists.indexOf(before) + 1 : list.pinned ? 0 : board.lists.filter(one => one.pinned).length, 0, list);
+      draw(focus);
+      moving.set(list, (moving.get(list) ?? 0) + 1);
+      write('PATCH', () => `lists/${list.id}`, () => ({ position: between(before?.position, after?.position) }))
+        .then(made => { if (made) list.position = made.position; })
+        .finally(() => { if (moving.get(list) === 1) moving.delete(list); else moving.set(list, moving.get(list) - 1); });
+    }
+    /** A list moved to another board of the Company, with its cards, at a place among that board's lists. */
+    function moveListAway(list, target, index) {
+      const group = target.lists.filter(one => one.pinned === list.pinned);
+      const position = between(group[index - 1]?.position, group[index]?.position);
+      board.lists.splice(board.lists.indexOf(list), 1);
+      if (composer?.list === list.id) composer = null;
+      draw();
+      write('PATCH', () => `lists/${list.id}`, { board: target.id, position });
+    }
+    /** A copy of a list, by the name given, right after it, with its cards; it is on the page once saved. */
+    function copyList(list, name) {
+      draw(`[data-list="${list.id}"] .list-menu-button`);
+      write('POST', () => `lists/${list.id}/copy`, { name, board: boardId }).then(made => {
+        if (!made) return;
+        const copy = { ...made };
+        delete copy.spreadOut;
+        // After its list among the lists that are not pinned: right after it, or where its position puts it.
+        const index = list.pinned ? board.lists.findIndex(one => !one.pinned && one.position != null && one.position > copy.position) : board.lists.indexOf(list) + 1;
+        board.lists.splice(index === -1 ? board.lists.length : index, 0, copy);
+        draw();
+      });
+    }
+    /** Every card of a list to the end of another list of the board, in the order they were in. */
+    function moveAllCards(list, target) {
+      const cards = list.cards.splice(0);
+      for (const card of cards) card.list = target.id;
+      target.cards.push(...cards);
+      draw(`[data-list="${target.id}"] .list-menu-button`);
+      warnPast(target);
+      write('POST', () => `lists/${list.id}/move-cards`, () => ({ list: target.id, board: boardId })).then(made => {
+        if (!made) return;
+        inSavedOrder(target, made.cards);
+      });
+    }
+    /**
+     * The cards a write answered with, given their saved positions and put in that order among the places they hold on
+     * the page; a card added or moved there meanwhile keeps its own place. A card moved out of the list meanwhile is left
+     * where it went: its later move, not this answer, says where it is.
+     */
+    function inSavedOrder(list, answered) {
+      const at = new Map(answered.map(one => [one.id, one.position]));
+      const slots = list.cards.flatMap((card, index) => at.has(card.id) ? [index] : []);
+      for (const index of slots) list.cards[index].position = at.get(list.cards[index].id);
+      const sorted = slots.map(index => list.cards[index]).sort((a, b) => a.position - b.position);
+      slots.forEach((index, n) => { list.cards[index] = sorted[n]; });
+      draw();
+    }
+    /** A list's cards sorted by the store, then put on the page in its order. */
+    function sortCards(list, by) {
+      draw(`[data-list="${list.id}"] .list-menu-button`);
+      write('POST', () => `lists/${list.id}/sort`, { by, board: boardId }).then(made => {
+        if (made?.cards.length) inSavedOrder(list, made.cards);
+      });
+    }
+    /** A list's cards archived: all of them, or the complete ones. */
+    function archiveCards(list, which) {
+      const gone = card => which === 'all' || card.complete;
+      list.cards.splice(0, list.cards.length, ...list.cards.filter(card => !gone(card)));
+      draw(`[data-list="${list.id}"] .list-menu-button`);
+      write('POST', () => `lists/${list.id}/archive-cards`, { which, board: boardId }).then(made => {
+        if (!made) return;
+        const archived = new Set(made.cards);
+        if (list.cards.some(card => archived.has(card.id))) { list.cards.splice(0, list.cards.length, ...list.cards.filter(card => !archived.has(card.id))); draw(); }
+      });
     }
 
     function openComposer(listId, after) {
@@ -410,8 +689,9 @@
         const index = at === 'end' ? list.cards.length : at === null ? 0 : list.cards.findIndex(card => card.id === at) + 1;
         const previous = list.cards[index - 1], next = list.cards[index];
         // A card has the whole shape of one the board reads (#1372), so it opens and is joined before a reload.
-        const card = { id: `pending-${++pending}`, list: list.id, name, start: null, due: null, dueComplete: false, repeat: null, reminder: null, members: [], labels: [] };
+        const card = { id: `pending-${++pending}`, list: list.id, name, start: null, due: null, complete: false, repeat: null, reminder: null, members: [], labels: [] };
         list.cards.splice(index, 0, card);
+        warnPast(list);
         if (at !== 'end') composer.after = card.id;
         draft = '';
         draw('.composer textarea');
@@ -438,7 +718,7 @@
         if (!name) return input.focus();
         listDraft = '';
         // The store puts it after every list of the board, and says where.
-        const list = { id: `pending-${++pending}`, name, archivedAt: null, cards: [] };
+        const list = { id: `pending-${++pending}`, name, archivedAt: null, colour: null, collapsed: false, pinned: false, cardLimit: null, watching: false, cards: [] };
         board.lists.push(list);
         draw('.add-list input');
         write('POST', `boards/${board.id}/lists`, { name }).then(made => { if (made) saved(list, { ...made, cards: list.cards }, 'list'); });
@@ -467,7 +747,9 @@
       const restore = () => {
         const was = board.lists.indexOf(list);
         board.lists.splice(was, 1);
-        const index = board.lists.findIndex(one => !moving.has(one) && one.position != null && one.position > list.position);
+        // Among its group: a pinned list before the first list that is not pinned at the latest (#1380).
+        const later = one => !moving.has(one) && one.position != null && one.position > list.position;
+        const index = board.lists.findIndex(one => one !== list && (list.pinned ? !one.pinned || later(one) : !one.pinned && later(one)));
         board.lists.splice(index === -1 ? board.lists.length : index, 0, list);
         return board.lists.indexOf(list) !== was;
       };
@@ -581,7 +863,7 @@
         const left = changing.get(card) - 1;
         if (left) changing.set(card, left); else changing.delete(card);
         if (!made || left) return;
-        for (const field of ['name', 'start', 'due', 'dueComplete', 'repeat', 'reminder', 'members', 'labels']) card[field] = made[field];
+        for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels']) card[field] = made[field];
         redraw();
       });
     }
@@ -702,10 +984,10 @@
       if (card.start) parts.push(el('p', {}, el('span', { class: 'muted', text: `${t('startDate')} ` }), day(card.start)));
       if (card.due) {
         parts.push(el('p', { class: 'due' },
-          canChange ? el('input', { type: 'checkbox', checked: card.dueComplete, 'data-focus': 'due-complete', 'aria-label': t('markDueComplete'),
-            onchange: event => { const due = card.due; card.dueComplete = event.target.checked; saveCard(card, '', 'PATCH', { dueComplete: card.dueComplete, due }); } }) : null,
+          canChange ? el('input', { type: 'checkbox', checked: card.complete, 'data-focus': 'due-complete', 'aria-label': t('markDueComplete'),
+            onchange: event => { const due = card.due; card.complete = event.target.checked; saveCard(card, '', 'PATCH', { complete: card.complete, due }); } }) : null,
           el('span', { class: 'muted', text: `${t('dueDate')} ` }), when(card.due),
-          card.dueComplete ? el('span', { class: 'badge done', text: t('complete') }) : new Date(card.due) < new Date() ? el('span', { class: 'badge overdue', text: t('overdue') }) : null));
+          card.complete ? el('span', { class: 'badge done', text: t('complete') }) : new Date(card.due) < new Date() ? el('span', { class: 'badge overdue', text: t('overdue') }) : null));
         if (card.repeat) parts.push(el('p', {}, el('span', { class: 'muted', text: `${t('repeat')} ` }), repeatWords[card.repeat]));
         if (card.reminder !== null) parts.push(el('p', {}, el('span', { class: 'muted', text: `${t('reminder')} ` }), reminderWords[card.reminder]));
       }
@@ -847,7 +1129,7 @@
         const card = cardOf(shownCard.id)?.card;
         if (!card) return close();
         Object.assign(card, { start: dates.start, due: dates.due, repeat: dates.repeat, reminder: dates.reminder });
-        if (!dates.due) card.dueComplete = false;
+        if (!dates.due) card.complete = false;
         popover = null;
         saveCard(card, '', 'PATCH', { dates: { ...dates, zone } });
         cardWindow.querySelector('[data-focus="dates-action"]')?.focus();
@@ -969,14 +1251,18 @@
         const next = [...cards.querySelectorAll('.card')].find(card => card !== source && card.getBoundingClientRect().top + card.offsetHeight / 2 > y);
         if (next) cards.insertBefore(source, next); else cards.append(source);
       };
+      // A list is dragged among the lists of its own group: the pinned ones, or the others after them.
       const placeList = x => {
         const lists = source.parentElement;
-        const next = [...lists.querySelectorAll(':scope > .list')].find(list => {
+        const pinned = source.classList.contains('pinned');
+        const group = [...lists.querySelectorAll(':scope > .list')].filter(list => list.classList.contains('pinned') === pinned);
+        const next = group.find(list => {
           if (list === source) return false;
           const box = list.getBoundingClientRect(), middle = box.left + box.width / 2;
           return rtl ? x > middle : x < middle;
         });
-        lists.insertBefore(source, next ?? lists.querySelector(':scope > .add-list'));
+        const end = pinned ? lists.querySelector(':scope > .list:not(.pinned), :scope > .add-list') : lists.querySelector(':scope > .add-list');
+        lists.insertBefore(source, next ?? end);
       };
       // Let go, the list or the card is saved where it was dropped; a drag the browser cancels saves nothing and puts it back.
       const end = ended => {
@@ -1013,26 +1299,17 @@
       from.cards.splice(from.cards.indexOf(card), 1);
       card.list = to;
       target.cards.splice(index, 0, card);
+      if (target !== from) warnPast(target);
       draw();
       // The position is worked out when the write's turn comes, from the neighbours' saved positions.
       write('PATCH', () => `cards/${card.id}`, () => ({ list: target.id, position: between(before?.position, after?.position) }))
         .then(made => { if (made) card.position = made.position; });
     }
     function dropList(source) {
-      const id = source.dataset.list;
-      const order = [...source.parentElement.querySelectorAll(':scope > .list')].map(one => one.dataset.list);
-      const list = listOf(id);
-      const index = order.indexOf(id);
-      if (board.lists.indexOf(list) === index) return draw();
-      const others = board.lists.filter(one => one !== list);
-      const before = others.find(one => one.id === order[index - 1]), after = others.find(one => one.id === order[index + 1]);
-      board.lists.splice(board.lists.indexOf(list), 1);
-      board.lists.splice(index, 0, list);
-      draw();
-      moving.set(list, (moving.get(list) ?? 0) + 1);
-      write('PATCH', () => `lists/${list.id}`, () => ({ position: between(before?.position, after?.position) }))
-        .then(made => { if (made) list.position = made.position; })
-        .finally(() => { if (moving.get(list) === 1) moving.delete(list); else moving.set(list, moving.get(list) - 1); });
+      const list = listOf(source.dataset.list);
+      // Its place among the lists of its group (pinned or not), where it was dropped.
+      const order = [...source.parentElement.querySelectorAll(':scope > .list')].filter(one => one.classList.contains('pinned') === list.pinned).map(one => one.dataset.list);
+      placeListAt(list, order.indexOf(list.id), null);
     }
 
     // ---------- moving through a wide board ----------

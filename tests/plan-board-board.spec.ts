@@ -230,7 +230,7 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
   expect(read.people.map((one:{id:string})=>one.id)).toEqual(expect.arrayContaining([reviewer,manager]));
   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Brief'})).body;
-  expect(card).toMatchObject({name:'Brief',start:null,due:null,dueComplete:false,repeat:null,reminder:null,members:[],labels:[]});
+  expect(card).toMatchObject({name:'Brief',start:null,due:null,complete:false,repeat:null,reminder:null,members:[],labels:[]});
   const since=(await activity(request,board))[0].id;
   // The title, edited in place.
   expect((await call(request,'PATCH',`cards/${card.id}`,{name:'  Launch\nbrief '})).body.name).toBe('Launch brief');
@@ -256,28 +256,28 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
   // Dates: a start, a due date and time with a reminder and a weekly repeat, then changed, then taken off.
   const dates=(over:Record<string,unknown>)=>({dates:{start:null,due:null,repeat:null,reminder:null,...over}});
   let changed=(await call(request,'PATCH',`cards/${card.id}`,dates({start:'2027-01-04T07:00:00.000Z',due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:60,zone:'Africa/Cairo'}))).body;
-  expect(changed).toMatchObject({start:'2027-01-04T07:00:00.000Z',due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:60,dueComplete:false});
+  expect(changed).toMatchObject({start:'2027-01-04T07:00:00.000Z',due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:60,complete:false});
   // Marked done, a repeating card's dates move on a week, on Cairo's clock.
-  changed=(await call(request,'PATCH',`cards/${card.id}`,{dueComplete:true,due:'2027-01-07T08:30:00.000Z'})).body;
-  expect(changed).toMatchObject({start:'2027-01-11T07:00:00.000Z',due:'2027-01-14T08:30:00.000Z',dueComplete:false});
+  changed=(await call(request,'PATCH',`cards/${card.id}`,{complete:true,due:'2027-01-07T08:30:00.000Z'})).body;
+  expect(changed).toMatchObject({start:'2027-01-11T07:00:00.000Z',due:'2027-01-14T08:30:00.000Z',complete:false});
   // The same mark again (a second Member who saw that due date, or a retry) names a due date the card no longer has: no
   // occurrence is skipped.
-  changed=(await call(request,'PATCH',`cards/${card.id}`,{dueComplete:true,due:'2027-01-07T08:30:00.000Z'})).body;
-  expect(changed).toMatchObject({due:'2027-01-14T08:30:00.000Z',dueComplete:false});
+  changed=(await call(request,'PATCH',`cards/${card.id}`,{complete:true,due:'2027-01-07T08:30:00.000Z'})).body;
+  expect(changed).toMatchObject({due:'2027-01-14T08:30:00.000Z',complete:false});
   // Saved again from a browser in another zone with its repeat unchanged, the repeat keeps Cairo's clock.
   changed=(await call(request,'PATCH',`cards/${card.id}`,dates({start:'2027-01-11T07:00:00.000Z',due:'2027-01-14T08:30:00.000Z',repeat:'weekly',reminder:60,zone:'America/New_York'}))).body;
   expect(laneRows(`select repeat_zone from plan_board.cards where id='${card.id}'`)).toEqual([{repeat_zone:'Africa/Cairo'}]);
   changed=(await call(request,'PATCH',`cards/${card.id}`,dates({due:'2027-01-14T08:30:00.000Z',reminder:1440}))).body;
   expect(changed).toMatchObject({start:null,due:'2027-01-14T08:30:00.000Z',repeat:null,reminder:1440});
   // Not repeating, done stays done.
-  expect((await call(request,'PATCH',`cards/${card.id}`,{dueComplete:true,due:'2027-01-14T08:30:00.000Z'})).body.dueComplete).toBe(true);
-  expect((await call(request,'PATCH',`cards/${card.id}`,dates({}))).body).toMatchObject({due:null,reminder:null,dueComplete:false});
+  expect((await call(request,'PATCH',`cards/${card.id}`,{complete:true,due:'2027-01-14T08:30:00.000Z'})).body.complete).toBe(true);
+  expect((await call(request,'PATCH',`cards/${card.id}`,dates({}))).body).toMatchObject({due:null,reminder:null,complete:false});
   // Each change, newest first, by the Contributor, with its values before and after.
   const entries=(await activity(request,board)).filter(entry=>entry.id>since);
   expect(entries.map(entry=>[entry.kind,entry.before,entry.after])).toEqual([
    ['card.reminder_changed',{reminder:1440},null],
    ['card.due_changed',{due:'2027-01-14T08:30:00.000Z'},null],
-   ['card.due_completed',{dueComplete:false},{dueComplete:true}],
+   ['card.completed',{complete:false},{complete:true}],
    ['card.reminder_changed',{reminder:60},{reminder:1440}],
    ['card.repeat_changed',{repeat:'weekly'},null],
    ['card.start_changed',{start:'2027-01-11T07:00:00.000Z'},null],
@@ -322,8 +322,8 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
    ['PATCH',`cards/${card.id}`,dates({due:'2027-02-01T00:00:00Z',reminder:7}),'reminderInvalid'],
    ['PATCH',`cards/${card.id}`,dates({due:'tomorrow'}),'dueInvalid'],
    ['PATCH',`cards/${card.id}`,dates({due:'2027-02-01T09:00:00'}),'dueInvalid'],
-   ['PATCH',`cards/${card.id}`,{dueComplete:true},'dueInvalid'],
-   ['PATCH',`cards/${card.id}`,{name:'A',dueComplete:true},'oneChange'],
+   ['PATCH',`cards/${card.id}`,{complete:true},'dueInvalid'],
+   ['PATCH',`cards/${card.id}`,{name:'A',complete:true},'oneChange'],
    ['POST',`boards/${board}/labels`,{name:'A',colour:'gold'},'colourInvalid'],
    ['POST',`cards/${card.id}/labels`,{label:theirs},'labelInvalid'],
    ['POST',`cards/${card.id}/members`,{person:'20000000-0000-0000-0000-00000000dead'},'personInvalid'],
@@ -609,6 +609,47 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   }
  });
 }
+
+test('through the gate, a Plan card keeps its members, labels and dates when its list is copied or moved to another board, a label taking the one of its name and colour there (#1372, #1380)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const from=(await call(request,'POST','boards',{name:'Carried from'})).body.id as string;
+  const to=(await call(request,'POST','boards',{name:'Carried to'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${from}/lists`,{name:'Carried'})).body.id as string;
+  await call(request,'POST',`boards/${to}/lists`,{name:'There'});
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Brief'})).body.id as string;
+  const labelsOf=async(board:string)=>(await call(request,'GET',`boards/${board}`)).body.labels as {id:string,name:string,colour:string}[];
+  // A green label without a name (each board has one), and one named Video that only the first board has.
+  const green=(await labelsOf(from)).find(label=>label.colour==='green')!;
+  const video=(await call(request,'POST',`boards/${from}/labels`,{name:'Video',colour:'sky_bold'})).body.id as string;
+  for(const label of [green.id,video]) expect((await call(request,'POST',`cards/${card}/labels`,{label})).status).toBe(200);
+  expect((await call(request,'POST',`cards/${card}/members`,{person:reviewer})).status).toBe(200);
+  const due='2027-03-01T10:00:00.000Z';
+  expect((await call(request,'PATCH',`cards/${card}`,{dates:{start:'2027-02-27T10:00:00.000Z',due,repeat:'weekly',reminder:60,zone:'Africa/Cairo'}})).status).toBe(200);
+  const kept={start:'2027-02-27T10:00:00.000Z',due,repeat:'weekly',reminder:60,members:[reviewer]};
+
+  // Copied on its board: the copy is the card again, with the same labels.
+  const copy=(await call(request,'POST',`lists/${list}/copy`,{name:'Carried again'})).body;
+  expect(copy.cards).toHaveLength(1);
+  expect(copy.cards[0]).toMatchObject({...kept,labels:[green.id,video]});
+
+  // Moved to the other board: its members and dates come with it; its labels are the other board's of the same name and
+  // colour, the green one it has and a Video made there.
+  expect((await call(request,'PATCH',`lists/${list}`,{board:to,position:2**47})).status).toBe(200);
+  const there=await labelsOf(to);
+  const theirGreen=there.find(label=>label.colour==='green'&&label.name==='')!, theirVideo=there.find(label=>label.name==='Video')!;
+  expect(theirVideo).toMatchObject({colour:'sky_bold'});
+  const read=(await call(request,'GET',`boards/${to}`)).body.lists.find((one:{id:string})=>one.id===list).cards[0];
+  expect(read).toMatchObject({...kept,id:card,labels:[theirGreen.id,theirVideo.id]});
+  expect((await activity(request,to)).filter(entry=>entry.kind==='label.created').map(entry=>entry.after)).toEqual([{label:theirVideo.id,name:'Video',colour:'sky_bold'}]);
+  // The labels of the board it left are that board's still, and on no card of the other.
+  expect((await labelsOf(from)).map(label=>label.id)).toContain(video);
+  // Changed there as any card of that board.
+  expect((await call(request,'DELETE',`cards/${card}/labels/${theirVideo.id}`)).status).toBe(200);
+  expect((await call(request,'DELETE',`cards/${card}/members/${reviewer}`)).status).toBe(200);
+ } finally { await context.close(); }
+});
 
 test('moves made while an earlier write is still on its way are each saved where they were dropped',async({browser})=>{
  query(`update public.people set language='en' where id='${reviewer}'`);

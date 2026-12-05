@@ -387,7 +387,7 @@ test('the open card\'s changes by one person, its members, labels, dates and a m
   expect((await call(one.page.request,'PATCH',`cards/${card}`,{dates:{start:null,due,repeat:null,reminder:60,zone:'UTC'}})).status).toBe(200);
   await expect(open.getByRole('checkbox',{name:en.markDueComplete})).not.toBeChecked({timeout:second});
   await expect(open.getByText(en.noDates)).toBeHidden();
-  expect((await call(one.page.request,'PATCH',`cards/${card}`,{dueComplete:true,due})).status).toBe(200);
+  expect((await call(one.page.request,'PATCH',`cards/${card}`,{complete:true,due})).status).toBe(200);
   await expect(open.getByRole('checkbox',{name:en.markDueComplete})).toBeChecked({timeout:second});
   // The member taken off, and the label deleted from the board, off the card too.
   expect((await call(one.page.request,'DELETE',`cards/${card}/members/${manager}`)).status).toBe(200);

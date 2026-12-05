@@ -1,0 +1,6 @@
+{
+ "issue": 1380,
+ "date": "2026-12-05",
+ "en": { "title": "A Plan board list's menu acts on the whole list", "body": "From a list's menu, copy it, move it on its board or to another, move or sort all its cards, archive them, watch or pin it, give it a colour, collapse it and set a card limit that warns when passed." },
+ "ar": { "title": "قايمة بورد الخطة ليها منيو بيشتغل على القايمة كلها", "body": "من منيو القايمة انسخها، انقلها على البورد أو لبورد تاني، انقل كل الشغل اللي فيها أو رتّبه أو أرشفه، تابعها أو ثبّتها، اديها لون، اطويها، وحدد أقصى عدد للشغل فيها تنبّهك لما يعدّيه." }
+}

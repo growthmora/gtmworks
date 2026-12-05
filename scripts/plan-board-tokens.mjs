@@ -21,6 +21,11 @@ export function planBoardTokens() {
   ['fw-regular',fontWeight('gw-fw-regular')],['fw-medium',fontWeight('gw-fw-medium')],['fw-semibold',fontWeight('gw-fw-semibold')],
   ['space-xs',space('xs')],['space-sm',space('sm')],['space-md',space('md')],['space-lg',space('lg')],['list-width',space('board-column')],
   ['radius-sm',radius('sm')],['radius-md',radius('md')],['radius-lg',radius('lg')],['radius-full',radius('full')],
+  // A list's colour (#1380) is chosen by people, as a label's is: each from gtmworks's own hues, the board stages' and the
+  // Agents' faces' (DESIGN.md, "The Neutral Canvas Rule"), with the destructive red.
+  ['colour-green',colour('stage-green')],['colour-amber',colour('stage-amber')],['colour-red',colour('destructive')],
+  ['colour-violet',colour('stage-violet')],['colour-blue',colour('stage-blue')],['colour-sky',colour('agent-sky')],
+  ['colour-teal',colour('agent-teal')],['colour-rose',colour('agent-rose')],['colour-indigo',colour('agent-indigo')],['colour-slate',colour('agent-slate')],
   ['shadow',shadow('gw-shadow-popover')],['shadow-card',shadow('gw-shadow-card')],['shadow-modal',shadow('gw-shadow-modal')],
  ];
  return `/* Written by scripts/plan-board-tokens.mjs from DESIGN.md: do not edit by hand. */\n:root {\n${values.map(([name,value])=>`  --pb-${name}: ${value};`).join('\n')}\n}\n`;
