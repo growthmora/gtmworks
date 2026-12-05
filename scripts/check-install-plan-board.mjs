@@ -113,12 +113,18 @@ const doing=await send('POST',`${prefix}/api/boards/${board}/lists`,owner,{name:
 assert.deepEqual([ideas.status,doing.status],[201,201],'two lists are added');
 const card=await send('POST',`${prefix}/api/lists/${ideas.body.id}/cards`,owner,{name:'First post',at:'end'});
 assert.equal(card.status,201,'a Plan card is added');
+// The board's socket (#1369), opened as an open board opens it: the move reaches it, as its activity entry.
+const boardSocket=await socketOf(`${prefix}/live?board=${board}`,owner);
+assert.equal(boardSocket.status,101,`the board's socket through the gate: ${boardSocket.status}`);
+await until('the board\'s socket says hello',()=>boardSocket.text.includes('"kind":"hello"'),5000);
 assert.equal((await send('PATCH',`${prefix}/api/cards/${card.body.id}`,owner,{list:doing.body.id,position:1000})).status,200,'the card is moved');
+await until('the move reaches the board\'s socket',()=>boardSocket.text.includes('"kind":"card.moved"'),5000);
+boardSocket.socket.destroy();
 const read=JSON.parse((await get(`${prefix}/api/boards/${board}`,owner)).body);
 assert.deepEqual(read.lists.map(list=>[list.name,list.cards.map(one=>one.name)]),[['Ideas',[]],['Doing',['First post']]],'the board holds the moved card');
 const kinds=JSON.parse((await get(`${prefix}/api/boards/${board}/activity`,owner)).body).map(entry=>entry.kind);
 assert.deepEqual(kinds,['card.moved','card.created','list.created','list.created','board.created'],'each change is in the activity');
-console.log('The Administrator made a Plan board with two lists, added a Plan card and moved it, each change in the board\'s activity');
+console.log('The Administrator made a Plan board with two lists, added a Plan card and moved it, each change in the board\'s activity, the move on the board\'s socket');
 
 // A Viewer of the same Company, and their membership ending.
 const viewerEmail='plan-viewer@example.com', viewerSecret='plan-viewer-password';
