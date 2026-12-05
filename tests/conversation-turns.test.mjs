@@ -121,6 +121,23 @@ test('a Turn that ended while the socket was away is ended, and one the Engine b
  assert.equal(openTurn(conversation),null);
 });
 
+test('a Turn that ended while the socket was away is ended when a reaction opens its session before the reconnect does',async()=>{
+ // CodeRabbit (#1492): an act on a message opens the session as a send does, and may come before the holder's own
+ // attach; it reconciles the Turn left open as that attach would, so the reconnect that passes it over loses nothing.
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY gone'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>!liveOf(session).running,'the first Turn to end');
+ assert.equal((await openTurns(connection,{conversation,session,make:false})).state,'open');
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','gone','end done']);
+ assert.equal(openTurn(conversation),null);
+});
+
 test('a catch-up the Engine fails takes none of the events held meanwhile, and the next one plays the missed ones in order',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});

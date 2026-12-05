@@ -85,18 +85,26 @@ export function ReactButton({mine,label,c,choose}:{mine:Reaction|null,label:stri
  * choice is sent one after another for a row, in the order they were made; one the Engine refused goes back to what the
  * read gave, and `failed` tells the Conversation's polite line why.
  */
+// A row's drawn reaction: the person's choice, held until a read agrees, or (`fallback`) what the Engine last answered
+// after a later choice failed, which the next read of the row takes over whatever it holds.
+type Drawn=MessageReaction&{fallback?:boolean};
 export function useReactions({company,conversation,failed}:{company:string,conversation:string,failed:(error:string)=>void}) {
- const [chosen,setChosen]=useState<Map<number,MessageReaction>>(()=>new Map());
- const queue=useRef(new Map<number,Promise<unknown>>());
- // What the Engine last answered for a row this page reacted to: a later choice it refused goes back to this, not to an
- // older read, so an earlier choice it kept stays drawn.
+ const [chosen,setChosen]=useState<Map<number,Drawn>>(()=>new Map());
+ // What the Engine last answered for a row this page reacted to: a later choice it refuses goes back to this, drawn
+ // until the next read of the row, so an earlier choice it kept is not lost in between.
  const confirmed=useRef(new Map<number,MessageReaction>());
+ const queue=useRef(new Map<number,Promise<unknown>>());
  const shown=(reaction:MessageReaction|undefined):MessageReaction|undefined=>reaction?.row!==undefined?chosen.get(reaction.row)??reaction:reaction;
- // A read that agrees with a choice ends it: the read is the Engine's own from then on.
+ // A read that agrees with a choice ends it, and any read ends a fallback: the read is the Engine's own from then on,
+ // and what the Engine answered before it is no longer what a refused choice goes back to.
  const settle=(read:readonly {reaction?:MessageReaction}[])=>setChosen(was=>{
   if(!was.size) return was;
   const next=new Map(was);
-  for(const {reaction} of read) if(reaction?.row!==undefined&&next.get(reaction.row)?.mine===reaction.mine&&next.get(reaction.row)?.agent===reaction.agent) next.delete(reaction.row);
+  for(const {reaction} of read) {
+   const row=reaction?.row; const drawn=row!==undefined?next.get(row):undefined;
+   if(row===undefined||!drawn) continue;
+   if(drawn.fallback||drawn.mine===reaction!.mine&&drawn.agent===reaction!.agent) { next.delete(row); confirmed.current.delete(row); }
+  }
   return next.size===was.size?was:next;
  });
  const react=(reaction:MessageReaction,mine:Reaction|null)=>{
@@ -114,7 +122,7 @@ export function useReactions({company,conversation,failed}:{company:string,conve
    const last=queue.current.get(row)===sent;
    if(!failure) confirmed.current.set(row,{row,mine:answer?.mine??null,agent:answer?.agent??null});
    if(failure) {
-    if(last) setChosen(was=>{ const next=new Map(was); const kept=confirmed.current.get(row); if(kept) next.set(row,kept); else next.delete(row); return next; });
+    if(last) setChosen(was=>{ const next=new Map(was); const kept=confirmed.current.get(row); if(kept) next.set(row,{...kept,fallback:true}); else next.delete(row); return next; });
     failed(failure);
    } else if(last) setChosen(was=>new Map(was).set(row,confirmed.current.get(row)!));
   });

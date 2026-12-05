@@ -100,6 +100,17 @@ test('a person reacts to the reply, replaces it, takes it off, and each is where
  await picker.getByRole('button',{name:'Idea'}).click();
  await expect(reply.locator('[data-reactions]')).toHaveCount(0);
  await expect.poll(()=>held(replyRow(conversation))).toEqual([]);
+ // A choice the Engine refuses goes back to the one it kept, not to the read from before it.
+ await reply.getByRole('button',{name:'React',exact:true}).click();
+ await picker.getByRole('button',{name:'Good'}).click();
+ await expect.poll(()=>held(replyRow(conversation))).toEqual(['user 👍']);
+ await page.route('**/api/conversations',route=>route.request().method()==='POST'&&route.request().postDataJSON()?.intent==='react'
+  ?route.fulfill({status:502,json:{error:'conversationEngineNotReached'}}):route.fallback());
+ await reply.getByRole('button',{name:'React',exact:true}).click();
+ await picker.getByRole('button',{name:'Love it'}).click();
+ await expect(reply.getByRole('button',{name:'Your reaction: Good. Press to remove it'})).toBeVisible();
+ await page.unroute('**/api/conversations');
+ expect(held(replyRow(conversation))).toEqual(['user 👍']);
 });
 
 test('the Agent\'s own reaction to the person\'s message shows with its face and cannot be pressed, and none is drawn under its reply',async({page})=>{
