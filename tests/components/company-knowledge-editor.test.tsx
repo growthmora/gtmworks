@@ -1,0 +1,109 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
+import KnowledgeEditor from '@/app/company-knowledge-client';
+import { LanguageProvider } from '@/lib/i18n-client';
+
+// #1359: the Company knowledge editor when someone else saved the same part while it was open. The server refuses the
+// save (lib/company-knowledge-skill.mjs, tests/company-knowledge-skill.test.mjs); here the editor keeps the person's
+// words, says so in one line, reads the page again and shows it under the field, and its next save is made over that
+// text. A read again that fails never closes the editor, so the words are not lost to an Engine that does not answer.
+const save = vi.hoisted(() => vi.fn<(company: string, part: string, opened: string, body: string) => Promise<string>>());
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock('@/app/company-knowledge-actions', () => ({ saveCompanyKnowledge: save }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
+afterEach(() => { save.mockReset(); refresh.mockReset(); });
+
+const company = '10000000-0000-0000-0000-000000000001';
+const changed = 'Someone changed this page while you were editing. Your words are still here, and the page as it is now is below: check it, then save again.';
+const editor = (body: string, readAt: number, fresh = true) => <LanguageProvider language="en">
+ <KnowledgeEditor company={company} part="decisions" title="Decisions" body={body} fresh={fresh} readAt={readAt}><p className="know-body">{body||'Nothing yet'}</p></KnowledgeEditor>
+</LanguageProvider>;
+
+test('a save refused as changed keeps the words, says so, shows the page read again, and the next save is made over it', async () => {
+ const screen = await render(editor('', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await field.fill('Decision 2: Cairo first.');
+ save.mockResolvedValueOnce('companyKnowledgeChanged');
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(changed);
+ expect(save).toHaveBeenLastCalledWith(company, 'decisions', '', 'Decision 2: Cairo first.');
+ expect(refresh).toHaveBeenCalledTimes(1);
+ await expect.element(field).toHaveValue('Decision 2: Cairo first.');
+ expect(document.querySelector('.toast')).toBeNull();
+ // Until the read again comes back, the page from before is not shown as the page now.
+ expect(document.querySelector('.know-now')).toBeNull();
+
+ // The page read again holds the first person's text: it shows under the field, and the words stay.
+ await screen.rerender(editor('Decision 1: Riyadh first.', 2));
+ await expect.element(screen.getByText('Decision 1: Riyadh first.')).toBeVisible();
+ await expect.element(field).toHaveValue('Decision 2: Cairo first.');
+
+ await field.fill('Decision 1: Riyadh first.\nDecision 2: Cairo next.');
+ save.mockResolvedValueOnce('companyKnowledgeSaved');
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+ expect(save).toHaveBeenLastCalledWith(company, 'decisions', 'Decision 1: Riyadh first.', 'Decision 1: Riyadh first.\nDecision 2: Cairo next.');
+ await expect.element(screen.getByRole('button', { name: 'Edit' })).toBeVisible();
+});
+
+test('a read again that fails leaves the open editor with the words and shows no page as the page now; a page not read on this visit offers no Edit', async () => {
+ const screen = await render(editor('Decision 1', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await field.fill('My words');
+ save.mockResolvedValueOnce('companyKnowledgeChanged');
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(changed);
+ // The read again failed: the page keeps the text from before (its old readAt), never shown as the page now.
+ await screen.rerender(editor('Decision 1', 1, false));
+ await expect.element(field).toHaveValue('My words');
+ expect(document.querySelector('.know-now')).toBeNull();
+ save.mockResolvedValueOnce('companyKnowledgeChanged');
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+ expect(save).toHaveBeenLastCalledWith(company, 'decisions', 'Decision 1', 'My words');
+ await screen.getByRole('button', { name: 'Cancel' }).click();
+ await expect.element(screen.getByText('Decision 1')).toBeVisible();
+ expect(screen.getByRole('button', { name: 'Edit' }).query()).toBeNull();
+});
+
+test('a read that lands while the refused save was on its way is not taken as the page now', async () => {
+ const screen = await render(editor('Decision 1', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await field.fill('My words');
+ let answer: (outcome: string) => void = () => {};
+ save.mockReturnValueOnce(new Promise<string>(resolve => { answer = resolve; }));
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+ // A read made before the refusal: already old when the refusal comes.
+ await screen.rerender(editor('Decision 1, edited', 2));
+ answer('companyKnowledgeChanged');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(changed);
+ expect(document.querySelector('.know-now')).toBeNull();
+ // The read asked for by the refusal is the page now.
+ await screen.rerender(editor('Decision 1, edited twice', 3));
+ await expect.element(screen.getByText('Decision 1, edited twice')).toBeVisible();
+});
+
+test('the page taken as opened stays shown under the field when a later read again fails', async () => {
+ const screen = await render(editor('Decision 1', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await field.fill('My words');
+ save.mockResolvedValueOnce('companyKnowledgeChanged');
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(changed);
+ await screen.rerender(editor('Decision 2', 2));
+ await expect.element(screen.getByText('Decision 2')).toBeVisible();
+ // A later read fails: the page keeps that read, and it stays under the field the next save is made over.
+ await screen.rerender(editor('Decision 2', 2, false));
+ await expect.element(screen.getByText('Decision 2')).toBeVisible();
+ await expect.element(field).toHaveValue('My words');
+ save.mockResolvedValueOnce('companyKnowledgeSaved');
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+ expect(save).toHaveBeenLastCalledWith(company, 'decisions', 'Decision 2', 'My words');
+});
