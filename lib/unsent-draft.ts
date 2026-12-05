@@ -92,10 +92,10 @@ async function onShelf<T>(mode:IDBTransactionMode,act:(store:IDBObjectStore)=>ID
  });
 }
 // The attachments themselves. Writing none takes the row away.
-export async function keepDraftFiles(person:string,place:string,files:File[]):Promise<void> {
+export async function keepDraftFiles(person:string,place:string,files:readonly File[]):Promise<void> {
  if(!draftOwnedBy(person)) return;
  try {
-  if(files.length) await onShelf('readwrite',store=>store.put({person,files} satisfies Shelved,place));
+  if(files.length) await onShelf('readwrite',store=>store.put({person,files:[...files]} satisfies Shelved,place));
   else await onShelf('readwrite',store=>store.delete(place));
  } catch { /* the names stay, and say these could not be restored */ }
 }

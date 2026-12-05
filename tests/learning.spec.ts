@@ -122,7 +122,7 @@ test('the Owner applies the Company\'s mode and changes one Agent\'s, and each p
  await expect(writerModes.getByRole('radio',{name:'Learns on its own',exact:true})).toHaveAttribute('aria-checked','true');
  expect(unwritten(profile)).toEqual([true,true]);
  await expect(overlay.locator('.ln-ag').filter({hasText:'Writer'})).toContainText('Learns on its own');
- await expect(page.locator('#ln-co-held')).toHaveText('1 of 2 agents learn another way than Asks first.');
+ await expect(page.locator('#ln-co-held')).toHaveText('Learning another way than Asks first on 1 of the two agents.');
  // It keeps its mode across a read of the page, until the Company's mode is applied again, which writes over it after
  // the confirmation names it.
  await page.reload();

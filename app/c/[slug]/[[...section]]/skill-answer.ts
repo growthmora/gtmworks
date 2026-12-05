@@ -1,0 +1,3 @@
+// How a write of a SKILL.md ended (#1360), as skill-actions.ts answers it: saved, with the Skill's name; refused by
+// gtmworks for a reason it names (the key of its words); refused by the Engine, with the Engine's own sentence (its rules on a Skill's text are Hermes's, never copied here); or failed.
+export type SkillAnswer={state:'written',name:string}|{state:'problem',problem:string}|{state:'rejected',reason:string}|{state:'failed'};

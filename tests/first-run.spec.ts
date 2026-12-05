@@ -309,7 +309,7 @@ test('"Open the workspace" with two named rows makes two Invite links with their
  await dialog.getByRole('button',{name:'Open the workspace'}).click();
 
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}`));
- await expect(page.locator('.toast')).toHaveText('Made 2 invite links · start with Lead and ask it for your first agent');
+ await expect(page.locator('.toast')).toHaveText('Made two invite links · start with Lead and ask it for your first agent');
  await expect.poll(()=>new URL(page.url()).search).not.toContain('first=');
  expect(workspace(baseURL!)).toEqual([{work_mode:'team',agents:'Lead:true',conversations:1}]);
  // Ordered by label, as the query reads them: Karim before Nour.

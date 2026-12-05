@@ -73,14 +73,33 @@ test('every button on the Conversation, the board and the settings overlay is a 
  }
 });
 
-// The sections the reference has no page for yet open by their address and say so, and a settings page's trail leads
-// back to Settings. The rest of each address's shell is checked by the Viewer's walk below and by language.spec.ts.
-test('a section not built yet says so at its address, and a settings page\'s trail leads back to Settings',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/home');
- for(const [path,text] of [['recurring',"No routines yet"],['skills',"No skills yet"],['connections',"No connections yet"],['search',"Search is not available yet"],['history',"No activity log yet"]]) {
-  await page.goto(`/c/rs-learning/${path}`);
-  await expect(page.locator('.content .empty'),path).toHaveText(text);
+// The old sections the reference has no place for (#1335): the three with a newer place send an old bookmark on to it,
+// for an Administrator, a Manager and a Contributor alike, and the other seven are not found.
+const oldPlaces=[['history',/\/c\/rs-learning\/log$/],['connections',/\/c\/rs-learning\/settings\?section=apps$/],['recurring',/\/c\/rs-learning\/settings\?section=routines$/]] as const;
+const goneSections=['search','campaigns','library','publishing','sales','performance','strategy'];
+test('an old section\'s address leads to its newer place, or is not found, for an Administrator, a Manager and a Contributor',async({page})=>{
+ test.setTimeout(120000);
+ for(const email of ['omar@example.com','manager@example.com','reviewer@example.com']) {
+  await page.context().clearCookies();
+  await signIn(page,email,'/c/rs-learning/home');
+  for(const [path,place] of oldPlaces) {
+   await page.goto(`/c/rs-learning/${path}`);
+   await expect(page,`${email} ${path}`).toHaveURL(place);
+  }
+  for(const path of goneSections) {
+   await page.goto(`/c/rs-learning/${path}`);
+   await expect(page.getByRole('heading',{name:'Page not found'}),`${email} ${path}`).toBeVisible();
+  }
  }
+});
+
+// Skills stays at its address, an old Card's address leads to the board, a settings page's trail leads back to Settings,
+// and the old settings addresses that went with their pages are not found.
+test('an old Card\'s address leads to the board, and a settings page\'s trail leads back to Settings',async({page})=>{
+ await signIn(page,'manager@example.com','/c/rs-learning/home');
+ // Skills stays at its address, reached from the account menu's "More sections" (#1335 leaves it as it was).
+ await page.goto('/c/rs-learning/skills');
+ await expect(page.locator('.content .empty')).toHaveText("No skills yet");
  // An old board's Card page leads to the board (#846), and its Work settings are gone with it.
  await page.goto('/c/rs-learning/work/board/1');
  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
@@ -145,7 +164,7 @@ test('Home has three parts in order and missing sources show unavailable, never 
  const badge=page.locator('.sidebar .sb-count[href$="/approvals"]');
  await expect(badge).toHaveText(/^\d+$/);
  const count=Number(await badge.textContent());
- await expect(badge).toHaveAccessibleName(count?`${count} things waiting on you`:'Nothing waiting on you');
+ await expect(badge).toHaveAccessibleName(count===1?'One thing waiting on you':count===2?'Two things waiting on you':count?`${count} things waiting on you`:'Nothing waiting on you');
  await page.goto('/c/rs-learning/work/board');
  await openNavigation(page);
  await badge.click();

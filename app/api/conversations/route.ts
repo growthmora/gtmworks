@@ -10,7 +10,7 @@ import type { PermissionChoice } from '@/lib/engine.mjs';
 import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-messages';
 import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
-import { answerEngineRun, permitEngineRun, stopEngineRun } from '@/lib/conversation-steer';
+import { answerEngineRun, discardLostTurn, permitEngineRun, stopEngineRun } from '@/lib/conversation-steer';
 import { getI18n } from '@/lib/i18n-server';
 import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
 import { isUuid } from '@/lib/uuid.mjs';
@@ -76,6 +76,13 @@ async function stop(db:Database,body:Record<string,unknown>) {
  return steered(await stopEngineRun(db,{company:body.company as string,conversation:body.conversation,run:body.run}));
 }
 
+// Discard (#1407): the turn the Engine lost in a restart, which holds the Conversation's later messages back, named by
+// its Run; lib/conversation-steer.ts reads that it is this Conversation's lost turn from the Run's own record.
+async function discard(db:Database,body:Record<string,unknown>) {
+ if(!isUuid(body.conversation)||!runId(body.run)) return refuse('conversationFailed',400);
+ return steered(await discardLostTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run}));
+}
+
 // An answer to the question the Agent's Run waits on (#138, #878): it names the Run and the question the Engine gave it,
 // and is a pick (the choice's index, never its text), several picks on a question where several may be picked (#648), or
 // the person's typed words, which go to the Run's own route. Only the Conversation's person answers.
@@ -125,7 +132,7 @@ async function usage(db:Database,person:string,company:string,conversation:strin
 }
 
 // Each write's intent and its handler; any other intent is a message to send.
-const writes={stop,answer,permit};
+const writes={stop,answer,permit,discard};
 
 async function respond(request:NextRequest) {
  try {

@@ -16,7 +16,7 @@ test('the web and worker containers name each value they get, and none of the ho
   const definition=compose.services[service];
   assert.equal(definition.env_file,undefined,`${service} reads no env_file: it would hand it every value in .env.install`);
   const environment=definition.environment;
-  assert.deepEqual(Object.keys(environment).sort(),[...CONTAINER_ENV[service],...OPTIONAL_ENV[service],'GTMWORKS_SELF_HOSTED',...(service==='web'?['GTMWORKS_GATEWAY']:[])].sort(),`${service} gets exactly its list`);
+  assert.deepEqual(Object.keys(environment).sort(),[...CONTAINER_ENV[service],...OPTIONAL_ENV[service],'GTMWORKS_SELF_HOSTED',...(service==='web'?['GTMWORKS_GATEWAY','PLAN_BOARD_ADDRESS']:[])].sort(),`${service} gets exactly its list`);
   for(const name of CONTAINER_ENV[service]) assert.equal(environment[name],`\${${name}:?Run scripts/install.sh}`,`${service} takes ${name} from .env.install by its own name`);
   // An optional value is empty when the install has not added it, and the container still starts.
   for(const name of OPTIONAL_ENV[service]) assert.equal(environment[name],`\${${name}:-}`,`${service} takes ${name} by its own name, empty when unset`);
@@ -25,6 +25,8 @@ test('the web and worker containers name each value they get, and none of the ho
    assert.doesNotMatch(JSON.stringify(environment),new RegExp(`\\$\\{${name}\\b`),`${service} interpolates no ${name}`);
   }
   if(service==='web') assert.equal(environment.GTMWORKS_GATEWAY,'gateway','the app believes a forwarding header from the gateway only (#803)');
+  // The Plan board Add-on is called by its name on the install network (#1366); it publishes no port.
+  if(service==='web') assert.equal(environment.PLAN_BOARD_ADDRESS,'http://plan-board:8080');
   assert.match(definition.command.join(' '),new RegExp(`install-env\\.mjs validate ${service} &&`),`${service} checks its own list before it starts`);
  }
  // The worker reads no setup code and serves no browser, so it has neither the setup code nor the public address.
@@ -33,6 +35,9 @@ test('the web and worker containers name each value they get, and none of the ho
  // The services that do need the host-only secrets still get them.
  assert.match(JSON.stringify(compose.services.db.environment),/POSTGRES_PASSWORD/);
  assert.match(JSON.stringify(compose.services.auth.environment),/SUPABASE_JWT_SECRET/);
+ // The Plan board Add-on (#1366, ADR 0045) gets its gate key alone, and is reached only through the app: no port.
+ assert.deepEqual(compose.services['plan-board'].environment,{PLAN_BOARD_KEY:'${PLAN_BOARD_KEY:-}'});
+ assert.equal(compose.services['plan-board'].ports,undefined);
 });
 
 test('a container accepts its own list of install values and refuses a host-only secret', () => {
