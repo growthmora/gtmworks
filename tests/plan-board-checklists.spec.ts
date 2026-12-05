@@ -343,6 +343,31 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
  });
 }
 
+test('through the gate, an item\'s member taken off its private board is not reminded and does not go on the card it is turned into (#1663)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Private steps',visibility:'private'})).body.id as string;
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Plan'})).body.id as string;
+  expect((await call(request,'POST',`cards/${card}/members`,{person:reviewer})).status).toBe(200);
+  const checklist=(await call(request,'POST',`cards/${card}/checklists`,{name:'Steps'})).body.made.id as string;
+  const soon=new Date(Date.now()+20*60*60_000).toISOString().replace(/\.\d+Z$/,'.000Z');
+  const [reminded,converted]=await Promise.all(['Call','Draft'].map(async name=>(await call(request,'POST',`checklists/${checklist}/items`,{name})).body.made.id as string));
+  for(const item of [reminded,converted]) expect((await call(request,'PATCH',`items/${item}`,{member:manager})).status).toBe(200);
+  // Taken off the board: the item keeps its member, but neither its reminder nor the card made from it goes to them.
+  expect((await call(request,'DELETE',`boards/${board}/members/${manager}`)).status).toBe(200);
+  expect((await call(request,'PATCH',`items/${reminded}`,{due:soon})).status).toBe(200);
+  await expect.poll(async()=>((await call(request,'GET',`cards/${card}/reminders`)).body as {item:string,people:string[]}[]).find(one=>one.item===reminded)?.people,{timeout:15000})
+   .toEqual([reviewer]);
+  const made=(await call(request,'POST',`items/${converted}/card`)).body.made as Card;
+  expect(made).toMatchObject({name:'Draft',list,members:[]});
+  const created=(await activity(request,board)).find(entry=>entry.kind==='card.created'&&entry.card===made.id);
+  expect(created?.after).toMatchObject({fromItem:converted,members:[]});
+ } finally { await context.close(); }
+});
+
 test('one person\'s checklist changes appear on another\'s open card and card front within a second, without a reload (#1374)',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');
