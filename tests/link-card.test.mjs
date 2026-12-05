@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cardOf, guardedLookup, publicAddress, readableAddress, readLinkCard } from '../lib/link-card.mjs';
+import { cardOf, guardedLookup, pictureAddress, publicAddress, readableAddress, readLinkCard } from '../lib/link-card.mjs';
 
 // #1489: a link card's words are read by the server from a public page alone, never from the install's own network.
 
@@ -35,4 +35,23 @@ test("a page's card is its Open Graph words, else its title; a picture only from
  assert.equal(cardOf('<title>T</title><meta property="og:image" content="https://tracker.example/p.jpg">', at).image, null);
  assert.equal(cardOf('<title>Only a title</title>', at).title, 'Only a title');
  assert.equal(cardOf('<title>Only a title</title>', at).image, null);
+});
+
+test("a page's head is read in one pass: a head of unclosed tags costs no more than its length", () => {
+ const at = new URL('https://slow.example/');
+ for (const head of ['<meta '.repeat(43690), '<title'.repeat(43690), `<meta ${'a'.repeat(262000)}>`, `<title>${'<title>'.repeat(37000)}`]) {
+  const started = performance.now();
+  cardOf(head, at);
+  assert.ok(performance.now() - started < 500, `${head.slice(0, 12)}… took ${Math.round(performance.now() - started)} ms`);
+ }
+ assert.equal(cardOf('<meta property="og:title" content="One"><meta property="og:title" content="Two">', at).title, 'One');
+});
+
+test("a page's picture reaches the browser as the picture itself, never as an address it would ask", () => {
+ const png = Buffer.from('89504e470d0a1a0a', 'hex');
+ assert.equal(pictureAddress({ type: 'image/png', body: png }), `data:image/png;base64,${png.toString('base64')}`);
+ assert.equal(pictureAddress({ type: 'image/jpeg; charset=binary', body: png }), `data:image/jpeg;base64,${png.toString('base64')}`);
+ for (const type of ['image/svg+xml', 'text/html', '']) assert.equal(pictureAddress({ type, body: png }), null, type);
+ assert.equal(pictureAddress({ type: 'image/png', body: Buffer.alloc(0) }), null);
+ assert.equal(pictureAddress({ type: 'image/png', body: Buffer.alloc(512 * 1024 + 1) }), null);
 });

@@ -111,7 +111,7 @@ test('a video and a link card ask first; nothing is requested before the person 
   const url = String(input);
   if (!url.startsWith('/api/link-card')) return real(input, init);
   asked.push(url);
-  return Promise.resolve(Response.json({ title: 'What a launch week looks like', description: 'Five launches, one week each.', site: 'Brew Trade', image: null }));
+  return Promise.resolve(Response.json({ title: 'What a launch week looks like', description: 'Five launches, one week each.', site: 'Brew Trade', image: 'https://pictures.example/p.jpg' }));
  });
  const body = 'Two things to see:\n\nhttps://video.example/taste-test.mp4\n\nhttps://brewtrade.example/rtd-launch-week';
  const screen = await render(transcript(talk([sent, reply(body)])));
@@ -133,6 +133,8 @@ test('a video and a link card ask first; nothing is requested before the person 
  expect(asked).toEqual([]);
  await link.getByRole('button', { name: 'Load preview' }).click();
  await expect.element(screen.getByText('What a launch week looks like')).toBeVisible();
+ // A picture comes as the picture itself (lib/link-card.mjs pictureAddress); an address is never asked by the browser.
+ expect(screen.container.querySelector('.lcard img')).toBeNull();
  expect(asked).toEqual([`/api/link-card?url=${encodeURIComponent('https://brewtrade.example/rtd-launch-week')}`]);
 
  // Remembered in this browser: drawn again, both load at once.

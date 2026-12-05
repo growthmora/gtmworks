@@ -136,8 +136,8 @@ function LinkCardBody({url,host}:{url:string,host:string}) {
  if(!read) return <div className="lcard is-loading" aria-hidden="true"><span className="lcard__img"/><span className="lcard__txt"><i className="sk"/><i className="sk"/></span></div>;
  const said=read.card;
  return <a className="lcard" href={url} target="_blank" rel="noreferrer noopener" referrerPolicy="no-referrer">
-  {/* eslint-disable-next-line @next/next/no-img-element -- the page's own picture, from the site its person agreed to */}
-  {said?.image?<img className="lcard__img" src={said.image} alt="" referrerPolicy="no-referrer"/>:<span className="lcard__img" aria-hidden="true">{host.slice(0,2).toUpperCase()}</span>}
+  {/* eslint-disable-next-line @next/next/no-img-element -- the page's own picture, read by the server: the browser asks no site for it */}
+  {said?.image?.startsWith('data:image/')?<img className="lcard__img" src={said.image} alt="" referrerPolicy="no-referrer"/>:<span className="lcard__img" aria-hidden="true">{host.slice(0,2).toUpperCase()}</span>}
   <span className="lcard__txt"><span className="lcard__t" dir="auto">{said?.title||address(url)}</span>
    {!!said?.description&&<span className="lcard__d" dir="auto">{said.description}</span>}
    <span className="lcard__h"><ShellIcon name="globe"/><bdi>{said?.site||host}</bdi></span></span></a>;

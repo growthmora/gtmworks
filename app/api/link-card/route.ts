@@ -5,7 +5,8 @@ import { readLinkCard } from '@/lib/link-card.mjs';
 
 // A link card's words for a reply (#1489, spec #1460 B17), asked by the page only after its person agreed to load from
 // the link's site (app/reply-cards.tsx). Any signed-in person may ask: the page is on the web, and what the server reads
-// is the address's own public page, never one inside the install's network (lib/link-card.mjs). Nothing is kept.
+// is the address's own public page and its picture, never one inside the install's network (lib/link-card.mjs). Nothing
+// is kept, and the browser asks no other site for anything: the picture comes back as the picture itself.
 const reply=(body:object|null,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function GET(request:NextRequest) {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
