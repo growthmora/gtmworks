@@ -108,11 +108,13 @@ function boardPage(at,board,card,settings) {
 /**
  * A private board's address opened by a Member of the Company who is not on it: nothing of the board is shown, and
  * they may ask its Admins to join.
- * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {{id:string,asked?:boolean}} board
+ * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {{id:string,asked?:boolean,closed?:boolean}} board
  */
 function privatePage(at,board) {
  const t=wordsOf(at.language);
  const ask=board.asked?`<p class="asked" role="status">${escape(t('askedToJoin'))}</p>`
+  // A closed board takes no request until it is reopened (#1381).
+  :board.closed?`<p class="asked" role="status">${escape(t('closedNoRequests'))}</p>`
   :`<form method="post" action="b/${escape(board.id)}/ask"><button type="submit">${escape(t('askToJoin'))}</button></form>`;
  return page(at,t('privateBoard'),`<main class="home closed"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('privateBoard'))}</h1>`
   +`<p>${escape(t('privateBoardSaid'))}</p>${ask}</main>`);

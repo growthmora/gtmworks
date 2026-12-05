@@ -311,11 +311,12 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .card.complete { display: flex; align-items: flex-start; gap: var(--pb-space-xs); }
 .complete-badge { flex: none; order: -1; width: 16px; height: 16px; border-radius: var(--pb-radius-full); background: var(--pb-colour-green); }
 .complete-badge::before { content: "✓"; display: block; text-align: center; font-size: var(--pb-fs-xs); line-height: 16px; color: var(--pb-on-primary); }
-.canvas[data-aging="fade"] .card[data-age="1"] { opacity: .75; }
-.canvas[data-aging="fade"] .card[data-age="2"] { opacity: .55; }
-.canvas[data-aging="fade"] .card[data-age="3"] { opacity: .4; }
+/* A card fades into its list as it ages: its surface and shadow go, its words stay as readable as on any card. */
+.canvas[data-aging="fade"] .card[data-age="1"] { background: color-mix(in srgb, var(--pb-pane) 70%, var(--pb-column)); }
+.canvas[data-aging="fade"] .card[data-age="2"] { background: color-mix(in srgb, var(--pb-pane) 40%, var(--pb-column)); box-shadow: none; }
+.canvas[data-aging="fade"] .card[data-age="3"] { background: var(--pb-column); box-shadow: inset 0 0 0 1px var(--pb-border-2); }
 .canvas[data-aging="wear"] .card[data-age="1"] { filter: sepia(.3); }
 .canvas[data-aging="wear"] .card[data-age="2"] { filter: sepia(.6); transform: rotate(-.5deg); }
-.canvas[data-aging="wear"] .card[data-age="3"] { filter: sepia(.9) contrast(.9); transform: rotate(.8deg); }
+.canvas[data-aging="wear"] .card[data-age="3"] { filter: sepia(.9); transform: rotate(.8deg); }
 /* Covers turned off on the board: a card's cover (a later ticket of #1365) is not drawn on its front. */
 .canvas[data-covers="off"] .cover { display: none; }

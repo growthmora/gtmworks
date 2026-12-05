@@ -1214,7 +1214,8 @@ export function boardStore(url) {
    // Locked, so a change made to the board meanwhile is copied whole or not at all.
    const source=await readBoard(db,by,boardId,{lock:true});
    const name=boardNameOf(body.name);
-   const visibility=body.visibility??'company';
+   // A copy is seen by whom its board is seen unless another audience is chosen: a private board's copy stays private.
+   const visibility=body.visibility??source.visibility;
    if(typeof visibility!=='string'||!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
    if(body.cards!==undefined&&typeof body.cards!=='boolean') throw new Refused(400,'cardsInvalid');
    const keepCards=body.cards!==false;
@@ -1256,7 +1257,10 @@ export function boardStore(url) {
    if(!by.person) throw notFound();
    const access=await boardFor(db,by,boardId,'member');
    if(access.member) throw new Refused(409,'alreadyMember');
-   const role=access.role==='admin'?'admin':'member';
+   // Joining unasked is what Company editing gives: a board without it, or a private one, is joined by invitation alone,
+   // a Company Administrator's included. The join makes a Member, whatever else the person acts as there.
+   if(!access.settings.companyEditing||access.visibility==='private') throw new Refused(403,'readOnly');
+   const role='member';
    await db.query('insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,$4,$3)',[by.company,access.id,by.person,role]);
    await db.query('delete from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,by.person]);
    await recordActivity(db,by,{board:access.id,kind:'member.joined',after:{person:by.person,role}});
@@ -1363,6 +1367,8 @@ export function boardStore(url) {
    const [found]=await db.query(linked,[String(token),by.company]);
    if(!found||!by.person) throw notFound();
    const [locked]=await db.query('select closed_at from plan_board.boards where id=$1 for update',[found.board]);
+   // Deleted since its link was read.
+   if(!locked) throw notFound();
    db.took(found.board);
    // A closed board takes no one new by its link until it is reopened.
    if(locked.closed_at) throw new Refused(409,'boardClosed');

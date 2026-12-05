@@ -74,6 +74,8 @@ test('through the gate, each board setting changes what every role may do, and a
    [admin,'DELETE',`boards/${board}`,undefined,409,{error:'notClosed'}],
    [member,'DELETE',`boards/${board}`,undefined,403,{error:'adminOnly'}],
    [outsider,'POST',`boards/${board}/join`,undefined,403,{error:'readOnly'}],
+   // Joining unasked is Company editing's alone: a Company Administrator, who acts as Admin, joins no board without it.
+   [owner,'POST',`boards/${board}/join`,undefined,403,{error:'readOnly'}],
    [viewer,'POST',`boards/${board}/copy`,{name:'Mine'},403,{error:'readOnly'}],
    [admin,'POST',`boards/${board}/copy`,{name:''},400,{error:'nameMissing'}],
    [admin,'POST',`boards/${board}/copy`,{name:'C',cards:'all'},400,{error:'cardsInvalid'}],
@@ -204,6 +206,14 @@ test('through the gate, a board is starred, watched, copied with or without its 
   expect([copy.description,copy.settings.cardCounts,copy.you.role,copy.archivedLists]).toEqual(['Kept',true,'admin',[]]);
   expect((await call(member.request,'GET',`boards/${copied.id}/archived`)).body).toEqual({cards:[],lists:[]});
   const bare=(await call(admin.request,'POST',`boards/${board}/copy`,{name:'Omega bare',cards:false})).body;
+  expect(bare.visibility,'a copy is seen by whom its board is').toBe('company');
+  // A private board's copy stays private unless another audience is chosen.
+  const hidden=(await call(admin.request,'POST','boards',{name:'Hidden plan',visibility:'private'})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${hidden}/copy`,{name:'Hidden copy'})).body.visibility).toBe('private');
+  // Closed, a private board's page tells a Member of the Company not on it that it takes no request, with no form.
+  expect((await call(admin.request,'PATCH',`boards/${hidden}`,{closed:true})).status).toBe(200);
+  const closedPage=await (await member.request.get(`${addon}/b/${hidden}`)).text();
+  expect([closedPage.includes(en.closedNoRequests),closedPage.includes('/ask"')]).toEqual([true,false]);
   expect((await call(admin.request,'GET',`boards/${bare.id}`)).body.lists.map((list:{name:string,cards:unknown[]})=>[list.name,list.cards.length])).toEqual([['Ideas',0],['Done',0]]);
   const copyEntries=(await activity(member.request,copied.id)).map(entry=>[entry.kind,entry.after?.copiedFrom]);
   expect(copyEntries.at(-1)).toEqual(['board.created',board]);
@@ -369,21 +379,36 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('#switcher a').first()).toHaveAttribute('aria-label',fill(t.openStarredBoard,`${name} renamed`));
    await page.keyboard.press('Escape');
 
-   // About: its description saved.
+   // About: its description saved. The board's people, which About reads once, are held so that their read draws the
+   // panel again while the description is saved.
+   let releasePeople=()=>{}, releaseSave=()=>{};
+   const peopleHeld=new Promise<void>(resolve=>{ releasePeople=resolve; }), saveHeld=new Promise<void>(resolve=>{ releaseSave=resolve; });
+   const peopleRead=`**/api/boards/${board}/members`, saved=`**/api/boards/${board}`;
+   await page.route(peopleRead,async route=>{ await peopleHeld; await route.continue(); });
+   await page.route(saved,async route=>{ if(route.request().method()==='PATCH') await saveHeld; await route.continue(); });
    await openPanel(inner,t,'about');
    await expect(inner.getByRole('dialog',{name:t.aboutBoard})).toBeVisible();
-   await expect(inner.locator('.about-admins')).toContainText('مراجع');
    // What is typed stays, with its caret, while a change from someone else draws the panel again.
    const description=inner.getByRole('textbox',{name:t.description});
    await description.fill('What we post');
-   expect((await call(member.request,'POST',`lists/${done}/cards`,{name:'Meanwhile'})).status).toBe(201);
+   const meanwhile=await call(member.request,'POST',`lists/${done}/cards`,{name:'Meanwhile'});
+   expect(meanwhile.status).toBe(201);
    await expect(inner.locator('.card',{hasText:'Meanwhile'})).toBeVisible();
    await expect(description).toHaveValue('What we post');
    await expect(description).toBeFocused();
    await page.keyboard.type(' in December.');
    await expect(description).toHaveValue('What we post in December.');
+   // Saved while the people's read draws the panel again: the box drawn meanwhile counts what was sent as saved, so a
+   // description a Member changes after it shows.
    await inner.locator('#save-description').click();
+   releasePeople();
+   await expect(inner.locator('.about-admins')).toContainText('مراجع');
+   releaseSave();
    await expect(inner.getByText(t.descriptionSaved)).toBeVisible();
+   await page.unroute(peopleRead);
+   await page.unroute(saved);
+   expect((await call(member.request,'PATCH',`boards/${board}`,{description:'What we post in December, and when.'})).status).toBe(200);
+   await expect(description).toHaveValue('What we post in December, and when.');
 
    // Settings: card counts on, the complete status off, card aging set to fade.
    await openPanel(inner,t,'settings');
@@ -393,7 +418,11 @@ for(const language of ['en','ar'] as const) {
    await expect(card('Finished').locator('.complete-badge')).toHaveCount(0);
    await inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingFade}).check();
    await expect(card('Stale')).toHaveAttribute('data-age','2');
-   expect(Number(await card('Stale').evaluate(element=>getComputedStyle(element).opacity))).toBeLessThan(1);
+   // Its surface fades into its list; its words keep their full colour, as readable as a fresh card's.
+   const look=(name:string)=>card(name).evaluate(element=>{ const style=getComputedStyle(element); return {opacity:style.opacity,color:style.color,background:style.backgroundColor}; });
+   const [stale,fresh]=[await look('Stale'),await look('Fresh')];
+   expect([stale.opacity,stale.color]).toEqual(['1',fresh.color]);
+   expect(stale.background).not.toBe(fresh.background);
    expect(await card('Fresh').getAttribute('data-age')).toBeNull();
    await inner.locator('#setting-commenting').getByRole('radio',{name:t.commentingObservers}).check();
    await expect.poll(async()=>(await call(admin.request,'GET',`boards/${board}`)).body.settings)
