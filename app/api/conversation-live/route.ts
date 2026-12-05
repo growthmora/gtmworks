@@ -64,8 +64,11 @@ export async function GET(request:NextRequest) {
   // A Company whose Conversations run their Turns on the Engine's socket (#1473, ADR 0046): the open Turn is read from the
   // socket gtmworks holds in this process (lib/engine/turns.mjs), never from the Engine and never by the page itself.
   // A Run its row still holds, started before the switch was turned on, is followed as a Run until it ends.
-  if(onSocket&&!found.open_runs?.length&&!found.unseen_run) return turnStream(request,db,{company,conversation,person:user.id,session:found.hermes_session_id,
-   ...(target.state==='found'?{engine:target.engine,main:target.agent.main===true}:{})});
+  if(onSocket&&!found.open_runs?.length&&!found.unseen_run) {
+   const {data:may}=await db.rpc('permission_choices',{c:company});
+   return turnStream(request,db,{company,conversation,person:user.id,session:found.hermes_session_id,may:(may as PermissionChoice[]|null)??[],
+    ...(target.state==='found'?{engine:target.engine,main:target.agent.main===true}:{})});
+  }
   // The oldest open Run first: the Engine runs a session's Runs in the order they were started.
   // A Run that did not finish while nobody had the Conversation open, which the worker let go of (#882), is told next.
   const run=found.open_runs?.[0]??found.unseen_run;
@@ -242,11 +245,12 @@ function sessionHooks(db:Database,{company,conversation,person,engine,session,ru
  return {adopted,signIns};
 }
 
-// The Conversation's open Turn on the Engine's socket, as its live lines (#1473). What the Turn did is kept as a Run's is,
+// The Conversation's open Turn on the Engine's socket, as its live lines (#1473), with what it waits on its person for
+// and the Permission choices that person's Role may send (#1484). What the Turn did is kept as a Run's is,
 // by the same hooks: when one of the team tools' calls or a connections call ends, and when the Turn ends. The Turns that
 // ended in this process while nobody read them are kept when their person next opens the Conversation; the sign-ins of
 // every Turn this process knows are read, each from its own message, so a queued Turn that began first hides none.
-function turnStream(request:NextRequest,db:Database,{company,conversation,person,session,engine,main=false}:{company:string,conversation:string,person:string,session:string|null,engine?:Engine,main?:boolean}) {
+function turnStream(request:NextRequest,db:Database,{company,conversation,person,session,may,engine,main=false}:{company:string,conversation:string,person:string,session:string|null,may:PermissionChoice[],engine?:Engine,main?:boolean}) {
  const ended=new AbortController();
  request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
  const hooks=engine?sessionHooks(db,{company,conversation,person,engine,session}):null;
@@ -257,7 +261,7 @@ function turnStream(request:NextRequest,db:Database,{company,conversation,person
   if(made) controller.enqueue(line(made));
  };
  const endedHere=turnEnded(conversation);
- const turn=turnLines(conversation,ended.signal)[Symbol.asyncIterator]();
+ const turn=turnLines(conversation,ended.signal,may)[Symbol.asyncIterator]();
  let doneCalls=0; let doneSignIns=0;
  return new Response(new ReadableStream({
   async pull(controller) {

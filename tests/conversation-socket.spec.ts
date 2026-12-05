@@ -308,3 +308,130 @@ test('with no socket to hold, the Conversation still opens on its last messages'
  await expect(page.getByText('The agent engine could not be reached.')).toBeVisible({timeout:20000});
  await expect(page.getByLabel('Message',{exact:true})).toHaveValue('REPLY later');
 });
+
+// #1484: the Engine's question and Permission request of a Turn, answered from the page. A tool whose call asks the
+// Engine's approval under one rule key (`publish`, the same key on every call of one test) stands for a plugin's hook.
+const manager='20000000-0000-0000-0000-000000000002';
+const publishing=()=>{
+ const key=`publish:${randomUUID()}`;
+ fake.settings.chat.tools.set('publish',{approval:()=>({command:'post to the page',description:'Publish the post',pattern_key:key}),run:()=>({published:true})});
+ return key;
+};
+const permissionCard=(page:Page)=>page.getByRole('group',{name:'Approval request: Publish the post'});
+
+test('a question of three parts shows its progress, lets one be skipped, is confirmed once, and stays answered',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'CALL clarify {"questions":[{"question":"Which plan?","choices":["Starter","Team"]},{"question":"Which channels?","choices":["Ads","Email","SEO"],"multi_select":true},{"question":"Anything else?"}]}\nREPLY Noted, thank you.');
+ const card=page.locator('.reply-card--parts');
+ await expect(card.getByRole('status')).toHaveText('0 of 3 answered',{timeout:20000});
+ const confirm=card.getByRole('button',{name:'Confirm and continue'});
+ await expect(confirm).toBeDisabled();
+ await card.getByRole('group',{name:'Which plan?'}).getByRole('button',{name:'Team'}).click();
+ const channels=card.getByRole('group',{name:'Which channels?'});
+ await channels.getByRole('button',{name:'Ads'}).click();
+ await channels.getByRole('button',{name:'SEO'}).click();
+ await expect(card.getByRole('status')).toHaveText('2 of 3 answered');
+ await card.getByRole('group',{name:'Anything else?'}).getByRole('button',{name:'Skip'}).click();
+ await expect(card.getByRole('group',{name:'Anything else?'})).toContainText('Skipped');
+ // Nothing reached the Engine before the one Confirm.
+ const stored=storedOf(conversation);
+ expect([...liveOf(stored).pending.values()].length).toBe(1);
+ await confirm.click();
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Noted, thank you\./,{timeout:20000});
+ const tool=fake.settings.sessions.get(stored)!.messages.find((row:{role:string})=>row.role==='tool') as {content:string};
+ expect(JSON.parse(tool.content).responses.map((each:{status:string,user_response:unknown})=>[each.status,each.user_response]))
+  .toEqual([['answered','Team'],['answered',['Ads','SEO']],['skipped',null]]);
+ // The answered question stays in the Conversation with what was given (#1340), each part as it was answered.
+ await page.reload();
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Noted, thank you\./,{timeout:20000});
+ await expect(page.getByRole('group',{name:'Which plan?: Answered'})).toContainText('Team');
+ await expect(page.getByRole('group',{name:'Which channels?: Answered'})).toContainText(/Ads[\s\S]*SEO/);
+ await expect(page.getByRole('group',{name:'Anything else?'})).toContainText('Skipped');
+});
+
+test('a Permission request offers three choices; for the rest of this Conversation is not asked again in it, and is asked in another',async({page})=>{
+ test.setTimeout(120000);
+ publishing();
+ const conversation=fresh(contributor);
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'CALL publish {}\nHOLD\nREPLY Published once.');
+ const card=permissionCard(page);
+ // A Contributor is not offered Always allow.
+ await expect(card.getByRole('button')).toHaveText(['Don’t allow','For the rest of this conversation','Allow once'],{timeout:20000});
+ await card.getByRole('button',{name:'For the rest of this conversation'}).click();
+ await expect(card).toContainText('Allowed for this conversation');
+ fake.settings.chat.release(liveOf(storedOf(conversation)).live);
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Published once\./,{timeout:20000});
+ await send(page,'CALL publish {}\nREPLY Published again.');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Published again\./,{timeout:20000});
+ await expect(permissionCard(page)).toHaveCount(0);
+ // Another Conversation of the same Agent asks again.
+ const other=fresh(contributor);
+ await open(page,other);
+ await send(page,'CALL publish {}\nREPLY Asked there.');
+ await expect(permissionCard(page).getByRole('button',{name:'Allow once'})).toBeVisible({timeout:20000});
+ await permissionCard(page).getByRole('button',{name:'Allow once'}).click();
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Asked there\./,{timeout:20000});
+});
+
+test('a Manager is offered Always allow, and it lands on the Agent\'s own profile as today',async({page})=>{
+ test.setTimeout(120000);
+ const key=publishing();
+ query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}') on conflict do nothing`);
+ const conversation=fresh(manager);
+ await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'CALL publish {}\nHOLD\nREPLY Published for good.');
+ const card=permissionCard(page);
+ await expect(card.getByRole('button')).toHaveText(['Don’t allow','Always allow','For the rest of this conversation','Allow once'],{timeout:20000});
+ await card.getByRole('button',{name:'Always allow'}).click();
+ await expect(card).toContainText('Always allowed');
+ fake.settings.chat.release(liveOf(storedOf(conversation)).live);
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Published for good\./,{timeout:20000});
+ expect((fake.settings.profiles.get(profile)!.config as {command_allowlist?:string[]}).command_allowlist).toContain(key);
+ expect(list(`select allowed_by from public.agent_permission_allowed where agent_id='${agent}' and entry='${key}'`)).toEqual([{allowed_by:manager}]);
+});
+
+test('a request raised while no page is open waits for its person, and is answered when they open the Conversation',async({page,context})=>{
+ test.setTimeout(120000);
+ publishing();
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'DELAY 30\nCALL publish {}\nREPLY Published while away.');
+ await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ const stored=storedOf(conversation);
+ await page.close();
+ // With no page open, the Turn goes on and the Engine asks gtmworks's holder.
+ fake.settings.chat.release(liveOf(stored).live);
+ await expect.poll(()=>liveOf(stored).pending.size,{timeout:20000}).toBe(1);
+ const again=await context.newPage();
+ await open(again,conversation);
+ await permissionCard(again).getByRole('button',{name:'Allow once'}).click({timeout:20000});
+ await expect(again.locator('.msg[data-author=agent]').last()).toHaveText(/Published while away\./,{timeout:20000});
+});
+
+test('a request nobody answers is shown as not allowed after the Engine\'s limit',async({page})=>{
+ test.setTimeout(120000);
+ publishing();
+ fake.settings.chat.approvalTimeout=3000;
+ try {
+  const conversation=fresh();
+  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+  // The Turn is held after its Step, so the card is read before the reply ends the Turn.
+  await send(page,'CALL publish {}\nHOLD\nREPLY Not published.');
+  const card=permissionCard(page);
+  await expect(card.getByRole('button',{name:'Allow once'})).toBeVisible({timeout:20000});
+  await expect(card).toContainText('Not allowed',{timeout:20000});
+  await expect(card.getByRole('button')).toHaveCount(0);
+  const stored=storedOf(conversation);
+  expect(fake.settings.sessions.get(stored)!.messages.some((row:{role:string,content?:unknown})=>row.role==='tool'&&String(row.content).includes('timed out without user response'))).toBe(true);
+  fake.settings.chat.release(liveOf(stored).live);
+  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Not published\./,{timeout:20000});
+ } finally { fake.settings.chat.approvalTimeout=300000; }
+});

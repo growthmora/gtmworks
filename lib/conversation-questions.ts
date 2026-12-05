@@ -14,7 +14,7 @@ import { askedChoices, askedText } from './engine/handle.mjs';
 
 export const questionTool='clarify';
 type SessionMessage={role?:unknown,content?:unknown,tool_calls?:unknown,tool_call_id?:unknown};
-export type AskedQuestion={key:string,question:string,choices:string[],multiple:boolean}&({state:'open'|'closed'}|{state:'answered',answer:string|string[]});
+export type AskedQuestion={key:string,question:string,choices:string[],multiple:boolean}&({state:'open'|'closed'|'skipped'}|{state:'answered',answer:string|string[]});
 
 const parsed=(raw:unknown):unknown=>{ if(typeof raw!=='string') return raw; try { return JSON.parse(raw); } catch { return null; } };
 const record=(value:unknown):Record<string,unknown>|null=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:null;
@@ -71,6 +71,8 @@ export function questionsAt(all:readonly SessionMessage[],index:number,newest:bo
    const answer=sent?.length?sent:given;
    const base={key:`${id}:${at}`,question,choices,multiple};
    if(answer!==null) return [{...base,state:'answered' as const,answer}];
+   // A part of several its person skipped (#1484, the Engine's `skipped`) says so.
+   if(response?.status==='skipped') return [{...base,state:'skipped' as const}];
    return [{...base,state:result||movedOn?'closed' as const:'open' as const}];
   });
  });

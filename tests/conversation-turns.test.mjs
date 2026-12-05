@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { followTurns, forgetTurns, heldSession, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { answerTurn, askedTurn, chooseTurn, followTurns, forgetTurns, heldSession, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -27,7 +27,9 @@ async function until(check,what) {
  for(;;) { const got=check(); if(got) return got; if(Date.now()>ends) assert.fail(`waited for ${what}`); await new Promise(resolve=>setTimeout(resolve,5)); }
 }
 // What a reader sees of a Conversation: each event in its own words, without its number.
-const read=(conversation,since=0)=>turnEvents(conversation,since).map(event=>event.kind==='turn'?'turn':event.kind==='delta'?event.text:event.kind==='end'?`end ${event.outcome}`:`${event.step.tool} ${event.step.state}`);
+const read=(conversation,since=0)=>turnEvents(conversation,since).map(event=>event.kind==='turn'?'turn':event.kind==='delta'?event.text:event.kind==='end'?`end ${event.outcome}`
+ :event.kind==='asking'?`asks ${event.ask.kind}`:event.kind==='settled'?`settled ${'answers' in event.settled?JSON.stringify(event.settled.answers):'choice' in event.settled?event.settled.choice:'expired' in event.settled?'expired':'closed'}`
+ :`${event.step.tool} ${event.step.state}`);
 const ended=(conversation,count=1)=>until(()=>turnEvents(conversation,0).filter(event=>event.kind==='end').length>=count,'the Turn to end');
 // The live session the fake holds for a stored one, to hold or release its Turn as the probe's slow model did.
 const liveOf=stored=>[...fake.settings.chat.live.values()].find(chat=>chat.stored===stored);
@@ -391,4 +393,118 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};
  assert.deepEqual(await openTurns(gone,{conversation,session:null}),{state:'unreachable'});
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
+});
+
+// The Engine's own requests of a Turn (#1484): a question and a Permission request are the Conversation's events, kept
+// with the Turn whether or not anyone reads it, and answered by the Conversation's acts.
+const asking=(conversation,kind)=>until(()=>turnEvents(conversation,0).findLast(event=>event.kind==='asking'&&event.ask.kind===kind),`the ${kind} to be asked`);
+const guarded=(key)=>({approval:()=>({command:'publish the post',description:'Publish to the page',pattern_key:key}),run:()=>({published:true})});
+
+test('a question of three parts is asked as one, answered with one skipped, and the Turn carries on with the answers',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL clarify {"questions":[{"question":"Which plan?","choices":["Starter","Team"]},{"question":"Which channels?","choices":["Ads","Email","SEO"],"multi_select":true},{"question":"Anything else?"}]}\nREPLY noted'});
+ const {ask}=await asking(conversation,'question');
+ assert.deepEqual(ask.parts.map(part=>[part.text,part.choices,part.multiple]),[['Which plan?',['Starter','Team'],false],['Which channels?',['Ads','Email','SEO'],true],['Anything else?',[],false]]);
+ assert.deepEqual(askedTurn({conversation,turn:sent.turn,request:ask.id}),ask);
+ assert.equal(await answerTurn({conversation,turn:sent.turn,request:ask.id,answers:['Team',['Ads','SEO']]}),'gone','one answer per part');
+ assert.equal(await answerTurn({conversation,turn:sent.turn,request:ask.id,answers:['Team',['Ads','SEO'],null]}),'answered');
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','clarify started','asks question','settled ["Team",["Ads","SEO"],null]','clarify done','noted','end done']);
+ assert.equal(await answerTurn({conversation,turn:sent.turn,request:ask.id,answers:['Team',['Ads'],null]}),'gone','answered once');
+ // The session keeps each part with what was given, a skipped one as skipped (tools/clarify_tool.py).
+ const result=JSON.parse(fake.settings.sessions.get(session).messages.find(row=>row.role==='tool').content);
+ assert.deepEqual(result.responses.map(each=>[each.status,each.user_response]),[['answered','Team'],['answered',['Ads','SEO']],['skipped',null]]);
+});
+
+test('a Permission request allowed for the rest of the Conversation is not asked again in it, and is asked in another',async()=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL publish {}\nREPLY first'});
+ const {ask}=await asking(conversation,'permission');
+ assert.deepEqual([ask.description,ask.command,ask.choices],['Publish to the page','publish the post',['once','session','always','deny']]);
+ assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'session'}),'answered');
+ await ended(conversation);
+ await sendTurn({conversation,text:'CALL publish {}\nREPLY second'});
+ await ended(conversation,2);
+ assert.deepEqual(read(conversation),['turn','publish started','asks permission','settled session','publish done','first','end done','turn','publish started','publish done','second','end done']);
+ const other=randomUUID();
+ await openTurns(connection,{conversation:other,session:null});
+ const there=await sendTurn({conversation:other,text:'CALL publish {}\nREPLY third'});
+ const again=await asking(other,'permission');
+ assert.equal(await chooseTurn({conversation:other,turn:there.turn,request:again.ask.id,choice:'deny'}),'answered');
+ await ended(other);
+ assert.deepEqual(read(other),['turn','publish started','asks permission','settled deny','publish failed','third','end done']);
+});
+
+test('Always allow is kept on the Agent\'s own profile, so no Conversation of it asks again',async()=>{
+ const key=`publish:${randomUUID()}`; fake.settings.chat.tools.set('publish',guarded(key));
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL publish {}\nREPLY kept'});
+ const {ask}=await asking(conversation,'permission');
+ assert.deepEqual(ask.keys,[key]);
+ assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'always'}),'answered');
+ await ended(conversation);
+ assert.ok(fake.settings.profiles.get(PROFILE).config.command_allowlist.includes(key));
+ const other=randomUUID();
+ await openTurns(connection,{conversation:other,session:null});
+ await sendTurn({conversation:other,text:'CALL publish {}\nREPLY not asked'});
+ await ended(other);
+ assert.deepEqual(read(other),['turn','publish started','publish done','not ','asked','end done']);
+});
+
+test('a request raised while nobody reads is kept, read by the reader who comes, and answered from there',async()=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL publish {}\nREPLY later'});
+ await asking(conversation,'permission');
+ const stop=new AbortController(); const seen=[];
+ const reading=(async()=>{ for await(const event of followTurns(conversation,0,stop.signal)) { seen.push(event.kind); if(event.kind==='asking') assert.equal(await chooseTurn({conversation,turn:sent.turn,request:event.ask.id,choice:'once'}),'answered'); if(event.kind==='end') return; } })();
+ await reading; stop.abort();
+ assert.deepEqual(seen,['turn','step','asking','settled','step','delta','end']);
+});
+
+test('a request the socket missed while it was away is asked when it comes back',async()=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'DELAY 1\nCALL publish {}\nREPLY back'});
+ await until(()=>openTurn(conversation),'the Turn to open');
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ // The Engine asks while no socket is attached: its request waits in open_requests.
+ fake.settings.chat.release(liveOf(session).live);
+ const {ask}=await asking(conversation,'permission');
+ assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'once'}),'answered');
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','publish started','asks permission','settled once','publish done','back','end done']);
+});
+
+test('a request nobody answers within the Engine\'s limit is settled as expired, and its tool does not run',async()=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ fake.settings.chat.approvalTimeout=50;
+ try {
+  const conversation=randomUUID();
+  const opened=await openTurns(connection,{conversation,session:null});
+  const sent=await sendTurn({conversation,text:'CALL publish {}\nREPLY too late'});
+  const {ask}=await asking(conversation,'permission');
+  await ended(conversation);
+  assert.deepEqual(read(conversation),['turn','publish started','asks permission','settled expired','publish failed','too ','late','end done']);
+  assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'once'}),'gone');
+  assert.match(fake.settings.sessions.get(opened.session).messages.find(row=>row.role==='tool').content,/timed out without user response/);
+ } finally { fake.settings.chat.approvalTimeout=300000; }
+});
+
+test('Stop while a question waits closes it with the Turn',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL clarify {"question":"Which plan?","choices":["Starter","Team"]}\nREPLY never'});
+ const {ask}=await asking(conversation,'question');
+ assert.equal(await stopTurn({conversation,turn:sent.turn}),'stopped');
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','clarify started','asks question','settled closed','end stopped']);
+ assert.equal(await answerTurn({conversation,turn:sent.turn,request:ask.id,answers:['Team']}),'gone');
 });
