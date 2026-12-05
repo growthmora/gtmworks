@@ -701,6 +701,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   skillWriteFail:/** @type {Set<string>} */(new Set()),
   // Skills whose rewrite the Engine keeps but answers as failed, as a write whose answer is lost on the way back.
   skillWriteLost:/** @type {Set<string>} */(new Set()),
+  // Skills whose text the Engine refuses, by name, with its own sentence: as skill_manager_tool.py's checks of a
+  // SKILL.md answer (its header, its description's length, its security scan), the route answers 400 with that sentence
+  // as its detail and writes nothing (hermes_cli/web_routers/skills.py create_skill, update_skill_content). A body in
+  // place of the sentence is answered as it is, for a 400 that carries no sentence.
+  skillTextRefusals:/** @type {Map<string,string|object>} */(new Map()),
   // The provenance `GET /api/skills` reports for a profile's own Skill (`hub`, `bundled` or `agent`), as `profile:name`;
   // the shared folder's are always external. The Skills a profile learned on its own, whose learning graph node says
   // `createdBy:"agent"` (#180).
@@ -2312,6 +2317,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // A switch is the profile's own (skills.disabled), on any name, listed or not. The essential skill answers ok but
     // stays on, as the Engine drops it from the disabled list (#180).
     if(skillsPath[1]==='toggle'&&request.method==='PUT') { if(name!=='hermes-agent') settings.skillsOff[body.enabled?'delete':'add'](`${scoped}:${name}`); return send(response,200,{ok:true,name,enabled:body.enabled}); }
+    if(request.method!=='GET'&&(!skillsPath[1]||skillsPath[1]==='content')&&settings.skillTextRefusals.has(name)) {
+     const refused=settings.skillTextRefusals.get(name);
+     return send(response,400,typeof refused==='string'?{detail:refused}:refused);
+    }
     if(!skillsPath[1]&&request.method==='POST') {
      if(found) return send(response,400,{detail:`A skill named '${name}' already exists.`});
      if(!settings.skills.has(scoped)) settings.skills.set(scoped,new Map());
