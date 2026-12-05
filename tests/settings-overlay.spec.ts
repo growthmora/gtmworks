@@ -11,13 +11,13 @@ const company='10000000-0000-0000-0000-000000000003';
 const owner='20000000-0000-0000-0000-000000000001';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 // The sections in their groups (#612): Company, Agents and Engine, then Backups, Your account and About on their own.
-// Backup and the Hermes dashboard's row are the Owner's alone (#33, #869).
+// Backup and the Hermes dashboard's row are the Owner's alone (#33, #869), and so are the Add-ons (#1367).
 // The seeded Administrator is the install owner, so the Engine dashboard's row is theirs too (#915).
 const dashboardRow='Engine logs and system (advanced)';
 // The tools' keys are an Administrator's alone (#1132).
 const toolKeysRow='Tools\' keys';
-const sections=['Company','Members','Company knowledge','Business lines','Agents','Learning','Recurring tasks','Apps','Providers','Voice',toolKeysRow,'Usage',dashboardRow,'Backups','Your account','About'];
-const staffSections=sections.filter(section=>section!=='Backups'&&section!==dashboardRow&&section!==toolKeysRow);
+const sections=['Company','Members','Company knowledge','Business lines','Add-ons','Agents','Learning','Recurring tasks','Apps','Providers','Voice',toolKeysRow,'Usage',dashboardRow,'Backups','Your account','About'];
+const staffSections=sections.filter(section=>section!=='Backups'&&section!=='Add-ons'&&section!==dashboardRow&&section!==toolKeysRow);
 
 test('the account menu opens Settings over the page, Escape and the close button return to it',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/board');
@@ -177,8 +177,9 @@ test('the keyboard alone opens Settings from the account menu, moves between sec
  // Focus moves into the overlay, so Tab walks the overlay's own controls and reaches the sections.
  await expect.poll(()=>overlay.evaluate(node=>node.contains(document.activeElement))).toBe(true);
  const agents=overlay.locator('#sov-nav-agents');
- // The close button, Find a setting (#613), then Company, Members and Company knowledge come before Agents (#612).
- for(let presses=0;presses<7&&!await agents.evaluate(node=>node===document.activeElement);presses++) await page.keyboard.press('Tab');
+ // The close button, Find a setting (#613), then Company, Members, Company knowledge, Business lines and Add-ons come
+ // before Agents (#612, #1157, #1367).
+ for(let presses=0;presses<8&&!await agents.evaluate(node=>node===document.activeElement);presses++) await page.keyboard.press('Tab');
  await expect(agents).toBeFocused();
  await page.keyboard.press('Enter');
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=agents$/);

@@ -925,6 +925,36 @@ running_version() {
   if main_ref "$(cat .install-release 2> /dev/null || true)"; then printf 'main@%s\n' "$(sed -n 's/.*@//p' .install-release)"
   else recorded; fi
 }
+# An Administrator's install or update of an Add-on (#1367, ADR 0045), asked on the Add-ons page: the web app recorded it
+# in public.install_addons, and the updater carries it out, as it does Update now. working while the installer builds or
+# pulls its image and starts it; then done with the version that runs, current when an update found that version running
+# already, or failed. A request still marked working belongs to an updater the machine stopped: it is asked again.
+addon_sql() {
+  printf '%s\n' "$1" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "addon=${2:-}" -v "version=${3:-}"
+}
+addon_requests() {
+  # A request no Company wants any more (each removed it while it waited) is dropped, not carried out.
+  addon_sql "update public.install_addons i set state='idle', changed_at=now() where state in ('requested','working')
+    and not exists(select 1 from public.company_addons c where c.addon=i.addon and c.turned_on);" > /dev/null 2>&1 || return 0
+  waiting=$(addon_sql "select addon||'|'||coalesce(version,'') from public.install_addons where state in ('requested','working') order by addon;" 2> /dev/null) || return 0
+  for request in $waiting; do
+    addon=${request%%|*} was=${request#*|}
+    case "$addon" in plan-board) ;; *) continue;; esac
+    addon_sql "update public.install_addons set state='working', changed_at=now() where addon=:'addon';" "$addon" > /dev/null || return 0
+    log=$dir/.gtmworks-addon.log
+    ( umask 077; : > "$log" )
+    say "The updater installs the $addon Add-on; its output is in $log."
+    if run_installer addon "$addon" >> "$log" 2>&1 \
+      && now=$(tail -n 1 "$log") && printf '%s\n' "$now" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+      if [ "$now" = "$was" ]; then outcome=current; else outcome=done; fi
+      addon_sql "update public.install_addons set state='$outcome', version=:'version', changed_at=now() where addon=:'addon';" "$addon" "$now" > /dev/null || true
+      say "The $addon Add-on runs, version $now."
+    else
+      addon_sql "update public.install_addons set state='failed', changed_at=now() where addon=:'addon';" "$addon" > /dev/null || true
+      say "The $addon Add-on could not be installed: see $log." >&2
+    fi
+  done
+}
 op_updater() {
   in_install
   mkdir -p "${update_lock%/*}" 2> /dev/null || return 0
@@ -935,6 +965,8 @@ op_updater() {
   # 0032): they cannot start before. The installer does nothing for a Company that runs, and nothing while another
   # install step holds its lock; what it did is in the log beside the updater's.
   run_installer disks > "$dir/.gtmworks-disks.log" 2>&1 || true
+  # An Add-on an Administrator asked for is installed before anything else, gtmworks's own update included.
+  addon_requests
   # No database, or one from before #443: nothing to read, nothing to do.
   row=$(updates read 2> /dev/null) || return 0
   IFS='|' read -r button auto state due <<ROW

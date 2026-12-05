@@ -2,24 +2,36 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { request } from 'node:http';
 import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
+import { planBoardServer, boardName } from '../addons/plan-board/app.mjs';
 
 // The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
 // carries the install's gate key and who the person is, and gives the missing page to anything else, on a page, an API
 // route and a socket.
 const key=randomBytes(32).toString('hex');
 const port=18000+Math.floor(Math.random()*1000);
+const person='20000000-0000-0000-0000-000000000004', company='10000000-0000-0000-0000-000000000001';
+const otherCompany='10000000-0000-0000-0000-000000000003';
+// The Add-on's boards, held here in place of its schema (addons/plan-board/db.mjs, which the browser spec and the install
+// proof drive on the real database): a board of this Company and one of another.
+const plan={id:'70000000-0000-4000-8000-000000000001',name:'Content plan',madeAt:'2026-12-05T00:00:00.000Z'};
+const boards=[{company,...plan},{company:otherCompany,id:'70000000-0000-4000-8000-000000000002',name:'Aleem plan',madeAt:'2026-12-05T00:00:00.000Z'}];
+const shown=({company:_,...board})=>board;
+const store={
+ boards:async of=>boards.filter(board=>board.company===of).map(shown),
+ board:async(of,id)=>{ const found=boards.find(board=>board.company===of&&board.id===id); return found?shown(found):null; },
+ make:async(of,_person,name)=>{ const made={company:of,id:randomUUID(),name,madeAt:new Date().toISOString()}; boards.push(made); return shown(made); },
+};
 let addon;
 before(async()=>{
- addon=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:key,PORT:String(port),HOST:'127.0.0.1'},stdio:['ignore','pipe','inherit']});
- await new Promise((resolve,reject)=>{ addon.stdout.on('data',data=>{ if(String(data).includes('listening')) resolve(); }); addon.once('exit',code=>reject(new Error(`the Add-on exited with ${code}`))); });
+ addon=planBoardServer({key,store});
+ await new Promise(resolve=>addon.listen(port,'127.0.0.1',resolve));
 });
-after(()=>{ addon?.kill(); });
+after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 
-const person='20000000-0000-0000-0000-000000000004', company='10000000-0000-0000-0000-000000000001';
 const gate=(over={})=>({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'viewer',
  'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon',...over});
 const ask=(path,headers={})=>fetch(`http://127.0.0.1:${port}${path}`,{headers});
@@ -55,7 +67,7 @@ test('through the gate the Add-on serves its page in the person\'s language, its
  assert.match(html,/<html lang="en" dir="ltr"/);
  assert.match(html,/<base href="\/c\/rs-learning\/plan\/addon\/">/);
  assert.match(html,/Plan boards/);
- const arabic=await (await ask('/b/sample',gate({'x-gtmworks-language':'ar','x-gtmworks-role':'manager'}))).text();
+ const arabic=await (await ask(`/b/${plan.id}`,gate({'x-gtmworks-language':'ar','x-gtmworks-role':'manager'}))).text();
  assert.match(arabic,/<html lang="ar" dir="rtl"/);
  assert.match(arabic,/دورك هنا: مدير/);
  const me=await ask('/api/me',gate({'x-gtmworks-role':'contributor'}));
@@ -73,7 +85,7 @@ test('a request that skips the gate gets the missing page, on a page, an API rou
  };
  for(const [how,raw] of Object.entries(skips)) {
   const headers=Object.fromEntries(Object.entries(raw).filter(([,value])=>value!==undefined));
-  for(const path of ['/','/b/sample','/api/me','/app.js']) {
+  for(const path of ['/',`/b/${plan.id}`,'/api/me','/app.js']) {
    const answer=await ask(path,headers);
    assert.equal(answer.status,404,`${how}: ${path}`);
    assert.equal(await answer.text(),'Not found');
@@ -182,12 +194,40 @@ test('when gtmworks\'s side of a socket ends, the Add-on closes its own',{timeou
  });
 });
 
-test('the Add-on refuses to start without the install\'s gate key, or with one that is not one',async()=>{
- for(const given of ['','short','g'.repeat(64)]) {
-  const started=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:given,PORT:String(port+1),HOST:'127.0.0.1'},stdio:'ignore'});
-  assert.notEqual(await new Promise(resolve=>started.once('exit',resolve)),0,JSON.stringify(given));
+test('the Add-on refuses to start without the install\'s gate key, or with one that is not one, and without its database',async()=>{
+ const database='postgresql://plan_board:x@127.0.0.1:1/postgres';
+ for(const [given,url] of [['',database],['short',database],['g'.repeat(64),database],[key,''],[key,'http://elsewhere']]) {
+  const started=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:given,PLAN_BOARD_DATABASE_URL:url,PORT:String(port+1),HOST:'127.0.0.1'},stdio:'ignore'});
+  assert.notEqual(await new Promise(resolve=>started.once('exit',resolve)),0,JSON.stringify([given,url]));
  }
 });
+
+const form=(headers,name)=>fetch(`http://127.0.0.1:${port}/boards`,{method:'POST',redirect:'manual',headers:{...headers,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({name}).toString()});
+
+test('a Member sees their Company\'s boards and no other Company\'s, and a Member who may write makes one by its name (#1367)',async()=>{
+ const home=await (await ask('/',gate())).text();
+ assert.match(home,/Open Content plan/);
+ assert.doesNotMatch(home,/Aleem plan/);
+ assert.doesNotMatch(home,/<form class="make"/,'a Viewer makes no board');
+ assert.equal((await form(gate(),'Mine')).status,404,'and is refused one');
+ assert.equal((await ask('/b/70000000-0000-4000-8000-000000000002',gate())).status,404,'another Company\'s board is the missing page');
+ assert.equal((await ask('/b/not-a-board',gate())).status,404);
+ const writer=gate({'x-gtmworks-role':'contributor'});
+ assert.match(await (await ask('/',writer)).text(),/<form class="make" method="post" action="boards">/);
+ const made=await form(writer,'  Launch   week ');
+ assert.equal(made.status,303);
+ const at=made.headers.get('location');
+ assert.match(at,/^\/c\/rs-learning\/plan\/addon\/b\/[0-9a-f-]{36}$/);
+ const page=await (await ask(at.replace('/c/rs-learning/plan/addon',''),writer)).text();
+ assert.match(page,/<h1><bdi>Launch week<\/bdi><\/h1>/);
+ assert.deepEqual((await (await ask('/api/boards',writer)).json()).map(board=>board.name),['Content plan','Launch week']);
+ const empty=await form(writer,'   ');
+ assert.equal(empty.status,400);
+ assert.match(await empty.text(),/Give the board a name\./);
+ assert.equal(boardName('x'.repeat(201)),null);
+ assert.equal(boardName('<b>'),'<b>');
+});
+
 
 test('each of the Add-on\'s strings is in both of its catalogues, and its look is gtmworks\'s values from DESIGN.md',()=>{
  const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')), ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));

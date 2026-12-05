@@ -189,7 +189,7 @@ esac
  const at=(lines,pattern)=>lines.findIndex(line=>pattern.test(line));
  const check=/ run --rm --no-deps gateway nginx -t$/, migrate=/exec -T db psql .*--single-transaction$/;
  const companies=/count\(\*\) from public\.companies/;
- const app=/ up -d --no-deps --wait --wait-timeout 300 auth web worker plan-board$/;
+ const app=/ up -d --no-deps --wait --wait-timeout 300 auth web worker$/;
  const gateway=/ up -d --no-deps --force-recreate --wait --wait-timeout 300 gateway$/;
 
  const updated=run(['update','main']);
@@ -1285,6 +1285,7 @@ case "$*" in
  *engine-key*) printf '%s\n' "$ENGINE_KEY";;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
+ *' -v addon='*) cat > /dev/null;;
  *'exec -T db psql'*) printf '%s\n' "$*" > "$INSTALL_SQL.args"; n=$(ls "$INSTALL_SQL".* 2> /dev/null | grep -c '\.[0-9]*$' || true); cat > "$INSTALL_SQL.$n"; cp "$INSTALL_SQL.$n" "$INSTALL_SQL";;
 esac
 `,{mode:0o755});
@@ -1319,6 +1320,50 @@ esac
  assert.equal(existsSync(join(directory,'.install-lock')),false);
 });
 
+// #1367: a source install has no updater, so a run of the installer carries out an Administrator's waiting install of an
+// Add-on, or tries a failed one again (the fake answers both as waiting): it starts it and marks the request done with the version that runs. With nothing waiting and nothing
+// installed, no Add-on starts.
+test('a run of the installer carries out an Add-on an Administrator waits for', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-install-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['scripts','bin','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ for(const file of ['install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+ copyFileSync('docker-compose.install.yml',join(directory,'docker-compose.install.yml'));
+ writeFileSync(join(directory,'.env.install'),Object.entries(generateInstallEnv()).map(([name,value])=>`${name}=${value}`).join('\n'));
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+echo "$*" >> "$COMMANDS"
+case "$*" in
+  *'.State.Health.Status'*) echo healthy;;
+  *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
+  *engine-key*) printf '%s\n' "$ENGINE_KEY";;
+  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+  *'moved main agents'*) echo 0;; *'moved main companies'*) echo;;
+  *'exec -T plan-board node'*) echo 0.1.0;;
+  *' -v addon='*) sql=$(cat); case "$sql" in *"'waiting'"*) printf '%s\n' "$sql" >> "$ADDON_SQL.asked"; printf '%s' "$WAITING";; *update*) printf '%s\n' "$sql" >> "$ADDON_SQL";; esac;;
+  *'exec -T db psql'*) cat > /dev/null;;
+esac
+`,{mode:0o755});
+ const run=waiting=>{
+  for(const file of ['commands','addon.sql','addon.sql.asked']) rmSync(join(directory,file),{force:true});
+  const result=spawnSync('sh',['scripts/install.sh'],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,
+   COMMANDS:join(directory,'commands'),ADDON_SQL:join(directory,'addon.sql'),WAITING:waiting,ENGINE_KEY:'a1'.repeat(32)}});
+  assert.equal(result.status,0,result.stderr);
+  return {result,commands:readFileSync(join(directory,'commands'),'utf8'),sql:existsSync(join(directory,'addon.sql'))?readFileSync(join(directory,'addon.sql'),'utf8'):''};
+ };
+ const none=run('');
+ assert.doesNotMatch(none.commands,/up -d --no-deps --wait --wait-timeout 300 plan-board/,'nothing waits and nothing is installed: no Add-on starts');
+ assert.equal(none.sql,'');
+ const waited=run('waiting');
+ assert.match(waited.commands,/build plan-board/);
+ assert.match(waited.commands,/up -d --no-deps --wait --wait-timeout 300 plan-board/);
+ assert.match(waited.sql,/set version=:'version' where[\s\S]*set state='done', changed_at=now\(\) where addon=:'addon' and state in \('requested','failed'\)/,'the request, or a failed one, is marked done with the version that runs');
+ assert.match(waited.result.stdout,/The plan-board Add-on runs, version 0\.1\.0\./);
+ // What counts as waiting: a request, or a failed one to try again, for a Company that has the Add-on on; nothing else.
+ const asked=readFileSync(join(directory,'addon.sql.asked'),'utf8').replace(/\s+/g,' ');
+ assert.match(asked,/from public\.install_addons where addon=:'addon' and state in \('requested','failed'\) and exists \(select 1 from public\.company_addons where addon=:'addon' and turned_on\)/);
+});
+
 // #981: an update applies its migrations while the previous release's app and worker keep reading, and a query locking
 // the tables a migration alters in the other order deadlocks with it. Postgres rolls the whole transaction back and names
 // the deadlock, so the installer runs the same migrations again, five attempts at most, as the first-run reset does
@@ -1341,6 +1386,7 @@ case "$*" in
  *engine-key*) printf '%s\\n' "$ENGINE_KEY";;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
+ *' -v addon='*) cat > /dev/null;;
  *'exec -T db psql'*) n=$(cat "$ATTEMPTS" 2> /dev/null || echo 0); echo $((n+1)) > "$ATTEMPTS"
    cat > "$INSTALL_SQL.$n"; cp "$INSTALL_SQL.$n" "$INSTALL_SQL"
    if [ -n "\${DEADLOCKED:-}" ] && [ "$n" = 0 ]; then echo 'psql:/migrations/002_deadlocked.sql:11: ERROR:  deadlock detected' >&2; exit 3; fi

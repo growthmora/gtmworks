@@ -56,10 +56,12 @@ export function resetFirstRun(baseURL,seed=false) {
  insert into public.company_engines(address,key_encrypted) values (${quote(engineAddress())},${quote(localEngineCipher)});
  ${seed?readFileSync(join(root,'supabase/seed.sql'),'utf8'):''}
  `;
+ // As the local stack's superuser: the truncate cascades into each Add-on's own tables, which their own roles own and
+ // postgres may not touch (#1367, ADR 0045 item 2).
  for(let attempt=1;;attempt++) {
   try {
    // Pin both connections to local sockets; --file=- makes psql wrap stdin in one transaction.
-   execFileSync('docker',['--host','unix:///var/run/docker.sock','exec','-i',`supabase_db_${project}${lane?`-lane-${lane}`:''}`,'psql','-X','-h','/var/run/postgresql','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','--single-transaction','--file=-'],{cwd:root,encoding:'utf8',input:sql});
+   execFileSync('docker',['--host','unix:///var/run/docker.sock','exec','-i',`supabase_db_${project}${lane?`-lane-${lane}`:''}`,'psql','-X','-h','/var/run/postgresql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','--single-transaction','--file=-'],{cwd:root,encoding:'utf8',input:sql});
    return;
   } catch(error) {
    const pause=resetRetryPause(error?.stderr,attempt);
