@@ -27,7 +27,7 @@ Activity log.
 2. **No way is left to set "Asks first".** The agent-settings route refuses a `mode` (400) and either approval (409,
    held); the Company's apply knows no learning mode; the main Agent's settings tool has no `learning_mode` and refuses
    either approval as held; a change proposal may not name either approval, and a waiting one is refused (migration
-   `20270610000003_learning_mode_not_proposable.sql`, after #890's precedent). No row is deleted.
+   `20270612000001_learning_mode_not_proposable.sql`, after #890's precedent). No row is deleted.
 3. **Held files are left untouched.** A note or a Skill already in a profile's `pending/` folder is neither applied nor
    deleted: it stays as the Engine wrote it.
 4. **Old Activity log lines still draw.** A line about a learning mode change, or either approval, keeps its words.
