@@ -1564,7 +1564,7 @@ test('install.sh waits a bounded time for the lock; the updater\'s disks run nev
   let stdout='',stderr='';
   child.stdout.on('data',chunk=>{ stdout+=chunk; });
   child.stderr.on('data',chunk=>{ stderr+=chunk; });
-  child.on('exit',status=>resolve({status,stdout,stderr,seconds:(Date.now()-started)/1000}));
+  child.on('close',status=>resolve({status,stdout,stderr,seconds:(Date.now()-started)/1000}));
  });
  // A holder that lets go after a second, as a tick that found nothing to do: the run waits, says once what for, and goes on.
  const tick=await holdLock(t,directory,1);
