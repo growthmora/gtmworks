@@ -160,6 +160,11 @@ services:
     # first checks before the installer adds it (complete_env). The Add-on itself refuses to start without the key.
     environment:
       PLAN_BOARD_KEY: ${PLAN_BOARD_KEY:-}
+      # Its own database role (#1368): it reaches its own schema and a read-only view of the Company's people, and its
+      # migrations run when it starts. The installer gives the role this password after every migration run.
+      PLAN_BOARD_DATABASE_URL: postgres://plan_board:${PLAN_BOARD_DB_PASSWORD:-}@db:5432/postgres
+    depends_on:
+      db: {condition: service_healthy}
 volumes:
   database:
   database-config:

@@ -6,15 +6,19 @@ import { createHash, randomBytes } from 'node:crypto';
 import { request } from 'node:http';
 import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
+import { connectionPool, openConnection } from '../addons/plan-board/postgres.mjs';
+import { createServer as listen } from 'node:net';
 
 // The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
 // carries the install's gate key and who the person is, and gives the missing page to anything else, on a page, an API
-// route and a socket.
+// route and a socket. Its database (#1368) is one nothing answers here: what does not need it answers, and what does is
+// 503 until it is reached (tests/plan-board-board.spec.ts runs it on the local database, through gtmworks's gate).
 const key=randomBytes(32).toString('hex');
 const port=18000+Math.floor(Math.random()*1000);
+const nowhere='postgres://plan_board:never@127.0.0.1:9/postgres';
 let addon;
 before(async()=>{
- addon=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:key,PORT:String(port),HOST:'127.0.0.1'},stdio:['ignore','pipe','inherit']});
+ addon=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:key,PLAN_BOARD_DATABASE_URL:nowhere,PORT:String(port),HOST:'127.0.0.1'},stdio:['ignore','pipe','ignore']});
  await new Promise((resolve,reject)=>{ addon.stdout.on('data',data=>{ if(String(data).includes('listening')) resolve(); }); addon.once('exit',code=>reject(new Error(`the Add-on exited with ${code}`))); });
 });
 after(()=>{ addon?.kill(); });
@@ -22,7 +26,8 @@ after(()=>{ addon?.kill(); });
 const person='20000000-0000-0000-0000-000000000004', company='10000000-0000-0000-0000-000000000001';
 const gate=(over={})=>({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'viewer',
  'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon',...over});
-const ask=(path,headers={})=>fetch(`http://127.0.0.1:${port}${path}`,{headers});
+const ask=(path,headers={},init={})=>fetch(`http://127.0.0.1:${port}${path}`,{headers,...init});
+const board='0b0a0000-0000-4000-8000-000000000001';
 /** The status an upgrade to the Add-on's socket is answered with, and its first frame's text when it opened. */
 function upgrade(headers) {
  return new Promise((resolve,reject)=>{
@@ -55,7 +60,7 @@ test('through the gate the Add-on serves its page in the person\'s language, its
  assert.match(html,/<html lang="en" dir="ltr"/);
  assert.match(html,/<base href="\/c\/rs-learning\/plan\/addon\/">/);
  assert.match(html,/Plan boards/);
- const arabic=await (await ask('/b/sample',gate({'x-gtmworks-language':'ar','x-gtmworks-role':'manager'}))).text();
+ const arabic=await (await ask(`/b/${board}`,gate({'x-gtmworks-language':'ar','x-gtmworks-role':'manager'}))).text();
  assert.match(arabic,/<html lang="ar" dir="rtl"/);
  assert.match(arabic,/دورك هنا: مدير/);
  const me=await ask('/api/me',gate({'x-gtmworks-role':'contributor'}));
@@ -73,13 +78,31 @@ test('a request that skips the gate gets the missing page, on a page, an API rou
  };
  for(const [how,raw] of Object.entries(skips)) {
   const headers=Object.fromEntries(Object.entries(raw).filter(([,value])=>value!==undefined));
-  for(const path of ['/','/b/sample','/api/me','/app.js']) {
+  for(const path of ['/',`/b/${board}`,'/api/me','/api/boards',`/api/boards/${board}`,'/app.js']) {
    const answer=await ask(path,headers);
    assert.equal(answer.status,404,`${how}: ${path}`);
    assert.equal(await answer.text(),'Not found');
   }
   assert.deepEqual(await upgrade(headers),{status:404},`${how}: the socket`);
  }
+});
+
+test('the board\'s reads and writes wait for its database, and a Viewer\'s write is refused before it is asked',async()=>{
+ for(const path of ['/api/boards',`/api/boards/${board}`,`/api/boards/${board}/activity`]) {
+  const answer=await ask(path,gate({'x-gtmworks-role':'owner'}));
+  assert.deepEqual([answer.status,await answer.json()],[503,{error:'notReady'}],path);
+ }
+ const write=(role,method,path)=>ask(path,{...gate({'x-gtmworks-role':role}),'content-type':'application/json'},{method,body:JSON.stringify({name:'Ideas'})});
+ for(const [method,path] of [['POST','/api/boards'],['POST',`/api/boards/${board}/lists`],['PATCH',`/api/lists/${board}`],['POST',`/api/lists/${board}/cards`],['PATCH',`/api/cards/${board}`]]) {
+  const refused=await write('viewer',method,path);
+  assert.deepEqual([refused.status,await refused.json()],[403,{error:'readOnly'}],`${method} ${path} as a Viewer`);
+  assert.equal((await write('contributor',method,path)).status,503,`${method} ${path} as a Contributor`);
+ }
+ // A board page is the page whatever the board: the board itself is read by its script.
+ const page=await ask(`/b/${board}`,gate());
+ assert.equal(page.status,200);
+ assert.match(await page.text(),new RegExp(`data-board="${board}"`));
+ assert.equal((await ask('/b/not-a-board',gate())).status,404);
 });
 
 test('a socket that sends a frame larger than the Add-on keeps is closed as too big, and the Add-on still answers',{timeout:10000},async()=>{
@@ -182,17 +205,48 @@ test('when gtmworks\'s side of a socket ends, the Add-on closes its own',{timeou
  });
 });
 
-test('the Add-on refuses to start without the install\'s gate key, or with one that is not one',async()=>{
- for(const given of ['','short','g'.repeat(64)]) {
-  const started=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:given,PORT:String(port+1),HOST:'127.0.0.1'},stdio:'ignore'});
-  assert.notEqual(await new Promise(resolve=>started.once('exit',resolve)),0,JSON.stringify(given));
+test('the Add-on refuses to start without the install\'s gate key, or with one that is not one, or without its database address',async()=>{
+ for(const [given,database] of [['',nowhere],['short',nowhere],['g'.repeat(64),nowhere],[key,''],[key,'http://plan_board@127.0.0.1/postgres']]) {
+  const started=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:given,PLAN_BOARD_DATABASE_URL:database,PORT:String(port+1),HOST:'127.0.0.1'},stdio:'ignore'});
+  assert.notEqual(await new Promise(resolve=>started.once('exit',resolve)),0,JSON.stringify([given,database]));
  }
 });
 
 test('each of the Add-on\'s strings is in both of its catalogues, and its look is gtmworks\'s values from DESIGN.md',()=>{
  const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')), ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));
  assert.deepEqual(Object.keys(ar).sort(),Object.keys(en).sort());
+ // Every string its server and its page script name is in them (#1368).
+ const named=[readFileSync('addons/plan-board/server.mjs','utf8'),readFileSync('addons/plan-board/public/app.js','utf8')]
+  .flatMap(code=>[...code.matchAll(/\bt\('([A-Za-z]+)'/g)].map(match=>match[1]));
+ assert.ok(named.length>30,`${named.length} strings named`);
+ for(const name of named) assert.ok(name in en,`${name} is in the catalogues`);
  for(const [name,said] of Object.entries(ar)) assert.notEqual(said.trim(),'',name);
  assert.equal(readFileSync(tokensFile,'utf8'),planBoardTokens(),'node scripts/plan-board-tokens.mjs write');
 });
 
+
+test('a database that takes the connection and then says nothing is given up on, so the Add-on starts trying again', async () => {
+ const sockets=[];
+ const silent=listen(socket=>{ sockets.push(socket); });
+ await new Promise(resolve=>silent.listen(0,'127.0.0.1',resolve));
+ const {port}=/** @type {import('node:net').AddressInfo} */(silent.address());
+ const started=Date.now();
+ try {
+  await assert.rejects(openConnection(`postgres://plan_board:x@127.0.0.1:${port}/postgres`,{signInWithin:300}),/did not sign the Add-on in in time/);
+  assert.ok(Date.now()-started<5000);
+ } finally { for(const socket of sockets) socket.destroy(); silent.close(); }
+});
+
+test('with the database refusing connections, every request on the pool is answered with the refusal, none left waiting', async () => {
+ const closed=listen();
+ await new Promise(resolve=>closed.listen(0,'127.0.0.1',resolve));
+ const {port}=/** @type {import('node:net').AddressInfo} */(closed.address());
+ await new Promise(resolve=>closed.close(resolve));
+ const pool=connectionPool(`postgres://plan_board:x@127.0.0.1:${port}/postgres`,{size:4});
+ const answers=await Promise.race([
+  Promise.allSettled(Array.from({length:6},()=>pool.query('select 1'))),
+  new Promise(resolve=>setTimeout(()=>resolve('still waiting'),5000)),
+ ]);
+ assert.notEqual(answers,'still waiting');
+ assert.deepEqual(/** @type {PromiseSettledResult<unknown>[]} */(answers).map(answer=>answer.status),Array(6).fill('rejected'));
+});

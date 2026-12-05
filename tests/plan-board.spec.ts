@@ -20,7 +20,13 @@ const line=5000;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 
 test.describe.configure({mode:'serial'});
-test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
+// A board of the Company's with three lists (#1368), written straight into the Add-on's tables in gtmworks's database.
+const board='0b0a0000-0000-4000-8000-000000000001';
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ query(`insert into plan_board.boards(id,company_id,name,created_by) values ('${board}','${company}','Content plan','${viewer}');
+  insert into plan_board.lists(company_id,board_id,name,position,created_by) values ('${company}','${board}','Ideas',2^47,'${viewer}'),('${company}','${board}','Doing',2^47+16384,'${viewer}'),('${company}','${board}','Done',2^47+32768,'${viewer}');`);
+});
 
 const inside=(page:Page)=>page.frameLocator('iframe');
 async function signedIn(browser:import('@playwright/test').Browser,email:string,path=frame,viewport?:{width:number,height:number}) {
@@ -38,9 +44,9 @@ test('a Member opens the Plan board inside gtmworks\'s frame, signed in as they 
   await expect(page.getByRole('navigation').first()).toBeVisible();
   await expect(page.locator('header.topbar h1')).toHaveText('Plan board');
   await expect(inside(page).getByRole('heading',{name:'Plan boards'})).toBeVisible();
-  await inside(page).getByRole('link',{name:'Open Content plan'}).click();
+  await inside(page).getByRole('link',{name:'Content plan'}).click();
   await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
-  await expect(page).toHaveURL(`${frame}/b/sample`);
+  await expect(page).toHaveURL(`${frame}/b/${board}`);
   await expect(inside(page).getByText('Your role here: Viewer')).toBeVisible();
   await expect(inside(page).locator('#live')).toHaveText('Live');
   // Back, forward and reload land on the same page.
@@ -49,15 +55,15 @@ test('a Member opens the Plan board inside gtmworks\'s frame, signed in as they 
   await expect(page).toHaveURL(frame);
   await page.goForward();
   await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
-  await expect(page).toHaveURL(`${frame}/b/sample`);
+  await expect(page).toHaveURL(`${frame}/b/${board}`);
   await page.reload();
   await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
-  await expect(page).toHaveURL(`${frame}/b/sample`);
+  await expect(page).toHaveURL(`${frame}/b/${board}`);
   await page.screenshot({path:test.info().outputPath('plan-board-en.png')});
   // A shared link opens the same page for another Member, and after sign-in for one who was signed out.
-  const other=await signedIn(browser,'manager@example.com',`${frame}/b/sample`);
+  const other=await signedIn(browser,'manager@example.com',`${frame}/b/${board}`);
   try {
-   await expect(other.page).toHaveURL(`${frame}/b/sample`);
+   await expect(other.page).toHaveURL(`${frame}/b/${board}`);
    await expect(inside(other.page).getByText('Your role here: Manager')).toBeVisible();
   } finally { await other.context.close(); }
  } finally { await context.close(); }
@@ -65,7 +71,7 @@ test('a Member opens the Plan board inside gtmworks\'s frame, signed in as they 
 
 for(const size of [{name:'desktop',viewport:{width:1280,height:800}},{name:'phone',viewport:{width:390,height:844}}]) {
  test(`keyboard focus reaches the Add-on's page and a key pressed there reaches it, at ${size.name} size`,async({browser})=>{
-  const {context,page}=await signedIn(browser,'viewer@example.com',`${frame}/b/sample`,size.viewport);
+  const {context,page}=await signedIn(browser,'viewer@example.com',`${frame}/b/${board}`,size.viewport);
   try {
    await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
    // Opened, focus is inside the page: the shortcut answers.
@@ -105,7 +111,7 @@ test('a Member of another Company, a signed-out person and a request that skips 
   const cookie=await cookieOf(context);
   const elsewhere='/c/rs-consultations/plan';
   expect((await page.goto(elsewhere))?.status()).toBe(404);
-  for(const path of [`${elsewhere}/addon`,`${elsewhere}/addon/b/sample`,`${elsewhere}/addon/api/me`]) {
+  for(const path of [`${elsewhere}/addon`,`${elsewhere}/addon/b/${board}`,`${elsewhere}/addon/api/me`]) {
    const answer=await context.request.get(path,{maxRedirects:0});
    expect([answer.status(),await answer.text()],path).toEqual([404,'Not found']);
   }
@@ -115,7 +121,7 @@ test('a Member of another Company, a signed-out person and a request that skips 
   expect((await (await context.request.get(`${addon}/api/me`)).json()).role).toBe('viewer');
  } finally { await context.close(); }
  // Signed out: the frame sends them to sign in; the Add-on's page, API and socket are the missing page.
- for(const path of [`${addon}`,`${addon}/b/sample`,`${addon}/api/me`]) {
+ for(const path of [`${addon}`,`${addon}/b/${board}`,`${addon}/api/me`]) {
   const answer=await request.get(path,{maxRedirects:0});
   expect([answer.status(),await answer.text()],path).toEqual([404,'Not found']);
  }
@@ -123,13 +129,13 @@ test('a Member of another Company, a signed-out person and a request that skips 
  const signedOut=await browser.newContext();
  try {
   const visit=await signedOut.newPage();
-  await visit.goto(`${frame}/b/sample`);
-  await expect(visit).toHaveURL(/\/sign-in\?next=%2Fc%2Frs-learning%2Fplan%2Fb%2Fsample/);
+  await visit.goto(`${frame}/b/${board}`);
+  await expect(visit).toHaveURL(new RegExp(`/sign-in\\?next=%2Fc%2Frs-learning%2Fplan%2Fb%2F${board}`));
  } finally { await signedOut.close(); }
  // Straight to the Add-on's own address, skipping the gate, with a cookie or with the gate's own headers of a client's making.
  const direct=`http://${planBoardHostOf()}:8644`;
  const forged={'x-gtmworks-gate':'1'.repeat(64),'x-gtmworks-person':viewer,'x-gtmworks-company':company,'x-gtmworks-role':'owner','x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':addon};
- for(const path of ['/','/b/sample','/api/me']) for(const headers of [{},forged]) {
+ for(const path of ['/',`/b/${board}`,'/api/me',`/api/boards/${board}`]) for(const headers of [{},forged]) {
   const answer=await request.get(`${direct}${path}`,{headers});
   expect([answer.status(),await answer.text()],path).toEqual([404,'Not found']);
  }
@@ -137,7 +143,7 @@ test('a Member of another Company, a signed-out person and a request that skips 
 });
 
 test('an open socket closes within five seconds of the person\'s Role changing, and the page opens none again',async({browser})=>{
- const {context,page}=await signedIn(browser,'viewer@example.com',`${frame}/b/sample`);
+ const {context,page}=await signedIn(browser,'viewer@example.com',`${frame}/b/${board}`);
  try {
   await expect(inside(page).locator('#live')).toHaveText('Live');
   const changed=Date.now();
@@ -202,12 +208,12 @@ test('an open socket closes within five seconds of the person\'s session ending,
 
 test('in Arabic the frame and the Add-on\'s page read right to left in Egyptian Arabic',async({browser})=>{
  query(`update public.people set language='ar' where id='${viewer}'`);
- const {context,page}=await signedIn(browser,'viewer@example.com',`${frame}/b/sample`);
+ const {context,page}=await signedIn(browser,'viewer@example.com',`${frame}/b/${board}`);
  try {
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');
   await expect(page.locator('header.topbar h1')).toHaveText('بورد الخطة');
   await expect(inside(page).locator('html')).toHaveAttribute('dir','rtl');
-  await expect(inside(page).getByRole('heading',{name:'خطة المحتوى'})).toBeVisible();
+  await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
   await expect(inside(page).getByText('دورك هنا: مشاهد')).toBeVisible();
   await expect(inside(page).locator('#live')).toHaveText('متصل');
   // The lists run from the right: the first list is right of the second.
