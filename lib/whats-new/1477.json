@@ -1,0 +1,6 @@
+{
+ "issue": 1477,
+ "date": "2026-12-05",
+ "en": { "title": "Copy a reply or a message", "body": "Under every reply and every message in a chat and in a Team chat there is now Copy, which copies the words as they were written; a reply written in several parts also has “Copy full response”. A view-only account copies too." },
+ "ar": { "title": "انسخ رد أو رسالة", "body": "تحت كل رد وكل رسالة في الشات وفي شات الفريق بقى فيه «انسخ»، بينسخ الكلام زي ما اتكتب بالظبط، والرد اللي اتكتب على كذا جزء فيه كمان «انسخ الرد كله». والحساب اللي بيقرا بس يقدر ينسخ هو كمان." }
+}

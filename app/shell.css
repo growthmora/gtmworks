@@ -550,6 +550,23 @@
 .gw .composer__send:disabled { background: var(--gw-primary-disabled); color: var(--gw-text-4); }
 @media (hover: hover) { .gw .composer__send:hover:not(:disabled) { background: var(--gw-primary-hover); } }
 .gw .composer-error { margin: 0; padding: 0 16px 10px; font-size: var(--gw-fs-sm); color: var(--gw-danger-text); }
+/* The lines inside the top of the box (#1478; design-reference-conversation: 1-box-draft-attachments, .composer__ctx):
+   "Restored your unsent message" with Undo, the attachments that could not come back with Attach a file, and "Draft
+   cleared". None has a colour of its own: the mark and the words carry it. */
+.gw .composer__ctx { display: flex; align-items: center; gap: 8px; margin: 0; padding-block: 8px 0; padding-inline: 14px 8px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw .composer__ctx > .gw-icon { flex: none; width: 14px; height: 14px; color: var(--gw-text-2); }
+.gw .composer__ctx > span { flex: 1 1 0; min-width: 0; }
+.gw .composer__ctx + .composer__ctx { padding-top: 2px; }
+.gw .composer__ctx--lost { align-items: flex-start; color: var(--gw-text-1); }
+.gw .composer__ctx--lost > .gw-icon { margin-top: 3px; }
+.gw .composer__ctx--lost > .link-btn { margin-top: -4px; }
+.gw .composer__ctx--done { padding-bottom: 2px; animation: gw-fade-in var(--gw-dur) var(--gw-ease-out); }
+.gw .composer__ctx bdi { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
+.gw .composer__ctx .link-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--gw-r-full); background: none; font: inherit; cursor: pointer; font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; flex: none; }
+.gw .composer__ctx .link-btn--strong { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
+@media (hover: hover) { .gw .composer__ctx .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+@media (max-width: 767px) { .gw .composer__ctx .link-btn { min-height: 44px; } .gw .composer__ctx--lost > .link-btn { margin-top: -12px; } }
+@media (prefers-reduced-motion: reduce) { .gw .composer__ctx--done { animation: none; } }
 .gw .composer-error__link { color: inherit; text-decoration: underline; }
 .gw .chat-usage { max-width: var(--gw-chat-col); margin: 8px auto 0; text-align: center; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 
@@ -1291,3 +1308,41 @@ dialog.gw.modal:not([open]) { display: none; }
 /* #166: an Agent's standing permission names an entry the Engine wrote, which may be long and unbroken. */
 .sp-entry, .sp-tool { overflow-wrap: anywhere; }
 .sp-by[data-utc] { visibility: hidden; }
+
+/* #1477: the row under a message (design-reference-conversation/6-acting-on-a-message.html, .msg-acts and .mact): Copy,
+   and "Copy full response" under a reply in several parts. Quiet until the turn is hovered or the row holds focus; the
+   latest reply's row at full strength. The button itself confirms: "Copied" on --gw-bg-active with a tick, or "Not
+   copied" in --gw-danger-text with a cross. */
+.gw .msg-acts {
+  position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 28px; margin-block: -4px 0; margin-inline: -2px 0;
+  opacity: .45; transition: opacity var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .msg-acts--user { justify-content: flex-end; margin-inline: 0 -2px; }
+.gw :is(.msg-acts.is-latest, .msg-acts:focus-within), .gw .turn.is-on > .msg-acts { opacity: 1; }
+@media (hover: hover) { .gw .turn:hover > .msg-acts { opacity: 1; } }
+.gw .mact {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; height: 28px; min-height: 0; padding: 0 6px; flex: none;
+  margin: 0; border: 0; border-radius: var(--gw-r-full); background: none; font: inherit; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 1;
+  color: var(--gw-text-2); white-space: nowrap; cursor: pointer;
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out), transform var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .mact .gw-icon { width: 16px; height: 16px; }
+.gw .mact:active { transform: scale(0.96); }
+.gw .mact--label { padding: 0 10px; }
+.gw .mact.is-done { padding-inline: 6px 10px; background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw .mact.is-done .gw-icon { animation: gw-icon-in 240ms var(--gw-ease-spring); }
+.gw .mact.is-fail { padding-inline: 6px 10px; color: var(--gw-danger-text); }
+@media (hover: hover) { .gw .mact:hover:not(.is-done, .is-on) { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+@media (prefers-reduced-motion: reduce) { .gw .mact, .gw .msg-acts { transition: none; } .gw .mact.is-done .gw-icon { animation: none; } }
+/* On a phone the row shows under the latest reply and under a message its person tapped; any other row stays in the
+   page for the keyboard, out of sight until it holds focus. */
+@media (max-width: 767px) {
+  .gw .msg-acts { opacity: 1; }
+  .gw .msg-acts.is-shut:not(:focus-within) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+/* Any touch screen, a tablet's too, presses the row's 36px buttons over 44px (DESIGN.md's touch target). */
+@media (max-width: 767px), (pointer: coarse) {
+  .gw .msg-acts { gap: 4px; }
+  .gw .mact { min-width: 36px; height: 36px; }
+  .gw .mact::before { content: ""; position: absolute; inset: -4px; }
+}

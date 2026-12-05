@@ -8,23 +8,10 @@
 /* Read aloud (#1482), ported from the approved design (design-reference-conversation/4-voice.html: the row under a
    reply, group 6's .msg-acts and .mact with Read aloud; .read-tag and .sbars; the bar above the box, .vbar; the box's
    line, .composer__ctx; the quiet line under it, .composer-note; the "+" menu's switch, .menu__item--sw). */
-.gw .msg-acts {
-  position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 28px; margin-block: -4px 0; margin-inline: -2px 0;
-  opacity: .45; transition: opacity var(--gw-dur-fast) var(--gw-ease-out);
-}
-.gw :is(.msg-acts.is-latest, .msg-acts.is-reading, .msg-acts:focus-within) { opacity: 1; }
-@media (hover: hover) { .gw .turn:hover > .msg-acts { opacity: 1; } }
-.gw .mact {
-  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; height: 28px; min-height: 0; padding: 0 6px; flex: none;
-  border: 0; border-radius: var(--gw-r-full); background: transparent; font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-2); white-space: nowrap;
-  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out), transform var(--gw-dur-fast) var(--gw-ease-out);
-}
-.gw .mact .gw-icon { width: 16px; height: 16px; }
-.gw .mact--label { padding: 0 10px; }
+/* The row's own look is shell.css's (#1477), shared with the Team chat; here only what Read aloud adds to it. */
+.gw .msg-acts.is-reading { opacity: 1; }
 .gw .mact.is-on { padding-inline: 8px 10px; background: var(--gw-bg-active); color: var(--gw-text-1); }
 .gw .mact.is-on .gw-icon { width: 14px; height: 14px; }
-.gw .mact:active { transform: scale(0.96); }
-@media (hover: hover) { .gw .mact:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 .gw .turn:has(> .msg-acts.is-reading) .bubble--agent { outline: 1px solid var(--gw-border-1); outline-offset: 0; }
 .gw .read-tag { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: 6px; color: var(--gw-text-1); }
 /* Three small bars that move while a reply is read. */
@@ -58,11 +45,9 @@
   .gw :is(.vbar, .composer__ctx) .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
   .gw .sbtn--quiet:hover { background: var(--gw-bg-hover); }
 }
-/* The line at the top of the box while every reply is read aloud. */
-.gw .composer__ctx { display: flex; align-items: center; gap: 8px; margin: 0; padding-block: 8px 0; padding-inline: 14px 8px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
-.gw .composer__ctx > .gw-icon { flex: none; width: 14px; height: 14px; color: var(--gw-text-2); }
-.gw .composer__ctx > .od-fill { flex: 1 1 0; min-width: 0; }
-.gw .composer__ctx .link-btn { margin-block: -4px; }
+/* The line at the top of the box while every reply is read aloud; the box's lines themselves are drawn in shell.css
+   (#1478), beside the kept draft's, so the Team chat's box draws them too. */
+.gw .composer__ctx--auto .link-btn { margin-block: -4px; }
 /* The quiet line under the box when no voice engine is set up. */
 .gw .composer-area > .composer-note {
   display: flex; align-items: flex-start; gap: 6px; max-width: var(--gw-chat-col); margin: 8px auto 0; padding-inline: 16px;
@@ -82,10 +67,6 @@
 .gw .menu__item--sw[aria-checked="true"] .switch::after { transform: translateX(12px); background: var(--gw-on-primary); }
 [dir="rtl"] .gw .menu__item--sw[aria-checked="true"] .switch::after { transform: translateX(-12px); }
 @media (max-width: 767px) {
-  .gw .msg-acts { opacity: 1; gap: 4px; }
-  .gw .msg-acts.is-shut:not(:focus-within) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .gw .mact { min-width: 36px; height: 36px; }
-  .gw .mact::before { content: ""; position: absolute; inset: -4px 0; }
   .gw .vbar { min-height: 52px; padding-inline: 12px 4px; }
   .gw .vbar .link-btn { display: none; }
   .gw .sbtn--quiet::before { content: ""; position: absolute; inset: -8px 0; }

@@ -1,0 +1,6 @@
+{
+ "issue": 1478,
+ "date": "2026-12-05",
+ "en": { "title": "A message you didn’t send waits for you", "body": "What you write in a conversation or a team chat and don’t send is kept in your browser and comes back when you return, with Undo to clear it; an attachment the browser could no longer keep is named so you can attach it again." },
+ "ar": { "title": "الرسالة اللي ماتبعتتش مستنياك", "body": "اللي بتكتبه في محادثة أو في شات الفريق ومابتبعتوش بيتحفظ في المتصفح بتاعك وبيرجع لما ترجع، ومعاه «تراجع» لو عايز تمسحه؛ ولو فيه مرفق المتصفح ماقدرش يحفظه بيتقال اسمه عشان ترفقه تاني." }
+}

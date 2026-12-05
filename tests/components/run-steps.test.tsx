@@ -66,7 +66,7 @@ test.each([
 
 test.each(['en', 'ar'] as const)('in the %s interface, a failed call is drawn as the reference\'s skipped step: a hollow dot and no check', async language => {
  const screen = await drawn(language, { list: four, seconds: 41 });
- await screen.getByRole('button').click();
+ await screen.getByRole('button', { expanded: false }).click();
  const skipped = screen.getByText(words[language].skipped, { exact: true });
  await expect.element(skipped).toBeVisible();
  const line = skipped.element().closest('.step')!;
@@ -79,6 +79,8 @@ test.each(['en', 'ar'] as const)('in the %s interface, a failed call is drawn as
 test('the list opens and closes by keyboard, Enter and Space alike, and the focus stays on the button', async () => {
  const screen = await drawn('en', { list: four, seconds: 41 });
  const button = screen.getByRole('button', { name: 'Used 4 tools · 41 sec' });
+ // From the person's message's Copy (#1477), the next stop is the reply's steps.
+ (screen.getByRole('toolbar', { name: /your/ }).getByRole('button').element() as HTMLElement).focus();
  await userEvent.keyboard('{Tab}');
  expect(document.activeElement).toBe(button.element());
  await userEvent.keyboard('{Enter}');
@@ -96,7 +98,8 @@ test.each<[string, RunSteps | undefined]>([['no steps', undefined], ['a Run that
  const screen = await drawn('en', steps);
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
  expect(screen.container.querySelector('.steps')).toBeNull();
- expect(screen.getByRole('button').elements()).toEqual([]);
+ // Copy under each message is its own row (#1477): no other button.
+ expect(screen.getByRole('button').elements().filter(button => !button.closest('[role=toolbar]'))).toEqual([]);
 });
 
 test.each([
