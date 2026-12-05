@@ -21,7 +21,7 @@ import { readProviderNames } from '@/lib/provider-names.mjs';
 import { readProviderOrder } from '@/lib/provider-order.mjs';
 import { ModelsParts } from './settings-models-parts';
 import { MemberNote, AgentSaveBar, VoiceSettings, ToolKeys } from './settings-lazy';
-import { AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, PermissionsPart, SkillsPart } from './settings-agent-parts';
+import { AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, PermissionsPart, SkillsPart, ArchivePart } from './settings-agent-parts';
 import { SandboxNote, UsagePart, LearningPart, SkillPagePart, RoutinesPart } from './settings-section-parts';
 import { AgentMemoryPart } from './agent-details-parts';
 import { AgentMissingMeta, AgentMissingNote } from './agent-missing';
@@ -42,6 +42,7 @@ import { shippedWhatsNew } from '@/lib/whats-new.mjs';
 import { addablePeople } from '@/lib/addable-people.mjs';
 import { markSettingsOpen } from '@/lib/settings-open-timing';
 import { readStoredLearning } from '@/lib/company-learning.mjs';
+import { counted } from '@/lib/i18n.mjs';
 
 type Agent={id:string,connection_id:string,name:string,speciality:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null};
@@ -143,7 +144,7 @@ function CompanySection({t,company,solo,count,owner,ro,readAt}:{t:T,company:{id:
    :<p className="ro-text"><bdi>{company.name}</bdi></p>}</div></section>;
  const mode=<section className="dp-sec" aria-labelledby="co-h-mode"><Label id="co-h-mode">{t('settingsMode')}</Label>
   <div className="panel-card"><div className="panel-row"><span className="panel-row__icon"><SettingsIcon name={solo?'user':'team'}/></span><span className="panel-row__text">
-   <span className="panel-row__t">{solo?t('settingsModeAlone'):t('settingsModeTeam',count)}</span><span className="panel-row__d">{solo?t('settingsModeAloneD'):t('settingsModeTeamD')}</span></span></div></div></section>;
+   <span className="panel-row__t">{solo?t('settingsModeAlone'):t(...counted('settingsModeTeam',count))}</span><span className="panel-row__d">{solo?t('settingsModeAloneD'):t('settingsModeTeamD')}</span></span></div></div></section>;
  // Every Agent gets one fixed set of tools (ADR 0018): what they are, and that publishing and spending still wait for a
  // person, is the section's read-only value, not help (#614).
  const tools=<section className="dp-sec" aria-labelledby="co-h-tools"><Label id="co-h-tools">{t('agentToolsTitle')}</Label>
@@ -263,6 +264,10 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
     <Group id="set-h-voice" title={t('settingsVoice')}>
      <VoicePart company={company} agent={agent.id} personName={personName} canManage={canManage} asked={readAt}/>
     </Group>
+    {/* Archiving its idle Conversations (#1470): the Engine's own sweep, for a Manager and up alone; no one else sees it. */}
+    {canManage&&<Group id="set-h-conversations" title={t('settingsGroupConversations')}>
+     <ArchivePart company={company} agent={agent.id} asked={readAt}/>
+    </Group>}
     <Group id="set-h-tools" title={t('settingsGroupTools')}>
      <SoonSec t={t} id="set-h-settingsTools" label={t('settingsTools')}/>
      {/* design-reference: settingsHTML, permsHTML after Tools (#166). */}

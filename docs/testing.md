@@ -30,7 +30,7 @@ suite runs when its own files change, as the list below the table says.
 | `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | when the journeys' area changes | yes | yes | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | with the browser suite | yes | yes | | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | with the browser suite | yes | yes | | |
-| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | when its own area changes | yes | yes | | |
+| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | when the install's own files change; the code it drives meets it in the merge queue (#1544) | yes | yes | | |
 | `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the browser suite | after the browser suite | | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | with the browser suite | | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | with the install proof | | |
@@ -159,11 +159,11 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   sandbox, #553), `install-backup` (backup and restore, #409), `install-backup-engines` (every Company's Engine backed up
   and restored, #553),
   `install-proxy` (the public address behind a proxy, and an Agent working a Card on the Engine's own Kanban board, moved there by #911), `install-rollback` (a failed update rolled back, #389),
-  `install-update` (an update from the last release before the Engines refused before it changes anything: for two Companies, an Agent on an old profile, a Company with no Agent on its own profile (#1096), and, since #1296, the drop whose backup cannot hold that release's Engine; it names v0.3.0 to pass through first), `install-previous-archive` (the previous release's own archive restored, #389), `install-release-update` (the latest published release, read from the releases list on every run, installed from its own two files and updated to this one, #483; and v0.3.0, the release the update area's refusal names, updated the same way whatever the latest is, its update backing the install up and checking the archive before the old board's drop, #1296, one update while v0.3.0 is the latest), `install-sandbox-update` (an install the release before the work sandbox made, with two Companies, updated to this one, #397), `install-staged-update` (the staged removal of Agent levels, ADR 0023, and a table dropped only after a checked backup, #1295), `install-sandbox-rollback` (a failed update of an install with two sandbox-enabled Companies rolled back, each Engine reaching its own sandbox over SSH again, #504, and the install recording the release that keeps serving, so backup runs with that release's files, #583), `install-sizes` (the measured sizes: idle memory, one short render at the default sandbox limits, and a render stopped at a low limit while the other Company's sandbox answers, #400), `install-engines-update` (a release that pins another Engine
+  `install-update` (an update from the last release before the Engines refused before it changes anything: for two Companies, an Agent on an old profile, a Company with no Agent on its own profile (#1096), and, since #1296, the drop whose backup cannot hold that release's Engine; it names v0.3.0 to pass through first), `install-previous-archive` (the previous release's own archive restored, #389), `install-release-update` (the latest published release, read from the releases list on every run, installed from its own two files and updated to this one, #483; and v0.3.0, the release the update area's refusal names, updated the same way whatever the latest is, its update backing the install up and checking the archive before the old board's drop, #1296, one update while v0.3.0 is the latest), `install-sandbox-update` (an install the release before the work sandbox made, with two Companies, updated to this one after an update whose second Company's sandbox does not start, #397, #479), `install-sandbox-update-failed` (that install's two updates that fail before they begin anything, split from it by #1446), `install-staged-update` (the staged removal of Agent levels' cutover, ADR 0023, and a table dropped only after a checked backup, #1295), `install-staged-update-failed` (its updates that fail after the first step, split from it by #1446), `install-sandbox-rollback` (a failed update of an install with two sandbox-enabled Companies rolled back, each Engine reaching its own sandbox over SSH again, #504, and the install recording the release that keeps serving, so backup runs with that release's files, #583), `install-sizes` (the measured sizes: idle memory, one short render at the default sandbox limits, and a render stopped at a low limit while the other Company's sandbox answers, #400), `install-engines-update` (a release that pins another Engine
   image, #389) and
   `install-one-line` (the one-line install). Each entry is one command of the repo, `bash scripts/ci-install-check.sh
   <area>`; here `./ci.sh install first-install`, `./ci.sh install companies`, `./ci.sh install agents`, `./ci.sh install agents-sandbox`,
-  `./ci.sh install backup`, `./ci.sh install backup-engines`, `./ci.sh install proxy`, `./ci.sh install rollback`, `./ci.sh install update`, `./ci.sh install previous-archive`, `./ci.sh install release-update`, `./ci.sh install sandbox-update`, `./ci.sh install staged-update`, `./ci.sh install sandbox-rollback`, `./ci.sh install sizes`, `./ci.sh install engines-update` and `./ci.sh install one-line` each run one
+  `./ci.sh install backup`, `./ci.sh install backup-engines`, `./ci.sh install proxy`, `./ci.sh install rollback`, `./ci.sh install update`, `./ci.sh install previous-archive`, `./ci.sh install release-update`, `./ci.sh install sandbox-update`, `./ci.sh install sandbox-update-failed`, `./ci.sh install staged-update`, `./ci.sh install staged-update-failed`, `./ci.sh install sandbox-rollback`, `./ci.sh install sizes`, `./ci.sh install engines-update` and `./ci.sh install one-line` each run one
   area, and `./ci.sh install` runs the whole proof (`docs/agents/checks.md`) — and holds no check of its own, so a red
   entry's name is the area that failed and fail-fast is off: one red area leaves the others running to their end. A new area is one more
   matrix entry and one more case of the script. Every area is independent: each makes the install, its first run, the
@@ -173,9 +173,13 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   #411), and the installer skips its build for it and says so in one line (`GTMWORKS_IMAGE_PREBUILT`, tests only); the
   update area still builds the previous release, the last one before the Engines at a fixed commit, which is a different
   image (#378, C1), so only it checks the history out in full. A job on a GitHub-hosted runner does not wait for its Docker machine's removal. It
-  runs when the image, its build inputs, the install and release files, the migrations it applies or its own checks
-  change, and when `lib/` outside the catalogues, `worker/`, `next.config.mjs` or `server.js` change: only the install
-  drives that code against the real bundled Hermes.
+  On a pull request it runs only when the install's own files change: the image and its build inputs, the install
+  and release files and its own checks (#1544). The code it drives against the real bundled Hermes (`lib/` outside
+  the catalogues, `worker/`, `next.config.mjs`, `server.js`, the migrations it applies) meets every area in a group of
+  the merge queue and on a push to `main`, so no commit reaches `main` without them. A pull request whose change
+  breaks an area is removed from the queue, and its session reads that group's run. Before #1544 such a change ran
+  the areas on the pull request and again in the queue; with 20 jobs at once that left the queue's own runs waiting
+  past their time limit (2026-12-04: one merge in six hours).
   Its profile proof (#126) runs on the pinned Engine: two Companies with a main and a second
   Agent each, every Agent on its own profile and every Company on its one shared space, the tools off and a Run on a
   shared space refused, memory and a shared Skill reaching only the first Company's Agents, a key set for one Company
@@ -237,9 +241,10 @@ fails when a job of the full check is given a limit. The jobs outside the full c
 
 A pull request that changes only screens runs the fast job with its component tests; its look is held to the design
 system and checked once at delivery, with no screenshot compared in CI (#805). A change to the journeys'
-area builds the app image once and runs the whole browser suite on it, and `lib/` outside the catalogues and `worker/`
-also run the install. Screens alone get their journeys and install proof on `main`, where every push runs every suite
-unless every file is a document.
+area builds the app image once and runs the whole browser suite on it. The install proof runs on a pull request only
+when the install's own files change (#1544): `lib/` outside the catalogues, `worker/`, the server and the migrations
+meet it in a group of the merge queue. Screens alone get their journeys and install proof there too and on `main`,
+where every group and every push runs every suite unless every file is a document.
 
 The tests that guard money, sign-in, permissions and Company isolation run as follows:
 
