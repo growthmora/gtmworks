@@ -1038,13 +1038,16 @@ export function boardStore(url) {
    let spreadOut=null;
    if(board!==card.board) {
     await notErasing(db,card.board,board);
-    // To another board of the Company (#1379): with its dates, reminders and votes; its members who read that board stay
+    // To another board of the Company (#1379): with its dates, reminders, votes and checklists; its members who read that board stay
     // on it, and each of its labels becomes the one of the same name and colour there. Its number is the next of that
     // board's. Both boards' activity tells of the move.
     const labelled=await db.query(`delete from plan_board.card_labels x using plan_board.labels l where l.id=x.label_id and x.card_id=$1
      returning x.card_id as card,l.name,l.colour,l.created_at`,[card.id]);
     await db.query(`delete from plan_board.card_members m where m.card_id=$1 and not exists(select 1 from plan_board.people p
      where p.person_id=m.person_id and p.company_id=$3 and ${readsBoard})`,[card.id,board,by.company]);
+    // Its checklists come with it (#1374); an item's member who does not read that board is taken off the item.
+    await db.query(`update plan_board.checklist_items i set person_id=null from plan_board.checklists k where k.id=i.checklist_id and k.card_id=$1
+     and i.person_id is not null and not exists(select 1 from plan_board.people p where p.person_id=i.person_id and p.company_id=$3 and ${readsBoard})`,[card.id,board,by.company]);
     await db.query('update plan_board.cards set board_id=$2,list_id=$3,position=$4 where id=$1',[card.id,board,target,position]);
     await labelsThere(db,by,board,labelled);
     const moved={before:{board:card.board,list:card.list,position:card.position},after:{board,list:target,position}};

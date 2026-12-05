@@ -127,9 +127,14 @@ test('through the gate, a Plan card is moved to another board, copied with the p
   expect((await activity(request,to)).find(entry=>entry.kind==='card.moved')).toMatchObject({card:two.id,list:doing,...shifted});
   // Its reminder went with it.
   expect(laneRows(`select board_id::text as board from plan_board.cards where id='${two.id}'`)).toEqual([{board:to}]);
-  // To a private board, its members who do not read it come off it.
+  // To a private board, its members who do not read it come off it, and off its checklist items too (#1374).
+  expect((await call(request,'PATCH',`items/${draft}`,{member:manager})).status).toBe(200);
+  const send=(await call(request,'POST',`checklists/${steps}/items`,{name:'Check'})).body.made.id as string;
+  expect((await call(request,'PATCH',`items/${send}`,{member:reviewer})).status).toBe(200);
   await call(request,'PATCH',`cards/${two.id}`,{board:closed,list:closedList,position:2**49});
   expect(cardIn(await contents(request,closed),two.id)?.members).toEqual([reviewer]);
+  expect(laneRows(`select name,person_id::text as person from plan_board.checklist_items where checklist_id='${steps}' and person_id is not null order by name`))
+   .toEqual([{name:'Check',person:reviewer}]);
   // Refused: a board the person may not change, a list not on the board named, and the Observer moving out of a board
   // they cannot change.
   expect(await call(request,'PATCH',`cards/${two.id}`,{board:'70000000-0000-4000-8000-00000000dead',list:doing,position:1})).toEqual({status:400,body:{error:'boardInvalid'}});
