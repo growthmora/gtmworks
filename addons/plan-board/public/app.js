@@ -129,7 +129,7 @@
       canvas.replaceChildren(lists);
       for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = kept.get(cards.dataset.cards) ?? 0;
       drawArchived();
-      drawCard();
+      redraw();
       if (focus) canvas.querySelector(focus)?.focus();
     }
 
@@ -591,16 +591,21 @@
       if (popover === 'move') {
         const choice = el('select', { 'aria-label': t('list') }, board.lists.map(one => el('option', { value: one.id, selected: one.id === list.id, text: one.name })));
         const place = el('select', { 'aria-label': t('position') });
+        // The card and its list are looked up when used: a board read again while the form is open (after a refused
+        // write) has new ones in their place, and the form is kept as it was typed.
+        const now = () => cardOf(card.id);
         const places = () => {
-          const target = listOf(choice.value);
-          const count = target.cards.filter(one => one !== card).length + 1;
-          const at = target === list ? list.cards.indexOf(card) : count - 1;
+          const target = listOf(choice.value), here = now() ?? { card, list };
+          const count = target.cards.filter(one => one !== here.card).length + 1;
+          const at = target === here.list ? here.list.cards.indexOf(here.card) : count - 1;
           place.replaceChildren(...Array.from({ length: count }, (_, index) => el('option', { value: String(index), selected: index === at, text: String(index + 1) })));
         };
         choice.addEventListener('change', places);
         places();
         const move = () => {
-          const target = listOf(choice.value), index = Number(place.value);
+          const found = now(), target = listOf(choice.value), index = Number(place.value);
+          if (!found || !target) return close();
+          const { card, list } = found;
           const others = target.cards.filter(one => one !== card);
           const before = others[index - 1], after = others[index];
           if (target === list && list.cards.indexOf(card) === index) return close();
@@ -620,6 +625,7 @@
     }
 
     function drawDatesPopover(card, close) {
+      const shownCard = card;
       const now = new Date();
       const due = card.due ? new Date(card.due) : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0);
       const start = card.start ? new Date(card.start) : new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -637,6 +643,9 @@
       const error = el('p', { class: 'error', role: 'alert' });
       const save = (dates) => {
         if (dates.start && dates.due && dates.start > dates.due) { error.textContent = t('startAfterDue'); return; }
+        // The card as the page has it now: a board read again while the form was open has a new one in its place.
+        const card = cardOf(shownCard.id)?.card;
+        if (!card) return close();
         Object.assign(card, { start: dates.start, due: dates.due, repeat: dates.repeat, reminder: dates.reminder });
         if (!dates.due) card.dueComplete = false;
         popover = null;

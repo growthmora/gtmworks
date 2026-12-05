@@ -678,6 +678,52 @@ test('a label made on an open card while a member change is still on its way sta
  } finally { await context.close(); }
 });
 
+test('a Dates or Move form being filled in on an open card is kept when an earlier change is refused and the board read again (#1372)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:900});
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Kept forms'})).body.id;
+  const ideas=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const doing=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id;
+  const card=(await call(page.request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id;
+  // Each member change is held until let go, then refused; the page reads the board again once no write waits.
+  let open=()=>{};
+  await context.route('**/plan/addon/api/cards/*/members',async route=>{
+   await new Promise<void>(resolve=>{ open=resolve; });
+   await route.fulfill({status:500,json:{error:'failed'}});
+  });
+  await page.goto(`${frame}/c/${card}`);
+  const dialog=inside(page).getByRole('dialog',{name:'Brief'});
+  const refusedAndReadAgain=async()=>{
+   const read=page.waitForResponse(response=>response.url().endsWith(`/boards/${board}`)&&response.request().method()==='GET');
+   open();
+   await read;
+   await expect(inside(page).locator('#status')).toHaveText(en.saveFailed);
+  };
+  // The Dates form: a due date typed while Join waits stays typed after the refusal, and Save saves it.
+  await dialog.getByRole('button',{name:en.join}).click();
+  await dialog.getByRole('button',{name:en.dates,exact:true}).click();
+  await dialog.getByRole('checkbox',{name:en.dueDate,exact:true}).check();
+  await dialog.getByLabel(en.dueDateDay).fill('2027-03-10');
+  await dialog.getByLabel(en.dueDateTime).fill('15:45');
+  await refusedAndReadAgain();
+  await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-03-10');
+  await expect(dialog.getByLabel(en.dueDateTime)).toHaveValue('15:45');
+  await dialog.getByRole('button',{name:en.save,exact:true}).click();
+  await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0].due).toBe(new Date('2027-03-10T15:45:00').toISOString());
+  // The Move form: a list chosen while Join waits stays chosen after the refusal, and Move moves the card there.
+  await dialog.getByRole('button',{name:en.join}).click();
+  await dialog.getByRole('button',{name:fill(en.moveFromList,'Ideas')}).click();
+  await dialog.getByLabel(en.list,{exact:true}).selectOption(doing);
+  await refusedAndReadAgain();
+  await expect(dialog.getByLabel(en.list,{exact:true})).toHaveValue(doing);
+  await dialog.getByRole('button',{name:en.move,exact:true}).click();
+  await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[1].cards.map((one:{id:string})=>one.id)).toEqual([card]);
+  await expect(dialog.getByRole('button',{name:fill(en.moveFromList,'Doing')})).toBeVisible();
+  expect((await call(page.request,'GET',`boards/${board}`)).body.lists[1].cards[0].members).toEqual([]);
+ } finally { await context.close(); }
+});
+
 test('a list restored while an earlier move is still on its way goes back where the board will have it',async({browser})=>{
  query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:2200,height:800});
