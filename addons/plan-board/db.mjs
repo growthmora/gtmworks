@@ -160,7 +160,16 @@ function linkOf(value) {
   return url.href;
  } catch { throw new Refused(400,'linkInvalid'); }
 }
-/** A file the gate stored for the request: its id, size and type (contract.mjs, fileHeaders). @typedef {{id:string,size:number,type:string}} Stored */
+/** A file the gate stored for the request: its id, size and type, and when the gate began storing it (contract.mjs, fileHeaders). @typedef {{id:string,size:number,type:string,since:string}} Stored */
+/**
+ * A file stored before a request to delete the Company's Plan board data is taken by no row (#1367, #1375): gtmworks's
+ * worker deletes every file of the Company stored up to the request, so a row made for it, after the Add-on erased the
+ * Company's boards and uploads, would name a file that is gone. @param {any} db @param {string} company @param {Stored} stored
+ */
+async function refuseStoredBeforeErasure(db,company,stored) {
+ const asked=await db.query(`select 1 from public.addon_erasures where company_id=$1 and addon='plan-board' and requested_at>=$2::timestamptz`,[company,stored.since]);
+ if(asked.length) throw new Refused(409,'erasing');
+}
 /** Where a sticker stands on a card front, in hundredths across and down, and how far it is turned. @param {Record<string,unknown>} body @param {{x:number,y:number,rotate:number}} [was] */
 function stickerPlace(body,was) {
  const at=(/** @type {string} */ field,/** @type {number} */ least,/** @type {number} */ most)=>{
@@ -1000,6 +1009,7 @@ export function boardStore(url) {
     const erasing=await db.query(`select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
      and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=$1`,[card.board]);
     if(erasing.length) throw new Refused(409,'erasing');
+    await refuseStoredBeforeErasure(db,by.company,stored);
     const said=attachmentName(name);
     if(cover&&!imageTypes.includes(stored.type)) throw new Refused(400,'notImage');
     [row]=await db.query(`insert into plan_board.attachments as a(company_id,board_id,card_id,name,file,type,size,created_by) values ($1,$2,$3,$4,$5,$6,$7,$8)
@@ -1093,6 +1103,7 @@ export function boardStore(url) {
   uploadSticker:(by,stored)=>inCompany(by.company,async db=>{
    if(!stored) throw new Refused(400,'fileMissing');
    if(!imageTypes.includes(stored.type)) throw new Refused(400,'notImage');
+   await refuseStoredBeforeErasure(db,by.company,stored);
    const [row]=await db.query(`insert into plan_board.sticker_uploads(company_id,person_id,file,type) values ($1,$2,$3,$4) returning id,file,type`,
     [by.company,by.person,stored.id,stored.type]);
    return row;

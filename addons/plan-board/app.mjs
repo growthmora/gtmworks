@@ -142,10 +142,11 @@ const largestBody=64*1024;
  */
 function storedOf(request) {
  const id=request.headers[fileHeaders.stored], size=Number(request.headers[fileHeaders.size]), type=request.headers[fileHeaders.type];
- if(typeof id!=='string'||!uuid.test(id)||!Number.isSafeInteger(size)||size<0||typeof type!=='string') return null;
+ const since=new Date(String(request.headers[fileHeaders.since]??''));
+ if(typeof id!=='string'||!uuid.test(id)||!Number.isSafeInteger(size)||size<0||typeof type!=='string'||Number.isNaN(since.getTime())) return null;
  let name='';
  try { name=decodeURIComponent(String(request.headers[uploadHeader]??'')); } catch { name=''; }
- return {stored:{id:id.toLowerCase(),size,type},name};
+ return {stored:{id:id.toLowerCase(),size,type,since:since.toISOString()},name};
 }
 /**
  * How a file is answered (#1375): the gate sends it from storage in this answer's place. An image (not drawn as a page:

@@ -61,11 +61,14 @@ export const uploadHeader='x-plan-board-upload';
  * else for no one, so it refuses it before keeping anything.
  */
 export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/attachments|me/stickers)$`,'i');
-/** The gate's headers about files: on a request it passes on (`stored`, `size`, `type`), and on an answer (`send`, `drop`). */
+/** The gate's headers about files: on a request it passes on (`stored`, `size`, `type`, `since`), and on an answer (`send`, `drop`). */
 export const fileHeaders=Object.freeze({
  stored:'x-gtmworks-file',
  size:'x-gtmworks-file-size',
  type:'x-gtmworks-file-type',
+ // When the gate began storing it, by its clock: the Add-on takes no file stored before a request to delete the Company's
+ // Plan board data, which gtmworks's worker deletes with every file of the Company stored up to the request.
+ since:'x-gtmworks-file-since',
  send:'x-plan-board-send-file',
  drop:'x-plan-board-drop-files',
 });

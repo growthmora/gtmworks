@@ -80,14 +80,17 @@ test('the worker deletes a deleted Company\'s files stored up to its request, pa
  const deleted=[];
  const {calls,fetching}=fakeStorage((url,init)=>{
   if(url.endsWith('/object/list/plan-board')) { const {offset,limit,prefix}=JSON.parse(String(init.body)); assert.equal(prefix,`${company}/`); return Response.json(files.slice(offset,offset+limit)); }
-  deleted.push(JSON.parse(String(init.body)).prefixes.length);
+  const prefixes=JSON.parse(String(init.body)).prefixes;
+  deleted.push(prefixes.length);
+  for(const prefix of prefixes) files.splice(files.findIndex(file=>`${company}/${file.name}`===prefix),1);
   return new Response('[]');
  });
  /** @type {{name:string,args?:unknown}[]} */
  const rpcs=[];
  const db={rpc:async(/** @type {string} */ name,/** @type {unknown} */ args)=>{ rpcs.push({name,args}); return name==='plan_board_files_to_erase'?{data:[{id:7,company_id:company,requested_at:requested}],error:null}:{data:null,error:null}; }};
  assert.equal(await erasePlanBoardFiles(db,{storage,fetching}),1000);
- assert.equal(calls.filter(call=>call.url.endsWith('/list/plan-board')).length,2);
+ // Two pages, then one more pass that finds nothing left before the request is marked.
+ assert.equal(calls.filter(call=>call.url.endsWith('/list/plan-board')).length,3);
  assert.deepEqual(deleted,[...Array(10).fill(100)]);
  assert.deepEqual(rpcs,[{name:'plan_board_files_to_erase',args:undefined},{name:'plan_board_files_erased',args:{erasure:7}}]);
 });
@@ -143,4 +146,27 @@ test('the worker deletes the files listed more than a minute ago and takes them 
  const kept=fakeDrops([{company_id:company,file:one,asked_at:'2026-12-05T11:58:00.000Z'}]);
  await assert.rejects(dropForgottenFiles(kept.db,{storage,fetching:fakeStorage(()=>new Response('no',{status:500})).fetching,now}),/failed/);
  assert.equal(kept.rows.length,1);
+});
+
+test('a file a listing skipped, as one deleted meanwhile shifts the pages, is found by the next pass before the request is marked', async () => {
+ const names=Array.from({length:1002},(_,index)=>`0b0a0000-0000-4000-8000-${String(index).padStart(12,'0')}`);
+ let live=names.map(name=>({id:name,name,created_at:'2026-11-30T00:00:00Z'}));
+ let first=true;
+ const {fetching}=fakeStorage((url,init)=>{
+  const body=JSON.parse(String(init.body));
+  if(url.endsWith('/object/list/plan-board')) {
+   const page=live.slice(body.offset,body.offset+body.limit);
+   // Someone deletes the first file between the first two pages: the second page starts one later and skips a file.
+   if(first&&body.offset===0) { first=false; const shown=page; live=live.slice(1); return Response.json(shown); }
+   return Response.json(page);
+  }
+  live=live.filter(file=>!body.prefixes.includes(`${company}/${file.name}`));
+  return new Response('[]');
+ });
+ /** @type {string[]} */
+ const rpcs=[];
+ const db={rpc:async(/** @type {string} */ name)=>{ rpcs.push(name); return name==='plan_board_files_to_erase'?{data:[{id:3,company_id:company,requested_at:'2026-12-01T00:00:00Z'}],error:null}:{data:null,error:null}; }};
+ await erasePlanBoardFiles(db,{storage,fetching});
+ assert.deepEqual(live,[]);
+ assert.deepEqual(rpcs,['plan_board_files_to_erase','plan_board_files_erased']);
 });
