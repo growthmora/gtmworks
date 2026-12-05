@@ -101,6 +101,11 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([morningOff.from, morningOff.to], [{ key: 'logMorningAt1', values: ['9', '30'] }, { key: 'logOff' }]);
  const morningOther = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Lead', field: 'morning', old: '17:30', new: 'other' } });
  assert.deepEqual([morningOther.from, morningOther.to], [{ key: 'logMorningAt3', values: ['5', '30'] }, { key: 'logMorningOther' }]);
+ // Archiving idle Conversations (#1470): Off, or the days it archives after.
+ const archive = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Lead', field: 'archive', old: 'off', new: '7' } });
+ assert.deepEqual([archive.act, archive.from, archive.to], [['logActSettingChanged', { key: 'logFieldArchive' }, { text: 'Lead' }], { key: 'logOff' }, { key: 'logArchiveAfter', values: ['7'] }]);
+ const archiveOff = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Lead', field: 'archive', old: '30', new: 'off' } });
+ assert.deepEqual([archiveOff.from, archiveOff.to], [{ key: 'logArchiveAfter', values: ['30'] }, { key: 'logOff' }]);
  assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); const [key, ...args] = voice.act; return t(key, ...args.map(value => 'key' in value ? t(value.key) : value.text)); }),
   ['changed the voice in the settings of Ads', 'غيّر الصوت في إعدادات Ads']);
  // A setting on an Agent's Engine profile (#125): its label, then the value before and after; a yes or no is a word.

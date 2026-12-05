@@ -1,0 +1,6 @@
+{
+ "issue": 1319,
+ "date": "2026-12-04",
+ "en": { "title": "A file an agent names in its reply comes as a file", "body": "When an agent writes the path of a file in its own work folder instead of attaching it, the file now comes with its reply to open and download, and the path is no longer shown." },
+ "ar": { "title": "الملف اللي الوكيل بيذكره في رده بيوصلك ملف", "body": "لما الوكيل يكتب مسار ملف في فولدر شغله بدل ما يرفقه، الملف بقى بيوصل مع رده تفتحه وتنزّله، والمسار مبقاش بيظهر." }
+}

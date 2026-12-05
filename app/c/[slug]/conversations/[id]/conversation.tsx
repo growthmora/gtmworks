@@ -24,6 +24,7 @@ import { isAsked, unanswered, type ReplyCard as Card } from '@/lib/conversations
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
 import { ChatPlaceholder, ConversationComposer, ConversationTurns, useConversationRecord, useConversationText, type Steer, type ThreadConversation } from '@/app/conversation-thread';
 import { FirstRunToast } from '@/app/first-run-toast';
+import { TranscriptMoves } from '@/app/conversation-moves';
 import { ShellIcon } from '@/components/shell-icon';
 import { MoreMenu } from '@/app/more-menu';
 import { useConversationArchive } from '@/app/conversation-archive';
@@ -518,6 +519,16 @@ function AskingCard({company,conversation,asking,writer,chips,settle}:{company:s
   }:undefined}/>;
 }
 
+// Where the reader is in the transcript, held while the messages before the oldest are read: the first turn still in
+// view and how far its top sits from the transcript's top, so the page drawn above, or anything drawn at the end, leaves
+// that turn where it is. `oldest`: the oldest message drawn when the read began; the page has landed once it is another.
+type Held={turn:Element|null,gap:number,oldest?:number};
+function placeIn(view:HTMLElement,oldest?:number):Held {
+ const top=view.getBoundingClientRect().top;
+ const turn=[...view.querySelectorAll('.turns > li')].find(each=>each.getBoundingClientRect().bottom>top)??null;
+ return {turn,gap:turn?turn.getBoundingClientRect().top-top:0,oldest};
+}
+
 // `owner`: the reader is the Company's Owner, who fixes a model the Agent could not reply with (#422, #457). Anyone else
 // reading Lead's empty Conversation is told to ask an Administrator for an Agent, and offered no sentence asking Lead (#1317).
 export function EngineLoaded({initial,team,open=false,owner=false}:{initial:ConversationRecord,team:boolean,open?:boolean,owner?:boolean}) {
@@ -688,16 +699,22 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // of the same words, also once the first is let go.
  if(sent.held.some(each=>!spent.has(each.by))) setSpent(new Map([...spent,...sent.held.map(each=>[each.by,each.id] as const)]));
  useEffect(()=>{ release(sent.held.map(each=>each.id)); },[sent.held.map(each=>each.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
- const box=useRef<HTMLDivElement>(null); const stick=useRef(true); const preserve=useRef<{height:number,top:number}|null>(null);
+ const box=useRef<HTMLDivElement>(null); const stick=useRef(true); const preserve=useRef<Held|null>(null);
  // A card the Run waits on, and its settling, keep a reader at the bottom with it (#878).
  const askingKey=run.asking?`${run.asking.card.id}:${run.asking.settled?'settled':'open'}`:null;
- // The newest page opens on its last message; a page read above the oldest keeps the reader where they were.
+ // The newest page opens on its last message; a page read above the oldest keeps the reader where they are. Until that
+ // page is drawn (the oldest message drawn is another) the place stays held: a reply growing at the end, or a message
+ // landing there, moves nothing above it.
+ const oldest=shown.messages[0]?.id;
  useLayoutEffect(()=>{
   const view=box.current; if(!view) return;
   const held=preserve.current;
-  if(held) { view.scrollTop=view.scrollHeight-held.height+held.top; preserve.current=null; }
-  else if(stick.current) view.scrollTop=view.scrollHeight;
- },[shown.messages.length,run.reply,run.view?.steps.length,askingKey]);
+  if(held) {
+   if(oldest===held.oldest) return;
+   preserve.current=null;
+   if(held.turn?.isConnected) view.scrollTop+=held.turn.getBoundingClientRect().top-view.getBoundingClientRect().top-held.gap;
+  } else if(stick.current) view.scrollTop=view.scrollHeight;
+ },[shown.messages.length,oldest,run.reply,run.view?.steps.length,askingKey]);
  // A newest page of only tool calls and results can be shorter than the viewport: read the older pages until the
  // transcript scrolls or the history ends, so there is no history a person cannot reach (#875).
  // A last turn stopped or cut off (#1408) whose person's message is not read yet reads on too, however long the turn
@@ -779,12 +796,21 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  };
  // Until the first read lands the placeholder is the transcript, as the frame's own loading state draws it (#172).
  if(!engine.page&&engine.mode==='reading') return <ChatPlaceholder ask={heldAsk(engineKey(company,conversation.id))}/>;
- return <div className="transcript" ref={box} onScroll={event=>{
+ // The messages before the oldest read, kept where the reader is once they are drawn above (#875): from a scroll to the
+ // top, and from the rail when the oldest prompt read so far is pressed (#1480).
+ const readOlder=async()=>{
+  const view=box.current;
+  if(!view||!engine.hasMore||engine.older) return false;
+  preserve.current=placeIn(view,oldest);
+  const added=await engine.more();
+  if(!added) preserve.current=null;
+  return added;
+ };
+ return <TranscriptMoves box={box} messages={shown.messages} hasOlder={engine.hasMore} older={readOlder}><div className="transcript" ref={box} onScroll={event=>{
   const view=event.currentTarget; stick.current=view.scrollHeight-view.scrollTop-view.clientHeight<80;
-  if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80&&engine.hasMore&&!engine.older) {
-   preserve.current={height:view.scrollHeight,top:view.scrollTop};
-   void engine.more().then(added=>{ if(!added) preserve.current=null; });
-  }
+  // Where they are kept is where they are when the page lands, a scroll or a jump while it is read included.
+  if(preserve.current) preserve.current=placeIn(view,preserve.current.oldest);
+  if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80) void readOlder();
  }}><div className="transcript__col">
   {team&&<PrivateLine agent={conversation.agent_name}/>}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
@@ -796,5 +822,5 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   {run.lostRun&&<p className="note convo-status" role="alert" data-outcome="lost">{c('conversationTurnLost',conversation.agent_name)}{writer&&<> <button type="button" className="link-btn" disabled={discarding} onClick={()=>void discardLost()}>{c('conversationDiscard')}</button></>}</p>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}
   {engine.failed&&engine.page&&<p className="note convo-status" role="alert" data-outcome="refresh" data-refresh>{c('conversationNoRefresh')} <button type="button" className="link-btn" onClick={engine.refresh}>{c('conversationTryAgain')}</button></p>}
- </div></div>;
+ </div></div></TranscriptMoves>;
 }
