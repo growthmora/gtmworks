@@ -110,8 +110,11 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
 }
 // A new Conversation's first message (#876), handed from the Agent's empty chat to the Conversation the page moves to,
 // so it is drawn there at once while its Run works. Kept in the page's memory for a short time only, never stored.
-const handed=new Map<string,{key:string,body:string,run?:string,files?:string[]}>();
-export function handSent(conversation:string,sent:{key:string,body:string,run?:string,files?:string[]}) { handed.set(conversation,sent); setTimeout(()=>handed.delete(conversation),15000); }
+// `draft`: the words typed after an Enter pressed before the chat's code had loaded (#1417), which open that
+// Conversation's box as the next message's start.
+type Handed={key:string,body:string,run?:string,files?:string[],draft?:string};
+const handed=new Map<string,Handed>();
+export function handSent(conversation:string,sent:Handed) { handed.set(conversation,sent); setTimeout(()=>handed.delete(conversation),15000); }
 // Whether a first message waits to be handed to this Conversation: its Run is this page's own send (#1066).
 export function sentHere(conversation:string) { return handed.has(conversation); }
 export function takeSent(conversation:string) { const sent=handed.get(conversation); handed.delete(conversation); return sent??null; }

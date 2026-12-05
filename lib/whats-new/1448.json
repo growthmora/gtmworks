@@ -1,0 +1,6 @@
+{
+ "issue": 1448,
+ "date": "2026-12-04",
+ "en": { "title": "Your own tool is tested safely from two tabs, and always shows in the Activity log", "body": "Testing your own tool from two tabs, or by two Owners at once, no longer lets one test check or remove the other's, and adding or turning it on for an agent writes its line in the Activity log right away, even when its test needs attention or never answers." },
+ "ar": { "title": "الأداة بتاعتك بتتختبر من تابين من غير مشاكل، ودايمًا بتبان في سجل النشاط", "body": "لما تختبر الأداة بتاعتك من تابين، أو اتنين أصحاب شركة في نفس الوقت، الاختبار مبقاش بيختبر أو بيشيل اختبار التاني، ولما تضيفها أو تشغّلها لوكيل سطرها بيتكتب في سجل النشاط على طول، حتى لو اختبارها محتاج انتباه أو مردّش خالص." }
+}

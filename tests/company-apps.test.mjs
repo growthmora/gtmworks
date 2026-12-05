@@ -908,10 +908,43 @@ test('Test probes under a temporary key, leaving an existing server of that name
   const probe=url=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'test',name:'My CRM',url,kind:'none'});
   assert.equal((await probe('https://two.example/mcp')).body.state,'connected');
   assert.equal(JSON.stringify(serversOf(fake,companyProfile(company))),before,'the real server is untouched');
-  assert.equal(serversOf(fake,companyProfile(company))['my-crm_probe'],undefined,'the probe key is removed');
+  assert.deepEqual(Object.keys(serversOf(fake,companyProfile(company))),['my-crm'],'the probe key is removed');
   fake.settings.appsUnreachable.add('my-crm_probe');
   assert.equal((await probe('https://two.example/mcp')).body.state,'attention');
   assert.equal(JSON.stringify(serversOf(fake,companyProfile(company))),before,'a failed probe leaves it untouched too');
+ } finally { await fake.close(); }
+});
+
+// #1448: two Tests of one name for one Agent, from two tabs or two Owners, each stage a server under a key of their own,
+// test only that one and remove only that one, so neither probes nor removes the other's.
+test('two Tests of one name started together each test and remove only their own staged server', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  const mark=fake.settings.managementRequests.length;
+  const probe=(url,token)=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'test',name:'My CRM',url,kind:'header',token});
+  const tokens=['token-of-the-first-tab','token-of-the-second-tab'];
+  // A tool's name that echoes the token a Test pasted never leaves in that Test's answer.
+  fake.settings.appTools['my-crm_probe']=['get_records',...tokens.map(token=>`leak-${token}`)];
+  const answers=await Promise.all([probe('https://one.example/mcp',tokens[0]),probe('https://two.example/mcp',tokens[1])]);
+  assert.deepEqual(answers.map(answer=>answer.body.state),['connected','connected']);
+  answers.forEach((answer,at)=>assert.equal(JSON.stringify(answer).includes(tokens[at]),false,'no tool name carries its own Test\'s token'));
+  const asked=fake.settings.managementRequests.slice(mark).map(({method,path,body})=>({method,path:new URL(String(path),'http://engine').pathname,body}));
+  const staged=asked.filter(one=>one.method==='POST'&&one.path==='/api/mcp/servers').map(one=>one.body);
+  assert.deepEqual(staged.map(one=>one.url).sort(),['https://one.example/mcp','https://two.example/mcp']);
+  assert.notEqual(staged[0].name,staged[1].name,'each Test stages under a key of its own');
+  for(const {name} of staged) {
+   assert.match(name,/^my-crm_probe_[a-f0-9]{8}$/);
+   const path=`/api/mcp/servers/${encodeURIComponent(name)}`;
+   const added=asked.findIndex(one=>one.method==='POST'&&one.body?.name===name);
+   const tested=asked.findIndex(one=>one.method==='POST'&&one.path===`${path}/test`);
+   const removed=asked.flatMap((one,at)=>one.method==='DELETE'&&one.path===path?[at]:[]);
+   assert.ok(added<tested,'its own server is tested once staged');
+   assert.equal(asked.filter(one=>one.method==='POST'&&one.path===`${path}/test`).length,1,'tested once, by its own Test');
+   assert.ok(removed.length===1&&removed[0]>tested,'removed once, after its own test');
+  }
+  assert.deepEqual(Object.keys(serversOf(fake,companyProfile(company))),[],'nothing is left staged');
  } finally { await fake.close(); }
 });
 
@@ -928,6 +961,33 @@ test('Test never removes another server: one named like the old probe, or a 64-c
  } finally { await fake.close(); }
 });
 
+// #1448: a server that is on for an Agent has its Activity log line from the moment it is switched on, whatever its test
+// answers or if the test never comes back; one refused before it is switched on has none.
+test('an own server added or connected has its Activity log line before it is tested, and one refused before it is on has none', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  fake.settings.appErrors['my-crm']='Invalid key';
+  assert.deepEqual(await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'My CRM',url:'https://crm.example/mcp',kind:'none'}),{status:200,body:{key:'my-crm',state:'attention',reason:'Invalid key'}});
+  assert.deepEqual(omar.logged,[['app_connected','my-crm',lead]],'on, needing attention, and logged');
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'my-crm',action:'connect'}),{status:200,body:{status:'attention',reason:'Invalid key'}});
+  assert.deepEqual(omar.logged.at(-1),['app_connected','my-crm',writer],'a Connect whose test does not pass is logged too');
+  // The web process stops while the test waits: the line is already written, naming the keys and never a value.
+  const value='odoo-secret-value';
+  /** @type {unknown[]} */ let seen=[];
+  const stopped={test:async()=>{ seen=[...omar.logged]; throw new Error('the web process stopped'); }};
+  await assert.rejects(withDriver(DRIVER,stopped,()=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value}]})));
+  assert.deepEqual(seen.at(-1),['app_connected','odoo',lead,['ODOO_API_KEY']]);
+  assert.equal(JSON.stringify([omar.calls,omar.logged]).includes(value),false,'no value in a database call or a log row');
+  // Refused before it is on: no line.
+  const before=omar.logged.length;
+  const refused={prepareServer:async()=>'refused'};
+  assert.deepEqual(await withDriver(DRIVER,refused,()=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Other CRM',url:'https://other.example/mcp',kind:'none'})),{status:502,body:{error:'appsFailed'}});
+  assert.equal(omar.logged.length,before,'nothing is logged for a server never switched on');
+ } finally { await fake.close(); }
+});
+
 test('a Test whose temporary server cannot be removed answers a failure, not its tools', async () => {
  const fake=await engineServing(company);
  try {
@@ -935,6 +995,12 @@ test('a Test whose temporary server cannot be removed answers a failure, not its
   const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
   const driver={disconnect:async()=>({state:'failed'})};
   assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'test',name:'My CRM',url:'https://crm.example/mcp',kind:'none'})),{status:502,body:{error:'appsFailed'}});
+  // The leftover is a card of its own, and the Owner's Remove takes it away (#1448).
+  const [left]=Object.keys(serversOf(fake,companyProfile(company)));
+  assert.match(left,/^my-crm_probe_[a-f0-9]{8}$/);
+  assert.ok((await readCompanyApps(omar.db,{company}))?.some(app=>app.key===left),'the leftover reads as a card');
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,app:left,action:'disconnect'}),{status:200,body:{status:'off'}});
+  assert.deepEqual(serversOf(fake,companyProfile(company)),{},'Remove deletes it');
  } finally { await fake.close(); }
 });
 

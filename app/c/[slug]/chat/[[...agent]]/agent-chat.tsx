@@ -96,7 +96,7 @@ export default function AgentChat({slug,company,agent,details,writer,team=false,
     {current&&writer&&opening&&<div className="new-hint" role="note"><ShellIcon name="userPlus" className="new-hint__ic"/><p className="new-hint__t">{t('newAgentHint',current.name)}</p>
     <Link className="link-btn new-hint__alt" href={`/c/${slug}/chat?new=ready`}>{t('newAgentReadyMade')}</Link></div>}
     {current&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} agent={current.id} companyName={gallery.company} alone={gallery.alone} lead={current.name} roles={gallery.roles}/></Suspense>}
-    {current&&(writer?<MessageBox key={`${opening}`} ref={box} focus={opening&&!gallery} placeholder={opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files)=>{
+    {current&&(writer?<MessageBox key={`${opening}`} ref={box} focus={opening&&!gallery} placeholder={opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
     setSending(true);
     let failure:string|null; let run:string|undefined;
     if(files.length) { const answer=await postMessageWithFilesAnswer({company,conversation,agent:current.id,message,sendKey},files); failure=answer.failure; run=answer.answer?.run; }
@@ -108,7 +108,7 @@ export default function AgentChat({slug,company,agent,details,writer,team=false,
     // in again (#135). Its Run and its files' names come with it, so a Run that never stores the row still leaves the
     // words and the names to draw (#1101).
     sentIntoNewChat(conversation);
-    handSent(conversation,{key:sendKey,body:message,...(run?{run}:{}),...(files.length?{files:files.map(file=>file.name)}:{})});
+    handSent(conversation,{key:sendKey,body:message,...(run?{run}:{}),...(files.length?{files:files.map(file=>file.name)}:{}),...(after?{draft:after}:{})});
     continuePage(`/c/${slug}/conversations/${conversation}`);
     router.push(`/c/${slug}/conversations/${conversation}`);
     return new Promise<never>(()=>{});
