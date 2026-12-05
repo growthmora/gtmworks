@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect, useMemo, useRef, useState, useId, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useId, type ReactNode } from 'react';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { writeClipboard } from '@/lib/clipboard';
 import { isRich, parseReply, type Block, type Inline } from '@/lib/reply-markdown.mjs';
@@ -14,30 +14,39 @@ import type { MessageFile } from '@/lib/conversations';
 
 type Text=(key:string,...values:unknown[])=>string;
 type FileHref=(file:MessageFile)=>string;
-const blockNames={table:['replyBlockTable','table','Table'],code:['replyBlockCode','code','Code'],terminal:['replyBlockTerminal','terminal','Terminal']} as const;
-type BlockKind=keyof typeof blockNames;
+// Each framed block: its name, its icon, and what its Copy says in each state (keys written out, so each is found).
+const blockKinds={
+ table:{name:'replyBlockTable',icon:'table',copy:{idle:'replyCopyTable',done:'replyCopiedTable',fail:'replyNotCopiedTable'}},
+ code:{name:'replyBlockCode',icon:'code',copy:{idle:'replyCopyCode',done:'replyCopiedCode',fail:'replyNotCopiedCode'}},
+ terminal:{name:'replyBlockTerminal',icon:'terminal',copy:{idle:'replyCopyTerminal',done:'replyCopiedTerminal',fail:'replyNotCopiedTerminal'}},
+} as const;
+type BlockKind=keyof typeof blockKinds;
+type CopyState='idle'|'done'|'fail';
+const copyLook:Record<CopyState,{icon:ShellIconName,className:string,label:string}>={
+ idle:{icon:'copy',className:'copy',label:'replyCopy'},
+ done:{icon:'check',className:'copy is-done',label:'replyCopied'},
+ fail:{icon:'x',className:'copy is-fail',label:'replyNotCopied'},
+};
 
 // Copy, then "Copied" with a tick for two seconds, or "Not copied" in red when the browser refuses (NOTES: Steps,
 // Copy; PROPOSALS 4 and 20). Its name says what it copies.
 function CopyButton({text,what,c}:{text:string,what:BlockKind,c:Text}) {
- const [state,setState]=useState<'idle'|'done'|'fail'>('idle');
+ const [state,setState]=useState<CopyState>('idle');
  const timer=useRef<ReturnType<typeof setTimeout>>(undefined);
- const kind=blockNames[what][2];
+ useEffect(()=>()=>clearTimeout(timer.current),[]);
  const copy=async()=>{
-  const ok=await writeClipboard(text);
-  setState(ok?'done':'fail');
+  setState(await writeClipboard(text)?'done':'fail');
   clearTimeout(timer.current); timer.current=setTimeout(()=>setState('idle'),2000);
  };
- const icon:ShellIconName=state==='done'?'check':state==='fail'?'x':'copy';
- return <button type="button" className={`copy${state==='done'?' is-done':state==='fail'?' is-fail':''}`} onClick={()=>void copy()}
-  aria-label={c(state==='done'?`replyCopied${kind}`:state==='fail'?`replyNotCopied${kind}`:`replyCopy${kind}`)}>
-  <ShellIcon name={icon}/><span>{c(state==='done'?'replyCopied':state==='fail'?'replyNotCopied':'replyCopy')}</span></button>;
+ const look=copyLook[state];
+ return <button type="button" className={look.className} onClick={()=>void copy()} aria-label={c(blockKinds[what].copy[state])}>
+  <ShellIcon name={look.icon}/><span>{c(look.label)}</span></button>;
 }
 
 // Tables, code and terminal output sit in a quiet frame with a small name and Copy.
 function MdBlock({what,copy,c,children}:{what:BlockKind,copy:string,c:Text,children:ReactNode}) {
- const [key,icon]=blockNames[what];
- return <div className="mdblock"><div className="mdblock__h"><span className="mdblock__n"><ShellIcon name={icon}/>{c(key)}</span><CopyButton text={copy} what={what} c={c}/></div>{children}</div>;
+ const {name,icon}=blockKinds[what];
+ return <div className="mdblock"><div className="mdblock__h"><span className="mdblock__n"><ShellIcon name={icon}/>{c(name)}</span><CopyButton text={copy} what={what} c={c}/></div>{children}</div>;
 }
 
 // A link's path names a file the reply handed over when its last part is that file's name: it opens the file's own
@@ -90,12 +99,6 @@ function blockParts(blocks:Block[],c:Text,files:MessageFile[],href?:FileHref):Re
  });
 }
 
-// The words of an Agent's message, drawn as Markdown inside its bubble. A reply of words alone keeps today's bubble; one
-// with a heading, a list, a table or a block is the wider Markdown bubble (NOTES: "A Markdown bubble is 560px wide").
-function useReplyMarkdown(text:string,c:Text,files:MessageFile[]=[],href?:FileHref) {
- const parts=useMemo(()=>parseReply(text),[text]);
- return {rich:isRich(parts),body:blockParts(parts,c,files,href)};
-}
 
 // A message longer than eight lines shows its first eight, fading, with "Expand message"; expanded, the whole message
 // with "Collapse message". The fold is about length only: the whole message is there (NOTES: The fold). Whether a
@@ -106,7 +109,10 @@ export function Bubble({className,c,fold=true,open:opened=false,writing,time,chi
  const ref=useRef<HTMLDivElement>(null);
  const id=useId();
  const [long,setLong]=useState(false);
- const [open,setOpen]=useState(opened);
+ // The person's own press wins; until then it follows `open`, so a reply that lands under its person after it was
+ // first drawn opens then.
+ const [pressed,setPressed]=useState<boolean|null>(null);
+ const open=pressed??opened;
  useLayoutEffect(()=>{
   const bubble=ref.current;
   if(!fold||!bubble) return;
@@ -114,9 +120,9 @@ export function Bubble({className,c,fold=true,open:opened=false,writing,time,chi
    const style=getComputedStyle(bubble);
    const line=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.7;
    const edge=parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
-   // Over eight lines and a little more: a message one line past the fold is not folded to hide that line.
-   const tall=bubble.scrollHeight>line*8+edge+line/2;
-   setLong(was=>was||tall);
+   // Over eight lines and a little more: a message one line past the fold is not folded to hide that line. Measured
+   // again as its width changes, folded or not (the full height is its scroll height either way).
+   setLong(bubble.scrollHeight>line*8+edge+line/2);
   };
   measure();
   const watch=new ResizeObserver(measure);
@@ -127,13 +133,16 @@ export function Bubble({className,c,fold=true,open:opened=false,writing,time,chi
  const bubble=<div ref={ref} id={id} className={`${className}${folded?' is-folded':''}`} dir="auto" data-writing={writing||undefined}>{children}</div>;
  return <>
   {time?<div className="bubble-row">{time}{bubble}</div>:bubble}
-  {fold&&long&&<button type="button" className="link-btn fold-btn" aria-expanded={!folded} aria-controls={id} onClick={()=>setOpen(!open)}>
+  {fold&&long&&<button type="button" className="link-btn fold-btn" aria-expanded={!folded} aria-controls={id} onClick={()=>setPressed(!open)}>
    <ShellIcon name={folded?'expand':'collapse'}/><span>{c(folded?'messageExpand':'messageCollapse')}</span></button>}
  </>;
 }
 
-// An Agent's message: its words as Markdown, in a bubble that folds when long.
-export function AgentBubble({text,c,files,href,fold=true,open,writing=false}:{text:string,c:Text,files?:MessageFile[],href?:FileHref,fold?:boolean,open?:boolean,writing?:boolean}) {
- const {rich,body}=useReplyMarkdown(text,c,files,href);
+// The words of an Agent's message, drawn as Markdown inside its bubble. A reply of words alone keeps today's bubble; one
+// with a heading, a list, a table or a block is the wider Markdown bubble (NOTES: "A Markdown bubble is 560px wide").
+// It folds when long.
+export function AgentBubble({text,c,files=[],href,fold=true,open,writing=false}:{text:string,c:Text,files?:MessageFile[],href?:FileHref,fold?:boolean,open?:boolean,writing?:boolean}) {
+ const parts=useMemo(()=>parseReply(text),[text]);
+ const body=blockParts(parts,c,files,href), rich=isRich(parts);
  return <Bubble className={`bubble bubble--agent md${rich?' bubble--md':''}`} c={c} fold={fold&&!writing} open={open} writing={writing}>{body}</Bubble>;
 }

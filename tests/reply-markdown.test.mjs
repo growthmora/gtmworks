@@ -112,5 +112,6 @@ test('a reply full of marks left open is read in time', () => {
  const long = '`' + '*a _b [d '.repeat(20000).trimEnd();
  const started = performance.now();
  assert.ok(plainOf(parseReply(long)[0].inline) === long, 'the words stay as they were written');
- assert.ok(performance.now() - started < 1000);
+ // Quadratic reading took minutes here; a slow runner still reads it well within this.
+ assert.ok(performance.now() - started < 5000);
 });

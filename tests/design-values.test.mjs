@@ -493,7 +493,6 @@ function rawValueExceptions() {
     ['app/settings.css', '.gw .sov .sub-code', 'font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'],
     ['app/settings.css', '.gw .sov .pv-code', 'font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'],
     ['app/settings.css', '.gw .sov :is(.set-group__h, .set-advanced__h)', 'font-size', '16px'],
-    ['app/shell.css', '.gw .mdblock', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
     ['app/shell.css', '@keyframes gw-ring-flash 0%, 40%', 'box-shadow', 'inset 0 0 0 2px var(--text-1)'],
     ['app/shell.css', '@keyframes gw-ring-flash 100%', 'box-shadow', 'inset 0 0 0 0 transparent'],
     ['app/shell.css', '.gw :hover::-webkit-scrollbar-thumb', 'background-color', '#1C1C1C2E'],

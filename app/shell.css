@@ -358,7 +358,7 @@
 }
 .gw .flink > .gw-icon { width: 14px; height: 14px; color: var(--gw-text-2); }
 @media (hover: hover) { .gw .flink:hover { background: var(--gw-bg-hover); } }
-.gw .mdblock { display: grid; min-width: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-sidebar); box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; overflow: clip; }
+.gw .mdblock { display: grid; min-width: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-sidebar); box-shadow: var(--gw-block-ring); overflow: clip; }
 .gw .mdblock__h { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-block: 2px; padding-inline: 12px 4px; border-bottom: 0.5px solid var(--gw-border-3); }
 .gw .mdblock__n { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .mdblock__n > .gw-icon { width: 14px; height: 14px; }
@@ -393,6 +393,7 @@
   max-height: calc(1.7em * 8 + 16px); overflow: hidden;
   -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent);
 }
+.gw .bubble--md.is-folded { max-height: calc(1.7em * 8 + 26px); }
 .gw .fold-btn .gw-icon { width: 14px; height: 14px; }
 .gw .turn--user .fold-btn { align-self: flex-end; }
 .gw .turn--agent .fold-btn { align-self: flex-start; }
