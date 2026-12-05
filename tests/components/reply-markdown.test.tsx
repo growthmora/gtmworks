@@ -152,3 +152,15 @@ test('a reply over the fold\'s length shows folded with Expand message, and expa
  const ar = await render(transcript(talk([sent, reply(long)]), { language: 'ar' }));
  await expect.element(ar.getByRole('button', { name: 'اعرض الرسالة كلها' })).toBeVisible();
 });
+
+// Codex on #1573: a long reply the person watched being written, with no tool step, stays open once it lands.
+test('a long reply that streamed with no step stays open when it lands, and one read later folds', async () => {
+ const long = Array.from({ length: 30 }, (_, line) => `Line ${line + 1} of the plan.`).join('\n');
+ const screen = await render(transcript(talk([sent], { pending: true }), { live: { view: null, reply: long, working: true } }));
+ await expect.element(screen.getByText(/Line 30 of the plan\./)).toBeVisible();
+ await screen.rerender(transcript(talk([sent, reply(long)])));
+ await expect.element(screen.getByRole('button', { name: 'Collapse message' })).toHaveAttribute('aria-expanded', 'true');
+ document.body.replaceChildren();
+ const later = await render(transcript(talk([sent, reply(long)])));
+ await expect.element(later.getByRole('button', { name: 'Expand message' })).toBeVisible();
+});

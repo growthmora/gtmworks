@@ -150,7 +150,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const newest=messages.findLast(message=>message.author==='agent'&&!isAsked(message))?.id??null;
  // The open Run's steps are its own live read's (#876), which the Conversation's view follows.
  const steps=engineLive.view;
- const landing=useLanding({working,live:steps,newest});
+ const landing=useLanding({working,live:steps,newest,reply:engineLive?.reply});
  // The open Run's face, on the page and in a Card's sheet alike (#184, #700): thinking until its first step, working
  // after it, done once it ended well in front of the reader. A Run waiting on its person's answer (#138) has ended for
  // the face, as the reference's has when its question card is drawn, and waits on them; one that failed or was stopped
@@ -216,7 +216,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)}/>}
    {/* The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133); a long one
        folds, unless it landed while its person watched it being written. */}
-   {message.body&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} open={landing.landed(message.id)}/>}
+   {message.body&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} open={landing.landed(message.id)||landing.kept(message.id)}/>}
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
    {/* A tool the Engine could not run because the Company's work sandbox is down (#398): one plain line under the reply,
        which the Conversation still gave. */}
