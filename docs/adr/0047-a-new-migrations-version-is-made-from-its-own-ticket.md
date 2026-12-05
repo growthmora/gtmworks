@@ -21,16 +21,19 @@ Omar's yes to #1629 (2026-12-05, «موافق» to س63). The rule is written on
 
 ## Decision
 
-1. **A new migration's version is `YYYYMMDD` `TTTTT` `P`**: the day after the newest version on `main` that is not
-   its ticket's, the ticket's number in five digits, and its place among that ticket's migrations of the day (0 to 9).
-   `node scripts/migration-version.mjs <ticket> <name>` prints the file's path. The ticket is also the first `#<n>` on
-   the migration's first line, as every migration already names it.
+1. **A new migration's version is made from its own ticket**: a day, the ticket's number and the migration's place
+   on that day, as the header of `scripts/migration-version.mjs` words it, and `node scripts/migration-version.mjs
+   <ticket> <name>` prints the file's path. The ticket is also the first `#<n>` on the migration's first line, as every
+   migration already names it.
 2. **One ticket has one pull request**, so two pull requests built from one `main` differ in the ticket's digits and
    never meet on one version; nothing is coordinated and no other pull request is read. A version made once is kept.
+   A second pull request for a ticket whose first is still open is the one way two meet: it waits for the first.
 3. **A version older than one already on `main` still merges.** An install that applied the newer migration applies
    the older one on its next update: the installer applies by name, not by the newest version it applied
-   (`tests/older-migration-update.mjs` replays it). Every other place that replays migrations starts from an empty
-   database each time and applies every file in order: the local stack and each browser lane (`scripts/local-db.sh`,
+   (`tests/older-migration-update.mjs` replays it). The same loop, by name, is copied in
+   `scripts/install-before-company-engine.sh` (the release before the Engine records, which the install proof
+   installs), and `scripts/get.sh` (`missing_from`) compares migrations by name too. Every other place that replays
+   migrations starts from an empty database each time and applies every file in order: the local stack and each browser lane (`scripts/local-db.sh`,
    `supabase start` on a fresh project or `supabase db reset`), `tests/db.sh` and the schema snapshot (#780), which
    read that stack, and the install proof, whose areas each make a fresh install and update it with the installer.
 4. **A migration that must run after another open pull request's** (it changes the same function, view, policy or

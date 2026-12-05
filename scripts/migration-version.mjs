@@ -7,7 +7,9 @@
 // - YYYYMMDD: the day after the newest version on `main` that is not this ticket's, so the migration sorts after every
 //   migration it was written against.
 // - TTTTT: the number of the ticket the pull request closes, five digits, and the first `#<n>` on the migration's first
-//   line (`-- #1629: …`). One ticket has one pull request, so two pull requests never share these digits.
+//   line (`-- #1629: …`). One ticket has one pull request, so two pull requests never share these digits. A second pull
+//   request for a ticket whose first is still open (a follow-up, a replacement) is the one way two meet: it waits for
+//   the first to merge or close, then takes its version with this command.
 // - P: 0 for the ticket's first migration on that day, then 1, 2 … up to 9, so one pull request's migrations apply in
 //   the order it wrote them.
 //
@@ -38,7 +40,10 @@ export function versionParts(version) {
  return { day:match[1], ticket:Number(match[2]), place:Number(match[3]) };
 }
 
-function dayAfter(day) {
+// The version a migration's file name carries.
+export const versionOf=name=>name.split('_')[0];
+
+export function dayAfter(day) {
  const date=new Date(Date.UTC(Number(day.slice(0,4)),Number(day.slice(4,6))-1,Number(day.slice(6,8))+1));
  return date.toISOString().slice(0,10).replaceAll('-','');
 }
@@ -55,10 +60,10 @@ export function migrationVersion(versions,ticket) {
 }
 
 export function checkoutVersions(directory='supabase/migrations') {
- return [...new Set(readdirSync(directory).filter(name=>name.endsWith('.sql')).map(name=>name.split('_')[0]))].sort();
+ return [...new Set(readdirSync(directory).filter(name=>name.endsWith('.sql')&&!name.endsWith('.verify.sql')).map(versionOf))].sort();
 }
 
-if(import.meta.url===pathToFileURL(process.argv[1]).href) {
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
  const [ticket,name]=process.argv.slice(2);
  if(!/^\d+$/.test(ticket??'')||(name!==undefined&&!/^[a-z0-9_]+$/.test(name))) {
   console.error('usage: node scripts/migration-version.mjs <ticket> [name_in_snake_case]');
