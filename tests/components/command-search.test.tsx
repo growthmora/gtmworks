@@ -208,3 +208,15 @@ test('Invite member, chosen on a Conversation, opens Settings with the way back 
  expect(push).toHaveBeenCalledWith('/c/rs/settings?section=members');
  expect(leaveOverlay('rs')).toBe('/c/rs/conversations/cv-1');
 });
+
+// Another modal sheet (the Apps sheet, a Card) holds the page: Ctrl K waits until it closes, so nothing is opened under it.
+test('Ctrl K opens nothing while another modal sheet is open', async () => {
+ const screen = await drawn('owner', true);
+ const sheet = document.createElement('dialog'); sheet.setAttribute('aria-label', 'Connect apps'); document.body.append(sheet); sheet.showModal();
+ onTestFinished(() => { sheet.close(); sheet.remove(); });
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await expect.element(screen.getByRole('combobox')).not.toBeInTheDocument();
+ sheet.close();
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await expect.element(screen.getByRole('combobox')).toHaveFocus();
+});

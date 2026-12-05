@@ -61,6 +61,8 @@ export function CommandSearch(who:Who) {
  const show=useCallback(()=>{
   const dialog=box.current; if(!dialog||dialog.open) return;
   if(anchor.current?.closest('[inert]:not([data-workspace])')) return;
+  // Another modal sheet (the Apps sheet, a Card) holds the page: nothing is opened under it, as "N" waits for it too.
+  if(document.querySelector('dialog:modal')) return;
   returnTo.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
   setQuery(''); setSelected(0); setConversations(undefined);
   try { setKept(JSON.parse(localStorage.getItem(recentKey)||'[]')); } catch { setKept([]); }
