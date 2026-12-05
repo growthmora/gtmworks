@@ -61,7 +61,8 @@ create table public.addon_erasures (
  erased_at timestamptz,
  boards integer check (boards >= 0)
 );
-create index addon_erasures_waiting on public.addon_erasures(addon) where erased_at is null;
+-- One waiting request per Company and Add-on: a confirmation while one waits widens it (public.delete_addon_data).
+create unique index addon_erasures_waiting on public.addon_erasures(addon, company_id) where erased_at is null;
 alter table public.addon_erasures enable row level security;
 revoke all on public.addon_erasures from public, anon, authenticated, service_role;
 grant select, update (erased_at, boards) on public.addon_erasures to plan_board;
@@ -152,18 +153,19 @@ end $$;
 
 -- Deleting the Company's data of a removed Add-on: its own act, confirmed by the Company's name typed again, and written
 -- in the Activity log. It is recorded for the Add-on, which deletes the Company's rows itself (public.addon_erasures):
--- gtmworks runs none of its code. Asking again while one waits moves its cutoff to now, so boards made since go too,
--- and adds nothing to the log.
+-- gtmworks runs none of its code. Confirmed again while one waits, its cutoff moves to now, so boards made since go
+-- too, and the new confirmation is logged as well.
 create function public.delete_addon_data(c uuid, a text, typed text) returns boolean language plpgsql security definer set search_path='' as $$
 begin
  if auth.uid() is null or not public.is_company_owner(c) then raise exception 'addonNotAllowed' using errcode='42501'; end if;
  if a is null or a not in ('plan-board') then raise exception 'addonUnknown' using errcode='22023'; end if;
  if btrim(coalesce(typed,'')) is distinct from (select btrim(name) from public.companies where id=c) then raise exception 'addonDataNotConfirmed' using errcode='22023'; end if;
  if exists(select 1 from public.company_addons where company_id=c and addon=a and turned_on) then raise exception 'addonStillOn' using errcode='55000'; end if;
- -- Asked again while the Add-on has not yet erased: what the Company has now is asked of it, once in the Activity log.
- update public.addon_erasures set requested_at=now(), requested_by=auth.uid() where company_id=c and addon=a and erased_at is null;
- if found then return true; end if;
- insert into public.addon_erasures(company_id,addon,requested_by) values(c,a,auth.uid());
+ -- One waiting request per Company and Add-on, in one statement: confirmed again while it waits, it covers what the
+ -- Company has now, and its cutoff never moves back. Each confirmation is its own act in the Activity log.
+ insert into public.addon_erasures(company_id,addon,requested_by) values(c,a,auth.uid())
+  on conflict (addon, company_id) where erased_at is null
+  do update set requested_at=greatest(public.addon_erasures.requested_at, excluded.requested_at), requested_by=excluded.requested_by;
  perform public.log_addon(c,a,'addon_data_deleted',jsonb_build_object('private','owners'));
  return true;
 end $$;

@@ -1472,10 +1472,11 @@ addon_up() {
   compose up -d --no-deps --wait --wait-timeout 300 "$1" || return 1
   compose exec -T "$1" node -p "require('./package.json').version" < /dev/null
 }
-# Whether an Administrator's install or update of an Add-on waits, for a Company that has it on: what the updater carries
-# out (scripts/get.sh), and what a run of this script carries out too, as a source install has no updater (#1367).
+# Whether an Administrator's install or update of an Add-on waits or failed, for a Company that has it on: what the
+# updater carries out (scripts/get.sh), and what a run of this script carries out or tries again too, as a source install
+# has no updater and a failure says to run it again (#1367).
 addon_waiting() {
-  addon_sql "/* installed addons */ select 'waiting' from public.install_addons where addon=:'addon' and state='requested'
+  addon_sql "/* installed addons */ select 'waiting' from public.install_addons where addon=:'addon' and state in ('requested','failed')
     and exists (select 1 from public.company_addons where addon=:'addon' and turned_on);" "$1"
 }
 # After a backup, each Add-on the install has started again as it was: no build, pull or password, and nothing written on
@@ -1501,7 +1502,9 @@ addons_again() {
       && printf '%s\n' "$running" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
       printf '%s\n' "$output" | sed '$d'
       if [ -n "$waiting" ]; then
-        addon_sql "/* installed addons */ update public.install_addons set version=:'version', state='done', changed_at=now() where addon=:'addon';" "$addon" "$running" > /dev/null || true
+        # Done only while the row still waits or failed: an updater's run under way keeps its own outcome.
+        addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon';
+          update public.install_addons set state='done', changed_at=now() where addon=:'addon' and state in ('requested','failed');" "$addon" "$running" > /dev/null || true
       else
         addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon';" "$addon" "$running" > /dev/null || true
       fi

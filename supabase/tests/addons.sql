@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(30);
 -- #1367: an Administrator installs, removes and updates an Add-on of the catalogue for their Company. The first install
 -- waits for the updater; on an install that runs it, another Company's install only turns it on. Removing keeps the data;
 -- deleting it is its own act, confirmed by the Company's name, and both are in the Activity log. Nobody else asks, and no
@@ -38,10 +38,11 @@ select throws_ok($$select public.delete_addon_data('10000000-0000-0000-0000-0000
 select ok(public.delete_addon_data('10000000-0000-0000-0000-000000000003','plan-board','Aleem'),'with it typed the Company''s data is asked of the Add-on');
 select is((select details->>'private' from public.company_log where source='company_addons' and action='addon_data_deleted'),'owners','and the deletion is in the Activity log');
 select ok((public.company_addons('10000000-0000-0000-0000-000000000003')->0->>'erasing')::boolean,'the page says it is being deleted until the Add-on has');
-select ok(public.delete_addon_data('10000000-0000-0000-0000-000000000003','plan-board','Aleem'),'asking again while it waits');
-select is((select count(*)::int from public.company_log where source='company_addons' and action='addon_data_deleted'),1,'records nothing more');
+select ok(public.delete_addon_data('10000000-0000-0000-0000-000000000003','plan-board','Aleem'),'confirming again while it waits');
+select is((select count(*)::int from public.company_log where source='company_addons' and action='addon_data_deleted'),2,'and is in the Activity log too');
 select throws_ok($$select * from public.addon_erasures$$,'42501',null,'an Administrator cannot read the erasures');
 reset role;
+select is((select count(*)::int from public.addon_erasures where erased_at is null),1,'widens the one waiting request');
 -- The Add-on's role reads its own erasures and marks them erased, and nothing more. The test takes the role for a moment
 -- (rolled back with everything else).
 grant plan_board to current_user;

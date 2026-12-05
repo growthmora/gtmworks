@@ -1295,7 +1295,7 @@ esac
 });
 
 // #1367: a source install has no updater, so a run of the installer carries out an Administrator's waiting install of an
-// Add-on: it starts it and marks the request done with the version that runs. With nothing waiting and nothing
+// Add-on, or tries a failed one again (the fake answers both as waiting): it starts it and marks the request done with the version that runs. With nothing waiting and nothing
 // installed, no Add-on starts.
 test('a run of the installer carries out an Add-on an Administrator waits for', t => {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-install-'));
@@ -1331,7 +1331,7 @@ esac
  const waited=run('waiting');
  assert.match(waited.commands,/build plan-board/);
  assert.match(waited.commands,/up -d --no-deps --wait --wait-timeout 300 plan-board/);
- assert.match(waited.sql,/set version=:'version', state='done'/,'the request is marked done with the version that runs');
+ assert.match(waited.sql,/set version=:'version' where[\s\S]*set state='done', changed_at=now\(\) where addon=:'addon' and state in \('requested','failed'\)/,'the request, or a failed one, is marked done with the version that runs');
  assert.match(waited.result.stdout,/The plan-board Add-on runs, version 0\.1\.0\./);
 });
 
