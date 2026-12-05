@@ -12,7 +12,8 @@
   const t = (name, ...values) => (words[name] ?? name).replace(/\{(\d+)\}/g, (_, index) => values[Number(index)] ?? '');
   const canChange = document.body.dataset.canChange === 'true';
   const rtl = document.documentElement.dir === 'rtl';
-  const step = 65536;
+  // Where a list or a Plan card stands, as the Add-on's store puts it (store.mjs): the first at 2^47, one at the end 16384 on.
+  const origin = 2 ** 47, step = 16384;
   const status = document.getElementById('status');
   const say = text => { if (status) status.textContent = text; };
 
@@ -39,7 +40,7 @@
   }
   /** The position between two neighbours' positions (either may be missing). */
   const between = (before, after) => before !== undefined && after !== undefined ? (before + after) / 2
-    : before !== undefined ? before + step : after !== undefined ? after / 2 : step;
+    : before !== undefined ? before + step : after !== undefined ? after / 2 : origin;
   const failedWith = error => t(error?.reason === 'nameTooLong' ? 'nameTooLong' : error?.reason === 'nameMissing' ? 'nameMissing' : 'saveFailed');
 
   // ---------- the Company's boards ----------
@@ -94,12 +95,17 @@
     /**
      * A write: the board is drawn as it will be, then the API is asked, one write after another in the order they were
      * made, so a list or a Plan card just added has its id before the next write names it (its path and body are read
-     * when its turn comes). On a refusal the board is read again.
+     * when its turn comes). On a refusal the board is read again, and so it is when the store spread the neighbours of
+     * what moved out again (their positions changed).
      */
     let writes = Promise.resolve();
     const write = (method, path, body) => {
       const run = writes.then(async () => {
-        try { return await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body); }
+        try {
+          const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body);
+          if (made?.spreadOut) await load();
+          return made;
+        }
         catch (error) { say(failedWith(error)); await load(); return null; }
       });
       writes = run.then(() => {}, () => {});

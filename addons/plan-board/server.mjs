@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cameThroughGate, isGateKey } from './contract.mjs';
+import { cameThroughGate, isGateKey, uuid } from './contract.mjs';
 import { frameReader } from './frames.mjs';
 import { connectionPool } from './postgres.mjs';
 import { Refused, boardStore, migrate } from './store.mjs';
@@ -123,22 +123,22 @@ function bodyOf(request) {
 
 // The board's API: a route by its method and its path, with the ids its path names. A write is refused to a Viewer,
 // who reads the board as an Observer (spec #1365, "Board roles").
-const id='([0-9a-fA-F-]{36})';
+const id=`(${uuid.source.slice(1,-1)})`;
 /** @typedef {{person:string,company:string}} Asker */
 /** @type {Array<[string,RegExp,(store:import('./store.mjs').BoardStore,by:Asker,ids:string[],request:import('node:http').IncomingMessage)=>Promise<[number,unknown]>]>} */
 const routes=[
  ['GET',/^\/api\/boards$/,async(store,by)=>[200,await store.boards(by)]],
  ['POST',/^\/api\/boards$/,async(store,by,_,request)=>[201,await store.makeBoard(by,await bodyOf(request))]],
- ['GET',new RegExp(`^/api/boards/${id}$`),async(store,by,[board])=>[200,await store.board(by,board)]],
- ['GET',new RegExp(`^/api/boards/${id}/activity$`),async(store,by,[board],request)=>{
+ ['GET',new RegExp(`^/api/boards/${id}$`,'i'),async(store,by,[board])=>[200,await store.board(by,board)]],
+ ['GET',new RegExp(`^/api/boards/${id}/activity$`,'i'),async(store,by,[board],request)=>{
   const asked=new URL(request.url??'/','http://plan-board').searchParams;
   const before=Number(asked.get('before'));
   return [200,await store.activity(by,board,{before:Number.isSafeInteger(before)&&before>0?before:undefined})];
  }],
- ['POST',new RegExp(`^/api/boards/${id}/lists$`),async(store,by,[board],request)=>[201,await store.addList(by,board,await bodyOf(request))]],
- ['PATCH',new RegExp(`^/api/lists/${id}$`),async(store,by,[list],request)=>[200,await store.changeList(by,list,await bodyOf(request))]],
- ['POST',new RegExp(`^/api/lists/${id}/cards$`),async(store,by,[list],request)=>[201,await store.addCard(by,list,await bodyOf(request))]],
- ['PATCH',new RegExp(`^/api/cards/${id}$`),async(store,by,[card],request)=>[200,await store.moveCard(by,card,await bodyOf(request))]],
+ ['POST',new RegExp(`^/api/boards/${id}/lists$`,'i'),async(store,by,[board],request)=>[201,await store.addList(by,board,await bodyOf(request))]],
+ ['PATCH',new RegExp(`^/api/lists/${id}$`,'i'),async(store,by,[list],request)=>[200,await store.changeList(by,list,await bodyOf(request))]],
+ ['POST',new RegExp(`^/api/lists/${id}/cards$`,'i'),async(store,by,[list],request)=>[201,await store.addCard(by,list,await bodyOf(request))]],
+ ['PATCH',new RegExp(`^/api/cards/${id}$`,'i'),async(store,by,[card],request)=>[200,await store.moveCard(by,card,await bodyOf(request))]],
 ];
 
 const server=createServer((request,response)=>{
@@ -147,7 +147,7 @@ const server=createServer((request,response)=>{
  const path=new URL(request.url??'/','http://plan-board').pathname;
  const reading=request.method==='GET'||request.method==='HEAD';
  if(reading&&path==='/') return response.writeHead(200,pageHeaders).end(request.method==='HEAD'?undefined:homePage(at));
- const board=/^\/b\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(path)?.[1];
+ const board=new RegExp(`^/b/${id}$`,'i').exec(path)?.[1]?.toLowerCase();
  if(reading&&board) return response.writeHead(200,pageHeaders).end(request.method==='HEAD'?undefined:boardPage(at,board));
  // Who the gate said the person is.
  if(reading&&path==='/api/me') return json(response,200,{person:at.person,company:at.company,role:at.role,language:at.language,version});

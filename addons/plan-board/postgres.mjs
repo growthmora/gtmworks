@@ -228,18 +228,18 @@ function dataRow(body,columns) {
 export function connectionPool(address,{size=4}={}) {
  /** @type {Connection[]} */
  const idle=[];
- /** @type {Array<(connection:Connection)=>void>} */
+ /** Who waits for a connection: given one when another is given back, or told why none could be opened. @type {Array<{resolve:(connection:Connection)=>void,reject:(error:unknown)=>void}>} */
  const waiting=[];
  let open=0;
  const take=async()=>{
   while(idle.length) { const connection=/** @type {Connection} */(idle.pop()); if(!connection.broken) return connection; open--; }
   if(open<size) { open++; try { return await openConnection(address); } catch(error) { open--; throw error; } }
-  return new Promise(resolve=>waiting.push(resolve));
+  return new Promise((resolve,reject)=>waiting.push({resolve,reject}));
  };
  const give=(/** @type {Connection} */ connection)=>{
-  if(connection.broken) { open--; const next=waiting.shift(); if(next) take().then(next,()=>{}); return; }
   const next=waiting.shift();
-  if(next) next(connection); else idle.push(connection);
+  if(connection.broken) { open--; if(next) take().then(next.resolve,next.reject); return; }
+  if(next) next.resolve(connection); else idle.push(connection);
  };
  /** @template T @param {(connection:Connection)=>Promise<T>} work @returns {Promise<T>} */
  const using=async work=>{ const connection=await take(); try { return await work(connection); } finally { give(connection); } };

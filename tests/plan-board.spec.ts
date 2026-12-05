@@ -25,7 +25,7 @@ const board='0b0a0000-0000-4000-8000-000000000001';
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  query(`insert into plan_board.boards(id,company_id,name,created_by) values ('${board}','${company}','Content plan','${viewer}');
-  insert into plan_board.lists(board_id,name,position,created_by) values ('${board}','Ideas',65536,'${viewer}'),('${board}','Doing',131072,'${viewer}'),('${board}','Done',196608,'${viewer}');`);
+  insert into plan_board.lists(company_id,board_id,name,position,created_by) values ('${company}','${board}','Ideas',2^47,'${viewer}'),('${company}','${board}','Doing',2^47+16384,'${viewer}'),('${company}','${board}','Done',2^47+32768,'${viewer}');`);
 });
 
 const inside=(page:Page)=>page.frameLocator('iframe');

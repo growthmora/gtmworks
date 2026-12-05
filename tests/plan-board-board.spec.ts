@@ -48,8 +48,8 @@ test('through the gate, every write of a board, a list and a Plan card is made a
   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body;
   const doing=(await call(request,'POST',`boards/${board}/lists`,{name:'In progress'})).body;
   const done=(await call(request,'POST',`boards/${board}/lists`,{name:'Done'})).body;
-  expect(done.position).toBeGreaterThan(doing.position);
-  expect(doing.position).toBeGreaterThan(ideas.position);
+  // Where they stand, as the REA reading records it (data-model.md): the first at 2^47, each next one 16384 on.
+  expect([ideas.position,doing.position,done.position]).toEqual([2**47,2**47+16384,2**47+2*16384]);
   // Renamed, moved first, archived and restored.
   expect((await call(request,'PATCH',`lists/${doing.id}`,{name:'Doing'})).body.name).toBe('Doing');
   expect((await call(request,'PATCH',`lists/${done.id}`,{position:ideas.position/2})).status).toBe(200);
@@ -103,6 +103,52 @@ test('through the gate, every write of a board, a list and a Plan card is made a
  } finally { await context.close(); }
 });
 
+test('through the gate, Plan cards dropped again and again into one gap stay where they were dropped, their list spread out again',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'One gap'})).body.id;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const first=(await call(request,'POST',`lists/${list}/cards`,{name:'First'})).body;
+  const last=(await call(request,'POST',`lists/${list}/cards`,{name:'Last'})).body;
+  // Each card is dropped just after the first, so the gap halves each time until two positions would come too close.
+  let lower=first.position as number, upper=last.position as number, spreadOut=0;
+  for(let n=1;n<=24;n++) {
+   const made=(await call(request,'POST',`lists/${list}/cards`,{name:`Card ${n}`,position:(lower+upper)/2})).body;
+   if(made.spreadOut) {
+    spreadOut++;
+    const cards=(await call(request,'GET',`boards/${board}`)).body.lists[0].cards as Array<{name:string,position:number}>;
+    lower=cards[0].position;
+   }
+   upper=made.position;
+  }
+  expect(spreadOut).toBeGreaterThan(0);
+  const cards=(await call(request,'GET',`boards/${board}`)).body.lists[0].cards as Array<{name:string,position:number}>;
+  expect(cards.map(card=>card.name)).toEqual(['First',...Array.from({length:24},(_,index)=>`Card ${24-index}`),'Last']);
+  expect(cards.every((card,index)=>index===0||card.position-cards[index-1].position>=1)).toBe(true);
+  // Spreading is not a person's change: the activity has the cards as they were made, and nothing else.
+  expect((await activity(request,board)).filter(entry=>entry.kind==='card.created')).toHaveLength(26);
+ } finally { await context.close(); }
+});
+
+test('the database keeps each Company to its own boards too: the Add-on\'s role reaches only the Company its transaction names',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Ours alone'})).body.id;
+  await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'});
+  const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
+  /** One statement as the Add-on's own role, in a transaction that names a Company (or none). */
+  const asAddon=(company:string|null,sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qtA'],
+   {encoding:'utf8',stdio:['pipe','pipe','pipe'],input:`begin; set local role plan_board;${company?` select set_config('plan_board.company','${company}',true);`:''}\n${sql};\nrollback;`}).trim().split('\n').at(-1);
+  const seen=`select (select count(*) from plan_board.boards where id='${board}')||'/'||(select count(*) from plan_board.lists where board_id='${board}')||'/'||(select count(*) from plan_board.activity where board_id='${board}')`;
+  expect(asAddon(rs,seen)).toBe('1/1/2');
+  expect(asAddon(aleem,seen)).toBe('0/0/0');
+  expect(asAddon(null,seen)).toBe('0/0/0');
+  // Nor can it write a row of another Company than the one it named.
+  expect(()=>asAddon(aleem,`insert into plan_board.boards(company_id,name,created_by) values ('${rs}','Theirs','${reviewer}')`)).toThrow(/row-level security/);
+ } finally { await context.close(); }
+});
+
 test('through the gate, a write that cannot be made is refused, and refused writes leave no activity',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const viewer=await signedIn(browser,'viewer@example.com');
@@ -112,6 +158,7 @@ test('through the gate, a write that cannot be made is refused, and refused writ
   const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
   const shut=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Shut'})).body.id;
   const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'A card'})).body.id;
+  const kept=(await call(page.request,'POST',`lists/${shut}/cards`,{name:'Kept'})).body.id;
   await call(page.request,'PATCH',`lists/${shut}`,{archived:true});
   const before=(await activity(page.request,board)).length;
   // Names: missing, empty, too long; a body that is not JSON.
@@ -131,6 +178,8 @@ test('through the gate, a write that cannot be made is refused, and refused writ
   expect((await call(page.request,'PATCH',`cards/${card}`,{list:shut,position:1})).body).toEqual({error:'listInvalid'});
   expect((await call(page.request,'PATCH',`cards/${card}`,{list:theirs,position:1})).body).toEqual({error:'listInvalid'});
   expect((await call(page.request,'POST',`lists/${shut}/cards`,{name:'No'})).status).toBe(404);
+  // Nor does one leave an archived list: it is out of the board until its list comes back.
+  expect((await call(page.request,'PATCH',`cards/${kept}`,{list,position:1})).status).toBe(404);
   // Nothing that does not exist.
   const none='0b0a0000-0000-4000-8000-00000000dead';
   for(const [method,path] of [['GET',`boards/${none}`],['POST',`boards/${none}/lists`],['PATCH',`lists/${none}`],['POST',`lists/${none}/cards`],['PATCH',`cards/${none}`]]) {
