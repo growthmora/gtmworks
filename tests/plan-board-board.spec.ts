@@ -816,6 +816,68 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
  });
 }
 
+test('an image still on its way when a Plan card closes lands in the description kept for it, and the card waits for it before saving; a mention of someone not on the board reads as the Markdown it is (#1373)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Described late'})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id as string;
+  let release=()=>{};
+  const held=new Promise<void>(resolve=>{ release=resolve; });
+  await context.route('**/plan/addon/api/cards/*/files?*',async route=>{ await held; await route.continue(); });
+  await page.goto(`${frame}/c/${card}`);
+  const inner=inside(page);
+  const open=inner.getByRole('dialog',{name:'Brief'});
+  await open.getByRole('button',{name:en.addDescription}).click();
+  const text=open.getByRole('textbox',{name:en.description});
+  await page.keyboard.type('Cover:\n');
+  const chooser=page.waitForEvent('filechooser');
+  await open.getByRole('button',{name:en.commandImage}).click();
+  await (await chooser).setFiles({name:'cover.png',mimeType:'image/png',buffer:pixel});
+  await expect(text).toHaveValue(/\]\(uploading-\d+\)$/);
+  // Closed and opened again while the image is on its way: the draft is kept, and it cannot be saved yet.
+  await open.getByRole('button',{name:en.closeCard}).click();
+  await inner.locator(`#canvas [data-card="${card}"]`).click();
+  await expect(open.getByText(en.draftKept)).toBeVisible();
+  await expect(open.getByRole('button',{name:en.save})).toBeDisabled();
+  // Once it is saved, its address takes the place of the line that held it, and the description saves as that.
+  release();
+  await expect(text).toHaveValue(/^Cover:\n!\[cover\.png\]\(files\/[0-9a-f-]{36}\)$/);
+  await open.getByRole('button',{name:en.save}).click();
+  await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].description).toMatch(/^Cover:\n!\[cover\.png\]\(files\/[0-9a-f-]{36}\)$/);
+  // Closed with the image on its way, it lands in the draft kept while the card is closed.
+  let releaseAgain=()=>{};
+  const heldAgain=new Promise<void>(resolve=>{ releaseAgain=resolve; });
+  await context.unroute('**/plan/addon/api/cards/*/files?*');
+  let arrived=0;
+  await context.route('**/plan/addon/api/cards/*/files?*',async route=>{ await heldAgain; await route.continue(); arrived++; });
+  await open.getByRole('button',{name:en.edit,exact:true}).click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('\n');
+  const second=page.waitForEvent('filechooser');
+  await open.getByRole('button',{name:en.commandImage}).click();
+  await (await second).setFiles({name:'back.png',mimeType:'image/png',buffer:pixel});
+  await open.getByRole('button',{name:en.closeCard}).click();
+  releaseAgain();
+  await expect.poll(()=>arrived).toBe(1);
+  await inner.locator(`#canvas [data-card="${card}"]`).click();
+  await expect(text).toHaveValue(/\n!\[back\.png\]\(files\/[0-9a-f-]{36}\)$/);
+  await expect(open.getByRole('button',{name:en.save})).toBeEnabled();
+  await page.keyboard.press('Escape');
+  // A mention is one of the board's people; one who is not reads as what was written.
+  const ghost='20000000-0000-0000-0000-0000000000ff';
+  expect((await call(request,'PATCH',`cards/${card}`,{description:`Ask [@Ghost](mention:${ghost})`})).status).toBe(200);
+  await page.goto(`${frame}/c/${card}`);
+  const shown=inside(page).getByRole('dialog',{name:'Brief'}).locator('.markdown');
+  await expect(shown).toHaveText(`Ask [@Ghost](mention:${ghost})`);
+  await expect(shown.locator('.mention')).toHaveCount(0);
+ } finally {
+  await context.unroute('**/plan/addon/api/cards/*/files?*');
+  await context.close();
+ }
+});
+
 test('through the gate, a Plan card keeps its members, labels and dates when its list is copied or moved to another board, a label taking the one of its name and colour there (#1372, #1380)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;

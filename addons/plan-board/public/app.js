@@ -1031,6 +1031,9 @@
     const { read: readMarkdown, emoji } = globalThis.planBoardMarkdown;
     /** What is being written in each card's description, by the card's id. */
     const drafts = new Map();
+    // The images on their way to each card, so a card closed and opened again still waits for them before it saves.
+    const uploading = new Map();
+    let uploaded = 0;
     /** The open card's description editor while it is open: kept whole across the card being drawn again. */
     let describing = null;
     const largestImage = 10 * 1024 * 1024;
@@ -1050,8 +1053,10 @@
           // An image opens whole from its own link, but inside a link, which it is then part of.
           case 'image': { const image = el('img', { src: piece.src, alt: piece.alt, loading: 'lazy' });
             return linked ? image : el('a', { href: piece.src, target: '_blank', rel: 'noopener noreferrer', class: 'image' }, image); }
-          // A mention names the person as the board knows them now, else as written.
-          case 'mention': return el('bdi', { class: 'mention', 'data-person': piece.person, text: `@${board.people.find(one => one.id === piece.person)?.name ?? piece.name}` });
+          // A mention names one of the board's people as the board knows them now.
+          case 'mention': { const person = board.people.find(one => one.id === piece.person);
+            // Only one of the board's people is a mention; any other reads as the Markdown it is.
+            return person ? el('bdi', { class: 'mention', 'data-person': piece.person, text: `@${person.name}` }) : `[@${piece.name}](mention:${piece.person})`; }
           default: return null;
         }
       });
@@ -1095,7 +1100,7 @@
     function stopDescribing(save) {
       if (!describing) return;
       const { card: id, area } = describing;
-      if (save && describing.uploads > 0) { say(t('imagesUploading')); return; }
+      if (save && uploading.get(id) > 0) { say(t('imagesUploading')); return; }
       drafts.delete(id);
       describing = null;
       const found = cardOf(id);
@@ -1143,7 +1148,8 @@
         restored ? el('p', { class: 'hint draft', text: t('draftKept') }) : null,
         el('p', { class: 'hint', text: t('descriptionHint') }),
         el('div', { class: 'row' }, save, el('button', { type: 'button', text: t('cancel'), onclick: () => stopDescribing(false) })));
-      const editor = { card: id, area, root, uploads: 0, suggest: null };
+      const editor = { card: id, area, root, suggest: null, settle: null };
+      save.disabled = uploading.get(id) > 0;
       describing = editor;
 
       /** What is typed is kept, and what is typed before the caret may open a list of suggestions. */
@@ -1242,7 +1248,16 @@
       }
 
       // ---------- images: pasted, dropped or chosen ----------
-      let uploaded = 0;
+      /** Puts an image's address, or nothing if it was not saved, where the line saying it was on its way is. */
+      editor.settle = (waiting, now) => {
+        save.disabled = uploading.get(id) > 0;
+        const at = area.value.indexOf(waiting);
+        if (at === -1) return;
+        const caret = [area.selectionStart, area.selectionEnd];
+        put(at, at + waiting.length, now);
+        const moved = position => position >= at + waiting.length ? position - waiting.length + now.length : position;
+        area.setSelectionRange(moved(caret[0]), moved(caret[1]));
+      };
       function upload(files) {
         for (const file of files) {
           if (!imageTypes.includes(file.type)) { say(t('imageOnly')); continue; }
@@ -1252,21 +1267,15 @@
           const waiting = `![${t('uploadingImage', name)}](uploading-${++uploaded})`;
           const { selectionStart: from, selectionEnd: to } = area;
           put(from, to, waiting);
-          editor.uploads++;
+          uploading.set(id, (uploading.get(id) ?? 0) + 1);
           save.disabled = true;
           write('POST', `cards/${id}/files?name=${encodeURIComponent(file.name || 'image')}`, file).then(made => {
-            editor.uploads--;
-            save.disabled = editor.uploads > 0;
-            // The editor left meanwhile (saved, cancelled or the card closed): the image is the card's file, and the text
-            // that was let go stays let go.
-            if (describing !== editor) return;
-            const at = area.value.indexOf(waiting);
-            if (at === -1) return;
-            const caret = [area.selectionStart, area.selectionEnd];
+            uploading.set(id, uploading.get(id) - 1);
             const now = made ? `![${name}](${made.address})` : '';
-            put(at, at + waiting.length, now);
-            const moved = position => position >= at + waiting.length ? position - waiting.length + now.length : position;
-            area.setSelectionRange(moved(caret[0]), moved(caret[1]));
+            // In the card's editor if it is open, else in the draft kept while the card was closed; text that was
+            // saved or let go meanwhile is left as it is.
+            if (describing?.card === id) describing.settle(waiting, now);
+            else if (drafts.has(id)) drafts.set(id, drafts.get(id).replace(waiting, () => now));
           });
         }
       }
