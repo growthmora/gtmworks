@@ -128,15 +128,18 @@
     };
     let pending = 0;
     /**
-     * A list or a Plan card added on the page gets its id once saved, here and on the page, and the position the store
-     * gave it unless it was moved meanwhile. Nothing else: a change made to it meanwhile (a rename, an archive) is
-     * already on the page and queued after this, so the answer must not undo it.
+     * A list or a Plan card added on the page gets its id and its position once saved, here and on the page. Nothing
+     * else: a change made to it meanwhile (a rename, an archive) is already on the page and queued after this, so the
+     * answer must not undo it.
+     *
+     * The page keeps the order of lists and Plan cards by where they stand in its arrays; `position` is only ever what
+     * the store saved. A write works out the number it sends from its neighbours' saved positions when its turn comes,
+     * so a move made later on the page never shifts one queued before it.
      */
     const saved = (item, made, attribute) => {
       const was = item.id;
       item.id = made.id;
-      if (item.position === item.guessed) item.position = made.position;
-      delete item.guessed;
+      item.position = made.position;
       for (const name of attribute === 'card' ? ['data-card'] : ['data-list', 'data-cards']) {
         for (const element of canvas.querySelectorAll(`[${name}="${was}"]`)) element.setAttribute(name, made.id);
       }
@@ -239,13 +242,13 @@
         if (!name) return text.focus();
         const at = composer.after;
         const index = at === 'end' ? list.cards.length : at === null ? 0 : list.cards.findIndex(card => card.id === at) + 1;
-        const position = between(list.cards[index - 1]?.position, list.cards[index]?.position);
-        const card = { id: `pending-${++pending}`, list: list.id, name, position, guessed: position };
+        const previous = list.cards[index - 1], next = list.cards[index];
+        const card = { id: `pending-${++pending}`, list: list.id, name };
         list.cards.splice(index, 0, card);
         if (at !== 'end') composer.after = card.id;
         draft = '';
         draw('.composer textarea');
-        write('POST', () => `lists/${list.id}/cards`, () => at === 'end' ? { name, at: 'end' } : at === null ? { name, at: 'top' } : { name, position: card.position })
+        write('POST', () => `lists/${list.id}/cards`, () => at === 'end' ? { name, at: 'end' } : at === null ? { name, at: 'top' } : { name, position: between(previous?.position, next?.position) })
           .then(made => { if (made) saved(card, made, 'card'); });
       };
       const close = () => { composer = null; draft = ''; draw(`[data-list="${list.id}"] .add-card`); };
@@ -267,10 +270,8 @@
         const name = input.value.trim();
         if (!name) return input.focus();
         listDraft = '';
-        // After every list of the board, archived ones too, as the store puts it.
-        const last = [...board.lists, ...board.archivedLists].reduce((most, one) => Math.max(most, one.position), -Infinity);
-        const position = between(last === -Infinity ? undefined : last, undefined);
-        const list = { id: `pending-${++pending}`, name, position, guessed: position, archivedAt: null, cards: [] };
+        // The store puts it after every list of the board, and says where.
+        const list = { id: `pending-${++pending}`, name, archivedAt: null, cards: [] };
         board.lists.push(list);
         draw('.add-list input');
         write('POST', `boards/${board.id}/lists`, { name }).then(made => { if (made) saved(list, { ...made, cards: list.cards }, 'list'); });
@@ -293,7 +294,12 @@
       list.archivedAt = archived ? new Date().toISOString() : null;
       if (!archived) list.cards ??= [];
       to.push(list);
-      board.lists.sort((a, b) => a.position - b.position);
+      // A restored list goes back among the open ones where its saved position puts it.
+      if (!archived) {
+        board.lists.splice(board.lists.indexOf(list), 1);
+        const index = board.lists.findIndex(one => one.position > list.position);
+        board.lists.splice(index === -1 ? board.lists.length : index, 0, list);
+      }
       draw();
       const changed = await write('PATCH', () => `lists/${list.id}`, { archived });
       // A restored list comes back with its Plan cards, read again once no write waits.
@@ -389,14 +395,12 @@
       const unmoved = from.id === to && from.cards.indexOf(card) === index;
       if (unmoved) return draw();
       from.cards.splice(from.cards.indexOf(card), 1);
-      card.position = between(before?.position, after?.position); card.list = to;
+      card.list = to;
       target.cards.splice(index, 0, card);
       draw();
-      // The position is worked out again when the write's turn comes, from the neighbours as saved by then.
-      write('PATCH', () => `cards/${card.id}`, () => {
-        card.position = between(before?.position, after?.position);
-        return { list: target.id, position: card.position };
-      });
+      // The position is worked out when the write's turn comes, from the neighbours' saved positions.
+      write('PATCH', () => `cards/${card.id}`, () => ({ list: target.id, position: between(before?.position, after?.position) }))
+        .then(made => { if (made) card.position = made.position; });
     }
     function dropList(source) {
       const id = source.dataset.list;
@@ -406,14 +410,11 @@
       if (board.lists.indexOf(list) === index) return draw();
       const others = board.lists.filter(one => one !== list);
       const before = others.find(one => one.id === order[index - 1]), after = others.find(one => one.id === order[index + 1]);
-      list.position = between(before?.position, after?.position);
       board.lists.splice(board.lists.indexOf(list), 1);
       board.lists.splice(index, 0, list);
       draw();
-      write('PATCH', () => `lists/${list.id}`, () => {
-        list.position = between(before?.position, after?.position);
-        return { position: list.position };
-      });
+      write('PATCH', () => `lists/${list.id}`, () => ({ position: between(before?.position, after?.position) }))
+        .then(made => { if (made) list.position = made.position; });
     }
 
     // ---------- moving through a wide board ----------

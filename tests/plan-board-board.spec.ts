@@ -326,6 +326,36 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
  });
 }
 
+test('moves made while an earlier write is still on its way are each saved where they were dropped',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:2200,height:800});
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Queued moves'})).body.id;
+  for(const name of ['A','B','C','D','E','F']) await call(page.request,'POST',`boards/${board}/lists`,{name});
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await expect.poll(()=>listNames(inner)).toEqual(['A','B','C','D','E','F']);
+  // Every list change takes a while to reach the Add-on, so the moves below wait behind the rename.
+  await context.route('**/plan/addon/api/lists/**',async route=>{ if(route.request().method()==='PATCH') await new Promise(resolve=>setTimeout(resolve,2000)); await route.continue(); });
+  await inner.getByRole('button',{name:fill(en.renameList,'D')}).click();
+  await inner.getByRole('textbox',{name:en.listName}).fill('D2');
+  await inner.getByRole('textbox',{name:en.listName}).press('Enter');
+  const head=(name:string)=>middle(inner.locator('.list',{has:inner.locator(`.list-name:text-is("${name}")`)}).locator('.list-head'));
+  // F between A and B, then B after E, both before the rename is saved.
+  const b=await head('B');
+  await drag(page,await head('F'),{x:b.box.x+10,y:b.y});
+  await expect.poll(()=>listNames(inner)).toEqual(['A','F','B','C','D2','E']);
+  const e=await head('E');
+  await drag(page,await head('B'),{x:e.box.x+e.box.width-10,y:e.y});
+  await expect.poll(()=>listNames(inner)).toEqual(['A','F','C','D2','E','B']);
+  await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists.map((list:{name:string})=>list.name),{timeout:20000})
+   .toEqual(['A','F','C','D2','E','B']);
+  await context.unroute('**/plan/addon/api/lists/**');
+  await page.reload();
+  await expect.poll(()=>listNames(inside(page))).toEqual(['A','F','C','D2','E','B']);
+ } finally { await context.close(); }
+});
+
 test('a press that closes a list menu or ends a rename still does what was pressed, and authored names keep their own direction',async({browser})=>{
  query(`update public.people set language='ar' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
