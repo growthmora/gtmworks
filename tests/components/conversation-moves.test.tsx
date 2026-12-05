@@ -88,6 +88,10 @@ test('only messages drawn after the last one the reader had count, never their o
  expect(newBelow(seen, [m(1, true), m(2)])).toBe(0);
  expect(newBelow(seen, [m(0), m(1, true), m(2), m(3, true), m(4), m(5)])).toBe(2);
  expect(newBelow(seen, [m(9)]), 'none of what they had is drawn').toBe(0);
+ // A live reply they had is drawn again as the stored reply when its Turn ends: the same reply, not a new one.
+ expect(newBelow(new Set([1, 2]), [m(1, true), m(3)], 2), 'the live reply stored').toBe(0);
+ expect(newBelow(new Set([1, 2]), [m(1, true), m(3), m(4)], 2), 'and one more after it').toBe(1);
+ expect(newBelow(new Set([1, 2]), [m(1, true), m(2), m(4)], 2), 'still live').toBe(1);
 });
 
 for (const [language, rail, mark] of [['en', 'Your prompts in this Conversation', /^Prompt 2 of 4, \d\d:\d\d.*: Prompt 2: draft part 2 of the plan$/], ['ar', 'رسايلك في المحادثة دي', /^رسالتك 2 من 4، .+: Prompt 2: draft part 2 of the plan$/]] as const) test(`in ${language} a Conversation of four prompts has a rail with one mark per prompt, named by its number, time and first line; three prompts have none`, async () => {
@@ -236,21 +240,29 @@ test('under reduced motion a jump lands at once and nothing rings', async () => 
 });
 
 // During a live Turn the Agent's reply is drawn as its own turn before the Engine stores it: it counts as it starts.
-test('scrolled up during a live Turn, the reply being written counts as a new message, and the count is spoken', async () => {
+test('scrolled up during a live Turn, the reply being written counts as a new message, the count is spoken, and the stored reply is the same message', async () => {
  await page.viewport(1440, 800);
  const box = createRef<HTMLDivElement>();
  const turn = (key: string, author: 'person' | 'agent') => <li key={key} className="turn" data-author={author} style={{ height: '900px' }}>{key}</li>;
- const drawn = (live: boolean) => <LanguageProvider language="en"><div className="gw" style={{ height: '800px', display: 'grid' }}>
+ const drawn = (live: 'none' | 'live' | 'stored') => <LanguageProvider language="en"><div className="gw" style={{ height: '800px', display: 'grid' }}>
   <TranscriptMoves box={box} messages={[]} hasOlder={false} older={async () => false}><div className="transcript" ref={box} style={{ overflowY: 'auto' }}><div className="transcript__col"><ol className="turns">
-   {turn('p1', 'person')}{turn('a1', 'agent')}{turn('p2', 'person')}{live && turn('live', 'agent')}
+   {turn('p1', 'person')}{turn('a1', 'agent')}{turn('p2', 'person')}{live === 'live' && <li key="live" className="turn" data-author="agent" data-live="" style={{ height: '900px' }}>live</li>}{live === 'stored' && <>{turn('a2', 'agent')}{turn('a3', 'agent')}</>}
   </ol></div></div></TranscriptMoves></div></LanguageProvider>;
- const screen = await render(drawn(false));
+ const screen = await render(drawn('none'));
  const view = box.current!;
  scrollTo(view, 0);
  await expect.element(screen.getByRole('button', { name: 'Scroll to bottom', exact: true })).toBeVisible();
- await screen.rerender(drawn(true));
+ await screen.rerender(drawn('live'));
  await expect.element(screen.getByRole('button', { name: 'Scroll to bottom, 1 new message' })).toBeVisible();
  await expect.poll(() => [...screen.container.querySelectorAll('[aria-live]')].map(region => region.textContent)).toContain('1 new message');
+ // Back at the end, then up again while the reply is still being written: it is one they had. Its Turn ends, the stored
+ // reply takes the live one's place and one more message lands under it: only that one is new.
+ scrollTo(view, view.scrollHeight);
+ await expect.element(screen.getByRole('button', { name: /^Scroll to bottom/ })).not.toBeInTheDocument();
+ scrollTo(view, 0);
+ await expect.element(screen.getByRole('button', { name: 'Scroll to bottom', exact: true })).toBeVisible();
+ await screen.rerender(drawn('stored'));
+ await expect.element(screen.getByRole('button', { name: 'Scroll to bottom, 1 new message' })).toBeVisible();
 });
 
 test('a rail of forty prompts stays inside the pane, keeps the prompt in view in sight, and its card shows beside the mark under the pointer', async () => {

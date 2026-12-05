@@ -23,9 +23,9 @@ export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefO
  const {c}=useConversationText(); const {language}=useI18n(); const zone=useZone();
  const prompts=useMemo(()=>promptsOf(messages),[messages]);
  const [place,setPlace]=useState<Place>({current:null,kept:null,away:false});
- // What the transcript drew when the reader went away from the end, and how many messages it drew below since: its own
- // turns, so a running Turn's live reply counts as it starts.
- const seen=useRef<ReadonlySet<Element>|null>(null);
+ // What the transcript drew when the reader went away from the end (the running Turn's live reply among it), and how many
+ // messages it drew below since: its own turns, so a live reply counts as it starts.
+ const seen=useRef<{turns:ReadonlySet<Element>,live?:Element}|null>(null);
  const [fresh,setFresh]=useState(0);
  const [said,setSaid]=useState('');
  const [sheet,setSheet]=useState(false);
@@ -56,8 +56,8 @@ export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefO
   }
   const turns=[...view.querySelectorAll<HTMLElement>('.turns > li')];
   if(!now.away) seen.current=null;
-  else seen.current??=new Set(turns);
-  setFresh(seen.current?newBelow(seen.current,turns.map(turn=>({key:turn,mine:turn.dataset.author==='person'}))):0);
+  else seen.current??={turns:new Set(turns),live:turns.find(turn=>'live' in turn.dataset)};
+  setFresh(seen.current?newBelow(seen.current.turns,turns.map(turn=>({key:turn,mine:turn.dataset.author==='person'})),seen.current.live):0);
  };
  // The page's newest measure and landing, for the listeners and frames that outlive a render.
  const latest=useRef<{measure:()=>void,land:(id:number)=>void}>({measure,land:()=>{}});
