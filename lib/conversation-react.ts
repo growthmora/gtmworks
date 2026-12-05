@@ -14,7 +14,7 @@ type Refused={error:string,status:number};
 // row (docs/engine-probes/message-reactions.md). The Engine refuses a row that is not that session's, so no page reacts
 // on another person's messages. gtmworks stores nothing of it, and it starts no Turn: the Agent hears of it at the start
 // of its next one. Only a Company whose Turns run on the Engine's socket takes one; the session is opened there, never
-// made. The answer is the person's own and the Agent's reaction on the row now, as the Engine answered.
+// made. The answer is the person's own reaction on the row now, as the Engine answered.
 export async function reactToReply(db:Database,{company,conversation,row,reaction}:{company:string,conversation:string,row:number,reaction:Reaction|null}):Promise<{mine:Reaction|null,agent:Reaction|null}|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
@@ -30,5 +30,6 @@ export async function reactToReply(db:Database,{company,conversation,row,reactio
  const done=await target.engine.turns.react({conversation,row,emoji:reaction?emojiOf(reaction):null});
  if(done.state==='missing') return {error:'conversationNotFound',status:404};
  if(done.state!=='reacted') return {error:'conversationEngineNotReached',status:502};
- return rowReactions({reactions:done.reactions})??{mine:null,agent:null};
+ // An Agent reacts only to the person's message, so none is drawn under its reply (conversation-messages.ts, reactionOn).
+ return {mine:rowReactions({reactions:done.reactions})?.mine??null,agent:null};
 }

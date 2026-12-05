@@ -18,7 +18,7 @@ managed configuration turns it on for every profile (`scripts/engine-managed.yml
 when its source is the Desktop (`tui_gateway/agent_factory.py` `_gui_surface_toolsets`), and which ADR 0042 keeps off
 for every Agent (`agent.disabled_toolsets`). The probe found it offered neither on a session gtmworks makes nor on one
 made with `source: desktop` (section 4). What the Engine keeps of an Agent's reaction is still read and shown by
-gtmworks wherever the Engine has one; whether to give Agents the tool is written on #1460 for Omar.
+gtmworks on the person's message, where the tool puts it; whether to give Agents the tool is written on #1492 for Omar.
 
 Measured on 2026-12-05 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
 the image `scripts/engine-template.yml` pins, unmodified, on a throwaway Engine with the fake model of `engine-stack/`, on

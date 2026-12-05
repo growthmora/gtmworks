@@ -107,8 +107,10 @@ const rowOf=(message?:SessionMessage)=>{
 const reactionOn=(message:SessionMessage|undefined,whose:'reply'|'person'):{reaction?:ConversationMessage['reaction']}=>{
  const held=rowReactions(message?.display_metadata);
  if(whose==='person') return held?.agent?{reaction:{mine:null,agent:held.agent}}:{};
+ // An Agent reacts only to the person's message (design-reference-conversation/NOTES.md, "Reactions"): under a reply
+ // only the person's own is drawn.
  const row=rowOf(message);
- return row===null&&!held?{}:{reaction:{...(row!==null?{row}:{}),mine:held?.mine??null,agent:held?.agent??null}};
+ return row===null&&!held?.mine?{}:{reaction:{...(row!==null?{row}:{}),mine:held?.mine??null,agent:null}};
 };
 // Whether an Agent's message is a reply a person reads: words, or a file it names.
 const hasReply=(message:SessionMessage|undefined,profile:string)=>{ const {body,paths}=messageParts(message,profile); return !!body.trim()||paths.length>0; };

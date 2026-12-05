@@ -8,8 +8,8 @@ import { signIn } from './sign-in';
 // #1492: reactions on a message of a private Conversation whose Turns run on the Engine's socket. The person reacts to
 // their Agent's reply with one of the six, replaces it, takes it off, and finds it again after a reload: the Engine keeps
 // it on the reply's own row (docs/engine-probes/message-reactions.md), which the fake Engine here keeps as the probe
-// recorded. The Agent's own reaction, which the Engine keeps on the same rows, shows with its face and cannot be
-// pressed. Another Member cannot react in someone else's Conversation, and a Company whose Turns are not on the socket
+// recorded. The Agent's own reaction, which the Engine keeps on the person's message, shows with its face and cannot
+// be pressed. Another Member cannot react in someone else's Conversation, and a Company whose Turns are not on the socket
 // shows what the Engine keeps and offers no React. No step waits a fixed time.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
@@ -102,7 +102,7 @@ test('a person reacts to the reply, replaces it, takes it off, and each is where
  await expect.poll(()=>held(replyRow(conversation))).toEqual([]);
 });
 
-test('the Agent\'s own reaction to the person\'s message, and to its reply, shows with its face and cannot be pressed',async({page})=>{
+test('the Agent\'s own reaction to the person\'s message shows with its face and cannot be pressed, and none is drawn under its reply',async({page})=>{
  test.setTimeout(120000);
  const {conversation,reply}=await answered(page);
  // Where the Engine's own reaction tool writes it: the row, under the Agent's author (the probe's line 1.6).
@@ -114,7 +114,8 @@ test('the Agent\'s own reaction to the person\'s message, and to its reply, show
  const sent=page.locator('.msg[data-author=person]');
  await expect(sent.getByRole('img',{name:'Ads reacted: Good'})).toBeVisible({timeout:20000});
  await expect(sent.getByRole('button',{name:/reaction/})).toHaveCount(0);
- await expect(reply.getByRole('img',{name:'Ads reacted: Looking'})).toBeVisible();
+ // An Agent reacts only to the person's message: under its reply only the person's own is drawn.
+ await expect(reply.locator('.rx--agent')).toHaveCount(0);
  await expect(reply.getByRole('button',{name:'Your reaction: Idea. Press to remove it'})).toBeVisible();
  // The person's own message offers no React: a reaction is for someone else's words.
  await expect(sent.getByRole('button',{name:'React',exact:true})).toHaveCount(0);
@@ -137,11 +138,13 @@ test('where a Company\'s Turns are not on the socket, what the Engine keeps show
  test.setTimeout(120000);
  const {conversation,reply}=await answered(page);
  const answer=replyRow(conversation);
- answer.display_metadata={...answer.display_metadata,reactions:[{emoji:'✅',author:'user'},{emoji:'👍',author:'agent'}]};
+ answer.display_metadata={...answer.display_metadata,reactions:[{emoji:'✅',author:'user'}]};
+ const person=rowsOf(conversation).find(row=>row.role==='user')!;
+ person.display_metadata={...person.display_metadata,reactions:[{emoji:'👍',author:'agent'}]};
  query(`update public.companies set conversation_socket=false where id='${company}'`);
  try {
   await page.reload();
-  await expect(reply.getByRole('img',{name:'Ads reacted: Good'})).toBeVisible({timeout:20000});
+  await expect(page.locator('.msg[data-author=person]').getByRole('img',{name:'Ads reacted: Good'})).toBeVisible({timeout:20000});
   await expect(reply.locator('[data-mine]')).toHaveCount(0);
   await expect(reply.getByRole('button',{name:'React',exact:true})).toHaveCount(0);
  } finally { query(`update public.companies set conversation_socket=true where id='${company}'`); }
