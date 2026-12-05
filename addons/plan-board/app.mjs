@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cameThroughGate, uuid, visitor, visitorPath } from './contract.mjs';
+import { adminsAlone, cameThroughGate, uuid, visitor, visitorPath } from './contract.mjs';
 import { frameReader } from './frames.mjs';
 import { Refused } from './refused.mjs';
 
@@ -311,8 +311,7 @@ export function planBoardServer({key,store}) {
   return Buffer.concat([head,payload]);
  }
  const largestFrame=64*1024;
- // Changes of a board its Admins alone see, and changes that may narrow who reads it or what they may do on it.
- const adminsAlone=new Set(['link.made','link.deleted','join.asked','join.declined']);
+ // Changes that may narrow who reads a board or what they may do on it (its Admins alone are told of what adminsAlone names).
  const narrowing=new Set(['board.visibility','member.role','member.removed','member.left']);
  // A page that stopped reading is closed once this much waits for it, so it holds no more of the Add-on's memory; the
  // page opens another socket and reads the board again.
@@ -353,7 +352,7 @@ export function planBoardServer({key,store}) {
    // another, and is let in, and told its role, as it is now.
    const unwatch=board?/** @type {BoardStore} */(store).watch(board.id,{
     change:({entry,page,spreadOut})=>{
-     if(adminsAlone.has(entry.kind)&&board.role!=='admin') return;
+     if(adminsAlone.includes(entry.kind)&&board.role!=='admin') return;
      send({kind:'change',id:entry.id,own:Boolean(ownPage)&&page===ownPage,entry,...(spreadOut?{spreadOut}:{})});
      if(narrowing.has(entry.kind)&&!socket.destroyed) socket.end(frame(8,Buffer.from([0x03,0xe8])));
     },

@@ -245,6 +245,12 @@ test('through the gate, an Admin invites by name or email, changes roles, remove
   expect(kinds.map(one=>one.kind)).toEqual(['board.created','member.added','member.added','member.role','member.role','member.left','member.left','member.added',
    'member.removed','link.made','link.made','link.made','member.joined','member.joined','link.deleted','join.asked','member.added','member.removed','join.asked','join.declined']);
   expect(kinds.find(one=>one.kind==='member.left')?.person).toBe(people.manager);
+  // The board's invite links and requests to join are its Admins' alone: the activity its Member and its Observer read
+  // holds every other entry, and none of those.
+  const adminsAlone=['link.made','link.deleted','join.asked','join.declined'];
+  const read=async(who:APIRequestContext)=>((await call(who,'GET',`boards/${board}/activity`)).body as Array<{kind:string}>).map(one=>one.kind).reverse();
+  expect(await read(admin.request)).toEqual(kinds.map(one=>one.kind));
+  for(const who of [manager.request,viewer.request]) expect(await read(who)).toEqual(kinds.map(one=>one.kind).filter(kind=>!adminsAlone.includes(kind)));
 
   // Only who acts as Admin keeps a board its Admin: a Company Viewer given Admin before they were one acts as an
   // Observer, is listed so, and does not let the last real Admin go. A Company Administrator on the board acts as its

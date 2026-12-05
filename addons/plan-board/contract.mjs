@@ -27,6 +27,11 @@ const roles=Object.freeze(['viewer','contributor','manager','owner']);
  * Add-on serves them a public board's page and its read alone.
  */
 export const visitor='visitor';
+/**
+ * The activity a board's Admins alone are told of (#1370): its invite links and the requests to join it. Its other readers
+ * read the rest of its activity, on its socket and in its activity read alike.
+ */
+export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined']);
 const themes=new Set(['light','dark','device']);
 /** An id as Postgres writes a uuid. */
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

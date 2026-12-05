@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { uuid } from './contract.mjs';
+import { adminsAlone, uuid } from './contract.mjs';
 import { Refused } from './refused.mjs';
 
 // The Plan board's data (#1367, ADR 0045 item 2): a schema of its own in gtmworks's database, `plan_board`, reached by the
@@ -673,8 +673,10 @@ export function boardStore(url) {
    */
   activity:(by,boardId,{before,limit=50}={})=>inCompany(by.company,async db=>{
    const board=await readBoard(db,by,boardId);
+   // Its invite links and requests to join are left out for anyone but its Admins, as its socket leaves them out.
    return db.query(`select ${entryColumns} from plan_board.activity a
-    where a.board_id=$1 and ($2::bigint is null or a.id<$2) order by a.id desc limit $3`,[board.id,before??null,Math.min(Math.max(limit,1),200)]);
+    where a.board_id=$1 and ($2::bigint is null or a.id<$2) and a.kind<>all($4::text[]) order by a.id desc limit $3`,
+   [board.id,before??null,Math.min(Math.max(limit,1),200),board.role==='admin'?[]:adminsAlone]);
   }),
 
   // ---------- who is on a board, and who may see it (#1370) ----------
