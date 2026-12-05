@@ -136,12 +136,37 @@ test('a prompt pressed while the messages before the oldest are read is where th
  await expect.poll(() => reads).toEqual([0, 8]);
  await marks.nth(2).click();
  await expect.poll(() => Math.abs(below(view, 50) - pad), { timeout: landing }).toBeLessThan(1);
+ // The scroll's last event comes a frame after it lands; the place it keeps is taken from that event.
+ await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
  release();
  await expect.poll(() => marks.all().length).toBe(6);
  // Two frames: the one a landing left waiting would take, and one after it.
  await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
  expect(screen.container.querySelector('.transcript-pane > [aria-live]')?.textContent).toMatch(/Prompt 5: draft part 5/);
  expect(Math.abs(below(view, 50) - pad), 'kept where it landed, to the whole pixel the page is put back by').toBeLessThanOrEqual(1);
+});
+
+test('messages landing at the end while the messages before the oldest are read leave the prompt in view where it is, then and once the page lands', async () => {
+ pageSize = 8;
+ let release = () => {};
+ held = new Promise(resolve => { release = resolve; });
+ const { screen, transcript } = await open(talk(6));
+ const view = transcript();
+ const pad = parseFloat(getComputedStyle(view).paddingTop);
+ const marks = screen.getByRole('navigation', { name: 'Your prompts in this Conversation' }).getByRole('button');
+ await marks.first().click();
+ await expect.poll(() => reads).toEqual([0, 8]);
+ await marks.nth(2).click();
+ await expect.poll(() => Math.abs(below(view, 50) - pad), { timeout: landing }).toBeLessThan(1);
+ session = [...session, { id: 71, author: 'agent', author_name: 'Mira', body: long(7), created_at: at(59) }];
+ await expect.poll(() => { window.dispatchEvent(new Event('focus')); return view.querySelectorAll('.turns > li').length; }, { timeout: 3000 }).toBe(9);
+ expect(Math.abs(below(view, 50) - pad), 'a message drawn at the end moves nothing above it').toBeLessThanOrEqual(1);
+ // The scroll's last event comes a frame after it lands; the place it keeps is taken from that event.
+ await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+ release();
+ await expect.poll(() => marks.all().length).toBe(6);
+ await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+ expect(Math.abs(below(view, 50) - pad), 'the page drawn above keeps it where it is').toBeLessThanOrEqual(1);
 });
 
 test('Scroll to bottom pressed while the messages before the oldest are read keeps the reader at the end once they land', async () => {
@@ -157,6 +182,8 @@ test('Scroll to bottom pressed while the messages before the oldest are read kee
  await screen.getByRole('button', { name: 'Scroll to bottom', exact: true }).click();
  const fromEnd = () => view.scrollHeight - view.scrollTop - view.clientHeight;
  await expect.poll(fromEnd, { timeout: landing }).toBeLessThan(2);
+ // The scroll's last event comes a frame after it lands; the place it keeps is taken from that event.
+ await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
  release();
  await expect.poll(() => marks.all().length).toBe(6);
  await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
