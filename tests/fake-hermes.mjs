@@ -1435,7 +1435,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(settings.sessionDeleteStatus) return send(response,settings.sessionDeleteStatus,{error:{message:'Service unavailable'}});
     if(settings.unknownProfiles.includes(owner)) return send(response,404,{error:'Unknown or unconfigured profile'});
     if(settings.sessions.get(id)?.profile!==owner) return send(response,404,{error:{message:`Session not found: ${id}`,code:'session_not_found'}});
-    // A socket Turn holds the same turn lease as a Run (agent/turn_facade_lease.py: both run run_conversation).
+    // A socket Turn holds the same turn lease as a Run (conversation-socket.md, 10.6 and 10.7).
     if(settings.sessionsBusy.has(`${owner}:${id}`)||[...settings.chat.live.values()].some(chat=>chat.stored===id&&chat.running)) return send(response,409,{error:{message:`session '${id}' (or a delegate child) has an active turn lease or compression lock`,code:'session_active_turn'}});
     settings.sessions.delete(id); settings.sessionTitles.delete(`${owner}:${id}`); settings.archivedSessions.delete(`${owner}:${id}`);
     return send(response,200,{object:'hermes.session.deleted',id,deleted:true});

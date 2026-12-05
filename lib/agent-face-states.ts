@@ -33,7 +33,7 @@ const placeOf=(row:Row):FailurePlace|null=>row.failed_conversation?{conversation
 // Company, merged in: an Agent whose Routine runs is working unless something waits on the reader, and the database's
 // state says everything else. An answer older than two minutes counts as none (lib/running-routines.mjs).
 // A private Conversation's Turn on the Engine's socket (#1485, ADR 0046) is work as a Conversation's Run is: its row holds
-// no Run, so the Turns this server holds open on the Company's Engine (lib/engine/turns.mjs openTurnsOf) make their
+// no Run, so the Turns this server holds open on the Company's Engine (lib/open-turns.mjs openTurnsOf) make their
 // Agents working, whoever's Conversation it is, as the database counts every Conversation's Run.
 export async function agentFaceStates(db:Database,company:string,given?:Record<string,unknown>):Promise<{available:boolean,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
  const {data,error}=await db.rpc('agent_face_states',{c:company});

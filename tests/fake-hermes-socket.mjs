@@ -72,12 +72,12 @@ export function chatSocket(settings,engine) {
   // run:(args,{stored,live})=>answer}. An approval-asking tool stands for a plugin's pre_tool_call hook (line 4.1).
   tools:/** @type {Map<string,{approval?:(args:any)=>{command:string,description:string,pattern_key:string},run:(args:any,session:{stored:string,live:string})=>any}>} */(new Map()),
   commands:[...knownCommands],
-  // The provider and model the Engine moves a profile's next turns to, as its fallback chain does once the chosen model's
-  // accounts ran out (agent/chat_completion_helpers.py): the agent runs the turn on them, and the chosen one is put back
-  // only as the next turn begins (turn_context.py _restore_primary_runtime). Null: every turn runs on the chosen model.
   // The model's answer drawn from the tools' answers of its turn, as a model that says what its tools said (the Run fake's
   // `reply`): (the REPLY line's text, the answers in order) → the reply. Null: the REPLY line's text.
   replyFrom:/** @type {((reply:string,answers:any[])=>string)|null} */(null),
+  // The provider and model the Engine moves a profile's turns to, as its fallback chain does once the chosen model's
+  // accounts ran out: the turn runs on them, the session.info after message.complete names them, and the session's next
+  // turns stay on them while the chosen model cools down (conversation-socket.md, 10.2 to 10.5). Null: the chosen model.
   fallbackFor:/** @type {((profile:string)=>{provider:string,model:string}|null)|null} */(null),
   // How long an approval waits (approvals.timeout); a test shortens it.
   approvalTimeout:300000,
@@ -224,7 +224,7 @@ export function chatSocket(settings,engine) {
    if(!chat.titled) { chat.titled=true; emit(chat,'session.title',{session_id:chat.stored,title:reply.slice(0,40)}); }
   }
   chat.running=false; chat.interrupted=false;
-  // The session's stored row counts its tokens as the turn's model calls did (the row a Run's session also keeps).
+  // The session's stored row counts its tokens as the turn's model calls did (the row a Run's session also keeps; conversation-socket.md, 10.8 to 10.10).
   // A session a Run began keeps what its Runs counted: this turn's calls are added to it.
   const kept=store(chat); const turnCalls=chat.calls-callsBefore;
   if(kept&&turnCalls) { kept.input_tokens=(Number(kept.input_tokens)||0)+turnCalls*1200; kept.output_tokens=(Number(kept.output_tokens)||0)+turnCalls*12; }
