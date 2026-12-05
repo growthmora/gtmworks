@@ -1,6 +1,6 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import { agentEngine } from './engine/handle.mjs';
+import { agentEngine, openTurn } from './engine/handle.mjs';
 import { answerOf, claimAnswer, confirmAnswer, forgetAnswer } from './run-answers.mjs';
 import { drawnChoices } from './conversation-live.mjs';
 import type { PermissionChoice } from './engine.mjs';
@@ -37,6 +37,21 @@ export async function stopEngineRun(db:Database,steer:Steer):Promise<{stopped:bo
  const open=await openRun(db,steer);
  if('error' in open) return open.error==='conversationNotRunning'?{stopped:false}:open;
  return await open.engine.runs.stop(steer.run)?{stopped:true}:{error:'conversationEngineNotReached',status:502};
+}
+
+// Stop of a Turn on the Engine's socket (#1473): the Turn the page follows is the Conversation's open one, as the socket
+// holder follows it, and is stopped with the Engine's own stop; its end reaches the live read as a Run's does.
+export async function stopConversationTurn(db:Database,steer:Steer):Promise<{stopped:boolean}|Refused> {
+ const {data:writer}=await db.rpc('conversation_can_write',{c:steer.company});
+ if(!writer) return {error:'conversationNotAllowed',status:403};
+ const {data:found}=await db.from('conversations').select('agent_id').eq('id',steer.conversation).eq('company_id',steer.company).maybeSingle<{agent_id:string|null}>();
+ if(!found?.agent_id) return {error:'conversationNotFound',status:404};
+ if(openTurn(steer.conversation)!==steer.run) return {stopped:false};
+ const target=await agentEngine(db,{company:steer.company,agent:found.agent_id});
+ if(target.state==='missing') return {error:'conversationNotFound',status:404};
+ if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};
+ const stopped=await target.engine.turns.stop({conversation:steer.conversation});
+ return stopped==='unreachable'?{error:'conversationEngineNotReached',status:502}:{stopped:stopped==='stopped'};
 }
 
 // Discard (#1407): the turn the Engine lost in a restart, which holds this Conversation's other messages back, is let go

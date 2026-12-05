@@ -6,7 +6,8 @@ import { liveLines, type LiveDelta, type LiveHeld, type LiveLine } from '@/lib/l
 import { runEnd, type RunEnd } from '@/lib/run-outcome.mjs';
 import { ranOutAccounts } from '@/lib/ran-out-accounts.mjs';
 import { placedName, readProviderNames } from '@/lib/provider-names.mjs';
-import { conversationLines, type LiveAskingLine } from '@/lib/conversation-live.mjs';
+import { conversationLines, turnLines, type LiveAskingLine } from '@/lib/conversation-live.mjs';
+import { turnsOnSocket } from '@/lib/conversation-start.mjs';
 import { logFallbackMove } from '@/lib/fallback-model.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from '@/lib/supabase-config';
@@ -55,6 +56,21 @@ export async function GET(request:NextRequest) {
   const {data:found}=await db.from('conversations').select('id,agent_id,open_runs,unseen_run,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',user.id).maybeSingle<{id:string,agent_id:string|null,open_runs:string[]|null,unseen_run:string|null,hermes_session_id:string|null}>();
   if(!found) return refuse('conversationNotFound',404);
   if(!found.agent_id) return only({end:'none'});
+  // A Company whose Conversations run their Turns on the Engine's socket (#1473, ADR 0046): the open Turn is read from the
+  // socket gtmworks holds in this process (lib/engine/turns.mjs), never from the Engine and never by the page itself.
+  if(await turnsOnSocket(db,company)) {
+   const ended=new AbortController();
+   request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
+   const turn=turnLines(conversation,ended.signal)[Symbol.asyncIterator]();
+   return new Response(new ReadableStream({
+    async pull(controller) {
+     const next=await turn.next();
+     if(next.done) { controller.close(); return; }
+     controller.enqueue(line(next.value));
+    },
+    async cancel() { ended.abort(); await turn.return?.(undefined); },
+   }),{headers});
+  }
   const target=await agentEngine(db,{company,agent:found.agent_id,presence:true});
   if(target.state==='missing'||target.state==='profileMissing') return refuse('conversationNotFound',404);
   // The oldest open Run first: the Engine runs a session's Runs in the order they were started.
