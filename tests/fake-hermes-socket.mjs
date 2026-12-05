@@ -79,6 +79,8 @@ export function chatSocket(settings,engine) {
   // What each command run on the socket was (slash.exec or command.dispatch), in order; a built-in's words a test sets,
   // by its name; and the Engine's own count of a Skill's use (commands.catalog's `skills`).
   ran:/** @type {{method:string,name:string,arg:string}[]} */([]),outputs:/** @type {Map<string,string>} */(new Map()),skillUsage:/** @type {Map<string,number>} */(new Map()),
+  // The profile's own quick commands (config.yaml quick_commands), listed in the category "User commands".
+  quick:/** @type {Map<string,string>} */(new Map()),
   // How long an approval waits (approvals.timeout); a test shortens it.
   approvalTimeout:300000,
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
@@ -343,6 +345,7 @@ export function chatSocket(settings,engine) {
    const commandPairs=state.commands.map(name=>[`/${name}`,described.get(`/${name}`)?.description??'']);
    const categories=[...new Set(state.commands.map(name=>described.get(`/${name}`)?.category??'Session'))]
     .map(category=>({name:category,pairs:commandPairs.filter(([name])=>(described.get(name)?.category??'Session')===category)}));
+   if(state.quick.size) categories.push({name:'User commands',pairs:[...state.quick].map(([name,description])=>[`/${name}`,description])});
    const skillNames=engine.skillsOf(chat.profile);
    const skills=Object.fromEntries(skillNames.map(name=>[`/${name}`,{usage:state.skillUsage.get(name)??0,origin:'local'}]));
    const pairs=[...commandPairs,...skillNames.map(name=>[`/${name}`,engine.skillDescription?.(chat.profile,name)??'Skill'])];

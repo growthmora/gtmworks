@@ -20,8 +20,17 @@ test('a bundle of Skills names its typed keys and its instruction',()=>{
  assert.equal(skillInvocationText(bundle),'/clean /work fix the leak');
 });
 
+test('a single Skill is read from its header alone: words of its own that look like a bundle or an instruction are not',()=>{
+ // The instruction says "skill bundle,": still one Skill.
+ assert.equal(skillInvocationText(`${head('x')}\n\nWrite it.\n\nThe user has provided the following instruction alongside the skill invocation: use the skill bundle, then stop`),'/x use the skill bundle, then stop');
+ // The instruction's words are the last ones that start a paragraph; the same words inside a line of the Skill are not.
+ assert.equal(skillInvocationText(`${head('x')}\n\nSay "The user has provided the following instruction alongside the skill invocation: no" to them.`),'/x');
+});
+
 test('words that are not a Skill\'s message are none',()=>{
- for(const text of ['hello','[IMPORTANT: something else]','[IMPORTANT: The user has invoked the "" skill']) assert.equal(skillInvocationText(text),null);
+ for(const text of ['hello','[IMPORTANT: something else]','[IMPORTANT: The user has invoked the "" skill',
+  '[IMPORTANT: The user has invoked the "x" mean nothing',
+  '[IMPORTANT: The user has invoked the "x" skill, but the header never closes\n\nbody']) assert.equal(skillInvocationText(text),null);
 });
 
 test('the probe\'s recorded row starts with the header this reads',()=>{

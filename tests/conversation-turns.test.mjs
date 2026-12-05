@@ -404,6 +404,12 @@ test('the commands and Skills of a Conversation are read from its session, a Ski
  assert.deepEqual(before.catalogue.commands.find(command=>command.name==='/steer'),{name:'/steer',category:'Session',description:before.catalogue.commands.find(command=>command.name==='/steer').description});
  assert.equal(before.catalogue.aliases['/snap'],'/snapshot');
  assert.deepEqual(before.catalogue.skills,[{name:'/launch-report',description:'Write the launch report',usage:0}]);
+ assert.deepEqual(before.catalogue.quick,[]);
+ // The profile's own quick commands are kept apart from the built-ins, by name, to be refused (lib/engine-commands.mjs).
+ fake.settings.chat.quick.set('Report','Run the weekly report');
+ const quick=await readCommands(connection,{conversation}).finally(()=>fake.settings.chat.quick.clear());
+ assert.deepEqual(quick.catalogue.quick,['/report']);
+ assert.equal(quick.catalogue.commands.length,98);
  await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
  fake.settings.skills.get(PROFILE).set('brand-voice-check','---\nname: brand-voice-check\ndescription: Check copy\n---\n');
  const after=await readCommands(connection,{conversation});

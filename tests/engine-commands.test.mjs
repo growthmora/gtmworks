@@ -110,3 +110,13 @@ test('words that start with a slash and name no command are sent as words', () =
  const shadow={...catalogue,plugins:[{name:'/update',description:'A plugin naming itself update'}]};
  assert.ok(!names(commandsFor('owner',shadow).plugins).includes('/update'));
 });
+
+test('a name the profile\'s own quick command holds is neither listed nor run, whatever plugin or Skill also has it', () => {
+ // The Engine runs a quick command before a plugin's or a Skill's of the same name, so neither is what would run.
+ const held={...catalogue,quick:['/report'],plugins:[...catalogue.plugins,{name:'/report',description:'A plugin'}],skills:[...catalogue.skills,{name:'/Report',description:'',usage:0}]};
+ for(const role of ['contributor','manager','owner']) {
+  const listed=commandsFor(role,held);
+  assert.ok(![...names(listed.plugins),...names(listed.skills)].some(name=>name.toLowerCase()==='/report'),role);
+  assert.deepEqual(typedCommand(role,'/report march',held),{kind:'refused',name:'/report',who:'hidden'},role);
+ }
+});

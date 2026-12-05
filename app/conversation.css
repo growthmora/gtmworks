@@ -185,7 +185,7 @@
    and Skills, wider than the "+" menu so a row holds its words and its code; the typed letters marked by weight and
    underline; the line when nothing starts with them and the keys at its foot; a Skill as a chip in the box; and a
    command that ran as one quiet centred line in the thread. */
-.gw .composer .menu.sugg { width: 400px; max-height: 480px; overflow-y: auto; overscroll-behavior: contain; }
+.gw .composer .menu.sugg { width: 400px; max-height: min(480px, 62vh); overflow-y: auto; overscroll-behavior: contain; }
 .gw .menu__ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--gw-text-2); }
 .gw .menu.sugg .menu__t > span:first-child { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gw .menu.sugg .menu__code { unicode-bidi: isolate; }
@@ -216,7 +216,7 @@
 .gw .turn-note .menu__code { color: var(--gw-text-1); }
 .gw .turn-note__out { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 767px) {
-  .gw .composer .menu.sugg { inset-inline: 0; width: auto; max-height: 540px; }
+  .gw .composer .menu.sugg { inset-inline: 0; width: auto; max-height: min(540px, 62vh); }
   .gw .rchip { height: 32px; position: relative; }
   .gw .rchip__x { position: relative; width: 28px; height: 28px; }
   .gw .rchip__x::before { content: ""; position: absolute; inset: -8px; }

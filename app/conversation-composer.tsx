@@ -157,6 +157,8 @@ function MentionPop({listId,label,items,index,pick,slash}:{listId:string,label:s
  const {t}=useI18n();
  // Each Agent's state as the sidebar last read it (app/sidebar-live), else the one it was listed with.
  const stateOf=useAgentStates();
+ // The option the keys moved to stays in sight in a list that scrolls.
+ useEffect(()=>{ document.getElementById(`${listId}-${index}`)?.scrollIntoView({block:'nearest'}); },[listId,index]);
  const rows:ReactNode[]=[]; let section:Suggestion['kind']|undefined;
  items.forEach((item,at)=>{
   if(item.kind!==section) rows.push(<div key={`label-${at}`} className="menu__label">{t(sectionLabels[item.kind])}</div>);
@@ -226,8 +228,10 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // A refused command stays refused while the message still starts with it; a command (or a Skill) with an attachment is
  // not sent at all (design-reference-conversation: the line inside the box).
  const leading=(chips[0]??text.trim().split(/\s/)[0])||'';
- const stillBlocked=!!blocked&&leading===blocked.name;
- const clash=!!slash&&files.length>0&&!!slashList&&[...slashList.commands,...slashList.skills].some(entry=>entry.name===leading);
+ // The refused token is kept as it was typed: an alias or another letter case stays refused too.
+ const stillBlocked=!!blocked&&leading.toLowerCase()===blocked.name.toLowerCase();
+ const clashes=(list:SlashList|null,name:string)=>!!slash&&!!list&&[...list.commands,...list.skills].some(entry=>entry.name===name);
+ const clash=files.length>0&&clashes(slashList,leading);
  const canSend=(!!text.trim()||files.length>0||chips.length>0)&&!stillBlocked&&!clash;
  const sendButton=useRef<HTMLButtonElement>(null); const flights=useSendFlights(); const flying=useRef(false);
  // design-reference: syncComposer's is-morph. When the button turns between the send arrow and the stop square, the new
@@ -457,6 +461,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const next=insertToken(text,list.token,chosen.insert);
   // A Skill leaves its chip in the box in place of the token (#1490): one Skill to a message.
   if(chosen.entry?.skill) setChips([chosen.entry.name]);
+  // The next "/" reads the list again.
+  slashRead.current=false;
   put(next.value,next.caret);
  }
  function typeKeys(event:KeyboardEvent<HTMLTextAreaElement>) {
@@ -465,9 +471,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
    if(event.key==='ArrowDown') { event.preventDefault(); setList(current=>current&&{...current,index:(current.index+1)%current.items.length}); return; }
    if(event.key==='ArrowUp') { event.preventDefault(); setList(current=>current&&{...current,index:(current.index-1+current.items.length)%current.items.length}); return; }
    if(event.key==='Enter'||event.key==='Tab') { event.preventDefault(); pickEntry(list.index); return; }
-   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setList(null); return; }
+   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); slashRead.current=false; setList(null); return; }
   }
-  if(list&&event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setList(null); return; }
+  if(list&&event.key==='Escape') { event.preventDefault(); event.stopPropagation(); slashRead.current=false; setList(null); return; }
   // Backspace at the very start of the words takes the Skill's chip out (design-reference-conversation/NOTES.md).
   if(event.key==='Backspace'&&chips.length&&event.currentTarget.selectionStart===0&&event.currentTarget.selectionEnd===0) { event.preventDefault(); setChips([]); if(blocked) setBlocked(null); return; }
   const arrow=event.key==='ArrowUp'||event.key==='ArrowDown';
@@ -511,11 +517,16 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(chip) said=[chip,said.trim()].filter(Boolean).join(' ');
   if(!(said.trim()||carried.length)||busy||flying.current||reading.current) return;
   if(fromBox&&(stillBlocked||clash)) return;
+  // Files with a "/" sent before the list has come: it is read first, so a command never goes with an attachment.
+  if(fromBox&&carried.length&&slash&&!slashList&&leading.startsWith('/')) {
+   const fresh=await slash.read(); if(fresh) setSlashList(fresh);
+   if(clashes(fresh,leading)) return;
+  }
   const problem=conversationFilesProblem(carried,said);
   // A refused early message (#1417) stays in the box as it was typed: the box held nothing of it until now.
   if(problem) { setError(refusalOf(problem)); if(said!==text) setText(said+after); return; }
   flying.current=true; sends.current+=1; walk.current=notWalking;
-  setBusy(true); setError(''); setList(null); touched();
+  setBusy(true); setError(''); setList(null); slashRead.current=false; touched();
   flights.fly(sendButton.current);
   const key=keyFor(said,carried);
   // The words waiting aside go with the message as `rest`, and wait nowhere else meanwhile: a refusal sets them aside again.
@@ -528,7 +539,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   setBusy(false);
   const failure=typeof answered==='string'?answered:null;
   // A command the Role does not allow comes back as it was typed, with the line that says who can run it (#1490).
-  if(answered&&typeof answered==='object'&&'blocked' in answered) { setBlocked({name:answered.name,line:answered.blocked}); setText(said); setFiles(carried); return; }
+  if(answered&&typeof answered==='object'&&'blocked' in answered) { setBlocked({name:said.trim().split(/\s/)[0]||answered.name,line:answered.blocked}); setText(said); setFiles(carried); return; }
   if(!failure&&place?.person&&slash) { const name=said.trim().split(/\s/)[0]; if(slashList?.commands.some(entry=>entry.name===name)) countCommandUse(place.person,name); }
   if(answered&&typeof answered==='object'&&'fill' in answered) { heldAfter.current=''; setFiles([]); undo.reset(); refused.current=null; caret.current=answered.fill.length; setText(answered.fill); return; }
   // A refused message goes back alone with its send key, so Try again replays a Run the Engine did start; the words typed
