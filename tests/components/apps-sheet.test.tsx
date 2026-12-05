@@ -27,6 +27,7 @@ afterEach(async () => {
 });
 
 const text: Record<string, string> = en;
+// klaviyo is connected; notion needs attention, which is told beside the count, never inside it (#1362).
 const states: Record<string, AppItem['state']> = { klaviyo: 'connected', notion: 'attention' };
 const items: AppItem[] = apps.map(app => ({ key: app.key, name: app.name, mark: app.mark, category: app.category, source: app.source, ...(app.url ? { url: app.url } : {}), ...(app.auth ? { auth: app.auth } : {}), ...(app.care ? { care: app.care } : {}), state: states[app.key] ?? 'off',
  agents: [{ id: '3a000000-0000-0000-0000-000000000011', name: 'Lead', connection: 'f0000000-0000-0000-0000-000000000011', main: true, own: true, state: states[app.key] ?? 'off' }],
@@ -104,7 +105,7 @@ test('the account menu item carries the count, closes the menu and opens the she
  const screen = await render(shell());
  await screen.getByRole('button', { name: 'Account menu' }).click();
  const item = screen.getByRole('menuitem', { name: /^Connect apps/ });
- await expect.element(item).toHaveTextContent('Connect apps2 connected');
+ await expect.element(item).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  // Pressed in the page itself: with the shell's styles and no sidebar around it, the menu opens above the window's top.
  (item.element() as HTMLButtonElement).click();
  await expect.element(screen.getByRole('menu'), busyBrowser).not.toBeInTheDocument();
@@ -115,10 +116,10 @@ test('the account menu item carries the count, closes the menu and opens the she
 test('the count on the button and on the menu item is the sheet\'s badge, read once after the page is drawn and again when the sheet opens', async () => {
  const seen = engine(items);
  const screen = await render(shell());
- await expect.element(appsButton()).toHaveTextContent('Connect apps2 connected');
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  expect(seen.reads).toBe(1);
  await screen.getByRole('button', { name: /^Connect apps/ }).click();
- await expect.element(screen.getByRole('dialog').getByText('2 connected')).toBeVisible();
+ await expect.element(screen.getByRole('dialog').getByText('1 connected')).toBeVisible();
  expect(seen.reads).toBe(2);
 });
 
@@ -141,7 +142,7 @@ test('when the signed-in person changes, the apps held for the one before are no
  seen.read = items;
  await screen.rerender(shell(true, 'c-handover', 'en', 'p-owner'));
  await expect.poll(() => seen.reads).toBe(4);
- await expect.element(appsButton()).toHaveTextContent('Connect apps2 connected');
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
 });
 
 test('an answer for the person before, landing after the next one signed in, is dropped, not kept', async () => {
@@ -183,7 +184,7 @@ test('a read the Owner asked for before someone else signed in is dropped when t
 test('a change answered for the person before neither reads for them nor drops the next one\'s apps', async () => {
  const seen = engine(items);
  const screen = await render(shell(true, 'c-stale-change', 'en', 'p-owner'));
- await expect.element(appsButton()).toHaveTextContent('Connect apps2 connected');
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  seen.read = [];
  await screen.rerender(shell(false, 'c-stale-change', 'en', 'p-member'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps0 connected');
@@ -243,7 +244,7 @@ test('Disconnect in the sheet returns to the list and reads the apps again, keep
  seen.read = items.map(entry => entry.key === 'klaviyo' ? { ...entry, state: 'off' as const } : entry);
  await screen.getByRole('button', { name: 'Disconnect', exact: true }).click();
  await expect.element(screen.getByRole('button', { name: 'Connect Klaviyo' })).toHaveFocus();
- await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected');
+ await expect.element(appsButton()).toHaveTextContent('Connect apps0 connected · 1 to reconnect');
  expect(seen.reads, 'the apps were read again').toBe(reads + 1);
  expect([refresh.mock.calls.length, replace.mock.calls.length], 'the page behind is not drawn again').toEqual([0, 0]);
 });
@@ -293,13 +294,13 @@ test('a read that fails after a good one changes nothing: the count stays and th
  await screen.getByRole('button', { name: 'Reconnect', exact: true }).click();
  await expect.poll(() => seen.reads, { timeout: 8000 }).toBe(reads + 1);
  await expect.element(screen.getByRole('heading', { name: 'Notion' })).toBeVisible();
- await expect.element(appsButton()).toHaveTextContent('Connect apps2 connected');
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
 });
 
 test('the apps are kept per reader\'s language: another language reads them again rather than show the first one\'s words', async () => {
  const seen = engine(items);
  const screen = await render(shell(true, 'c-language'));
- await expect.element(appsButton()).toHaveTextContent('Connect apps2 connected');
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  seen.read = 'hang';
  await screen.rerender(shell(true, 'c-language', 'ar'));
  await expect.poll(() => seen.reads).toBe(2);
@@ -365,11 +366,11 @@ test('on a phone the sheet opened from the drawer holds Tab, and Escape closes t
 test('the next page shows the count read a moment ago, with no read of its own', async () => {
  const seen = engine(items);
  const first = await render(shell(true, 'c-kept'));
- await expect.element(first.getByRole('button', { name: 'Connect apps 2 connected' })).toBeVisible();
+ await expect.element(first.getByRole('button', { name: 'Connect apps 1 connected · 1 to reconnect' })).toBeVisible();
  await first.unmount();
  seen.read = 'hang';
  const next = await render(shell(true, 'c-kept'));
- await expect.element(next.getByRole('button', { name: 'Connect apps 2 connected' })).toBeVisible();
+ await expect.element(next.getByRole('button', { name: 'Connect apps 1 connected · 1 to reconnect' })).toBeVisible();
  expect(seen.reads, 'a read under a minute old is kept').toBe(1);
 });
 

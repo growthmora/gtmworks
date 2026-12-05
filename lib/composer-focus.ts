@@ -8,9 +8,21 @@ export const startsNewChat=(event:KeyboardEvent)=>event.code==='KeyN'&&!event.ct
  &&!document.querySelector('dialog[open], [role="dialog"]:not(#sidebar), [role="alertdialog"]');
 
 // The address (path and query) a new chat is opening, whose composer takes the focus once it is drawn and nothing covers it. Asking also
-// tells the frame, which closes the phone drawer as it does for a new page.
-let pendingComposerFocus:string|null=null;
+// tells the frame, which closes the phone drawer as it does for a new page. `words`, when given, are put in that box,
+// unsent: the search box's "Ask Lead about …" (#1476).
+// `sentOn`, when given, names the addresses that path may send the person on to: the Administrator's first visit to the
+// main Agent's chat opens its opening Conversation instead (lib/lead-opening.mjs), whose box then takes the request.
+let pendingComposerFocus:string|null=null; let pendingWords=''; let pendingSentOn:string|null=null;
 const listeners=new Set<()=>void>();
-export const askComposerFocus=(path:string)=>{ pendingComposerFocus=path; listeners.forEach(listener=>listener()); };
+export const askComposerFocus=(path:string,words='',sentOn:string|null=null)=>{ pendingComposerFocus=path; pendingWords=words; pendingSentOn=sentOn; listeners.forEach(listener=>listener()); };
+// Offers a waiting request again: a composer that was out of reach when it came (behind the phone drawer) takes it now.
+export const offerComposerFocusAgain=()=>{ if(pendingComposerFocus!==null) listeners.forEach(listener=>listener()); };
 export const onComposerFocus=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
-export const takeComposerFocus=(path:string)=>{ if(pendingComposerFocus!==path) return false; pendingComposerFocus=null; return true; };
+// The words asked for (an empty string when none), or null when the focus was not asked for this address or one it
+// sends the person on to.
+export const takeComposerFocus=(path:string):string|null=>{
+ if(pendingComposerFocus===null||(pendingComposerFocus!==path&&!(pendingSentOn&&path.startsWith(pendingSentOn)))) return null;
+ pendingComposerFocus=null; pendingSentOn=null; const words=pendingWords; pendingWords=''; return words;
+};
+// Whether words wait for a composer: the frame then offers them again to the composer, which takes the focus with them.
+export const composerWordsWaiting=()=>!!pendingWords;

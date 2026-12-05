@@ -3,6 +3,7 @@ import { withActionLog } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
 import { getI18n } from '@/lib/i18n-server';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
+import { personConversations } from '@/lib/conversation-list';
 import { conversationPage, type ConversationCursor, type ConversationPage, type ConversationTab } from '@/lib/all-conversations';
 
 // A page of All conversations (#673): the next one after `after`, or the first of a search. Any Member reads their own;
@@ -15,3 +16,16 @@ export const conversationListPage=withActionLog('conversationListPage',async fun
  return conversationPage(db,company,{tab:tab==='archived'?'archived':'current',q:String(q||'').slice(0,200),after:cursor},t,language);
 });
 
+
+// The one search box (#1476): the names of the reader's own current Conversations, newest first, with each one's Agent,
+// for the box to narrow by title in the browser as the person types. Names only, never a message (A148). Any Member
+// reads their own; conversation_list keeps it to them in the database. A failed read is null.
+type BoxConversation={id:string,title:string,agent:string,agentName:string,at:string};
+export const searchBoxConversations=withActionLog('searchBoxConversations',async function searchBoxConversations(company:string):Promise<BoxConversation[]|null> {
+ const db=await supabase();
+ if(!await actionAllowed(db,'searchBoxConversations',company)) return null;
+ const {t,language}=await getI18n();
+ const conversations=await personConversations(db,company,t,language).catch(()=>null);
+ if(!conversations) return null;
+ return conversations.filter(chat=>!chat.archived).sort((a,b)=>b.at.localeCompare(a.at)).map(({id,title,agent,agentName,at})=>({id,title,agent,agentName,at}));
+});

@@ -23,6 +23,7 @@ import { ReplyCard } from '@/app/reply-card';
 import { isAsked, unanswered, type ReplyCard as Card } from '@/lib/conversations';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
 import { ChatPlaceholder, ConversationComposer, ConversationTurns, useConversationRecord, useConversationText, type Steer, type ThreadConversation } from '@/app/conversation-thread';
+import { ReadAloudBar, ReadAloudNotSetUp, ReadAloudPlace } from '@/app/read-aloud';
 import { FirstRunToast } from '@/app/first-run-toast';
 import { TranscriptMoves } from '@/app/conversation-moves';
 import { ShellIcon } from '@/components/shell-icon';
@@ -57,7 +58,7 @@ function newLive():LiveStore {
 // the record is read. `archived` (#674): the Conversation is archived; its head's menu restores it, and a line
 // over the composer says so, and that writing in it brings it back. `unnamed`: the page's read of the Engine held
 // nothing of the session yet, so `title` is its Agent's name (#1228).
-export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,first,invites,archived=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,first?:'alone'|'team',invites?:number,archived?:boolean,children:ReactNode}) {
+export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,person='',first,invites,archived=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,person?:string,first?:'alone'|'team',invites?:number,archived?:boolean,children:ReactNode}) {
  const panel=useDetailsPanel();
  const [isArchived,setArchived]=useState(archived);
  // This chat's own archive and restore show at once; the server's answer, read again after one from elsewhere (the
@@ -69,12 +70,16 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  // draw it again in the browser and leave the streamed copy hidden in the page (#172, #253).
  const view=useMemo(()=>({slug,agent,company,conversation,writer,suggest:(text:string)=>composer.current?.insert(text),live}),[slug,agent,company,conversation,writer,live]);
  const fill=useCallback((text:string)=>composer.current?.fill(text),[]);
- return <ChatView value={view}>{first&&<FirstRunToast mode={first} agent={conversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
+ // Read aloud (#1482) works in the person's own Conversation with an Agent, for a person who may write here; the same object for the
+ // page's life, as `view` is.
+ const agentId=conversation.agent_id; const agentName=conversation.agent_name;
+ const reading=useMemo(()=>writer&&agentId&&person?{company,conversation:conversation.id,person,slug,agent:{id:agentId,name:agentName}}:null,[writer,agentId,agentName,company,conversation.id,person,slug]);
+ return <ReadAloudPlace where={reading}><ChatView value={view}>{first&&<FirstRunToast mode={first} agent={conversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
   <ChatHead panel={panel} agent={agent} conversation={conversation} title={title} titled={titled} unnamed={unnamed}/>
   <ChatMore slug={slug} company={company} conversation={conversation} title={title} unnamed={unnamed} archived={isArchived} changed={setArchived}/>
   <Transcript>{children}</Transcript>
   <ChatComposer company={company} conversation={conversation} writer={writer} box={composer} archived={isArchived} restored={()=>setArchived(false)}/>
- </div>{agent&&details&&<AgentDetails panel={panel} agent={agent} details={details} tab={tab} slug={slug} suggest={writer?fill:undefined}/>}</div></ChatView>;
+ </div>{agent&&details&&<AgentDetails panel={panel} agent={agent} details={details} tab={tab} slug={slug} suggest={writer?fill:undefined}/>}</div></ChatView></ReadAloudPlace>;
 }
 
 // The title a chat drawn by its Agent's name shows once the sidebar's poll reads its session (#1228): a Conversation just
@@ -124,8 +129,12 @@ function ChatComposer({company,conversation,writer,box,archived,restored}:{compa
  const {live:store}=useView(); const {t}=useI18n(); const router=useRouter();
  const live=useSyncExternalStore(store.subscribe,store.get,()=>undefined);
  const sent=()=>{ if(!archived) return; restored(); router.refresh(); toast(t('conversationBack'),{icon:'restore'}); };
+ // While a reply is read aloud, the bar above the box keeps it in reach; with no voice engine, the quiet line under the
+ // box says who sets one up (#1482).
  return <div className="composer-area">{archived&&<p className="arc-line"><ShellIcon name="archive"/><span>{t(writer?'conversationArchivedLine':'conversationArchivedLineRead')}</span></p>}
-  <ConversationComposer company={company} conversation={conversation} record={live?.record??null} writer={writer} asked={live?.asked??store.earlier} sending={live?.sending} box={box} usage sent={sent} steer={live?.steer}/></div>;
+  <ReadAloudBar/>
+  <ConversationComposer company={company} conversation={conversation} record={live?.record??null} writer={writer} asked={live?.asked??store.earlier} sending={live?.sending} box={box} usage sent={sent} steer={live?.steer}/>
+  <ReadAloudNotSetUp/></div>;
 }
 
 // The transcript's boundary renders only when the transcript itself changes. This frame renders again while it
