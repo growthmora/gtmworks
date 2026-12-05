@@ -134,3 +134,15 @@ test('an address followed by many closing brackets is read in time, and a balanc
  assert.equal(part.inline[0].href, 'https://example.com/x');
  assert.equal(parseReply('see https://en.wikipedia.org/wiki/Foo_(bar).')[0].inline[1].href, 'https://en.wikipedia.org/wiki/Foo_(bar)');
 });
+
+// Codex on #1573: a strong mark inside an emphasis, or an emphasis inside a strong one, is read as both, never as stray marks.
+test('bold inside italic and italic inside bold are each read as both', () => {
+ const words = reply => parseReply(reply)[0].inline;
+ const strong = value => ({ kind: 'strong', children: [text(value)] });
+ const em = value => ({ kind: 'em', children: [text(value)] });
+ assert.deepEqual(words('*a **b** c*'), [{ kind: 'em', children: [text('a '), strong('b'), text(' c')] }]);
+ assert.deepEqual(words('**a *b* c**'), [{ kind: 'strong', children: [text('a '), em('b'), text(' c')] }]);
+ assert.deepEqual(words('*a **b***'), [{ kind: 'em', children: [text('a '), strong('b')] }]);
+ assert.deepEqual(words('**a *b***'), [{ kind: 'strong', children: [text('a '), em('b')] }]);
+ assert.deepEqual(words('_a __b__ c_'), [{ kind: 'em', children: [text('a '), strong('b'), text(' c')] }]);
+});
