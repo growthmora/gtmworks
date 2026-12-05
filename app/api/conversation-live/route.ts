@@ -63,7 +63,8 @@ export async function GET(request:NextRequest) {
   if(target.state==='missing'||target.state==='profileMissing') return refuse('conversationNotFound',404);
   // A Company whose Conversations run their Turns on the Engine's socket (#1473, ADR 0046): the open Turn is read from the
   // socket gtmworks holds in this process (lib/engine/turns.mjs), never from the Engine and never by the page itself.
-  if(onSocket) return turnStream(request,db,{company,conversation,person:user.id,session:found.hermes_session_id,
+  // A Run its row still holds, started before the switch was turned on, is followed as a Run until it ends.
+  if(onSocket&&!found.open_runs?.length&&!found.unseen_run) return turnStream(request,db,{company,conversation,person:user.id,session:found.hermes_session_id,
    ...(target.state==='found'?{engine:target.engine,main:target.agent.main===true}:{})});
   // The oldest open Run first: the Engine runs a session's Runs in the order they were started.
   // A Run that did not finish while nobody had the Conversation open, which the worker let go of (#882), is told next.

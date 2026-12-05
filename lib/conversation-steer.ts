@@ -41,12 +41,13 @@ export async function stopEngineRun(db:Database,steer:Steer):Promise<{stopped:bo
 
 // Stop of a Turn on the Engine's socket (#1473): the Turn the page follows is the Conversation's open one, as the socket
 // holder follows it, and is stopped with the Engine's own stop; its end reaches the live read as a Run's does.
+// A name that is not the open Turn is stopped as a Run: one its row still holds from before the switch was turned on.
 export async function stopConversationTurn(db:Database,steer:Steer):Promise<{stopped:boolean}|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:steer.company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
  const {data:found}=await db.from('conversations').select('agent_id').eq('id',steer.conversation).eq('company_id',steer.company).maybeSingle<{agent_id:string|null}>();
  if(!found?.agent_id) return {error:'conversationNotFound',status:404};
- if(openTurn(steer.conversation)!==steer.run) return {stopped:false};
+ if(openTurn(steer.conversation)!==steer.run) return await stopEngineRun(db,steer);
  const target=await agentEngine(db,{company:steer.company,agent:found.agent_id});
  if(target.state==='missing') return {error:'conversationNotFound',status:404};
  if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};

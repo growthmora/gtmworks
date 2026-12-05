@@ -248,6 +248,29 @@ test('archiving a Conversation while its Turn runs names that work in the one co
  await expect.poll(()=>liveOf(stored).running,{timeout:20000}).toBe(false);
 });
 
+test('a Run still open when the switch is turned on is followed and stopped as a Run until it ends',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ query(`update public.companies set conversation_socket=false where id='${company}'`);
+ fake.settings.liveHold=true;
+ try {
+  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+  await send(page,'Write the plan');
+  await expect.poll(()=>(list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs as string[]|null)?.length??0,{timeout:20000}).toBe(1);
+  const run=fake.settings.runs.at(-1)!;
+  query(`update public.companies set conversation_socket=true where id='${company}'`);
+  await open(page,conversation);
+  await page.getByRole('button',{name:'Stop Ads'}).click({timeout:20000});
+  await expect.poll(()=>run.stopped,{timeout:20000}).toBe(true);
+  await expect.poll(()=>list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{timeout:20000}).toEqual([]);
+ } finally {
+  query(`update public.companies set conversation_socket=true where id='${company}'`);
+  fake.settings.liveHold=false;
+  for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id);
+ }
+});
+
 test('with no socket to hold, the Conversation still opens on its last messages',async({page})=>{
  test.setTimeout(120000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
