@@ -1,6 +1,7 @@
 'use client';
 import { useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { counted } from '@/lib/i18n.mjs';
 import { toast } from './toast';
 import { holdSaved, savedAt, send, useSavedEach } from './settings-saved';
 import { ArchiveConfirm } from './archive-confirm';
@@ -70,9 +71,11 @@ function mostHeld(values:(string|null|undefined)[]):string|null|undefined {
  return best;
 }
 
-// The words of one section: `all` and `differ` say what the Agents hold ({0} the value); `unread` names the Agents not
-// read; `confirm` and `confirmOver` ask before writing over; `error` turns a route's code into the section's line.
-export type ApplyWords={all:string,differ:string,unread:string,confirm:string,confirmOver:string,error:(code:string)=>string,missing?:string};
+// The words of one section: `all` and `differKey` say what the Agents hold ({0} the value); `unread` names the Agents not
+// read; `confirm` and `confirmOverKey` ask before writing over; `error` turns a route's code into the section's line.
+// `differKey` and `confirmOverKey` name counted strings (#1415): the first takes its form from how many Agents were read,
+// the second from how many it writes over.
+export type ApplyWords={all:string,differKey:string,unread:string,confirm:string,confirmOverKey:string,error:(code:string)=>string,missing?:string};
 // What the Agents hold now, the section's apply button, its lines and its confirmation. `id` names the section's parts
 // (`<id>-held`, `<id>-apply`); `nameOf` draws a value in a line, `textOf` writes it in the dialog's heading. The picker
 // goes between the status lines and the button (`children`), for an Administrator only; `blocked` holds the button while
@@ -80,7 +83,7 @@ export type ApplyWords={all:string,differ:string,unread:string,confirm:string,co
 export function ApplyBar({apply,id,owner,blocked=false,words,nameOf,textOf,ownerOnly,children}:{apply:CompanyApply,id:string,owner:boolean,blocked?:boolean,words:ApplyWords,
  nameOf:(value:string|null)=>ReactNode,textOf:(value:string|null)=>string,ownerOnly:string,children?:ReactNode}) {
  const {t}=useI18n();
- const status=apply.common===undefined?null:apply.differ===0?words.all:words.differ.replace('{0}',String(apply.differ)).replace('{1}',String(apply.read)).replace('{2}','{0}');
+ const status=apply.common===undefined?null:apply.differ===0?words.all:t(...counted(words.differKey,apply.read,apply.differ,apply.read,'{0}'));
  const [before,after]=(status??'').split('{0}');
  return <>
   {status!==null&&<p className="set-hint" id={`${id}-held`} role="status">{before}{nameOf(apply.common??null)}{after}</p>}
@@ -97,7 +100,7 @@ export function ApplyBar({apply,id,owner,blocked=false,words,nameOf,textOf,owner
   {/* The archive's one confirmation (app/archive-confirm.tsx), naming each Agent the apply writes over with its face. */}
   {apply.confirming&&<ArchiveConfirm heading={words.confirm.replace('{0}',textOf(apply.value))} confirmLabel={t('settingsApply')}
    stops={apply.another.map(agent=>({about:agent.id,kind:'run',title:'',agent:agent.name,agent_id:agent.id}))} sentence={(_,name)=>name}
-   lead={<>{apply.another.length>0&&<p>{words.confirmOver.replace('{0}',String(apply.another.length))}</p>}{apply.unread.length>0&&<p>{t('settingsApplyConfirmUnread',apply.unread.join(', '))}</p>}</>}
+   lead={<>{apply.another.length>0&&<p>{t(...counted(words.confirmOverKey,apply.another.length))}</p>}{apply.unread.length>0&&<p>{t('settingsApplyConfirmUnread',apply.unread.join(', '))}</p>}</>}
    confirm={apply.apply} cancel={apply.cancel}/>}
  </>;
 }

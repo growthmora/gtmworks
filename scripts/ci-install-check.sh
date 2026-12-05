@@ -6,8 +6,9 @@
 # and their Engines), `agents` (Agents on their Engines), `backup` (backup and restore), `proxy` (the public address
 # behind a proxy), `rollback` (a failed update rolled back), `update` (the update between releases), `previous-archive` (the previous release's own archive restored), `release-update` (the latest published release, read
 # from the releases list, updated to this one, #483), `sandbox-update`
-# (an install the release before the work sandbox made, updated to this one, #397), `staged-update` (the staged removal of
-# Agent levels: updates that fail after its first step, then the cutover, ADR 0023), `sizes` (the measured
+# (an install the release before the work sandbox made, updated to this one, #397), `sandbox-update-failed` (that install's
+# updates that fail, split from it by #1446), `staged-update` (the staged removal of Agent levels: its cutover, ADR 0023),
+# `staged-update-failed` (updates that fail after its first step, split from it by #1446), `sizes` (the measured
 # sizes and the default sandbox limits a render finishes within, #400), `engines-update` (a release that pins another Engine image), `one-line` (the one-line install) and `measure` (the
 # profile-size measurement, on a push to main and a manual run only, never on a pull request, #408). Every area makes
 # the install, its first run, the Companies, the archives, the local registry and the release files it needs itself
@@ -2160,13 +2161,12 @@ cmp .env.install .env.install.before || fail 'the install command again leaves .
 echo "release-update: $stable updated to this release"
 }
 
-# sandbox-update: an install the release before the work sandbox made, with two Companies, updated to this release (#397,
-# ADR 0018). First an update whose migration fails, which leaves that release serving with no sandbox begun, and one whose
-# second Company's sandbox does not start after the first Company's was made, which leaves nothing of either (#479); then
-# the update itself, after which each Company has its own sandbox, exit and work folder, its Engine is pinned to that sandbox,
-# an Agent made before the update runs a command there and still remembers, the Company's level is gone and its past change
-# still reads in the log; and the install command again keeps every sandbox and its work folder.
-sandbox_update() {
+# sandbox-update and sandbox-update-failed: an install the release before the work sandbox made, with two Companies, updated
+# to this release (#397, ADR 0018). The two areas each make that install themselves (sandbox_update_install), as #553
+# split agents and backup, since the two halves together took the area to its 12-minute limit (#1446).
+# sandbox_update_install: the release before the work sandbox installed, with two Companies, each with its own main Agent
+# on its own Engine, a memory and an old Library file written in each, and a level change in the first Company's log.
+sandbox_update_install() {
 cd "$root"
 reset_install
 trap - EXIT
@@ -2179,21 +2179,17 @@ start_registry
 # so its build skips both.
 before_sandbox=$before_sandbox_release_commit
 git cat-file -e "$before_sandbox^{commit}" 2> /dev/null || git fetch --no-tags origin "$before_sandbox" || fail 'the release before the work sandbox commit'
+# The sandbox-update and sandbox-update-failed areas each make this install in the same places: one that ran before this
+# one in the same checkout (./ci.sh install, all of them) leaves its worktree and folder, which go first. Its install was
+# taken down by reset_install, from its own folder.
+clear_release_fixture sandbox-previous-release sandbox-release-install release-before-sandbox
 git worktree add "$RUNNER_TEMP/sandbox-previous-release" "$before_sandbox" || fail 'the release before the work sandbox checkout'
-release_image "$before_sandbox" localhost:5000/gtmworks:0.0.0-engines "$RUNNER_TEMP/sandbox-previous-release" --build-arg NEXT_SKIP_CHECKS=true \
+release_image "$before_sandbox" localhost:5000/gtmworks:0.0.0-engines "$RUNNER_TEMP/sandbox-previous-release" \
   || fail 'build the release before the work sandbox'
 before=$(publish 0.0.0-engines) || fail 'push the release before the work sandbox'
 ( cd "$RUNNER_TEMP/sandbox-previous-release" && node scripts/release-assets.mjs "$before" "$root/release-before-sandbox" ) || fail 'the release before the work sandbox files'
 publish_releases
-# This release with the rollback area's failing migration added last: its update applies every migration of this release
-# in one transaction, then fails, before any sandbox is begun.
-docker build -q -t localhost:5000/gtmworks:0.0.1-failing -f - scripts > /dev/null <<'DOCKERFILE' || fail 'build the release whose update fails'
-FROM localhost:5000/gtmworks:0.0.0-ci
-COPY --chown=node:node install-failing-migration.sql /app/install/supabase/migrations/99999999999999_failure.sql
-DOCKERFILE
-failing=$(publish 0.0.1-failing) || fail 'push the release whose update fails'
-node scripts/release-assets.mjs "$failing" release-failing "$sandbox" || fail 'the release files whose update fails'
-echo "release before the work sandbox: $before; this release: $first; failing: $failing"
+echo "release before the work sandbox: $before; this release: $first"
 dir="$PWD/sandbox-release-install"
 mkdir "$dir" && cp release-before-sandbox/docker-compose.install.yml release-before-sandbox/install.sh "$dir/" || fail 'the release before the work sandbox folder'
 sh "$dir/install.sh" || fail 'install the release before the work sandbox'
@@ -2249,6 +2245,25 @@ for folder in .engines/*/; do
   echo "$name $id" >> engines-before
 done
 [[ $(grep -c . engines-before) == 2 ]] || fail 'the release before the work sandbox runs an Engine for each Company'
+}
+
+# sandbox-update-failed: two updates of that install that fail before they begin anything, each leaving the release
+# before the work sandbox serving with nothing of a sandbox begun: one whose migration fails and one whose work sandbox
+# image cannot be pulled. The update that fails after the first Company's sandbox was made runs in sandbox-update, before
+# the update itself, on the same install (#1446).
+sandbox_update_failed() {
+sandbox_update_install
+cd "$root"
+# This release with the rollback area's failing migration added last: its update applies every migration of this release
+# in one transaction, then fails, before any sandbox is begun.
+docker build -q -t localhost:5000/gtmworks:0.0.1-failing -f - scripts > /dev/null <<'DOCKERFILE' || fail 'build the release whose update fails'
+FROM localhost:5000/gtmworks:0.0.0-ci
+COPY --chown=node:node install-failing-migration.sql /app/install/supabase/migrations/99999999999999_failure.sql
+DOCKERFILE
+failing=$(publish 0.0.1-failing) || fail 'push the release whose update fails'
+node scripts/release-assets.mjs "$failing" release-failing "$sandbox" || fail 'the release files whose update fails'
+echo "the release whose update fails: $failing"
+cd "$dir"
 # A failed update: its migration fails, the release it runs keeps serving, and nothing of a sandbox is begun: no
 # container, volume or network, no key in an Engine's volume, and no image recorded.
 web=$(compose ps -q web)
@@ -2286,6 +2301,16 @@ if grep -Fq 'Applying migration:' update.log; then fail_update 'the update whose
 probe 'after the update whose sandbox image cannot be pulled'
 [[ -z $(sandbox_parts) && ! -e .work-sandbox-image ]] || fail_update 'the update whose sandbox image cannot be pulled begins no sandbox'
 previous_engine_files || fail_update "the update whose sandbox image cannot be pulled leaves the previous release's own Engine files"
+}
+
+# sandbox-update: first an update whose second Company's sandbox does not start after the first Company's was made
+# (#479), which leaves the release before the work sandbox serving; then the update of that same install itself, after which each Company has its own sandbox, exit and work folder,
+# its Engine is pinned to that sandbox, an Agent made before the update runs a command there and still remembers, the
+# Company's level is gone and its past change still reads in the log; and the install command again keeps every sandbox
+# and its work folder.
+sandbox_update() {
+sandbox_update_install
+web=$(compose ps -q web)
 # An update whose second Company's sandbox does not start, after its migrations applied and the first Company's sandbox,
 # exit, work folder and networks were made (#479): its Company is given more CPUs than Docker has, which Docker refuses at
 # the sandbox's start. The previous release keeps serving with its own Engines, and nothing of a sandbox is left: no
@@ -2309,6 +2334,7 @@ done < engines-before
 half=$(sandbox_parts)
 [[ -z $half ]] || fail_update "the failed sandbox start leaves no half-made sandbox: $half"
 [[ ! -e .work-sandbox-image ]] || fail_update 'the failed sandbox start records no work sandbox image'
+# Once the second Company's sandbox can start, the update itself runs on the install the failed start left (#479, #1446).
 sed -i '/^SANDBOX_CPUS=/d' ".engines/$second_slug/.env"
 # The update to this release: each Company gets its own sandbox, exit and work folder, and its Engine, recreated on its own
 # volume, is pinned to that sandbox.
@@ -2807,14 +2833,14 @@ gtmworks updater || fail 'the updater right after a check'
 [[ $(cat .install-release) == "$later" ]] || fail 'the updater waits an hour between checks'
 }
 
-# staged-update: the staged removal of Agent levels (ADR 0023) against the release an existing install runs before it, the
-# same fixed commit the sandbox-update area updates from. Its migrations apply before this release starts, and the cutover
-# only once this release answers. Two updates fail after those migrations, one whose work sandbox does not start and one
-# whose Engine does not: each puts the previous release's Engines back, and the previous release keeps serving on its own
-# schema, which its own code proves (its worker records a profile with its level, its app's Conversation is answered, and
-# its call that makes an Agent for Lead still reaches its database function). Then the update itself: the cutover removes
-# the level, its past change still reads, and the profile is confirmed with the one fixed set of tools.
-staged_update() {
+# staged-update and staged-update-failed: the staged removal of Agent levels (ADR 0023) against the release an existing
+# install runs before it, the same fixed commit the sandbox-update area updates from. Its migrations apply before this
+# release starts, and the cutover only once this release answers. The two areas each make that install themselves
+# (staged_update_install), as #553 split agents and backup, since the two halves together took the area to its 12-minute
+# limit (#1446).
+# staged_update_install: the release before the staged removal installed, its Company profile set up by that release's
+# worker and a level change in its Company's log.
+staged_update_install() {
 cd "$root"
 reset_install
 trap - EXIT
@@ -2823,14 +2849,14 @@ fail_prefix='release install check failed: '
 start_registry
 before_sandbox=$before_sandbox_release_commit
 git cat-file -e "$before_sandbox^{commit}" 2> /dev/null || git fetch --no-tags origin "$before_sandbox" || fail 'the release before the staged removal commit'
+# The staged-update and staged-update-failed areas each make this install in the same places (clear_release_fixture).
+clear_release_fixture staged-previous-release staged-release-install release-before-staged
 git worktree add "$RUNNER_TEMP/staged-previous-release" "$before_sandbox" || fail 'the release before the staged removal checkout'
-release_image "$before_sandbox" localhost:5000/gtmworks:0.0.0-staged "$RUNNER_TEMP/staged-previous-release" --build-arg NEXT_SKIP_CHECKS=true \
+release_image "$before_sandbox" localhost:5000/gtmworks:0.0.0-staged "$RUNNER_TEMP/staged-previous-release" \
   || fail 'build the release before the staged removal'
 before=$(publish 0.0.0-staged) || fail 'push the release before the staged removal'
 ( cd "$RUNNER_TEMP/staged-previous-release" && node scripts/release-assets.mjs "$before" "$root/release-before-staged" ) || fail 'the release before the staged removal files'
 publish_releases
-publish_broken_sandbox_release
-publish_broken_engine_release
 dir="$PWD/staged-release-install"
 mkdir "$dir" && cp release-before-staged/docker-compose.install.yml release-before-staged/install.sh "$dir/" || fail 'the release before the staged removal folder'
 sh "$dir/install.sh" || fail 'install the release before the staged removal'
@@ -2852,8 +2878,32 @@ staged_level_log() { db -c "select json_build_object('id',id,'subject',subject,'
 level_before=$(staged_level_log) || fail 'read the level change from the log'
 staged_level_column() { db -c "select count(*) from information_schema.columns where table_schema='public' and table_name='companies' and column_name='agent_level'"; }
 staged_cutovers() { db -c "select count(*) from gtmworks_install.schema_migrations where name like '%\\_cutover.sql'"; }
+# Whether the Company profile's Engine offers the one fixed set of tools once every cutover is applied: the managed list is
+# every profile's list, the main Agent's plugin toolset may be offered beside it once its plugin loads, and no tool no
+# Agent gets may be on (ADR 0040, #1055). Both staged areas ask it after their update.
+fixed_tools_offered() {
+compose exec -T web node --input-type=module -e "
+  const {engineOf}=await import('/app/lib/company-engine.mjs'); const {readToolsets}=await import('/app/lib/engine/agents.mjs'); const {fixedToolsets,forbiddenOf,mainAgentToolset,companyProfile}=await import('/app/lib/agent-toolsets.mjs');
+  const engine=await engineOf('$company'); const read=await readToolsets({address:engine.address,key:engine.key,profile:companyProfile('$company')});
+  console.log(read.state,(read.toolsets||[]).join(' '));
+  const got=[...new Set((read.toolsets||[]).filter(name=>name!==mainAgentToolset))]; const wanted=fixedToolsets();
+  if(read.state!=='found'||got.length!==wanted.length||wanted.some(name=>!got.includes(name))||forbiddenOf(got).length) process.exit(1);" < /dev/null
+}
 web=$(compose ps -q web) worker=$(compose ps -q worker)
 engine_image=$(docker inspect -f '{{.Config.Image}}' gtmworks-engine-first)
+}
+
+# staged-update-failed: two updates that fail after the first step's migrations, one whose work sandbox does not start and
+# one whose Engine does not: each puts the previous release's Engines back, and the previous release keeps serving on its
+# own schema, which its own code proves (its worker records a profile with its level, its app's Conversation is answered,
+# and its call that makes an Agent for Lead still reaches its database function). Then this release's update on the same
+# install, which applies every cutover.
+staged_update_failed() {
+staged_update_install
+cd "$root"
+publish_broken_sandbox_release
+publish_broken_engine_release
+cd "$dir"
 # What a failed update must leave (ADR 0023): the previous release's app and worker, never replaced; its Engine from its own
 # template again, with no sandbox or exit beside it; the first step's columns, the level still there and no cutover; and
 # that release's own code working on it.
@@ -2900,6 +2950,24 @@ for failing in sandbox engine; do
   cp "$root/release-before-staged/docker-compose.install.yml" "$root/release-before-staged/install.sh" . || fail "the previous release files back after the $failing failure"
   previous_release_serves "whose $failing does not start"
 done
+# The corrected update on this same install (#1446): after both failures, this release's own files update it, and the
+# cutover applies on the schema the failed updates left, as an Owner's next update would.
+cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place after the failed updates'
+sh install.sh update > update.log 2>&1 || fail_update 'the update to this release after the failed updates'
+[[ $(cat .install-release) == "$first" ]] || fail_update 'the update after the failed updates records this release'
+[[ $(staged_level_column) == 0 && $(staged_cutovers) == $(ls "$root"/supabase/migrations/*_cutover.sql | wc -l) ]] \
+  || fail_update 'the update after the failed updates applies every cutover'
+[[ $(grep -n 'Applying migration: [0-9]*_[a-z0-9_]*_cutover\.sql' update.log | head -n 1 | cut -d: -f1) -gt $(grep -n 'gateway:8080/api/health 200' update.log | head -n 1 | cut -d: -f1) ]] \
+  || fail_update 'the update after the failed updates applies its cutovers only once this release answers'
+fixed_tools_offered || fail_update "the Company profile's Engine offers the one fixed set of tools after the update that follows the failed updates"
+probe 'after the update that follows the failed updates'
+}
+
+# staged-update: the update itself: the cutover removes the level, its past change still reads, and the profile is
+# confirmed with the one fixed set of tools; then a later release whose cutover drops a table, whose update backs the
+# install up and checks the archive first (#1295).
+staged_update() {
+staged_update_install
 # The update itself: this release starts, then the cutover removes the level; its past change still reads, and the
 # Company profile is confirmed with the one fixed set of tools.
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
@@ -2921,15 +2989,7 @@ compose exec -T -e LEVEL_ROW="$level_before" web node --input-type=module -e "co
   || fail "the cutover removes the previous release's level functions"
 # The Company's profile stays recorded made: nothing confirms it again (#1057).
 [[ $(db -c "select count(*) from public.company_profiles where company_id='$company'") == 1 ]] || fail 'the Company profile stays recorded after the cutover'
-compose exec -T web node --input-type=module -e "
-  const {engineOf}=await import('/app/lib/company-engine.mjs'); const {readToolsets}=await import('/app/lib/engine/agents.mjs'); const {fixedToolsets,forbiddenOf,mainAgentToolset,companyProfile}=await import('/app/lib/agent-toolsets.mjs');
-  const engine=await engineOf('$company'); const read=await readToolsets({address:engine.address,key:engine.key,profile:companyProfile('$company')});
-  console.log(read.state,(read.toolsets||[]).join(' '));
-  // The managed list is every profile's list; the main Agent's plugin toolset may be offered beside it once its plugin
-  // loads, and no tool no Agent gets may be on (ADR 0040, #1055).
-  const got=[...new Set((read.toolsets||[]).filter(name=>name!==mainAgentToolset))]; const wanted=fixedToolsets();
-  if(read.state!=='found'||got.length!==wanted.length||wanted.some(name=>!got.includes(name))||forbiddenOf(got).length) process.exit(1);" < /dev/null \
-  || fail "the Company profile's Engine offers the one fixed set of tools after the cutover"
+fixed_tools_offered || fail "the Company profile's Engine offers the one fixed set of tools after the cutover"
 # A later release whose cutover drops a table (#1295, ADR 0036 item 6): this release with the cutover that drops a table
 # the install holds. Its update backs the whole install up and checks the archive before its first migration.
 db -c "create table public.backup_before_drop(value text); insert into public.backup_before_drop values ('in the backup');" > /dev/null \
@@ -3331,7 +3391,7 @@ echo "capacity: engine memory $memory_before before and $memory_after after 20 a
 # in a subshell of its own (#411): an area's fail_prefix, EXIT trap, HOME or cwd cannot reach the next one, and an area
 # that relies on the prefix or the trap sets it at its start.
 case "${1:-all}" in
- all) (first_install); (companies); (agents); (agents_sandbox); (backup); (backup_engines); (proxy); (rollback); (update); (previous_archive); (release_update); (sandbox_update); (staged_update); (sandbox_rollback); (sizes); (engines_update); (one_line); (updater); (measure);;
+ all) (first_install); (companies); (agents); (agents_sandbox); (backup); (backup_engines); (proxy); (rollback); (update); (previous_archive); (release_update); (sandbox_update); (sandbox_update_failed); (staged_update); (staged_update_failed); (sandbox_rollback); (sizes); (engines_update); (one_line); (updater); (measure);;
  first-install) first_install;;
  companies) companies;;
  agents) agents;;
@@ -3344,12 +3404,14 @@ case "${1:-all}" in
  previous-archive) previous_archive;;
  release-update) release_update;;
  sandbox-update) sandbox_update;;
+ sandbox-update-failed) sandbox_update_failed;;
  staged-update) staged_update;;
+ staged-update-failed) staged_update_failed;;
  sandbox-rollback) sandbox_rollback;;
  sizes) sizes;;
  engines-update) engines_update;;
  one-line) one_line;;
  updater) updater;;
  measure) measure;;
- *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | staged-update | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
+ *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
 esac

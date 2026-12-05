@@ -182,6 +182,16 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([linkUsed.act, linkUsed.obj, linkUsed.to], [['logActInviteLinkUsed'], 'Nour Salah', { key: 'viewer' }]);
  assert.deepEqual([linkCancelled.act, linkCancelled.obj, linkCancelled.to], [['logActInviteLinkCancelled'], 'Nour Salah', { key: 'contributor' }]);
  assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActInviteLinkMade'), i18n(language).t('logActInviteLinkUsed'), i18n(language).t('logActInviteLinkCancelled')]), [['made an invite link for', 'joined with the invite link for', 'cancelled an invite link for'], ['عمل لينك دعوة لـ', 'انضم بلينك الدعوة بتاع', 'لغى لينك دعوة لـ']]);
+ // The Agents a link gives besides the main one (#1432) follow its Role, by name, for a reader who sees them: an Agent
+ // hidden from the reader, or gone, is not named, and a link that gives none, or a line from before, names the Role alone.
+ const seo = 'a1432000-0000-0000-0000-000000000002', ads = 'a1432000-0000-0000-0000-000000000003', hidden = 'a1432000-0000-0000-0000-000000000004';
+ const agentName = id => ({ [seo]: 'SEO', [ads]: 'Ads' })[id];
+ const withAgents = describeEntry({ subject: 'member', action: 'invite_link_made', details: { label: 'Nour Salah', role: 'contributor', private: 'managers', agents: [ads, hidden, seo] } }, { agentName });
+ assert.deepEqual([withAgents.obj, withAgents.to], ['Nour Salah', { key: 'logInviteRoleAgents', values: [{ key: 'contributor' }, 'Ads, SEO'] }]);
+ const joinedWithAgents = describeEntry({ subject: 'member', action: 'invite_link_used', person_id: lead, details: { label: 'Nour Salah', role: 'viewer', person_name: 'Nour', agents: [seo] } }, { agentName });
+ assert.deepEqual(joinedWithAgents.to, { key: 'logInviteRoleAgents', values: [{ key: 'viewer' }, 'SEO'] });
+ for (const agents of [[], [hidden], 'not a list', [7]]) assert.deepEqual(describeEntry({ subject: 'member', action: 'invite_link_made', details: { label: 'Nour', role: 'viewer', agents } }, { agentName }).to, { key: 'viewer' }, 'no Agent the reader sees: the Role alone');
+ assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); return t('logInviteRoleAgents', t('contributor'), 'Ads, SEO'); }), ['Contributor · sees Ads, SEO', 'مساهم · بيشوف Ads, SEO']);
  // A password link (#954): its maker names the Member it is for; the Member who used it is the actor and names no one else.
  const passwordMade = describeEntry({ subject: 'member', action: 'password_link_made', person_id: lead, details: { person_name: 'Nour', private: 'managers' } });
  const passwordUsed = describeEntry({ subject: 'member', action: 'password_link_used', person_id: lead, details: { person_name: 'Nour', private: 'managers' } });
@@ -194,7 +204,7 @@ test('Card, Member and Agent rows say who changed what', () => {
  const long = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'title', old: 'x'.repeat(200), new: 'y' } });
  assert.equal(long.from.text.length, 80);
  // Every act and value key is in both catalogues.
- const rows = [moved, back, note, idea, handed, caption, role, added, requested, saved, removed, suggested, approved, rejected, describeEntry({ subject: 'card', action: 'unknown' }), describeEntry({ subject: 'member', action: 'agent_granted', details: {} }), invited, linkMade, linkUsed, linkCancelled, passwordMade, passwordUsed, passwordCancelled, ...['manager', 'viewer'].map(role => describeEntry({ subject: 'member', action: 'member_invited', details: { email: 'a@b.co', role } }))];
+ const rows = [moved, back, note, idea, handed, caption, role, added, requested, saved, removed, suggested, approved, rejected, describeEntry({ subject: 'card', action: 'unknown' }), describeEntry({ subject: 'member', action: 'agent_granted', details: {} }), invited, linkMade, linkUsed, linkCancelled, withAgents, joinedWithAgents, passwordMade, passwordUsed, passwordCancelled, ...['manager', 'viewer'].map(role => describeEntry({ subject: 'member', action: 'member_invited', details: { email: 'a@b.co', role } }))];
  for (const language of ['en', 'ar']) for (const line of rows) {
   const { t } = i18n(language);
   t(line.act[0], ...line.act.slice(1).map(value => 'key' in value ? t(value.key) : value.text));

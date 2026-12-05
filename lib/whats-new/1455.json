@@ -1,0 +1,6 @@
+{
+ "issue": 1455,
+ "date": "2026-12-04",
+ "en": { "title": "A new agent’s chat says who really works with it", "body": "A new agent’s empty chat now says “Works with the whole team” only when every member of the team sees it, “Works with you” when nobody else does, and “Works with part of the team” in between, for every member who reads it." },
+ "ar": { "title": "شات الوكيل الجديد بيقول مين بجد شغال معاه", "body": "الشات الفاضي للوكيل الجديد بقى يقول «شغال مع الفريق كله» بس لما كل اللي في الفريق يشوفوه، و«شغال معاك انت» لما محدش غيرك يشوفه، و«شغال مع جزء من الفريق» في اللي بينهم، لأي حد في الفريق بيقراه." }
+}

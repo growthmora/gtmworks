@@ -91,11 +91,13 @@ test('picking a chip turns the page into that Agent\'s empty chat with no naviga
  await expect(page.locator('.agent-picker')).toHaveCount(0);
 });
 
+// Analyst is shown to the Member, the Viewer and the Owner, not to the Manager or the other Contributors: the Member
+// reads that it works with part of the team, though they cannot read the others' access (#1455).
 test('picking an Agent not written to yet shows the new Agent\'s empty chat',async({page})=>{
  await signIn(page,'reviewer@example.com',`/c/rs-learning/chat/${ads}`);
  await chips(page).filter({hasText:'Analyst'}).click();
  await expect(page.locator('.empty-chat h2')).toHaveText('Analyst');
- await expect(page.getByText('Reads the numbers. · Works with the whole team',{exact:true})).toBeVisible();
+ await expect(page.getByText('Reads the numbers. · Works with part of the team',{exact:true})).toBeVisible();
  await expect(page.getByText('Give it a first job. It’ll ask you for anything missing and get it done.',{exact:true})).toBeVisible();
  await expect(field(page)).toHaveAttribute('placeholder','Write to Analyst…');
  await expect(page.locator('.agent-picker')).toHaveCount(0);
