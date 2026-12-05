@@ -112,8 +112,15 @@ function bodyOf(request) {
   /** @type {Buffer[]} */
   const parts=[];
   let size=0;
-  request.on('data',(/** @type {Buffer} */ part)=>{ size+=part.length; if(size>largestBody) { request.destroy(); reject(new Refused(413,'tooLarge')); } else parts.push(part); });
+  // Past the limit nothing more is kept and the 413 is answered at once; the rest of the body is read and dropped (Node
+  // closes the connection after the answer if too much of it is left), so the caller gets the answer, not a reset.
+  request.on('data',(/** @type {Buffer} */ part)=>{
+   if(size>largestBody) return;
+   size+=part.length;
+   if(size>largestBody) { parts.length=0; reject(new Refused(413,'tooLarge')); } else parts.push(part);
+  });
   request.on('end',()=>{
+   if(size>largestBody) return;
    try { const body=JSON.parse(Buffer.concat(parts).toString('utf8')); if(body&&typeof body==='object'&&!Array.isArray(body)) resolve(body); else reject(new Refused(400,'notJson')); }
    catch { reject(new Refused(400,'notJson')); }
   });

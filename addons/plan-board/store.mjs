@@ -84,17 +84,18 @@ const rows=Object.freeze({
 /**
  * After a list or a Plan card took a position, the ones beside it are spread out again, in the same order, when two came
  * too close to tell apart (after many dropped into the same gap, or added at the top). It is not a person's change, so it
- * writes no activity; the answer says so, for the page to read the board again.
+ * writes no activity; the answer carries where each one stands now, for the page to put them there.
  * @param {Connection} db @param {keyof typeof rows} kind @param {string} owner the board or the list
+ * @returns {Promise<Array<{id:string,position:number}>|null>} each one's new position, or null when none moved
  */
 async function spread(db,kind,owner) {
  const {table,owner:column,open}=rows[kind];
  const order=`order by position,created_at,id`;
  const positions=(await db.query(`select position from ${table} where ${column}=$1 and ${open} ${order}`,[owner])).map(row=>row.position);
- if(!positions.some((position,index)=>index===0?position<closest:position-positions[index-1]<closest)) return false;
- await db.query(`update ${table} t set position=$2::float8+(s.n-1)*$3::float8
-  from (select id,row_number() over (${order}) as n from ${table} where ${column}=$1 and ${open}) s where t.id=s.id`,[owner,origin,step]);
- return true;
+ if(!positions.some((position,index)=>index===0?position<closest:position-positions[index-1]<closest)) return null;
+ return db.query(`update ${table} t set position=$2::float8+(s.n-1)*$3::float8
+  from (select id,row_number() over (${order}) as n from ${table} where ${column}=$1 and ${open}) s where t.id=s.id
+  returning t.id,t.position`,[owner,origin,step]);
 }
 
 /** The Plan board's reads and writes over a pool of connections. @param {import('./postgres.mjs').Pool} pool */
@@ -165,7 +166,8 @@ export function boardStore(pool) {
    const asked=['name','position','archived'].filter(field=>body[/** @type {'name'} */(field)]!==undefined);
    if(asked.length!==1) throw new Refused(400,'oneChange');
    const about={board:list.board,list:list.id};
-   let spreadOut=false;
+   /** @type {Array<{id:string,position:number}>|null} */
+   let spreadOut=null;
    if(body.name!==undefined) {
     const name=nameOf(body.name,512);
     if(name!==list.name) {
@@ -205,9 +207,10 @@ export function boardStore(pool) {
    const position=body.position!==undefined?positionOf(body.position):first===null?origin:body.at==='top'?first/2:last+step;
    const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,created_by) values ($1,$2,$3,$4,$5,$6) returning ${cardColumns}`,[by.company,list.board,list.id,name,position,by.person]);
    await recordActivity(db,by,{board:list.board,list:list.id,card:card.id,kind:'card.created',after:{name,list:list.id,position}});
-   if(!await spread(db,'cards',list.id)) return card;
+   const spreadOut=await spread(db,'cards',list.id);
+   if(!spreadOut) return card;
    const [made]=await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[card.id]);
-   return {...made,spreadOut:true};
+   return {...made,spreadOut};
   }),
 
   /**
@@ -227,7 +230,8 @@ export function boardStore(pool) {
    const target=body.list===undefined?card.list:typeof body.list==='string'?idOf(body.list):(()=>{ throw new Refused(400,'listInvalid'); })();
    const [list]=await db.query('select id from plan_board.lists where id=$1 and board_id=$2 and archived_at is null',[target,card.board]);
    if(!list) throw new Refused(400,'listInvalid');
-   let spreadOut=false;
+   /** @type {Array<{id:string,position:number}>|null} */
+   let spreadOut=null;
    if(target!==card.list||position!==card.position) {
     await db.query('update plan_board.cards set list_id=$2,position=$3 where id=$1',[card.id,target,position]);
     await recordActivity(db,by,{board:card.board,list:target,card:card.id,kind:'card.moved',before:{list:card.list,position:card.position},after:{list:target,position}});

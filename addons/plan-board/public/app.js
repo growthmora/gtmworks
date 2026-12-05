@@ -50,7 +50,7 @@
     let making = false;
     const drawBoards = list => {
       boards.removeAttribute('aria-busy');
-      boards.replaceChildren(...list.map(board => el('li', {}, el('a', { href: `b/${board.id}`, text: board.name }))));
+      boards.replaceChildren(...list.map(board => el('li', {}, el('a', { href: `b/${board.id}`, dir: 'auto', text: board.name }))));
       if (!list.length) boards.append(el('li', { class: 'empty' }, t('noBoards')));
     };
     const maker = el('div', { class: 'maker' });
@@ -58,11 +58,15 @@
       if (!canChange) return maker.replaceChildren();
       if (!making) return maker.replaceChildren(el('button', { type: 'button', class: 'primary', text: t('createBoard'), onclick: () => { making = true; drawMaker(); } }));
       const name = el('input', { type: 'text', id: 'board-title', maxlength: '512', autocomplete: 'off', required: true });
+      // One board per press: the button waits for the answer, and is pressed again only after a refusal.
       const form = el('form', { class: 'board-maker', onsubmit: async event => {
         event.preventDefault();
         if (!name.value.trim()) return name.focus();
+        const submit = form.querySelector('[type="submit"]');
+        if (submit.disabled) return;
+        submit.disabled = true;
         try { const board = await api('POST', 'boards', { name: name.value }); window.location.assign(`b/${board.id}`); }
-        catch (error) { say(failedWith(error)); }
+        catch (error) { submit.disabled = false; say(failedWith(error)); }
       } },
       el('label', { for: 'board-title', text: t('boardTitle') }), name,
       el('div', { class: 'row' }, el('button', { type: 'submit', class: 'primary', text: t('create') }),
@@ -72,7 +76,7 @@
     };
     home.querySelector('header').append(maker);
     drawMaker();
-    api('GET', 'boards').then(drawBoards, () => say(t('loadFailed')));
+    api('GET', 'boards').then(drawBoards, () => { boards.removeAttribute('aria-busy'); say(t('loadFailed')); });
   }
 
   // ---------- one board ----------
@@ -95,30 +99,44 @@
     /**
      * A write: the board is drawn as it will be, then the API is asked, one write after another in the order they were
      * made, so a list or a Plan card just added has its id before the next write names it (its path and body are read
-     * when its turn comes). On a refusal the board is read again, and so it is when the store spread the neighbours of
-     * what moved out again (their positions changed).
+     * when its turn comes). When the store spread a list's neighbours out again, their new positions come with the answer
+     * and are put on the page. After a refusal the board is read again, once no write waits any more, so nothing added
+     * on the page meanwhile is dropped from it.
      */
-    let writes = Promise.resolve();
+    let writes = Promise.resolve(), waiting = 0, stale = false;
     const write = (method, path, body) => {
+      waiting++;
       const run = writes.then(async () => {
         try {
           const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body);
-          if (made?.spreadOut) await load();
+          if (made?.spreadOut) placed(made.spreadOut);
           return made;
         }
-        catch (error) { say(failedWith(error)); await load(); return null; }
+        catch (error) { say(failedWith(error)); stale = true; return null; }
+        finally { if (--waiting === 0 && stale) { stale = false; await load(); } }
       });
       writes = run.then(() => {}, () => {});
       return run;
     };
+    /** Where the store put each list or Plan card it spread out. */
+    const placed = moved => {
+      const at = new Map(moved.map(one => [one.id, one.position]));
+      for (const list of [...board.lists, ...board.archivedLists]) {
+        if (at.has(list.id)) list.position = at.get(list.id);
+        for (const card of list.cards ?? []) if (at.has(card.id)) card.position = at.get(card.id);
+      }
+    };
     let pending = 0;
     /**
-     * A list or a Plan card added on the page gets its id once saved, here and on the page. Only its id: a change made to
-     * it meanwhile (a rename, an archive) is already on the page and queued after this, so the answer must not undo it.
+     * A list or a Plan card added on the page gets its id once saved, here and on the page, and the position the store
+     * gave it unless it was moved meanwhile. Nothing else: a change made to it meanwhile (a rename, an archive) is
+     * already on the page and queued after this, so the answer must not undo it.
      */
     const saved = (item, made, attribute) => {
       const was = item.id;
       item.id = made.id;
+      if (item.position === item.guessed) item.position = made.position;
+      delete item.guessed;
       for (const name of attribute === 'card' ? ['data-card'] : ['data-list', 'data-cards']) {
         for (const element of canvas.querySelectorAll(`[${name}="${was}"]`)) element.setAttribute(name, made.id);
       }
@@ -129,7 +147,9 @@
     function draw(focus) {
       // Typing in a composer goes on in the one drawn in its place.
       focus ??= document.activeElement?.closest?.('.add-list input') ? '.add-list input' : document.activeElement?.closest?.('.composer textarea') ? '.composer textarea' : undefined;
-      document.getElementById('board-name').textContent = board.name;
+      const name = document.getElementById('board-name');
+      name.textContent = board.name;
+      name.dir = 'auto';
       document.title = board.name;
       const kept = new Map([...canvas.querySelectorAll('[data-cards]')].map(cards => [cards.dataset.cards, cards.scrollTop]));
       const lists = el('ol', { class: 'lists', 'aria-label': t('lists') }, board.lists.map(drawList));
@@ -155,32 +175,34 @@
             list.name = name;
             write('PATCH', () => `lists/${list.id}`, { name }).then(changed => { if (!changed) list.name = before; });
           }
-          draw(`[data-list="${list.id}"] .list-name`);
         };
         input.addEventListener('keydown', event => {
-          if (event.key === 'Enter') { event.preventDefault(); finish(true); }
-          else if (event.key === 'Escape') { event.preventDefault(); finish(false); }
+          if (event.key === 'Enter') { event.preventDefault(); finish(true); draw(`[data-list="${list.id}"] .list-name`); }
+          else if (event.key === 'Escape') { event.preventDefault(); finish(false); draw(`[data-list="${list.id}"] .list-name`); }
         });
-        input.addEventListener('blur', () => finish(true));
+        // Leaving the name for another control puts the name back in place there and nothing else: the control pressed
+        // stays, so its press still does what it does.
+        input.addEventListener('blur', () => {
+          if (done) return;
+          finish(true);
+          head.replaceChildren(...headOf(list));
+          item.setAttribute('aria-label', list.name);
+          cards.setAttribute('aria-label', t('cardsIn', list.name));
+        });
         head.append(input);
         queueMicrotask(() => { input.focus(); input.select(); });
-      } else {
-        head.append(el('h2', {}, canChange
-          ? el('button', { type: 'button', class: 'list-name', text: list.name, 'aria-label': t('renameList', list.name), onclick: () => { if (dragged) return; renaming = list.id; menu = null; draw(); } })
-          : el('span', { class: 'list-name', text: list.name })));
-        if (canChange) head.append(el('button', { type: 'button', class: 'list-menu-button', 'aria-label': t('listActions', list.name), 'aria-expanded': menu === list.id ? 'true' : 'false', text: '⋯',
-          onclick: () => { menu = menu === list.id ? null : list.id; draw(menu ? `[data-list="${list.id}"] .list-menu button` : `[data-list="${list.id}"] .list-menu-button`); } }));
-      }
+      } else head.append(...headOf(list));
       const item = el('li', { class: 'list', 'data-list': list.id, 'aria-label': list.name }, head);
       if (menu === list.id) {
         item.append(el('div', { class: 'list-menu', role: 'menu', 'aria-label': t('listActions', list.name), onkeydown: event => { if (event.key === 'Escape') { menu = null; draw(`[data-list="${list.id}"] .list-menu-button`); } } },
           el('button', { type: 'button', role: 'menuitem', text: t('menuAddCard'), onclick: () => { menu = null; openComposer(list.id, null); } }),
           el('button', { type: 'button', role: 'menuitem', text: t('archiveList'), onclick: () => archiveList(list, true) })));
       }
+      // The board's names are the people's own words, each read in its own direction, whichever way the page reads.
       const cards = el('ol', { class: 'cards', 'data-cards': list.id, 'aria-label': t('cardsIn', list.name) });
       if (composer?.list === list.id && composer.after === null) cards.append(drawComposer(list));
       for (const card of list.cards) {
-        cards.append(el('li', { class: 'card', 'data-card': card.id, text: card.name }));
+        cards.append(el('li', { class: 'card', 'data-card': card.id, dir: 'auto', text: card.name }));
         if (composer?.list === list.id && composer.after === card.id) cards.append(drawComposer(list));
       }
       item.append(cards);
@@ -189,6 +211,16 @@
       if (canChange) head.addEventListener('pointerdown', event => startDrag(event, item, 'list'));
       if (canChange) for (const card of cards.querySelectorAll('.card')) card.addEventListener('pointerdown', event => startDrag(event, card, 'card'));
       return item;
+    }
+
+    /** A list's head: its name, which a Member presses to rename it, and its menu's button. */
+    function headOf(list) {
+      const name = el('h2', { dir: 'auto' }, canChange
+        ? el('button', { type: 'button', class: 'list-name', text: list.name, 'aria-label': t('renameList', list.name), onclick: () => { if (dragged) return; renaming = list.id; menu = null; draw(); } })
+        : el('span', { class: 'list-name', text: list.name }));
+      if (!canChange) return [name];
+      return [name, el('button', { type: 'button', class: 'list-menu-button', 'aria-label': t('listActions', list.name), 'aria-expanded': menu === list.id ? 'true' : 'false', text: '⋯',
+        onclick: () => { menu = menu === list.id ? null : list.id; draw(menu ? `[data-list="${list.id}"] .list-menu button` : `[data-list="${list.id}"] .list-menu-button`); } })];
     }
 
     function openComposer(listId, after) {
@@ -208,7 +240,7 @@
         const at = composer.after;
         const index = at === 'end' ? list.cards.length : at === null ? 0 : list.cards.findIndex(card => card.id === at) + 1;
         const position = between(list.cards[index - 1]?.position, list.cards[index]?.position);
-        const card = { id: `pending-${++pending}`, list: list.id, name, position };
+        const card = { id: `pending-${++pending}`, list: list.id, name, position, guessed: position };
         list.cards.splice(index, 0, card);
         if (at !== 'end') composer.after = card.id;
         draft = '';
@@ -235,7 +267,10 @@
         const name = input.value.trim();
         if (!name) return input.focus();
         listDraft = '';
-        const list = { id: `pending-${++pending}`, name, position: between(board.lists.at(-1)?.position, undefined), archivedAt: null, cards: [] };
+        // After every list of the board, archived ones too, as the store puts it.
+        const last = [...board.lists, ...board.archivedLists].reduce((most, one) => Math.max(most, one.position), -Infinity);
+        const position = between(last === -Infinity ? undefined : last, undefined);
+        const list = { id: `pending-${++pending}`, name, position, guessed: position, archivedAt: null, cards: [] };
         board.lists.push(list);
         draw('.add-list input');
         write('POST', `boards/${board.id}/lists`, { name }).then(made => { if (made) saved(list, { ...made, cards: list.cards }, 'list'); });
@@ -261,8 +296,8 @@
       board.lists.sort((a, b) => a.position - b.position);
       draw();
       const changed = await write('PATCH', () => `lists/${list.id}`, { archived });
-      // A restored list comes back with its Plan cards, read again.
-      if (changed && !archived) await load();
+      // A restored list comes back with its Plan cards, read again once no write waits.
+      if (changed && !archived) { if (waiting === 0) await load(); else stale = true; }
     }
 
     // Archived items: the board's archived lists, each restored to its place.
@@ -275,7 +310,7 @@
       archivedButton.setAttribute('aria-expanded', String(archivedOpen));
       archived.hidden = !archivedOpen;
       if (!archivedOpen || !board) return;
-      const items = board.archivedLists.map(list => el('li', {}, el('span', { text: list.name }),
+      const items = board.archivedLists.map(list => el('li', {}, el('span', { dir: 'auto', text: list.name }),
         canChange && el('button', { type: 'button', text: t('restore'), 'aria-label': t('restoreList', list.name), onclick: () => archiveList(list, false) })));
       archived.replaceChildren(el('h2', { id: 'archived-title', tabindex: '-1', text: t('archivedLists') }),
         items.length ? el('ul', {}, items) : el('p', { class: 'empty', text: t('noArchivedLists') }),
@@ -324,7 +359,8 @@
         });
         lists.insertBefore(source, next ?? lists.querySelector(':scope > .add-list'));
       };
-      const end = () => {
+      // Let go, the list or the card is saved where it was dropped; a drag the browser cancels saves nothing and puts it back.
+      const end = ended => {
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', end);
         window.removeEventListener('pointercancel', end);
@@ -334,6 +370,7 @@
         // The click that ends a drag on a list's name does not also start renaming it.
         dragged = true;
         setTimeout(() => { dragged = false; }, 0);
+        if (ended.type === 'pointercancel') return draw();
         if (kind === 'card') dropCard(source); else dropList(source);
       };
       window.addEventListener('pointermove', move);
@@ -351,12 +388,15 @@
       const before = others.find(one => one.id === order[index - 1]), after = others.find(one => one.id === order[index + 1]);
       const unmoved = from.id === to && from.cards.indexOf(card) === index;
       if (unmoved) return draw();
-      const position = between(before?.position, after?.position);
       from.cards.splice(from.cards.indexOf(card), 1);
-      card.position = position; card.list = to;
+      card.position = between(before?.position, after?.position); card.list = to;
       target.cards.splice(index, 0, card);
       draw();
-      write('PATCH', () => `cards/${card.id}`, () => ({ list: target.id, position }));
+      // The position is worked out again when the write's turn comes, from the neighbours as saved by then.
+      write('PATCH', () => `cards/${card.id}`, () => {
+        card.position = between(before?.position, after?.position);
+        return { list: target.id, position: card.position };
+      });
     }
     function dropList(source) {
       const id = source.dataset.list;
@@ -370,7 +410,10 @@
       board.lists.splice(board.lists.indexOf(list), 1);
       board.lists.splice(index, 0, list);
       draw();
-      write('PATCH', () => `lists/${list.id}`, { position: list.position });
+      write('PATCH', () => `lists/${list.id}`, () => {
+        list.position = between(before?.position, after?.position);
+        return { position: list.position };
+      });
     }
 
     // ---------- moving through a wide board ----------
@@ -395,9 +438,12 @@
       window.addEventListener('pointerup', end);
       window.addEventListener('pointercancel', end);
     });
-    // A press outside an open list menu closes it.
+    // A press outside an open list menu closes it, and only it: the control pressed stays, so its press still works.
     document.addEventListener('pointerdown', event => {
-      if (menu && !event.target.closest('.list-menu, .list-menu-button')) { menu = null; draw(); }
+      if (!menu || event.target.closest('.list-menu, .list-menu-button')) return;
+      menu = null;
+      canvas.querySelector('.list-menu')?.remove();
+      for (const button of canvas.querySelectorAll('.list-menu-button')) button.setAttribute('aria-expanded', 'false');
     });
 
     if (!canChange) say(t('readOnly'));

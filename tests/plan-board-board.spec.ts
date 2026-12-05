@@ -116,6 +116,8 @@ test('through the gate, Plan cards dropped again and again into one gap stay whe
   for(let n=1;n<=24;n++) {
    const made=(await call(request,'POST',`lists/${list}/cards`,{name:`Card ${n}`,position:(lower+upper)/2})).body;
    if(made.spreadOut) {
+    // The answer says where each card of the list stands now, the dropped one included, in the order they read.
+    expect(made.spreadOut.find((one:{id:string,position:number})=>one.id===made.id)?.position).toBe(made.position);
     spreadOut++;
     const cards=(await call(request,'GET',`boards/${board}`)).body.lists[0].cards as Array<{name:string,position:number}>;
     lower=cards[0].position;
@@ -127,7 +129,9 @@ test('through the gate, Plan cards dropped again and again into one gap stay whe
   expect(cards.map(card=>card.name)).toEqual(['First',...Array.from({length:24},(_,index)=>`Card ${24-index}`),'Last']);
   expect(cards.every((card,index)=>index===0||card.position-cards[index-1].position>=1)).toBe(true);
   // Spreading is not a person's change: the activity has the cards as they were made, and nothing else.
-  expect((await activity(request,board)).filter(entry=>entry.kind==='card.created')).toHaveLength(26);
+  const entries=await activity(request,board);
+  expect(entries).toHaveLength(28);
+  expect(entries.filter(entry=>entry.kind==='card.created')).toHaveLength(26);
  } finally { await context.close(); }
 });
 
@@ -175,6 +179,9 @@ test('through the gate, a write that cannot be made is refused, and refused writ
   ] as const) expect(await call(page.request,'POST',path,body),path).toEqual({status:400,body:{error:reason}});
   const notJson=await page.request.fetch(`${addon}/api/boards`,{method:'POST',headers:{'content-type':'text/plain'},data:'name=x'});
   expect(notJson.status()).toBe(415);
+  // A body past 64 KiB is answered, not cut off.
+  const tooLarge=await page.request.fetch(`${addon}/api/boards`,{method:'POST',headers:{'content-type':'application/json'},data:JSON.stringify({name:'x'.repeat(70000)})});
+  expect([tooLarge.status(),await tooLarge.json()]).toEqual([413,{error:'tooLarge'}]);
   // One change at a time to a list; a position must be a number above nothing.
   expect((await call(page.request,'PATCH',`lists/${list}`,{name:'A',archived:true})).body).toEqual({error:'oneChange'});
   for(const position of [0,-1,'1',null]) expect((await call(page.request,'PATCH',`cards/${card}`,{position})).body,String(position)).toEqual({error:'positionInvalid'});
@@ -318,6 +325,39 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   }
  });
 }
+
+test('a press that closes a list menu or ends a rename still does what was pressed, and authored names keep their own direction',async({browser})=>{
+ query(`update public.people set language='ar' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Presses'})).body.id;
+  for(const name of ['Ideas','Doing']) await call(page.request,'POST',`boards/${board}/lists`,{name});
+  const ideas=(await call(page.request,'GET',`boards/${board}`)).body.lists[0].id;
+  await call(page.request,'POST',`lists/${ideas}/cards`,{name:'Launch (Q3)!'});
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  // An English name on the Arabic page reads left to right.
+  await expect(inner.locator('.card',{hasText:'Launch (Q3)!'})).toHaveAttribute('dir','auto');
+  expect(await inner.locator('.card',{hasText:'Launch (Q3)!'}).evaluate(card=>getComputedStyle(card).direction)).toBe('ltr');
+  // With Ideas's menu open, one press on Doing's "Add a card" closes the menu and opens the composer.
+  await inner.getByRole('button',{name:fill(ar.listActions,'Ideas')}).click();
+  await expect(inner.getByRole('menu')).toBeVisible();
+  await inner.locator('[data-list] .add-card').nth(1).click();
+  await expect(inner.getByRole('menu')).toHaveCount(0);
+  await expect(inner.getByRole('textbox',{name:ar.cardName})).toBeFocused();
+  await inner.getByRole('textbox',{name:ar.cardName}).press('Escape');
+  // Renaming Ideas, one press on Doing's "Add a card" saves the name and opens the composer.
+  await inner.getByRole('button',{name:fill(ar.renameList,'Ideas')}).click();
+  await inner.getByRole('textbox',{name:ar.listName}).fill('Ideas later');
+  await inner.locator('[data-list] .add-card').nth(1).click();
+  await expect(inner.getByRole('textbox',{name:ar.cardName})).toBeFocused();
+  await expect(inner.locator('.list-name',{hasText:'Ideas later'})).toBeVisible();
+  await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].name).toBe('Ideas later');
+ } finally {
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  await context.close();
+ }
+});
 
 test('a Viewer sees a board as it is and is offered nothing that changes it',async({browser})=>{
  const maker=await signedIn(browser,'reviewer@example.com');

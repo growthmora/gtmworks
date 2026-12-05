@@ -237,7 +237,18 @@ export function connectionPool(address,{size=4}={}) {
  let open=0;
  const take=async()=>{
   while(idle.length) { const connection=/** @type {Connection} */(idle.pop()); if(!connection.broken) return connection; open--; }
-  if(open<size) { open++; try { return await openConnection(address); } catch(error) { open--; throw error; } }
+  if(open<size) {
+   open++;
+   try { return await openConnection(address); }
+   catch(error) {
+    // The room this attempt took goes to the next request waiting, which tries to open one itself, so nothing waits on a
+    // connection that will never be given back.
+    open--;
+    const next=waiting.shift();
+    if(next) take().then(next.resolve,next.reject);
+    throw error;
+   }
+  }
   return new Promise((resolve,reject)=>waiting.push({resolve,reject}));
  };
  const give=(/** @type {Connection} */ connection)=>{
