@@ -208,9 +208,9 @@
         if (!(message.id > lastChange)) continue;
         lastChange = message.id;
         // A Plan card changed is no longer old, for card aging (#1381), whoever changed it.
-        if (message.entry?.card) touch(message.entry.card, message.entry.at);
-        // This page's own change is on it already.
-        if (message.own) { ownOnItsWay--; changed = true; ownChanged = true; continue; }
+        const aged = message.entry?.card ? touch(message.entry.card, message.entry.at) : false;
+        // This page's own change is on it already: the board is drawn again only when a card it changed looks younger.
+        if (message.own) { ownOnItsWay--; changed ||= aged; ownChanged = true; continue; }
         if (waiting > 0) { stale = true; continue; }
         if (ownOnItsWay > 0) { inbox.length = 0; refresh(); return; }
         if (!apply(message)) { inbox.length = 0; refresh(); return; }
@@ -226,8 +226,15 @@
         if (opened && !cardOf(opened)) closeCard(false);
       }
     }
-    /** When a Plan card the page holds was last changed. */
-    const touch = (id, at) => { for (const list of board.lists) { const card = list.cards.find(one => one.id === id); if (card) card.touched = at; } };
+    /** When a Plan card the page holds was last changed; true when that changes how old its front looks. */
+    const touch = (id, at) => {
+      const aging = board.settings?.cardAging && board.settings.cardAging !== 'off';
+      for (const list of board.lists) {
+        const card = list.cards.find(one => one.id === id);
+        if (card) { const before = ageOf(card.touched); card.touched = at; return Boolean(aging) && ageOf(at) !== before; }
+      }
+      return false;
+    };
     const byPosition = (one, other) => one.position - other.position;
     /**
      * One change of someone else's put on the board, as the store made it; false when the page cannot (a list restored
