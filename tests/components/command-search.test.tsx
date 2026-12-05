@@ -158,3 +158,40 @@ test('over Settings opened on a Conversation, opening another Settings page from
  expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/c\/rs\/settings/));
  expect(leaveOverlay('rs')).toBe('/c/rs/conversations/cv-1');
 });
+
+// The Conversations are read each time the box opens: until that read is back, a search that finds nothing else says
+// it is still looking, and offers no Ask; a read from an earlier opening never replaces the current one.
+test('while the Conversations are still being read, nothing found says so and offers no Ask; an older read is ignored', async () => {
+ type Read = Awaited<ReturnType<typeof conversations>> | null;
+ const reads: ((found: Read) => void)[] = [];
+ const slow = () => new Promise<Read>(done => { reads.push(done); });
+ const screen = await render(<LanguageProvider language="en">
+  <CommandSearch slug="rs" company="co-1" person="p-reads" role="contributor" writer agents={agents} conversations={slow}/>
+ </LanguageProvider>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'weekly');
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Looking through your Conversations…' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: /^Ask / })).not.toBeInTheDocument();
+ // Closed and opened again before the first read is back: the second read is the one shown.
+ await userEvent.keyboard('{Escape}');
+ await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'weekly');
+ await expect.poll(() => reads.length).toBe(2);
+ reads[1]([{ id: 'cv-2', title: 'Weekly plan', agent: 'lead', agentName: 'Lead', at: '2026-12-02T10:00:00Z' }]);
+ await expect.poll(() => names(screen)).toEqual(['Weekly planLead · Earlier']);
+ reads[0](null);
+ await expect.element(screen.getByText('Your Conversations could not be read just now.', { exact: false })).not.toBeInTheDocument();
+ expect(names(screen)).toEqual(['Weekly planLead · Earlier']);
+});
+
+// An Administrator's first visit to the main Agent's chat is sent on to its opening Conversation (lib/lead-opening.mjs):
+// the words asked for the new chat go with it, into that Conversation's Message box.
+test('Ask for a new chat hands its words on to the Conversation the new chat sends the Administrator to', async () => {
+ const screen = await drawn('owner', true);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'brunch menu');
+ await screen.getByRole('button', { name: 'Ask Lead about “brunch menu”' }).click();
+ expect(push).toHaveBeenCalledWith('/c/rs/chat');
+ expect(takeComposerFocus('/c/rs/conversations/cv-opening?first=1')).toBe('brunch menu');
+});

@@ -35,6 +35,9 @@ test('Arabic is found with its marks, tatweel and hamza seats aside', () => {
 test('the part of a name a word matched is found in the name as written, for its mark', () => {
  assert.deepEqual(matchSpan('Launch-week report', 'WEEK'), [7, 11]);
  assert.deepEqual(matchSpan('Launch-week report', 'eek'), null);
+ // A letter written in two UTF-16 units (an emoji) keeps every later place where it stands.
+ assert.deepEqual(matchSpan('🚀 Launch', 'launch'), [3, 9]);
+ assert.deepEqual(matchSpan('Launch 🚀', '🚀'), [7, 9]);
  assert.deepEqual(matchSpan('Launch-week report', ''), null);
  // Marks and tatweel inside the matched word are part of it.
  assert.deepEqual(matchSpan('مُــهمّة إعلانات', 'مهمة'), [0, 8]);
@@ -92,9 +95,11 @@ test('Recent holds the three opened last, the latest first, and drops what the R
  // A Contributor's pool has no Tool keys: a Recent row of it, kept from another Role, is not shown.
  const asOwner = keepRecent(keepRecent([], board), tools);
  assert.deepEqual(recentEntries(asOwner, offered('contributor', true)).map(entry => entry.id), ['view:work/board']);
- // What is shown is the pool's own entry, in today's words; a kept Conversation is shown as kept.
+ // What is shown is the pool's own entry, in today's words: a kept Conversation too, from today's read of the person's
+ // own, and none while that read does not hold it (gone, no longer theirs, or not read).
  assert.equal(recentEntries([{ ...board, name: 'Old name' }, conversation], offered('owner', true))[0].name, 'marketingBoard');
- assert.equal(recentEntries([conversation], offered('owner', true))[0].name, 'Launch-week report');
+ assert.deepEqual(recentEntries([conversation], offered('owner', true)), []);
+ assert.equal(recentEntries([conversation], [{ ...conversation, name: 'Launch-week report, final' }, ...offered('owner', true)])[0].name, 'Launch-week report, final');
  // Anything else kept in the browser is not an entry.
  assert.deepEqual(recentEntries([null, 3, { id: 'conversation:x' }, { group: 'conversations', id: 'conversation:y', name: 'Y', href: 'https://elsewhere.example' }], []), []);
 });

@@ -51,6 +51,8 @@ export function CommandSearch(who:Who) {
  const {t,language}=useI18n(); const router=useRouter(); const place=useShellPlace();
  const anchor=useRef<HTMLSpanElement>(null); const box=useRef<HTMLDialogElement>(null); const field=useRef<HTMLInputElement>(null); const list=useRef<HTMLDivElement>(null);
  const returnTo=useRef<HTMLElement|null>(null); const pressed=useRef(false);
+ // Which opening the box is in: a read started by an earlier opening that comes back late is not this opening's.
+ const openings=useRef(0);
  const [open,setOpen]=useState(false); const [query,setQuery]=useState(''); const [selected,setSelected]=useState(0);
  const [conversations,setConversations]=useState<BoxConversation[]|null|undefined>(undefined);
  const [kept,setKept]=useState<BoxEntry[]>([]); const [mac,setMac]=useState(false);
@@ -65,7 +67,8 @@ export function CommandSearch(who:Who) {
   setMac(/mac|iphone|ipad/i.test(navigator.platform||navigator.userAgent));
   dialog.showModal(); setOpen(true);
   // Read every time it opens, so a Conversation renamed or started a moment ago is found.
-  readConversations(company).then(found=>setConversations(found),()=>setConversations(null));
+  const opening=++openings.current;
+  readConversations(company).then(found=>{ if(opening===openings.current) setConversations(found); },()=>{ if(opening===openings.current) setConversations(null); });
  },[company,recentKey,readConversations]);
  const hide=useCallback(()=>{ box.current?.close(); },[]);
 
@@ -90,8 +93,10 @@ export function CommandSearch(who:Who) {
   ...pool,
  ],[conversations,pool,slug]);
  const wanted=query.trim();
+ // Until this opening's read is back, a search that finds nothing else is not yet "nothing": it says it is still looking.
+ const reading=conversations===undefined;
  const found=useMemo(()=>findInBox(entries,query),[entries,query]);
- const recent=useMemo(()=>recentEntries(kept,pool),[kept,pool]);
+ const recent=useMemo(()=>recentEntries(kept,entries),[kept,entries]);
  const items=wanted?found.items:recent;
  const current=Math.min(selected,Math.max(0,items.length-1));
  useEffect(()=>{ list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'}); },[current,items]);
@@ -125,7 +130,8 @@ export function CommandSearch(who:Who) {
   const covered=overSettings();
   if(here&&!covered) { askComposerFocus(location.pathname+location.search,wanted); return; }
   const href=here?(place.conversation?`/c/${slug}/conversations/${place.conversation}`:`/c/${slug}/chat/${here.id}`):`/c/${slug}/chat`;
-  askComposerFocus(href,wanted); router.push(href);
+  // A new chat with the main Agent may open its opening Conversation instead, on an Administrator's first visit.
+  askComposerFocus(href,wanted,here?null:`/c/${slug}/conversations/`); router.push(href);
  };
  const clear=()=>{ setQuery(''); setSelected(0); field.current?.focus(); };
 
@@ -176,11 +182,11 @@ export function CommandSearch(who:Who) {
    <div className="pal__body">
     <div id="pal-list" role="listbox" aria-label={t('searchBoxResults')} ref={list}>{body}</div>
     {!wanted&&<p className="pal__note">{t('searchBoxNote')}</p>}
-    {wanted&&!found.items.length&&<div className="pal__empty"><strong dir="auto">{t('searchNothing',wanted)}</strong><p>{t('searchNothingLine')}</p>
+    {wanted&&!found.items.length&&!reading&&<div className="pal__empty"><strong dir="auto">{t('searchNothing',wanted)}</strong><p>{t('searchNothingLine')}</p>
      <div className="pal__acts">{writer&&asked&&<button type="button" className="pal__ask" onClick={ask}><ShellIcon name="chat"/><span dir="auto">{t('searchAsk',asked.name,wanted)}</span></button>}
       <button type="button" className="link-btn" onClick={clear}>{t('settingsFindClear')}</button></div></div>}
     {conversations===null&&<p className="pal__note">{t('searchConversationsNotRead')}</p>}
-    <p className="sr-only" role="status">{wanted?(found.items.length?t('searchBoxCount',found.items.length):t('searchNothing',wanted)):''}</p>
+    <p className={wanted&&!found.items.length&&reading?'pal__note':'sr-only'} role="status">{wanted?(found.items.length?t('searchBoxCount',found.items.length):reading?t('searchBoxReading'):t('searchNothing',wanted)):''}</p>
    </div>
    <div className="pal__foot wide-only" aria-hidden="true">
     <span><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd>{t('searchKeysMove')}</span>

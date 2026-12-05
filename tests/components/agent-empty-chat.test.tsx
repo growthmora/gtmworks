@@ -4,6 +4,7 @@ import { page, userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { act } from 'react';
 import AgentChat from '@/app/c/[slug]/chat/[[...agent]]/agent-chat';
+import { ShellPlace, useShellPlace } from '@/app/shell-place';
 import type { EmptyChat } from '@/app/agent-empty-chat';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import type { Language } from '@/lib/i18n.mjs';
@@ -14,7 +15,7 @@ import '@/app/shell.css';
 // An Agent's empty chat (#170): the main Agent's paragraph for its reader and its suggestions, a new Agent's state with
 // its sentence to try, and neither for a Viewer. A suggestion only fills the composer: nothing is sent.
 const push = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => ['chat', 'ag-2'] }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 const fetches = vi.fn();
@@ -399,4 +400,16 @@ test('in Arabic the known empty chat speaks Egyptian Arabic, its picker and its 
  expect(box(chips(screen)[0]).left).toBeGreaterThan(box(chips(screen)[1]).left);
  await screen.getByRole('button', { name: 'قولي بتعرف تعمل إيه', exact: false }).click();
  await expect.element(screen.getByRole('textbox')).toHaveValue('قولي بتعرف تعمل إيه: والأدوات اللي محتاجها');
+});
+
+// The Agent picked from the chips is the page's Agent for the Shell too (#1476): the search box's Ask then names, and
+// hands its words to, the Agent the composer writes to, not the one the address opened.
+test('picking another Agent from the chips makes it the Agent the Shell marks for this page', async () => {
+ const Probe = () => <output data-testid="place-agent">{useShellPlace().agent}</output>;
+ const screen = await render(<LanguageProvider language="en"><ShellPlace lead="ag-1" chatAgents={{}}>
+  <AgentChat slug="rs-learning" company="co-1" agent={metaAds} details={detailsOf('Meta Ads')} writer team empty={knownMeta} agents={seen}/><Probe/>
+ </ShellPlace></LanguageProvider>);
+ await expect.element(screen.getByTestId('place-agent')).toHaveTextContent('ag-2');
+ await screen.getByRole('button', { name: 'Lead', exact: true }).click();
+ await expect.element(screen.getByTestId('place-agent')).toHaveTextContent('ag-1');
 });
