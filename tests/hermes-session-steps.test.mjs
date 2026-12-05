@@ -153,3 +153,107 @@ test('a turn\'s create through the Kanban tool carries the Card it made: its id,
   assert.deepEqual(read.turns[0].steps.map(step=>step.card??null),[{id:'t_1a2b3c4d',title:'Plan the March ads',profile:'ag-ads'},null,null,null,null]);
  } finally { await fake.close(); }
 });
+
+// #1453: a call made through Hermes's bridge tool `tool_call` (v0.23.0 tools/tool_search.py, tools/tool_labels.py
+// BRIDGE_TOOL_NAMES and labels_for_call, which read `arguments.calls[]` or, with no `calls`, the arguments themselves) is
+// drawn as the calls inside it, each named and previewed as a direct call is. The Engine keeps one tool message for the
+// whole call, named after the tool inside (agent/tool_dispatch_helpers.py make_tool_result_message), holding that
+// tool's own result (docs/engine-probes/bridge-call.md).
+test('a turn\'s call through tool_call is drawn as the call inside it, and the Routine it made is carried',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-b',{profile,messages:[
+   user(1000,'A reminder post for the Excel course every Wednesday'),
+   asked(1001,[call('b1','tool_call',{calls:[{name:'gtmworks_make_agent',arguments:{name:'Wednesday Reminder'}}]}),
+    call('b2','tool_call',{calls:[{name:'cronjob_manage',arguments:{action:'create',name:'Excel reminder',schedule:'0 9 * * 3',prompt:'Write the reminder'}}]})]),
+   result(1002,'b1','gtmworks_make_agent',{success:true,profile:'ag-wednesday',name:'Wednesday Reminder',apps:[]}),
+   result(1003,'b2','cronjob_manage',{success:true,job_id:'a1b2c3d4e5f6',name:'Excel reminder',schedule:'0 9 * * 3'}),
+   replied(1004,'Done.')]});
+  const read=await engineFor(connection(fake)).session('session-b');
+  assert.deepEqual(read.turns[0].steps,[{tool:'gtmworks_make_agent',preview:'Wednesday Reminder',state:'done'},
+   {tool:'cronjob_manage',preview:'Excel reminder',state:'done',routine:{name:'Excel reminder',schedule:'0 9 * * 3'}}]);
+ } finally { await fake.close(); }
+});
+
+test('a Card made through tool_call is carried as one made directly, in the legacy single shape too',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-bk',{profile,messages:[
+   user(1000,'Give Ads the March plan'),
+   asked(1001,[call('k1','tool_call',{calls:[{name:'kanban_create',arguments:{title:'Plan the March ads',assignee:'ag-ads'}}]}),
+    call('k2','tool_call',{name:'kanban_create',arguments:JSON.stringify({title:'Plan the April ads',assignee:'ag-ads'})})]),
+   result(1002,'k1','kanban_create',{ok:true,task_id:'t_1a2b3c4d',status:'ready'}),
+   result(1003,'k2','kanban_create',{ok:true,task_id:'t_5e6f7a8b',status:'ready'}),
+   replied(1004,'I gave Ads the plans.')]});
+  const read=await engineFor(connection(fake)).session('session-bk');
+  assert.deepEqual(read.turns[0].steps.map(step=>[step.tool,step.state,step.card??null]),[
+   ['kanban_create','done',{id:'t_1a2b3c4d',title:'Plan the March ads',profile:'ag-ads'}],
+   ['kanban_create','done',{id:'t_5e6f7a8b',title:'Plan the April ads',profile:'ag-ads'}]]);
+ } finally { await fake.close(); }
+});
+
+// The pinned Engine runs several connector calls in one tool_call and answers each in order, under `results[]` by
+// `index` (tools/connectors/dispatch.py dispatch_connector_batch, gateway/merge.py assemble_results); several local
+// calls in one are refused as a whole (tools/tool_search_validation.py local_batch_error).
+test('one call of several inside tool_call fails: only its step reads failed',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-bb',{profile,messages:[
+   user(1000,'Mail the two leads'),
+   asked(1001,[call('m1','tool_call',{calls:[{name:'connectors__gmail__send',arguments:{to:'a@example.com',text:'Hello Mona'}},{name:'connectors__gmail__send',arguments:{text:'Hello Karim'}},{name:'connectors__slack__post',arguments:{text:'Sent both'}}]}),
+    call('m2','tool_call',{calls:[{name:'cronjob_manage',arguments:{action:'list'}},{name:'kanban_create',arguments:{title:'x',assignee:'ag-ads'}}]})]),
+   result(1002,'m1','tool_call',{results:[{index:0,name:'connectors__gmail__send',response:{id:'m-1'}},{index:1,name:'connectors__gmail__send',error:{code:'TOOL_ERROR',message:'to is required'}}],success_count:1,error_count:1,total_count:2}),
+   result(1003,'m2','tool_call',{error:'tool_call takes exactly one entry for local tools; you sent 2.'}),
+   replied(1004,'Mona got hers.')]});
+  const read=await engineFor(connection(fake)).session('session-bb');
+  assert.deepEqual(read.turns[0].steps.map(step=>[step.tool,step.preview,step.state]),[
+   ['connectors__gmail__send','Hello Mona','done'],['connectors__gmail__send','Hello Karim','failed'],['connectors__slack__post','Sent both','failed'],
+   ['cronjob_manage',null,'failed'],['kanban_create',null,'failed']]);
+ } finally { await fake.close(); }
+});
+
+test('no finished step reads tool_call, and a tool search keeps its own name with what it searched for',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-bn',{profile,messages:[
+   user(1000,'Go'),
+   asked(1001,[call('s1','tool_search',{queries:['schedule','kanban']}),call('s2','tool_describe',{names:['cronjob_manage']}),
+    call('n1','tool_call',{calls:[]}),call('n2','tool_call',{calls:[{name:'tool_search',arguments:{}},{arguments:{}},{name:'ask hermes',arguments:{}}]}),call('n3','tool_call','not json'),call('n4','tool_call',{calls:'[{"name":"web_search","arguments":{"query":"Excel courses"}}]'})]),
+   result(1002,'s1','tool_search',{tools:[]}),
+   result(1003,'n4','web_search',{results:[]}),
+   replied(1004,'Done.')]});
+  const read=await engineFor(connection(fake)).session('session-bn');
+  assert.deepEqual(read.turns[0].steps.map(step=>[step.tool,step.preview,step.state]),[
+   ['tool_search','schedule','done'],['tool_describe',null,'started'],['web_search','Excel courses','done']]);
+ } finally { await fake.close(); }
+});
+
+test('a call left out of a connector batch does not move the others\' results, and a direct call\'s queries are no preview',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-bx',{profile,messages:[
+   user(1000,'Mail them'),
+   asked(1001,[call('x1','tool_call',{calls:[{name:'connectors__gmail__send',arguments:{text:'Hello Mona'}},{name:'ask hermes',arguments:{}},{name:'connectors__gmail__send',arguments:{text:'Hello Karim'}}]}),call('x2','web_search',{queries:['a']})]),
+   result(1002,'x1','tool_call',{results:[{index:0,name:'connectors__gmail__send',response:{id:'m-1'}},{index:1,name:'ask hermes',response:{}},{index:2,name:'connectors__gmail__send',error:{code:'TOOL_ERROR',message:'no'}}],total_count:3}),
+   replied(1003,'Done.')]});
+  const read=await engineFor(connection(fake)).session('session-bx');
+  assert.deepEqual(read.turns[0].steps.map(step=>[step.tool,step.preview,step.state]),[
+   ['connectors__gmail__send','Hello Mona','done'],['connectors__gmail__send','Hello Karim','failed'],['web_search',null,'started']]);
+ } finally { await fake.close(); }
+});
+
+// A call the bridge refuses holds the bridge's own error (tools/registry.py tool_error), with nothing of the tool inside:
+// a terminal call refused so reads failed, though a terminal step otherwise fails by its exit code alone.
+test('a terminal call the bridge refused reads failed',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-bt',{profile,messages:[
+   user(1000,'List the files'),
+   asked(1001,[call('t1','tool_call',{calls:[{name:'terminal',arguments:{command:'ls'}}]}),call('t2','tool_call',{calls:[{name:'terminal',arguments:{command:'pwd'}}]})]),
+   result(1002,'t1','tool_call',{error:"'terminal' is a directly-listed tool, not a deferred one. Call it directly."}),
+   result(1003,'t2','terminal',{output:'/work',exit_code:0,error:null}),
+   replied(1004,'Done.')]});
+  const read=await engineFor(connection(fake)).session('session-bt');
+  assert.deepEqual(read.turns[0].steps.map(step=>[step.tool,step.state]),[['terminal','failed'],['terminal','done']]);
+ } finally { await fake.close(); }
+});

@@ -34,6 +34,8 @@
   "stepsMinutesSeconds": "{0} و{1}",
   "stepDone": "تم",
   "stepSkipped": "اتخطى",
+  "stepSearchingTools": "بيدوّر على أدوات",
+  "stepReadingTools": "بيقرا تفاصيل الأدوات",
   "stepsUsedTook": "{0} · {1}",
   "stepLine": "{0} · {1}",
   "agentMessageTo": "لـ {0}",
