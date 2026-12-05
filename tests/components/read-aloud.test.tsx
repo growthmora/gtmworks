@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
+import { page as browser, userEvent } from 'vitest/browser';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { ConversationTurns } from '@/app/conversation-thread';
 import { dictating, ReadAloudBar, ReadAloudPlace } from '@/app/read-aloud';
@@ -188,6 +189,28 @@ test('while the person dictates, a new reply is not read, so the microphone neve
   expect(asks, 'nothing is read while the microphone records').toHaveLength(0);
  } finally { dictating(false); }
  await thread.unmount();
+});
+
+test('on a phone only the newest reply shows its row; a tap on another reply opens its row, a second tap or Esc closes it', async () => {
+ await browser.viewport(390, 800);
+ try {
+  const later = { id: 4, author: 'agent' as const, author_name: 'Mira', body: 'And the week-3 outline.', created_at: at, turn: 't2' };
+  session = [asked, reply, { ...asked, id: 3, turn: 't2' }, later];
+  const screen = await page();
+  const rowOf = (id: number) => document.querySelector(`[data-read-aloud="${id}"]`)?.closest('.msg-acts');
+  await expect.poll(() => rowOf(2)?.className).toContain('is-shut');
+  expect(rowOf(4)?.className).not.toContain('is-shut');
+  const older = screen.getByText('Here is the draft. It leads with the tasting.');
+  await older.click();
+  await expect.poll(() => rowOf(2)?.className).not.toContain('is-shut');
+  await older.click();
+  await expect.poll(() => rowOf(2)?.className).toContain('is-shut');
+  await older.click();
+  await expect.poll(() => rowOf(2)?.className).not.toContain('is-shut');
+  await userEvent.keyboard('{Escape}');
+  await expect.poll(() => rowOf(2)?.className).toContain('is-shut');
+  await screen.unmount();
+ } finally { await browser.viewport(1280, 800); }
 });
 
 test('turning the switch off while a reply is read stops it and still says the switch is off', async () => {
