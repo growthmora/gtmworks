@@ -6,7 +6,8 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { request } from 'node:http';
 import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
-import { planBoardServer, boardName } from '../addons/plan-board/app.mjs';
+import { planBoardServer, boardName, cardEmail } from '../addons/plan-board/app.mjs';
+import { qrModules, qrPath } from '../addons/plan-board/public/qr.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
 
 // The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
@@ -211,7 +212,9 @@ test('a Viewer\'s write to the board or a Plan card is refused before the board 
   ['POST',`/api/cards/${plan.id}/members`],['DELETE',`/api/cards/${plan.id}/members/${person}`],['POST',`/api/cards/${plan.id}/labels`],
   ['DELETE',`/api/cards/${plan.id}/labels/${plan.id}`],['POST',`/api/boards/${plan.id}/labels`],['PATCH',`/api/labels/${plan.id}`],['DELETE',`/api/labels/${plan.id}`],
   // The list menu's acts (#1380).
-  ...['copy','move-cards','sort','archive-cards'].map(act=>['POST',`/api/lists/${plan.id}/${act}`])]) {
+  ...['copy','move-cards','sort','archive-cards'].map(act=>['POST',`/api/lists/${plan.id}/${act}`]),
+  // The open card's actions (#1379).
+  ...['copy','mirror','merge'].map(act=>['POST',`/api/cards/${plan.id}/${act}`]),['PUT',`/api/cards/${plan.id}/vote`],['DELETE',`/api/cards/${plan.id}/vote`],['DELETE',`/api/cards/${plan.id}`]]) {
   const refused=await write(method,path);
   assert.deepEqual([refused.status,await refused.json()],[403,{error:'readOnly'}],`${method} ${path} as a Viewer`);
  }
@@ -436,4 +439,88 @@ test('a visitor, passed by the gate with no person, reads a public board\'s page
  // A visitor's standing never carries a person, and a person's never lacks one.
  assert.equal((await ask(`/b/${open.id}`,gate({'x-gtmworks-role':'visitor'}))).status,404);
  assert.equal((await ask(`/b/${open.id}`,gate({'x-gtmworks-person':''}))).status,404);
+});
+
+test('a Plan card\'s QR code is a QR code of its link: level M, its finder patterns in three corners, the same format in both its copies, and the symbol a decoder read (#1379)',()=>{
+ const link='https://gtm.example.com/c/rs-learning/plan/c/0b6f1f1e-6a77-4c55-9a52-2d1b7e8a9c10';
+ const modules=qrModules(link);
+ // 75 bytes take version 5 at level M: 37 modules a side.
+ assert.equal(modules.length,37);
+ assert.ok(modules.every(row=>row.length===37));
+ const size=modules.length;
+ for(const [x,y] of [[0,0],[size-7,0],[0,size-7]]) {
+  for(let dy=0;dy<7;dy++) for(let dx=0;dx<7;dx++) {
+   const far=Math.max(Math.abs(dx-3),Math.abs(dy-3));
+   assert.equal(modules[y+dy][x+dx],far!==2,`finder at ${x},${y}`);
+  }
+ }
+ // The format, read from both its copies, is the same, says level M (00), and its BCH code checks.
+ const bit=(x,y)=>modules[y][x]?1:0;
+ const first=[...[0,1,2,3,4,5,7,8].map(y=>bit(8,y)),bit(7,8),...[5,4,3,2,1,0].map(x=>bit(x,8))];
+ const second=[...Array.from({length:8},(_,i)=>bit(size-1-i,8)),...Array.from({length:7},(_,i)=>bit(8,size-7+i))];
+ const value=bits=>bits.reduce((sum,b,i)=>sum|(b<<i),0)^0x5412;
+ assert.equal(value(first),value(second));
+ const format=value(first);
+ assert.equal(format>>>13,0,'level M');
+ let rem=format>>>10;
+ for(let i=0;i<10;i++) rem=(rem<<1)^((rem>>>9)*0x537);
+ assert.equal(rem,format&0x3ff,'BCH code');
+ assert.equal(bit(8,size-8),1,'the dark module');
+ // The symbols OpenCV 5.1's QR decoder read back as their texts when this was written (#1379); a change to the encoder
+ // that changes them is checked with a decoder again.
+ const digest=text=>createHash('sha256').update(qrModules(text).map(row=>row.map(Number).join('')).join('\n')).digest('hex');
+ assert.equal(digest(link),'f9507f959fe44d49ff7cbdca9776245148cb5df0dfe0efac9a9bbc60a5874eda');
+ assert.equal(digest('hi'),'81240590f3a630b03aa70a8aaf521ec30c4911af3307da27eeb2126afcb5b39a');
+ // Up to version 15; longer than that is refused.
+ assert.equal(qrModules('w'.repeat(400)).length,77);
+ assert.throws(()=>qrModules('w'.repeat(500)),/too long/);
+ assert.match(qrPath(modules),/^M4 4h1v1h-1z/);
+});
+
+test('a Plan card\'s export carries its own email address only once the install receives email, and only to a person who may write (#1379)',async()=>{
+ const card='70000000-0000-4000-8000-0000000000aa';
+ const exporting={...store,card:async(_,id)=>({id,name:'Brief',number:3})};
+ const receivingPort=port+1000;
+ const receiving=planBoardServer({key,store:exporting,receiving:'in.gtm.example.com'});
+ const silent=planBoardServer({key,store:exporting});
+ await new Promise(resolve=>receiving.listen(receivingPort,'127.0.0.1',resolve));
+ await new Promise(resolve=>silent.listen(receivingPort+1,'127.0.0.1',resolve));
+ try {
+  const read=async(at,role)=>(await fetch(`http://127.0.0.1:${at}/api/cards/${card}`,{headers:gate({'x-gtmworks-role':role})})).json();
+  const address=cardEmail(key,'in.gtm.example.com',card);
+  assert.match(address,/^700000000000400080000000000000aa\.[0-9a-f]{16}@in\.gtm\.example\.com$/);
+  assert.deepEqual(await read(receivingPort,'contributor'),{id:card,name:'Brief',number:3,email:address});
+  // Another key makes another address: an address is not made from a card's id alone.
+  assert.notEqual(cardEmail(randomBytes(32).toString('hex'),'in.gtm.example.com',card),address);
+  assert.deepEqual(await read(receivingPort,'viewer'),{id:card,name:'Brief',number:3});
+  assert.deepEqual(await read(receivingPort+1,'contributor'),{id:card,name:'Brief',number:3});
+ } finally {
+  for(const server of [receiving,silent]) { server.closeAllConnections(); server.close(); }
+ }
+});
+
+test('a board\'s socket tells its page when a card a mirror on the board shows was changed, and its page script is the QR module it loads (#1379)',{timeout:10000},async()=>{
+ const said=await new Promise((resolve,reject)=>{
+  const offered=randomBytes(16).toString('base64');
+  const asked=request({host:'127.0.0.1',port,path:`/live?board=${plan.id}`,headers:{...gate(),connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':offered}});
+  asked.on('upgrade',(_,socket,early)=>{
+   let got=early;
+   const texts=[];
+   const read=()=>{
+    while(got.length>=2&&got.length>=2+(got[1]&0x7f)) { texts.push(got.subarray(2,2+(got[1]&0x7f)).toString('utf8')); got=got.subarray(2+(got[1]&0x7f)); }
+    if(texts.length===1&&!read.told) { read.told=true; watching.get(plan.id)?.mirror?.(); }
+    if(texts.length>=2) { socket.destroy(); resolve(texts.map(text=>JSON.parse(text).kind)); }
+   };
+   socket.on('data',data=>{ got=Buffer.concat([got,data]); read(); });
+   read();
+  });
+  asked.on('response',answer=>reject(new Error(`answered ${answer.statusCode}`)));
+  asked.on('error',reject);
+  asked.end();
+ });
+ assert.deepEqual(said,['hello','mirror']);
+ const served=await ask('/qr.mjs',gate());
+ assert.equal(served.status,200);
+ assert.match(served.headers.get('content-type'),/^text\/javascript/);
+ assert.equal(await served.text(),readFileSync('addons/plan-board/public/qr.mjs','utf8'));
 });
