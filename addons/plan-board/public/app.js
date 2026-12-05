@@ -1610,7 +1610,12 @@
             members: item.member ? [item.member] : [], labels: [], checklists: [] };
           list.cards.push(made);
           warnPast(list);
-          checklistsSave(card, () => `items/${item.id}/card`, 'POST', undefined, { saved: answer => { saved(made, answer.made, 'card'); } });
+          // Its members as saved: the item's member is left off when they no longer read the board.
+          checklistsSave(card, () => `items/${item.id}/card`, 'POST', undefined, { saved: answer => {
+            saved(made, answer.made, 'card');
+            made.members = answer.made.members;
+            draw();
+          } });
           say(t('itemConverted', item.name, list.name));
           cardWindow.querySelector('[data-focus="checklist-action"]')?.focus();
         };

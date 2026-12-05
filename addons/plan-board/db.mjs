@@ -1166,6 +1166,9 @@ export function boardStore(url) {
    let recorded=0;
    for(const company of companies) {
     const cardMembers=`coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}')`;
+    // The card's members who still read its board, for an item whose own member does not.
+    const readingMembers=`coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id
+     and exists(select 1 from plan_board.people p where p.company_id=c.company_id and p.person_id=m.person_id and ${readsBoard.replaceAll('$2','c.board_id')})),'{}')`;
     try { recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,due_at,reminder,people)
      select c.company_id,c.board_id,c.id,c.due_at,c.reminder,${cardMembers}
      from plan_board.cards c join plan_board.lists l on l.id=c.list_id
@@ -1174,10 +1177,10 @@ export function boardStore(url) {
      on conflict (card_id,due_at) do nothing returning id`,[company])).length); }
     catch(error) { console.error(`Recording reminders failed for a Company: ${/** @type {Error} */(error).message}`); }
     // A checklist item's due date (#1374), not ticked, a day before: for its own member while they read the board, or
-    // else the card's. Its own transaction, so a card's reminders are recorded whatever happens to its items'.
+    // else the card's members who do. Its own transaction, so a card's reminders are recorded whatever happens to its items'.
     try { recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.item_reminders(company_id,board_id,card_id,item_id,due_at,reminder,people)
      select i.company_id,i.board_id,c.id,i.id,i.due_at,$2::int,case when exists(select 1 from plan_board.people p where p.company_id=i.company_id
-       and p.person_id=i.person_id and ${readsBoard.replaceAll('$2','i.board_id')}) then array[i.person_id] else ${cardMembers} end
+       and p.person_id=i.person_id and ${readsBoard.replaceAll('$2','i.board_id')}) then array[i.person_id] else ${readingMembers} end
      from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id join plan_board.lists l on l.id=c.list_id
      where i.company_id=$1 and i.due_at is not null and not i.checked and not c.complete and c.archived_at is null and l.archived_at is null
       and i.due_at<=now()+$2::int*interval '1 minute' and i.due_at>now()-interval '1 day'
