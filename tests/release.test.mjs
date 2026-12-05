@@ -1126,6 +1126,8 @@ test('a plan-board-vX.Y.Z tag is proven as a release tag is, and names only the 
  assert.equal(again.result.status,0,again.result.stderr);
  assert.deepEqual(again.outputs,{sha,tag:'',release:'',addon:''});
  assert.match(again.result.stdout,/::notice::the Plan board Add-on 0\.1\.0 is already published/);
+ const first=provenance(t,{branch:'plan-board-v0.1.0',files:{...reviewedTag(),'registry-error':'ERROR: denied: denied'}});
+ assert.deepEqual(first.outputs,{sha,tag:'',release:'',addon:'0.1.0'},'a package that does not exist yet is unpublished');
  const unreadable=provenance(t,{branch:'plan-board-v0.1.0',files:{...reviewedTag(),'registry-error':'ERROR: unauthorized'}});
  assert.notEqual(unreadable.result.status,0);
  assert.deepEqual(unreadable.outputs,{});
@@ -1176,7 +1178,8 @@ function addonPin(t,{digest='sha256:'+'c'.repeat(64),index,compare='ahead',missi
  const step=workflow.jobs.image.steps.find(step=>step.id==='plan-board');
  const manifests=index??{manifests:['amd64','arm64'].map(architecture=>({platform:{os:'linux',architecture}})),annotations:{'org.opencontainers.image.revision':sha}};
  writeFileSync(join(directory,'index'),JSON.stringify(manifests));
- const script=`set -eo pipefail
+ // The step runs as GitHub runs a step with no shell, bash -e alone, so it must set pipefail itself.
+ const script=`set -e
 docker() {
  printf '%s\\n' "$*" >> "$STUB/calls"
  [[ "$1 $2 $3" == "buildx imagetools inspect" ]] || return 1

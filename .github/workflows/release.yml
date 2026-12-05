@@ -149,7 +149,8 @@ jobs:
             if docker buildx imagetools inspect --raw "$IMAGE-plan-board:$addon" > /dev/null 2> "$registry_error"; then
               echo "::notice::the Plan board Add-on $addon is already published as $IMAGE-plan-board:$addon; nothing is built or tagged again."
               addon=
-            elif ! grep -q 'not found' "$registry_error"; then
+            # ghcr answers `denied` for a package that does not exist yet: the first version of the Add-on.
+            elif ! grep -Eq 'not found|denied' "$registry_error"; then
               cat "$registry_error" >&2; fail "the published Plan board Add-on images cannot be read"
             fi
           fi
@@ -202,6 +203,7 @@ jobs:
           VERSION: ${{ needs.provenance.outputs.addon }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
+          set -o pipefail
           docker manifest inspect "$IMAGE-plan-board:$VERSION" | tee manifest.json
           for arch in amd64 arm64; do
             digest=$(jq -r --arg arch "$arch" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest' manifest.json)
@@ -241,7 +243,9 @@ jobs:
         id: plan-board
         env:
           GH_TOKEN: ${{ github.token }}
+        # A step with no shell runs as bash -e alone: a failed command inside a pipe must stop it too.
         run: |
+          set -o pipefail
           fail() { echo "::error::$1" >&2; exit 1; }
           version=$(node --input-type=module -e "const {catalogueAddon}=await import('./lib/addons.mjs'); console.log(catalogueAddon('plan-board')?.version ?? '')")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "lib/addons.mjs names no Plan board Add-on version: $version"
@@ -379,6 +383,7 @@ jobs:
             [[ $status == 200 ]] || exit 1
           done
           # The Plan board Add-on, as the updater installs it (#1546): pulled by its digest and started, at its version.
+          set -o pipefail
           version=${PLAN_BOARD_IMAGE%@*}
           version=${version##*:}
           sh install.sh addon plan-board | tee addon.log

@@ -2000,22 +2000,24 @@ echo "release-update: ${releases[*]} updated to this release, and v0.3.0 with it
 # pulls that image and starts it, and it passes the Plan board's whole check through gtmworks's gate, as on a source
 # install (the proxy area).
 release_plan_board() {
+local pinned_version addon_id
 cd "$dir"
-[[ $(sed -n '/^  plan-board:$/,/^  [a-z]/s/^    image: //p' docker-compose.install.yml) == "$plan_board" ]] || fail 'the updated release runs the Plan board Add-on image it pins'
+[[ $(plan_board_image_tag) == "$plan_board" ]] || fail 'the updated release runs the Plan board Add-on image it pins'
 if grep -E '^ +build:' docker-compose.install.yml; then fail 'the updated release builds nothing'; fi
 [[ -z $(compose ps -q plan-board) ]] || fail 'the updated release runs no Add-on before an Administrator installs one'
 plan_board_check request http://localhost:3000 || fail 'the Administrator asks for the Plan board Add-on on the updated release'
 HOME="$RUNNER_TEMP/release-updater-home" sh "$root/scripts/get.sh" --command --dir "$dir" updater || fail 'one run of the updater on the updated release'
 cat .gtmworks-addon.log
-version=${plan_board%@*}
-[[ $(db -c "select state||' '||version from public.install_addons where addon='plan-board'") == "done ${version##*:}" ]] \
+pinned_version=${plan_board%@*}
+pinned_version=${pinned_version##*:}
+[[ $(db -c "select state||' '||version from public.install_addons where addon='plan-board'") == "done $pinned_version" ]] \
   || fail 'the updater installed the Plan board Add-on the release pins and wrote the outcome'
-addon=$(compose ps -q --status running plan-board) || fail 'read the Plan board Add-on container on the updated release'
-[[ -n $addon && $(docker inspect -f '{{.Config.Image}}' "$addon") == "$plan_board" ]] || fail 'the updated release runs the Plan board Add-on from the image it pins by digest'
+addon_id=$(compose ps -q --status running plan-board) || fail 'read the Plan board Add-on container on the updated release'
+[[ -n $addon_id && $(docker inspect -f '{{.Config.Image}}' "$addon_id") == "$plan_board" ]] || fail 'the updated release runs the Plan board Add-on from the image it pins by digest'
 if grep -Ei 'compose build|\[\+\] Building' .gtmworks-addon.log; then fail 'the updater pulls the Plan board Add-on and builds nothing'; fi
-! publishes_host_port "$addon" || fail 'the Plan board Add-on publishes no host port on the updated release'
-plan_board_check gate http://localhost:3000 || { docker logs --tail 80 "$addon"; docker logs --tail 80 "$(compose ps -q web)"; fail 'the Plan board Add-on behind gtmworks'"'"'s gate on the updated release'; }
-echo "release-update: the Plan board Add-on ${version##*:} runs from $plan_board on the updated release"
+! publishes_host_port "$addon_id" || fail 'the Plan board Add-on publishes no host port on the updated release'
+plan_board_check gate http://localhost:3000 || { docker logs --tail 80 "$addon_id"; docker logs --tail 80 "$(compose ps -q web)"; fail 'the Plan board Add-on behind gtmworks'"'"'s gate on the updated release'; }
+echo "release-update: the Plan board Add-on $pinned_version runs from $plan_board on the updated release"
 }
 
 # #1096 on a second update from published v0.3.0, the last release whose people could move the main mark off the Company's
@@ -2695,7 +2697,7 @@ probe 'after the one line'
 # #1546: the release files run the Plan board Add-on's published image, pinned by digest, with no build. The updater's
 # step (install.sh addon) pulls and starts it on this release install, and its row records the version as the updater
 # writes it (scripts/get.sh), so every later run of the line, update and going back starts it again.
-[[ $(sed -n '/^  plan-board:$/,/^  [a-z]/s/^    image: //p' docker-compose.install.yml) == "$plan_board" ]] || fail 'the release runs the Plan board Add-on image it pins'
+[[ $(plan_board_image_tag) == "$plan_board" ]] || fail 'the release runs the Plan board Add-on image it pins'
 if grep -E '^ +build:' docker-compose.install.yml; then fail 'the release builds nothing'; fi
 { sh install.sh addon plan-board || fail 'the updater'"'"'s step installs the Plan board Add-on on a release install'; } 2>&1 | tee one-line-addon.log
 if grep -Ei 'compose build|\[\+\] Building' one-line-addon.log; then fail 'the release pulls the Plan board Add-on and builds nothing'; fi

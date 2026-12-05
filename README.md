@@ -559,12 +559,14 @@ proven the same way and whose `addons/plan-board/package.json` is version `X.Y.Z
 a re-run of a published version builds and tags nothing. A gtmworks release pins
 the Add-on version gtmworks's catalogue offers (`lib/addons.mjs`) by digest, and
 fails before building anything while that version is not published, so a new
-Add-on version is tagged before the gtmworks release that offers it.
+Add-on version is tagged before the gtmworks release that offers it: until it is,
+`main` stops publishing too.
 
 The first push creates the package `ghcr.io/growthmora/gtmworks` **private**, and
 nothing in the workflow can change that. Its owner makes it public once: on GitHub,
 open the package's **Package settings**, choose **Change visibility** and set it to
-**Public**, and the same for `gtmworks-sandbox` and `gtmworks-plan-board`. Until then a release's install test stops on its anonymous read, and
+**Public**, and the same for `gtmworks-sandbox` and `gtmworks-plan-board`. Until then
+a release's install test stops on its anonymous read, and
 `stable`, `latest` and the GitHub Release are not published; afterwards, re-run that
 workflow run's failed jobs.
 

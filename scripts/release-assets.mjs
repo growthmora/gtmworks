@@ -89,11 +89,10 @@ export function writeReleaseAssets(app, directory, sandbox, planBoard) {
 export function ownImage(file) {
  return existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
 }
-export const ownSandbox = (file = 'sandbox-image') => ownImage(file);
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
  const [app, directory, named, namedAddon, ...rest] = process.argv.slice(2);
- const sandbox = named || ownSandbox();
+ const sandbox = named || ownImage('sandbox-image');
  const planBoard = namedAddon || ownImage('plan-board-image');
  if (!app || !directory || !sandbox || !planBoard || rest.length) {
   console.error('usage: node scripts/release-assets.mjs <image>:<tag>@sha256:<digest> <directory> [<sandbox-image>:<tag>@sha256:<digest> [<plan-board-image>:<tag>@sha256:<digest>]]');
