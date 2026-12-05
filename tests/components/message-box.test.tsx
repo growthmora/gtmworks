@@ -120,6 +120,42 @@ test('text typed into the server-drawn box before the page hydrates is kept, and
  } finally { act(() => root.unmount()); host.remove(); }
 });
 
+// #1417: an Enter pressed before the page hydrates on text too large to send (lib/attachments.mjs maxRequestBytes) is
+// refused as a press after it is, and the box keeps every word. The host is not drawn, so the browser lays out no 10 MB line.
+test('an early Enter on text too large to send says why and keeps the text in the box', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const page = <LanguageProvider language="en"><MessageBox placeholder="Write" send={send}/></LanguageProvider>;
+ const host = document.body.appendChild(document.createElement('div'));
+ host.style.display = 'none';
+ host.innerHTML = renderToString(page);
+ const field = host.querySelector('textarea')!;
+ const typed = 'a'.repeat(10_000_001);
+ field.value = typed; field.setAttribute('data-early-send', typed);
+ const root = await act(async () => hydrateRoot(host, page));
+ try {
+  await expect.poll(() => host.querySelector('[role="alert"]')?.textContent).toContain('too large to send');
+  expect(host.querySelector('textarea')!.value.length).toBe(typed.length);
+  expect(send).not.toHaveBeenCalled();
+ } finally { act(() => root.unmount()); host.remove(); }
+});
+
+// #1417: words changed after an early Enter leave it nothing to send; the box keeps what it holds, and nothing is sent.
+test('an early Enter whose words were changed before the page hydrates sends nothing and keeps the box', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const page = <LanguageProvider language="en"><MessageBox placeholder="Write" send={send}/></LanguageProvider>;
+ const host = document.body.appendChild(document.createElement('div'));
+ host.innerHTML = renderToString(page);
+ const field = host.querySelector('textarea')!;
+ field.value = 'Book the hall'; field.setAttribute('data-early-send', 'Book the venue');
+ const root = await act(async () => hydrateRoot(host, page));
+ try {
+  const sendButton = host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!;
+  await expect.poll(() => sendButton.disabled).toBe(false);
+  expect(host.querySelector('textarea')!.value).toBe('Book the hall');
+  expect(send).not.toHaveBeenCalled();
+ } finally { act(() => root.unmount()); host.remove(); }
+});
+
 test('when the server cannot reach the agent engine the box keeps the text and says the message was not sent', async () => {
  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'conversationHermesFailed' }, { status: 502 })));
  const screen = await box({ send: (message, sendKey) => postMessage({ company: 'co-1', conversation: 'cv-1', message, sendKey }) });
