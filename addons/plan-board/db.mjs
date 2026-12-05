@@ -64,7 +64,7 @@ const recordActivity=(db,by,{board,kind,list=null,card=null,before=null,after=nu
 const listColumns='l.id,l.name,l.position,l.archived_at as "archivedAt",l.colour,l.collapsed,l.pinned,l.card_limit as "cardLimit"';
 const cardColumns='c.id,c.list_id as "list",c.name,c.position,c.complete,c.due_at as "due"';
 /** The colours a list may be given (#1380): gtmworks's own hues (DESIGN.md), by their names, as the database checks. */
-export const listColours=Object.freeze(['green','amber','red','violet','blue','sky','teal','rose','indigo','slate']);
+const listColours=Object.freeze(['green','amber','red','violet','blue','sky','teal','rose','indigo','slate']);
 /** The most open Plan cards a list's card limit may name. */
 const largestLimit=5000;
 /** The ways a list's Plan cards are sorted (#1380), each its order in SQL; a tie keeps the order they were in. */
@@ -295,13 +295,13 @@ export function boardStore(url) {
    const [copy]=await db.query(`insert into plan_board.lists as l(company_id,board_id,name,position,colour,card_limit,created_by) values ($1,$2,$3,$4,$5,$6,$7) returning ${listColumns}`,
     [by.company,list.board,name,position,list.colour,list.cardLimit,by.person]);
    await recordActivity(db,by,{board:list.board,list:copy.id,kind:'list.copied',before:{list:list.id,name:list.name},after:{name,position}});
-   const cards=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,complete,created_by)
-    select company_id,board_id,$2,name,position,due_at,complete,$3 from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id
-    returning ${cardColumns}`,[list.id,copy.id,by.person]);
-   cards.sort((a,b)=>a.position-b.position);
-   const sources=await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[list.id]);
-   for(const [index,card] of cards.entries()) {
-    await recordActivity(db,by,{board:list.board,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:sources[index].id}});
+   // Each card copied on its own, so its entry names the very card it was copied from.
+   const cards=[];
+   for(const source of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[list.id])) {
+    const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,complete,created_by)
+     select company_id,board_id,$2,name,position,due_at,complete,$3 from plan_board.cards where id=$1 returning ${cardColumns}`,[source.id,copy.id,by.person]);
+    await recordActivity(db,by,{board:list.board,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:source.id}});
+    cards.push(card);
    }
    const spreadOut=await spread(db,'lists',list.board);
    const [made]=spreadOut?await db.query(`select ${listColumns} from plan_board.lists l where l.id=$1`,[copy.id]):[copy];

@@ -257,7 +257,7 @@
       const box = el('div', { class: 'list-menu panel', role: 'dialog', 'aria-label': title, onkeydown },
         el('div', { class: 'panel-head' }, el('button', { type: 'button', class: 'back', text: `${rtl ? '›' : '‹'} ${t('back')}`, onclick: () => openPanel(list, 'menu') }), el('p', { class: 'menu-title', text: title })), body);
       if (panel === 'copy') {
-        const name = el('input', { type: 'text', id: 'copy-name', maxlength: '512', value: list.name, 'aria-label': t('listName') });
+        const name = el('input', { type: 'text', id: 'copy-name', maxlength: '512', value: list.name });
         const go = () => { const named = name.value.trim(); if (!named) return name.focus(); menu = null; copyList(list, named); };
         name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
         body.append(el('label', { for: 'copy-name', text: t('listName') }), name, el('button', { type: 'button', class: 'primary', text: t('copyListButton'), onclick: go }));
