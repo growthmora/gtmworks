@@ -111,6 +111,21 @@ test('an attached image comes back with the text', async () => {
  await expect.element(screen.getByText(/could not be restored/)).not.toBeInTheDocument();
 });
 
+test('a draft never sent, its image back, goes unchanged with a send key of its own (Codex on #1575)', async () => {
+ const send = vi.fn<Send>(async () => null);
+ let screen = await box({ place: 'c1' });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'The new can shot');
+ await picked([image('can-shot.png')]);
+ await expect.poll(async () => (await import('@/lib/unsent-draft')).readDraftFiles('p1', 'c1').then(files => files.length)).toBe(1);
+ await leave();
+ screen = await box({ place: 'c1', send });
+ await expect.element(screen.getByText('can-shot.png')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+ await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ expect(send.mock.calls[0][1]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
 test('attachments the browser no longer holds are named, the text is kept, and Attach a file opens the picker', async () => {
  keepDraft('p1', 'c1', 'Everything for week 2', ['brief.png', 'stockist-map.png', 'can-shot-02.png']);
  await keepDraftFiles('p1', 'c1', [image('brief.png')]);

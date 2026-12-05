@@ -232,7 +232,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
     for(const name of kept.files) { const at=left.findIndex(file=>file.name===name); if(at<0) missing.push(name); else back.push(...left.splice(at,1)); }
     // With an attachment missing, what is sent is not what was sent before: it goes with a new key.
     setFiles(current=>[...back,...current]); setLost(missing);
-    if(refused.current?.key===kept.key) refused.current=missing.length?null:{text:kept.text,files:back,key:kept.key!};
+    // Only a draft kept with its key comes back as the refused message; one never sent has none, and gets its own as it goes.
+    if(kept.key&&refused.current?.key===kept.key) refused.current=missing.length?null:{text:kept.text,files:back,key:kept.key};
    }
    setKeepingFiles(true);
   });
