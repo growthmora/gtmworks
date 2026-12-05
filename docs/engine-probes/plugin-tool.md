@@ -101,8 +101,8 @@ a Card's worker uses.
 # 5. Making the profile
 
 The tool calls the Engine's own `hermes_cli.profiles.create_profile(name, soul)`, `seed_profile_skills`,
-`set_profile_display_name` and `delete_profile`, the code `POST /api/profiles` runs. It copies the main Agent's tools, model,
-Fallback model, approvals and learning mode into the new profile, writes its start folder (`terminal.cwd`) and its Run key,
+`set_profile_display_name` and `delete_profile`, the code `POST /api/profiles` runs. It copies the main Agent's tools, model and
+Fallback model into the new profile (no write approval since #1483: the managed configuration holds both off), writes its start folder (`terminal.cwd`) and its Run key,
 and the new profile answers a Run started right after, with no restart. `hermes_cli.profiles` is not a `ctx` method either:
 a pin bump can move it.
 

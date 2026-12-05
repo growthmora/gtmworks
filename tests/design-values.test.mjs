@@ -489,8 +489,6 @@ function rawValueExceptions() {
     ['app/settings.css', '.gw .sov .chip', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
     ['app/settings.css', '.gw .sov .know-meta .me__av', 'font-size', '10px'],
     ['app/settings.css', '.gw .sov .sov-password input:focus', 'box-shadow', '0 0 0 3px var(--gw-bg-active)'],
-    ['app/settings.css', '.gw .sov .cr-kind', 'box-shadow', 'var(--gw-border-2) 0 0 0 1px inset'],
-    ['app/settings.css', '.gw .sov .cr-kind[aria-checked="true"]', 'box-shadow', 'var(--gw-text-1) 0 0 0 1px inset'],
     ['app/settings.css', '.gw .sov .sk-col.is-cur', 'box-shadow', 'var(--gw-text-1) 0 0 0 1px inset'],
     ['app/settings.css', '@media (max-width: 767px) .gw :is(.sov, .modal.team-dlg) .inv .set-input', 'border-radius', '8px / 13px'],
     ['app/settings.css', '@media (max-width: 767px) .gw :is(.sov, .modal.team-dlg) .inv .set-input', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],

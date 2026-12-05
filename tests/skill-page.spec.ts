@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 
 // #181: a learned Skill's page inside Settings › Learning. The pinned Engine has no management route over its Skill
 // ledger (engine.md), so the page shows the Skill's current text in one column under "Steps", beside whose Skill it is
-// with that Agent's learning mode; the link always reads "See the steps" and no restore is drawn. Both the Agent's page
+// (no learning mode since #1483); the link always reads "See the steps" and no restore is drawn. Both the Agent's page
 // (#180) and the Learning list (#28) open it, Back returns to Learning with the row's link focused, a Contributor reads
 // it, and a Viewer has no Learning section, no link and no page.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -61,7 +61,7 @@ test('the Agent page\'s learned Skill opens its page, and Back returns to Learni
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?section=learning&agent=${lead}&skill=${skill}$`));
  const skillScreen=skillPage(page);
  await expect(skillScreen.getByRole('heading',{name:skill})).toBeVisible();
- await expect(skillScreen.getByText('A skill of Lead · Learns on its own')).toBeVisible();
+ await expect(skillScreen.getByText('A skill of Lead',{exact:true})).toBeVisible();
  await expect(skillScreen.getByRole('heading',{name:'Steps'})).toBeVisible();
  await expect(skillScreen.locator('.sk-col ol li')).toHaveText(['---',`name: ${skill}`,'description: Writes the Friday recap.','---','Send the Friday recap to the team.','Do not use emojis.']);
  // One column: the reference's Before/After, its version and its Why are not read, and no restore is drawn.

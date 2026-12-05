@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import { SpeechToText, FallbackModel, ImagesMadeWith, SideJobs, AgentFallbackModel, AgentLearningFact, DefaultModel, EachAgent, AgentModel, DefaultEffort, type AgentModels, type ModelOption, type ImageOption, type SideJob } from '@/app/settings-models';
+import { SpeechToText, FallbackModel, ImagesMadeWith, SideJobs, AgentFallbackModel, DefaultModel, EachAgent, AgentModel, DefaultEffort, type AgentModels, type ModelOption, type ImageOption, type SideJob } from '@/app/settings-models';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
 import en from '@/lib/messages/en.json';
@@ -668,19 +668,5 @@ test('an Agent\'s page shows the Fallback model its profile holds as a fact, Non
   await expect.element(none.getByText(ar.settingsFallbackNone)).toBeVisible();
   await none.unmount();
   const unread = await renderNode(<AgentFallbackModel company={company} agent="fb-unread" fallback={null} readAt={Date.now()}/>);
-  await expect.element(unread.getByText(en.settingsAgentFallbackUnread)).toBeVisible();
-});
-
-// #938: an Agent's page shows the learning mode its profile holds, as a fact, with no control.
-test('an Agent\'s page shows the learning mode its profile holds as a fact, mixed and unread too', async () => {
-  const ask = await renderNode(<AgentLearningFact company={company} agent="ln-page" mode="ask" readAt={Date.now()}/>);
-  await expect.element(ask.getByText(en.settingsLearnAsks)).toBeVisible();
-  await expect.element(ask.getByText(en.settingsAgentLearningHint)).toBeVisible();
-  expect(document.querySelectorAll('button,[role=radio]')).toHaveLength(0);
-  await ask.unmount();
-  const mixed = await renderNode(<AgentLearningFact company={company} agent="ln-mixed" mode="mixed" readAt={Date.now()}/>, 'ar');
-  await expect.element(mixed.getByText(ar.settingsLearnMixedName)).toBeVisible();
-  await mixed.unmount();
-  const unread = await renderNode(<AgentLearningFact company={company} agent="ln-unread" mode={null} readAt={Date.now()}/>);
   await expect.element(unread.getByText(en.settingsAgentFallbackUnread)).toBeVisible();
 });

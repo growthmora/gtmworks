@@ -132,7 +132,9 @@ test('an Engine publishes no host port, joins its install network and its work n
   platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets],cron:[...managedToolsets]},
   approvals:{unattended_mode:'approve',single_query_mode:'approve'},
   bot_desktop:{auto_start:true},
-  skills:{auto_load:['company-knowledge','business-lines'],inline_shell:false},
+  // #1483: every Agent learns by itself, both write approvals held off for every profile.
+  skills:{auto_load:['company-knowledge','business-lines'],inline_shell:false,write_approval:false},
+  memory:{write_approval:false},
   agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding']},
   plugins:{enabled:['gtmworks'],disabled:[]}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');

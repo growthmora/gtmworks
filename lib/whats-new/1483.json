@@ -1,0 +1,6 @@
+{
+ "issue": 1483,
+ "date": "2026-12-04",
+ "en": { "title": "Every agent learns by itself", "body": "Agents now save their notes and write or improve their skills by themselves, and every save is in the Activity log: Settings › Learning no longer offers “Asks first”. Notes and skills an agent held for approval before this update are left exactly as they are, not applied and not deleted." },
+ "ar": { "title": "كل وكيل بيتعلّم لوحده", "body": "الوكلاء دلوقتي بيحفظوا ملاحظاتهم، وبيكتبوا ويحسّنوا مهاراتهم لوحدهم، وكل حفظة بتتكتب في سجل النشاط: الإعدادات › التعلّم مبقاش فيها «يستأذن الأول». والملاحظات والمهارات اللي وكيل كان مستني عليها موافقة قبل التحديث ده فاضلة زي ما هي بالظبط، لا اتطبّقت ولا اتمسحت." }
+}
