@@ -9,9 +9,9 @@ import { pathToFileURL } from 'node:url';
 
 // #1628: a Plan board write that gtmworks's gate let through before an Administrator turned the Add-on off can no longer
 // land after the Company's data is erased (addons/plan-board/db.mjs, erase): erase takes the Company's lock alone, every
-// person's transaction takes it shared and goes on only while the Plan board is still on. A write already holding it is
-// waited for and erased with the rest; one that comes after is refused. Either way the Company's data is gone, and a
-// reinstall starts empty.
+// person's transaction takes it shared and goes on only while the Plan board is still on under the turn-on the gate let
+// it through under. A write already holding it is waited for and erased with the rest; one that comes after is refused,
+// even once the Plan board is installed again. Either way the Company's data is gone, and a reinstall starts empty.
 const rsLearning='10000000-0000-0000-0000-000000000001', omar='20000000-0000-0000-0000-000000000001';
 const addon='/c/rs-learning/plan/addon';
 const psql=['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1'];
@@ -77,36 +77,46 @@ const erased=()=>query(`select erased_at is not null from public.addon_erasures 
 const storeAt=async(url:string)=>(await import(pathToFileURL(resolve('addons/plan-board/db.mjs')).href) as typeof import('../addons/plan-board/db.mjs')).boardStore(url);
 const turnOn=()=>query(`update public.company_addons set turned_on=true,changed_at=now() where company_id='${rsLearning}' and addon='plan-board'`);
 
-test('writes the gate let through before the Plan board was turned off, reaching the database after its data was erased, are refused and leave nothing; a reinstall starts empty',async({browser})=>{
+test('writes the gate let through before the Plan board was turned off, reaching the database after its data was erased, are refused and leave nothing, even once it is installed again; a reinstall starts empty',async({browser})=>{
  const at=await signedIn(browser);
- const way=await heldWay();
- const store=await storeAt(way.url);
+ // Two ways to the database, held apart: one let go before the Plan board is installed again, one after.
+ const [early,late]=[await heldWay(),await heldWay()];
+ const [earlyStore,lateStore]=[await storeAt(early.url),await storeAt(late.url)];
  try {
   // A board with a list, and colour-blind mode on: the Company's data.
   const board=JSON.parse((await call(at.request,'POST','boards',{name:'Launch'})).text).id as string;
   expect((await call(at.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).status).toBe(201);
   expect((await call(at.request,'PUT','me/settings',{colourBlind:true})).status).toBe(200);
-  // Two writes the gate let through while it is on, held on their way to the database: a new board, and colour-blind
-  // mode set again. Before #1628 both landed after the erasure, dated after its request, and stayed.
-  const by={person:omar,company:rsLearning,role:'owner'};
-  await store.settings(by);
-  way.hold();
-  const making=store.make(by,'Late board').then(()=>'made',error=>error);
-  const setting=store.changeSettings(by,{colourBlind:true}).then(()=>'set',error=>error);
+  // Writes the gate let through while it is on, under the turn-on it read (contract.mjs onSince), held on their way
+  // to the database: a new board, and colour-blind mode set again, on each way. Before #1628 they landed after the
+  // erasure, dated after its request, and stayed.
+  const by={person:omar,company:rsLearning,role:'owner',onSince:query(`select changed_at from public.company_addons where company_id='${rsLearning}' and addon='plan-board'`)};
+  for(const way of [early,late]) way.hold();
+  const writes=(store:typeof earlyStore)=>[store.make(by,'Late board').then(()=>'made',error=>error),store.changeSettings(by,{colourBlind:true}).then(()=>'set',error=>error)];
+  const [earlyWrites,lateWrites]=[writes(earlyStore),writes(lateStore)];
   turnOffAndDelete();
   await expect.poll(erased,{timeout:15000}).toBe(true);
   expect(held()).toEqual({boards:0,settings:0,activity:0});
-  // They reach the database now, after the erasure was acknowledged: each is refused as the gate now refuses it, and
-  // neither leaves a board, a setting or an activity entry.
-  way.letGo();
-  for(const write of [await making,await setting]) expect(write).toMatchObject({status:404,reason:'notFound'});
+  // The first reach the database now, after the erasure was acknowledged: each is refused as the gate now refuses it,
+  // and neither leaves a board, a setting or an activity entry.
+  early.letGo();
+  for(const write of await Promise.all(earlyWrites)) expect(write).toMatchObject({status:404,reason:'notFound'});
   expect(held()).toEqual({boards:0,settings:0,activity:0});
   // Installed again, the Plan board starts empty: no board, and no colour-blind setting (the store's default, off).
   turnOn();
   expect(await (await at.request.get(`${addon}/`)).text()).toContain('No Plan boards yet.');
-  expect(await store.settings(by)).toEqual({colourBlind:false});
+  // The others reach it only now, with the Plan board on again: they were let through under the turn-on before, so
+  // they are refused all the same, and the reinstall stays empty.
+  late.letGo();
+  for(const write of await Promise.all(lateWrites)) expect(write).toMatchObject({status:404,reason:'notFound'});
   expect(held()).toEqual({boards:0,settings:0,activity:0});
- } finally { way.letGo(); await store.end(); way.close(); await at.context.close(); }
+  expect(await lateStore.settings({...by,onSince:null})).toEqual({colourBlind:false});
+ } finally {
+  for(const way of [early,late]) way.letGo();
+  await Promise.all([earlyStore.end(),lateStore.end()]);
+  for(const way of [early,late]) way.close();
+  await at.context.close();
+ }
 });
 
 test('a write already under way when the erase runs is waited for and erased with the rest; a reinstall starts empty',async({browser})=>{

@@ -8152,18 +8152,32 @@ end $$;
 ALTER FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) OWNER TO postgres;
 
 --
--- Name: plan_board_on(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: plan_board_on(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.plan_board_on(c uuid) RETURNS boolean
+CREATE FUNCTION public.plan_board_on(c uuid, since timestamp with time zone) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
  select exists(select 1 from public.company_addons a join public.install_addons i on i.addon=a.addon and i.version is not null
-  where a.company_id=c and a.addon='plan-board' and a.turned_on);
+  where a.company_id=c and a.addon='plan-board' and a.turned_on and (since is null or a.changed_at=since));
 $$;
 
-ALTER FUNCTION public.plan_board_on(c uuid) OWNER TO postgres;
+ALTER FUNCTION public.plan_board_on(c uuid, since timestamp with time zone) OWNER TO postgres;
+
+--
+-- Name: plan_board_turned_on(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_turned_on(c uuid) RETURNS timestamp with time zone
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select a.changed_at from public.company_addons a join public.install_addons i on i.addon=a.addon and i.version is not null
+  where a.company_id=c and a.addon='plan-board' and a.turned_on and public.is_member(c);
+$$;
+
+ALTER FUNCTION public.plan_board_turned_on(c uuid) OWNER TO postgres;
 
 --
 -- Name: plan_board_visited(text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -20129,11 +20143,18 @@ GRANT ALL ON FUNCTION public.pin_run_tools(conversation uuid, message_key uuid, 
 REVOKE ALL ON FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) FROM PUBLIC;
 
 --
--- Name: FUNCTION plan_board_on(c uuid); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION plan_board_on(c uuid, since timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.plan_board_on(c uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.plan_board_on(c uuid) TO plan_board;
+REVOKE ALL ON FUNCTION public.plan_board_on(c uuid, since timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_on(c uuid, since timestamp with time zone) TO plan_board;
+
+--
+-- Name: FUNCTION plan_board_turned_on(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_turned_on(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_turned_on(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION plan_board_visited(s text); Type: ACL; Schema: public; Owner: postgres

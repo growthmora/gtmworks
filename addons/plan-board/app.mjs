@@ -238,7 +238,7 @@ export function planBoardServer({key,store}) {
  }
 
  /** The person's own choices, colour-blind mode, as the board page starts with them. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at */
- const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role}):{colourBlind:false};
+ const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false};
  /** @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response */
  async function answer(request,response) {
   const at=cameThroughGate(request.headers,key);
@@ -248,7 +248,7 @@ export function planBoardServer({key,store}) {
   // A visitor reaches a public board's page and its read alone (contract.mjs); the gate passes them for nothing else.
   if(at.role===visitor&&(!reading||!visitorPath.test(path))) return missing(response);
   /** @type {Asker} */
-  const by={person:at.person,company:at.company,role:at.role};
+  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince};
   const send=(/** @type {string} */ html,status=200)=>response.writeHead(status,pageHeaders).end(request.method==='HEAD'?undefined:html);
   const seeOther=(/** @type {string} */ to)=>response.writeHead(303,{Location:`${at.prefix}/${to}`,'Cache-Control':'no-store'}).end();
   if(reading&&path==='/') return send(homePage(at,await store.boards(by)));
@@ -357,7 +357,7 @@ export function planBoardServer({key,store}) {
   const boardAsked=asked.searchParams.get('board'), ownPage=pageNamed(asked.searchParams.get('page'));
   void (async()=>{
    // A board's socket opens for a board of the person's Company that they read (#1370) alone.
-   const by={person:at.person,company:at.company,role:at.role};
+   const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince};
    const board=boardAsked===null?null:uuid.test(boardAsked)?await store.board(by,boardAsked):null;
    if(boardAsked!==null&&!board?.reads) return refuse(socket,404);
    if(socket.destroyed) return;

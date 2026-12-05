@@ -8,6 +8,7 @@ import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName } from '../addons/plan-board/app.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
+import { cameThroughGate } from '../addons/plan-board/contract.mjs';
 
 // The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
 // carries the install's gate key and who the person is, and gives the missing page to anything else, on a page, an API
@@ -436,4 +437,16 @@ test('a visitor, passed by the gate with no person, reads a public board\'s page
  // A visitor's standing never carries a person, and a person's never lacks one.
  assert.equal((await ask(`/b/${open.id}`,gate({'x-gtmworks-role':'visitor'}))).status,404);
  assert.equal((await ask(`/b/${open.id}`,gate({'x-gtmworks-person':''}))).status,404);
+});
+
+test('the gate\'s turn-on of the Plan board reaches the Add-on as it was written, none when it names none, and a malformed one is no gate\'s (#1628)',()=>{
+ const headers=over=>Object.fromEntries(Object.entries(gate(over)).filter(([,value])=>value!==undefined));
+ // As Postgres writes a timestamptz through the gate's client, to the microsecond.
+ for(const since of ['2026-12-05T21:58:08.123456+00:00','2026-12-05 21:58:08+02','2026-12-05T21:58:08Z']) {
+  assert.equal(cameThroughGate(headers({'x-gtmworks-on-since':since}),key)?.onSince,since);
+ }
+ assert.equal(cameThroughGate(headers(),key)?.onSince,null);
+ for(const since of ['yesterday','2026-12-05','2026-12-05T21:58:08','2026-12-05T21:58:08.1234567Z']) {
+  assert.equal(cameThroughGate(headers({'x-gtmworks-on-since':since}),key),null,since);
+ }
 });
