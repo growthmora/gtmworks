@@ -20,11 +20,13 @@ const line=5000;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 
 test.describe.configure({mode:'serial'});
-// A board of RS Learning in the Add-on's own schema (#1367), where the Add-on made its tables when it started.
+// A board of RS Learning with three lists (#1367, #1368), in the Add-on's own schema, where the Add-on made its tables
+// when it started.
 const board='70000000-0000-4000-8000-000000000001';
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
- query(`insert into plan_board.boards(id,company_id,name,made_by) values('${board}','${company}','Content plan','20000000-0000-0000-0000-000000000001')`);
+ query(`insert into plan_board.boards(id,company_id,name,made_by) values('${board}','${company}','Content plan','20000000-0000-0000-0000-000000000001');
+  insert into plan_board.lists(company_id,board_id,name,position,created_by) values ('${company}','${board}','Ideas',2^47,'${viewer}'),('${company}','${board}','Doing',2^47+16384,'${viewer}'),('${company}','${board}','Done',2^47+32768,'${viewer}');`);
 });
 
 const inside=(page:Page)=>page.frameLocator('iframe');
@@ -43,7 +45,7 @@ test('a Member opens the Plan board inside gtmworks\'s frame, signed in as they 
   await expect(page.getByRole('navigation').first()).toBeVisible();
   await expect(page.locator('header.topbar h1')).toHaveText('Plan board');
   await expect(inside(page).getByRole('heading',{name:'Plan boards'})).toBeVisible();
-  await inside(page).getByRole('link',{name:'Open Content plan'}).click();
+  await inside(page).getByRole('link',{name:'Content plan'}).click();
   await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
   await expect(page).toHaveURL(`${frame}/b/${board}`);
   await expect(inside(page).getByText('Your role here: Viewer')).toBeVisible();
@@ -129,12 +131,12 @@ test('a Member of another Company, a signed-out person and a request that skips 
  try {
   const visit=await signedOut.newPage();
   await visit.goto(`${frame}/b/${board}`);
-  await expect(visit).toHaveURL(/\/sign-in\?next=%2Fc%2Frs-learning%2Fplan%2Fb%2F70000000-0000-4000-8000-000000000001/);
+  await expect(visit).toHaveURL(new RegExp(`/sign-in\\?next=%2Fc%2Frs-learning%2Fplan%2Fb%2F${board}`));
  } finally { await signedOut.close(); }
  // Straight to the Add-on's own address, skipping the gate, with a cookie or with the gate's own headers of a client's making.
  const direct=`http://${planBoardHostOf()}:8644`;
  const forged={'x-gtmworks-gate':'1'.repeat(64),'x-gtmworks-person':viewer,'x-gtmworks-company':company,'x-gtmworks-role':'owner','x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':addon};
- for(const path of ['/',`/b/${board}`,'/api/me']) for(const headers of [{},forged]) {
+ for(const path of ['/',`/b/${board}`,'/api/me',`/api/boards/${board}`]) for(const headers of [{},forged]) {
   const answer=await request.get(`${direct}${path}`,{headers});
   expect([answer.status(),await answer.text()],path).toEqual([404,'Not found']);
  }
@@ -221,6 +223,9 @@ test('in Arabic the frame and the Add-on\'s page read right to left in Egyptian 
   const [link,body]=await Promise.all([back.boundingBox(),inside(page).locator('body').boundingBox()]);
   expect(link!.x+link!.width).toBeGreaterThan(body!.x+body!.width*0.75);
   expect(link!.x).toBeGreaterThan(body!.x+body!.width/2);
+  // The lists run from the right too: the first list is right of the second (#1368).
+  const [first,second]=await Promise.all([0,1].map(index=>inside(page).locator('.list').nth(index).boundingBox()));
+  expect(first!.x).toBeGreaterThan(second!.x);
   await page.keyboard.press('?');
   await expect(inside(page).getByRole('dialog',{name:'اختصارات الكيبورد'})).toBeVisible();
   await page.screenshot({path:test.info().outputPath('plan-board-ar.png')});
