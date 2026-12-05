@@ -128,7 +128,7 @@
   .gw .all-convos .ltool { position: relative; height: 36px; }
   .gw .all-convos .ltool::before { content: ""; position: absolute; inset: -4px 0; }
   .gw .all-convos .lchip { position: relative; }
-  .gw .all-convos .lchip::before { content: ""; position: absolute; inset: -4px 0; }
+  .gw .all-convos .lchip::before { content: ""; position: absolute; inset-inline: 0; top: 50%; height: 44px; transform: translateY(-50%); }
   .gw .all-convos .fopt, .gw .all-convos .lpop--sort .menu__item { min-height: 44px; }
   .gw .all-convos .lpop--filter, .gw .all-convos .lpop--sort { position: fixed; top: auto; bottom: 8px; inset-inline: 8px; width: auto; max-height: 70vh; }
 }

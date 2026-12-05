@@ -65,6 +65,11 @@ test('by tokens used, a page taken before the counts were in continues to the la
  const uncounted=[chat('x',{at:'2026-12-05T09:00:00.000Z'}),chat('y',{at:'2026-12-04T09:00:00.000Z'}),chat('z',{at:'2026-12-03T09:00:00.000Z'})];
  const first=conversationViewPage(uncounted,{sort:'tokens'},null,1);
  assert.deepEqual(ids(first),['x']); assert.equal(first.next?.tokens,null);
- const counted=[chat('x',{at:'2026-12-05T09:00:00.000Z',tokens:500}),chat('y',{at:'2026-12-04T09:00:00.000Z',tokens:100}),chat('z',{at:'2026-12-03T09:00:00.000Z',tokens:50})];
- assert.deepEqual(ids(conversationViewPage(counted,{sort:'tokens'},first.next,5)),['y','z']);
+ // Whatever the counts, every row not shown yet is in what follows (the list shows each row once).
+ const following=(tokens)=>{ const counted=uncounted.map((item,index)=>({...item,tokens:tokens[index]}));
+  return ids(conversationViewPage(counted,{sort:'tokens'},first.next,5)).filter(id=>id!=='x'); };
+ assert.deepEqual(following([500,100,50]),['y','z']);
+ assert.deepEqual(following([50,100,75]),['y','z']);
+ // A cursor whose row has not moved goes on after it.
+ assert.deepEqual(ids(conversationViewPage(uncounted,{sort:'tokens'},first.next,5)),['y','z']);
 });

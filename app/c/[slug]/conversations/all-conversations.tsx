@@ -150,7 +150,9 @@ export default function AllConversations({slug,company,person,tab,counts,first,c
   setLoading(false);
   if(mine!==ask.current) return;
   if(!next) { toast(t('allConversationsFailed'),{icon:'x'}); return; }
-  setPage(shown=>shown&&shown.next===after?{...next,items:[...shown.items,...next.items]}:shown);
+  // A page read from the start again (the order moved meanwhile) brings rows already shown: each is shown once (#1601).
+  setPage(shown=>{ if(!shown||shown.next!==after) return shown; const have=new Set(shown.items.map(item=>item.id));
+   return {...next,items:[...shown.items,...next.items.filter(item=>!have.has(item.id))]}; });
  };
  // Show is one more choice: it keeps the filters, the order and the search, and the address says which list is open, so a
  // reload or a link opens it again.
