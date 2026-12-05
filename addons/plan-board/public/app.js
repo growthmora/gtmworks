@@ -960,6 +960,64 @@
       } }), t('colourBlind'));
     }
 
+    // ---------- a board's labels (#1372, #1646) ----------
+    // Made, edited and deleted from the open card's labels and from the board menu's (#1646), the same way: the page
+    // has the change at once, and it is saved through the board's queue of writes, an activity entry each, which the
+    // store sends to everyone on the board.
+    /** Shown again wherever the board's labels are drawn, once a label made has the store's id. */
+    function labelsShown() { redraw(); }
+    function makeLabel(fields) {
+      const label = { id: `pending-${++pending}`, ...fields };
+      board.labels.push(label);
+      write('POST', `boards/${board.id}/labels`, fields).then(made => {
+        if (!made) return;
+        for (const one of board.lists.flatMap(each => each.cards)) one.labels = one.labels.map(id => id === label.id ? made.id : id);
+        label.id = made.id;
+        labelsShown();
+      });
+      return label;
+    }
+    function changeLabel(label, fields) {
+      Object.assign(label, fields);
+      write('PATCH', () => `labels/${label.id}`, fields);
+    }
+    function deleteLabel(label) {
+      board.labels.splice(board.labels.indexOf(label), 1);
+      for (const one of board.lists.flatMap(each => each.cards)) one.labels = one.labels.filter(id => id !== label.id);
+      write('DELETE', () => `labels/${label.id}`);
+    }
+    /**
+     * The form a label is made or edited in: how it will look, its title, its thirty colours, and Create or Save, Back and
+     * Delete. `editing` holds what is typed ({id, name, colour}, id null for a new label); `redraw` draws the form again,
+     * and `root` is what it is drawn in; `back` leaves it; `made` is told of a label made.
+     */
+    function labelForm(editing, { redraw: again, root, back, made = () => {} }) {
+      const name = el('input', { type: 'text', value: editing.name, maxlength: '100', dir: 'auto', 'aria-label': t('labelTitle'), 'data-focus': 'label-title' });
+      name.addEventListener('input', () => { editing.name = name.value; preview.replaceWith(preview = chip({ name: editing.name.trim(), colour: editing.colour }, { 'aria-hidden': 'true' })); });
+      let preview = chip({ name: editing.name.trim(), colour: editing.colour }, { 'aria-hidden': 'true' });
+      const grid = el('div', { class: 'colours', role: 'radiogroup', 'aria-label': t('selectColour') }, colours.map(colour => el('button', { type: 'button', role: 'radio',
+        class: `swatch pattern-${colour.hue}`, style: `--label: ${colour.value}; --ink: ${colour.ink}`, 'aria-checked': String(editing.colour === colour.name), 'aria-label': colourWords(colour.name), title: colourWords(colour.name),
+        onclick: () => { editing.colour = colour.name; again(); root().querySelector('.colours [aria-checked="true"]')?.focus(); } })));
+      const save = () => {
+        const fields = { name: editing.name.trim(), colour: editing.colour };
+        const label = editing.id && board.labels.find(one => one.id === editing.id);
+        if (label) changeLabel(label, fields);
+        else if (!editing.id) made(makeLabel(fields));
+        back();
+      };
+      const remove = () => {
+        const label = board.labels.find(one => one.id === editing.id);
+        if (label) deleteLabel(label);
+        back();
+      };
+      return [el('div', { class: 'preview' }, preview),
+        el('label', { class: 'field' }, t('labelTitle'), name),
+        el('p', { class: 'field-name', text: t('selectColour') }), grid,
+        el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: editing.id ? t('save') : t('create'), onclick: save }),
+          el('button', { type: 'button', text: t('back'), onclick: back }),
+          editing.id ? el('button', { type: 'button', class: 'danger', text: t('deleteLabel'), onclick: remove }) : null)];
+    }
+
     function drawTitle(card) {
       const text = el('textarea', { id: 'card-title', class: 'card-title', rows: '1', dir: 'auto', maxlength: '16384', 'aria-label': t('cardTitle'), 'data-focus': 'title' });
       text.value = card.name;
@@ -1033,47 +1091,11 @@
       }
       if (popover === 'labels' && editing) {
         const back = () => { editing = null; drawCard(); cardWindow.querySelector('.popover input')?.focus(); };
-        const name = el('input', { type: 'text', value: editing.name, maxlength: '100', dir: 'auto', 'aria-label': t('labelTitle') });
-        name.addEventListener('input', () => { editing.name = name.value; preview.replaceWith(preview = chip({ name: editing.name.trim(), colour: editing.colour }, { 'aria-hidden': 'true' })); });
-        let preview = chip({ name: editing.name.trim(), colour: editing.colour }, { 'aria-hidden': 'true' });
-        const grid = el('div', { class: 'colours', role: 'radiogroup', 'aria-label': t('selectColour') }, colours.map(colour => el('button', { type: 'button', role: 'radio',
-          class: `swatch pattern-${colour.hue}`, style: `--label: ${colour.value}; --ink: ${colour.ink}`, 'aria-checked': String(editing.colour === colour.name), 'aria-label': colourWords(colour.name), title: colourWords(colour.name),
-          onclick: () => { editing.colour = colour.name; drawCard(); cardWindow.querySelector('.colours [aria-checked="true"]')?.focus(); } })));
-        const save = () => {
-          const fields = { name: editing.name.trim(), colour: editing.colour };
-          if (editing.id) {
-            const label = board.labels.find(one => one.id === editing.id);
-            Object.assign(label, fields);
-            write('PATCH', () => `labels/${label.id}`, fields);
-          } else {
-            const label = { id: `pending-${++pending}`, ...fields };
-            board.labels.push(label);
-            card.labels.push(label.id);
-            write('POST', `boards/${board.id}/labels`, fields).then(made => {
-              if (!made) return;
-              for (const one of board.lists.flatMap(each => each.cards)) one.labels = one.labels.map(id => id === label.id ? made.id : id);
-              label.id = made.id;
-              redraw();
-            });
-            // Put on the card as one of its changes, so an answer to an earlier change does not take it off the page.
-            saveCard(card, '/labels', 'POST', () => ({ label: label.id }), { draw: false });
-          }
-          back();
-        };
-        const remove = () => {
-          const label = board.labels.find(one => one.id === editing.id);
-          board.labels.splice(board.labels.indexOf(label), 1);
-          for (const one of board.lists.flatMap(each => each.cards)) one.labels = one.labels.filter(id => id !== label.id);
-          write('DELETE', () => `labels/${label.id}`);
-          back();
-        };
-        return shell(editing.id ? t('editLabelTitle') : t('createLabelTitle'),
-          el('div', { class: 'preview' }, preview),
-          el('label', { class: 'field' }, t('labelTitle'), name),
-          el('p', { class: 'field-name', text: t('selectColour') }), grid,
-          el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: editing.id ? t('save') : t('create'), onclick: save }),
-            el('button', { type: 'button', text: t('back'), onclick: back }),
-            editing.id ? el('button', { type: 'button', class: 'danger', text: t('deleteLabel'), onclick: remove }) : null));
+        return shell(editing.id ? t('editLabelTitle') : t('createLabelTitle'), ...labelForm(editing, {
+          redraw: drawCard, root: () => cardWindow, back,
+          // A label made here is put on the card as one of its changes, so an answer to an earlier change does not take
+          // it off the page.
+          made: label => { card.labels.push(label.id); saveCard(card, '/labels', 'POST', () => ({ label: label.id }), { draw: false }); } }));
       }
       if (popover === 'dates') return drawDatesPopover(card, close);
       if (popover === 'move') {
