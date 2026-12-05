@@ -15,7 +15,7 @@ import '@/app/globals.css';
 // back to the box with its error; the message the Engine's session holds, once read after its Run, takes the drawn
 // one's place, once and without rising in again.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
-vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn() }));
+vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] });
 afterEach(async () => { vi.unstubAllGlobals(); await reducedMotion(false); });

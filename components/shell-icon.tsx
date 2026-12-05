@@ -88,6 +88,12 @@ const paths = {
  terminal: <><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 9.5l3 2.5-3 2.5M12.5 15h4"/></>,
  expand: <path d="M8 9l4-4 4 4M8 15l4 4 4-4"/>,
  collapse: <path d="M8 5l4 4 4-4M8 19l4-4 4 4"/>,
+ // The Conversations list's pin and unread marks (#1479; design-reference-conversation/7-conversations-list.html).
+ pin: <><path d="M9 4h6l-1 5.5 3 2.5v1.5H7V12l3-2.5z"/><path d="M12 13.5V20"/></>,
+ unpin: <><path d="M9 4h6l-1 5.5 3 2.5v1.5H7V12l3-2.5z"/><path d="M12 13.5V20"/><path d="M4.5 4.5l15 15"/></>,
+ unread: <><path d="M13.5 5.5H4v14.5l5-4h11v-5"/><circle cx="18.5" cy="6" r="2.5"/></>,
+ markRead: <><path d="M4 5.5h16v10.5H9l-5 4z"/><path d="M9 10.5l2 2 4-4"/></>,
+ readAll: <><path d="M3 12.5l4 4 8.5-8.5"/><path d="M12.5 15.5l1 1 8-8.5"/></>,
 };
 export type ShellIconName = keyof typeof paths;
 export function ShellIcon({name,className=''}:{name:ShellIconName,className?:string}) {

@@ -76,7 +76,7 @@ test('a Contributor is offered no Administrator setting and no Administrator act
 test('a Viewer is offered no writing action, and only the settings a Viewer opens', () => {
  const entries = offered('viewer', false);
  assert.deepEqual(named(entries, 'actions'), []);
- assert.deepEqual(named(entries, 'settings'), ['settingsLines', 'agents', 'settingsAccount', 'settingsAboutApp']);
+ assert.deepEqual(named(entries, 'settings'), ['members', 'settingsLines', 'agents', 'settingsAccount', 'settingsAboutApp']);
  assert.ok(named(entries, 'views').includes('home'));
 });
 

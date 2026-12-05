@@ -3,17 +3,19 @@ import type { supabase } from './supabase';
 import type { SessionListed } from './engine.mjs';
 import { companyEngine, listedBotChat, seenAgents } from './engine/handle.mjs';
 import { conversationTitle } from './conversation-title.mjs';
+import { conversationUnread } from './sidebar.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Translate=(key:string,...values:unknown[])=>string;
-type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,created_at:string,last_message_at:string|null};
+type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,created_at:string,last_message_at:string|null,pinned_at:string|null,read_at:string|null};
 
 // One of the person's Conversations as the sidebar and All conversations list it (#881): its row joined with its
 // session in the Engine's list. The title is the session's title, else its preview (the opening words of its first
 // message), else the Agent's name for a Conversation whose session the Engine has not made yet; `line` is the preview
-// under a title. `at` is the session's last activity, `archived` its own archived mark. `session` and `profile` stay on
-// the server: they name where a rename or an archive is written.
-export type PersonConversation={id:string,agent:string,agentName:string,title:string,line:string,at:string,archived:boolean,session:string|null,profile:string|null};
+// under a title. `at` is the session's last activity, `archived` its own archived mark. `pinned` and `unread` are the
+// person's own, from their row (#1479): an archived Conversation is neither. `session` and `profile` stay on the server:
+// they name where a rename or an archive is written.
+export type PersonConversation={id:string,agent:string,agentName:string,title:string,line:string,at:string,archived:boolean,pinned:boolean,unread:boolean,session:string|null,profile:string|null};
 
 // The last good read of each Agent's sessions, by Company and profile, in the server's memory only: moving between pages
 // draws the lists from it and never waits on the Engine (ADR 0030). A read is fresh for 15 seconds; after that the next
@@ -134,7 +136,7 @@ const rowPage=1000;
 async function rowsOf(db:Database,company:string):Promise<Row[]|null> {
  const rows:Row[]=[];
  for(let from=0;;from+=rowPage) {
-  const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,created_at,last_message_at').eq('company_id',company).not('agent_id','is',null)
+  const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,created_at,last_message_at,pinned_at,read_at').eq('company_id',company).not('agent_id','is',null)
    .order('created_at',{ascending:false}).order('id',{ascending:false}).range(from,from+rowPage-1);
   if(error) return null;
   rows.push(...(data||[]) as Row[]);
@@ -182,9 +184,10 @@ export async function personConversations(db:Database,company:string,t:Translate
   const named=session?session.title||session.preview:'';
   const title=session?.title||named||conversationTitle({agent:row.agent_name});
   const last=row.last_message_at&&Number.isFinite(Date.parse(row.last_message_at))?row.last_message_at:row.created_at;
-  const at=session?.at??last;
-  return {id:row.id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at:new Date(at).toISOString(),
-   archived:session?.archived??false,session:row.hermes_session_id,profile};
+  const at=new Date(session?.at??last).toISOString();
+  const archived=session?.archived??false;
+  return {id:row.id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,
+   archived,pinned:!archived&&!!row.pinned_at,unread:conversationUnread({at,readAt:row.read_at,archived}),session:row.hermes_session_id,profile};
  }).sort((a,b)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id));
 }
 

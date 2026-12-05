@@ -1,8 +1,10 @@
 'use client';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 
-export type MoreMenuItem={key:string,icon:ShellIconName,label:string,run:()=>void};
+// `note`: one quiet line under the label; `off`: shown but not chosen, its note saying why; `apart`: a line before it
+// (#1479; design-reference-conversation: the row's menu).
+export type MoreMenuItem={key:string,icon:ShellIconName,label:string,run:()=>void,note?:string,off?:boolean,apart?:boolean};
 
 // Where each arrow key, Home and End move the focus, from item `index` of `count` (as the account menu's do).
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
@@ -34,7 +36,7 @@ export function MoreMenu({items,label,look='circle-btn',className='more-menu'}:{
  return <div ref={box} className={className}>
   <button ref={button} type="button" className={look} aria-label={named} title={named} aria-haspopup="menu" aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>setOpen(!open)}><ShellIcon name="dots"/></button>
   {open&&<div className="menu more-menu__pop" id={id} role="menu" aria-label={named} onKeyDown={keys}>
-   {items.map(item=><button key={item.key} type="button" className="menu__item" role="menuitem" onClick={()=>{ close(); item.run(); }}><ShellIcon name={item.icon}/><span className="menu__t">{item.label}</span></button>)}
+   {items.map(item=><Fragment key={item.key}>{item.apart&&<div className="menu__sep" role="separator"/>}<button type="button" className="menu__item" role="menuitem" aria-disabled={item.off||undefined} onClick={()=>{ if(item.off) return; close(); item.run(); }}><ShellIcon name={item.icon}/><span className="menu__t">{item.note?<><span>{item.label}</span><span className="menu__d">{item.note}</span></>:item.label}</span></button></Fragment>)}
   </div>}
  </div>;
 }
