@@ -11,7 +11,7 @@ import { pictureType } from './file-preview.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
-import { isStopRow, stoppedTurn } from './stopped-turn';
+import { isCutRow, isStopRow, stoppedTurn } from './stopped-turn';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
@@ -160,7 +160,11 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
   // an older page (its newer page not read, a hidden row its last) may still reply there, and is drawn on the newer page.
   const ended=newest||all.slice(index+1).some(startsTurn);
   const cut=lastOf.get(turn)===index&&!lastText.has(turn)&&!stopRow.has(turn)&&started&&ended;
+  // A turn the Engine closed with its own "did not complete" row (a lost turn discarded, #1407, or one that failed after
+  // its calls) is cut short too, never stopped: nobody stopped it.
+  const closedCut=stopRow.get(turn)===index&&isCutRow(message);
   if(stopRow.get(turn)===index&&!((lastText.get(turn)??-1)>index)||cut) {
+   const short=cut||closedCut;
    const {words,questions}=stoppedTurn(all.slice(turn,index+1));
    const steps=stepsBetween(all,turn,index);
    const {files,missed}=words?namedFiles(words,idOf(words),profile):{files:[],missed:[]};
@@ -170,8 +174,8 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
    // A cut turn with no step of its own is no turn to draw: the person's message keeps "No reply" (#980). Its questions
    // are drawn where they were asked, as any turn's are.
    if(cut&&!list.length) continue;
-   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:words?replyText(words):'',created_at:atOf(message),turn:turnKey(turn),...(cut?{cut:true as const}:{stopped:true as const}),
-    steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!cut&&cards.length?{cards}:{})});
+   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:words?replyText(words):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),
+    steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!short&&cards.length?{cards}:{})});
    continue;
   }
   if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message)&&!stoppedLater) {
