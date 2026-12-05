@@ -1281,8 +1281,9 @@ engine_node "$engine_key" - tell "$plugin_marker" < scripts/check-install-main-a
 sh scripts/install.sh addon plan-board | tee addon-install.log || fail 'the installer installs the Plan board Add-on'
 addon_version=$(tail -n 1 addon-install.log)
 db -c "insert into public.install_addons(addon,version,state) values('plan-board','$addon_version','done') on conflict (addon) do update set version=excluded.version,state='done';
- insert into public.company_addons(company_id,addon,turned_on) select id,'plan-board',true from public.companies order by created_at limit 1;
- insert into plan_board.boards(company_id,name) select id,'Restore board' from public.companies order by created_at limit 1;" > /dev/null \
+ insert into public.company_addons(company_id,addon,turned_on) select id,'plan-board',true from public.companies order by id limit 1;
+ insert into plan_board.boards(company_id,name,made_by) select c.id,'Restore board',m.person_id from public.companies c
+  join public.members m on m.company_id=c.id order by c.id, m.person_id limit 1;" > /dev/null \
   || fail 'a board of the Plan board Add-on before the backup'
 sh scripts/install.sh backup || fail 'backup'
 first_archive=$(find backups -name '*.tgz' -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)
