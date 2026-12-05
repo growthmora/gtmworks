@@ -5,7 +5,7 @@ import { cardOf, guardedLookup, publicAddress, readableAddress, readLinkCard } f
 // #1489: a link card's words are read by the server from a public page alone, never from the install's own network.
 
 test('only a public address is reached', () => {
- for (const inside of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1'])
+ for (const inside of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '::7f00:1', '::ffff:0:7f00:1'])
   assert.equal(publicAddress(inside), false, inside);
  for (const outside of ['93.184.216.34', '1.1.1.1', '2606:4700:4700::1111']) assert.equal(publicAddress(outside), true, outside);
 });

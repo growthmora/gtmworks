@@ -150,7 +150,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // what the Conversation held when it opened stays still, unless it was opened by the first message just sent into it.
  const drawn=arrivals(messages);
  // Each artifact's version is counted across the Conversation (#1489): how many of each came in the Agent's earlier messages.
- const artifacts=useMemo(()=>artifactsBefore(messages.map(message=>message.author==='agent'?message.body:'')),[messages]);
+ // The last entry counts every message drawn, for the reply still being written after them.
+ const artifacts=useMemo(()=>artifactsBefore([...messages.map(message=>message.author==='agent'?message.body:''),'']),[messages]);
  const {rises}=useArrivals([...drawn,...madeArrivals(messages)],{fresh:useSentIntoNewChat(conversation.id)});
  // While the Agent works, the line under the transcript and the turn's steps follow its Run live (#646). The reply that
  // lands after live steps were drawn takes their place without rising in again, its list open if the live one was.
@@ -184,7 +185,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // is one more keyed item of the list, so no message or the turn itself is drawn again as the queue moves on.
  let liveAt=messages.length;
  while(liveAt>0&&messages[liveAt-1].author==='person'&&queuedBehind(messages[liveAt-1])) liveAt--;
- const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveAt),<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply}>{engineLive?.card}</LiveTurn>,...turns.slice(liveAt)];
+ const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveAt),<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply} before={artifacts.at(-1)}>{engineLive?.card}</LiveTurn>,...turns.slice(liveAt)];
  // A question the Agent asked (#1328) is drawn from the session once its live card was, or as the chat opens: it never
  // rises in again, nor does its card.
  const rise=(index:number)=>rises(drawn[index])&&!isAsked(messages[index])&&!(messages[index].author==='agent'&&landing.landed(messages[index].id))?' msg-in':'';

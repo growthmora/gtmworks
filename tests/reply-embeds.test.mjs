@@ -64,7 +64,7 @@ test('a bare address alone on its line is a video or a link card; a link in a se
  ].join('\n'));
  assert.equal(words.length, 2);
  assert.deepEqual(cards.map(card => card.kind === 'embed' && [card.type, card.host, card.play?.via ?? null, card.play?.src ?? null]), [
-  ['video', 'youtube.com', 'youtube', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'],
+  ['video', 'youtube-nocookie.com', 'youtube', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'],
   ['video', 'video.example', 'file', 'https://video.example/reel.mp4'],
   ['link', 'brewtrade.example', null, null],
  ]);
@@ -85,10 +85,16 @@ test('an artifact is counted across the Conversation by its name, for its versio
  assert.deepEqual(before.map(seen => seen.get('plan.html') ?? 0), [0, 1, 1, 3]);
 });
 
-test("an Agent's page is given a policy before a word of it, that takes away every request", () => {
- const page = pageDocument('<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src *"></head></html>');
- assert.match(page, /^<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none';[^"]*connect-src 'none';[^"]*form-action 'none'/);
- assert.equal(page.match(/<!doctype/gi).length, 1);
+test("an Agent's page is given a policy before a word of it, that takes away every request, in a frame that holds it there", () => {
+ const page = pageDocument('<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src *"></head></html>', 'A "plan"');
+ const policy = /^<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none';[^"]*connect-src 'none'; frame-src 'none';[^"]*form-action 'none'/;
+ // The frame around it: the same policy, and the page written into it whole, sandboxed with scripts alone.
+ assert.match(page, policy);
+ const inner = /<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="A &quot;plan&quot;" srcdoc="([^"]*)"><\/iframe>$/.exec(page);
+ const written = inner[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+ assert.match(written, policy);
+ assert.equal(written.match(/<!doctype/gi).length, 1);
+ assert.match(written, /<meta http-equiv="Content-Security-Policy" content="default-src \*">/);
 });
 
 test('a handed-over file previews by its kind', () => {

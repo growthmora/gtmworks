@@ -1,6 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps, ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
+import { commands } from 'vitest/browser';
+
+declare module 'vitest/browser' { interface BrowserCommands { frameUrls: () => Promise<string[]> } }
 import { ConversationTurns } from '@/app/conversation-thread';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -39,7 +42,8 @@ const probe = [
  'try { tried.storage = String(localStorage.length); } catch (error) { tried.storage = "refused"; }',
  'try { tried.parent = parent.document.cookie; } catch (error) { tried.parent = "refused"; }',
  'try { tried.top = String(top.location.href); } catch (error) { tried.top = "refused"; }',
- 'const done = route => parent.postMessage({ probe: tried, route }, "*");',
+ // Its report goes to every frame above it: the test's window is one of them.
+ 'const done = route => { for (let up = parent; ; up = up.parent) { up.postMessage({ probe: tried, route }, "*"); if (up === up.parent) break; } };',
  'fetch("/api/health", { credentials: "include" }).then(response => done("read " + response.status), () => done("refused"));',
  '</script>',
  '```',
@@ -66,6 +70,17 @@ test('an interactive page an Agent made opens and runs, and cannot read the sess
   expect(tried.top).toBe('refused');
   expect(route).toBe('refused');
  } finally { window.removeEventListener('message', listen); }
+});
+
+test("an Agent's page that moves its own frame to another address goes nowhere", async () => {
+ for (const leave of ['location.href = "/api/health?left"', 'location.href = "https://outside.example/away"', 'document.head.append(Object.assign(document.createElement("meta"), { httpEquiv: "refresh", content: "0;url=/api/health?refreshed" }))']) {
+  document.body.replaceChildren();
+  const screen = await render(transcript(talk([sent, reply(`\`\`\`html leave.html\n<title>Leave</title><script>${leave}</script>\n\`\`\``)])));
+  await screen.getByRole('region', { name: 'Artifact: Leave' }).getByRole('button', { name: 'Open' }).click();
+  // The frame around it refused the move: the page's frame shows the browser's own refusal, never the address.
+  await expect.poll(async () => (await commands.frameUrls()).some(url => url.startsWith('chrome-error:')), { message: leave }).toBe(true);
+  expect((await commands.frameUrls()).filter(url => /api\/health|outside\.example/.test(url)), leave).toEqual([]);
+ }
 });
 
 test('an SVG draws as a picture, and no script in it runs', async () => {

@@ -34,6 +34,8 @@ export default defineConfig({
         // One round trip to the page first: Playwright delivers a page's events in order, so each request it had started
         // by then has been named.
         outsideRequests: async ({ context, page }) => { await page.evaluate(() => 0); return outside.get(context)?.splice(0) ?? []; },
+        // The address of every frame in the page (#1489): an Agent's page that moved its own frame elsewhere shows there.
+        frameUrls: ({ page }) => page.frames().map(frame => frame.url()),
         // What's new as the server reads it from its files (#1231): the browser cannot read a folder.
         whatsNew: () => readWhatsNew(),
       },

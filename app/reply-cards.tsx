@@ -32,14 +32,18 @@ function Frame({icon,title,meta,end,label,kind,className='',children}:{icon:Shel
   {children}
  </section>;
 }
+// An SVG drawn as a picture, where no script runs; code as code with Copy; the count of lines written so far.
+// eslint-disable-next-line @next/next/no-img-element -- an SVG drawn as a picture, never an optimised image
+const SvgPicture=({svg,alt}:{svg:string,alt:string})=><img className="tcard__pic" src={svgAddress(svg)} alt={alt}/>;
+const CodeView=({text,c}:{text:string,c:Text})=><MdBlock what="code" copy={text} c={c}><pre className="mdcode"><code>{text}</code></pre></MdBlock>;
+const Generating=({lines,c}:{lines:number,c:Text})=><span className="gen">{c(...counted('artifactGenerating',lines))}</span>;
 const Placeholder=()=><div className="tcard__body"><span className="art__sk" aria-hidden="true"><i className="sk"/><i className="sk"/><i className="sk"/></span></div>;
 
-// A page an Agent made, running in a frame of its own. The frame is sandboxed with scripts alone: the page runs in an
-// origin of its own, so it cannot read gtmworks's cookies, session or storage, nor touch the page around it, nor open a
-// window, a form or the page above. Its own policy (lib/reply-embeds.mjs pagePolicy) takes away every request, to
-// gtmworks's routes and to any other site alike. It draws and runs what it holds, and nothing else.
+// A page an Agent made, running in frames of its own (lib/reply-embeds.mjs pageDocument): sandboxed with scripts alone, it
+// cannot read gtmworks's cookies, session or storage, nor touch the page around it, request any address, or move its own
+// frame elsewhere. It draws and runs what it holds, and nothing else.
 function AgentPage({html,title,c,small=false}:{html:string,title:string,c:Text,small?:boolean}) {
- const document=useMemo(()=>pageDocument(html),[html]);
+ const document=useMemo(()=>pageDocument(html,title),[html,title]);
  return <iframe className={`apage${small?' apage--small':''}`} sandbox="allow-scripts" srcDoc={document} title={c('artifactPageFrame',title)} referrerPolicy="no-referrer" allow=""/>;
 }
 
@@ -53,16 +57,15 @@ function ArtifactCard({card,version,writing,c}:{card:Extract<Card,{kind:'artifac
  const generating=card.open&&writing;
  const title=card.title||card.name||c(artifactKinds[card.type]);
  const lines=c(...counted('artifactLines',card.lines));
- const meta=generating?<span className="gen">{c(...counted('artifactGenerating',card.lines))}</span>:card.name?<bdi>{c('artifactMeta',card.name,lines)}</bdi>:lines;
+ const meta=generating?<Generating lines={card.lines} c={c}/>:card.name?<bdi>{c('artifactMeta',card.name,lines)}</bdi>:lines;
  const end=generating?null:<>
   {version>0&&<span className="tcard__badge" aria-label={c('artifactVersion',version)}>{c('artifactVersionShort',version)}</span>}
   <button type="button" className="tcard__btn" aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>setOpen(!open)}>{c(open?'artifactClose':'artifactOpen')}</button></>;
  return <Frame icon={artifactIcons[card.type]} title={title} meta={meta} end={end} label={c('artifactLabel',title)} kind={`artifact-${card.type}`}>
   {generating?<Placeholder/>:open&&<div className="tcard__body" id={id}>
    {card.type==='page'?<AgentPage html={card.text} title={title} c={c}/>
-    // eslint-disable-next-line @next/next/no-img-element -- an SVG drawn as a picture, where no script runs
-    :card.type==='svg'?<img className="tcard__pic" src={svgAddress(card.text)} alt={title}/>
-    :<MdBlock what="code" copy={card.text} c={c}><pre className="mdcode"><code>{card.text}</code></pre></MdBlock>}
+    :card.type==='svg'?<SvgPicture svg={card.text} alt={title}/>
+    :<CodeView text={card.text} c={c}/>}
   </div>}
  </Frame>;
 }
@@ -102,15 +105,14 @@ function DiagramCard({card,writing,c}:{card:Extract<Card,{kind:'diagram'}>,writi
   return ()=>{ live=false; };
  },[card.text,generating]);
  const done=svg?.text===card.text?svg:null;
- const meta=generating?<span className="gen">{c(...counted('artifactGenerating',card.text.split('\n').length))}</span>
+ const meta=generating?<Generating lines={card.text.split('\n').length} c={c}/>
   :!done?<span className="gen">{c('diagramDrawing')}</span>:done.svg?c('diagramMeta'):c('diagramFailed');
  return <section ref={ref} className="tcard" aria-label={c('diagramTitle')} data-card="diagram">
   <div className="tcard__head"><span className="tcard__ic"><ShellIcon name="diagram"/></span>
    <span className="tcard__titles"><span className="tcard__t">{c('diagramTitle')}</span><span className="tcard__m" role="status">{meta}</span></span></div>
   {!done?<Placeholder/>:<div className="tcard__body">{done.svg
-   // eslint-disable-next-line @next/next/no-img-element -- the diagram as a picture, where no script runs
-   ?<div className="tcard__frame"><img className="tcard__pic" src={svgAddress(done.svg)} alt={c('diagramAlt')}/></div>
-   :<MdBlock what="code" copy={card.text} c={c}><pre className="mdcode"><code>{card.text}</code></pre></MdBlock>}</div>}
+   ?<div className="tcard__frame"><SvgPicture svg={done.svg} alt={c('diagramAlt')}/></div>
+   :<CodeView text={card.text} c={c}/>}</div>}
  </section>;
 }
 
@@ -225,8 +227,7 @@ export function FilePreview({file,kind,href,agent,c,onClose}:{file:MessageFile,k
  return <Frame icon={previewIcons[kind]} title={<bdi>{file.name}</bdi>} meta={meta} end={end} label={c('previewLabel',file.name)} kind={`preview-${kind}`} className={folds?`pvc${all?' is-open':''}`:''}>
   {!read?<Placeholder/>:read.text===null?null
    :kind==='page'?<div className="tcard__body"><AgentPage html={read.text} title={file.name} c={c} small/></div>
-   // eslint-disable-next-line @next/next/no-img-element -- an SVG drawn as a picture, where no script runs
-   :kind==='svg'?<div className="tcard__body"><img className="tcard__pic" src={svgAddress(read.text)} alt={file.name}/></div>
+   :kind==='svg'?<div className="tcard__body"><SvgPicture svg={read.text} alt={file.name}/></div>
    :parts?<div className="pvc__body md md--sm" id={id}><MarkdownBlocks blocks={parts} c={c}/></div>
    :<div className="pvc__body" id={id}><pre className="mdcode">{read.text}</pre></div>}
  </Frame>;

@@ -29,7 +29,8 @@ export function useSiteConsent(site:string):[boolean,()=>void] {
  const agreed=useSyncExternalStore(subscribe,()=>!!site&&agreedTo(site),()=>false);
  const agree=useCallback(()=>{
   if(!site||agreedTo(site)) return;
-  try { localStorage.setItem(key,JSON.stringify([...kept(),site])); } catch { unkept.add(site); }
+  try { localStorage.setItem(key,JSON.stringify([...kept(),site])); } catch { /* not kept: remembered below */ }
+  // A browser that refused to keep it remembers it for as long as the page is open.
   if(!kept().includes(site)) unkept.add(site);
   for(const listener of listeners) listener();
  },[site]);
