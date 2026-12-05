@@ -87,6 +87,19 @@ test('a folder of the Agent\'s work folder becomes a project, and a Conversation
  await expect(sidebar(page).getByRole('list',{name:'Conversations in launch'}).getByRole('link')).toHaveCount(1,{timeout:20000});
  await expect(page.locator('.head-pill__prj')).toHaveText('launch');
  await expect(page.locator('.prj-path')).toContainText('tidewater/launch');
+ // A chat opened for the project offers no other Agent's chip, even while the project list is still being read, so the
+ // first message can only go to the project's own Agent.
+ const project=projectsOf()[0].id as string;
+ let release=()=>{};
+ const held=new Promise<void>(done=>{ release=done; });
+ await page.route(/\/api\/projects\?company=/,async route=>{ await held; await route.continue(); });
+ await page.goto(`/c/rs-learning/chat/${agent}?project=${project}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await expect(page.locator('.agent-picker')).toHaveCount(0);
+ release();
+ await expect(page.getByText('Mira works in tidewater/launch.')).toBeVisible({timeout:20000});
+ await expect(page.locator('.agent-picker')).toHaveCount(0);
+ await page.unroute(/\/api\/projects\?company=/);
 });
 
 test('a folder outside the Agent\'s own work folder cannot be opened',async({page})=>{

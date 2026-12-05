@@ -45,7 +45,7 @@ export type ShownAgent={agent:DetailsAgent,empty:EmptyChat,details:AgentDetailsV
 // ask for anyone else.
 // `project` (#1497): a new Conversation in one of the opened Agent's projects (?project=, the sidebar's "New Conversation in
 // this project"): the head names the project, the empty chat says where the Agent works, and the first message names it,
-// so the Engine makes the session in its folder. Picking another Agent's chip leaves the project.
+// so the Engine makes the session in its folder. No other Agent's chip is offered there, even while the project is read.
 export default function AgentChat({project:projectId=null,slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],first,invites,noModel=null}:{project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:AgentDetailsView|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,alone:boolean,roles:ReadyRole[]}|null,agents?:ShownAgent[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null}) {
  const {t}=useI18n(); const router=useRouter();
  // One Conversation per Agent, made the first time it is needed: coming back to an Agent whose send failed keeps the
@@ -79,7 +79,8 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
  const shownDetails=shown.details??(shown.agent?pickedDetails[shown.agent.id]??null:null);
  const current=shown.agent;
  const chip=useRef<HTMLButtonElement|null>(null); const pickingAgent=useRef(false);
- const pick=(id:string)=>{ if(id===current?.id||sending) return; pickingAgent.current=true; setPicked(id); setConversation(conversationOf(id)); };
+ // A chat opened for a project (?project=) is that Agent's own: no other Agent is picked, even before the project is read.
+ const pick=(id:string)=>{ if(id===current?.id||sending||projectId) return; pickingAgent.current=true; setPicked(id); setConversation(conversationOf(id)); };
  // The pressed chip keeps the focus where the state the pick shows still draws it. Where it does not (the main Agent's
  // chat, a new Agent's), the focus moves into the empty chat that took its place, never back to the page.
  useEffect(()=>{ if(!pickingAgent.current) return; pickingAgent.current=false;
@@ -99,7 +100,7 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
    <Greeting agent={current?.id}/>
    <div className="transcript" ref={transcript}><div className="transcript__col">
     {current&&team&&<PrivateLine agent={current.name}/>}
-    {project?<ProjectEmpty project={project}/>:current?<AgentEmptyChat agent={current} empty={shown.empty} askOf={askOf} suggest={writer?text=>box.current?.insert(text):undefined} picker={agents.length>1?{agents:agents.map(choice=>({id:choice.agent.id,connection_id:choice.agent.connection_id,name:choice.agent.name})),onPick:pick,disabled:sending,chipRef:element=>{chip.current=element}}:undefined}/>:<div className="empty-chat"><p role="note">{t('conversationNoAgent')}</p></div>}
+    {project?<ProjectEmpty project={project}/>:current?<AgentEmptyChat agent={current} empty={shown.empty} askOf={askOf} suggest={writer?text=>box.current?.insert(text):undefined} picker={agents.length>1&&!projectId?{agents:agents.map(choice=>({id:choice.agent.id,connection_id:choice.agent.connection_id,name:choice.agent.name})),onPick:pick,disabled:sending,chipRef:element=>{chip.current=element}}:undefined}/>:<div className="empty-chat"><p role="note">{t('conversationNoAgent')}</p></div>}
    </div></div>
    <div className="composer-area" ref={composer}>{current&&writer&&noModel&&<div className="new-hint" role="note" data-no-model><ShellIcon name="cpu" className="new-hint__ic"/><p className="new-hint__t">{t('noModelLine')}{!noModel.owner&&` ${t('noModelAskOwner')}`}</p>
     {noModel.owner&&<Link className="link-btn new-hint__alt" href={overlayHref(slug,'models')}>{t('noModelConnect')}</Link>}</div>}

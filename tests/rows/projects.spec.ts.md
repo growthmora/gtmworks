@@ -2,7 +2,7 @@
 
 ## Cases
 
-| `projects.spec.ts` "a folder of the Agent's work folder becomes a project, and a Conversation started in it works in that folder" | stays | New (#1497): the picker opens `tidewater/launch` as a project, a taken folder is disabled, the session the Engine made keeps the folder as its cwd, and the sidebar and the head show the project. |
+| `projects.spec.ts` "a folder of the Agent's work folder becomes a project, and a Conversation started in it works in that folder" | stays | New (#1497): the picker opens `tidewater/launch` as a project, a taken folder is disabled, the session the Engine made keeps the folder as its cwd, the sidebar and the head show the project, a message naming another Agent stays with the project's own, and a chat opened for the project offers no other Agent's chip while the project list is read. |
 | `projects.spec.ts` "a folder outside the Agent's own work folder cannot be opened" | stays | New (#1497): `../other`, `/etc` and a path that climbs out are refused with projectFolderRefused, and the Engine holds no project. |
 | `projects.spec.ts` "rename, colour, hide and delete act on the Engine's project, and deleting leaves the files and can be undone" | stays | New (#1497): each act is read back from the Engine's own project; the delete confirmation has Cancel first, the files stay, and Undo makes it again. |
 | `projects.spec.ts` "IDEA.md is written and read back, and Generate idea fills it" | stays | New (#1497): Generate idea asks the Agent's model with the folder's files, typing saves, the panel opened again reads it back, and Generate again asks first. |
