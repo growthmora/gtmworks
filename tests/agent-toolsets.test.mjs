@@ -52,6 +52,12 @@ test('the install\'s managed configuration is this module\'s list, for the Run A
   const leaves=(value,at='')=>value&&typeof value==='object'&&!Array.isArray(value)?Object.entries(value).flatMap(([key,each])=>leaves(each,at?`${at}.${key}`:key)):[at];
   assert.deepEqual(leaves(managed).sort(),Object.keys(managedSettings).sort(),'the managed file\'s keys are the ones the module describes');
   assert.equal(managedSettings['bot_desktop.auto_start'],'heldScreen');
+  // #1483: every Agent learns by itself; both write approvals stay off for every profile, and a profile's own value is
+  // held as a managed key, drawn with its reason and refused on every write path.
+  assert.equal(managed.memory.write_approval,false,'no note waits for an approval');
+  assert.equal(managed.skills.write_approval,false,'no Skill waits for an approval');
+  assert.equal(managedSettings['memory.write_approval'],'heldLearning');
+  assert.equal(managedSettings['skills.write_approval'],'heldLearning');
   const plugin=readFileSync('lib/engine/gtmworks-plugin/__init__.py','utf8');
   assert.deepEqual(JSON.parse(`[${/^SHARED_SKILLS = \(([^)]*)\)$/m.exec(plugin)?.[1]}]`),[...sharedSkillNames],'the make-Agent tool locks every shared Skill');
 });

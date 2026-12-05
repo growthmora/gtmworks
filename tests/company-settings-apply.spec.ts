@@ -7,15 +7,16 @@ import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
-// #938 (spec #935), on the app: the default model and the learning mode are applied to every Agent, and no Agent follows
-// the Company. RS Learning was updated from a release that stored each Agent's choice: the database still says the Critic
-// chose Claude Opus and "Asks first", while its profile runs on ChatGPT and learns on its own, as Lead's does. The update
-// writes nothing to the Engine, and every Agent's page shows what its profile holds. An Administrator then applies Claude
-// Sonnet as the default model, and "Asks first" as the learning mode, after a confirmation that names each Agent written
-// over: every Agent's profile holds each, each Agent's page shows each, the Company's shared space is never written and no
-// choice is stored. The Critic set alone to another model is counted as differing and keeps it until the next apply
-// writes over it. An Agent the main Agent makes starts with the main Agent's model and learning mode (the worker's own
-// path is company-profiles.test.mjs's). A Manager reads both and cannot apply either.
+// #938 (spec #935), on the app: the default model is applied to every Agent, and no Agent follows the Company. RS
+// Learning was updated from a release that stored each Agent's choice: the database still says the Critic chose Claude
+// Opus and "Asks first", while its profile runs on ChatGPT, as Lead's does. The update writes nothing to the Engine, and
+// every Agent's page shows the model its profile holds. An Administrator then applies Claude Sonnet as the default model,
+// after a confirmation that names each Agent written over: every Agent's profile holds it, each Agent's page shows it,
+// the Company's shared space is never written and no choice is stored. The Critic set alone to another model is counted
+// as differing and keeps it until the next apply writes over it. An Agent the main Agent makes starts with the main
+// Agent's model (the worker's own path is company-profiles.test.mjs's). A Manager reads it and cannot apply it. Every
+// Agent learns by itself (#1483): no page offers a learning mode, and a new Agent is given no write approval even when
+// the main Agent's profile holds both on.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const fixture=JSON.parse(readFileSync('tests/engine-schema.json','utf8'));
 const company='10000000-0000-0000-0000-000000000001';
@@ -66,12 +67,13 @@ const approvalsAt=(profile:string)=>{ const config=fake.settings.profiles.get(pr
 const settingWrites=(from:number)=>fake.settings.managementRequests.slice(from).filter(request=>request.method==='PUT'&&(String(request.path).endsWith('/model')||
  (String(request.path).startsWith('/api/config')&&JSON.stringify(request.body??{}).includes('write_approval'))));
 const stored=async()=>(await laneRowsAsync<{model:string|null,learning:string|null}>(`select model_choice as model,learning_mode_choice as learning from public.agent_profiles where agent_id='${critic}'`))[0];
-// An Agent's page shows its profile's model and learning mode, as facts or its own control.
+// An Agent's page shows its profile's model as its own control, and no learning mode (#1483).
 async function agentPage(page:Page,agent:string) {
  await page.goto(`/c/rs-learning/settings?section=agents&agent=${agent}`);
- const learning=page.locator('#set-learning-val');
- await expect(learning).not.toHaveText('',{timeout:30000});
- return {model:page.locator('#set-model'),learning};
+ const model=page.locator('#set-model');
+ await expect(model.getByRole('radio').first()).toBeVisible({timeout:30000});
+ await expect(page.locator('#set-learning-val')).toHaveCount(0);
+ return {model};
 }
 // The Administrator picks a value and presses the section's Apply; the confirmation names the Agents written over.
 async function apply(page:Page,{choice,button,over}:{choice:string,button:string,over:string[]}) {
@@ -88,7 +90,7 @@ async function apply(page:Page,{choice,button,over}:{choice:string,button:string
  expect((await answered).status()).toBe(200);
 }
 
-test('after the update every Agent\'s page shows the model and mode its profile holds, and nothing was written', async({page},testInfo)=>{
+test('after the update every Agent\'s page shows the model its profile holds, and nothing was written', async({page},testInfo)=>{
  const from=fake.settings.managementRequests.length;
  // The worker keeps running its passes meanwhile; none of them writes a stored choice back.
  await page.waitForTimeout(12000);
@@ -97,11 +99,8 @@ test('after the update every Agent\'s page shows the model and mode its profile 
  for(const agent of [lead,critic]) {
   const shown=await agentPage(page,agent);
   await expect(shown.model.getByRole('radio',{name:/^gpt-5\.5/})).toHaveAttribute('aria-checked','true');
-  await expect(shown.learning).toHaveText('Learns on its own');
  }
  await testInfo.attach('agent-page-after-update',{body:await page.locator('#set-h-thinks').screenshot(),contentType:'image/png'});
- await page.goto('/c/rs-learning/settings?section=learning');
- await expect(page.locator('#ln-co-held')).toHaveText('Every agent: Learns on its own.',{timeout:30000});
  expect(settingWrites(from),'the update writes nothing to the Engine').toEqual([]);
  expect([modelAt(criticProfile),approvalsAt(criticProfile)]).toEqual([gpt,[false,false]]);
  // No screen says an Agent follows the Company, in either language.
@@ -118,7 +117,7 @@ test('after the update every Agent\'s page shows the model and mode its profile 
  query(`update public.people set language='en' where id='${omar}'`);
 });
 
-test('an Administrator applies a default model, then a learning mode, and each Agent\'s page shows each; nothing is stored', async({page},testInfo)=>{
+test('an Administrator applies a default model, and each Agent\'s page shows it; nothing is stored', async({page},testInfo)=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  await apply(page,{choice:'mdl-def-anthropic-claude-sonnet-4-6',button:'md-default-apply',over:['Lead','Critic']});
  await expect(page.getByText('Default model applied to every agent.')).toBeVisible();
@@ -127,25 +126,16 @@ test('an Administrator applies a default model, then a learning mode, and each A
  for(const profile of [co,criticProfile]) expect(modelAt(profile),profile).toBe(sonnet);
  expect(modelAt(space),'the shared space holds no model for Agents to follow').toBe(gpt);
 
- await page.goto('/c/rs-learning/settings?section=learning');
- await apply(page,{choice:'ln-co-ask',button:'ln-co-apply',over:['Lead','Critic']});
- await expect(page.getByText('Learning mode applied to every agent.')).toBeVisible();
- await expect(page.locator('#ln-co-held')).toHaveText('Every agent: Asks first.');
- await testInfo.attach('learning-mode-applied',{body:await page.locator('#ln-co').screenshot(),contentType:'image/png'});
- for(const profile of [co,criticProfile]) expect(approvalsAt(profile),profile).toEqual([true,true]);
- expect(approvalsAt(space),'the shared space holds no mode for Agents to follow').toEqual([false,false]);
-
  for(const agent of [lead,critic]) {
   const shown=await agentPage(page,agent);
   await expect(shown.model.getByRole('radio',{name:/^claude-sonnet-4-6/})).toHaveAttribute('aria-checked','true');
-  await expect(shown.learning).toHaveText('Asks first');
  }
  // The stored choices stay as the previous release left them, unread.
  expect(await stored()).toEqual({model:'anthropic/claude-opus-4-6',learning:'ask'});
  // Each Agent written is one Activity row per setting it changed.
  const logged=await laneRowsAsync<{agent:string,setting:string}>(`select a.name as agent,l.details->>'setting' as setting from public.company_log l join public.hermes_agents a on a.id=l.agent_id
   where l.company_id='${company}' and l.action='agent_setting_changed' order by l.id`);
- expect(logged.map(row=>`${row.agent}:${row.setting}`)).toEqual(['Lead:model','Critic:model','Lead:memory.write_approval','Lead:skills.write_approval','Critic:memory.write_approval','Critic:skills.write_approval']);
+ expect(logged.map(row=>`${row.agent}:${row.setting}`)).toEqual(['Lead:model','Critic:model']);
 });
 
 test('an Agent set alone to another model is counted as differing and keeps it until an apply is confirmed', async({page},testInfo)=>{
@@ -177,35 +167,33 @@ test('an Agent set alone to another model is counted as differing and keeps it u
  expect(modelAt(criticProfile)).toBe(sonnet);
 });
 
-test('a new Agent the main Agent makes starts with the main Agent\'s model and learning mode, and its page shows both', async({page})=>{
+test('a new Agent the main Agent makes starts with the main Agent\'s model and learns by itself, and its page shows its model', async({page})=>{
+ // The main Agent's profile still holds "Asks first" from before #1483: the new Agent is given neither approval.
+ const main=fake.settings.profiles.get(co)!;
+ main.config={...main.config,memory:{...main.config.memory,write_approval:true},skills:{...main.config.skills,write_approval:true}};
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
  const field=page.locator('.composer__input');
  await field.fill('Make me an agent for the newsletter');
  await field.press('Enter');
  await expect.poll(()=>fake.settings.agentsMade.length,{timeout:30000}).toBe(1);
  const writerProfile=fake.settings.agentsMade[0]; const writer=idOf(writerProfile);
- expect([modelAt(writerProfile),approvalsAt(writerProfile)]).toEqual([sonnet,[true,true]]);
+ expect([modelAt(writerProfile),approvalsAt(writerProfile)]).toEqual([sonnet,[false,false]]);
  await expect.poll(async()=>(await laneRowsAsync(`select 1 from public.hermes_agents where id='${writer}'`)).length,{timeout:30000}).toBe(1);
- // Its page shows both. (A profile the worker makes for an Agent's row is company-profiles.test.mjs's: the suite's
+ // Its page shows its model. (A profile the worker makes for an Agent's row is company-profiles.test.mjs's: the suite's
  // worker is not self-hosted.)
  const shown=await agentPage(page,writer);
- await expect(shown.learning).toHaveText('Asks first');
  await expect(shown.model.getByRole('radio',{name:/^claude-sonnet-4-6/})).toHaveAttribute('aria-checked','true');
 });
 
-test('a Manager reads the default model and the learning mode with no control, and cannot apply either', async({page})=>{
+test('a Manager reads the default model with no control, and cannot apply it', async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
  const section=page.locator('#md-default');
  await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${sonnet}.`,{timeout:30000});
  await expect(section.getByRole('radio')).toHaveCount(0);
  await expect(section.getByRole('button',{name:'Apply to every agent'})).toHaveCount(0);
  const from=fake.settings.managementRequests.length;
- const refused=await page.evaluate(async company=>Promise.all([{setting:'model',value:'openai-codex/gpt-5.5'},{mode:'auto'}].map(async body=>
+ const refused=await page.evaluate(async company=>Promise.all([{setting:'model',value:'openai-codex/gpt-5.5'}].map(async body=>
   (await fetch('/api/agent-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})})).status)),company);
- expect(refused).toEqual([403,403]);
+ expect(refused).toEqual([403]);
  expect(settingWrites(from)).toEqual([]);
- await page.goto('/c/rs-learning/settings?section=learning');
- await expect(page.locator('#ln-co-held')).toHaveText('Every agent: Asks first.',{timeout:30000});
- await expect(page.locator('#ln-co-apply')).toHaveCount(0);
- await expect(page.getByText('Only an Administrator changes how the agents learn.')).toBeVisible();
 });

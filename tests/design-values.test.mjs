@@ -116,7 +116,7 @@ export const cssTokens = text => {
 // Where each front-matter section names a gw- token: a colour or a shadow is its value, a dark one the same name with
 // -dark; a typography entry names one property; a radius, a spacing step or a motion duration or curve is its value.
 const sections = /** @type {const} */ (['colors', 'shadows', 'rounded', 'spacing', 'typography', 'motion']);
-const typographyProperty = (/** @type {string} */ name) => name === 'gw-font' ? 'fontFamily' : name.startsWith('gw-fs-') ? 'fontSize' : name.startsWith('gw-fw-') ? 'fontWeight' : null;
+const typographyProperty = (/** @type {string} */ name) => name === 'gw-font' || name === 'gw-font-mono' ? 'fontFamily' : name.startsWith('gw-fs-') ? 'fontSize' : name.startsWith('gw-fw-') ? 'fontWeight' : null;
 
 /**
  * The gw- tokens the front matter names, as name → { light, dark }.
@@ -392,6 +392,11 @@ function rawValueExceptions() {
     ['app/agent-look.css', '.gw .lk-sw:has(input:checked) .lk-sw__o', 'box-shadow', '0 0 0 2.5px var(--gw-bg-chrome), 0 0 0 4.5px var(--gw-text-1)'],
     ['app/agent-look.css', '.gw .lk-pen', 'box-shadow', '0 0 0 2.5px var(--ring, var(--gw-bg-chrome)), var(--gw-border-1) 0 0 0 .5px inset'],
     ['app/all-conversations.css', '.gw .all-convos .cv-seg', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
+    // The Conversations list's Filter and order (#1495; design-reference-conversation/7-conversations-list.html: .ltool,
+    // .lchip, .lempty), the reference's hairline rings as written there.
+    ['app/all-conversations.css', '.gw .all-convos .ltool', 'box-shadow', 'var(--gw-border-2) 0 0 0 1px inset'],
+    ['app/all-conversations.css', '.gw .all-convos .lchip', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],
+    ['app/all-conversations.css', '.gw .all-convos .lempty', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],
     ['app/all-conversations.css', '.gw .all-convos .sel-box > span', 'box-shadow', 'var(--gw-border-1) 0 0 0 1.5px inset'],
     ['app/apps.css', '.gw :is(.sov-apps, .apps-sheet) .app-card', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset, var(--gw-border-3) 0 0 0 0.5px'],
     ['app/apps.css', '.gw :is(.sov-apps, .apps-sheet) .app-off', 'box-shadow', 'var(--gw-border-1) 0 0 0 1px inset'],
@@ -484,8 +489,6 @@ function rawValueExceptions() {
     ['app/settings.css', '.gw .sov .chip', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
     ['app/settings.css', '.gw .sov .know-meta .me__av', 'font-size', '10px'],
     ['app/settings.css', '.gw .sov .sov-password input:focus', 'box-shadow', '0 0 0 3px var(--gw-bg-active)'],
-    ['app/settings.css', '.gw .sov .cr-kind', 'box-shadow', 'var(--gw-border-2) 0 0 0 1px inset'],
-    ['app/settings.css', '.gw .sov .cr-kind[aria-checked="true"]', 'box-shadow', 'var(--gw-text-1) 0 0 0 1px inset'],
     ['app/settings.css', '.gw .sov .sk-col.is-cur', 'box-shadow', 'var(--gw-text-1) 0 0 0 1px inset'],
     ['app/settings.css', '@media (max-width: 767px) .gw :is(.sov, .modal.team-dlg) .inv .set-input', 'border-radius', '8px / 13px'],
     ['app/settings.css', '@media (max-width: 767px) .gw :is(.sov, .modal.team-dlg) .inv .set-input', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],

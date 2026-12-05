@@ -56,7 +56,7 @@ cleanup() {
   if [ "$backup_stopped" = yes ]; then started_again || status=1; fi
   # Only an install that had an Engine folder before this run starts its Engines again: a run that refused, or a backup of
   # an install the previous release made, must never write .engines/first/.env itself (#378, C13).
-  if [ "$resume" = yes ]; then compose up -d --wait --wait-timeout 300 || status=1; if [ -f "$(engine_folder first)/.env" ]; then engines_up || status=1; fi; fi
+  if [ "$resume" = yes ]; then compose up -d --wait --wait-timeout 300 || status=1; if [ -f "$(engine_folder first)/.env" ]; then engines_up || status=1; fi; addons_resume || status=1; fi
   # A run that stopped the worker for a gateway change and failed before the app started leaves it running again.
   if [ "$worker_stopped" = yes ]; then compose start worker || status=1; fi
   # It joins the network of every Engine that started, now that it runs (a restore or a failed update may have left it
@@ -1379,6 +1379,76 @@ complete_env() {
   fi
   rm -f .install-lock/missing
 }
+# Add-ons (#1367, ADR 0045): containers of gtmworks's official catalogue (lib/addons.mjs) an Administrator installs from
+# the Add-ons page. The web app only records the request; the updater on the host (scripts/get.sh) runs `addon <key>`,
+# and every install, update and restore starts again each Add-on the install has. Their services are in compose's
+# `addons` profile, so nothing starts one the install does not have.
+addon_known() { [ "$1" = plan-board ]; }
+# The version of an Add-on the install runs, as its database row records it; empty before its first install.
+# Each value goes to psql as a variable, never into the statement's text.
+addon_sql() {
+  printf '%s\n' "$1" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "addon=$2" -v "version=${3:-}"
+}
+addon_version() { addon_sql "/* installed addons */ select coalesce(version,'') from public.install_addons where addon=:'addon';" "$1"; }
+# An Add-on's image made ready and its container started: a source checkout builds it from its own folder, a release
+# pulls the image it pins (a release carries none yet: #1546). Its database role first gets the install's password for
+# it, so the role of a database put back by a restore logs in too. Prints the version now running.
+addon_up() {
+  addon_known "$1" || { echo "gtmworks's catalogue has no Add-on $1." >&2; return 1; }
+  if ! grep -q "^  $1:\$" docker-compose.install.yml; then echo "This release carries no $1 Add-on yet." >&2; return 1; fi
+  if [ -n "$release_image" ]; then compose pull "$1" || return 1; else compose build "$1" || return 1; fi
+  password=$(sed -n 's/^PLAN_BOARD_DATABASE_PASSWORD=//p' .env.install)
+  case "$password" in *[!0-9a-f]*|'') echo 'PLAN_BOARD_DATABASE_PASSWORD is missing from .env.install: run the install command again.' >&2; return 1;; esac
+  # Through stdin, never a command line another user of the server could read.
+  printf "alter role plan_board login password '%s';\n" "$password" \
+    | compose exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q || return 1
+  compose up -d --no-deps --wait --wait-timeout 300 "$1" || return 1
+  compose exec -T "$1" node -p "require('./package.json').version" < /dev/null
+}
+# Whether an Administrator's install or update of an Add-on waits or failed, for a Company that has it on: what the
+# updater carries out (scripts/get.sh), and what a run of this script carries out or tries again too, as a source install
+# has no updater and a failure says to run it again (#1367).
+addon_waiting() {
+  addon_sql "/* installed addons */ select 'waiting' from public.install_addons where addon=:'addon' and state in ('requested','failed')
+    and exists (select 1 from public.company_addons where addon=:'addon' and turned_on);" "$1"
+}
+# After a backup, each Add-on the install has started again as it was: no build, pull or password, and nothing written on
+# its row. One that does not start is said, and the backup's run says it failed.
+addons_resume() {
+  resumed=0
+  for addon in plan-board; do
+    [ -n "$(addon_version "$addon" 2> /dev/null)" ] || continue
+    compose up -d --no-deps --wait --wait-timeout 300 "$addon" \
+      || { echo "The $addon Add-on did not start again after the backup: run sh scripts/install.sh." >&2; resumed=1; }
+  done
+  return "$resumed"
+}
+# Each Add-on the install has or an Administrator waits for, started from this run's files and its version recorded,
+# after the app is up. An Add-on that does not start is said and marked failed on its row, and gtmworks itself keeps
+# serving.
+addons_again() {
+  for addon in plan-board; do
+    waiting=$(addon_waiting "$addon" 2> /dev/null || true)
+    [ -n "$waiting" ] || [ -n "$(addon_version "$addon" 2> /dev/null)" ] || continue
+    # Its output whole, so a failure of addon_up is not lost in a pipe; its last line is the version that runs.
+    if output=$(addon_up "$addon") && running=$(printf '%s\n' "$output" | tail -n 1) \
+      && printf '%s\n' "$running" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+      printf '%s\n' "$output" | sed '$d'
+      if [ -n "$waiting" ]; then
+        # Done only while the row still waits or failed: an updater's run under way keeps its own outcome.
+        addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon';
+          update public.install_addons set state='done', changed_at=now() where addon=:'addon' and state in ('requested','failed');" "$addon" "$running" > /dev/null || true
+      else
+        addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon';" "$addon" "$running" > /dev/null || true
+      fi
+      echo "The $addon Add-on runs, version $running."
+    else
+      printf '%s\n' "${output:-}" >&2
+      addon_sql "/* installed addons */ update public.install_addons set state='failed', changed_at=now() where addon=:'addon';" "$addon" > /dev/null || true
+      echo "The $addon Add-on did not start: gtmworks serves without it. Run the install command again." >&2
+    fi
+  done
+}
 # One helper container holding the data a backup copies or a restore writes: the database, its custom configuration and
 # the stored files (through the running services' own volumes), and every Engine's data volume under /engines/<folder>
 # (#386), so a restore puts each Engine's data back into the volume its own folder names. $1 is ro for a backup and rw
@@ -1814,6 +1884,8 @@ elif [ "$operation" = restore ]; then
   adopt_engine_key || return 1
   compose up -d --force-recreate --wait --wait-timeout 300
   remove_old_mailbox
+  # The restored database says which Add-ons the install had (#1367): each starts again on the data put back.
+  addons_again
   # Every Engine starts with its Company's sandbox (#393), so the image the restored install's sandboxes run is recorded
   # first, as an install records it: a release pins it, a checkout builds it once.
   work_sandbox_image || return 1
@@ -1912,6 +1984,13 @@ elif [ "$operation" = company ]; then
   shift
   company "$@"
   return
+elif [ "$operation" = addon ]; then
+  # The updater's run of an Administrator's install or update of an Add-on (#1367, scripts/get.sh): its image built or
+  # pulled and its container started, under this lock. Its last line is the version that runs.
+  test -f .env.install || { echo 'Install first.' >&2; exit 1; }
+  complete_env "$PWD/.env.install"
+  addon_up "${2:-}"
+  return
 elif [ "$operation" = disks ]; then
   # After the server starts again (#507): its work disks are not mounted, so each Company's Engine and sandbox did not
   # start (their work volumes bind a folder that only a mounted disk has). The updater runs this every minute (the
@@ -1983,9 +2062,6 @@ if [ -z "$release_image" ]; then
   # Tests only (#406): CI's install jobs load the one image the `image` job built, under this compose file's own tag,
   # and set this so no job builds the app image again. GTMWORKS_IMAGE_PREBUILT is read here and in work_sandbox_image
   # only; a source install anywhere else builds its images, as it always has.
-  # The Plan board Add-on's image (#1366, ADR 0045) is built from its own folder on every source install, CI's included:
-  # it has no published image yet (ASK-HERMES on the ticket), and a release leaves it out until it has.
-  compose build plan-board
   if [ "${GTMWORKS_IMAGE_PREBUILT:-}" != true ]; then
     compose build web
   else
@@ -2040,15 +2116,16 @@ engine_files=
 # The per-profile copies the update took out are no longer needed: a rollback cannot follow this point.
 drop_stashed_profile_plugins || echo 'The old per-profile plugin copies could not all be removed: remove .gtmworks-plugin under each profile.' >&2
 if [ "$operation" = update ] && [ -z "$release_image" ]; then
-  # auth is recreated when its settings changed (password rules, session length) and must be healthy. The Plan board
-  # Add-on (#1366) is made, or recreated from the image this update built, with the app whose gate reaches it.
-  compose up -d --no-deps --wait --wait-timeout 300 auth web worker plan-board
+  # auth is recreated when its settings changed (password rules, session length) and must be healthy.
+  compose up -d --no-deps --wait --wait-timeout 300 auth web worker
 else
   # A release pins every service by digest: compose recreates each one the release changed and leaves the rest running.
   compose up -d --wait --wait-timeout 300
 fi
 remove_old_mailbox
 worker_stopped=no
+# Each Add-on the install has takes this run's version with it, the newest of its channel (#1367).
+addons_again
 # The app and the worker join every Engine's network once they exist, and again after every recreation.
 join_engine_networks
 # The extraction replaced the gateway configuration in place; Nginx reads it again without dropping connections.

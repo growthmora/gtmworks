@@ -7,7 +7,7 @@ import type { AgentArchive as ArchiveRead } from '@/lib/agent-archive.mjs';
 import type { StandingPermission } from '@/lib/standing-permissions.mjs';
 import type { AgentSkillRow } from './settings-agent-form';
 import { StandingPermissions } from './standing-permissions';
-import { AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentVoiceSpeed, AgentModel, AgentFallbackModel, AgentLearningFact, AgentArchive } from './settings-lazy';
+import { AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentVoiceSpeed, AgentModel, AgentFallbackModel, AgentArchive } from './settings-lazy';
 import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, PartReading, type PartRead } from './settings-part-read';
 
 // The parts of an Agent's page in Settings that its own Engine profile keeps (#161, #162, #166, #176, #179, #180, #182,
@@ -18,7 +18,7 @@ import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, 
 type How={state:string,own:boolean,instructions:string,sectionChars:number,limit:number}|null;
 type Skills={state:string,own:boolean,skills:AgentSkillRow[]|null}|null;
 type Permissions={state:string,permissions:StandingPermission[]|null};
-export type AgentModelRead={models:{agents:{model:string|null,own:boolean,choosable:boolean,effort:string|null,learning?:'auto'|'ask'|'mixed'|null,fallback?:{model:string|null}|null,options:{provider:string,providerName:string,model:string}[]}[]}|null};
+export type AgentModelRead={models:{agents:{model:string|null,own:boolean,choosable:boolean,effort:string|null,fallback?:{model:string|null}|null,options:{provider:string,providerName:string,model:string}[]}[]}|null};
 const useAgentPart=<T,>(company:string,agent:string,part:string,asked:number,good:(data:T)=>boolean=found as (data:T)=>boolean):PartRead<T>=>useSettingsPart<T>(partUrl(company,part,{agent}),asked,good);
 // One empty list for every draw: StandingPermissions treats a new list as the server's list drawn again.
 const none:StandingPermission[]=[];
@@ -46,7 +46,8 @@ export function HowPart({company,agent,name,owner,asked}:{company:string,agent:s
 
 
 // Thinking: the Agent's own model (#29), then its thinking level (#179), the Owner's alone on its own profile once read,
-// then the Fallback model (#937) and the learning mode (#938) its profile holds, facts for every Role.
+// then the Fallback model (#937) its profile holds, a fact for every Role. Every Agent learns by itself (#1483), so no
+// learning mode is drawn.
 export function ThinkingPart({company,agent,name,owner,asked}:{company:string,agent:string,name:string,owner:boolean,asked:number}) {
  const {t}=useI18n();
  const read=useAgentPart<AgentModelRead>(company,agent,'agentModel',asked,data=>data?.models!=null);
@@ -57,7 +58,6 @@ export function ThinkingPart({company,agent,name,owner,asked}:{company:string,ag
   <AgentModel key={agent} company={company} agent={agent} name={name} model={mine.model} options={mine.options} choosable={mine.choosable} owner={owner} readAt={read.readAt}/>
   <AgentEffort agent={agent} effort={mine.effort} editable={owner&&mine.own===true&&mine.effort!==null}/>
   <AgentFallbackModel company={company} agent={agent} fallback={mine.fallback??null} readAt={read.readAt}/>
-  <AgentLearningFact company={company} agent={agent} mode={mine.learning??null} readAt={read.readAt}/>
  </>;
 }
 

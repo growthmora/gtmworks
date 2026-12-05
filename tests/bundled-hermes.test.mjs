@@ -132,7 +132,9 @@ test('an Engine publishes no host port, joins its install network and its work n
   platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets],cron:[...managedToolsets]},
   approvals:{unattended_mode:'approve',single_query_mode:'approve'},
   bot_desktop:{auto_start:true},
-  skills:{auto_load:['company-knowledge','business-lines'],inline_shell:false},
+  // #1483: every Agent learns by itself, both write approvals held off for every profile.
+  skills:{auto_load:['company-knowledge','business-lines'],inline_shell:false,write_approval:false},
+  memory:{write_approval:false},
   agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding']},
   plugins:{enabled:['gtmworks'],disabled:[]}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');
@@ -431,7 +433,7 @@ test('an install updated by the installer before ADR 0010 keeps running without 
  assert.ok(key,install.engineEnv());
  run=install.commands();
  assert.match(run,/install-env\.mjs validate complete\n/);
- assert.match(run,/up -d --no-deps --wait --wait-timeout 300 auth web worker plan-board\n/);
+ assert.match(run,/up -d --no-deps --wait --wait-timeout 300 auth web worker\n/);
  assert.match(run,/compose --project-name gtmworks-engine-first --env-file \.engines\/first\/\.env -f scripts\/engine-template\.yml up -d --wait --wait-timeout 300/);
 });
 
@@ -440,7 +442,7 @@ test('update recreates the auth service with its password settings and waits unt
  const update=install.run();
  assert.equal(update.status,0,update.stderr);
  // compose up recreates a service whose settings changed; --wait needs auth's healthcheck to pass before success.
- assert.match(install.commands(),/up -d --no-deps --wait --wait-timeout 300 auth web worker plan-board\n/);
+ assert.match(install.commands(),/up -d --no-deps --wait --wait-timeout 300 auth web worker\n/);
  assert.ok(compose.services.auth.healthcheck?.test,'auth has a healthcheck for --wait');
  assert.deepEqual([compose.services.auth.environment.GOTRUE_PASSWORD_MIN_LENGTH,compose.services.auth.environment.GOTRUE_SESSIONS_TIMEBOX],['10','720h']);
 });

@@ -142,7 +142,7 @@ for (const path of [
 
 for (const path of [
   'Dockerfile', '.dockerignore', 'docker-compose.install.yml', '.env.install.example', 'scripts/install.sh', 'scripts/get.sh',
-  'scripts/install-db.sql', 'scripts/check-install-proxy.mjs', 'scripts/check-hermes-keys.py', 'scripts/release-assets.mjs',
+  'scripts/install-db.sql', 'scripts/check-install-proxy.mjs', 'scripts/check-install-learning.py', 'scripts/check-hermes-keys.py', 'scripts/release-assets.mjs',
   'scripts/company-password-link.mjs',
   'scripts/ci-install-check.sh', 'scripts/ci-install-lib.sh', 'scripts/ci-install-machine.sh', '.github/actions/install-machine/action.yml',
   'scripts/check-rls.sql', 'scripts/verify-db.mjs', 'scripts/forged-identity.mjs',

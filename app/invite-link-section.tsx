@@ -4,7 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { inviteRoles } from '@/lib/member-roles.mjs';
 import { AgentFace } from '@/components/agent-face';
 import { SettingsIcon } from './settings-icons';
-import { writeClipboard } from './settings-backup-copy';
+import { writeClipboard } from '@/lib/clipboard';
 import { toast } from './toast';
 
 export type MakeLink=(label:string,role:string,agents:string[])=>Promise<{link?:string,error?:string}>;

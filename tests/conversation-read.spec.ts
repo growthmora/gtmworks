@@ -188,6 +188,23 @@ test('a newest page of only tool calls loads the messages before it, and a page 
  await expect(drawn.getByText('The older reply')).toBeVisible();
 });
 
+// A newest page that scrolls only until its long reply folds (#1474): once it is folded the transcript has no scrollbar,
+// so the read goes on to the page before it, without the person scrolling.
+test('a newest page that stops scrolling once its long reply folds loads the messages before it',async({page})=>{
+ test.setTimeout(120000);
+ const call=(id:string)=>({id,type:'function',function:{name:'web_search',arguments:JSON.stringify({query:id})}});
+ const messages:Record<string,unknown>[]=[user(1,'The older message'),replied(2,'The older reply'),user(3,'Plan the quarter')];
+ for(let n=0;n<48;n++) messages.push({role:'assistant',content:'',tool_calls:[call(`tool_${n}`)],timestamp:10+n});
+ messages.push(replied(60,['Here is the quarter.',...Array.from({length:60},(_,n)=>`Week ${n+1}: one more line of the plan.`)].join('\n\n')));
+ const {conversation}=talk(messages);
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await open(page,conversation);
+ const drawn=page.getByRole('list',{name:'Messages'});
+ await expect(drawn.getByRole('button',{name:'Expand message'})).toBeVisible({timeout:15000});
+ await expect(drawn.getByText('The older message')).toBeVisible({timeout:15000});
+ await expect(drawn.getByText('The older reply')).toBeVisible();
+});
+
 test('a Card step of an Agent hidden from the reader names no Card',async({page})=>{
  test.setTimeout(120000);
  const call={id:'call_card',type:'function',function:{name:'kanban_create',arguments:JSON.stringify({title:'Secret card',assignee:hiddenProfile})}};

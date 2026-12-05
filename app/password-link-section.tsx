@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { SettingsIcon } from './settings-icons';
-import { writeClipboard } from './settings-backup-copy';
+import { writeClipboard } from '@/lib/clipboard';
 import { toast } from './toast';
 
 export type MakePasswordLink=(person:string)=>Promise<{link?:string,error?:string}>;

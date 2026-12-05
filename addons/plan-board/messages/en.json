@@ -1,13 +1,7 @@
 {
   "planBoards": "Plan boards",
-  "sampleBoard": "Content plan",
-  "placeholderNote": "A first look at the Plan board. Lists and cards come next.",
   "openBoard": "Open {0}",
   "allBoards": "All Plan boards",
-  "listIdeas": "Ideas",
-  "listDoing": "In progress",
-  "listDone": "Done",
-  "listEmpty": "No cards yet",
   "yourRole": "Your role here: {0}",
   "roleOwner": "Administrator",
   "roleManager": "Manager",
@@ -18,5 +12,10 @@
   "shortcutsHint": "Press ? for keyboard shortcuts",
   "shortcutsTitle": "Keyboard shortcuts",
   "shortcutHelp": "Show or hide the keyboard shortcuts",
-  "close": "Close"
+  "close": "Close",
+  "noBoards": "No Plan boards yet.",
+  "boardName": "Board name",
+  "makeBoard": "Make a board",
+  "boardNameNeeded": "Give the board a name.",
+  "boardComing": "Lists and cards come next."
 }

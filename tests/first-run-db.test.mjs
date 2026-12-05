@@ -24,7 +24,7 @@ test('first-run reset streams SQL to local psql in a fail-fast transaction',t=>{
  const [file,args,options]=command.mock.calls[0].arguments;
  const project=readFileSync('supabase/config.toml','utf8').match(/^project_id = "(.*)"/m)[1];
  assert.equal(file,'docker');
- assert.deepEqual(args,['--host','unix:///var/run/docker.sock','exec','-i',`supabase_db_${project}`,'psql','-X','-h','/var/run/postgresql','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','--single-transaction','--file=-']);
+ assert.deepEqual(args,['--host','unix:///var/run/docker.sock','exec','-i',`supabase_db_${project}`,'psql','-X','-h','/var/run/postgresql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','--single-transaction','--file=-']);
  assert.equal(options.cwd,process.cwd());
  assert.equal(options.encoding,'utf8');
  assert.match(options.input,/schemaname='public'/);

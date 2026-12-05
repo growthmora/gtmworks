@@ -1,10 +1,11 @@
 -- #890: the Company's listening language is not a setting a change proposal may name; every other listed setting still
--- is, no proposal for it waits or is being applied, and every new row is still held to the list.
+-- is (but the two write approvals, unlisted by #1483), no proposal for it waits or is being applied, and every new row is
+-- still held to the list.
 select json_build_object(
  'listening_language_unlisted',not public.agent_change_listed('setting','stt.language'),
  'others_listed',(select bool_and(public.agent_change_listed('setting',s)) from unnest(array['delegation.model','delegation.provider',
    'delegation.max_concurrent_children','delegation.reasoning_effort','delegation.max_spawn_depth','memory.memory_enabled',
-   'memory.memory_char_limit','memory.write_approval','skills.write_approval','display.personality','timezone',
+   'memory.memory_char_limit','display.personality','timezone',
    'agent.reasoning_effort','tts.speed']) s),
  'none_waiting',not exists(select 1 from public.agent_change_proposals
    where change='setting' and setting='stt.language' and state in ('waiting','applying')),
