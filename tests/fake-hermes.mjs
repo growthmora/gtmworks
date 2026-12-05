@@ -2842,6 +2842,22 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   skillsOf:profile=>[...new Set(skillFolders(profile).flatMap(owner=>[...(settings.skills.get(owner)||new Map()).keys()]))],
   modelOf:profile=>profile==='default'?'default-model':profileOf(profile)?.model||'',
   hasProfile:profile=>profile==='default'||settings.profiles.has(profile),
+  // A file a turn's file tool reads and writes, by the work sandbox's path (/work/<profile>/…), which the Engine's file
+  // routes read at its read-only mount (/opt/data/work, as `files` holds it).
+  readFile:at=>{ const held=settings.fileBytes.get(at.replace(/^\/work\//,'/opt/data/work/')); return !held?null:typeof held.body==='string'?held.body:Buffer.from(held.body).toString('utf8'); },
+  writeFile:(wanted,text)=>{
+   const path=wanted.replace(/^\/work\//,'/opt/data/work/');
+   const cut=path.lastIndexOf('/'), name=path.slice(cut+1);
+   for(let at=path.slice(0,cut);at.lastIndexOf('/')>0;at=at.slice(0,at.lastIndexOf('/'))) {
+    const parent=at.slice(0,at.lastIndexOf('/')), folder=at.slice(at.lastIndexOf('/')+1);
+    const held=settings.files.get(parent)??[];
+    if(!held.some(entry=>entry.name===folder)) settings.files.set(parent,[...held,{name:folder,isFolder:true}]);
+    if(!settings.files.has(at)) settings.files.set(at,[]);
+   }
+   const bytes=Buffer.from(text,'utf8');
+   settings.files.set(path.slice(0,cut),[...(settings.files.get(path.slice(0,cut))??[]).filter(entry=>entry.name!==name),{name,size:bytes.length}]);
+   settings.fileBytes.set(path,{body:new Uint8Array(bytes)});
+  },
  });
  settings.chat=chat.state;
  management.on('upgrade',(request,socket,head)=>{

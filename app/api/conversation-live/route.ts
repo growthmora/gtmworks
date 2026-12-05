@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { agentEngine, companyEngine, turnEnded, turnRows } from '@/lib/engine/handle.mjs';
+import { agentEngine, companyEngine, followSubagents, turnEnded, turnRows } from '@/lib/engine/handle.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { liveLines, type LiveDelta, type LiveHeld, type LiveLine } from '@/lib/live-steps.mjs';
 import { runEnd, type RunEnd } from '@/lib/run-outcome.mjs';
@@ -31,7 +31,11 @@ import { pausedTurn } from '@/lib/paused-turn.mjs';
 // A turn the Engine lost in a restart (#1407, lib/paused-turn.mjs) is the Run followed, or holds it back: `{heldBy}` names
 // that turn's Run, the read ends, and the page offers its Discard. The row keeps every Run it holds, since the Engine
 // runs the ones behind it once the lost one is discarded.
-type Line=LiveLine|LiveDelta|LiveAskingLine|LiveMade|LiveHeld;
+// With `subagents=1` (#1488), the Conversation's sub-agents instead, which work on after the Turn that handed them work
+// ended: every one's view each time one changes (`{relay}`, lib/engine/turns.mjs followSubagents), until none works,
+// then `{end:'none'}`. Read from the socket gtmworks holds, as the Turn is; a Company whose Turns are Runs has none.
+type LiveSubagents={relay:import('@/lib/engine/turns.mjs').SubagentView[]};
+type Line=LiveLine|LiveDelta|LiveAskingLine|LiveMade|LiveHeld|LiveSubagents;
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Engine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
 // no-transform: the server's compression would hold the lines back until enough of them came.
@@ -59,6 +63,7 @@ export async function GET(request:NextRequest) {
   if(!found) return refuse('conversationNotFound',404);
   if(!found.agent_id) return only({end:'none'});
   const onSocket=await turnsOnSocket(db,company);
+  if(params.get('subagents')==='1') return onSocket?subagentStream(request,conversation):only({end:'none'});
   const target=await agentEngine(db,{company,agent:found.agent_id,presence:true});
   if(target.state==='missing'||target.state==='profileMissing') return refuse('conversationNotFound',404);
   // A Company whose Conversations run their Turns on the Engine's socket (#1473, ADR 0046): the open Turn is read from the
@@ -240,6 +245,23 @@ function sessionHooks(db:Database,{company,conversation,person,engine,session,ru
   await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,person,on:engine,...(run?{run}:{}),...(rows?.length?{rows}:{})}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
  };
  return {adopted,signIns};
+}
+
+// The Conversation's sub-agents as they work (#1488), one line each time one changes.
+function subagentStream(request:NextRequest,conversation:string) {
+ const ended=new AbortController();
+ request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
+ const views=followSubagents(conversation,ended.signal)[Symbol.asyncIterator]();
+ return new Response(new ReadableStream({
+  async pull(controller) {
+   try {
+    const next=await views.next();
+    if(next.done) { controller.enqueue(line({end:'none'})); controller.close(); return; }
+    controller.enqueue(line({relay:next.value}));
+   } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); }
+  },
+  async cancel() { ended.abort(); await views.return?.(undefined); },
+ }),{headers});
 }
 
 // The Conversation's open Turn on the Engine's socket, as its live lines (#1473). What the Turn did is kept as a Run's is,

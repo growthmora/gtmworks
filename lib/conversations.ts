@@ -32,6 +32,13 @@ export type RunSteps={list:RunStep[],seconds:number|null};
 // opened (lib/conversation-messages.ts readConversationFile), and its `id` is its place under its message; a person's
 // image there has no name of its own, and an Agent's file whose work sandbox is stopped is `notNow`, listed and not opened.
 export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'notNow'};
+// The cards a Turn leaves under its reply (#1488, lib/turn-cards.mjs): a sub-agent it handed work to, as the session says
+// it is and, while this process follows it, as it works (lib/engine/turns.mjs: its Steps, `lines`, the newest of `count`,
+// and its result in a line, `summary`); and a file it changed, named inside its Agent's folder, with its lines added and
+// removed and whether the Turn made it. A changed file with a key opens as a file the reply names does.
+export type SubagentLine={tool:string,preview:string|null};
+export type SubagentCard={id:string,goal:string,state:'working'|'done'|'failed'|'stopped'|'ended',seconds?:number,summary?:string,lines?:SubagentLine[],count?:number};
+export type ChangedFile=MessageFile&{added:number,removed:number,made:boolean};
 // A message its person just sent is drawn by the page before its record holds it (`sending`, #756, lib/sending.ts),
 // `posting` until the send is answered; no record the server reads has one. On the Engine (#877) it names its Run once
 // the Engine took it (`run`), and is `behind` while the Engine says it waits its turn behind another.
@@ -45,7 +52,7 @@ export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'n
 export function readAloudable(message:Pick<ConversationMessage,'author'|'kind'|'turn'|'stopped'|'cut'|'body'>) {
  return message.author==='agent'&&!message.kind&&!!message.turn&&!message.stopped&&!message.cut&&!!message.body.trim();
 }
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number};
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'compacted',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,subagents?:SubagentCard[],changed?:ChangedFile[]};
 // A question the Agent asked (#1328) is drawn as a turn of the thread, yet it is neither the person's message nor the
 // Agent's reply: the reply's wait, the no-reply check and Try again look past it.
 export const isAsked=(message:{kind?:ConversationMessage['kind']})=>message.kind==='asked';

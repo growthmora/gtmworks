@@ -388,3 +388,59 @@ idle, before any Conversation: memory 204 MiB
 
 The first Turn costs the most: the dashboard loads the agent's code once (about 105 MiB, kept after). Each further
 Conversation adds about 1 to 2 MiB, and 8 Turns at once use under a quarter of one core.
+
+# 6. The cards a Turn leaves (#1488)
+
+`sh docs/engine-probes/conversation-socket/cards.sh` (about a minute) runs `conversation-socket/cards.mjs` on a
+throwaway Engine of the pinned image with the fake model, this release's managed configuration and gtmworks's plugin.
+One change: no Work sandbox is started, so the file tools write on the Engine's own disk (`terminal.backend: local`),
+under `/work` as in production. It drives three sessions on the socket as section 1 drives one:
+
+- **A sub-agent.** `delegate_task` on the socket always runs in the background: the tool answers at once with the
+  `delegation_id` and the `subagent_ids`, and the sub-agent's `subagent.*` events come on the parent's live session, most
+  of them after the dispatching Turn's `message.complete`. Each carries the `subagent_id`, the `goal` and, from
+  `subagent.start` on, the `delegation_id`. The sub-agent's result is stored as a row of its own (role `user`,
+  `display_kind: async_delegation_complete`, with its counts and duration in `display_metadata`), and the Engine begins a
+  Turn of its own that answers it. The stored session keeps no line of the relayed stream and no summary but the
+  Engine's prose: a card read back after the Engine let its events go can say only what that row says.
+- **Files a Turn changed.** `write_file` and `patch` send an `inline_diff` on `tool.complete` (a coloured unified diff,
+  its first line naming the file); the stored tool row keeps the same text in `display_metadata.tool_result_metadata`,
+  and its content (the tool's answer) names the file in `resolved_path`. A new file's hunk reads `@@ -0,0 …`.
+- **A compacted session.** `session.compress` archives the rows it folds (`active: 0`, `compacted: 1`). The read with
+  `include_compacted=true`, the one gtmworks makes, still gives their words; the read without it leaves them out. The
+  Engine's summary is stored as a hidden assistant row with a tool call. So on the pinned Engine a compacted message
+  can still be shown; the line "can no longer be shown" is for a row read back with no words.
+
+The fake Engine speaks these lines too (`tests/fake-hermes-socket.mjs`): `tests/engine-chat-socket.test.mjs` compares its
+answers with lines 10.1 to 10.3, 10.5 (not the session's order: the fake's own Turn that answers the result makes no Step)
+and 10.6 to 10.7. Lines 10.4 and 10.8 to 10.10 are checked by hand at a pin bump.
+
+```
+--- 10. the cards a Turn leaves
+10.1 delegate_task on the socket answers at once: status dispatched, mode background; result holds control_hint, count, delegation_id, goals, live_transcripts, live_transcripts_hint, mode, note, status, subagent_ids
+10.2 the sub-agent's events on the parent's session, by name: subagent.complete, subagent.progress, subagent.spawn_requested, subagent.start, subagent.thinking, subagent.tool
+10.2 those after the dispatching Turn's message.complete: subagent.complete, subagent.progress, subagent.thinking, subagent.tool
+10.2 every one carries subagent_id, goal and a seq: true
+10.2 every one from subagent.start on carries the delegation_id the tool answered: true
+10.2 the subagent_ids the tool answered name them: true
+10.3 subagent.tool carries: tool_name skills_list, tool_preview "none"
+10.3 subagent.progress carries text: "🔀 [set 1] skills_list"
+10.3 subagent.complete carries: status completed, summary "child done", duration_seconds number, output_tail of 1 (is_error, preview, tool)
+10.4 then the Engine begins a Turn of its own, which ends with: "child done (status=completed, api_calls=2, 0.25s) ---"
+10.5 the stored delegate_task row holds: status dispatched, subagent_ids, delegation_id
+10.5 the result is stored as: role user, display_kind async_delegation_complete, display_metadata completed_count, delegation_id, display_text, duration_seconds, failed_count, task_count; delegation_id the tool's: true; content starts "[ASYNC DELEGATION BATCH COMPLETE —"
+10.5 its display_metadata counts: task_count 1, completed_count 1, failed_count 0, duration_seconds number
+10.5 the session holds, in order: user, assistant, tool delegate_task, assistant, user(async_delegation_complete), assistant, tool skills_list, assistant
+10.6 tool.complete of write_file: inline_diff string, its hunk "@@ -0,0 +1,3 @@"; result holds bytes_written, dirs_created, files_modified, lint, resolved_path, verified
+10.6 tool.complete of write_file: inline_diff string, its hunk "@@ -0,0 +1,3 @@"; result holds bytes_written, dirs_created, files_modified, lint, resolved_path, verified
+10.6 tool.complete of patch: inline_diff string, its hunk "@@ -1,3 +1,3 @@"; result holds diff, files_modified, lint, resolved_path, success
+10.6 inline_diff's lines once its colours are taken out: "┊ review diff | a//work/probe-cards/plan.md → b//work/probe-cards/plan.md"
+10.7 the stored tool rows carry display_metadata.tool_result_metadata.inline_diff: write_file the same, write_file the same, patch the same
+10.7 their content (the tool's answer) names the file: write_file resolved_path /work/probe-cards/plan.md, write_file resolved_path /work/probe-cards/notes.txt, patch resolved_path /work/probe-cards/plan.md
+10.8 session.compress {session_id} answers: status compressed, 16 → 14 messages, removed 2
+10.9 the read with include_compacted=true gives the archived rows: assistant active 0 "answer 0", user active 0 "<marker> turn 1 <filler> CALL skills_lis"
+10.9 each archived row keeps its words: true
+10.9 the read without it leaves them out: true
+10.10 the Engine's summary is stored as: role assistant, display_kind hidden, tool_calls 1, content starts "[PRIOR CONTEXT — for reference only; not"
+10.10 the person's messages and the Agent's replies the read gives, in order: user turn 0, assistant (archived) answer 0, user (archived) turn 1, assistant answer 1, user turn 2, assistant answer 2, user turn 3, assistant answer 3
+```

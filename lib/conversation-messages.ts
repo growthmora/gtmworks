@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
-import { readAloudable, type ConversationMessage, type MessageFile } from './conversations';
+import { readAloudable, type ChangedFile, type ConversationMessage, type MessageFile } from './conversations';
 import type { SessionMessage, SessionUsage } from './engine.mjs';
 import { agentEngine, companyEngine, heldSession, seenAgents, stepsBetween } from './engine/handle.mjs';
 import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
@@ -13,6 +13,7 @@ import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
 import { agentWords, isCutRow, isStopRow, stoppedTurn } from './stopped-turn';
 import { speechParts } from './reply-speech.mjs';
+import { changedFiles, compactedMessage, delegationRow, diffFiles, subagentCards } from './turn-cards.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
@@ -104,12 +105,14 @@ const hasReply=(message:SessionMessage|undefined,profile:string)=>{ const {body,
 // A Conversation's file (#880) is told by the message it is in and its place there: `i<message>-<n>` a person's n-th
 // image, `f<message>-<n>` the n-th file the Agent's reply names. The address names no path; each read finds the message
 // again in the Engine's session and reads the file from there.
-const fileKey=/^([if])(\d{1,15})-(\d{1,2})$/;
+// `c<tool row>-<n>` the n-th file one of a Turn's file tools changed (#1488), by the diff the Engine kept on that row.
+const fileKey=/^([ifc])(\d{1,15})-(\d{1,2})$/;
 // A file an Agent named is read from its own work folder in the Company's work sandbox, or its own generated videos or
 // images folder on the Engine (lib/reply-files.mjs ownReplyFile): one a tag names anywhere else is told as not
 // attached, by its name, and never read. `work` marks a file of the work folder, the only one that waits on the work
 // sandbox (#1338): it is the page's own, and never leaves it.
 type NamedFile=MessageFile&{work?:true};
+type NamedChange=ChangedFile&{work?:true};
 /** @param {SessionMessage} message @param {number} id @param {string} profile */
 function namedFiles(message:SessionMessage,id:number,profile:string):{files:NamedFile[],missed:string[]} {
  const {paths,images}=messageParts(message,profile);
@@ -120,6 +123,20 @@ function namedFiles(message:SessionMessage,id:number,profile:string):{files:Name
   files.push({id:n,name,...(pictureType(name)?{image:true as const}:{}),key:`f${id}-${n}`,...(at.root==='work'?{work:true as const}:{})});
  });
  return {files,missed};
+}
+// The cards a Turn leaves under its reply (#1488, lib/turn-cards.mjs), read from its rows `from` to `to`: the sub-agents
+// it handed work to, each as the session says it is now, and the files it changed. A changed file is named inside its
+// Agent's own folder, and opens as a file its reply names does when it is one of that Agent's own (ownReplyFile); any
+// other is named alone and does not open.
+function turnCards(all:SessionMessage[],from:number,to:number,profile:string):{subagents?:ConversationMessage['subagents'],changed?:NamedChange[]} {
+ const rows=all.slice(from,to+1);
+ const subagents=subagentCards(rows,all);
+ const changed=changedFiles(rows).map((file,at):NamedChange=>{
+  const own=ownReplyFile(file.path,profile);
+  return {id:at,name:own?(own.folder?`${own.folder}/${own.name}`:own.name):fileTagName(file.path),added:file.added,removed:file.removed,made:file.made,
+   ...(own?{key:`c${idOf(file.row)}-${file.n}`}:{}),...(own?.root==='work'?{work:true as const}:{})};
+ });
+ return {...(subagents.length?{subagents}:{}),...(changed.length?{changed}:{})};
 }
 // The page's messages as the transcript draws them (#875): the person's words as theirs, one reply for each turn — its
 // last assistant message with words, the interim narration dropped — with the tool calls that turn made beside it (never
@@ -136,6 +153,11 @@ function namedFiles(message:SessionMessage,id:number,profile:string):{files:Name
 function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,profile:string,newest:boolean):PageMessage[] {
  const all=[...prefix,...page,...suffix];
  const shown:PageMessage[]=[];
+ // A message the Engine archived with no words left (#1488): one line where it was, for each run of them in a row.
+ const compacted=(message:SessionMessage,turn:number)=>{
+  if(shown.at(-1)?.kind==='compacted') return;
+  shown.push({id:idOf(message),author:'engine',author_name:'',body:'',created_at:atOf(message),kind:'compacted',turn:turnKey(turn)});
+ };
  // The turn a message belongs to, by its first message's own key, so a page read later names the same turn.
  const turnKey=(at:number)=>String(all[at]?.message_uid??all[at]?.id??idOf(all[at]));
  // The last message of each turn that has words is its reply: Hermes keeps the interim narration ("Let me check…")
@@ -162,11 +184,14 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
   const body=replyText(message,profile);
   if(message?.role==='user') {
    if(summary.test(body)) { shown.push({id:idOf(message),author:'engine',author_name:'',body:summaryText(textOf(message.content)),created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); continue; }
-   if(message.display_kind==='hidden'||kanbanNotice.test(body)) continue;
+   // The Engine's row of a sub-agent's result (#1488) is the Engine's, never the person's: its card says it.
+   if(message.display_kind==='hidden'||kanbanNotice.test(body)||delegationRow(message)) continue;
+   if(compactedMessage(message)) { compacted(message,turn); continue; }
    const {files}=namedFiles(message,idOf(message),profile);
    if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{})}); }
    continue;
   }
+  if(compactedMessage(message)) { compacted(message,turn); continue; }
   const stoppedLater=(stopRow.get(turn)??-1)>index;
   for(const asked of questionsAt(all,index,newest)) {
    if(stoppedLater&&asked.state!=='answered') continue;
@@ -182,7 +207,7 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
   // Only a turn a person's message or the Engine's summary started is one: the Engine's Kanban notice wakes no turn of the
   // person's to cut. The page is read back to a turn's start (lib/engine/sessions.mjs); one whose start was not read is
   // not known as a person's, and is not drawn as cut.
-  const started=startsTurn(all[turn])&&!kanbanNotice.test(replyText(all[turn],profile));
+  const started=startsTurn(all[turn])&&!kanbanNotice.test(replyText(all[turn],profile))&&!delegationRow(all[turn]);
   // Its end is known only where the next turn starts or the session ends: a turn that reaches the end of what was read on
   // an older page (its newer page not read, a hidden row its last) may still reply there, and is drawn on the newer page.
   const ended=newest||all.slice(index+1).some(startsTurn);
@@ -202,14 +227,14 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
    // are drawn where they were asked, as any turn's are.
    if(cut&&!list.length) continue;
    shown.push({id:idOf(message),author:'agent',author_name:agentName,body:words?replyText(words,profile):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),...(words?replyParts(all.slice(turn,index+1),replyText(words,profile),profile):{}),
-    steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!short&&cards.length?{cards}:{})});
+    steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!short&&cards.length?{cards}:{}),...turnCards(all,turn,index,profile)});
    continue;
   }
   if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message,profile)&&!stoppedLater) {
    const steps=stepsBetween(all,turn,index);
    const {files,missed}=namedFiles(message,idOf(message),profile);
    shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,profile),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
-    ...(files.length?{files}:{}),...(missed.length?{missed}:{})});
+    ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...turnCards(all,turn,index,profile)});
   }
  }
  return shown;
@@ -274,9 +299,10 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // A file an Agent named is listed whether or not its work sandbox runs; while it is stopped a file of its work folder
   // says it cannot be read now. One the Engine generated (its images and videos roots) is read from the Engine itself,
   // sandbox or not (#1338). The sandbox is asked once, and only for a page that names a work folder's file.
-  const waits=messages.some(message=>message.author==='agent'&&message.files?.some(file=>(file as NamedFile).work));
+  const waits=messages.some(message=>message.author==='agent'&&[...message.files??[],...message.changed??[]].some(file=>(file as NamedFile).work));
   const stopped=waits&&(await target.engine.files.sandbox().catch(()=>null))?.state!=='running';
   messages=messages.map(message=>message.files?{...message,files:message.files.map(({work,...file}:NamedFile)=>stopped&&work&&message.author==='agent'?{...file,state:'notNow' as const}:file)}:message);
+  messages=messages.map(message=>message.changed?{...message,changed:message.changed.map(({work,...file}:NamedChange)=>stopped&&work?{...file,state:'notNow' as const}:file)}:message);
   const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns));
   let named=messages as ConversationMessage[];
   if(made) {
@@ -325,6 +351,11 @@ export async function readConversationFile(db:Database,{company,person,conversat
   const read=await target.engine.files.personImage(messageParts(sent.message,target.engine.profile).images[n]);
   if(read.state==='found') return {state:'found',name:`image-${n+1}.${read.type.slice('image/'.length).replace('jpeg','jpg')}`,type:read.type,body:new Uint8Array(read.body)};
   return {state:read.state==='missing'||read.state==='tooLarge'?read.state:'notNow'};
+ }
+ if(key[1]==='c') {
+  const changed=await sessions.find(session,(each:SessionMessage)=>each.role==='tool'&&idOf(each)===id&&n<diffFiles(each).length);
+  if(changed.state!=='found') return {state:changed.state==='missing'?'missing':'notNow'};
+  return readReplyFile(target.engine,diffFiles(changed.message)[n].path);
  }
  const reply=await sessions.find(session,(each:SessionMessage)=>each.role==='assistant'&&idOf(each)===id);
  if(reply.state!=='found') return {state:reply.state==='missing'?'missing':'notNow'};

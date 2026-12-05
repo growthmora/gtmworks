@@ -27,6 +27,7 @@ import { MadeCard } from '@/app/agent-card';
 import { AgentMadeToast, ReaderTime, clockOf, useZone } from '@/app/agent-made';
 import { MessageActions } from '@/app/message-actions';
 import { ReplyCard } from '@/app/reply-card';
+import { CompactedLine, FilesChanged, SubagentCard, useSubagentRelay, withRelay } from '@/app/turn-cards';
 import { ModelLine } from '@/app/model-line';
 import { modelOutcome } from '@/lib/model-causes';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -137,9 +138,14 @@ export function ChatPlaceholder({ask}:{ask?:string}) {
 export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,again?:()=>void,retry?:()=>void,card?:ReactNode};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
-export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean}) {
+// `subagentsEnded` (#1488): told once every sub-agent a Turn handed work to ended while the page relayed them, so the page
+// reads on: the Engine answers their result in a Turn of its own.
+export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false,subagentsEnded}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,subagentsEnded?:()=>void}) {
  const {t,language}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const {conversation,messages,pending,failed}=record;
+ // The sub-agents' cards fill as they work (#1488), from the live route's relay while the page shows one.
+ const subagents=useMemo(()=>messages.flatMap(message=>message.subagents??[]),[messages]);
+ const relay=useSubagentRelay(company,conversation.id,subagents,()=>subagentsEnded?.());
  const clock=(at:string)=>clockOf(at,language,zone,'2-digit');
  // What a Copy under a message last said, on one polite line a screen reader reads (#1477).
  const [said,setSaid]=useState('');
@@ -208,6 +214,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    :message.kind==='routineFailed'?<li key={`routineFailed${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="routineFailed"><ShellIcon name="repeat" className="note__icon"/><span><bdi dir="auto">{t('teamChatRoutineFailed',message.to||'')}</bdi></span></li>
    // The Engine's own compaction summary (#875) is the Engine's, never a person's message: a quiet line between the
    // turns, marked as the Engine's, with the words it kept of the turns it compacted.
+   // Where the Engine compacted a message it can no longer show (#1488): one plain line, in its place.
+   :message.kind==='compacted'?<li key={`compacted${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="compacted"><CompactedLine c={c}/></li>
    :message.author==='engine'?<li key={`summary${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="summary"><ShellIcon name="spark" className="note__icon"/><span><b>{c('conversationEngineSummary')}</b>{!!message.body&&<> <bdi dir="auto">{message.body}</bdi></>}</span></li>
    :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${isOn(index)?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} data-prompt={message.id} aria-busy={message.posting?true:undefined}>
    {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}
@@ -242,6 +250,10 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
        folds, unless it landed while its person watched it being written. */}
    {(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} open={landing.landed(message.id)||landing.kept(message.id)} before={artifacts[index]} agent={message.author_name}/>}
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
+   {/* The cards the Turn left (#1488): the sub-agents it handed work to, then the files it changed. */}
+   {(!!message.subagents?.length||!!message.changed?.length)&&<div className="tcards">
+    {message.subagents?.map(sub=><SubagentCard key={sub.id} sub={withRelay(sub,relay)} agent={message.author_name} face={message.face||conversation.face} c={c} cb={cb}/>)}
+    {!!message.changed?.length&&<FilesChanged files={message.changed} href={fileHref} c={c}/>}</div>}
    {/* The row under the Agent's words (#1477; group 6's): Copy, "Copy full response" when its Turn wrote them in several
        parts, and Read aloud after them in a person's own Conversation (#1482). */}
    {(!!message.body.trim()||!!message.parts?.length)&&<ReplyActions message={message} readable={writer&&readAloudable(message)} c={c} say={setSaid}

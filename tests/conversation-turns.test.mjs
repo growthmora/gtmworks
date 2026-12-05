@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { followTurns, forgetTurns, heldSession, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { followSubagents, followTurns, forgetTurns, heldSession, openTurn, openTurns, sendTurn, stopTurn, subagents, turnEvents, turnRows } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -391,4 +391,68 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};
  assert.deepEqual(await openTurns(gone,{conversation,session:null}),{state:'unreachable'});
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
+});
+
+// A sub-agent a Turn hands work to (#1488, the probe's section 10): delegate_task answers at once, and the sub-agent's
+// events come on the Conversation's session after the Turn ended; the holder keeps each one's view by its id.
+const handOver=goal=>`CALL delegate_task ${JSON.stringify({goal,context:''})}\nREPLY handed over`;
+const subOf=(conversation,id)=>subagents(conversation).find(sub=>sub.id===id);
+
+test('a sub-agent is followed after the Turn that handed it work ends: its Steps as they come, then how it ended',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const goal='Draft three ideas\nDELAY 1\nCALL skills_list {"category":"ideas"}\nCALL web_search {"query":"/etc/passwd"}\nREPLY Three ideas are in ideas.md.';
+ await sendTurn({conversation,text:handOver(goal)});
+ await ended(conversation);
+ const [sub]=subagents(conversation);
+ assert.deepEqual(sub,{id:sub.id,goal,state:'working',lines:[],count:0},'known as working from the Turn that handed it over');
+ fake.settings.chat.release(sub.id);
+ const done=await until(()=>subOf(conversation,sub.id)?.state==='done'&&subOf(conversation,sub.id),'the sub-agent to end');
+ // A preview that names a path is not drawn, as a Step's is not.
+ assert.deepEqual(done.lines,[{tool:'skills_list',preview:'ideas'},{tool:'web_search',preview:null}]);
+ assert.equal(done.count,2);
+ assert.equal(done.summary,'Three ideas are in ideas.md.');
+ assert.equal(typeof done.seconds,'number');
+ // Then the Engine begins a Turn of its own that answers the result.
+ await ended(conversation,2);
+});
+
+test('a reader of the sub-agents reads each change as it comes, and its read ends once none works',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('one\nDELAY 1\nCALL skills_list {}\nREPLY done one')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ const seen=[];
+ const reading=(async()=>{ for await(const views of followSubagents(conversation,new AbortController().signal)) seen.push(views.map(view=>`${view.state} ${view.count}`).join()); })();
+ await until(()=>seen.length,'the first view');
+ fake.settings.chat.release(id);
+ await reading;
+ assert.equal(seen[0],'working 0');
+ assert.equal(seen.at(-1),'done 1');
+});
+
+test('a sub-agent that fails is told as failed, and a reader of a Conversation with none ends at once',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('broken\nFAIL\nREPLY could not')});
+ await ended(conversation);
+ await until(()=>subagents(conversation)[0]?.state==='failed','the sub-agent to fail');
+ const none=[];
+ for await(const views of followSubagents(randomUUID(),new AbortController().signal)) none.push(views);
+ assert.deepEqual(none,[[]]);
+});
+
+test('a sub-agent working when the socket drops is followed again once it comes back, with no Turn open',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('slow\nDELAY 1\nCALL skills_list {}\nREPLY back')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ await until(()=>fake.settings.chat.sockets.size===1,'the holder to open it again');
+ fake.settings.chat.release(id);
+ const done=await until(()=>subOf(conversation,id)?.state==='done'&&subOf(conversation,id),'the sub-agent to end');
+ assert.deepEqual(done.lines,[{tool:'skills_list',preview:null}]);
 });
