@@ -206,14 +206,17 @@ test('a board\'s socket opens for a person who reads the board alone, sends a bo
  assert.equal(watching.size,0);
 });
 
-test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372)',async()=>{
+test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1374)',async()=>{
  const write=(method,path)=>fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{...gate(),'content-type':'application/json'},body:JSON.stringify({name:'Ideas'})});
  for(const [method,path] of [['POST','/api/boards'],['POST',`/api/boards/${plan.id}/lists`],['PATCH',`/api/lists/${plan.id}`],['POST',`/api/lists/${plan.id}/cards`],['PATCH',`/api/cards/${plan.id}`],
   // The open card's writes (#1372).
   ['POST',`/api/cards/${plan.id}/members`],['DELETE',`/api/cards/${plan.id}/members/${person}`],['POST',`/api/cards/${plan.id}/labels`],
   ['DELETE',`/api/cards/${plan.id}/labels/${plan.id}`],['POST',`/api/boards/${plan.id}/labels`],['PATCH',`/api/labels/${plan.id}`],['DELETE',`/api/labels/${plan.id}`],
   // The list menu's acts (#1380).
-  ...['copy','move-cards','sort','archive-cards'].map(act=>['POST',`/api/lists/${plan.id}/${act}`])]) {
+  ...['copy','move-cards','sort','archive-cards'].map(act=>['POST',`/api/lists/${plan.id}/${act}`]),
+  // A card's checklists and their items (#1374).
+  ['POST',`/api/cards/${plan.id}/checklists`],['PATCH',`/api/checklists/${plan.id}`],['DELETE',`/api/checklists/${plan.id}`],['POST',`/api/checklists/${plan.id}/items`],
+  ['PATCH',`/api/items/${plan.id}`],['DELETE',`/api/items/${plan.id}`],['POST',`/api/items/${plan.id}/card`]]) {
   const refused=await write(method,path);
   assert.deepEqual([refused.status,await refused.json()],[403,{error:'readOnly'}],`${method} ${path} as a Viewer`);
  }
@@ -441,14 +444,17 @@ test('a visitor, passed by the gate with no person, reads a public board\'s page
 });
 
 test('every kind of a board\'s activity is the database\'s list, and the Activity panel has a sentence for each in both catalogues (#1381)',()=>{
- const migrations=readFileSync('addons/plan-board/migrations/0007_board_menu.sql','utf8');
+ const migrations=readFileSync('addons/plan-board/migrations/0008_board_menu.sql','utf8');
  const checked=[...migrations.matchAll(/add constraint activity_kind_check check \(kind in \(([^)]*)\)\)/g)].at(-1)[1];
  assert.deepEqual([...checked.matchAll(/'([^']+)'/g)].map(match=>match[1]),[...activityKinds]);
  const script=readFileSync('addons/plan-board/public/app.js','utf8');
+ // The Activity panel's own map of kinds to sentences: other maps of the page name kinds too (#1374's checklist fields).
+ const sentences=script.slice(script.indexOf('const sentenceKeys = {'),script.indexOf('};',script.indexOf('const sentenceKeys = {')));
  const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8'));
+ const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));
  for(const kind of activityKinds) {
-  const key=new RegExp(`'${kind.replace('.','\\.')}': '([A-Za-z]+)'`).exec(script)?.[1];
-  assert.ok(key&&key in en,`${kind} has a sentence`);
+  const key=new RegExp(`'${kind.replace('.','\\.')}': '([A-Za-z]+)'`).exec(sentences)?.[1];
+  assert.ok(key&&key in en&&key in ar,`${kind} has a sentence`);
  }
  // Each setting's every value has its words.
  for(const [name,values] of Object.entries(boardSettings)) for(const value of values) if(typeof value==='string') assert.ok(new RegExp(`\\b${value}: '[A-Za-z]+'`).test(script),`${name} ${value}`);
