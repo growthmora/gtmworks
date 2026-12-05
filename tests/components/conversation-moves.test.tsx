@@ -85,12 +85,14 @@ test('the prompt in view is the last one past a third of the way down; it is kep
  expect(placeOf([], view(0))).toEqual({ current: null, kept: null, away: true });
 });
 
-test('only messages drawn after the last one the reader had count, never their own and never older pages', () => {
+test('only messages drawn below the first one the reader had count, never their own and never older pages', () => {
  const m = (key: number, mine = false) => ({ key, mine });
  const seen = new Set([1, 2]);
  expect(newBelow(seen, [m(1, true), m(2)])).toBe(0);
  expect(newBelow(seen, [m(0), m(1, true), m(2), m(3, true), m(4), m(5)])).toBe(2);
  expect(newBelow(seen, [m(9)]), 'none of what they had is drawn').toBe(0);
+ // The next Run's reply is drawn above the prompts still queued behind it, which they had.
+ expect(newBelow(new Set([1, 2, 3]), [m(1, true), m(2), m(4), m(3, true)]), 'a reply drawn above a queued prompt').toBe(1);
  // A live reply they had is drawn again as the stored reply when its Turn ends: the same reply, not a new one.
  expect(newBelow(new Set([1, 2]), [m(1, true), m(3)], 2), 'the live reply stored').toBe(0);
  expect(newBelow(new Set([1, 2]), [m(1, true), m(3), m(4)], 2), 'and one more after it').toBe(1);

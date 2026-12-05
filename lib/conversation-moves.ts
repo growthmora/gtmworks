@@ -39,14 +39,15 @@ export function placeOf(prompts:readonly {id:number,top:number,bottom:number}[],
 }
 
 // The messages drawn below since the reader went away from the end (`seen`: what was drawn then), the live reply of a
-// running Turn included: those after the last one they had, so older pages read above never count, and none of the
-// person's own (`mine`). `live`: the running Turn's reply they had, if any. Once its Turn ends the Conversation draws the
-// stored reply in its place, a new turn on the page but the same reply, so it is not counted again.
+// running Turn included: those below the first one they had, so older pages read above never count, and a reply drawn
+// above the prompts still queued behind it does; none of the person's own (`mine`). `live`: the running Turn's reply
+// they had, if any. Once its Turn ends the Conversation draws the stored reply in its place, a new turn on the page but
+// the same reply, so it is not counted again.
 export function newBelow<Key>(seen:ReadonlySet<Key>,drawn:readonly {key:Key,mine:boolean}[],live?:Key) {
- const last=drawn.findLastIndex(each=>seen.has(each.key));
+ const first=drawn.findIndex(each=>seen.has(each.key));
  // Nothing they had is drawn any more (another Conversation's read): nothing is new below it.
- if(last<0) return 0;
- const fresh=drawn.slice(last+1).filter(each=>!each.mine&&!seen.has(each.key)).length;
+ if(first<0) return 0;
+ const fresh=drawn.slice(first+1).filter(each=>!each.mine&&!seen.has(each.key)).length;
  const stored=live!==undefined&&!drawn.some(each=>each.key===live);
  return Math.max(0,fresh-(stored?1:0));
 }
