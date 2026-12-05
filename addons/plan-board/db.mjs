@@ -208,7 +208,7 @@ const actingRole=(companyRole,role)=>companyRole==='owner'?'admin':cappedRole(co
  * The role the person asking acts in on a board, from the role they were given there (null when they are not on it);
  * null when they are not on it and are no Company Administrator. @param {Asker} by @param {BoardRole|null} member @returns {BoardRole|null}
  */
-const roleOn=(by,member)=>by.role==='owner'?'admin':member?cappedRole(by.role,member):null;
+const roleOn=(by,member)=>member||by.role==='owner'?actingRole(by.role,member??'observer'):null;
 /**
  * What the person asking may do on a board: their role on it (null when they are not on it and are no Company
  * Administrator), whether they are its member, and whether they read it.
@@ -495,6 +495,7 @@ export function boardStore(url) {
    await db.query(`insert into plan_board.labels(company_id,board_id,colour,created_by,created_at)
     select $1,$2,colour,$3,now()+n*interval '1 microsecond' from unnest($4::text[]) with ordinality as first(colour,n)`,[by.company,row.id,by.person,firstLabels]);
    await recordActivity(db,by,{board:row.id,kind:'board.created',after:{name,visibility}});
+   // Its maker was just put on it as Admin; a Company Viewer acts on it as the Observer they are at most.
    return boardOf(row,roleOn(by,'admin'));
   }),
   /**
