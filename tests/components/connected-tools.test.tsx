@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { ConnectedTools, type AgentToolItem } from '@/app/connected-tools';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { appsChanged } from '@/app/company-apps-read';
+import { AppsContext } from '@/app/apps-sheet-open';
 import '@/app/shell.css';
 
 const { toast, signInToApp } = vi.hoisted(() => ({ toast: vi.fn(), signInToApp: vi.fn() }));
@@ -39,6 +40,27 @@ test('in Arabic the rows read as the reference words them', async () => {
  const screen = await drawn({ tools: tools.map(tool => ({ ...tool, use: 'x' })) }, 'ar');
  await expect.element(screen.getByRole('heading', { name: 'الأدوات المتوصلة' })).toBeVisible();
  expect(rows(screen).map(row => [row[1], row[2]])).toEqual([['x', 'متوصل'], ['x', 'مقفول عليه'], ['x', 'محتاج يتوصل تاني'], ['مش متوصل · x', 'مش متوصل']]);
+});
+
+// #1362: an app on this Agent that nobody signed in to yet waits for its sign-in; it is never said to need attention.
+test('an app nobody signed in to yet reads Waits for a sign-in, in either language', async () => {
+ const waiting: AgentToolItem[] = [{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'waiting', use: 'x' }];
+ const screen = await drawn({ tools: waiting });
+ await expect.element(screen.getByText('Waits for a sign-in')).toBeVisible();
+ expect(rows(screen).map(row => row[2])).toEqual(['Waits for a sign-in']);
+ expect(screen.container.textContent).not.toMatch(/Needs attention|hermes/);
+ const arabic = await drawn({ tools: waiting }, 'ar');
+ await expect.element(arabic.getByText('مستني الدخول')).toBeVisible();
+ expect(rows(arabic).map(row => row[2])).toContain('مستني الدخول');
+});
+test('the Owner signs in to a waiting app from its row, on its page in the sheet for this Agent', async () => {
+ const open = vi.fn();
+ const screen = await render(<AppsContext.Provider value={{ company: 'co-1', person: 'p-1', open }}><LanguageProvider language="en">
+  <div className="gw"><div className="details is-open"><ConnectedTools company="co-1" agent="ag-1" name="Mona" owner tools={[{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'waiting', use: 'x' }]}/></div></div>
+ </LanguageProvider></AppsContext.Provider>);
+ await expect.element(screen.getByText('Waits for a sign-in')).toBeVisible();
+ await screen.getByRole('button', { name: 'Sign in to Meta Ads' }).click();
+ expect(open).toHaveBeenCalledWith(expect.any(HTMLElement), 'meta-ads', 'ag-1');
 });
 
 test('the Owner has Manage in the heading and Connect on a row not connected; Manage turns connected rows into Disconnect and reads Done, and Done restores them', async () => {
@@ -96,6 +118,26 @@ test('a read of the tools that fails, with no good read before it, shows the app
 
 // #458: an app that needs a token or a declared field is typed in the apps sheet, not connected from this row; the row
 // stays Connect and no toast says it connected.
+// #1362: the sheet reads its apps as it opens, before the sign-in there ends; the row is read and tested again once it does.
+test('after the Owner signs in on the sheet from a waiting row, the row reads Connected', async () => {
+ let signedIn = false;
+ const reader = { company: 'co-waiting', person: '', language: 'en' };
+ vi.stubGlobal('fetch', (url: string) => Promise.resolve(Response.json(url.includes('&test=') ? { state: signedIn ? 'connected' : 'waiting' }
+  : url.includes('agent=') ? { tools: [{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'checking', use: 'x' }] } : { apps: [] })));
+ const open = vi.fn(() => { void appsChanged(reader); });
+ try {
+  const screen = await render(<AppsContext.Provider value={{ company: 'co-waiting', person: '', open }}><LanguageProvider language="en">
+   <div className="gw"><div className="details is-open"><ConnectedTools company="co-waiting" agent="ag-1" name="Mona" owner/></div></div>
+  </LanguageProvider></AppsContext.Provider>);
+  await screen.getByRole('button', { name: 'Sign in to Meta Ads' }).click();
+  await expect.poll(() => open.mock.calls.length).toBe(1);
+  await expect.element(screen.getByText('Waits for a sign-in')).toBeVisible();
+  signedIn = true;
+  await appsChanged(reader);
+  await expect.element(screen.getByText('Connected')).toBeVisible();
+  await expect.element(screen.getByRole('button', { name: 'Sign in to Meta Ads' })).not.toBeInTheDocument();
+ } finally { vi.unstubAllGlobals(); }
+});
 test('Connect on a row opens the app\'s page in the sheet when it needs a value typed there', async () => {
  signInToApp.mockReset(); signInToApp.mockResolvedValue({ state: 'manual' }); toast.mockReset();
  const screen = await drawn({ owner: true });
@@ -158,3 +200,4 @@ test('after one good read, a read that fails keeps the last good list and is tri
   expect(rows(again).length).toBe(4);
  } finally { fetch.mockRestore(); }
 });
+
