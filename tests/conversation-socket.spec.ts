@@ -49,9 +49,9 @@ const storedOf=(conversation:string)=>String(list(`select hermes_session_id from
 const allow=(stored:string)=>{ for(const pending of [...liveOf(stored).pending.values()]) pending.settle({choice:'once'},'resolved'); };
 // A new Conversation of `person`, whose first Turn this is: it holds no session yet, and its first send names one that
 // the Engine does not hold, so the Engine makes it.
-const fresh=(person=omar)=>{
+const fresh=(person=omar,{id=agent,name='Ads'}={})=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${agent}','Ads',null)`);
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${id}','${name}',null)`);
  return conversation;
 };
 const open=async(page:Page,conversation:string)=>{
@@ -147,6 +147,25 @@ test('a page names a Conversation and an act, and another Member\'s request for 
  expect(liveOf(stored).queue).toEqual([]);
  fake.settings.chat.release(liveOf(stored).live);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/mine/,{timeout:20000});
+});
+
+test('an Agent the main Agent makes in a Turn is added as the Owner\'s ask, and shows in the sidebar at once',async({page})=>{
+ test.setTimeout(120000);
+ // The Company's main Agent on the same profile, and the plugin's tool that makes an Agent (its profile, as the Engine lists it).
+ const lead=randomUUID(); const made=`ag-${randomUUID().replaceAll('-','')}`;
+ query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${profile}')`);
+ fake.settings.chat.tools.set('gtmworks_make_agent',{run:()=>{
+  fake.settings.profiles.set(made,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Sorter',description:'Sorts the new leads'});
+  return {success:true,profile:made,name:'Sorter'};
+ }});
+ const conversation=fresh(omar,{id:lead,name:'Lead'});
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'CALL gtmworks_make_agent {"name":"Sorter","speciality":"Sorts the new leads"}\nREPLY Sorter is ready.');
+ await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Sorter is ready\./,{timeout:20000});
+ await expect(page.getByRole('region',{name:'Agents'}).getByRole('link',{name:/^Sorter/})).toBeVisible({timeout:20000});
+ const row=list(`select requested_by from public.hermes_agents where company_id='${company}' and profile='${made}'`);
+ expect(row).toEqual([{requested_by:omar}]);
 });
 
 test('with no socket to hold, the Conversation still opens on its last messages',async({page})=>{
