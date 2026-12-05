@@ -48,6 +48,11 @@ const paths = {
  // design-reference-card: ICONS.user, the board's Assignee filter (#837).
  user: <><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></>,
  file: <><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></>,
+ // An attachment's kind in the box, and the drop layer (#1494; design-reference-conversation: 1-box-draft-attachments, new in group 1).
+ doc: <><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 12.5h6M10 15.5h6M10 18.5h3.5"/></>,
+ pdf: <><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><rect x="9.75" y="12" width="6.5" height="6.5" rx="1"/></>,
+ paste: <><rect x="5.5" y="4.5" width="13" height="16" rx="2"/><path d="M9 4.5V3.5h6v1"/><path d="M9 10h6M9 13.5h6M9 17h3.5"/></>,
+ drop: <><path d="M12 4v10"/><path d="M8 10l4 4 4-4"/><path d="M4.5 15v3.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V15"/></>,
  bulb: <><path d="M9.5 18h5M10.5 21h3"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1v.1h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z"/></>,
  book: <path d="M5 5.5A1.5 1.5 0 0 1 6.5 4H19v14H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 8h6"/>,
  team: <><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M16.2 14.6a4.5 4.5 0 0 1 4.3 4.4"/></>,

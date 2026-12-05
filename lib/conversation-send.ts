@@ -18,6 +18,7 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
  // The last message the Conversation draws must be the person's, with these words: another message, a reply or a fresh
  // read that moved on means this press no longer answers the unanswered message. The newest page may be tool calls and
  // results alone (a Turn that failed after more than a page of them), so read older pages until one message is drawn.
+ let refs:string[]=[];
  if(rerun) {
   const {data:found}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{id:string,agent_id:string|null,hermes_session_id:string|null}>();
   if(!found?.agent_id||!found.hermes_session_id) return {state:'refused',error:'conversationNotFound',status:404};
@@ -37,12 +38,15 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
    offset=page.nextOffset;
   }
   if(said?.author!=='person'||said.id!==messageId||said.body!==message) return {state:'nothing'};
+  // Its files and links (#1494) are the Engine's already: their references go again as they were, read from its row.
+  refs=(said.files??[]).flatMap(file=>file.ref?[file.ref]:[]);
+  if(!message.trim()&&!images.length&&!refs.length) return {state:'nothing'};
  }
  // A Company whose Conversations run their Turns on the Engine's socket (#1473): the message is the next Turn, its files
  // of any kind and its links with it (#1494), each file's own bytes, as the route checked them.
  if(socket??await turnsOnSocket(db,company)) {
   const files=await Promise.all(images.map(async file=>({name:file.name,type:file.type,base64:Buffer.from(await file.arrayBuffer()).toString('base64')})));
-  return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,files,links});
+  return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,files,links,refs});
  }
  if(links.length) return {state:'refused',error:'conversationFailed',status:400};
  const encoded=await Promise.all(images.map(async file=>({content_type:file.type,base64:Buffer.from(await file.arrayBuffer()).toString('base64')})));

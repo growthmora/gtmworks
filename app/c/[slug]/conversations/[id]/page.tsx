@@ -24,6 +24,7 @@ import { supabaseConfig } from '@/lib/supabase-config';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { openTurn } from '@/lib/engine/handle.mjs';
+import { turnsOnSocket } from '@/lib/conversation-start.mjs';
 
 // Only the person who started a conversation can read it; everyone else, in this company or another, gets not found.
 // ?tab=<key> opens the Agent's details on that tab.
@@ -56,11 +57,13 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  // The frame's reads go out together: each is one round trip, and on a busy machine a chain of them is what makes the
  // chat slow to open (decision 0042). The session's own title and archived mark (#881), from the lists' memory, else one
  // bounded read of its Agent's list.
- const [{data:agent},roleRead,held]=await Promise.all([
+ const [{data:agent},roleRead,held,anyFile]=await Promise.all([
   agentRead,
   // Any Member but a Viewer may write (#287); the database decides, as it does for every send.
   readerRead,
   sessionFor(db,company.id,conversation.agent_id,conversation.hermes_session_id??null).catch(()=>null),
+  // Whether its Turns run on the Engine's socket, where a message carries any file and links (#1494).
+  turnsOnSocket(db,company.id).catch(()=>false),
  ]);
  const person=roleRead?.person, role=roleRead?.role||'', writer=!!roleRead?.canWrite;
  markOpen('reads',timing);
@@ -80,7 +83,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  return <Page title={t('chats')} agent={conversation.agent_id||undefined}>
   {/* Opening the Conversation wakes its Agent and sees a failure there, for this reader (#699). */}
   <OpenedHere company={company.id} agent={conversation.agent_id} place={{conversation:conversation.id}}/>
-  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,speciality:agent.speciality,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer} person={user.id} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!conversation.open_runs?.length||!!conversation.unseen_run||!!openTurn(conversation.id)} owner={roleAtLeast(role,'owner')}/></ConversationView></main>
+  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,speciality:agent.speciality,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer} person={user.id} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived} anyFile={anyFile}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!conversation.open_runs?.length||!!conversation.unseen_run||!!openTurn(conversation.id)} owner={roleAtLeast(role,'owner')}/></ConversationView></main>
  </Page>;
 }
 

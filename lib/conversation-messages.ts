@@ -73,12 +73,12 @@ const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 const refLine=/^@(file|url):(`[^`\n]+`|"[^"\n]+"|'[^'\n]+'|\S+)$/;
 const socketImage=/^@image:(`[^`\n]+`|"[^"\n]+"|'[^'\n]+'|\S+)$/;
 const unquoted=(value:string)=>/^([`"']).*\1$/.test(value)?value.slice(1,-1):value;
-export type MessageRef={kind:'file'|'url',value:string};
+type MessageRef={kind:'file'|'url',value:string,line:string};
 function socketParts(text:string):{body:string,images:string[],refs:MessageRef[]}|null {
  const lines=text.split('\n'); const images:string[]=[]; const refs:MessageRef[]=[];
  for(let found=socketImage.exec(lines.at(-1)??'');found;found=socketImage.exec(lines.at(-1)??'')) { images.unshift(unquoted(found[1])); lines.pop(); }
  let head=0;
- for(let found=refLine.exec(lines[0]??'');found;found=refLine.exec(lines[head]??'')) { refs.push({kind:found[1] as 'file'|'url',value:unquoted(found[2])}); head++; }
+ for(let found=refLine.exec(lines[0]??'');found;found=refLine.exec(lines[head]??'')) { refs.push({kind:found[1] as 'file'|'url',value:unquoted(found[2]),line:found[0]}); head++; }
  if(head&&head<lines.length&&lines[head]!=='') { refs.length=0; head=0; }
  if(!images.length&&!refs.length) return null;
  const body=lines.slice(head?head+1:0).join('\n');
@@ -138,8 +138,9 @@ function namedFiles(message:SessionMessage,id:number,profile:string):{files:Name
  const files:NamedFile[]=images.map((_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
  // A Turn's file and link (#1494) are named under the message, never read back: the file is the Engine's, in the
  // session's own attachments, and the link is the person's own address. A large paste is named as "Pasted content".
- refs.forEach((ref,n)=>files.push(ref.kind==='url'?{id:images.length+n,name:ref.value,link:ref.value}
-  :{id:images.length+n,name:ref.value.slice(ref.value.lastIndexOf('/')+1),...(pastedContent.test(ref.value)?{pasted:true as const}:{})}));
+ // Each keeps its reference as the Engine holds it (`ref`), so Try again sends it again as it was.
+ refs.forEach((ref,n)=>files.push(ref.kind==='url'?{id:images.length+n,name:ref.value,link:ref.value,ref:ref.line}
+  :{id:images.length+n,name:ref.value.slice(ref.value.lastIndexOf('/')+1),ref:ref.line,...(pastedContent.test(ref.value)?{pasted:true as const}:{})}));
  const missed:string[]=[];
  paths.forEach((path,n)=>{ const name=fileTagName(path); const at=ownReplyFile(path,profile);
   if(!at) { missed.push(name); return; }

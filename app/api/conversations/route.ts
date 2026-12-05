@@ -63,7 +63,8 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  const turnProblem=socket?turnFilesProblem(chosen,body.message):null;
  const problem=socket?null:conversationFilesProblem(chosen,body.message);
  if(turnProblem||problem) return refuse(turnProblem?turnFileRefusal(turnProblem):fileRefusal(problem!),400);
- if(!chosen.length&&!links.length&&!body.message.trim()) return refuse('conversationFailed',400);
+ // A message sent again may be files and links alone, which its own row carries (lib/conversation-send.ts).
+ if(!rerun&&!chosen.length&&!links.length&&!body.message.trim()) return refuse('conversationFailed',400);
  const conversation=body.conversation as string;
  const messageKey=body.sendKey as string;
  const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],rerun,messageId,socket});

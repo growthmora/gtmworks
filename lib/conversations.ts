@@ -32,7 +32,7 @@ export type RunSteps={list:RunStep[],seconds:number|null};
 // opened (lib/conversation-messages.ts readConversationFile), and its `id` is its place under its message; a person's
 // image there has no name of its own, and an Agent's file whose work sandbox is stopped is `notNow`, listed and not opened.
 // A Turn's file and link (#1494) are named, never opened: `link` the address a person attached, `pasted` a large paste.
-export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'notNow',link?:string,pasted?:true};
+export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'notNow',link?:string,pasted?:true,ref?:string};
 // A message its person just sent is drawn by the page before its record holds it (`sending`, #756, lib/sending.ts),
 // `posting` until the send is answered; no record the server reads has one. On the Engine (#877) it names its Run once
 // the Engine took it (`run`), and is `behind` while the Engine says it waits its turn behind another.

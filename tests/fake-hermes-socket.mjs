@@ -82,6 +82,9 @@ export function chatSocket(settings,engine) {
   // What each prompt.submit sent, as its row keeps it, and each file the socket was given (#1494): a test reads them.
   submitted:/** @type {{live:string,text:string}[]} */([]),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
+  // The pages an `@url:` reference fetches, by address, as the Engine's web extract gives them to the model (line
+  // 10.16): a page not here gives the probe's "no content extracted".
+  pages:/** @type {Map<string,string>} */(new Map()),
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
   // Run once before the next session.events.since is answered, with the live session it asks for: a test begins a turn
   // there, as a turn the Engine began while a socket that came back was still asking what it missed.
@@ -129,6 +132,8 @@ export function chatSocket(settings,engine) {
  // The text a turn reads (line 10.8): each `@file:` line that names a file staged on this session as text, its words in
  // its place; a file of another kind is named as on disk (10.6), and an `@url:` line is left, as nothing loads here.
  const expand=(chat,text)=>String(text).split('\n').map(line=>{
+  const link=/^@url:([`"']?)(.+)\1$/.exec(line);
+  if(link) { const page=state.pages.get(link[2]); return page===undefined?`${line}\n--- Context Warnings ---\n- ${line}: no content extracted`:`${line}\n${page}`; }
   const ref=/^@file:`?([^`]+)`?$/.exec(line); if(!ref) return line;
   const body=chat.files.get(ref[1]);
   if(!body) return line;
