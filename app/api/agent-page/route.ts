@@ -7,6 +7,7 @@ import { changeAgentAbout } from '@/lib/agent-about.mjs';
 import { changeAgentInstructions } from '@/lib/agent-instructions.mjs';
 import { changeAgentVoice } from '@/lib/agent-voice.mjs';
 import { changeAgentEffort } from '@/lib/agent-effort.mjs';
+import { changeAgentArchive, validArchive } from '@/lib/agent-archive.mjs';
 import { changeCompanySkillEnabled } from '@/lib/company-skills.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
@@ -16,7 +17,9 @@ import { isUuid } from '@/lib/uuid.mjs';
 // profile's description (check_agent_setting / log_agent_setting); `instructions` is the profile's SOUL.md outside the
 // section gtmworks keeps, written by the Owner alone (check_agent_owner_setting); `voice` is the Voice section's values,
 // its speaking language, speed and voice (check_agent_setting / log_agent_setting); `effort` is the thinking level, the
-// Owner's alone (check_agent_owner_setting / log_engine_setting, with old and new); and `skill:<name>` is one Skill's
+// Owner's alone (check_agent_owner_setting / log_engine_setting, with old and new); `archive` is the Engine's own sweep of
+// the Agent's idle Conversations, {on, days} (#1470, check_agent_setting / log_agent_setting with Off or the days); and
+// `skill:<name>` is one Skill's
 // switch, "on" or "off" (hold_agent_change, one row per Skill). Good morning is a Routine since #1030, changed where every
 // Routine is. Later fields join with their own checks. Nothing in this body reaches a log, and the Engine's answer is what the page shows.
 const skillName=/^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -44,12 +47,14 @@ export async function POST(request:NextRequest) {
  const instructions=typeof changes.instructions==='string'?changes.instructions:undefined;
  const effort=typeof changes.effort==='string'?changes.effort:undefined;
  const voice=changes.voice;
+ const archive=changes.archive;
  // A key pasted into About or How it works is refused here, as the note and Skill writes refuse it, before any write.
  if((about!==undefined&&secretLike(about))||(instructions!==undefined&&secretLike(instructions))) return reply({error:'agentPageInvalid'},400);
  const skills:Record<string,boolean>={};
  for(const [key,value] of Object.entries(changes)) {
   if(key==='about'||key==='instructions'||key==='effort') { if(typeof value!=='string') return reply({error:'agentPageInvalid'},400); continue; }
   if(key==='voice') { if(!value||typeof value!=='object'||Array.isArray(value)) return reply({error:'agentPageInvalid'},400); continue; }
+  if(key==='archive') { if(!validArchive(value)) return reply({error:'agentPageInvalid'},400); continue; }
   const name=key.startsWith('skill:')?key.slice(6):null;
   if(!name||!skillName.test(name)||(value!=='on'&&value!=='off')) return reply({error:'agentPageInvalid'},400);
   skills[name]=value==='on';
@@ -76,6 +81,11 @@ export async function POST(request:NextRequest) {
    const changed=await changeAgentVoice(db,{company:body.company,agent:body.agent,voice});
    if(changed.state!=='written') return refused(changed.state);
    saved.voice=changed.voice;
+  }
+  if(archive!==undefined) {
+   const changed=await changeAgentArchive(db,{company:body.company,agent:body.agent,archive});
+   if(changed.state!=='written') return refused(changed.state);
+   saved.archive=changed.archive;
   }
   for(const [name,enabled] of Object.entries(skills)) {
    const changed=await changeCompanySkillEnabled(db,{company:body.company,agent:body.agent,name,enabled});

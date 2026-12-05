@@ -101,7 +101,7 @@ module.acts.add = lambda tool, session, person, profile, name, setting, **values
 module._same_tools = lambda path: None
 module._shared_skills = lambda path: None
 module.apps.held = lambda home: []
-module._given = lambda *a, **k: None
+module._given = lambda *a, **k: {}
 
 weekly = {'name': 'Weekly marketing report', 'prompt': 'Read the board and write a short report of the week.', 'schedule': '0 9 * * 4', 'timezone': 'Africa/Cairo'}
 def jobs(home):

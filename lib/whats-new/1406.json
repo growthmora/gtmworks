@@ -1,0 +1,6 @@
+{
+ "issue": 1406,
+ "date": "2026-12-04",
+ "en": { "title": "A lost connection no longer takes the Members page away", "body": "When the connection drops as you turn which agents a member sees, the switch now turns back and says it was not saved, and the Members page stays where it was." },
+ "ar": { "title": "النت لما يقطع مبقاش بيضيّع صفحة الأعضاء", "body": "لما النت يقطع وانت بتغيّر الوكلاء اللي عضو بيشوفهم، المفتاح بقى بيرجع زي ما كان وبيقولك إنه ما اتحفظش، وصفحة الأعضاء بتفضل مكانها." }
+}

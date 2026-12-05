@@ -212,6 +212,14 @@ def _refused(error: str) -> str:
     return _answer(False, error=error)
 
 
+def _unlogged(change: str, after: str = "") -> dict:
+    """What a team tool answers when its change is made and its act could not be written (#1447): the change stands, and
+    the Activity log line gtmworks writes from the act is missing and is not written later (ADR 0043). Said in the
+    answer, so the main Agent tells the person, never dropped."""
+    return {"activity_log_error": (f"{change}, but the Activity log could not record who asked for it. Tell the person "
+                                   f"so: the change stands, and its line is missing from the Activity log.{after}")}
+
+
 def _taken(profiles, name: str) -> bool:
     wanted = name.casefold()
     for profile in profiles.list_profiles():
@@ -371,15 +379,17 @@ def make_agent(args: dict, **kwargs) -> str:
         return _refused(f"The Engine could not make the Agent: {type(exc).__name__}: {str(exc)[:200]}.{left}")
     # The new Agent starts with every App the main Agent has (#1135), by the give tool's own code. The Agent is made
     # already: an App that could not be given is said, and the Administrator gives it again or connects it.
-    given, unread = [], False
+    given, unread, unlogged = [], False, {}
     try:
         given = apps.give(_home(), path, apps.held(_home()))
-        _given(str(kwargs.get("session_id") or ""), mark["person"], profile, name, given, path)
     except Exception:  # noqa: BLE001 - the Agent is made; its Apps are said not given
         unread = True
+    else:
+        unlogged = _given(str(kwargs.get("session_id") or ""), mark["person"], profile, name, given, path)
     return _answer(True, profile=profile, name=name, speciality=speciality, apps=given,
                    **({"apps_error": "The main Agent's Apps could not be given just now; ask again with gtmworks_give_apps."}
-                      if unread else {}), note=GIVEN_NOTE)
+                      if unread else {}),
+                   **unlogged, note=GIVEN_NOTE)
 
 
 def _profile() -> str:
@@ -663,6 +673,7 @@ def change_agent_setting(args: dict, **kwargs) -> str:
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
         return _refused(f"The Engine could not change the setting ({type(exc).__name__}).")
     changed = before != after
+    unlogged = {}
     if changed:
         # The record gtmworks writes the Activity log from; a value is one the Engine kept, never an instruction's text.
         try:
@@ -672,10 +683,10 @@ def change_agent_setting(args: dict, **kwargs) -> str:
             else:
                 acts.add(SETTING_TOOL, session, mark["person"], found.name, found.display_name, setting,
                          old=before, new=after)
-        except Exception:  # noqa: BLE001 - the profile is already changed; the Agent's reply still says so
-            pass
+        except Exception:  # noqa: BLE001 - the profile is already changed; said in the answer, never dropped
+            unlogged = _unlogged("The setting is changed")
     return _answer(True, agent=found.display_name, profile=found.name, setting=setting, old=before, new=after,
-                   changed=changed)
+                   changed=changed, **unlogged)
 
 
 def _app_named(held: list[str], asked: str):
@@ -693,22 +704,25 @@ def _team(profiles) -> list:
             if str(getattr(one, "name", "")).startswith("ag-") and (getattr(one, "display_name", "") or "").strip()]
 
 
-def _given(session: str, person: str, profile: str, name: str, given: list[dict], home=None) -> None:
+def _given(session: str, person: str, profile: str, name: str, given: list[dict], home=None) -> dict:
     """The acts gtmworks writes the Activity log from: one per App given, never one left as the Agent had it. An App that
-    works is asked to connect at the Agent's next turn (servers.py), so its next Run has it."""
+    works is asked to connect at the Agent's next turn (servers.py), so its next Run has it. Answers, for the tool's answer,
+    the Apps whose act could not be written (#1447), or nothing when every act was."""
     working = [one["app"] for one in given if one["state"] == apps.WORKING]
     if working and home is not None:
         try:
             servers.ask_in(home, working)
         except Exception:  # noqa: BLE001 - the Engine's housekeeping connects it within a few minutes anyway
             pass
+    missed = []
     for one in given:
         if one["state"] == apps.HAD:
             continue
         try:
             acts.add(GIVE_TOOL, session, person, profile, name, one["app"], new=one["state"])
-        except Exception:  # noqa: BLE001 - the App is already given; the Agent's reply still says so
-            pass
+        except Exception:  # noqa: BLE001 - the App is already given; said in the answer, never dropped
+            missed.append(one["app"])
+    return _unlogged(f"{', '.join(missed)} {'is' if len(missed) == 1 else 'are'} given to {name}") if missed else {}
 
 
 def give_apps(args: dict, **kwargs) -> str:
@@ -759,8 +773,8 @@ def give_apps(args: dict, **kwargs) -> str:
                 answered.append({"agent": target.display_name, "profile": target.name, "apps": [],
                                  "error": f"The Engine could not give the Apps ({type(exc).__name__})."})
                 continue
-            _given(session, mark["person"], target.name, target.display_name, given, path)
-            answered.append({"agent": target.display_name, "profile": target.name, "apps": given})
+            unlogged = _given(session, mark["person"], target.name, target.display_name, given, path)
+            answered.append({"agent": target.display_name, "profile": target.name, "apps": given, **unlogged})
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
         return _refused(f"The Engine could not give the App ({type(exc).__name__}).")
     return _answer(True, given=answered, note=GIVEN_NOTE)
@@ -780,8 +794,6 @@ DELIVERY_NOTE = ("The result of each run is kept with the task: anyone on the te
                  "Settings › Recurring tasks. It reaches no chat by itself, this one included: for it to reach {agent}'s "
                  "team chat, an Administrator or a Manager turns on \"Send the result to the team chat\" on the task there. Tell the "
                  "person exactly this, and never that the result reaches this chat or any other channel.")
-LOG_FAILED = ("The task is made, but the Activity log could not record who asked for it. Tell the person so: an "
-              "Administrator sees the task in Settings › Recurring tasks and can remove it there and add it again.")
 ROUTINE_SCHEMA = {
     "name": ROUTINE_TOOL,
     "description": ("Put a recurring task on another Agent of the Company's team, the one you have just made included: the "
@@ -856,7 +868,8 @@ def add_routine(args: dict, **kwargs) -> str:
     try:
         acts.add(ROUTINE_TOOL, session, mark["person"], found.name, found.display_name, name, new=schedule)
     except Exception:  # noqa: BLE001 - said below, never dropped silently
-        unlogged = {"activity_log_error": LOG_FAILED}
+        unlogged = _unlogged("The task is made", " An Administrator sees the task in Settings › Recurring tasks and can "
+                                                 "remove it there and add it again.")
     shown = job.get("schedule_display") or (job.get("schedule") or {}).get("display") or schedule
     return _answer(True, agent=found.display_name, profile=found.name,
                    routine={"id": job["id"], "name": job.get("name") or name, "schedule": shown,
@@ -934,11 +947,16 @@ def remove_agent(args: dict, **kwargs) -> str:
         return _refused(f"The Engine could not remove the Agent ({type(exc).__name__}).")
     removals.done(session)
     # The record gtmworks removes the Agent's row and its Conversations from, and writes the Activity log with.
+    unlogged = {}
     try:
         acts.add(REMOVE_TOOL, session, person, found.name, found.display_name, "removed")
-    except Exception:  # noqa: BLE001 - the profile is already gone; the slow pass finds nothing, the reply still says so
-        pass
-    return _answer(True, agent=found.display_name, profile=found.name, removed=True)
+    except Exception:  # noqa: BLE001 - the profile is already gone; said in the answer, never dropped
+        # gtmworks removes the Agent's row from this act alone: without it the Agent stays listed, its profile gone, and
+        # Settings' removal of it finishes (lib/agent-removal.mjs).
+        unlogged = _unlogged("The Agent is removed",
+                             " gtmworks may still list the Agent with its profile gone: an Administrator chooses "
+                             "Remove agent on it there to finish.")
+    return _answer(True, agent=found.display_name, profile=found.name, removed=True, **unlogged)
 
 
 def _removal_turn(session_id="", turn_id="", **kwargs) -> None:
