@@ -35,9 +35,10 @@ export function useConversationBranches(company:string,conversation:string) {
 
 type Asked={reply:ConversationMessage,branch:string,count:number|null,files:string[]};
 // What the confirm says the new Conversation starts with: the messages drawn up to the reply (their number only when the
-// whole Conversation is drawn) and the files its Agent wrote in them.
+// whole Conversation is drawn) and the files its Agent wrote in them. The Engine carries a message with words: an Agent's
+// reply that only names files has them (their tags), and a person's image with no words has none, so it is not carried.
 export function branchAsked(messages:readonly ConversationMessage[],reply:ConversationMessage,whole:boolean,branch:string):Asked {
- const upTo=messages.slice(0,messages.indexOf(reply)+1).filter(message=>(message.author==='person'||message.author==='agent')&&!message.kind&&message.body.trim());
+ const upTo=messages.slice(0,messages.indexOf(reply)+1).filter(message=>(message.author==='person'||message.author==='agent')&&!message.kind&&(!!message.body.trim()||message.author==='agent'&&!!message.files?.length));
  const files=[...new Set(upTo.flatMap(message=>message.author==='agent'?(message.files??[]).flatMap(file=>file.name&&!('image' in file&&file.image)?[file.name]:[]):[]))];
  return {reply,branch,count:whole?upTo.length:null,files};
 }

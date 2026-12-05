@@ -100,6 +100,7 @@ export async function branchConversation(db:Database,{company,person,conversatio
 export type ConversationBranches={may:boolean,from:{conversation:string,title:string,reply:number,at:string}|null,branches:{conversation:string,reply:number}[]};
 // shortcut: at most this many branches of one Conversation are read for where they part; upgrade if people branch more.
 const branchesMost=10;
+const rowPage=1000;
 
 // The carried reply of a branch: its last message from before it started.
 async function partedAt(engine:ProfileEngine,session:string,started:string|null|undefined):Promise<{reply:number,at:string}|null> {
@@ -118,10 +119,18 @@ export async function conversationBranches(db:Database,{company,person,conversat
  if(error) return null;
  const may=socket&&!!found?.agent_id;
  if(!found?.agent_id||!found.hermes_session_id) return {may,from:null,branches:[]};
- const {data:rows,error:rowsError}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('company_id',company).eq('person_id',person).eq('agent_id',found.agent_id).not('hermes_session_id','is',null).returns<Row[]>();
+ // Every row of theirs with this Agent, a page at a time past the database API's cap (as lib/conversation-list.ts rowsOf).
+ const rows:Row[]=[]; let rowsError=false;
+ for(let from=0;;from+=rowPage) {
+  const {data,error:pageError}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('company_id',company).eq('person_id',person).eq('agent_id',found.agent_id).not('hermes_session_id','is',null)
+   .order('created_at',{ascending:false}).order('id',{ascending:false}).range(from,from+rowPage-1).returns<Row[]>();
+  if(pageError) { rowsError=true; break; }
+  rows.push(...data??[]);
+  if(!data||data.length<rowPage) break;
+ }
  // The lines are left out while the Engine or the rows cannot be read; the replies can still be branched.
  const unread:ConversationBranches={may,from:null,branches:[]};
- if(rowsError||!rows) return unread;
+ if(rowsError) return unread;
  const listed=await listedSessions(db,company,found.agent_id,rows.map(row=>row.hermes_session_id!)).catch(()=>null);
  if(!listed) return unread;
  const target=await agentEngine(db,{company,agent:found.agent_id});
