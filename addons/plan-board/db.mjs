@@ -242,6 +242,12 @@ const lastAdmin=async(db,by,board,person)=>{
 };
 /** A new invite link's address: 32 random bytes, as a URL writes them. */
 const newToken=()=>randomBytes(32).toString('base64url');
+/**
+ * Holds a Guest's arrivals and their removal apart for the rest of the transaction: taken before any board's lock by
+ * both, so the two never wait on each other in turn. @param {Connection} db @param {string} person
+ */
+async function guestLock(db,person) { await db.query("select pg_advisory_xact_lock(hashtext('plan_board.guest'),hashtext($1))",[person]); }
+
 /** An email as typed for a Guest's invitation: whole, one @ and a dot after it, at most 120 characters, kept lower case. @param {unknown} value */
 function emailOf(value) {
  const email=typeof value==='string'?value.trim().toLowerCase():'';
@@ -925,6 +931,7 @@ export function boardStore(url) {
    */
   arrived:by=>inCompany(by.company,async db=>{
    if(by.role!==guest||!by.person) return [];
+   await guestLock(db,by.person);
    const waiting=await db.query(`select i.link_id as link,i.board_id as board,i.role from plan_board.guest_invitations i join plan_board.guest_links l on l.id=i.link_id
     where l.used_by=$1 and i.company_id=$2 order by i.board_id,i.made_at`,[by.person,by.company]);
    const joined=[];
@@ -964,6 +971,8 @@ export function boardStore(url) {
    if(by.role!=='owner') throw new Refused(403,'adminOnly');
    const [found]=await db.query(`select person_id as id,email from plan_board.people where person_id=$1 and company_id=$2 and role='guest'`,[idOf(personId),by.company]);
    if(!found) throw notFound();
+   // Arrivals for them wait until this ends, so none adds a board after the boards are read here.
+   await guestLock(db,found.id);
    const on=await db.query('select board_id as board from plan_board.members where person_id=$1 and company_id=$2 order by board_id',[found.id,by.company]);
    for(const {board} of on) {
     await db.query('select id from plan_board.boards where id=$1 for update',[board]);

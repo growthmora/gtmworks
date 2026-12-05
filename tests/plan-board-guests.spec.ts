@@ -1,7 +1,7 @@
 import { test, expect, freshSeed, laneRows, type BrowserContext } from './fresh-seed';
 import type { APIRequestContext, Browser } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import WebSocket from 'ws';
@@ -25,6 +25,12 @@ const app={en:JSON.parse(readFileSync('lib/messages/en.json','utf8')) as Record<
 const isolated=(text:string)=>`\u2068${text}\u2069`;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
+/** Runs SQL in a session of its own and holds its transaction open for `seconds` before it commits, so what another session
+ * does meanwhile meets it mid-way. Answers when it has committed. */
+const holding=(sql:string,seconds:number)=>new Promise<void>((done,failed)=>execFile('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',
+ `begin; ${sql}; select pg_sleep(${seconds}); commit;`],error=>error?failed(error):done()));
+/** Whether a session holding a transaction has begun to: its advisory locks are taken once `pg_sleep` runs. */
+const sleeping=()=>Number(laneRows("select count(*)::int as n from pg_stat_activity where query like 'begin;%pg_sleep%' and state='active' and wait_event='PgSleep'")[0].n)>0;
 const password='guest-password-1371';
 
 test.describe.configure({mode:'serial'});
@@ -224,6 +230,15 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   }
   expect((await owner.request.get(`${addon}/guests`)).status()).toBe(200);
 
+  // A removal holds the Guest's arrivals: while one is under way, a request of theirs that would settle a waiting
+  // invitation waits for it, so no board is added after the removal read their boards.
+  const held=holding(`select pg_advisory_xact_lock(hashtext('plan_board.guest'),hashtext('${guestId}'))`,2);
+  await expect.poll(sleeping).toBe(true);
+  const asked=Date.now();
+  expect((await call(guest,'GET','me')).status).toBe(200);
+  expect(Date.now()-asked).toBeGreaterThan(1000);
+  await held;
+
   // Removed, every socket the Guest holds closes within five seconds; they are on no board, and the gate lets them in nowhere.
   const sockets=[await openSocket(guestContext,'live'),await openSocket(guestContext,`live?board=${board}`),await openSocket(guestContext,`live?board=${companyBoard}`)];
   const removedAt=Date.now();
@@ -253,6 +268,15 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${guestId}'`);
   expect(await call(owner.request,'GET','guests')).toEqual({status:200,body:[]});
   expect((await guest.get(`${addon}/api/me`,{maxRedirects:0})).status()).toBe(404);
+  // A Guest link claimed while the same person becomes a Member: the claim waits for the Member's transaction and is
+  // refused, so no Guest standing is left behind their Role.
+  const raced='ab'.repeat(32);
+  query(`select public.plan_board_guest_link('${company}','${people.reviewer}','${email}','${raced}')`);
+  const joining=holding(`update public.members set removed_at=null where company_id='${company}' and person_id='${guestId}'`,2);
+  await expect.poll(sleeping).toBe(true);
+  expect(()=>query(`select public.claim_invite_link('${raced}','${guestId}',null,null)`)).toThrow(/alreadyMember/);
+  await joining;
+  expect(guestStanding(email)?.active).toBe(false);
  } finally { for(const context of contexts) await context.close(); }
 });
 

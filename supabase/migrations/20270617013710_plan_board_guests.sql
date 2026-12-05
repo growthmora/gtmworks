@@ -21,9 +21,11 @@ revoke all on public.company_guests from public, anon, authenticated, service_ro
 comment on table public.company_guests is 'A Guest of a Company: a person with no Role there, invited to Plan boards alone (#1371, ADR 0045).';
 
 -- Someone who becomes a Member of the Company, however they join, is a Guest there no longer: their Role is their
--- standing, and a later removal leaves them with none rather than a Guest standing again.
+-- standing, and a later removal leaves them with none rather than a Guest standing again. A claim of a Guest link takes the
+-- same lock on the Company and person (claim_invite_link), so of the two the later always sees the earlier.
 create function public.member_ends_guest() returns trigger language plpgsql security definer set search_path='' as $$
 begin
+ perform pg_advisory_xact_lock(hashtext(new.company_id::text),hashtext(new.person_id::text));
  update public.company_guests set removed_at=now() where company_id=new.company_id and person_id=new.person_id and removed_at is null;
  return null;
 end $$;
@@ -151,6 +153,9 @@ begin
   insert into public.people(id,name,language) values(person,btrim(person_name),language);
  end if;
  if link.kind='guest' then
+  -- Locked against the same person becoming a Member at once (member_ends_guest): each statement after the lock reads
+  -- what the other committed.
+  perform pg_advisory_xact_lock(hashtext(link.company_id::text),hashtext(person::text));
   if exists(select 1 from public.members m where m.company_id=link.company_id and m.person_id=person and m.removed_at is null) then
    raise exception 'alreadyMember' using errcode='23505'; end if;
   insert into public.company_guests(company_id,person_id,link_id) values(link.company_id,person,link.id)
