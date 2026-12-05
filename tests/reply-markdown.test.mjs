@@ -146,3 +146,15 @@ test('bold inside italic and italic inside bold are each read as both', () => {
  assert.deepEqual(words('**a *b***'), [{ kind: 'strong', children: [text('a '), em('b')] }]);
  assert.deepEqual(words('_a __b__ c_'), [{ kind: 'em', children: [text('a '), strong('b'), text(' c')] }]);
 });
+
+// Codex on #1573: a mark inside a code span, or one escaped, never closes the emphasis around it.
+test('a mark in a code span or escaped does not close the emphasis around it', () => {
+ const words = reply => parseReply(reply)[0].inline;
+ const code = value => ({ kind: 'code', text: value });
+ assert.deepEqual(words('**Use `**` for bold**'), [{ kind: 'strong', children: [text('Use '), code('**'), text(' for bold')] }]);
+ assert.deepEqual(words('*see `x*y` here*'), [{ kind: 'em', children: [text('see '), code('x*y'), text(' here')] }]);
+ assert.deepEqual(words('*a \\* b*'), [{ kind: 'em', children: [text('a * b')] }]);
+ assert.deepEqual(words('_a \\_ b_'), [{ kind: 'em', children: [text('a _ b')] }]);
+ // A backtick left open is a backtick: the marks after it still close.
+ assert.deepEqual(words('*a ` b*'), [{ kind: 'em', children: [text('a ` b')] }]);
+});
