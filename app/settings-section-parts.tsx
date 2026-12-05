@@ -62,23 +62,22 @@ export function UsagePart({slug,company,period,asked}:{slug:string,company:strin
   </>}</>;
 }
 
-// How each Agent learns, and what it learned (#28): the Agents and their mode choices the database holds (`stored`,
-// drawn with the page), then each Agent's mode and the Skills the Engine's learning graph marks, from its own Engine
-// profile. A read
-// that fails leaves the service's own refusal on the page, never an empty mode.
-export function LearningPart({slug,company,canManage,owner,stored,asked}:{slug:string,company:string,canManage:boolean,owner:boolean,stored:CompanyLearning|null,asked:number}) {
+// What each Agent learned (#28): the Agents the database holds (`stored`, drawn with the page), then the Skills the
+// Engine's learning graph marks, from each Agent's own Engine profile. Every Agent learns by itself (#1483), so no mode
+// is read. A read that fails leaves the service's own refusal on the page, never an empty list.
+export function LearningPart({slug,company,canManage,stored,asked}:{slug:string,company:string,canManage:boolean,stored:CompanyLearning|null,asked:number}) {
  const {t}=useI18n();
  const read=useSettingsPart<CompanyLearning>(partUrl(company,'learning'),asked,found);
  const data=read.data?.state==='found'?read.data:stored;
- return <LearningSection t={t} slug={slug} company={company} canManage={canManage} owner={owner} data={data??null} readAt={read.readAt||asked} reading={reading(read)}/>;
+ return <LearningSection t={t} slug={slug} canManage={canManage} data={data??null} reading={reading(read)}/>;
 }
 
 // One learned Skill's page (#181); a Skill this person has no page for opens Learning instead.
-export function SkillPagePart({slug,company,agent,skill,canManage,owner,stored,asked}:{slug:string,company:string,agent:string,skill:string,canManage:boolean,owner:boolean,stored:CompanyLearning|null,asked:number}) {
+export function SkillPagePart({slug,company,agent,skill,canManage,stored,asked}:{slug:string,company:string,agent:string,skill:string,canManage:boolean,stored:CompanyLearning|null,asked:number}) {
  const {t,language}=useI18n();
  const read=useSettingsPart<CompanySkillPage|null>(partUrl(company,'skillPage',{agent,skill}),asked,always);
  if(reading(read)) return <><Head title={skill}/><ReadingLine/></>;
- return read.data?<SkillPage t={t} slug={slug} rtl={language==='ar'} data={read.data}/>:<LearningPart slug={slug} company={company} canManage={canManage} owner={owner} stored={stored} asked={asked}/>;
+ return read.data?<SkillPage t={t} slug={slug} rtl={language==='ar'} data={read.data}/>:<LearningPart slug={slug} company={company} canManage={canManage} stored={stored} asked={asked}/>;
 }
 
 // Every Routine of every Agent the reader sees (#31), read from each Agent's own Engine profile; gtmworks keeps no copy.

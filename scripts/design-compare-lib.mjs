@@ -149,8 +149,9 @@ export const screens = {
   // #144. A chat with Ads whose Card is on the board (`th-meta`), with the corner pill "On the board". Built: a
   // Conversation with an Agent other than the main one whose first reply put its Card In progress (pass --built-path).
   'chat-on-board': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-meta"]' }, { waitFor: '.corner-pill' }] }, builtPath: null },
-  // Settings, Learning: the learning mode (#28). The reference also lists Youssef's rule for Ads as a learning suggestion;
-  // the rule record and the approval of a lesson are gone (#929), so the built page has neither.
+  // Settings, Learning (#28). The reference also offers the learning mode and lists Youssef's rule for Ads as a learning
+  // suggestion; every Agent learns by itself (#1483) and the rule record and the approval of a lesson are gone (#929), so
+  // the built page has neither.
   learning: { reference: { steps: [...settingsSection('learning'), { waitFor: '.ln-sugg' }] }, builtPath: '/c/rs-learning/settings?section=learning' },
   // Ads's page in Settings, saying when it was made and at whose request (#13). The reference also lists the rule it was
   // told; the built page has no Rules list (#929). Built: the fixture's Ads, which Lead made.

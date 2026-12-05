@@ -6,7 +6,7 @@ import { signIn } from './sign-in';
 // the Agent keeps it in its own memory; what the whole team shares is written in Company knowledge. RS Learning's
 // database is given what a previous release left: two rules Ads was told, one Contributor's rule waiting as a learning
 // suggestion with its item in "Waiting on you" for Omar, and the log rows they wrote, all written straight into it. The
-// table stays, unread: Ads's page has no Rules list, Learning shows the learning mode and no rule or lesson, "Waiting on
+// table stays, unread: Ads's page has no Rules list, Learning shows no rule or lesson (and no learning mode since #1483), "Waiting on
 // you" neither lists nor counts the suggestion, and since #1093 the database does not either, and the log rows read in
 // words.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -58,9 +58,10 @@ test('an Agent\'s page has no Rules list, though the database holds its rules',a
  }
 });
 
-test('Learning shows the learning mode and nothing about rules or lessons',async({page})=>{
+test('Learning shows nothing about rules or lessons',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=learning');
- await expect(page.getByRole('radiogroup',{name:'For the whole company'})).toBeVisible();
+ await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('heading',{name:'Learning',exact:true})).toBeVisible();
+ await expect(page.locator('#ln-h-rules')).toBeVisible();
  for(const gone of ['A rule it was told','Lessons for the whole company','Forget this','Bring it back',rule,later,suggestion]) await expect(page.getByText(gone)).toHaveCount(0);
  await expect(page.locator('#ln-h-lessons, .ln-rule-act')).toHaveCount(0);
  // No waiting badge beside Learning in Settings' list, though a suggestion is still in the database.
