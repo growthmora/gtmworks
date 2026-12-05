@@ -11,8 +11,9 @@ import { laneHermes } from './lane-hermes';
 
 const quote=(sql:string|number)=>`'${String(sql).replaceAll("'","''")}'`;
 
-// The approved reference's sidebar (#284): four entries, then the Agents with Lead first, then recent chats.
-const labels=["Chats","Marketing board","Numbers","Activity log"];
+// The approved reference's sidebar (#284): four entries, then the Agents with Lead first, then recent chats. The seed
+// has the Plan board Add-on on for RS Learning, so its entry follows them for every Role (#1367).
+const labels=["Chats","Marketing board","Numbers","Activity log","Plan board"];
 async function navLabels(page:import('@playwright/test').Page) {
  await openNavigation(page);
  return page.locator('.sidebar .sb-nav .sb-item').allInnerTexts();

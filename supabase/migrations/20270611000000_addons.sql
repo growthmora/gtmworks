@@ -152,14 +152,17 @@ end $$;
 
 -- Deleting the Company's data of a removed Add-on: its own act, confirmed by the Company's name typed again, and written
 -- in the Activity log. It is recorded for the Add-on, which deletes the Company's rows itself (public.addon_erasures):
--- gtmworks runs none of its code. Asking again while one waits records nothing more.
+-- gtmworks runs none of its code. Asking again while one waits moves its cutoff to now, so boards made since go too,
+-- and adds nothing to the log.
 create function public.delete_addon_data(c uuid, a text, typed text) returns boolean language plpgsql security definer set search_path='' as $$
 begin
  if auth.uid() is null or not public.is_company_owner(c) then raise exception 'addonNotAllowed' using errcode='42501'; end if;
  if a is null or a not in ('plan-board') then raise exception 'addonUnknown' using errcode='22023'; end if;
  if btrim(coalesce(typed,'')) is distinct from (select btrim(name) from public.companies where id=c) then raise exception 'addonDataNotConfirmed' using errcode='22023'; end if;
  if exists(select 1 from public.company_addons where company_id=c and addon=a and turned_on) then raise exception 'addonStillOn' using errcode='55000'; end if;
- if exists(select 1 from public.addon_erasures where company_id=c and addon=a and erased_at is null) then return true; end if;
+ -- Asked again while the Add-on has not yet erased: what the Company has now is asked of it, once in the Activity log.
+ update public.addon_erasures set requested_at=now(), requested_by=auth.uid() where company_id=c and addon=a and erased_at is null;
+ if found then return true; end if;
  insert into public.addon_erasures(company_id,addon,requested_by) values(c,a,auth.uid());
  perform public.log_addon(c,a,'addon_data_deleted',jsonb_build_object('private','owners'));
  return true;

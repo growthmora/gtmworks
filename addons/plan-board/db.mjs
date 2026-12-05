@@ -60,9 +60,14 @@ export function boardStore(url) {
    const client=await pool.connect();
    try {
     await client.query('begin');
-    const {rows}=await client.query("select id,company_id,requested_at from public.addon_erasures where addon='plan-board' and erased_at is null order by id for update skip locked");
+    const {rows}=await client.query("select id from public.addon_erasures where addon='plan-board' and erased_at is null order by id for update skip locked");
+    // A board whose insert began before the request may not have committed yet: the lock waits for every insert under
+    // way, so the delete below sees it.
+    if(rows.length) await client.query('lock table plan_board.boards in share mode');
     for(const row of rows) {
-     const gone=await client.query('delete from plan_board.boards where company_id=$1 and made_at<=$2',[row.company_id,row.requested_at]);
+     // The cutoff stays in Postgres, to the microsecond: a JavaScript Date would round it to the millisecond.
+     const gone=await client.query(`delete from plan_board.boards b using public.addon_erasures e
+      where e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at`,[row.id]);
      await client.query('update public.addon_erasures set erased_at=now(),boards=$2 where id=$1',[row.id,gone.rowCount??0]);
     }
     await client.query('commit');

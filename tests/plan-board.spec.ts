@@ -215,9 +215,12 @@ test('in Arabic the frame and the Add-on\'s page read right to left in Egyptian 
   await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
   await expect(inside(page).getByText('دورك هنا: مشاهد')).toBeVisible();
   await expect(inside(page).locator('#live')).toHaveText('متصل');
-  // The page starts from the right: the board's name stands at the right of its page.
-  const [name,body]=await Promise.all([inside(page).getByRole('heading',{name:'Content plan'}).boundingBox(),inside(page).locator('body').boundingBox()]);
-  expect(name!.x+name!.width).toBeGreaterThan(body!.x+body!.width*0.75);
+  // The page starts from the right: the link back to every board, which is as wide as its words, stands at the right of
+  // its page, and its left edge is past the middle.
+  const back=inside(page).getByRole('link',{name:'كل بوردات الخطة'});
+  const [link,body]=await Promise.all([back.boundingBox(),inside(page).locator('body').boundingBox()]);
+  expect(link!.x+link!.width).toBeGreaterThan(body!.x+body!.width*0.75);
+  expect(link!.x).toBeGreaterThan(body!.x+body!.width/2);
   await page.keyboard.press('?');
   await expect(inside(page).getByRole('dialog',{name:'اختصارات الكيبورد'})).toBeVisible();
   await page.screenshot({path:test.info().outputPath('plan-board-ar.png')});

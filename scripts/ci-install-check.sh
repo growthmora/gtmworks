@@ -1285,6 +1285,7 @@ db -c "insert into public.install_addons(addon,version,state) values('plan-board
  insert into plan_board.boards(company_id,name,made_by) select c.id,'Restore board',m.person_id from public.companies c
   join public.members m on m.company_id=c.id order by c.id, m.person_id limit 1;" > /dev/null \
   || fail 'a board of the Plan board Add-on before the backup'
+[[ $(db -c "select count(*) from plan_board.boards") == 1 ]] || fail 'the backup holds one board of the Plan board Add-on: its Company has a Member'
 sh scripts/install.sh backup || fail 'backup'
 first_archive=$(find backups -name '*.tgz' -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)
 [[ $(stat -c %a "$first_archive") == 600 ]] || fail 'private backup permissions'

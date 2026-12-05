@@ -56,7 +56,7 @@ cleanup() {
   if [ "$backup_stopped" = yes ]; then started_again || status=1; fi
   # Only an install that had an Engine folder before this run starts its Engines again: a run that refused, or a backup of
   # an install the previous release made, must never write .engines/first/.env itself (#378, C13).
-  if [ "$resume" = yes ]; then compose up -d --wait --wait-timeout 300 || status=1; if [ -f "$(engine_folder first)/.env" ]; then engines_up || status=1; fi; addons_again; fi
+  if [ "$resume" = yes ]; then compose up -d --wait --wait-timeout 300 || status=1; if [ -f "$(engine_folder first)/.env" ]; then engines_up || status=1; fi; addons_resume || status=1; fi
   # A run that stopped the worker for a gateway change and failed before the app started leaves it running again.
   if [ "$worker_stopped" = yes ]; then compose start worker || status=1; fi
   # It joins the network of every Engine that started, now that it runs (a restore or a failed update may have left it
@@ -1477,6 +1477,17 @@ addon_up() {
 addon_waiting() {
   addon_sql "/* installed addons */ select 'waiting' from public.install_addons where addon=:'addon' and state='requested'
     and exists (select 1 from public.company_addons where addon=:'addon' and turned_on);" "$1"
+}
+# After a backup, each Add-on the install has started again as it was: no build, pull or password, and nothing written on
+# its row. One that does not start is said, and the backup's run says it failed.
+addons_resume() {
+  resumed=0
+  for addon in plan-board; do
+    [ -n "$(addon_version "$addon" 2> /dev/null)" ] || continue
+    compose up -d --no-deps --wait --wait-timeout 300 "$addon" \
+      || { echo "The $addon Add-on did not start again after the backup: run sh scripts/install.sh." >&2; resumed=1; }
+  done
+  return "$resumed"
 }
 # Each Add-on the install has or an Administrator waits for, started from this run's files and its version recorded,
 # after the app is up. An Add-on that does not start is said and marked failed on its row, and gtmworks itself keeps
