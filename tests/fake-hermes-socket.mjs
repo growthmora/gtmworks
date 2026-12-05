@@ -91,6 +91,8 @@ export function chatSocket(settings,engine) {
   failReplay:0,
   // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
   beforeCreate:/** @type {Promise<unknown>|null} */(null),
+  // Called, and awaited, before the next session.history is answered: a test holds a read the holder is waiting on.
+  beforeHistory:/** @type {(()=>Promise<unknown>)|null} */(null),
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
   begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ chat.userRow=push(chat,{role:'user',content:text}); void play(chat,text); },
  };
@@ -365,6 +367,8 @@ export function chatSocket(settings,engine) {
    return ok(usageOf(chat)),true;
   }
   case 'session.history': {
+   const holding=state.beforeHistory; state.beforeHistory=null;
+   if(holding) await holding();
    const chat=chatOf(); if(!chat) return true;
    const messages=history(chat);
    return ok({count:messages.length,messages}),true;

@@ -454,6 +454,32 @@ test('Cancel stops the retry before it is sent, and leaves the person\'s message
  assert.equal(turnEvents(conversation,0)[0].turn,sent.turn);
 });
 
+test('a message sent or a Cancel while the retry reads the session lets it go: it cuts nothing and sends nothing',async()=>{
+ for(const act of ['send','cancel']) {
+  const conversation=randomUUID();
+  const {session}=await openTurns(connection,{conversation,session:null});
+  // Each its own words: the fake model keeps a limit's reset by the message's text.
+  await sendTurn({conversation,text:`LIMIT 1\nREPLY the retry of a ${act}`});
+  await ended(conversation);
+  const retry=turnEvents(conversation,0).at(-1).retry.turn;
+  // The reset comes and the retry reads the session's history; it is held there while the person acts.
+  let release=()=>{}; let reading=false;
+  fake.settings.chat.beforeHistory=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
+  await until(()=>reading,'the retry to read the session');
+  const next=act==='send'?await sendTurn({conversation,text:'REPLY the next one'}):null;
+  if(act==='cancel') assert.equal(await stopTurn({conversation,turn:retry}),'stopped');
+  release();
+  // The retry's end is read as it comes: the holder keeps the last two Turns' events.
+  let letGo=null;
+  await until(()=>(letGo??=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===retry)??null),'the retry to be let go');
+  if(next) await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===next.turn),'the next message to end');
+  assert.equal(letGo.outcome,'stopped',act);
+  assert.equal(scheduledRetry(conversation),null);
+  assert.deepEqual(rows(session),[`user REPLY the retry of a ${act}`,'assistant(failed_turn) Your request was not processed. Send it again if you still want me to carry it out.',
+   ...(next?['user REPLY the next one','assistant the next one']:[])],act);
+ }
+});
+
 test('a message sent while a retry waits lets the retry go: the new message is the Conversation\'s next Turn',async()=>{
  const conversation=randomUUID();
  await openTurns(connection,{conversation,session:null});
