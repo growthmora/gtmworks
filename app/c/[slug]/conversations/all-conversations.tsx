@@ -22,6 +22,13 @@ const subscribe=()=>()=>{};
 const searchPause=250;
 // How long a page whose Runs are not read yet waits before it is read again (#1601).
 const settlePause=1000;
+// The rows shown: a page of the server's, or pages joined by Show more (`extended`).
+type ShownPage=ConversationPage&{extended?:boolean};
+// A list extended by Show more keeps its rows when its Runs are read: each row takes the status read for it (#1601).
+const settled=(shown:ShownPage,found:ConversationPage):ShownPage=>{
+ const fresh=new Map(found.items.map(item=>[item.id,item]));
+ return {...shown,settling:found.settling,items:shown.items.map(item=>{ const read=fresh.get(item.id); return read?{...item,status:read.status}:item; })};
+};
 // The order chosen is the person's own, kept in their browser only (#1495): keyed by them, so another account signed in
 // in the same browser keeps its own. A browser that keeps nothing (a private window) starts from Updated each time.
 const sortKey=(person:string)=>`gtmworks:conversations-sort:${person}`;
@@ -42,7 +49,7 @@ const choicesOf=(asked:Asked)=>({...asked.filters,sort:asked.sort,q:asked.q});
 // its row's menu exports it and deletes it (#1261). Every row is a Conversation: Channels left (#923).
 export default function AllConversations({slug,company,person,tab,counts,first,conversationListPage}:{slug:string,company:string,person:string,tab:ConversationTab,counts:ConversationCounts|null,first:ConversationPage|null,conversationListPage:ListPageReader}) {
  const {t,language}=useI18n();
- const [page,setPage]=useState<ConversationPage|null>(first);
+ const [page,setPage]=useState<ShownPage|null>(first);
  const [asked,setAsked]=useState<Asked>({show:tab,filters:noFilters,sort:'updated',q:''});
  // What the rows shown answer (the server's first page answers nothing asked): "Show more" extends only a page of what is
  // asked now.
@@ -94,20 +101,21 @@ export default function AllConversations({slug,company,person,tab,counts,first,c
  // The server's page read again (an archive or a restore from the sidebar or a chat's head refreshes it): the list
  // follows it, and what is asked is asked again, so a row that changed list elsewhere leaves this one.
  const [served,setServed]=useState(first);
- const [reread,setReread]=useState<Asked|null>(null);
+ // Each page taken in asks again, even with the same choices: a new request each time (#1601).
+ const [reread,setReread]=useState<{asked:Asked}|null>(null);
  const plain=(value:Asked)=>value.show===tab&&!value.q.trim()&&!filtersOn(value.filters)&&value.sort==='updated';
  // A page read for another list (a link to it, or the address Show wrote) is that Show, with the filters, the order and the
  // search kept.
  if(served!==first) {
   const asking:Asked=asked.show===tab?asked:{...asked,show:tab};
   setServed(first); if(asking!==asked) { setAsked(asking); setSelected(null); }
-  if(plain(asking)) { setPage(first); setShownFor(asking); } else setReread(asking);
+  if(plain(asking)) { setPage(first); setShownFor(asking); } else setReread({asked:asking});
  }
  // A read asked before the server's page was taken in answers nothing now (#1601).
  const adopted=useRef(first);
  useEffect(()=>{ if(adopted.current===served) return; adopted.current=served; ++ask.current; },[served]);
- useEffect(()=>{ if(!reread) return; const mine=++ask.current;
-  void conversationListPage(company,reread.show,choicesOf(reread),null).catch(()=>null).then(found=>{ if(mine===ask.current) { setPage(found); setShownFor(reread); } });
+ useEffect(()=>{ if(!reread) return; const mine=++ask.current; const asking=reread.asked;
+  void conversationListPage(company,asking.show,choicesOf(asking),null).catch(()=>null).then(found=>{ if(mine===ask.current) { setPage(found); setShownFor(asking); } });
  },[reread,company,conversationListPage]);
  // A page drawn while a Run it holds was not read yet is read again a moment later with the same choices, so "Waiting
  // on you" arrives without a reload (#1601); a few times at most while the Engine has not answered, and never over a
@@ -121,7 +129,7 @@ export default function AllConversations({slug,company,person,tab,counts,first,c
   const timer=window.setTimeout(()=>{
    if(mine!==ask.current) return;
    void conversationListPage(company,asking.show,choicesOf(asking),null).catch(()=>null)
-    .then(found=>{ if(found&&mine===ask.current) setPage(shown=>shown===seen?found:shown); });
+    .then(found=>{ if(found&&mine===ask.current) setPage(shown=>shown!==seen?shown:!seen.extended?found:settled(seen,found)); });
   },settlePause);
   return ()=>window.clearTimeout(timer);
  },[page,shownFor,company,conversationListPage]);
@@ -152,7 +160,7 @@ export default function AllConversations({slug,company,person,tab,counts,first,c
   if(!next) { toast(t('allConversationsFailed'),{icon:'x'}); return; }
   // A page read from the start again (the order moved meanwhile) brings rows already shown: each is shown once (#1601).
   setPage(shown=>{ if(!shown||shown.next!==after) return shown; const have=new Set(shown.items.map(item=>item.id));
-   return {...next,items:[...shown.items,...next.items.filter(item=>!have.has(item.id))]}; });
+   return {...next,extended:true,items:[...shown.items,...next.items.filter(item=>!have.has(item.id))]}; });
  };
  // Show is one more choice: it keeps the filters, the order and the search, and the address says which list is open, so a
  // reload or a link opens it again.

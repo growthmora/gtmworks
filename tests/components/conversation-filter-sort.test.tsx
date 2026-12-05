@@ -120,3 +120,36 @@ test('a page drawn before a Run was read is read again with the same choices, an
  await expect.element(screen.getByText('Waiting on you', { exact: true }), { timeout: 5000 }).toBeVisible();
  expect(listPage).toHaveBeenCalledWith(company, 'current', expect.objectContaining({ sort: 'updated' }), null);
 });
+
+test('a list extended with Show more keeps its rows when its Runs are read again (#1601)', async () => {
+ // The server's first page holds two rows and its Runs are not read yet; every read of the first page holds two rows too.
+ const firstTwo = (): ConversationPage => { const whole = pageOf({}); return { ...whole, items: whole.items.slice(0, 2), next: { id: 'cv-stock', at: list[1].at, created: list[1].created, tokens: list[1].tokens, archived: false }, settling: true }; };
+ // Read again, the emails Conversation's Run is found waiting on Nour.
+ const readAgain = (): ConversationPage => { const page = firstTwo(); return { ...page, items: page.items.map(item => item.id === 'cv-emails' ? { ...item, status: 'waiting' as const } : item) }; };
+ listPage.mockImplementation(async (_company, _tab, _asked, after) => after ? { ...pageOf({}), items: pageOf({}).items.slice(2), next: null, settling: true } : readAgain());
+ const screen = await render(<LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" counts={{ current: 4, archived: 0 }} first={firstTwo()} conversationListPage={listPage}/></main></div></LanguageProvider>);
+ await screen.getByRole('button', { name: 'Show more' }).click();
+ await vi.waitFor(() => expect(titles()).toHaveLength(4));
+ // The read of the first page again, a moment later, gives each row its status and leaves the rows Show more brought.
+ await vi.waitFor(() => expect(screen.getByText('Waiting on you', { exact: true }).all()).toHaveLength(2), { timeout: 5000 });
+ expect(titles()).toEqual(['Launch-week emails', 'Stockist outreach list', 'Shelf photos', 'The brewing reel']);
+});
+
+test('each server page taken in while filters are on asks again, so the newest read lands (#1601)', async () => {
+ const screen = await draw();
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ await screen.getByRole('dialog', { name: 'Filter conversations' }).getByRole('checkbox', { name: /Juno/ }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos']));
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ // Two archives elsewhere refresh the server's page twice while the first read of it is still out.
+ let answer: (page: ConversationPage) => void = () => {};
+ const answers: ((page: ConversationPage) => void)[] = [];
+ listPage.mockImplementation(() => new Promise<ConversationPage>(done => { answers.push(done); answer = done; }));
+ await screen.rerender(tree('p-nour', 'first'));
+ await vi.waitFor(() => expect(answers).toHaveLength(1));
+ await screen.rerender(tree('p-nour', 'first'));
+ await vi.waitFor(() => expect(answers).toHaveLength(2));
+ const { items, ...view } = pageOf({ agents: ['a-juno'] });
+ answer({ ...view, items: items.filter(item => item.id === 'cv-shelf') });
+ await vi.waitFor(() => expect(titles()).toEqual(['Shelf photos']));
+});
