@@ -85,13 +85,14 @@ body.dragging { cursor: grabbing; user-select: none; }
 @media (max-width: 640px) { body { padding: var(--pb-space-md); } .list, .add-list { flex-basis: 85vw; } }
 
 /* Who is on the board and who sees it (#1370): the visibility menu and the Share dialog beside the board's name. */
+/* The menu opens over the Share dialog, so its choices can be picked while the dialog is open where the two overlap. */
 select { font: inherit; color: inherit; background: var(--pb-surface); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-md); padding: 4px var(--pb-space-sm); }
 select:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
 .make select { flex: 0 0 auto; }
 .board-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-sm); position: relative; }
 .visibility-text { color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
 .visibility-button, .ask-button { font-size: var(--pb-fs-sm); }
-.visibility-menu { position: absolute; inset-block-start: calc(100% + var(--pb-space-xs)); inset-inline-start: 0; z-index: 6; display: grid; width: min(320px, 90vw); padding: var(--pb-space-xs); border-radius: var(--pb-radius-md); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
+.visibility-menu { position: absolute; inset-block-start: calc(100% + var(--pb-space-xs)); inset-inline-start: 0; z-index: 8; display: grid; width: min(320px, 90vw); padding: var(--pb-space-xs); border-radius: var(--pb-radius-md); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
 .visibility-menu[hidden] { display: none; }
 .visibility-menu button { display: grid; gap: 2px; border: 0; background: none; text-align: start; padding: var(--pb-space-sm); }
 .visibility-menu button[aria-checked="true"] { background: var(--pb-active); }

@@ -379,7 +379,13 @@ for(const when of ['before the change was sent','while the change was on its way
    if(when==='before the change was sent') {
     await board.getByRole('button',{name:en.share}).click();
     await readPrivate();
-    await changeTo();
+    // Opened over the Share dialog, every choice of the menu is on top where the two overlap, so it can be picked.
+    await board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPrivate)}).click();
+    expect(await board.locator('.visibility-menu').evaluate(menu=>[...menu.querySelectorAll('button')].map(choice=>{
+     const box=choice.getBoundingClientRect();
+     return choice.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
+    }))).toEqual([true,true,true]);
+    await board.getByRole('menuitemradio',{name:new RegExp(en.visibilityPublic)}).click();
    } else {
     await changeTo();
     await board.getByRole('button',{name:en.share}).click();
