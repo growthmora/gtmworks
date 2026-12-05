@@ -71,6 +71,58 @@ div.composer { padding: var(--pb-space-sm) var(--pb-space-sm) 0; }
 .composer textarea { box-shadow: var(--pb-shadow-card); border-color: transparent; }
 .composer .close { border: 0; background: none; font-size: var(--pb-fs-xl); line-height: 1; padding: 0 var(--pb-space-sm); color: var(--pb-text-3); }
 
+/* The list menu (#1380): its acts, then a panel per act with its Back button. */
+.list-menu { gap: 1px; }
+.list-menu .menu-title { margin: var(--pb-space-xs) var(--pb-space-sm); font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
+.list-menu hr { width: 100%; margin: var(--pb-space-xs) 0; border: 0; border-block-start: 1px solid var(--pb-hairline); }
+.list-menu .check[aria-checked="true"]::after { content: " ✓"; }
+.swatches { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); padding: 0 var(--pb-space-sm) var(--pb-space-xs); }
+.swatches .menu-title { flex-basis: 100%; margin-inline: 0; }
+.list-menu .swatch { width: 28px; height: 20px; padding: 0; border-radius: var(--pb-radius-sm); background: var(--list-hue, var(--pb-column)); border: 1px solid var(--pb-hairline); }
+.list-menu .swatch:hover { background: var(--list-hue, var(--pb-hover)); opacity: .85; }
+.list-menu .swatch[aria-checked="true"] { outline: 2px solid var(--pb-text-1); outline-offset: 1px; }
+.list-menu .swatch[data-colour="none"] { background: linear-gradient(to bottom right, transparent 45%, var(--pb-text-3) 45% 55%, transparent 55%), var(--pb-pane); }
+.panel-head { display: flex; align-items: center; gap: var(--pb-space-xs); }
+.panel-head .menu-title { margin: 0; font-size: var(--pb-fs-sm); color: var(--pb-text-1); font-weight: var(--pb-fw-semibold); }
+.list-menu .back { flex: none; padding: 4px var(--pb-space-sm); color: var(--pb-text-2); }
+.panel-body { display: grid; gap: var(--pb-space-sm); padding: var(--pb-space-sm); }
+.panel-body label { font-size: var(--pb-fs-sm); color: var(--pb-text-2); }
+.panel-body p { margin: 0; font-size: var(--pb-fs-sm); }
+.panel-body select { font: inherit; color: inherit; background: var(--pb-pane); border: 1px solid var(--pb-border-1); border-radius: var(--pb-radius-md); padding: 6px var(--pb-space-sm); width: 100%; }
+.list-menu .panel-body button.primary, .list-menu .panel-body button.danger { justify-self: start; padding: 4px var(--pb-space-md); }
+.list-menu .panel-body button.primary { background: var(--pb-primary); }
+.list-menu .panel-body button.primary:hover { background: var(--pb-primary-hover); }
+.list-menu .panel-body button.danger { background: var(--pb-danger); color: var(--pb-on-primary); font-weight: var(--pb-fw-semibold); }
+.choices { display: grid; gap: 1px; }
+.choices button { overflow-wrap: anywhere; }
+.hint-line { color: var(--pb-text-3); }
+
+/* What is set on a list: its colour, its pinned and watched marks, its count against its card limit. */
+.list[data-colour="green"], .swatch[data-colour="green"] { --list-hue: var(--pb-colour-green); }
+.list[data-colour="amber"], .swatch[data-colour="amber"] { --list-hue: var(--pb-colour-amber); }
+.list[data-colour="red"], .swatch[data-colour="red"] { --list-hue: var(--pb-colour-red); }
+.list[data-colour="violet"], .swatch[data-colour="violet"] { --list-hue: var(--pb-colour-violet); }
+.list[data-colour="blue"], .swatch[data-colour="blue"] { --list-hue: var(--pb-colour-blue); }
+.list[data-colour="sky"], .swatch[data-colour="sky"] { --list-hue: var(--pb-colour-sky); }
+.list[data-colour="teal"], .swatch[data-colour="teal"] { --list-hue: var(--pb-colour-teal); }
+.list[data-colour="rose"], .swatch[data-colour="rose"] { --list-hue: var(--pb-colour-rose); }
+.list[data-colour="indigo"], .swatch[data-colour="indigo"] { --list-hue: var(--pb-colour-indigo); }
+.list[data-colour="slate"], .swatch[data-colour="slate"] { --list-hue: var(--pb-colour-slate); }
+.list[data-colour] { background: color-mix(in oklch, var(--list-hue) 16%, var(--pb-column)); box-shadow: inset 0 3px 0 var(--list-hue); }
+.mark, .count { flex: none; font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
+.count.limit { padding: 0 6px; border-radius: var(--pb-radius-full); background: var(--pb-btn2); }
+.list.over-limit .count.limit { background: var(--pb-danger); color: var(--pb-on-primary); font-weight: var(--pb-fw-semibold); }
+.list.over-limit { outline: 2px solid var(--pb-danger); outline-offset: -2px; }
+.limit-note { margin: 0 var(--pb-space-sm) var(--pb-space-xs); font-size: var(--pb-fs-sm); color: var(--pb-danger); font-weight: var(--pb-fw-medium); }
+/* A pinned list stays at the board's start while it scrolls, each after the pinned ones before it. */
+.list.pinned { position: sticky; inset-inline-start: calc(var(--pin-index, 0) * (var(--pb-list-width) + var(--pb-space-md))); z-index: 2; box-shadow: var(--pb-shadow-card); }
+.list.pinned[data-colour] { box-shadow: inset 0 3px 0 var(--list-hue), var(--pb-shadow-card); }
+/* A collapsed list: a narrow strip with its name running down it and its count. */
+.list.collapsed { flex: 0 0 auto; width: auto; max-height: calc(100vh - 160px); padding: 0; }
+.expand { display: flex; flex-direction: column; align-items: center; gap: var(--pb-space-sm); width: 44px; min-height: 160px; padding: var(--pb-space-sm) 0; border: 0; background: none; cursor: grab; }
+.expand:hover { background: var(--pb-hover); }
+.expand-name { writing-mode: vertical-rl; font-weight: var(--pb-fw-semibold); overflow-wrap: anywhere; max-height: calc(100vh - 220px); overflow: hidden; }
+
 /* While a list or a Plan card is dragged: where it will land stays as a hollow, and the carried one leans. */
 .is-drag-src { opacity: .35; box-shadow: inset 0 0 0 1px var(--pb-border-1); }
 .ghost { position: fixed; inset-block-start: 0; inset-inline-start: 0; left: 0; right: auto; margin: 0; z-index: 10; pointer-events: none; box-shadow: var(--pb-shadow-modal); cursor: grabbing; list-style: none; transform-origin: 50% 30%; }
