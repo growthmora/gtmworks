@@ -158,3 +158,13 @@ test('a mark in a code span or escaped does not close the emphasis around it', (
  // A backtick left open is a backtick: the marks after it still close.
  assert.deepEqual(words('*a ` b*'), [{ kind: 'em', children: [text('a ` b')] }]);
 });
+
+test('a mark inside a link, an image or a web address does not close the emphasis around it', () => {
+ const words = reply => parseReply(reply)[0].inline;
+ const link = (href, value) => ({ kind: 'link', href, children: [text(value)] });
+ assert.deepEqual(words('*Click [here](https://example.com/a*b) now*'), [{ kind: 'em', children: [text('Click '), link('https://example.com/a*b', 'here'), text(' now')] }]);
+ assert.deepEqual(words('*see [a*b](https://example.com) now*'), [{ kind: 'em', children: [text('see '), link('https://example.com', 'a*b'), text(' now')] }]);
+ assert.deepEqual(words('*a ![b*c](x.png) d*'), [{ kind: 'em', children: [text('a b*c d')] }]);
+ assert.deepEqual(words('*go <https://example.com/a*b> now*'), [{ kind: 'em', children: [text('go '), link('https://example.com/a*b', 'https://example.com/a*b'), text(' now')] }]);
+ assert.deepEqual(words('*go https://example.com/a*b now*'), [{ kind: 'em', children: [text('go '), link('https://example.com/a*b', 'https://example.com/a*b'), text(' now')] }]);
+});
