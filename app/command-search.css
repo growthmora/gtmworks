@@ -1,0 +1,76 @@
+/* The one search box (#1476): design-reference-conversation/2-commands-skills-search.html, .pal, as approved. The
+   browser's modal dialog: a 640px box 88px from the top over the scrim; on a phone (the product's 767px rule) a full
+   sheet with Cancel. Only tokens; motion stops under reduced motion. */
+.gw.pal {
+  position: fixed; inset: 88px 24px auto; margin: 0 auto; padding: 0; width: min(640px, calc(100% - 48px)); max-width: none;
+  max-height: min(560px, calc(100% - 112px)); overflow: hidden; border-radius: var(--gw-r-lg); background: var(--gw-bg-pane);
+  border: 0.5px solid var(--gw-border-2); box-shadow: var(--gw-shadow-modal); color: var(--gw-text-1); font-family: var(--gw-font);
+}
+.gw.pal[open] { display: flex; flex-direction: column; animation: gw-rise var(--gw-dur) var(--gw-ease-out); }
+.gw.pal::backdrop { background: var(--gw-bg-scrim); animation: gw-fade-in var(--gw-dur) var(--gw-ease-out); }
+.gw.pal .pal__in-box { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.gw.pal .pal__top { display: flex; align-items: center; gap: 10px; min-height: 56px; padding-inline: 16px 12px; border-bottom: 0.5px solid var(--gw-border-3); }
+.gw.pal .pal__sic { display: inline-flex; flex: none; color: var(--gw-text-2); }
+.gw.pal .pal__in {
+  flex: 1 1 0; min-width: 0; height: 56px; margin: 0; padding: 0; border: 0; outline: 0; background: transparent; box-shadow: none;
+  font: inherit; font-size: var(--gw-fs-msg); color: var(--gw-text-1);
+}
+.gw.pal .pal__in::placeholder { color: var(--gw-text-4); opacity: 1; }
+.gw.pal .pal__cancel { display: none; }
+.gw.pal .pal__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 8px; }
+.gw.pal .pal__label { margin: 0; padding: 10px 8px 4px; font-size: var(--gw-fs-xs); line-height: 1.5; font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
+.gw.pal .pal__item {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 8px; border-radius: var(--gw-r-sm); cursor: pointer;
+  font-size: var(--gw-fs-base); line-height: 1.4; color: var(--gw-text-1); text-align: start;
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), transform var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw.pal .pal__item:active { transform: scale(0.985); }
+.gw.pal .pal__item[aria-selected="true"] { background: var(--gw-bg-hover); }
+.gw.pal .pal__ic { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
+.gw.pal .pal__ic svg { width: 16px; height: 16px; }
+.gw.pal .pal__t { flex: 1 1 0; min-width: 0; display: grid; }
+.gw.pal .pal__t > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw.pal .pal__end { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); white-space: nowrap; }
+.gw.pal .pal__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw.pal .pal__go { visibility: hidden; }
+.gw.pal .pal__item[aria-selected="true"] .pal__go { visibility: visible; }
+.gw.pal .pal__note { margin: 0; padding: 12px 8px 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw.pal .pal__empty { display: grid; justify-items: start; gap: 8px; padding: 24px 12px 16px; }
+.gw.pal .pal__empty strong { font-size: var(--gw-fs-base); line-height: 1.5; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw.pal .pal__empty p { margin: 0; max-width: 480px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
+.gw.pal .pal__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.gw.pal .pal__ask {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; max-width: 100%; padding: 0 12px; flex: none; border: 0;
+  border-radius: var(--gw-r-full); background: var(--gw-btn2-bg); outline: 1px solid var(--gw-btn2-ring); outline-offset: -1px; cursor: pointer;
+  color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); line-height: 1; white-space: nowrap;
+}
+.gw.pal .pal__ask > span { overflow: hidden; text-overflow: ellipsis; }
+.gw.pal .pal__ask svg { width: 14px; height: 14px; flex: none; }
+.gw.pal .pal__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 10px 16px; border-top: 0.5px solid var(--gw-border-3); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw.pal .pal__foot > span { display: inline-flex; align-items: center; gap: 6px; }
+.gw.pal .pal__foot > .od-fill { flex: 1 1 0; }
+/* A match: the typed letters in semibold and underlined, so it never depends on colour. */
+.gw.pal .hl { background: none; color: inherit; font-weight: var(--gw-fw-semibold); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.gw.pal .kbd {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; flex: none;
+  border-radius: var(--gw-r-xs); box-sizing: border-box; background: var(--gw-bg-tertiary); border: 0.5px solid var(--gw-border-2);
+  font-family: var(--gw-font); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 1; color: var(--gw-text-2); white-space: nowrap;
+}
+.gw.pal .pal__foot .kbd + .kbd { margin-inline-start: -2px; }
+@media (hover: hover) {
+  .gw.pal .pal__item:hover { background: var(--gw-bg-hover); }
+  .gw.pal .pal__ask:hover { background: var(--gw-btn2-hover); }
+}
+@media (max-width: 767px) {
+  .gw.pal { inset: 0; width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
+  .gw.pal[open] { animation: gw-sheet-in var(--gw-dur-slow) var(--gw-ease-out); }
+  .gw.pal .pal__top { padding-inline: 16px 4px; }
+  .gw.pal .pal__cancel { display: inline-flex; min-height: 44px; }
+  .gw.pal .pal__item { min-height: 52px; }
+  .gw.pal .wide-only { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gw.pal[open], .gw.pal::backdrop { animation: none; }
+  .gw.pal .pal__item { transition: none; }
+  .gw.pal .pal__item:active { transform: none; }
+}

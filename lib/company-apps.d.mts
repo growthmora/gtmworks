@@ -7,9 +7,9 @@ export type UsageModel={model:string,input:number,output:number,sessions:number}
 export type AgentsUsage={agents:{id:string,name:string}[],input:number|null,output:number|null,sessions:number|null,models:UsageModel[]|null};
 export function readCompanyUsage(db:SupabaseClient,request:{company:string,days:number}):Promise<AgentsUsage[]|null>;
 export function readCompaniesUsage(db:SupabaseClient,request:{companies:string[],days:number}):Promise<(AgentsUsage[]|null)[]>;
-export type AgentTool={key:string,name:string,mark:string,state:'connected'|'attention'|'unchecked'|'turnedOff'|'missing'|'checking'};
+export type AgentTool={key:string,name:string,mark:string,state:'connected'|'waiting'|'attention'|'unchecked'|'turnedOff'|'missing'|'checking'};
 export function readAgentTools(db:SupabaseClient,request:{company:string,agent:string,test?:boolean,cause?:(cause:string)=>void}):Promise<AgentTool[]|null>;
-export function testAgentTool(db:SupabaseClient,request:{company:string,agent:string,app:string}):Promise<{state:'connected'|'attention'|'unchecked',reason?:string}|null>;
+export function testAgentTool(db:SupabaseClient,request:{company:string,agent:string,app:string}):Promise<{state:'connected'|'waiting'|'attention'|'unchecked',reason?:string}|null>;
 export const uuid:RegExp;
 export const callbackOf:(key:string)=>string;
 export const badToken:(token:unknown)=>boolean;

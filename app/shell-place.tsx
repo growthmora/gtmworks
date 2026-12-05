@@ -48,7 +48,8 @@ export function ShellPlace({lead,chatAgents,children}:Known&{children:ReactNode}
  const [marked,setMarked]=useState<{key:string,marks:Marks}|null>(null);
  const at=useMemo(()=>placeOf(key.split('/')),[key]);
  const marks=marked?.key===key?marked.marks:{};
- const agent=at.agent??marks.agent??(at.section==='chat'?lead:at.conversation?chatAgents[at.conversation]:undefined);
+ // What the page names comes first: an empty chat whose chip picked another Agent is that Agent's page now (#1476).
+ const agent=marks.agent??at.agent??(at.section==='chat'?lead:at.conversation?chatAgents[at.conversation]:undefined);
  const {section,conversation}=at, card=marks.card;
  // The same place keeps the same object, so a page naming what the Shell already knew redraws nothing.
  const place=useMemo<Place>(()=>({section,agent,conversation,card,chat:chatSections.has(section)}),[section,agent,conversation,card]);

@@ -1,4 +1,3 @@
-import { i18n, counted } from '../lib/i18n.mjs';
 import { test, expect, freshSeed, type Page, laneRowsAsync } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -103,7 +102,7 @@ async function apply(page:Page,id:string,over:string[]) {
  await page.locator('#md-fallback-apply').click();
  const dialog=page.locator('dialog.cf-dlg');
  await expect(dialog).toBeVisible();
- await expect(dialog).toContainText(i18n('en').t(...counted('settingsFallbackConfirmOver',over.length)));
+ await expect(dialog).toContainText(`${['One agent holds','Two agents hold'][over.length-1]} another fallback model. Applying writes over it:`);
  expect(await dialog.locator('.cf-row').allTextContents()).toEqual(over);
  return dialog;
 }

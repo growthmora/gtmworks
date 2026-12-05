@@ -42,7 +42,12 @@ def add(tool: str, session_id: str, person: str, agent_profile: str, agent_name:
                         old_chars, new_chars, time.time()))
             db.execute("DELETE FROM agent_acts WHERE id NOT IN (SELECT id FROM agent_acts ORDER BY at DESC LIMIT ?)", (KEEP,))
     finally:
-        db.close()
+        # A raise from here on means the act is not kept: the tool then says its Activity log line is missing (#1447).
+        # Closing after the commit cannot undo it, so a close that fails is never taken for a write that failed.
+        try:
+            db.close()
+        except Exception:  # noqa: BLE001 - the act is already committed or already rolled back
+            pass
     return act
 
 
