@@ -43,17 +43,17 @@ export const visitorPath=new RegExp(`^/(?:b/${uuid.source.slice(1,-1)}|api/board
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
 // the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every
-// read and write of a file; the Add-on keeps who may read each and tells the gate, by these headers, what to do. The Add-on
-// reaches its own schema alone.
+// store and read of a file; the Add-on keeps who may read each and tells the gate, by these headers, what to do.
 //
 // - A page sends a file as the body of a POST, its name in `uploadHeader` (URI-encoded) and its type as the request's
-//   type. The gate stores it in the Company's folder under a new id, at most `largestFile`, then passes the request on
-//   with no body and the file's id, size and type in `fileHeaders`; when the Add-on refuses it (any answer but 2xx), the
-//   gate deletes the file again.
+//   type. The gate lists the file on public.plan_board_file_drops under a new id, stores it in the Company's folder, at
+//   most `largestFile`, then passes the request on with no body and the file's id, size and type in `fileHeaders`. The
+//   Add-on takes the file off that list in the transaction that makes its row (`takeFile` in db.mjs); a file it does not
+//   take is deleted (by the gate at once when the Add-on refuses it, else by gtmworks's worker a minute later).
 // - An answer of the Add-on that names a file in `fileHeaders.send` is that file: the gate sends it from the Company's
 //   folder in the answer's place, with the type and disposition the Add-on wrote.
-// - An answer that names files in `fileHeaders.drop` (ids, comma-separated) has deleted their rows: the gate deletes the
-//   files from the Company's folder.
+// - A row that names a file, deleted, lists its file on public.plan_board_file_drops in the same transaction, and
+//   gtmworks's worker deletes it from the Company's folder.
 /** The header a page names the file it sends in. */
 export const uploadHeader='x-plan-board-upload';
 /**
@@ -61,16 +61,12 @@ export const uploadHeader='x-plan-board-upload';
  * else for no one, so it refuses it before keeping anything.
  */
 export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/attachments|me/stickers)$`,'i');
-/** The gate's headers about files: on a request it passes on (`stored`, `size`, `type`, `since`), and on an answer (`send`, `drop`). */
+/** The gate's headers about files: on a request it passes on (`stored`, `size`, `type`), and on an answer (`send`). */
 export const fileHeaders=Object.freeze({
  stored:'x-gtmworks-file',
  size:'x-gtmworks-file-size',
  type:'x-gtmworks-file-type',
- // When the gate began storing it, by its clock: the Add-on takes no file stored before a request to delete the Company's
- // Plan board data, which gtmworks's worker deletes with every file of the Company stored up to the request.
- since:'x-gtmworks-file-since',
  send:'x-plan-board-send-file',
- drop:'x-plan-board-drop-files',
 });
 /** The largest file a page may send: 10 MiB, as the bucket holds (supabase/migrations/20270617013750_plan_board_files.sql). */
 export const largestFile=10*1024*1024;

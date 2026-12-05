@@ -142,11 +142,10 @@ const largestBody=64*1024;
  */
 function storedOf(request) {
  const id=request.headers[fileHeaders.stored], size=Number(request.headers[fileHeaders.size]), type=request.headers[fileHeaders.type];
- const since=new Date(String(request.headers[fileHeaders.since]??''));
- if(typeof id!=='string'||!uuid.test(id)||!Number.isSafeInteger(size)||size<0||typeof type!=='string'||Number.isNaN(since.getTime())) return null;
+ if(typeof id!=='string'||!uuid.test(id)||!Number.isSafeInteger(size)||size<0||typeof type!=='string') return null;
  let name='';
  try { name=decodeURIComponent(String(request.headers[uploadHeader]??'')); } catch { name=''; }
- return {stored:{id:id.toLowerCase(),size,type,since:since.toISOString()},name};
+ return {stored:{id:id.toLowerCase(),size,type},name};
 }
 /**
  * How a file is answered (#1375): the gate sends it from storage in this answer's place. An image (not drawn as a page:
@@ -254,10 +253,7 @@ const routes=[
   return [201,await store.attach(by,card,{url:body.url,name:body.name})];
  }],
  ['PATCH',new RegExp(`^/api/attachments/${id}$`,'i'),async(store,by,[attachment],request)=>[200,await store.renameAttachment(by,attachment,await bodyOf(request))]],
- ['DELETE',new RegExp(`^/api/attachments/${id}$`,'i'),async(store,by,[attachment])=>{
-  const {card,drop}=await store.deleteAttachment(by,attachment);
-  return [200,card,drop.length?{[fileHeaders.drop]:drop.join(',')}:{}];
- }],
+ ['DELETE',new RegExp(`^/api/attachments/${id}$`,'i'),async(store,by,[attachment])=>[200,await store.deleteAttachment(by,attachment)]],
  ['PUT',new RegExp(`^/api/cards/${id}/cover$`,'i'),async(store,by,[card],request)=>[200,await store.setCover(by,card,await bodyOf(request))]],
  ['DELETE',new RegExp(`^/api/cards/${id}/cover$`,'i'),async(store,by,[card])=>[200,await store.setCover(by,card,null)]],
  ['POST',new RegExp(`^/api/cards/${id}/stickers$`,'i'),async(store,by,[card],request)=>[201,await store.placeSticker(by,card,await bodyOf(request))]],
@@ -266,10 +262,7 @@ const routes=[
  // The stickers a person uploaded: theirs alone. A Viewer places no sticker, so uploads none.
  ['GET',/^\/api\/me\/stickers$/,async(store,by)=>[200,await store.myStickers(by)]],
  ['POST',/^\/api\/me\/stickers$/,async(store,by,_,request)=>[201,await store.uploadSticker(by,storedOf(request)?.stored??null)]],
- ['DELETE',new RegExp(`^/api/me/stickers/${id}$`,'i'),async(store,by,[sticker])=>{
-  const {id:gone,drop}=await store.deleteSticker(by,sticker);
-  return [200,{id:gone},{[fileHeaders.drop]:drop.join(',')}];
- }],
+ ['DELETE',new RegExp(`^/api/me/stickers/${id}$`,'i'),async(store,by,[sticker])=>[200,await store.deleteSticker(by,sticker)]],
  // A person's own colour-blind mode: theirs alone, so a Viewer sets it too.
  ['PUT',/^\/api\/me\/settings$/,async(store,by,_,request)=>[200,await store.changeSettings(by,await bodyOf(request))],true],
 ];

@@ -7,7 +7,7 @@
   },
   "plan_board_file_drops": {
    "group": "people",
-   "why": "A Plan board file whose attachment or sticker a person deleted, until it is gone from the install's storage: the gate deletes it at once and the worker retries what is left (#1375)."
+   "why": "A Plan board file no row names, until it is gone from the install's storage: one a person sent, until the Add-on makes its row, and one whose attachment or sticker was deleted or erased, which the worker deletes (#1375)."
   },
   "agent_looks": {
    "group": "people",
@@ -520,7 +520,7 @@
   },
   "Plan board files": {
    "kind": "checks and corrects",
-   "does": "Deletes from the install's storage the Plan board files whose delete did not finish at once, and every Plan board file of a Company stored before its Plan board data was deleted, once the Add-on has erased its boards (#1375, #1367)."
+   "does": "Deletes from the install's storage the Plan board files no row names: those whose attachment or sticker was deleted or erased, and those sent that no row took within a minute (#1375, #1367)."
   },
   "Agent key waits": {
    "kind": "pushes to the Engine",

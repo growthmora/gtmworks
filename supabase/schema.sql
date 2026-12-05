@@ -8134,31 +8134,21 @@ end $$;
 ALTER FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) OWNER TO postgres;
 
 --
--- Name: plan_board_files_erased(bigint); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: plan_board_files_to_drop(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.plan_board_files_erased(erasure bigint) RETURNS void
+CREATE FUNCTION public.plan_board_files_to_drop() RETURNS TABLE(company_id uuid, file uuid)
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
- update public.addon_erasures set files_erased_at=now() where id=erasure and addon='plan-board' and erased_at is not null and files_erased_at is null;
+ update public.plan_board_file_drops d set taken_at=coalesce(d.taken_at,now())
+ from (select w.company_id,w.file from public.plan_board_file_drops w where not w.upload or w.asked_at<now()-interval '1 minute'
+  order by w.asked_at limit 500 for update skip locked) next
+ where d.company_id=next.company_id and d.file=next.file
+ returning d.company_id,d.file;
 $$;
 
-ALTER FUNCTION public.plan_board_files_erased(erasure bigint) OWNER TO postgres;
-
---
--- Name: plan_board_files_to_erase(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.plan_board_files_to_erase() RETURNS TABLE(id bigint, company_id uuid, requested_at timestamp with time zone)
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select e.id,e.company_id,e.requested_at from public.addon_erasures e
- where e.addon='plan-board' and e.erased_at is not null and e.files_erased_at is null order by e.id;
-$$;
-
-ALTER FUNCTION public.plan_board_files_to_erase() OWNER TO postgres;
+ALTER FUNCTION public.plan_board_files_to_drop() OWNER TO postgres;
 
 --
 -- Name: plan_board_visited(text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -11803,7 +11793,6 @@ CREATE TABLE public.addon_erasures (
     requested_at timestamp with time zone DEFAULT now() NOT NULL,
     erased_at timestamp with time zone,
     boards integer,
-    files_erased_at timestamp with time zone,
     CONSTRAINT addon_erasures_addon_check CHECK ((addon = 'plan-board'::text)),
     CONSTRAINT addon_erasures_boards_check CHECK ((boards >= 0))
 );
@@ -13374,7 +13363,9 @@ ALTER TABLE public.note_runs OWNER TO postgres;
 CREATE TABLE public.plan_board_file_drops (
     company_id uuid NOT NULL,
     file uuid NOT NULL,
-    asked_at timestamp with time zone DEFAULT now() NOT NULL
+    upload boolean DEFAULT false NOT NULL,
+    asked_at timestamp with time zone DEFAULT now() NOT NULL,
+    taken_at timestamp with time zone
 );
 
 ALTER TABLE public.plan_board_file_drops OWNER TO postgres;
@@ -17416,6 +17407,12 @@ CREATE POLICY person_read ON public.people FOR SELECT TO authenticated USING ((i
 ALTER TABLE public.plan_board_file_drops ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: plan_board_file_drops plan_board_file_drops_plan_board; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY plan_board_file_drops_plan_board ON public.plan_board_file_drops TO plan_board USING ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid)) WITH CHECK ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid));
+
+--
 -- Name: provider_names; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -20149,18 +20146,11 @@ GRANT ALL ON FUNCTION public.pin_run_tools(conversation uuid, message_key uuid, 
 REVOKE ALL ON FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) FROM PUBLIC;
 
 --
--- Name: FUNCTION plan_board_files_erased(erasure bigint); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION plan_board_files_to_drop(); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.plan_board_files_erased(erasure bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.plan_board_files_erased(erasure bigint) TO service_role;
-
---
--- Name: FUNCTION plan_board_files_to_erase(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.plan_board_files_to_erase() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.plan_board_files_to_erase() TO service_role;
+REVOKE ALL ON FUNCTION public.plan_board_files_to_drop() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_files_to_drop() TO service_role;
 
 --
 -- Name: FUNCTION plan_board_visited(s text); Type: ACL; Schema: public; Owner: postgres
@@ -21804,6 +21794,7 @@ GRANT SELECT(closed_at) ON TABLE public.note_runs TO authenticated;
 --
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.plan_board_file_drops TO service_role;
+GRANT SELECT,INSERT,DELETE ON TABLE public.plan_board_file_drops TO plan_board;
 
 --
 -- Name: TABLE provider_names; Type: ACL; Schema: public; Owner: postgres

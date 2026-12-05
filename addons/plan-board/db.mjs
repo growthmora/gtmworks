@@ -160,15 +160,23 @@ function linkOf(value) {
   return url.href;
  } catch { throw new Refused(400,'linkInvalid'); }
 }
-/** A file the gate stored for the request: its id, size and type, and when the gate began storing it (contract.mjs, fileHeaders). @typedef {{id:string,size:number,type:string,since:string}} Stored */
+/** A file the gate stored for the request: its id, size and type (contract.mjs, fileHeaders). @typedef {{id:string,size:number,type:string}} Stored */
 /**
- * A file stored before a request to delete the Company's Plan board data is taken by no row (#1367, #1375): gtmworks's
- * worker deletes every file of the Company stored up to the request, so a row made for it, after the Add-on erased the
- * Company's boards and uploads, would name a file that is gone. @param {any} db @param {string} company @param {Stored} stored
+ * A file the gate stored for the request, taken off the list of files to delete (public.plan_board_file_drops) in the
+ * transaction that makes the row naming it (#1375). The gate listed it before storing it; gtmworks's worker deletes one
+ * still listed a minute later, and once the worker has taken it, it is gone: the request is refused, and its row is not
+ * made. @param {any} db @param {string} company @param {Stored} stored
  */
-async function refuseStoredBeforeErasure(db,company,stored) {
- const asked=await db.query(`select 1 from public.addon_erasures where company_id=$1 and addon='plan-board' and requested_at>=$2::timestamptz`,[company,stored.since]);
- if(asked.length) throw new Refused(409,'erasing');
+async function takeFile(db,company,stored) {
+ const taken=await db.query('delete from public.plan_board_file_drops where company_id=$1 and file=$2 and upload and taken_at is null returning file',[company,stored.id]);
+ if(!taken.length) throw new Refused(409,'fileGone');
+}
+/**
+ * Files whose rows this transaction deletes, listed for gtmworks's worker to delete from storage (#1375): with the rows,
+ * or not at all. @param {any} db @param {string} company @param {string[]} files
+ */
+async function listDropped(db,company,files) {
+ if(files.length) await db.query(`insert into public.plan_board_file_drops(company_id,file) select $1,unnest($2::uuid[]) on conflict do nothing`,[company,files]);
 }
 /** Where a sticker stands on a card front, in hundredths across and down, and how far it is turned. @param {Record<string,unknown>} body @param {{x:number,y:number,rotate:number}} [was] */
 function stickerPlace(body,was) {
@@ -1004,12 +1012,11 @@ export function boardStore(url) {
    const card=await lockedCard(db,by,cardId);
    let row;
    if(stored) {
-    // A board an Administrator asked to delete (#1367) takes no new file: gtmworks's worker deletes the Company's files
-    // stored up to the request, so one stored after it on a board that goes would be left behind.
+    // A board an Administrator asked to delete (#1367) takes no new file: it is about to go.
     const erasing=await db.query(`select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
      and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=$1`,[card.board]);
     if(erasing.length) throw new Refused(409,'erasing');
-    await refuseStoredBeforeErasure(db,by.company,stored);
+    await takeFile(db,by.company,stored);
     const said=attachmentName(name);
     if(cover&&!imageTypes.includes(stored.type)) throw new Refused(400,'notImage');
     [row]=await db.query(`insert into plan_board.attachments as a(company_id,board_id,card_id,name,file,type,size,created_by) values ($1,$2,$3,$4,$5,$6,$7,$8)
@@ -1038,16 +1045,17 @@ export function boardStore(url) {
    return cardRead(db,card.id);
   }),
   /**
-   * An attachment deleted from its card, and the card's cover with it when it was the cover. The answer names the file to
-   * delete from storage. @param {Asker} by @param {string} id @returns {Promise<{card:any,drop:string[]}>}
+   * An attachment deleted from its card, and the card's cover with it when it was the cover; its file is listed for
+   * gtmworks's worker to delete from storage. @param {Asker} by @param {string} id
    */
   deleteAttachment:(by,id)=>inCompany(by.company,async db=>{
    const {card,attachment}=await lockedAttachment(db,by,id);
    await db.query('delete from plan_board.attachments where id=$1',[attachment.id]);
+   await listDropped(db,by.company,attachment.file?[attachment.file]:[]);
    await recordActivity(db,by,{...aboutCard(card),kind:'card.attachment_deleted',before:{attachment:attachment.id,name:attachment.name}});
    if(card.cover_attachment===attachment.id) await recordActivity(db,by,{...aboutCard(card),kind:'card.cover_changed',
     before:{cover:{attachment:attachment.id,colour:null,size:card.cover_size}},after:{cover:null}});
-   return {card:await cardRead(db,card.id),drop:attachment.file?[attachment.file]:[]};
+   return cardRead(db,card.id);
   }),
   /**
    * A card's cover (story 46): one of its image attachments or a colour, and its size, half or full; null takes it off.
@@ -1103,14 +1111,14 @@ export function boardStore(url) {
   uploadSticker:(by,stored)=>inCompany(by.company,async db=>{
    if(!stored) throw new Refused(400,'fileMissing');
    if(!imageTypes.includes(stored.type)) throw new Refused(400,'notImage');
-   await refuseStoredBeforeErasure(db,by.company,stored);
+   await takeFile(db,by.company,stored);
    const [row]=await db.query(`insert into plan_board.sticker_uploads(company_id,person_id,file,type) values ($1,$2,$3,$4) returning id,file,type`,
     [by.company,by.person,stored.id,stored.type]);
    return row;
   }),
   /**
    * A sticker the person uploaded deleted, and from every card it was placed on, each an activity entry of its board.
-   * The answer names the file to delete from storage. @param {Asker} by @param {string} id @returns {Promise<{id:string,drop:string[]}>}
+   * Its file is listed for gtmworks's worker to delete from storage. @param {Asker} by @param {string} id @returns {Promise<{id:string}>}
    */
   deleteSticker:(by,id)=>inCompany(by.company,async db=>{
    const [upload]=await db.query('select id,file from plan_board.sticker_uploads where id=$1 and company_id=$2 and person_id=$3',[idOf(id),by.company,by.person]);
@@ -1122,7 +1130,8 @@ export function boardStore(url) {
     returning s.id,s.board_id as board,s.card_id as card,c.list_id as list`,[upload.id]);
    for(const one of gone) await recordActivity(db,by,{board:one.board,list:one.list,card:one.card,kind:'card.sticker_removed',before:{sticker:one.id}});
    await db.query('delete from plan_board.sticker_uploads where id=$1',[upload.id]);
-   return {id:upload.id,drop:[upload.file]};
+   await listDropped(db,by.company,[upload.file]);
+   return {id:upload.id};
   }),
   /**
    * A sticker placed on an open Plan card's front (story 47): one of gtmworks's own by its name, or one the person
@@ -1450,13 +1459,20 @@ export function boardStore(url) {
      // The boards' policies let a transaction reach one Company's rows at a time: this request's. A board's lists, Plan
      // cards and activity go with it.
      await client.query("select set_config('plan_board.company',company_id::text,true) from public.addon_erasures where id=$1",[row.id]);
-     // The cutoff stays in Postgres, to the microsecond: a JavaScript Date would round it to the millisecond.
+     // The boards that go are locked first, so a change under way on one (a file attached) has committed before their
+     // files are read. The cutoff stays in Postgres, to the microsecond: a JavaScript Date would round it to the millisecond.
+     await client.query(`select b.id from plan_board.boards b join public.addon_erasures e on e.id=$1 and b.company_id=e.company_id
+      and b.made_at<=e.requested_at order by b.id for update of b`,[row.id]);
+     // Their attached files, and the stickers people uploaded before the request (#1375), go with their rows: listed for
+     // gtmworks's worker to delete from storage (lib/plan-board-files.mjs) in this transaction.
+     await client.query(`insert into public.plan_board_file_drops(company_id,file) select a.company_id,a.file from plan_board.attachments a
+      join plan_board.boards b on b.id=a.board_id join public.addon_erasures e on e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at
+      where a.file is not null on conflict do nothing`,[row.id]);
      const gone=await client.query(`delete from plan_board.boards b using public.addon_erasures e
       where e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at`,[row.id]);
-     // The stickers people uploaded before the request go too (#1375); their files, as every file of the Company stored
-     // before it, are deleted from storage by gtmworks's worker (lib/plan-board-files.mjs).
-     await client.query(`delete from plan_board.sticker_uploads s using public.addon_erasures e
-      where e.id=$1 and s.company_id=e.company_id and s.created_at<=e.requested_at`,[row.id]);
+     await client.query(`with gone as (delete from plan_board.sticker_uploads s using public.addon_erasures e
+      where e.id=$1 and s.company_id=e.company_id and s.created_at<=e.requested_at returning s.company_id,s.file)
+      insert into public.plan_board_file_drops(company_id,file) select company_id,file from gone on conflict do nothing`,[row.id]);
      // The people's own choices made before the request go with them, by the same cutoff (#1372); one set after it stays.
      await client.query(`delete from plan_board.person_settings s using public.addon_erasures e
       where e.id=$1 and s.company_id=e.company_id and s.set_at<=e.requested_at`,[row.id]);
