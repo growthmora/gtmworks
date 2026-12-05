@@ -21,7 +21,7 @@ type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:str
 // whether its Agent works on it now (the Run its row holds, as the Agent's face reads it), waits on its person (that Run
 // stopped on a question or a Permission request, as the Engine's record of it says), or neither.
 export type PersonConversation={id:string,agent:string,agentName:string,title:string,line:string,at:string,created:string,tokens:number|null,
- status:ConversationStatus,archived:boolean,pinned:boolean,unread:boolean,session:string|null,profile:string|null};
+ status:ConversationStatus,settling:boolean,archived:boolean,pinned:boolean,unread:boolean,session:string|null,profile:string|null};
 
 // The last good read of each Agent's sessions, by Company and profile, in the server's memory only: moving between pages
 // draws the lists from it and never waits on the Engine (ADR 0030). A read is fresh for 15 seconds; after that the next
@@ -113,7 +113,8 @@ const runMemory=((globalThis as {[key:symbol]:unknown})[Symbol.for('gtmworks.run
 const runFreshFor=5000, runForgetAfter=10*60*1000;
 // Forgets the Runs nobody has asked about for a while, once per list read.
 function forgetOldRuns(now:number) { for(const [held,kept] of runMemory) if(now-kept.asked>runForgetAfter) runMemory.delete(held); }
-function runWaits(company:string,run:string,on:Profile|null,now:number):boolean {
+// Whether the Run waits, as last read, and whether it has been read at all.
+function runWaits(company:string,run:string,on:Profile|null,now:number):{waiting:boolean,known:boolean} {
  const key=`${company}:${run}`;
  let kept=runMemory.get(key);
  if(!kept) { kept={waiting:false,at:0,asked:now,reading:false}; runMemory.set(key,kept); }
@@ -123,7 +124,7 @@ function runWaits(company:string,run:string,on:Profile|null,now:number):boolean 
   void on.runs.read(run).then(read=>{ if(read.state!=='unreachable') Object.assign(reading,{waiting:read.state==='running'&&!!(read.question||read.permission),at:Date.now()}); },()=>{})
    .finally(()=>{ reading.reading=false; });
  }
- return kept.waiting;
+ return {waiting:kept.waiting,known:kept.at>0};
 }
 
 /** A session renamed or archived here is drawn so at once (#881), without waiting for the next read. */
@@ -217,9 +218,12 @@ export async function personConversations(db:Database,company:string,t:Translate
   const archived=session?.archived??false;
   const held=archived?[]:row.open_runs??[];
   const on=waits&&profile?engine?.on(profile)??null:null;
-  const status:ConversationStatus=!held.length?'idle':held.some(run=>runWaits(company,run,on,now))?'waiting':'running';
+  const reads=held.map(run=>runWaits(company,run,on,now));
+  const status:ConversationStatus=!held.length?'idle':reads.some(read=>read.waiting)?'waiting':'running';
+  // A held Run never read yet is drawn as running until its first read is in: the list is read again then (#1601).
+  const settling=!!on&&reads.some(read=>!read.known);
   return {id:row.id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,
-   created:new Date(row.created_at).toISOString(),tokens:session?.tokens??null,status,archived,pinned:!archived&&!!row.pinned_at,unread:conversationUnread({at,readAt:row.read_at,archived}),session:row.hermes_session_id,profile};
+   created:new Date(row.created_at).toISOString(),tokens:session?.tokens??null,status,settling,archived,pinned:!archived&&!!row.pinned_at,unread:conversationUnread({at,readAt:row.read_at,archived}),session:row.hermes_session_id,profile};
  }).sort((a,b)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id));
 }
 

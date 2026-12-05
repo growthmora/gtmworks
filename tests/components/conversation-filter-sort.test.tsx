@@ -47,6 +47,8 @@ test('a running or waiting Conversation says so where its time is; Filter narrow
  await screen.getByRole('button', { name: 'Filter conversations' }).click();
  const panel = screen.getByRole('dialog', { name: 'Filter conversations' });
  expect(panel.getByRole('checkbox', { name: /Waiting on you/ }).element().textContent).toMatch(/1$/);
+ // Each option shows its box, ticked or not (#1601).
+ expect(getComputedStyle(panel.getByRole('checkbox', { name: /Waiting on you/ }).element().querySelector('.sel-box')!).visibility).toBe('visible');
  await panel.getByRole('checkbox', { name: /Waiting on you/ }).click();
  await panel.getByRole('checkbox', { name: /Idle/ }).click();
  await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos', 'The brewing reel']));
@@ -107,4 +109,14 @@ test('the page read again for another list (the address Show wrote, or a link) o
  await screen.rerender(tree('p-nour', 'first', 'archived'));
  await vi.waitFor(() => expect(listPage).toHaveBeenLastCalledWith(company, 'archived', expect.objectContaining({ agents: ['a-juno'] }), null));
  await expect.element(screen.getByRole('button', { name: 'Remove the filter Juno' })).toBeVisible();
+});
+
+test('a page drawn before a Run was read is read again with the same choices, and the Run waiting on its person says so (#1601)', async () => {
+ // The server drew the stockist Conversation's Run as running: its record was not read yet.
+ const before = pageOf({});
+ const first = { ...before, settling: true, items: before.items.map(item => item.id === 'cv-stock' ? { ...item, status: 'running' as const } : item) };
+ const screen = await render(<LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" counts={{ current: 4, archived: 0 }} first={first} conversationListPage={listPage}/></main></div></LanguageProvider>);
+ expect(screen.getByText('Waiting on you', { exact: true }).query()).toBeNull();
+ await expect.element(screen.getByText('Waiting on you', { exact: true }), { timeout: 5000 }).toBeVisible();
+ expect(listPage).toHaveBeenCalledWith(company, 'current', expect.objectContaining({ sort: 'updated' }), null);
 });
