@@ -73,6 +73,9 @@ test('a Contributor gets only what their Role allows, picks a Skill from "/" and
  await box(page).press('Enter');
  await expect(page.locator('.boxchips .rchip')).toHaveText('/launch-report');
  await box(page).fill('for March');
+ // The picked Skill is kept with the unsent words: the page opened again brings back "/launch-report for March".
+ await page.reload();
+ await expect(box(page)).toHaveValue('/launch-report for March',{timeout:20000});
  await box(page).press('Enter');
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveText(/The launch report is written\./,{timeout:20000});
  await expect(page.locator('li[data-live]')).toHaveCount(0);

@@ -1200,6 +1200,7 @@
   "commandRemoveFile": "Remove the file",
   "commandRemoveFiles": "Remove the files",
   "commandRan": "Done",
+  "commandUnknown": "The Engine did not answer, so the command may have run. Check before you send it again.",
   "plusPartCall": "call someone",
   "plusPartCommands": "commands",
   "plusPartAttach": "attach",

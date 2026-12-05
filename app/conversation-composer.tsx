@@ -299,7 +299,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // The names of attachments that did not come back stay kept while their line shows, so leaving and coming back
  // untouched still names them (CodeRabbit on #1575); the person's next change lets them go with the line.
  const sending=busy&&!drawn;
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':text,sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(text,files),sending?undefined:heldAfter.current||undefined); },[keeping,keepPerson,keepPlace,text,files,sending,lost]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
+ // A Skill picked as a chip is kept with the words as the message would send it, "/skill words" (#1490): it comes back
+ // as text, which runs the same Skill when sent.
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':chips[0]?[chips[0],text].filter(Boolean).join(' '):text,sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(text,files),sending?undefined:heldAfter.current||undefined); },[keeping,keepPerson,keepPlace,text,files,sending,lost,chips]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
  useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending]);
  useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
  // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.

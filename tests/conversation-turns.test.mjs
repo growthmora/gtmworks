@@ -426,4 +426,9 @@ test('a Skill run gives the message its Turn sends, a built-in its words, and th
  assert.deepEqual(await runCommand({conversation,name:'/history',arg:''}),{state:'output',output:'Your conversation so far'});
  assert.equal((await runCommand({conversation,name:'/plan',arg:'a launch week'})).state,'send');
  assert.deepEqual(await runCommand({conversation,name:'/queue',arg:'',dispatch:true}),{state:'refused',message:'usage: /queue <prompt>'});
+ // A command whose answer is lost on the socket may have run: it is `unknown`, never `unreachable`, so it is not run again.
+ fake.settings.chat.dropOnCommand=true;
+ const ranBefore=fake.settings.chat.ran.length;
+ assert.deepEqual(await runCommand({conversation,name:'/title',arg:'Launch week'}),{state:'unknown'});
+ assert.equal(fake.settings.chat.ran.length,ranBefore+1);
 });

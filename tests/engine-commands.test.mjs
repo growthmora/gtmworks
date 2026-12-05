@@ -93,6 +93,16 @@ test('an alias is checked as its command, and a command the file has no Role for
  assert.deepEqual(typedCommand('owner','/restart',catalogue),{kind:'refused',name:'/restart',who:'nobody'});
 });
 
+test('a Skill or a plugin named like a command the file names, or like an alias, is not listed: typed, it is that command', () => {
+ const named={...catalogue,skills:[...catalogue.skills,{name:'/restart',description:'',usage:0},{name:'/snap',description:'',usage:0}],plugins:[...catalogue.plugins,{name:'/pause',description:''},{name:'/snap',description:''}]};
+ for(const role of ['contributor','owner']) {
+  const listed=commandsFor(role,named);
+  assert.deepEqual(names(listed.skills),['/launch-report','/brand-voice-check']);
+  assert.deepEqual(names(listed.plugins),['/stockist-sync']);
+ }
+ assert.equal(typedCommand('owner','/restart',named).kind,'refused');
+});
+
 test('words that start with a slash and name no command are sent as words', () => {
  for(const text of ['/brunch on friday','/ hi','hello /help','//x','/agent make a writer']) assert.deepEqual(typedCommand('owner',text,catalogue),{kind:'none'},text);
  assert.deepEqual(typedCommand('contributor','/launch-report for week 2',catalogue),{kind:'skill',name:'/launch-report',arg:'for week 2'});

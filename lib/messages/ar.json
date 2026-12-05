@@ -1200,6 +1200,7 @@
   "commandRemoveFile": "شيل الملف",
   "commandRemoveFiles": "شيل الملفات",
   "commandRan": "اتعمل",
+  "commandUnknown": "المحرك مردّش، فممكن الأمر يكون اشتغل. اتأكد قبل ما تبعته تاني.",
   "plusPartCall": "نادي حد",
   "plusPartCommands": "الأوامر",
   "plusPartAttach": "إرفاق",

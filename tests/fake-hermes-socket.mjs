@@ -83,6 +83,8 @@ export function chatSocket(settings,engine) {
   approvalTimeout:300000,
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
   dropOnSubmit:false,
+  // The next slash.exec runs, and its socket is dropped before it is answered (a command's answer lost).
+  dropOnCommand:false,
   epoch:hex(12),rows:0,
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
   // Run once before the next session.events.since is answered, with the live session it asks for: a test begins a turn
@@ -365,6 +367,7 @@ export function chatSocket(settings,engine) {
    const chat=chatOf(); if(!chat) return true;
    const [name,...rest]=String(params.command??'').trim().replace(/^\//,'').split(/\s+/); const arg=rest.join(' ');
    state.ran.push({method,name,arg});
+   if(state.dropOnCommand) { state.dropOnCommand=false; ws.terminate(); return true; }
    if(engine.skillsOf(chat.profile).includes(name)&&!state.commands.includes(name)) return fail(4018,`skill command: use command.dispatch for /${name}`),true;
    if(Object.hasOwn(sendingCommands,name)) return call(ws,'command.dispatch',{session_id:params.session_id,name,arg},ok,fail);
    if(name==='help') return ok({output:`Available Commands\n${state.commands.map(each=>`/${each}`).join('\n')}`}),true;
