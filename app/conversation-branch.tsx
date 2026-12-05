@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
@@ -16,10 +16,11 @@ import './archive-confirm.css';
 // Conversations on a request of its own after its messages (ADR 0030), and the thread draws the two lines from it.
 export type Branching={lines:ConversationBranches|null,ask:(reply:ConversationMessage)=>void};
 
-const empty:ConversationBranches={may:false,from:null,branches:[]};
+const empty:ConversationBranches={may:false,complete:true,from:null,branches:[]};
 export function useConversationBranches(company:string,conversation:string) {
  const [lines,setLines]=useState<ConversationBranches|null>(null);
- // Read once each time the Conversation opens (it reads every branch's session): a read that failed is asked again.
+ // Read once each time the Conversation opens (it reads every branch's session): a read that failed, or that the Engine
+ // could not answer whole yet, is asked again.
  const asked=useRef(false);
  const read=async()=>{
   if(asked.current) return; asked.current=true;
@@ -28,6 +29,8 @@ export function useConversationBranches(company:string,conversation:string) {
    if(!response.ok) { asked.current=false; await response.arrayBuffer().catch(()=>{}); return; }
    const body=await response.json() as Partial<ConversationBranches>;
    setLines({...empty,...body,may:body.may===true});
+   // A read the Engine could not answer whole is asked again with the next read of the messages.
+   if(body.complete===false) asked.current=false;
   } catch { asked.current=false; }
  };
  return {lines,read};
@@ -90,3 +93,33 @@ export function BranchConfirm({company,slug,conversation,asked,agent,close}:{com
  </dialog>;
 }
 
+
+// ⋯ under a reply (design: the reply's .more-menu, and the sheet it opens as on a phone). Its one item is Branch into a
+// new Conversation. Beside a wide screen's reply it opens as the menu MoreMenu draws; on a phone as a sheet from the
+// bottom, a native dialog in the page's top layer, so the transcript's fading edge (its mask) never clips it. Escape, a
+// press outside or the item closes it and gives ⋯ the keyboard back.
+const phone='(max-width: 767px)';
+export function ReplyMore({label,item,note,run}:{label:string,item:string,note:string,run:()=>void}) {
+ const [open,setOpen]=useState<'menu'|'sheet'|null>(null); const id=useId();
+ const wrap=useRef<HTMLDivElement>(null); const button=useRef<HTMLButtonElement>(null); const sheet=useRef<HTMLDialogElement>(null);
+ useLayoutEffect(()=>{
+  if(open==='sheet'&&sheet.current&&!sheet.current.open) sheet.current.showModal();
+  (open==='sheet'?sheet.current:wrap.current)?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  if(open!=='menu') return;
+  const outside=(event:PointerEvent)=>{ if(!wrap.current?.contains(event.target as Node)) setOpen(null); };
+  document.addEventListener('pointerdown',outside);
+  return ()=>document.removeEventListener('pointerdown',outside);
+ },[open]);
+ const close=()=>{ if(sheet.current?.open) sheet.current.close(); setOpen(null); button.current?.focus(); };
+ const choose=()=>{ close(); run(); };
+ const choice=<button type="button" className="menu__item" role="menuitem" onClick={choose}><ShellIcon name="branch"/><span className="menu__t"><span>{item}</span><span className="menu__d">{note}</span></span></button>;
+ return <div ref={wrap} className="more-menu mact-more" onKeyDown={event=>{ if(event.key==='Escape'&&open==='menu') { event.preventDefault(); event.stopPropagation(); close(); } if(event.key==='Tab'&&open==='menu') setOpen(null); }}>
+  <button ref={button} type="button" className="mact" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={!!open} aria-controls={open?id:undefined}
+   onClick={()=>setOpen(open?null:window.matchMedia(phone).matches?'sheet':'menu')}><ShellIcon name="dots"/></button>
+  {open==='menu'&&<div className="menu more-menu__pop" id={id} role="menu" aria-label={label}>{choice}</div>}
+  {open==='sheet'&&<dialog ref={sheet} id={id} className="psheet rsheet" aria-label={label} onClose={()=>{ setOpen(null); button.current?.focus(); }} onClick={event=>{ if(event.target===event.currentTarget) sheet.current?.close(); }}>
+   <div className="psheet__grab" aria-hidden="true"/>
+   <div className="menu__list" role="menu" aria-label={label}>{choice}</div>
+  </dialog>}
+ </div>;
+}

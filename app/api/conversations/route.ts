@@ -140,7 +140,7 @@ async function usage(db:Database,person:string,company:string,conversation:strin
 async function branch(db:Database,person:string,body:Record<string,unknown>) {
  const replyId=typeof body.reply==='number'&&Number.isSafeInteger(body.reply)&&body.reply>=0?body.reply:null;
  if(!isUuid(body.conversation)||!isUuid(body.branch)||replyId===null||body.conversation===body.branch) return refuse('conversationFailed',400);
- const made=await branchConversation(db,{company:body.company as string,person,conversation:body.conversation,reply:replyId,branch:body.branch});
+ const made=await branchConversation(db,service(),{company:body.company as string,person,conversation:body.conversation,reply:replyId,branch:body.branch});
  if(made.state==='branched') return reply(made);
  return 'code' in made?refuseFor(made.code):refuse(made.error,made.status);
 }

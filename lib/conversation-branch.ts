@@ -12,6 +12,8 @@ import conversationEn from './messages/conversation.en.json';
 import conversationAr from './messages/conversation.ar.json';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
+// The server's own client, the only one branch_conversation answers: the session it keeps is the Engine's answer here.
+type Service={rpc:(name:string,args:object)=>PromiseLike<{data:unknown,error:{code?:string}|null}>};
 type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null};
 
 // Branch a new Conversation from a reply (#1491, spec #1460 story 62; design-reference-conversation/
@@ -34,6 +36,8 @@ const readMost=1000;
 // name is one no session of the profile holds: "<title> · branch", then "… 2", "… 3".
 const titleMost=100, nameTries=50, listPages=10, listPage=100;
 
+const once=(messages:SessionMessage[])=>{ const seen=new Set<number>(); return messages.filter(message=>{ const id=idOf(message); if(seen.has(id)) return false; seen.add(id); return true; }); };
+
 export type BranchAnswer={state:'branched',conversation:string}|{state:'refused',error:string,status:number}|{state:'refused',code:string};
 
 async function freeName(engine:ProfileEngine,base:string):Promise<string|null> {
@@ -54,7 +58,7 @@ async function freeName(engine:ProfileEngine,base:string):Promise<string|null> {
  * into the new Conversation `branch` (an id the page chose, which names the branch: the same press asked again makes no
  * second one). Only on a Company whose Conversations run on the Engine's socket, where the branch is the Engine's.
  */
-export async function branchConversation(db:Database,{company,person,conversation,reply,branch}:{company:string,person:string,conversation:string,reply:number,branch:string}):Promise<BranchAnswer> {
+export async function branchConversation(db:Database,service:Service,{company,person,conversation,reply,branch}:{company:string,person:string,conversation:string,reply:number,branch:string}):Promise<BranchAnswer> {
  const refused=(error:string,status:number):BranchAnswer=>({state:'refused',error,status});
  if(!await turnsOnSocket(db,company)) return refused('conversationFailed',409);
  const {data:found,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<Row>();
@@ -70,10 +74,12 @@ export async function branchConversation(db:Database,{company,person,conversatio
  const read=await engine.sessions.all(session);
  if(read.state!=='found') return refused(read.state==='missing'?'conversationNotFound':'conversationHermesFailed',read.state==='missing'?404:502);
  if(read.messages.length>=readMost) return refused('conversationBranchFailed',409);
- const shown=pageMessages(read.messages,[],[],found.agent_name,engine.profile,true).find(message=>message.id===reply);
+ // A message the pages read twice (one that came in between two page reads) is counted once.
+ const messages=once(read.messages);
+ const shown=pageMessages(messages,[],[],found.agent_name,engine.profile,true).find(message=>message.id===reply);
  if(!shown||shown.author!=='agent'||shown.kind||shown.stopped||shown.cut||!shown.body.trim()||isAsked(shown)) return refused('conversationNotFound',404);
- const at=read.messages.findLastIndex((message:SessionMessage)=>message.role==='assistant'&&idOf(message)===reply);
- const count=read.messages.slice(0,at+1).filter(carried).length;
+ const at=messages.findLastIndex((message:SessionMessage)=>message.role==='assistant'&&idOf(message)===reply);
+ const count=messages.slice(0,at+1).filter(carried).length;
  if(at<0||!count) return refused('conversationNotFound',404);
  // Named after the original as the lists name it, in its person's language; with no name free, the Engine names it.
  const {language}=await getI18n();
@@ -85,8 +91,8 @@ export async function branchConversation(db:Database,{company,person,conversatio
  if(opened.state!=='open') return refused('conversationHermesFailed',502);
  const made=await engine.turns.branch({conversation:found.id,count,...(name?{name}:{}),key:`gtmworks-branch:${branch}`});
  if(made.state!=='branched') return refused('conversationBranchFailed',made.state==='empty'?409:502);
- const {data:kept,error:keptError}=await db.rpc('branch_conversation',{c:company,original:found.id,conversation:branch,session:made.session});
- if(keptError) return {state:'refused',code:keptError.code};
+ const {data:kept,error:keptError}=await service.rpc('branch_conversation',{c:company,person,original:found.id,conversation:branch,session:made.session});
+ if(keptError) return {state:'refused',code:keptError.code??''};
  if(kept!==true) return refused('conversationBranchFailed',409);
  return {state:'branched',conversation:branch};
 }
@@ -96,13 +102,17 @@ export async function branchConversation(db:Database,{company,person,conversatio
  * `branches`, the Conversations branched from it, each with the reply it was branched at. Read from the Engine each time
  * and kept nowhere: a branch's session names its parent, and its last carried message is the reply, under the same id.
  * Only the person's own Conversations with the same Agent are named. `may`: its replies can be branched, as the
- * Conversation is its person's own, with an Agent, on a Company whose Conversations run on the Engine's socket. */
-export type ConversationBranches={may:boolean,from:{conversation:string,title:string,reply:number,at:string}|null,branches:{conversation:string,reply:number}[]};
+ * Conversation is its person's own, with an Agent, on a Company whose Conversations run on the Engine's socket.
+ * `complete`: false when part of it could not be read yet (the Engine, the rows, a branch the Engine does not list yet),
+ * so the page asks again. */
+export type ConversationBranches={may:boolean,complete:boolean,from:{conversation:string,title:string,reply:number,at:string}|null,branches:{conversation:string,reply:number}[]};
 // shortcut: at most this many branches of one Conversation are read for where they part; upgrade if people branch more.
 const branchesMost=10;
 const rowPage=1000;
 
 // The carried reply of a branch: its last message from before it started.
+// shortcut: read in the newest 1,000 messages of the branch, so a branch that has grown past them shows no line; upgrade
+// with the Engine's own row boundary once the pinned Engine names a branch's parting message.
 async function partedAt(engine:ProfileEngine,session:string,started:string|null|undefined):Promise<{reply:number,at:string}|null> {
  const start=started?Date.parse(started):Number.NaN;
  if(!Number.isFinite(start)) return null;
@@ -118,7 +128,7 @@ export async function conversationBranches(db:Database,{company,person,conversat
   turnsOnSocket(db,company)]);
  if(error) return null;
  const may=socket&&!!found?.agent_id;
- if(!found?.agent_id||!found.hermes_session_id) return {may,from:null,branches:[]};
+ if(!found?.agent_id||!found.hermes_session_id) return {may,complete:true,from:null,branches:[]};
  // Every row of theirs with this Agent, a page at a time past the database API's cap (as lib/conversation-list.ts rowsOf).
  const rows:Row[]=[]; let rowsError=false;
  for(let from=0;;from+=rowPage) {
@@ -129,7 +139,7 @@ export async function conversationBranches(db:Database,{company,person,conversat
   if(!data||data.length<rowPage) break;
  }
  // The lines are left out while the Engine or the rows cannot be read; the replies can still be branched.
- const unread:ConversationBranches={may,from:null,branches:[]};
+ const unread:ConversationBranches={may,complete:false,from:null,branches:[]};
  if(rowsError) return unread;
  const listed=await listedSessions(db,company,found.agent_id,rows.map(row=>row.hermes_session_id!)).catch(()=>null);
  if(!listed) return unread;
@@ -141,9 +151,9 @@ export async function conversationBranches(db:Database,{company,person,conversat
  const parent=original?listed.get(original.hermes_session_id!):undefined;
  const from=original&&parted?{conversation:original.id,title:parent?.title||parent?.preview||conversationTitle({agent:original.agent_name}),...parted}:null;
  const children=rows.filter(row=>row.id!==found.id&&listed.get(row.hermes_session_id!)?.parent===found.hermes_session_id).slice(0,branchesMost);
- const branches=(await Promise.all(children.map(async row=>{
-  const at=await partedAt(target.engine,row.hermes_session_id!,listed.get(row.hermes_session_id!)?.started).catch(()=>null);
-  return at?[{conversation:row.id,reply:at.reply}]:[];
- }))).flat();
- return {may,from,branches};
+ const parts=await Promise.all(children.map(async row=>({conversation:row.id,at:await partedAt(target.engine,row.hermes_session_id!,listed.get(row.hermes_session_id!)?.started).catch(()=>null)})));
+ const branches=parts.flatMap(({conversation,at})=>at?[{conversation,reply:at.reply}]:[]);
+ // Read whole: this session and every row's are listed, and where each branch parts was found.
+ const complete=rows.every(row=>listed.has(row.hermes_session_id!))&&(!original||!!parted)&&parts.every(part=>!!part.at);
+ return {may,complete,from,branches};
 }

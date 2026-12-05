@@ -54,6 +54,16 @@ test('a reply branches into a new Conversation of the person\'s own that ends at
  await expect(replies(page)).toHaveCount(3,{timeout:20000});
  const stored=String((await list(`select hermes_session_id from public.conversations where id='${original}'`))[0].hermes_session_id);
 
+ // On a phone ⋯ opens a sheet from the bottom, whole above the composer; Escape closes it.
+ await page.setViewportSize({width:390,height:844});
+ const latest=replies(page).nth(2).getByRole('button',{name:/^More for Ads’s .+ reply$/});
+ await latest.click();
+ const sheet=page.getByRole('dialog',{name:/^More for Ads’s .+ reply$/});
+ await expect(sheet.getByRole('menuitem',{name:/Branch into a new Conversation/})).toBeInViewport({ratio:1});
+ await page.keyboard.press('Escape');
+ await expect(sheet).toBeHidden();
+ await expect(latest).toBeFocused();
+ await page.setViewportSize({width:1280,height:720});
  // ⋯ under the second reply holds the one choice, with its line.
  const second=replies(page).nth(1);
  const more=second.getByRole('button',{name:/^More for Ads’s .+ reply$/});

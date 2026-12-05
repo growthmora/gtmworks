@@ -202,10 +202,10 @@
 .gw.modal.branch-dlg .branch-dlg__list li > .gw-icon { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--gw-text-2); }
 .gw.modal.branch-dlg .branch-dlg__m { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw.modal.branch-dlg .branch-dlg__m[role="alert"] { color: var(--gw-danger-text); }
-/* On a phone ⋯ opens a sheet from the bottom. */
+/* On a phone ⋯ opens a sheet from the bottom: the psheet dialog ("Your prompts"), with the menu's item at 56px. */
+.gw .rsheet .menu__list { display: grid; }
+.gw .rsheet .menu__item { min-height: 56px; }
 @media (max-width: 767px) {
-  .gw .mact-more .more-menu__pop { position: fixed; z-index: 70; inset: auto 0 0; top: auto; width: auto; max-width: none; padding: 8px 8px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: var(--gw-r-lg) var(--gw-r-lg) 0 0; box-shadow: var(--gw-shadow-modal); }
-  .gw .mact-more .menu__item { min-height: 56px; }
   .gw :is(.bnote, .turn-note) .link-btn { min-height: 44px; }
   .gw .turn--note .turn-note { flex-wrap: wrap; justify-content: center; text-align: center; border-radius: var(--gw-r-lg); }
 }

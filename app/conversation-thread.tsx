@@ -26,8 +26,7 @@ import { formOf, scheduleLabel } from '@/lib/routine-schedule.mjs';
 import { MadeCard } from '@/app/agent-card';
 import { AgentMadeToast, ReaderTime, clockOf, useZone } from '@/app/agent-made';
 import { MessageActions } from '@/app/message-actions';
-import { MoreMenu } from '@/app/more-menu';
-import type { Branching } from '@/app/conversation-branch';
+import { ReplyMore, type Branching } from '@/app/conversation-branch';
 import { ReplyCard } from '@/app/reply-card';
 import { ModelLine } from '@/app/model-line';
 import { modelOutcome } from '@/lib/model-causes';
@@ -199,10 +198,10 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // A file of the Conversation (#880), by its key under its message in the Engine's session.
  const fileHref=(file:{id:number,key?:string})=>`/c/${slug}/files/conversation/${conversation.id}/${file.key??''}`;
  const face=(size:number,agent?:string,name=conversation.agent_name)=><span aria-hidden="true"><AgentFace agent={agent||conversation.face} name={name} size={size}/></span>;
- // Where this Conversation parts from its person's others (#1491): the newest branch made from a reply, and the reply
+ // Where this Conversation parts from its person's others (#1491): the newest branch made from a reply (they come newest first), and the reply
  // this one was branched from.
  const from=branching?.lines?.from??null;
- const branchedAt=(message:ConversationMessage)=>message.author==='agent'?branching?.lines?.branches.findLast(branch=>branch.reply===message.id)?.conversation:undefined;
+ const branchedAt=(message:ConversationMessage)=>message.author==='agent'?branching?.lines?.branches.find(branch=>branch.reply===message.id)?.conversation:undefined;
  return <>
   <ol className="turns" aria-label={t('conversationMessages')}>{withLiveTurn(messages.map((message,index)=>
    // A turn of a kind this screen does not draw yet (#1027: another Agent's message, the Engine's own notice) is a plain
@@ -323,7 +322,7 @@ function SenderReading({reply}:{reply:number}) {
 function ReplyActions({message,readable,branch,...row}:{message:ConversationMessage,readable:boolean,branch?:{label:string,run:()=>void},c:(key:string,...values:unknown[])=>string,say:(words:string)=>void,latest:boolean,open:boolean,label:string}) {
  const reading=useReadingReply(message.id);
  return <MessageActions text={message.body} parts={message.parts} reading={reading} {...row}>{readable&&<ReadAloudButton reply={message.id} at={message.created_at}/>}
-  {branch&&<MoreMenu look="mact" className="more-menu mact-more" label={branch.label} items={[{key:'branch',icon:'branch',label:row.c('conversationBranch'),note:row.c('conversationBranchNote'),run:branch.run}]}/>}</MessageActions>;
+  {branch&&<ReplyMore label={branch.label} item={row.c('conversationBranch')} note={row.c('conversationBranchNote')} run={branch.run}/>}</MessageActions>;
 }
 // A reply a Conversation can be branched from (#1491): an Agent's own answer in it, with words, neither stopped nor cut off
 // nor a question; the Engine carries the messages up to it.
