@@ -253,7 +253,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {/* The cards the Turn left (#1488): the sub-agents it handed work to, then the files it changed. */}
    {(!!message.subagents?.length||!!message.changed?.length)&&<div className="tcards">
     {message.subagents?.map(sub=><SubagentCard key={sub.id} sub={withRelay(sub,relay)} agent={message.author_name} face={message.face||conversation.face} c={c} cb={cb}/>)}
-    {!!message.changed?.length&&<FilesChanged files={message.changed} href={fileHref} c={c}/>}</div>}
+    {!!message.changed?.length&&<FilesChanged files={message.changed} href={fileHref} c={c} t={t}/>}</div>}
    {/* The row under the Agent's words (#1477; group 6's): Copy, "Copy full response" when its Turn wrote them in several
        parts, and Read aloud after them in a person's own Conversation (#1482). */}
    {(!!message.body.trim()||!!message.parts?.length)&&<ReplyActions message={message} readable={writer&&readAloudable(message)} c={c} say={setSaid}

@@ -393,7 +393,7 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
 });
 
-// A sub-agent a Turn hands work to (#1488, the probe's section 10): delegate_task answers at once, and the sub-agent's
+// A sub-agent a Turn hands work to (#1488, the probe's section 6, lines 10.1 to 10.5): delegate_task answers at once, and the sub-agent's
 // events come on the Conversation's session after the Turn ended; the holder keeps each one's view by its id.
 const handOver=goal=>`CALL delegate_task ${JSON.stringify({goal,context:''})}\nREPLY handed over`;
 const subOf=(conversation,id)=>subagents(conversation).find(sub=>sub.id===id);

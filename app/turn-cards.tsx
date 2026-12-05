@@ -65,7 +65,7 @@ const Counts=({added,removed,c}:{added:number,removed:number,c:Text})=><span cla
  <span aria-hidden="true">+{added}</span><span className="del" aria-hidden="true">−{removed}</span></span>;
 
 /** The files the Turn changed, folded to one line until opened. */
-export function FilesChanged({files,href,c}:{files:ChangedFile[],href:(file:ChangedFile)=>string,c:Text}) {
+export function FilesChanged({files,href,c,t}:{files:ChangedFile[],href:(file:ChangedFile)=>string,c:Text,t:Text}) {
  const [open,setOpen]=useState(false);
  const id=useId();
  const made=files.filter(file=>file.made).length;
@@ -77,7 +77,7 @@ export function FilesChanged({files,href,c}:{files:ChangedFile[],href:(file:Chan
    <Counts added={added} removed={removed} c={c}/><ShellIcon name="chevronDown" className="chev"/></button>
   <ul className="flist" id={id} hidden={!open}>{files.map(file=><li key={file.id} data-file={file.key}>
    <ShellIcon name="file"/>
-   {file.key&&file.state!=='notNow'?<a className="flist__p" dir="ltr" href={href(file)} target="_blank" rel="noreferrer">{file.name}</a>:<span className="flist__p" dir="ltr">{file.name}</span>}
+   {file.key&&file.state!=='notNow'?<a className="flist__p" dir="ltr" href={href(file)} download={file.name.split('/').pop()} target="_blank" rel="noreferrer" aria-label={t('attachOpen',file.name)}>{file.name}</a>:<span className="flist__p" dir="ltr">{file.name}</span>}
    <span className="tag">{c(file.made?'fileNew':'fileEdited')}</span><Counts added={file.added} removed={file.removed} c={c}/></li>)}</ul>
  </section>;
 }

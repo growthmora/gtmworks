@@ -91,7 +91,7 @@ export function chatSocket(settings,engine) {
   // Tools a test gives the Engine (`skills_list` is its own): name → {approval?: (args)=>{command,description,pattern_key},
   // run:(args,{stored,live})=>answer}. An approval-asking tool stands for a plugin's pre_tool_call hook (line 4.1).
   tools:/** @type {Map<string,{approval?:(args:any)=>{command:string,description:string,pattern_key:string},run:(args:any,session:{stored:string,live:string})=>any}>} */(new Map()),
-  // The sub-agents a delegate_task call runs (section 10 of the probe), by their id: each plays its goal as a turn's text
+  // The sub-agents a delegate_task call runs (the probe's section 6, lines 10.1 to 10.5), by their id: each plays its goal as a turn's text
   // is played, after the Turn that dispatched it ended; a `DELAY` line of its goal holds it there until
   // `release(<its id>)`, and a `FAIL` line ends it failed.
   subagents:/** @type {Map<string,{goal:string,delegation:string,live:string}>} */(new Map()),

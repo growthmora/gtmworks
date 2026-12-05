@@ -531,7 +531,7 @@
 .gw .lcard__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
 .gw .lcard__h { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .lcard__h > .gw-icon { width: 12px; height: 12px; }
-@media (prefers-reduced-motion: reduce) { .gw .tcard, .gw .tcard .gen { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .gw .tcard, .gw .tcard .gen, .gw .tcard .dot--run, .gw .relay li, .gw .relay__caret { animation: none; } }
 @media (max-width: 599px) {
   .gw .tcard__head { min-height: 56px; }
   .gw :is(.tcard__btn, .tcard__link, .tcard__x, .tcard .link-btn) { position: relative; }
