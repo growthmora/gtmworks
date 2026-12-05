@@ -88,7 +88,7 @@ export default function YourVoice({preferences,save}:{preferences:VoicePreferenc
    <ul className="panel-card" aria-busy={pending||undefined}>
     {row('key',t('yourVoiceShortcut'),t('yourVoiceShortcutSub'),<span className="panel-row__meta"><span className="kbds" aria-hidden="true">{keys.map(name=><kbd key={name} className="kbd">{name}</kbd>)}</span><span className="sr-only">{keys.join('+')}</span></span>)}
     {row('limit',t('yourVoiceLimit'),t('yourVoiceLimitSub'),
-     <select className="set-input" id="yv-limit" value={current.longestRecording??''} aria-labelledby="yv-limit-t" aria-describedby="yv-limit-d" aria-disabled={pending||undefined}
+     <select className="set-input vsel" id="yv-limit" value={current.longestRecording??''} aria-labelledby="yv-limit-t" aria-describedby="yv-limit-d" aria-disabled={pending||undefined}
       onChange={event=>{ const value=event.target.value?Number(event.target.value):null; change({longestRecording:value},t('yourVoiceSavedLimit',value===null?t('yourVoiceAgentOwn'):t(limitWords[value]))); }}>
       {ownOption}{longestRecordings.map(value=><option key={value} value={value}>{t(limitWords[value])}</option>)}</select>)}
    </ul></section>
@@ -100,7 +100,7 @@ export default function YourVoice({preferences,save}:{preferences:VoicePreferenc
        tabIndex={on||(current.turnEnd===null&&index===0)?0:-1} aria-disabled={pending||undefined} onClick={()=>{ if(!on) change({turnEnd:value},t('yourVoiceSavedTurn',pauseText(value))); }}>{pauseText(value)}</button>; })}
      </span>)}
     {row('sound',t('yourVoiceSound'),t('yourVoiceSoundSub'),
-     <span className="vctl"><select className="set-input" id="yv-sound" value={sound??''} aria-labelledby="yv-sound-t" aria-describedby="yv-sound-d" aria-disabled={pending||undefined}
+     <span className="vctl"><select className="set-input vsel" id="yv-sound" value={sound??''} aria-labelledby="yv-sound-t" aria-describedby="yv-sound-d" aria-disabled={pending||undefined}
        onChange={event=>{ quiet(); const value=(event.target.value||null) as VoicePreferences['thinkingSound']; change({thinkingSound:value},t('yourVoiceSavedSound')); }}>
        {ownOption}{sounds.map(([value,word])=><option key={value} value={value}>{t(word)}</option>)}</select>
       {(sound==='tick'||sound==='hum')&&<button type="button" className="link-btn" id="yv-listen" aria-label={t(playing?'yourVoiceStopLabel':'yourVoiceListenLabel')} onClick={listen}>

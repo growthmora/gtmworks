@@ -77,7 +77,7 @@ test('a Member starts and stops dictation with Ctrl+Shift+Space, and the route a
 });
 
 // #1481: a Member's own longest recording, chosen on Your voice, is their override on their own row (Omar, 2026-12-05):
-// their dictation stops at it, another person's still at the Agent profile's, and the shared profile keeps its own value.
+// their dictation stops at it, a Contributor's still at the Agent profile's, and the shared profile keeps its own value.
 test('a Member\'s own longest recording governs their dictation alone, and never reaches the Agent\'s profile', async ({ page, browser }) => {
  const profile = `co-${company.replaceAll('-', '')}`;
  if (!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile, { soul: '', provider: 'openrouter', model: 'test/model', key: null, config: {}, credentials: {} });
@@ -102,11 +102,19 @@ test('a Member\'s own longest recording governs their dictation alone, and never
   return limit;
  };
  expect(await limitOf(page)).toBe(30);
- const other = await browser.newContext({ permissions: ['microphone'] });
- const manager = await other.newPage();
- await signIn(manager, 'manager@example.com', '/c/rs-learning/chat');
- expect(await limitOf(manager)).toBe(45);
- await other.close();
+ // The Company's one Agent is hidden; the Contributor is let see it for this test, then not, as the next test needs.
+ const reviewerId = '20000000-0000-0000-0000-000000000003';
+ const grant = `select company_id, '${reviewerId}'::uuid, id from public.hermes_agents where company_id='${company}' and name='Hidden writer'`;
+ query(`insert into public.member_agent_access(company_id,person_id,agent_id) ${grant}`);
+ try {
+  const other = await browser.newContext({ permissions: ['microphone'] });
+  const reviewer = await other.newPage();
+  await signIn(reviewer, 'reviewer@example.com', '/c/rs-learning/chat');
+  expect(await limitOf(reviewer)).toBe(45);
+  await other.close();
+ } finally {
+  query(`delete from public.member_agent_access where company_id='${company}' and person_id='${reviewerId}'`);
+ }
  expect(fake.settings.profiles.get(profile)!.config.voice).toEqual({ max_recording_seconds: 45 });
  expect(JSON.parse(query(`select voice_longest_recording, voice_turn_end::text from public.people where id=(select id from auth.users where email='omar@example.com')`))).toEqual([{ voice_longest_recording: 30, voice_turn_end: '1.5' }]);
 });
