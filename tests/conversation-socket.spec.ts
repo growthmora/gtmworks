@@ -319,6 +319,25 @@ const publishing=()=>{
 };
 const permissionCard=(page:Page)=>page.getByRole('group',{name:'Approval request: Publish the post'});
 
+test('a question of one part is answered from its card or the message box, and the Turn carries on with the answer',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'CALL clarify {"question":"Which city?","choices":["Cairo","Giza"]}\nREPLY City noted.');
+ const city=page.getByRole('group',{name:'Which city?'});
+ await city.getByRole('button',{name:/Giza/}).click({timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/City noted\./,{timeout:20000});
+ await expect(city).toHaveAttribute('aria-label','Which city?: Answered');
+ await send(page,'CALL clarify {"question":"What is the course called?"}\nREPLY Name noted.');
+ await expect(page.getByRole('group',{name:'What is the course called?'})).toBeVisible({timeout:20000});
+ await send(page,'Accounting 101');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Name noted\./,{timeout:20000});
+ const tools=fake.settings.sessions.get(storedOf(conversation))!.messages.filter((row:{role:string})=>row.role==='tool').map((row:{content:string})=>JSON.parse(row.content).responses[0].user_response);
+ expect(tools).toEqual(['Giza','Accounting 101']);
+ await expect(page.getByRole('group',{name:'What is the course called?: Answered'})).toContainText('Accounting 101');
+});
+
 test('a question of three parts shows its progress, lets one be skipped, is confirmed once, and stays answered',async({page})=>{
  test.setTimeout(120000);
  const conversation=fresh();

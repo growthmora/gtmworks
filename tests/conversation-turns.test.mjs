@@ -508,3 +508,17 @@ test('Stop while a question waits closes it with the Turn',async()=>{
  assert.deepEqual(read(conversation),['turn','clarify started','asks question','settled closed','end stopped']);
  assert.equal(await answerTurn({conversation,turn:sent.turn,request:ask.id,answers:['Team']}),'gone');
 });
+
+test('Stop while a Permission request waits closes it with the Turn, and its tool does not run',async()=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL publish {}\nREPLY never'});
+ const {ask}=await asking(conversation,'permission');
+ assert.equal(await stopTurn({conversation,turn:sent.turn}),'stopped');
+ await ended(conversation);
+ assert.deepEqual(read(conversation).slice(0,4),['turn','publish started','asks permission','settled closed']);
+ assert.equal(read(conversation).at(-1),'end stopped');
+ assert.ok(!read(conversation).includes('publish done'));
+ assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'once'}),'gone');
+});

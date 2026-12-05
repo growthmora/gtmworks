@@ -1303,7 +1303,7 @@ dialog.gw.modal:not([open]) { display: none; }
 .gw .reply-card--parts .qpart__head { display: flex; flex-direction: column; gap: 2px; padding: 10px 16px 0; }
 .gw .reply-card--parts .qpart.is-skipped .qcard__q { color: var(--gw-text-3); }
 .gw .reply-card--parts .qpart__words { padding: 8px 16px 0; }
-.gw .reply-card--parts .qpart__input { width: 100%; min-height: 56px; padding: 8px 10px; border-radius: var(--gw-r-md); border: 0.5px solid var(--gw-border-2); background: var(--gw-bg-pane); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-base); line-height: 1.5; resize: vertical; }
+.gw .reply-card--parts .qpart__input { width: 100%; min-height: 96px; padding: 8px 10px; border-radius: var(--gw-r-sm); border: 1px solid var(--gw-border-2); background: transparent; color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-base); line-height: 1.5; resize: vertical; }
 .gw .reply-card--parts .qpart__skip { display: flex; justify-content: flex-end; padding: 2px 16px 8px; }
 .gw .reply-card--question.is-resolved .qcard__q { color: var(--gw-text-2); }
 .gw .reply-card.is-just { animation: gw-settle 320ms var(--gw-ease-out); }
