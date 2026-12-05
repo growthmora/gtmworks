@@ -488,14 +488,24 @@ test('a message sent or a Cancel while the retry reads the session lets it go: i
 test('a retry whose answer is lost is taken as sent, never sent again, and its Turn keeps its name',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
- await sendTurn({conversation,text:'LIMIT 1\nREPLY taken at the reset'});
+ await sendTurn({conversation,text:'LIMIT 1\nDELAY 1\nREPLY taken at the reset'});
  await ended(conversation);
  const retry=turnEvents(conversation,0).at(-1).retry.turn;
  // The socket drops as the retry's cut is sent: the Engine took it, and plays its Turn back once the socket is open again.
+ // Its Turn is held until the holder has read its row, as a Turn that runs a while is.
+ // Two reads of the session's history: the retry's own before its cut, then its Turn's start reading the new row.
+ const read=fake.settings.chat.historiesAnswered;
  fake.settings.chat.dropOnSubmit=true;
+ const live=()=>[...fake.settings.chat.live.values()].find(chat=>chat.stored===session);
+ await until(()=>live()?.running&&openTurn(conversation)===retry,'the retry\'s Turn to begin');
+ await until(()=>fake.settings.chat.historiesAnswered>=read+2,'the Turn\'s start to read its row');
+ fake.settings.chat.release(live().live);
  await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===retry),'the retry to end');
- assert.equal(turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===retry).outcome,'done');
+ const end=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===retry);
+ assert.equal(end.outcome,'done');
  assert.deepEqual(rows(session),['user REPLY taken at the reset','assistant taken at the reset']);
+ // Its Turn's start read the new row by its words, as a queued send's does: the row its answer would have named.
+ assert.equal(end.row,fake.settings.sessions.get(session).messages.find(row=>row.role==='user').row_id);
 });
 
 test('a retry the socket drops before its cut ends failed by the person\'s row, which is offered again',async()=>{
@@ -528,6 +538,24 @@ test('a retry a rate limit ends again is not retried once more: the person sends
  assert.equal(end.cause,'rateLimit');
  assert.equal(end.retry,undefined);
  assert.equal(scheduledRetry(conversation),null);
+});
+
+test('a retry whose message is no longer the session\'s last cuts nothing: it ends failed by the person\'s row',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'LIMIT 2\nREPLY not cut over'});
+ await ended(conversation);
+ const first=turnEvents(conversation,0).at(-1);
+ // A message the session gained another way while the retry waited (a Run on the same session, as the probe's 7.6 runs
+ // one): the cut before the person's row would take it too.
+ const live=[...fake.settings.chat.live.values()].find(chat=>chat.stored===session);
+ fake.settings.chat.begin(live,'REPLY from elsewhere');
+ await until(()=>rows(session).includes('assistant from elsewhere'),'the other message to be answered');
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===first.retry.turn),'the retry to end');
+ const end=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===first.retry.turn);
+ assert.equal(end.outcome,'failed');
+ assert.equal(end.row,first.row);
+ assert.deepEqual(rows(session).slice(-2),['user REPLY from elsewhere','assistant from elsewhere']);
 });
 
 test('a message sent while a retry waits lets the retry go: the new message is the Conversation\'s next Turn',async()=>{
