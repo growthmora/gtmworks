@@ -1437,7 +1437,7 @@
   "routineNoEngine": "Recurring tasks can’t be read right now.",
   "routineAdded": "Added “{0}”",
   "routineSaved": "Saved the new time",
-  "routineStarted": "“{0}” ran",
+  "routineStarted": "“{0}” started",
   "routineDeleted": "Deleted “{0}”",
   "routineEdit": "Edit",
   "routineEditLabel": "Edit “{0}”",
