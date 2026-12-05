@@ -112,6 +112,51 @@ test('a file the Agent named is read from its own work folder in the sandbox, an
  } finally { await fake.close(); }
 });
 
+test('a bare path in the Agent\'s own work folder, in a Card\'s note or comment, is its file as a tag is, and shows no path (#1319)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const ad=profileOf(ads);
+  fake.settings.profiles.set(ad,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  fake.settings.files.set(`/opt/data/work/${ad}`,[{name:'خطة المحتوى.docx',size:4}]);
+  fake.settings.fileBytes.set(`/opt/data/work/${ad}/خطة المحتوى.docx`,{body:'plan',type:'application/octet-stream'});
+  const id=fake.settings.kanban.task({title:'Content plan',status:'done',assignee:ad}).id;
+  fake.settings.kanban.run(id,{profile:ad,status:'done',outcome:'completed',ended_at:3,
+   summary:`الخطة جاهزة.\nالمسار: /work/${ad}/خطة المحتوى.docx\nMEDIA:/work/${ad}/خطة المحتوى.docx\nThe key is in /opt/data/auth.json`});
+  fake.settings.kanban.comment(id,ad,`Also:\n/work/${ad}/gone.pdf`);
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  // Named once though written bare and by a tag; the comment's missing file is listed, and read as missing.
+  assert.deepEqual(card?.files.map(file=>[file.key,file.name,file.state]),[['s0','خطة المحتوى.docx','ready'],[`c${card?.comments[0]?.id}-0`,'gone.pdf','ready']]);
+  assert.equal(card?.summary,'الخطة جاهزة.\nالمسار: خطة المحتوى.docx\nThe key is in /opt/data/auth.json');
+  assert.equal(card?.comments[0]?.body,'Also:');
+  const read=await readCardFile(reader(),{company,card:id,file:'s0'});
+  assert.equal(read.state,'found');
+  assert.equal(text(read.body),'plan');
+  assert.deepEqual(await readCardFile(reader(),{company,card:id,file:`c${card?.comments[0]?.id}-0`}),{state:'missing'});
+ } finally { await fake.close(); }
+});
+
+test('a bare path an earlier Run wrote in its Agent\'s own work folder is listed as its tag would be, and its words name the file (#1319, #1435)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const ad=profileOf(ads);
+  fake.settings.profiles.set(ad,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  fake.settings.files.set(`/opt/data/work/${ad}`,[{name:'draft.pdf',size:9}]);
+  fake.settings.fileBytes.set(`/opt/data/work/${ad}/draft.pdf`,{body:'the draft',type:'application/pdf'});
+  const id=fake.settings.kanban.task({title:'Course brochure',status:'done',assignee:ad}).id;
+  const first=fake.settings.kanban.run(id,{profile:ad,status:'done',outcome:'review_requested',ended_at:3,
+   summary:`المسودة هنا: /work/${ad}/draft.pdf\n/work/${ad}/draft.pdf\nThe key is in /opt/data/auth.json`});
+  fake.settings.kanban.run(id,{profile:ad,status:'done',outcome:'completed',ended_at:5,summary:'Done.'});
+  const card=(await readCompanyCard(reader(),{company,card:id})).card;
+  assert.deepEqual(card.files.map(file=>[file.key,file.name,file.from,file.state]),[[`r${first.id}-0`,'draft.pdf','run','ready']]);
+  // Each place the path was keeps the file's name; a path outside the work folder stays as written.
+  assert.equal(card.runs[0].summary,'المسودة هنا: draft.pdf\ndraft.pdf\nThe key is in /opt/data/auth.json');
+  assert.ok(!JSON.stringify(card).includes('/work/'),'no work path reaches the browser');
+  const read=await readCardFile(reader(),{company,card:id,file:`r${first.id}-0`});
+  assert.equal(read.state,'found');
+  assert.equal(text(read.body),'the draft');
+ } finally { await fake.close(); }
+});
+
 test('a video the Engine generated for the Agent is read from its own generated videos folder, and another Agent\'s is not', async () => {
  const fake=await engineServing(company);
  try {
@@ -135,6 +180,18 @@ test('a video the Engine generated for the Agent is read from its own generated 
   assert.ok(!fake.settings.managementRequests.some(request=>String(request.path).startsWith('/api/fs/download')));
   assert.deepEqual(await readCardFile(reader(),{company,card:id,file:'s1'}),{state:'missing'});
   assert.ok(!fake.settings.managementRequests.some(request=>String(request.path).includes(profileOf(seo))));
+  // #1421: with the work sandbox stopped it is still ready and still read, and a Card naming no work-folder file never
+  // asks the sandbox.
+  fake.settings.sandboxDown=true;
+  fake.settings.managementRequests.length=0;
+  const stopped=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(stopped.card?.files.map(file=>file.state),['ready','unservable']);
+  assert.ok(!fake.settings.managementRequests.some(request=>String(request.path).startsWith('/api/fs/')),'the sandbox is not asked');
+  assert.equal((await readCardFile(reader(),{company,card:id,file:'s0'})).state,'found');
+  // A file of its work folder beside it waits on the sandbox; the generated one does not.
+  fake.settings.kanban.comment(id,ad,`The cut too:\nMEDIA:/work/${ad}/reel/cut.mp4`);
+  const both=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(both.card?.files.map(file=>[file.name,file.state]),[['openrouter_1.mp4','ready'],['openrouter_1.mp4','unservable'],['cut.mp4','notNow']]);
  } finally { await fake.close(); }
 });
 
