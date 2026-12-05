@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, type Page, laneRowsAsync } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
@@ -12,7 +12,6 @@ import { signIn } from './sign-in';
 // Run is given, as the release does not.
 test.use({permissions:['microphone'],launchOptions:{args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}});
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -57,7 +56,7 @@ const chosen=(input:string)=>{ const {provider,model}=JSON.parse(runOf(input)!.b
 // A Conversation's row lets go of each Run it holds once the open page sees its end. A test leaves the Conversation only
 // after that: a Run left held is let go by the worker's minute pass alone, and Lead's face reads Working until then (#1238).
 const conversationOf=(page:Page)=>page.url().split('/').at(-1)!;
-const letGo=async(conversation:string)=>{ await expect.poll(()=>rows(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{timeout:15000}).toEqual([]); };
+const letGo=async(conversation:string)=>{ await expect.poll(async()=>(await laneRowsAsync(`select open_runs from public.conversations where id='${conversation}'`))[0].open_runs,{timeout:15000}).toEqual([]); };
 const sendAnswered=(page:Page)=>page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/conversations');
 
 test('on a new Company the main Agent opens the first Conversation with its own message, and the Owner\'s answer is told it',async({page})=>{
@@ -71,8 +70,8 @@ test('on a new Company the main Agent opens the first Conversation with its own 
  await expect(opening).toContainText('What does RS Learning sell?');
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
  // No message is kept in gtmworks: the row marks the Conversation, and it has no session before the Owner answers.
- expect(rows(`select lead_opening,hermes_session_id from public.conversations where id='${conversation}'`)).toEqual([{lead_opening:true,hermes_session_id:null}]);
- expect(rows(`select count(*)::int as n from public.conversation_messages where company_id='${company}'`)).toEqual([{n:0}]);
+ expect(await laneRowsAsync(`select lead_opening,hermes_session_id from public.conversations where id='${conversation}'`)).toEqual([{lead_opening:true,hermes_session_id:null}]);
+ expect(await laneRowsAsync(`select count(*)::int as n from public.conversation_messages where company_id='${company}'`)).toEqual([{n:0}]);
  // A reload, and Lead's chat again, go back to it until the Owner answers.
  await page.reload();
  await expect(opening).toHaveCount(1,{timeout:20000});

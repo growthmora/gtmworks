@@ -6,7 +6,6 @@
   width: min(560px, calc(100vw - 32px)); height: fit-content; max-height: min(820px, calc(100dvh - 48px));
 }
 .gw.modal.cf-dlg::backdrop { background: var(--gw-bg-scrim); }
-.gw.modal.cf-dlg:not([open]) { display: none; }
 .gw.modal.cf-dlg :where(h2, p, ul) { margin: 0; letter-spacing: normal; text-transform: none; }
 .gw.modal.cf-dlg .modal__inner { display: flex; flex-direction: column; max-height: inherit; }
 .gw.modal.cf-dlg .modal__inner > * { flex: none; }
