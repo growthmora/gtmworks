@@ -374,10 +374,11 @@
      */
     const changing = new Map();
     const redraw = () => { if (popover !== 'dates' && popover !== 'move' && !editing) drawCard(); };
+    /** @param path the path after the card's, or a function giving it when the write's turn comes */
     function saveCard(card, path, method, body, { draw: now = true } = {}) {
       if (now) drawCard();
       changing.set(card, (changing.get(card) ?? 0) + 1);
-      return write(method, () => `cards/${card.id}${path}`, body).then(made => {
+      return write(method, () => `cards/${card.id}${typeof path === 'function' ? path() : path}`, body).then(made => {
         const left = changing.get(card) - 1;
         if (left) changing.set(card, left); else changing.delete(card);
         if (!made || left) return;
@@ -566,7 +567,8 @@
               label.id = made.id;
               redraw();
             });
-            write('POST', () => `cards/${card.id}/labels`, () => ({ label: label.id })).then(made => { if (made && !changing.has(card)) { card.labels = made.labels; redraw(); } });
+            // Put on the card as one of its changes, so an answer to an earlier change does not take it off the page.
+            saveCard(card, '/labels', 'POST', () => ({ label: label.id }), { draw: false });
           }
           back();
         };

@@ -643,6 +643,41 @@ test('moves made while an earlier write is still on its way are each saved where
  } finally { await context.close(); }
 });
 
+test('a label made on an open card while a member change is still on its way stays on the card, and taking it off then is saved (#1372)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:900});
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Queued label'})).body.id;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Brief'})).body.id;
+  // The member change and the new label's putting on are each held back until let go.
+  const gate=()=>{ let open=()=>{}; const held=new Promise<void>(resolve=>{ open=resolve; }); return {held,open:()=>open()}; };
+  const members=gate(), labels=gate();
+  await context.route('**/plan/addon/api/cards/*/members',async route=>{ if(route.request().method()==='POST') await members.held; await route.continue(); });
+  await context.route('**/plan/addon/api/cards/*/labels',async route=>{ if(route.request().method()==='POST') await labels.held; await route.continue(); });
+  await page.goto(`${frame}/c/${card}`);
+  const open=inside(page).getByRole('dialog',{name:'Brief'});
+  await open.getByRole('button',{name:en.join}).click();
+  await open.getByRole('button',{name:en.labels,exact:true}).click();
+  await open.getByRole('button',{name:en.createLabel}).click();
+  await open.getByRole('textbox',{name:en.labelTitle,exact:true}).fill('Urgent');
+  await open.getByRole('button',{name:en.create,exact:true}).click();
+  await expect(open.getByRole('checkbox',{name:'Urgent'})).toBeChecked();
+  // The member change's answer comes first; it knows nothing of the label, and does not take it off the page.
+  const answered=page.waitForResponse(response=>response.url().endsWith('/members')&&response.request().method()==='POST');
+  members.open();
+  await answered;
+  await expect(open.getByRole('button',{name:en.leave})).toBeVisible();
+  await expect(open.getByRole('checkbox',{name:'Urgent'})).toBeChecked();
+  // Taken off before its putting on is saved, the label ends off the card.
+  await open.getByRole('checkbox',{name:'Urgent'}).uncheck();
+  labels.open();
+  await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0].labels,{timeout:20000}).toEqual([]);
+  await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0].members).toEqual([reviewer]);
+  await expect(open.getByRole('checkbox',{name:'Urgent'})).not.toBeChecked();
+ } finally { await context.close(); }
+});
+
 test('a list restored while an earlier move is still on its way goes back where the board will have it',async({browser})=>{
  query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:2200,height:800});
