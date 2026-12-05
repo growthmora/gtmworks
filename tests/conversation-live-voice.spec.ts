@@ -224,3 +224,33 @@ test('a turn that ends with a question, not a reply to say, leaves the conversat
   expect(await playing(page)).toBe(0);
  } finally { fake.settings.questions=()=>[]; }
 });
+
+test('a reply to a message typed before the call is not said as the call\'s answer; its own reply is',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:0.5});
+ await openConversation(page);
+ const runOf=(input:string)=>fake.settings.runs.findLast(run=>run.input===input);
+ fake.settings.liveHold=true;
+ fake.settings.transcriptionTranscript='Move the reel to Friday';
+ try {
+  // A typed request is still with the Agent as the call starts, and the spoken one waits its turn behind it.
+  await page.getByRole('textbox',{name:'Message'}).fill('Draft the launch note');
+  await page.getByRole('textbox',{name:'Message'}).press('Enter');
+  await expect.poll(()=>runOf('Draft the launch note')?.id,{timeout:20000}).toBeTruthy();
+  await startTalking(page);
+  await talk(page);
+  await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+  await quiet(page);
+  await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/Move the reel to Friday/,{timeout:20000});
+  // The typed request's reply lands while the call waits on its own: it is not said, and the call still waits.
+  fake.settings.release(runOf('Draft the launch note')!.id);
+  await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Draft the launch note'})).toBeVisible({timeout:30000});
+  await expect(panel(page).getByRole('status').first()).toHaveText('Thinking');
+  expect(await playing(page)).toBe(0);
+  // Its own reply is.
+  await expect.poll(()=>runOf('Move the reel to Friday')?.id,{timeout:20000}).toBeTruthy();
+  fake.settings.release(runOf('Move the reel to Friday')!.id);
+  await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
+  await expect(panel(page).locator('.lv__said').last()).toHaveText('Reply to: Move the reel to Friday');
+ } finally { fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); }
+});

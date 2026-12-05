@@ -66,7 +66,12 @@ function levelOf(analyser:AnalyserNode,buffer:Uint8Array<ArrayBuffer>) {
 type Ends='ended'|'stopPhrase'|'denied'|'unavailable'|'failed'|'off'|'lost';
 type Hooks={where:ReadAloudWhere,target:DictationTarget,options:Options,language:Language,zone:string|undefined,
  send:(text:string)=>Promise<string|null>,show:(change:Partial<View>)=>void,say:(line:string)=>void,ended:(how:Ends)=>void};
-type Call={start:()=>Promise<void>,reply:(ended:Ended|null)=>void,mute:(muted:boolean)=>void,sendNow:()=>void,stop:()=>void,exchanges:()=>number};
+type Call={start:()=>Promise<void>,reply:(ended:Ended|null)=>boolean,mute:(muted:boolean)=>void,sendNow:()=>void,stop:()=>void,exchanges:()=>number};
+
+// Whether a reply answers the call's own request, the words it sent: a reply to another message (one typed before the
+// call started) is left to the thread. A reply whose turn the thread does not know is taken.
+const plain=(text:string)=>text.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]+/gu,' ').trim();
+const answers=(ended:Ended,words:string)=>!ended.asked||plain(ended.asked)===plain(words);
 
 // The microphone, with the browser's echo cancelling so the Agent's own voice is not heard as the person's; null when
 // it cannot be opened. One opened after the conversation already ended is let go at once.
@@ -94,6 +99,8 @@ function chainedCall(hooks:Hooks):Call {
  let recordings:{made:MediaRecorder,chunks:Blob[],at:number}[]=[];
  let meter:ReturnType<typeof setInterval>|null=null; let quietSound=()=>{};
  let phase:Phase='connecting'; let muted=false; let heard=false; let over=false; let said=0; let turnAt=0;
+ // `asked`: the turn's words went to the Agent, and their reply is awaited.
+ let asked:string|null=null;
  // An upload of a turn's recording that End stops.
  let upload:AbortController|null=null;
  const detector=turnDetector({turnEnd:options.turnEnd});
@@ -152,9 +159,10 @@ function chainedCall(hooks:Hooks):Call {
   if(isStopPhrase(text,options.stopPhrases)) { ended('stopPhrase'); return; }
   show({you:text,agent:''}); say(c('liveSaidSent',text,agent));
   if(options.thinkingSound!=='none') quietSound=playThinkingSound(options.thinkingSound);
+  asked=text;
   const failure=await send(text);
   if(over) return;
-  if(failure) { quietSound(); toast(c('liveNotSent'),{icon:'alert'}); listen(); return; }
+  if(failure) { asked=null; quietSound(); toast(c('liveNotSent'),{icon:'alert'}); listen(); return; }
   said+=1;
  }
  const tick=()=>{
@@ -189,17 +197,18 @@ function chainedCall(hooks:Hooks):Call {
    listen();
   },
   reply(ended) {
-   if(over||phase!=='thinking') return;
-   quietSound(); quietSound=()=>{};
+   if(over||phase!=='thinking'||asked===null||ended&&!answers(ended,asked)) return false;
+   asked=null; quietSound(); quietSound=()=>{};
    detector.reset();
    // A turn with no reply to say: the panel listens again.
-   if(!ended) { say(c(muted?'liveSaidFinishedMuted':'liveSaidFinished',agent)); listen(); return; }
+   if(!ended) { say(c(muted?'liveSaidFinishedMuted':'liveSaidFinished',agent)); listen(); return true; }
    set('speaking',{agent:ended.body}); say(c('liveSaidSpeaking',agent));
    // While the reply plays, only talking over it is recorded.
    if(options.bargeIn) record(); else { recordings.forEach(letGo); recordings=[]; }
    void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''}).then(()=>{
     if(!over&&phase==='speaking') { say(c(muted?'liveSaidFinishedMuted':'liveSaidFinished',agent)); listen(); }
    });
+   return true;
   },
   mute(next) {
    muted=next;
@@ -231,7 +240,7 @@ function liveCall(hooks:Hooks):Call {
  const {where,options,send,show,say,ended}=hooks; const c=textOf(hooks.language); const agent=where.agent.name;
  let session:LiveSession|null=null; let over=false; let muted=false; let exchanges=0;
  // `asking`: a request is with Hermes, its reply not yet given back to the voice (the voice may talk meanwhile).
- let asking:{delegation:string|null}|null=null; let you=''; let voice=''; let lastSpeaker:'user'|'assistant'|null=null;
+ let asking:{delegation:string|null,text:string}|null=null; let you=''; let voice=''; let lastSpeaker:'user'|'assistant'|null=null;
  // Requests the voice hands on while one is still with Hermes wait their turn, so each reply answers its own request.
  const waiting:{text:string,delegation:string}[]=[];
  // A reply to "Stop listening and send" read by the Engine's voice, which the person's voice stops.
@@ -248,7 +257,7 @@ function liveCall(hooks:Hooks):Call {
   if(over) return;
   if(asking) { if(delegation) waiting.push({text,delegation}); return; }
   if(isStopPhrase(text,options.stopPhrases)) { ended('stopPhrase'); return; }
-  asking={delegation};
+  asking={delegation,text};
   you=''; set(talking?'speaking':'thinking',{you:text,heard:false}); say(c('liveSaidSent',text,agent));
   const failure=await send(text);
   if(over) return;
@@ -286,12 +295,12 @@ function liveCall(hooks:Hooks):Call {
    say(c('liveSaidListening',agent)); rest();
   },
   reply(ended) {
-   if(over||!asking) return;
-   if(!ended) { settled(); return; }
+   if(over||!asking||ended&&!answers(ended,asking.text)) return false;
+   if(!ended) { settled(); return true; }
    show({agent:ended.body});
    if(asking.delegation) session?.speak(asking.delegation,ended.body);
    else { reading=true; void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''}).then(()=>{ reading=false; }); }
-   settled();
+   settled(); return true;
   },
   mute(next) { muted=next; session?.mute(next); rest(); say(next?c('liveSaidMuted',agent):c('liveSaidUnmuted')); },
   sendNow() { const text=you.trim(); if(text&&(phase==='listening'||phase==='muted')) void ask(text,null); },
@@ -336,7 +345,7 @@ export function useLiveVoice({target,send,starting}:{target?:DictationTarget,sen
   setSaid(c('liveSaidConnecting',where.agent.name));
   put({held:where.conversation,lines:[...store.lines,{conversation:where.conversation,after:undefined,length:null}]});
   setTimeout(()=>endButton.current?.focus({preventScroll:true}),0);
-  const placeholder:Call={start:async()=>{},reply:()=>{},mute:()=>{},sendNow:()=>{},stop:()=>{},exchanges:()=>0};
+  const placeholder:Call={start:async()=>{},reply:()=>false,mute:()=>{},sendNow:()=>{},stop:()=>{},exchanges:()=>0};
   call.current=placeholder;
   let options:Options;
   try {

@@ -214,9 +214,10 @@ let listening:(()=>void)|null=null;
 export function dictating(finish:(()=>void)|null) { listening=finish; }
 // A live voice conversation (#1496) takes each new reply of its Conversation as the Agent's side of it, in place of the
 // switch: it says it once, in the panel. A turn that ends with no reply to say (a question, a card, a failure) is given
-// as `null`, so the conversation listens again.
-export type Ended={id:number,at:string,body:string};
-let conversing:{conversation:string,reply:(ended:Ended|null)=>void}|null=null;
+// as `null`, so the conversation listens again. It answers whether the reply was its own request's and taken: `asked` is
+// the person's words the reply's turn answers, where the thread knows them.
+export type Ended={id:number,at:string,body:string,asked?:string|null};
+let conversing:{conversation:string,reply:(ended:Ended|null)=>boolean}|null=null;
 /** A live voice conversation says while it is held in a Conversation, and `null` once it ends. */
 export function conversingIn(held:typeof conversing) { conversing=held; }
 /** "Read replies aloud" in the box's "+" menu, after Call an agent, Commands and Attach a file. */
@@ -254,11 +255,11 @@ export function useReadNewReplies({ended,latest,working,asking=false}:{ended:End
   if(!known.current) { if(working) { known.current=new Set([latest,id].filter(each=>each!==null)); given.current=false; } return; }
   if(ended&&!known.current.has(ended.id)) {
    known.current.add(ended.id);
-   if(live) { conversing?.reply(ended); given.current=true; }
+   if(live) given.current=!!conversing?.reply(ended);
    else if(on&&where&&!listening) void readAloud(where,{reply:ended.id,at:ended.at,language,zone,announce:()=>c('readAloudNewReply',where.agent.name)});
   }
   // A turn that ends, or waits on the person's answer, with no reply given: the live conversation listens again.
-  if((!working||asking)&&live&&!given.current) { conversing?.reply(null); given.current=true; }
+  if((!working||asking)&&live&&!given.current) given.current=!!conversing?.reply(null);
   if(!working) known.current=undefined;
  },[working,id,asking]); // eslint-disable-line react-hooks/exhaustive-deps
 }
