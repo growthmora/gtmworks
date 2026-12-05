@@ -168,6 +168,28 @@ test('an Agent the main Agent makes in a Turn is added as the Owner\'s ask, and 
  expect(row).toEqual([{requested_by:omar}]);
 });
 
+test('Stop ends the Turn with the Engine\'s own stop, and Try again sends its words once more, drawn once',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'DELAY 30\nREPLY answered');
+ await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ await page.getByRole('button',{name:'Stop Ads'}).click();
+ const again=page.getByRole('button',{name:'Try again'});
+ await expect(again).toBeVisible({timeout:20000});
+ const stored=storedOf(conversation);
+ await expect.poll(()=>liveOf(stored).running).toBe(false);
+ await again.click();
+ await expect.poll(()=>liveOf(stored).running,{timeout:20000}).toBe(true);
+ fake.settings.chat.release(liveOf(stored).live);
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/answered/,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY answered'})).toHaveCount(1);
+ await page.reload();
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/answered/,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY answered'})).toHaveCount(1);
+});
+
 test('with no socket to hold, the Conversation still opens on its last messages',async({page})=>{
  test.setTimeout(120000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;

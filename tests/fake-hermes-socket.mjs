@@ -103,7 +103,8 @@ export function chatSocket(settings,engine) {
  };
  const wire=message=>({role:message.role,text:typeof message.content==='string'?message.content:'',timestamp:message.timestamp,row_id:message.row_id??null});
  const history=chat=>(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&message.content).map(wire);
- const push=(chat,row)=>{ const rowId=++state.rows; store(chat)?.messages.push({...row,row_id:rowId,timestamp:at()}); return rowId; };
+ // The stored row carries its number as the Engine's session messages do (`id`), and the socket's history (`row_id`).
+ const push=(chat,row)=>{ const rowId=++state.rows; store(chat)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); return rowId; };
   const liveChat=(stored,profile)=>{
   const chat={live:hex(8),stored,profile,model:store({stored})?.model??engine.modelOf(profile),seq:0,ring:[],running:false,socket:null,
    steers:[],queue:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false};
