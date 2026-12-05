@@ -28,7 +28,9 @@ test('with no override every choice reads as each Agent\'s own, the shortcut is 
  await expect.element(page.getByRole('combobox', { name: 'Longest recording' })).toHaveValue('');
  await expect.element(page.getByRole('combobox', { name: 'Thinking sound' })).toHaveValue('');
  expect(page.container.querySelectorAll('[role="radio"][aria-checked="true"]')).toHaveLength(0);
- expect(Array.from(page.container.querySelectorAll('kbd')).map(key => key.textContent)).toEqual(['Ctrl', 'Shift', 'Space']);
+ // The first key is the platform's own: ⌘ on a Mac, Ctrl elsewhere.
+ const mac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
+ expect(Array.from(page.container.querySelectorAll('kbd')).map(key => key.textContent)).toEqual([mac ? '⌘' : 'Ctrl', 'Shift', 'Space']);
  // The Company's speech-to-text options stay on the Administrator's Voice page.
  for (const word of ['Transcribe with', 'Model', 'Language', 'Vocabulary', 'Silence trim']) expect(page.container.textContent).not.toContain(word);
  await expect.element(page.getByText('Live voice conversations are coming soon. These are kept for them.')).toBeVisible();
@@ -90,4 +92,18 @@ test('in Arabic the page speaks the catalogue\'s words, and the arrow keys move 
  await expect.poll(() => forms.length).toBe(1);
  expect(forms[0].turnEnd).toBe('1');
  await expect.element(page.getByText('اتحفظ: دورك بيخلص بعد سكوت 1s')).toBeVisible();
+});
+
+test('in English Up goes back and Right goes on, whatever the page\'s direction', async () => {
+ const { screen, forms } = draw({ longestRecording: null, turnEnd: 1.5, thinkingSound: null });
+ const page = await screen;
+ (page.getByRole('radio', { name: '1.5s' }).element() as HTMLElement).focus();
+ await userEvent.keyboard('{ArrowUp}');
+ await expect.poll(() => forms.length).toBe(1);
+ expect(forms[0].turnEnd).toBe('1');
+ await expect.element(page.getByRole('radio', { name: '1s' })).toHaveFocus();
+ await expect.element(page.getByText('Saved: your turn ends after a 1s pause')).toBeVisible();
+ await userEvent.keyboard('{ArrowRight}');
+ await expect.poll(() => forms.length).toBe(2);
+ expect(forms[1].turnEnd).toBe('1.5');
 });

@@ -25,7 +25,8 @@ function arrows(event:KeyboardEvent<HTMLElement>) {
  const items=[...event.currentTarget.querySelectorAll<HTMLElement>('[role=radio]')];
  const at=items.indexOf(document.activeElement as HTMLElement); if(at<0) return;
  event.preventDefault();
- const forward=event.key==='ArrowDown'||(event.key==='ArrowLeft')===(document.documentElement.dir==='rtl');
+ // Up and Down go back and on whatever the direction; Left and Right follow the page's reading order.
+ const forward=event.key==='ArrowDown'||(event.key!=='ArrowUp'&&(event.key==='ArrowLeft')===(document.documentElement.dir==='rtl'));
  const next=items[(at+(forward?1:-1)+items.length)%items.length]; next.focus(); next.click();
 }
 

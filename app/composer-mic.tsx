@@ -71,6 +71,10 @@ export function useComposerDictation({target,insert,field,holds,onStart}:{target
  // The longest recording, per Agent as the language is, so another Agent's limit never stops this one's recording.
  const limits=useRef(new Map<string,number>());
  const [limit,setLimit]=useState(LIMIT_S);
+ // The recording's own longest: what its own read answered, else the last one known for its Agent. Only the newest read
+ // writes what is known, so an older answer that arrives late never shortens a newer recording.
+ const recordingLimit=useRef(LIMIT_S);
+ const asked=useRef(0);
  const mac=useSyncExternalStore(noChange,isMac,()=>false);
  const live=useRef<Session|null>(null);
  const clockTimer=useRef<ReturnType<typeof setInterval>|null>(null);
@@ -131,14 +135,18 @@ export function useComposerDictation({target,insert,field,holds,onStart}:{target
   waveTick();
   waveTimer.current=setInterval(waveTick,TICK_MS);
  }
- function askLanguage() {
+ function askLanguage(id:number) {
   const place=targetNow.current; if(!place) return;
   const key=placeKeyOf(place);
+  const turn=++asked.current;
   // Read again for each recording, so a limit or language changed on the Agent since holds from the next one.
   const query=new URLSearchParams({company:place.company,agent:place.agent});
   void fetch(`/api/dictation?${query}`,{cache:'no-store'}).then(response=>response.ok?response.json():null)
    .then(body=>{
-    if(typeof body?.limit==='number'&&Number.isFinite(body.limit)&&body.limit>0) limits.current.set(key,body.limit);
+    if(typeof body?.limit==='number'&&Number.isFinite(body.limit)&&body.limit>0) {
+     if(turn===asked.current) limits.current.set(key,body.limit);
+     if(id===sessionNo.current&&live.current) recordingLimit.current=body.limit;
+    }
     if(mounted.current&&typeof body?.language==='string'&&body.language) setSpoken({key,language:body.language});
    }).catch(()=>{});
  }
@@ -150,14 +158,14 @@ export function useComposerDictation({target,insert,field,holds,onStart}:{target
   // The recording belongs to the Agent it started on, and its words to the composer it started in.
   recordingFor.current={key:placeKeyOf(place),target:place,insert:insertNow.current};
   finishing.current=false;
-  setError(''); setSeconds(0); counted.current=0; setLimit(limits.current.get(placeKeyOf(place))??LIMIT_S); put({mode,started:Date.now()});
+  setError(''); setSeconds(0); counted.current=0; recordingLimit.current=limits.current.get(placeKeyOf(place))??LIMIT_S; setLimit(recordingLimit.current); put({mode,started:Date.now()});
   onStart?.();
-  askLanguage();
+  askLanguage(id);
   startWave();
   clockTimer.current=setInterval(()=>{
    if(!live.current) return;
    counted.current+=1;
-   const most=limits.current.get(recordingFor.current?.key??'')??LIMIT_S;
+   const most=recordingLimit.current;
    setLimit(most);
    if(counted.current>=most) { setSeconds(most); finish(true); return; }
    setSeconds(counted.current);

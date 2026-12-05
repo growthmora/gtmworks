@@ -1963,5 +1963,6 @@
   "yourVoiceLiveSoon": "المحادثات الصوتية المباشرة جاية قريب. الاختيارات دي محفوظة ليها.",
   "yourVoiceSavedLimit": "اتحفظ: التسجيل بيقف عند {0}",
   "yourVoiceSavedTurn": "اتحفظ: دورك بيخلص بعد سكوت {0}",
-  "yourVoiceSavedSound": "اتحفظ: صوت التفكير"
+  "yourVoiceSavedSound": "اتحفظ: صوت التفكير",
+  "yourVoiceUnread": "مقدرناش نقرا اختيارات صوتك دلوقتي. متغيرش حاجة."
 }

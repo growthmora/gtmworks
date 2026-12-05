@@ -869,6 +869,23 @@ test('the shortcut pressed outside the one box starts it, and pressed in another
  expect(FakeRecorder.made).toHaveLength(2);
 });
 
+// #1481 (review): each recording keeps the longest its own read answered; an older read that answers late changes nothing.
+test('an older read that answers late never shortens a newer recording (#1481)', async () => {
+ vi.useFakeTimers(); mic();
+ const reads: ((answer: Response) => void)[] = [];
+ vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => init?.method === 'POST' ? Promise.resolve(Response.json({ text: '' })) : new Promise<Response>(resolve => { reads.push(resolve); })));
+ const screen = await voiced({ send: async () => null });
+ await shortcut(field(screen)); await flush();
+ await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await flush();
+ await shortcut(document.body); await flush();
+ expect(reads).toHaveLength(2);
+ await act(async () => { reads[1](Response.json({ language: 'en', limit: 600 })); }); await flush();
+ await act(async () => { reads[0](Response.json({ language: 'en', limit: 15 })); }); await flush();
+ await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+ expect(FakeRecorder.made[1].state).toBe('recording');
+ expect(screen.container.querySelector('.composer__rec')?.textContent).toBe('0:20');
+});
+
 test('a mic that cannot be used draws no shortcut tip (#1481)', async () => {
  vi.useFakeTimers(); mic(); dictate({ state: 'unavailable' });
  const screen = await voiced({ send: async () => null });
