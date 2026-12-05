@@ -48,8 +48,8 @@ test('on a phone the sections become a row and every control has a 44px tap area
  const open = document.getElementById('sov-main')!;
  expect(open.scrollWidth).toBe(open.clientWidth);
  const controls = [...sections.getByRole('link').elements(), screen.getByRole('button', { name: 'Close settings and go back' }).element(), ...screen.getByRole('radio').elements()];
- // Sixteen rows (#612, Voice #863, the Hermes row of #869, Tools' keys #1132, Business lines #1157), the close button and the five account choices (#616).
- expect(controls).toHaveLength(22);
+ // Seventeen rows (#612, Voice #863, the Hermes row of #869, Tools' keys #1132, Business lines #1157, Your voice #1481), the close button and the five account choices (#616).
+ expect(controls).toHaveLength(23);
  expect(controls.map(control => [control.textContent, ...tapArea(control)]).filter(([, width, height]) => Number(width) < 44 || Number(height) < 44)).toEqual([]);
 });
 
@@ -77,7 +77,7 @@ test('the sections sit in their groups, and the breadcrumb names the group and t
  const sections = screen.getByRole('navigation', { name: 'Settings sections' });
  expect(sections.getByRole('group').elements().map(group => group.getAttribute('aria-labelledby') && document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent)).toEqual(['Company', 'Agents', 'Engine']);
  expect(sections.getByRole('group', { name: 'Engine' }).getByRole('link').elements().map(link => link.textContent)).toEqual(['Providers', 'Voice', "Tools' keys", 'Usage', 'Engine logs and system (advanced)']);
- expect(sections.getByRole('link').elements().slice(-3).map(link => link.textContent)).toEqual(['Backups', 'Your account', 'About']);
+ expect(sections.getByRole('link').elements().slice(-4).map(link => link.textContent)).toEqual(['Backups', 'Your account', 'Your voice', 'About']);
  const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('listitem');
  expect(crumbs.elements().map(crumb => crumb.textContent)).toEqual(['Settings', 'Your account']);
  await expect.element(crumbs.last()).toHaveAttribute('aria-current', 'page');

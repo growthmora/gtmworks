@@ -12,6 +12,9 @@ import { pickSection, pageReadAt, overlayHref, agentsMainFirst, agentTab, agentT
 import { OverlayChrome } from './settings-overlay-chrome';
 import { Group, Head, Label, SubLabel } from './settings-overlay-parts';
 import { BackLink, FocusReturn } from './settings-overlay-frame';
+import YourVoice from './settings-your-voice';
+import { saveVoicePreferences } from './voice-preferences-actions';
+import { voicePreferencesFromRow } from '@/lib/voice-preferences.mjs';
 import { AccountChoices, DeleteAgent, CompanyName, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-overlay-client';
 import { EndedInvitations, type TeamEndedInvitation } from './team-table';
 import { SettingsIcon } from './settings-icons';
@@ -84,6 +87,8 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  // voice, permissions, model and memory, the apps, the models) is read by the browser after the page is drawn (#898,
  // ADR 0030: app/settings-section-parts.tsx, app/settings-agent-parts.tsx): no Settings page waits on the Engine.
  // The person's own note for the Agents in this Company (RLS: nobody else reads it).
+ // A Member's own voice preferences (#1481): their own row's three overrides, none until they choose.
+ const ownVoice=section==='your-voice'?voicePreferencesFromRow((await db.from('people').select('voice_longest_recording,voice_turn_end,voice_thinking_sound').eq('id',userId).maybeSingle()).data):null;
  const memberNote=section==='account'?(await db.from('member_notes').select('note').eq('company_id',company.id).eq('person_id',userId).maybeSingle()).data?.note||'':'';
  const agent=section==='agents'&&query.agent?agents.find(item=>item.id===query.agent):undefined;
  const tab:AgentTab=agentTab(query.tab,owner);
@@ -113,6 +118,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
   :section==='usage'?<UsagePart slug={slug} company={company.id} period={query.period==='30'?30:7} asked={readAt}/>
   :section==='learning'?(skillAsked?<SkillPagePart slug={slug} company={company.id} agent={query.agent!} skill={query.skill!} canManage={canManage} owner={owner} stored={storedLearning} asked={readAt}/>:<LearningPart slug={slug} company={company.id} canManage={canManage} owner={owner} stored={storedLearning} asked={readAt}/>)
   :section==='account'?<AccountSection t={t} theme={theme} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote}/>
+  :section==='your-voice'&&ownVoice&&canWrite?<><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/><YourVoice preferences={ownVoice} save={saveVoicePreferences}/></>
   :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} asked={readAt}/></>
   :section==='knowledge'?<><Head title={t('settingsKnowledge')} info={t('settingsKnowledgeSub')}/>{ro}<CompanyKnowledge slug={slug} company={company.id} canManage={canManage} stored={knowledge!} asked={readAt}/></>
   // The Business lines (#1157) are every Role's to read and an Administrator's alone to add; the lines are the Engine's,

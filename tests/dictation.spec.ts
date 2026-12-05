@@ -76,6 +76,41 @@ test('a Member starts and stops dictation with Ctrl+Shift+Space, and the route a
  expect(fake.settings.transcriptions.length).toBeGreaterThan(heard);
 });
 
+// #1481: a Member's own longest recording, chosen on Your voice, is their override on their own row (Omar, 2026-12-05):
+// their dictation stops at it, another person's still at the Agent profile's, and the shared profile keeps its own value.
+test('a Member\'s own longest recording governs their dictation alone, and never reaches the Agent\'s profile', async ({ page, browser }) => {
+ const profile = `co-${company.replaceAll('-', '')}`;
+ if (!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile, { soul: '', provider: 'openrouter', model: 'test/model', key: null, config: {}, credentials: {} });
+ fake.settings.profiles.get(profile)!.config = { voice: { max_recording_seconds: 45 } };
+ await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=your-voice');
+ await page.getByRole('combobox', { name: 'Longest recording' }).selectOption('30');
+ await expect(page.getByText('Saved: recordings stop at 30 seconds')).toBeVisible();
+ await page.getByRole('radio', { name: '1.5s' }).click();
+ await expect(page.getByText('Saved: your turn ends after a 1.5s pause')).toBeVisible();
+ await page.reload();
+ await expect(page.getByRole('combobox', { name: 'Longest recording' })).toHaveValue('30');
+ await expect(page.getByRole('radio', { name: '1.5s' })).toHaveAttribute('aria-checked', 'true');
+ const limitOf = async (on: typeof page) => {
+  await on.goto('/c/rs-learning/chat');
+  const box = on.getByRole('textbox', { name: 'Message' });
+  await box.focus();
+  const read = on.waitForResponse(response => response.url().includes('/api/dictation?') && response.request().method() === 'GET');
+  await on.keyboard.press('Control+Shift+Space');
+  const limit = (await (await read).json()).limit;
+  await on.keyboard.press('Escape');
+  await expect(on.locator('.composer.is-rec')).toHaveCount(0);
+  return limit;
+ };
+ expect(await limitOf(page)).toBe(30);
+ const other = await browser.newContext({ permissions: ['microphone'] });
+ const manager = await other.newPage();
+ await signIn(manager, 'manager@example.com', '/c/rs-learning/chat');
+ expect(await limitOf(manager)).toBe(45);
+ await other.close();
+ expect(fake.settings.profiles.get(profile)!.config.voice).toEqual({ max_recording_seconds: 45 });
+ expect(JSON.parse(query(`select voice_longest_recording, voice_turn_end::text from public.people where id=(select id from auth.users where email='omar@example.com')`))).toEqual([{ voice_longest_recording: 30, voice_turn_end: '1.5' }]);
+});
+
 test('a Contributor cannot transcribe for a hidden Agent or in another Company', async ({ page }) => {
  await signIn(page, 'reviewer@example.com', '/c/rs-learning/chat');
  const hidden = query(`select id from public.hermes_agents where company_id='${company}' and name='Hidden writer'`).trim();

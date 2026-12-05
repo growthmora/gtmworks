@@ -576,3 +576,22 @@
 .gw .sov .adv-row .adv-edit { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: end; }
 .gw .sov .adv-row .adv-input { width: 100%; max-width: 260px; }
 .gw .sov .adv-row .adv-err { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); white-space: normal; }
+/* Your voice (#1481, design-reference-conversation/4-voice.html .vctl, .vplay, .vseg, .sbars): the thinking sound's choice
+   with Listen beside it, the line under it while it plays with three small moving bars, and on a phone each choice under
+   its words, the pause's four as one full-width row of 40px. */
+.gw .sov .vctl { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.gw .sov .vplay { display: flex; align-items: center; gap: 6px; margin-top: 2px; color: var(--gw-text-2); }
+.gw .sov .sbars { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; flex: none; }
+.gw .sov .sbars i { display: block; width: 2px; height: 100%; border-radius: var(--gw-r-full); background: currentColor; transform-origin: 50% 100%; animation: yv-bar 900ms var(--gw-ease-out) infinite; }
+.gw .sov .sbars i:nth-child(2) { animation-delay: -300ms; }
+.gw .sov .sbars i:nth-child(3) { animation-delay: -600ms; }
+@keyframes yv-bar { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .gw .sov .sbars i { animation: none; } }
+@media (max-width: 599px) {
+  .gw .sov .panel-row:has(.vseg, .vctl, select) { flex-wrap: wrap; }
+  .gw .sov .panel-row:has(.vseg, .vctl, select) > .panel-row__text { flex-basis: 100%; }
+  .gw .sov .vseg { width: 100%; }
+  .gw .sov .vseg button { flex: 1 1 0; min-height: 40px; }
+  .gw .sov .vctl { width: 100%; }
+  .gw .sov .vctl select { flex: 1 1 0; }
+}

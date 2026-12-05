@@ -10518,6 +10518,22 @@ end $$;
 ALTER FUNCTION public.set_theme(chosen_theme text) OWNER TO postgres;
 
 --
+-- Name: set_voice_preferences(integer, numeric, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_voice_preferences(longest_recording integer, turn_end numeric, thinking_sound text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if auth.uid() is null then raise exception 'authentication required'; end if;
+ update public.people set voice_longest_recording=longest_recording, voice_turn_end=turn_end, voice_thinking_sound=thinking_sound where id=auth.uid();
+ if not found then raise exception 'person not found'; end if;
+end $$;
+
+ALTER FUNCTION public.set_voice_preferences(longest_recording integer, turn_end numeric, thinking_sound text) OWNER TO postgres;
+
+--
 -- Name: settle_channel_permission(bigint, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12941,8 +12957,14 @@ CREATE TABLE public.people (
     name text NOT NULL,
     language text DEFAULT 'en'::text NOT NULL,
     theme text,
+    voice_longest_recording integer,
+    voice_turn_end numeric(2,1),
+    voice_thinking_sound text,
     CONSTRAINT people_language_check CHECK ((language = ANY (ARRAY['en'::text, 'ar'::text]))),
-    CONSTRAINT people_theme_check CHECK ((theme = ANY (ARRAY['light'::text, 'dark'::text, 'device'::text])))
+    CONSTRAINT people_theme_check CHECK ((theme = ANY (ARRAY['light'::text, 'dark'::text, 'device'::text]))),
+    CONSTRAINT people_voice_longest_recording_check CHECK ((voice_longest_recording = ANY (ARRAY[30, 60, 120, 300]))),
+    CONSTRAINT people_voice_thinking_sound_check CHECK ((voice_thinking_sound = ANY (ARRAY['none'::text, 'tick'::text, 'hum'::text]))),
+    CONSTRAINT people_voice_turn_end_check CHECK ((voice_turn_end = ANY (ARRAY[0.5, (1)::numeric, 1.5, 2.5])))
 );
 
 ALTER TABLE public.people OWNER TO postgres;
@@ -20319,6 +20341,13 @@ GRANT ALL ON FUNCTION public.set_provider_model(c uuid, provider_entry text, pro
 
 REVOKE ALL ON FUNCTION public.set_theme(chosen_theme text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_theme(chosen_theme text) TO authenticated;
+
+--
+-- Name: FUNCTION set_voice_preferences(longest_recording integer, turn_end numeric, thinking_sound text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_voice_preferences(longest_recording integer, turn_end numeric, thinking_sound text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_voice_preferences(longest_recording integer, turn_end numeric, thinking_sound text) TO authenticated;
 
 --
 -- Name: FUNCTION settle_channel_permission(card bigint, verdict text); Type: ACL; Schema: public; Owner: postgres

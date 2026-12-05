@@ -5,6 +5,7 @@ import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { agentEngine } from '@/lib/engine/handle.mjs';
 import { bodyLengthRefused } from '@/lib/attachments.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { voicePreferencesFromRow } from '@/lib/voice-preferences.mjs';
 
 // Voice dictation (#160): one recording becomes text on the Engine, for the Agent the Member is writing to, on that
 // Agent's own profile. The recording is the only thing this route receives
@@ -44,9 +45,12 @@ async function respond(request:NextRequest) {
   const engine=agent.engine?.speech;
   if(!engine) return reply({error:'dictationNotFound'},404);
   if(!writing) {
-   // The listening language and the longest recording are the Agent profile's own (#1481): Hermes keeps both per profile.
-   const read=await engine.dictation();
-   return reply({language:read.state==='found'?read.language:null,limit:read.limit});
+   // The listening language is the Agent profile's own. The longest recording is the reader's own override when they chose
+   // one (#1481, people.voice_longest_recording), else the Agent profile's `voice.max_recording_seconds`: one person's
+   // choice never reaches the profile others share.
+   const [read,{data:person}]=await Promise.all([engine.dictation(),db.from('people').select('voice_longest_recording,voice_turn_end,voice_thinking_sound').eq('id',user.id).maybeSingle()]);
+   const own=voicePreferencesFromRow(person).longestRecording;
+   return reply({language:read.state==='found'?read.language:null,limit:own??read.limit});
   }
   if(typeof body.dataUrl!=='string'||!body.dataUrl.startsWith('data:audio/')) return reply({error:'dictationInvalid'},400);
   if(typeof body.mimeType!=='string'||!body.mimeType.startsWith('audio/')) return reply({error:'dictationInvalid'},400);

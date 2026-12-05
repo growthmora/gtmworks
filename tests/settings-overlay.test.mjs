@@ -7,13 +7,13 @@ import { messages } from '../lib/i18n.mjs';
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
 // knowledge and Business lines (#1157); Agents holds Agents, Learning, Recurring tasks and Apps; Engine holds Providers and Usage; Backups, Your
 // account and About stand on their own at the end.
-test('the overlay lists its sections in groups, Backups, Your account and About on their own at the end', () => {
-  assert.deepEqual(overlaySections.map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'agents', 'learning', 'routines', 'apps', 'models', 'voice', 'tools', 'usage', 'hermes', 'backup', 'account', 'about']);
+test('the overlay lists its sections in groups, Backups, Your account, Your voice and About on their own at the end', () => {
+  assert.deepEqual(overlaySections.map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'agents', 'learning', 'routines', 'apps', 'models', 'voice', 'tools', 'usage', 'hermes', 'backup', 'account', 'your-voice', 'about']);
   assert.deepEqual(overlayGroups('owner', true).map(({ group, sections }) => [group, sections.map(([key]) => key)]), [
     ['company', ['company', 'members', 'knowledge', 'lines']],
     ['agents', ['agents', 'learning', 'routines', 'apps']],
     ['engine', ['models', 'voice', 'tools', 'usage', 'hermes']],
-    [null, ['backup', 'account', 'about']],
+    [null, ['backup', 'account', 'your-voice', 'about']],
   ]);
   for (const [key, label] of overlaySections) for (const language of ['en', 'ar']) assert.ok(messages[language][label], `${key}: ${language} label`);
   for (const { group, label } of overlayGroups('owner')) for (const language of ['en', 'ar']) assert.ok(group === null || messages[language][label], `${group}: ${language} label`);
@@ -25,7 +25,10 @@ test('a Viewer sees only the Business lines, the Agents, their account and About
   // A Viewer still starts on the Agents (#1157).
   assert.equal(pickSection(undefined, 'viewer'), 'agents');
   assert.equal(pickSection('lines', 'viewer'), 'lines');
-  assert.deepEqual(visibleSections('contributor').map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'agents', 'learning', 'routines', 'apps', 'models', 'account', 'about']);
+  assert.deepEqual(visibleSections('contributor').map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'agents', 'learning', 'routines', 'apps', 'models', 'account', 'your-voice', 'about']);
+  // Your voice is for everyone with a box (#1481): a Viewer has none.
+  assert.ok(!visibleSections('viewer').some(([key]) => key === 'your-voice'));
+  assert.notEqual(pickSection('your-voice', 'viewer'), 'your-voice');
   assert.deepEqual(visibleSections('manager').map(([key]) => key), overlaySections.map(([key]) => key).filter(key => key !== 'backup' && key !== 'hermes' && key !== 'tools'));
   assert.deepEqual(visibleSections('owner', true).map(([key]) => key), overlaySections.map(([key]) => key));
   // A group none of whose pages the person may open is not drawn at all.
@@ -41,8 +44,8 @@ test('the breadcrumb names the group of the open page, and nothing for a page on
 });
 
 test('the Owner alone sees Backup (#33)', () => {
-  assert.equal(visibleSections('owner', true).length, 16);
-  assert.equal(visibleSections('owner').length, 15);
+  assert.equal(visibleSections('owner', true).length, 17);
+  assert.equal(visibleSections('owner').length, 16);
   for (const role of ['manager', 'contributor', 'viewer']) {
     assert.ok(!visibleSections(role).some(([key]) => key === 'backup'), `Backup is the Owner's: ${role}`);
     assert.notEqual(pickSection('backup', role), 'backup', `a request for Backup falls back: ${role}`);
