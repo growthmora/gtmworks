@@ -369,21 +369,36 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('#switcher a').first()).toHaveAttribute('aria-label',fill(t.openStarredBoard,`${name} renamed`));
    await page.keyboard.press('Escape');
 
-   // About: its description saved.
+   // About: its description saved. The board's people, which About reads once, are held so that their read draws the
+   // panel again while the description is saved.
+   let releasePeople=()=>{}, releaseSave=()=>{};
+   const peopleHeld=new Promise<void>(resolve=>{ releasePeople=resolve; }), saveHeld=new Promise<void>(resolve=>{ releaseSave=resolve; });
+   const peopleRead=`**/api/boards/${board}/members`, saved=`**/api/boards/${board}`;
+   await page.route(peopleRead,async route=>{ await peopleHeld; await route.continue(); });
+   await page.route(saved,async route=>{ if(route.request().method()==='PATCH') await saveHeld; await route.continue(); });
    await openPanel(inner,t,'about');
    await expect(inner.getByRole('dialog',{name:t.aboutBoard})).toBeVisible();
-   await expect(inner.locator('.about-admins')).toContainText('مراجع');
    // What is typed stays, with its caret, while a change from someone else draws the panel again.
    const description=inner.getByRole('textbox',{name:t.description});
    await description.fill('What we post');
-   expect((await call(member.request,'POST',`lists/${done}/cards`,{name:'Meanwhile'})).status).toBe(201);
+   const meanwhile=await call(member.request,'POST',`lists/${done}/cards`,{name:'Meanwhile'});
+   expect(meanwhile.status).toBe(201);
    await expect(inner.locator('.card',{hasText:'Meanwhile'})).toBeVisible();
    await expect(description).toHaveValue('What we post');
    await expect(description).toBeFocused();
    await page.keyboard.type(' in December.');
    await expect(description).toHaveValue('What we post in December.');
+   // Saved while the people's read draws the panel again: the box drawn meanwhile counts what was sent as saved, so a
+   // description a Member changes after it shows.
    await inner.locator('#save-description').click();
+   releasePeople();
+   await expect(inner.locator('.about-admins')).toContainText('مراجع');
+   releaseSave();
    await expect(inner.getByText(t.descriptionSaved)).toBeVisible();
+   await page.unroute(peopleRead);
+   await page.unroute(saved);
+   expect((await call(member.request,'PATCH',`boards/${board}`,{description:'What we post in December, and when.'})).status).toBe(200);
+   await expect(description).toHaveValue('What we post in December, and when.');
 
    // Settings: card counts on, the complete status off, card aging set to fade.
    await openPanel(inner,t,'settings');

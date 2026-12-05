@@ -1770,12 +1770,15 @@
       text.dataset.from = edited ? typed.dataset.from : board.description ?? '';
       text.value = edited ? typed.value : board.description ?? '';
       body.append(text, el('button', { type: 'button', class: 'primary', id: 'save-description', text: t('save'), onclick: async () => {
-        const description = text.value.trim();
+        const sent = text.value, description = sent.trim();
         const before = board.description;
         board.description = description;
         const made = await write('PATCH', `boards/${boardId}`, { description });
         menuSaid = made ? t('descriptionSaved') : t('saveFailed');
-        if (!made) board.description = before; else text.dataset.from = text.value;
+        // The box there now, which a redraw while this was saved may have put in this one's place, counts what was sent as
+        // saved: anything typed after it still shows as not saved.
+        const field = document.getElementById('board-description');
+        if (!made) board.description = before; else if (field) field.dataset.from = sent;
         drawBoardMenu();
       } }));
     }
