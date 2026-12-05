@@ -78,13 +78,31 @@ for (const path of ['worker/index.mjs', 'supabase/seed.sql', 'tests/frame.spec.t
   test(`${path} does not run the component tests`, () => assert.equal(areas(path).components, 'false'));
 }
 
-// The library, the worker and the server the image runs keep their install trigger (#69): only the install drives them
-// against the real bundled Hermes (conversation, Agent, company profiles); the browser suite uses fake engines.
+// On a pull request the install proofs run only for the install's own files (#1544). The code they drive against the
+// real bundled Hermes (the library, the worker, the server the image runs, the migrations; the browser suite uses fake
+// engines) meets them in a group of the merge queue and on main, where every suite runs: no commit reaches main
+// without every install area (#1219). Running them on the pull request too made each change pay for them twice.
+const mainAreas = (...paths) => Object.fromEntries(run(['--main', ...paths]).trim().split('\n').map(line => line.split('=')));
 for (const path of ['lib/engine.mjs', 'lib/i18n/messages.en.json', 'worker/index.mjs', 'next.config.mjs', 'server.js', 'scripts/web-server.mjs']) {
-  test(`${path} runs the browser suite and the install`, () => {
-    assert.deepEqual(areas(path), { components: /^lib\//.test(path) ? 'true' : 'false', database: 'false', integration: 'true', install: 'true' });
+  test(`${path} runs the browser suite and, on a pull request, no install area`, () => {
+    assert.deepEqual(areas(path), { components: /^lib\//.test(path) ? 'true' : 'false', database: 'false', integration: 'true', install: 'false' });
   });
+  test(`${path} meets every install area in the merge queue and on main`, () => assert.equal(mainAreas(path).install, 'true'));
 }
+
+test('a migration runs the database tests and the browser suite on a pull request, and the install areas in the merge queue and on main', () => {
+  for (const path of ['supabase/migrations/20260101000000_x.sql', 'supabase/schema.sql', 'supabase/config.toml']) {
+    assert.equal(areas(path).database, 'true', path);
+    assert.equal(areas(path).install, 'false', path);
+    assert.equal(mainAreas(path).install, 'true', path);
+  }
+  assert.equal(areas('supabase/migrations/20260101000000_x.sql').integration, 'true');
+});
+
+test('a pull request that changes the library and one of the install\'s own files runs every install area', () => {
+  assert.equal(areas('lib/engine.mjs', 'scripts/install.sh').install, 'true');
+  assert.equal(areas('lib/engine.mjs', 'supabase/migrations/20260101000000_x.sql', 'worker/index.mjs').install, 'false');
+});
 
 for (const path of [
   'supabase/migrations/20260101000000_x.sql', 'supabase/tests/foundation.sql', 'supabase/config.toml',
@@ -127,7 +145,7 @@ for (const path of [
   'scripts/install-db.sql', 'scripts/check-install-proxy.mjs', 'scripts/check-hermes-keys.py', 'scripts/release-assets.mjs',
   'scripts/company-password-link.mjs',
   'scripts/ci-install-check.sh', 'scripts/ci-install-lib.sh', 'scripts/ci-install-machine.sh', '.github/actions/install-machine/action.yml',
-  'scripts/check-rls.sql', 'scripts/verify-db.mjs', 'scripts/forged-identity.mjs', 'supabase/migrations/20260101000000_x.sql',
+  'scripts/check-rls.sql', 'scripts/verify-db.mjs', 'scripts/forged-identity.mjs',
   'playwright.install.config.ts', 'tests/install/rate-limit.install.ts', '.github/workflows/release.yml',
 ]) {
   test(`${path} runs the install suite`, () => assert.equal(areas('app/page.tsx', path).install, 'true'));
