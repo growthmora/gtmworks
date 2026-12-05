@@ -90,7 +90,7 @@ test('a day with no chats has no group', () => {
 });
 
 test('"More sections" reaches every existing section the reference has no place for, each named in both languages', () => {
- assert.deepEqual(moreSections.map(([path]) => path), ['home', 'skills', 'approvals', 'usage', 'settings/members', 'agents']);
+ assert.deepEqual(moreSections.map(([path]) => path), ['home', 'skills', 'approvals', 'usage', 'agents']);
  for (const language of ['en', 'ar']) {
   const catalogue = JSON.parse(readFileSync(new URL(`../lib/messages/${language}.json`, import.meta.url), 'utf8'));
   for (const [path, key] of moreSections) assert.ok(catalogue[key], `${language}: ${path} has a name`);

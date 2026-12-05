@@ -1,12 +1,13 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { leave } from '@/lib/motion';
 import { ShellIcon } from '@/components/shell-icon';
 import { InviteLinkSection, type MakeLink } from './invite-link-section';
 import type { MakePasswordLink } from './password-link-section';
 import { AddMemberSection, type AddMember } from './add-member-section';
-import { TeamTable, PendingLinks, EndedInvitations, type SaveSwitch, type TeamData } from './team-table';
+import { TeamTable, PendingLinks, EndedInvitations, type ChangeMember, type SaveSwitch, type TeamData } from './team-table';
 import './settings.css';
 import './team-dialog.css';
 
@@ -16,12 +17,13 @@ import './team-dialog.css';
 // links from it (#950, #953: an invitation is never emailed), and adds a Person from another Company (#952). A Company
 // worked alone gets the narrower form: the Owner's own row, the link form and the note on what joining turns on. The
 // data is read by the server for an Owner or a Manager only, so the dialog holds nothing else; a refused read closes it.
-export type TeamActions={load:(company:string)=>Promise<TeamData|null>,save:SaveSwitch,makeLink:MakeLink,cancelLink:(link:string)=>Promise<string>,add:AddMember,makePasswordLink:MakePasswordLink};
+// A Member's Role and removal are the table's too (#1351), as in Settings › Members.
+export type TeamActions={load:(company:string)=>Promise<TeamData|null>,save:SaveSwitch,makeLink:MakeLink,cancelLink:(link:string)=>Promise<string>,add:AddMember,makePasswordLink:MakePasswordLink,change?:ChangeMember};
 
 const leaveMs=190;
 
 export default function TeamDialog({company,alone,userId,owner,role,personName,actions,close}:{company:string,alone:boolean,userId:string,owner:boolean,role:string,personName:string,actions:TeamActions,close:()=>void}) {
- const {t}=useI18n();
+ const {t}=useI18n(); const router=useRouter();
  const box=useRef<HTMLDialogElement>(null);
  const [data,setData]=useState<TeamData|null>(null);
  const [closing,setClosing]=useState(false);
@@ -64,6 +66,16 @@ export default function TeamDialog({company,alone,userId,owner,role,personName,a
   if(!answer.error) { const found=await actions.load(company).catch(()=>null); if(found) setData(found); }
   return answer;
  };
+ // A Member's changed Role or removal (#1351) shows in the table at once. A change to the reader's own row changes what
+ // they may do here, so the dialog closes and the page is read again with their new Role; so it does when the table cannot be read again.
+ const change:ChangeMember|undefined=actions.change&&(async(person,asked)=>{
+  const failure=await actions.change!(person,asked);
+  if(failure) return failure;
+  // A table that cannot be read again after the saved change is not left on screen as if it were current.
+  const found=person===userId?null:await actions.load(company).catch(()=>null);
+  if(found) setData(found); else { requestClose(); router.refresh(); }
+  return failure;
+ });
  return <dialog ref={box} className={`gw modal team-dlg${alone?' team-dlg--solo':''}${closing?' is-closing':''}`} id="team" aria-labelledby="team-title" aria-describedby="team-sub"
   onCancel={event=>{ if(event.cancelable) { event.preventDefault(); requestClose(); } }}
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
@@ -83,7 +95,7 @@ export default function TeamDialog({company,alone,userId,owner,role,personName,a
     {owner&&data&&<AddMemberSection people={data.candidates} agents={data.agents.filter(agent=>!agent.is_default)} add={addMember}/>}
     <p className="inv-note"><ShellIcon name="team"/><span>{t('settingsModeAloneD')}</span></p>
    </div>
-   :<div className="modal__body ta sov-ta" aria-busy={!data||undefined}>{data&&<TeamTable company={company} members={data.members} ended={data.ended} links={data.links} agents={data.agents} allowed={allowed} userId={userId} owner={owner} save={actions.save} makeLink={makeLink} cancelLink={cancelLink} add={addMember} candidates={data.candidates} makePasswordLink={actions.makePasswordLink}/>}</div>}
+   :<div className="modal__body ta sov-ta" aria-busy={!data||undefined}>{data&&<TeamTable company={company} members={data.members} ended={data.ended} links={data.links} agents={data.agents} allowed={allowed} userId={userId} owner={owner} save={actions.save} makeLink={makeLink} cancelLink={cancelLink} add={addMember} candidates={data.candidates} makePasswordLink={actions.makePasswordLink} change={change}/>}</div>}
    <footer className="modal__foot modal__foot--end"><button type="button" className={alone?'btn btn--secondary':'btn btn--primary'} onClick={requestClose}>{t('teamDone')}</button></footer>
   </div>
  </dialog>;

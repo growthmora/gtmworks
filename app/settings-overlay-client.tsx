@@ -10,9 +10,10 @@ import { setAgentVisible } from './agent-visibility-actions';
 import { makeInviteLink, cancelInviteLink } from './invite-link-actions';
 import { makePasswordLink } from './password-link-actions';
 import { addMemberFromCompany } from './add-member-actions';
+import { changeMember } from './member-actions';
 import { InviteLinkSection } from './invite-link-section';
 import { AddMemberSection } from './add-member-section';
-import { TeamTable, PendingLinks, type TeamAgent, type TeamCandidate, type TeamEndedInvitation, type TeamLink, type TeamMember } from './team-table';
+import { TeamTable, PendingLinks, type ChangeMember, type TeamAgent, type TeamCandidate, type TeamEndedInvitation, type TeamLink, type TeamMember } from './team-table';
 import { toast } from './toast';
 
 // "Your account": the look and the interface language, each saved as soon as it is chosen (account-choices-view.tsx).
@@ -105,7 +106,8 @@ export function AddMember({company,candidates,agents}:{company:string,candidates
 // The Team table (#187), with its switches and its Administrator's Invite links bound to the server actions that check
 // the Role again. The same table is drawn by the Team dialog in the account menu (app/team-dialog.tsx). A pending Invite
 // link (#951) is made and cancelled through the Administrator's actions; the page reads the table again after either. A
-// Person from another Company the Administrator administers is added through its action (#952).
+// Person from another Company the Administrator administers is added through its action (#952). A Member's Role is
+// changed, or the Member removed, through changeMember (#1351), and the page reads the table and its change log again.
 export function SettingsTeamTable({company,members,ended,links,agents,allowed,userId,owner,candidates}:{company:string,members:TeamMember[],ended:TeamEndedInvitation[],links:TeamLink[],agents:TeamAgent[],allowed:ReadonlySet<string>,userId:string,owner:boolean,candidates:TeamCandidate[]}) {
  const router=useRouter();
  const makeLink=async(label:string,role:string,chosen:string[])=>{
@@ -118,6 +120,11 @@ export function SettingsTeamTable({company,members,ended,links,agents,allowed,us
   if(!failure) router.refresh();
   return failure;
  };
+ const change:ChangeMember=async(person,asked)=>{
+  const failure=await changeMember(company,person,asked);
+  if(!failure) router.refresh();
+  return failure;
+ };
  return <TeamTable company={company} members={members} ended={ended} links={links} agents={agents} allowed={allowed} userId={userId} owner={owner} hint={false}
-  save={setAgentVisible} makeLink={makeLink} cancelLink={cancelLink} add={(person,role,chosen)=>addMemberFromCompany(company,person,role,chosen)} candidates={candidates} makePasswordLink={person=>makePasswordLink(company,person)}/>;
+  save={setAgentVisible} makeLink={makeLink} cancelLink={cancelLink} add={(person,role,chosen)=>addMemberFromCompany(company,person,role,chosen)} candidates={candidates} makePasswordLink={person=>makePasswordLink(company,person)} change={change}/>;
 }

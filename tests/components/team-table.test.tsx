@@ -1,10 +1,11 @@
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { TeamTable, type CancelLink, type SaveSwitch, type TeamLink } from '@/app/team-table';
+import { TeamTable, type CancelLink, type ChangeMember, type SaveSwitch, type TeamLink } from '@/app/team-table';
 import type { MakePasswordLink } from '@/app/password-link-section';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
 import { roleDescription } from '@/lib/member-roles.mjs';
+import { ToastHost } from '@/app/toast';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/board' }));
 
@@ -141,4 +142,66 @@ test('an ended email invitation shows the name made from its email, its Role and
  await expect.element(row.getByText('Viewer · nour.salah@example.test')).toBeVisible();
  await expect.element(row.getByText('Email invite ended', {exact:true})).toBeVisible();
  expect(document.querySelector('.switch')).toBeNull();
+});
+
+// #1351: a Member's Role and their removal on their row, offered as guard_member allows (#774): an Administrator on every
+// row, Administrator among the Roles; a Manager on no Administrator's row, not on their own, and never Administrator.
+const tableWithChanges = (userId: string, owner: boolean, change: ChangeMember) => <LanguageProvider language="en"><ToastHost/>
+ <TeamTable company="co-1" members={people} ended={[]} agents={agents} allowed={new Set()} userId={userId} owner={owner} save={save} change={change}/>
+</LanguageProvider>;
+const roleSelect = (name: string) => document.querySelector<HTMLSelectElement>(`select[aria-label="Member role · ${name}"]`);
+const optionsOf = (name: string) => Array.from(roleSelect(name)!.options).map(option => option.value);
+
+test('an Administrator changes any Member\'s Role, Administrator among them, and sees it saved', async () => {
+ const change = vi.fn<ChangeMember>(async () => '');
+ const screen = await render(tableWithChanges('p-0', true, change));
+ for (const name of ['Omar', 'Mona', 'Nour']) expect(optionsOf(name)).toEqual(['owner', 'manager', 'contributor', 'viewer']);
+ const save = screen.getByRole('button', { name: 'Save · Nour' });
+ await expect.element(save).toBeDisabled();
+ await screen.getByRole('combobox', { name: 'Member role · Nour' }).selectOptions('owner');
+ await save.click();
+ expect(change).toHaveBeenCalledWith('p-1', { op: 'update', role: 'owner' });
+ await expect.element(screen.getByText('Nour is now Administrator')).toBeVisible();
+});
+
+test('a Manager is offered no change on an Administrator\'s row or their own, and no Administrator Role', async () => {
+ const screen = await render(tableWithChanges('p-2', false, vi.fn<ChangeMember>(async () => '')));
+ expect(roleSelect('Omar')).toBeNull();
+ expect(roleSelect('Mona')).toBeNull();
+ expect(document.querySelector('[aria-label="Remove · Omar"], [aria-label="Remove · Mona"]')).toBeNull();
+ expect(optionsOf('Nour')).toEqual(['manager', 'contributor', 'viewer']);
+ await expect.element(screen.getByRole('button', { name: 'Remove · Nour' })).toBeVisible();
+});
+
+test('Remove asks first in a line that names the Member, and Cancel removes nobody', async () => {
+ const change = vi.fn<ChangeMember>(async () => '');
+ const screen = await render(tableWithChanges('p-0', true, change));
+ await screen.getByRole('button', { name: 'Remove · Nour' }).click();
+ const ask = screen.getByRole('group', { name: 'Remove Nour' });
+ await expect.element(ask.getByText('Remove Nour from the team? They stop seeing this Company and its Agents at once. The Activity log keeps their name.')).toBeVisible();
+ await expect.element(ask.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+ await ask.getByRole('button', { name: 'Cancel' }).click();
+ expect(change).not.toHaveBeenCalled();
+ await expect.element(screen.getByRole('button', { name: 'Remove · Nour' })).toHaveFocus();
+ await screen.getByRole('button', { name: 'Remove · Nour' }).click();
+ await screen.getByRole('button', { name: 'Remove Nour', exact: true }).click();
+ expect(change).toHaveBeenCalledWith('p-1', { op: 'remove' });
+ await expect.element(screen.getByText('Nour was removed from the team')).toBeVisible();
+});
+
+test('a change the database refuses says why on the row: the last Administrator stays', async () => {
+ const screen = await render(tableWithChanges('p-0', true, async () => 'theLastOwnerCannotBeRemovedOrHave'));
+ await screen.getByRole('button', { name: 'Remove · Omar' }).click();
+ await screen.getByRole('button', { name: 'Remove Omar', exact: true }).click();
+ await expect.element(screen.getByRole('row').filter({ hasText: 'Omar' }).getByRole('alert')).toHaveTextContent('The last Administrator cannot be removed or have their role changed.');
+});
+
+test('in Arabic the Role, Remove and the line that asks first are in the catalogue\'s words', async () => {
+ const screen = await render(<LanguageProvider language="ar">
+  <TeamTable company="co-1" members={people} ended={[]} agents={agents} allowed={new Set()} userId="p-0" owner={true} save={save} change={async () => ''}/>
+ </LanguageProvider>);
+ await expect.element(screen.getByRole('combobox', { name: 'دور العضو · Nour' })).toBeVisible();
+ await screen.getByRole('button', { name: 'إزالة · Nour' }).click();
+ await expect.element(screen.getByText('تشيل Nour من التيم؟ هيبطل يشوف الشركة دي ووكلاءها على طول، وسجل النشاط هيفضل فيه اسمه.')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'شيل Nour', exact: true })).toBeVisible();
 });

@@ -72,10 +72,9 @@ test('Connect apps can be chosen and closes the menu, and "More sections" reache
  await screen.getByRole('button', { name: 'Account menu' }).click();
  const more = screen.getByRole('group', { name: 'More sections' }).getByRole('menuitem');
  expect(more.elements().map(link => [link.textContent, link.getAttribute('href')])).toEqual([
-  ['Home', 'home'], ['Skills', 'skills'], ['Approvals', 'approvals'], ['Usage', 'usage'],
-  ['Members', 'settings/members'], ['Agents', 'agents'],
+  ['Home', 'home'], ['Skills', 'skills'], ['Approvals', 'approvals'], ['Usage', 'usage'], ['Agents', 'agents'],
  ].map(([name, path]) => [name, `/c/rs-learning/${path}`]));
- await more.filter({ hasText: 'Members' }).click();
+ await more.filter({ hasText: 'Agents' }).click();
  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
 });
 
