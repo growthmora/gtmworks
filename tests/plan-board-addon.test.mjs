@@ -85,13 +85,24 @@ test('a request that skips the gate gets the missing page, on a page, an API rou
  };
  for(const [how,raw] of Object.entries(skips)) {
   const headers=Object.fromEntries(Object.entries(raw).filter(([,value])=>value!==undefined));
-  for(const path of ['/',`/b/${plan.id}`,'/api/me','/app.js']) {
+  for(const path of ['/',`/b/${plan.id}`,'/api/me','/api/boards',`/api/boards/${plan.id}`,'/app.js']) {
    const answer=await ask(path,headers);
    assert.equal(answer.status,404,`${how}: ${path}`);
    assert.equal(await answer.text(),'Not found');
   }
   assert.deepEqual(await upgrade(headers),{status:404},`${how}: the socket`);
  }
+});
+
+test('a Viewer\'s write to the board is refused before the board is asked, and a board\'s page carries the board its script draws (#1368)',async()=>{
+ const write=(method,path)=>fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{...gate(),'content-type':'application/json'},body:JSON.stringify({name:'Ideas'})});
+ for(const [method,path] of [['POST','/api/boards'],['POST',`/api/boards/${plan.id}/lists`],['PATCH',`/api/lists/${plan.id}`],['POST',`/api/lists/${plan.id}/cards`],['PATCH',`/api/cards/${plan.id}`]]) {
+  const refused=await write(method,path);
+  assert.deepEqual([refused.status,await refused.json()],[403,{error:'readOnly'}],`${method} ${path} as a Viewer`);
+ }
+ const page=await (await ask(`/b/${plan.id}`,gate())).text();
+ assert.match(page,new RegExp(`data-board="${plan.id}"`));
+ assert.match(page,/<script type="application\/json" id="words">/);
 });
 
 test('a socket that sends a frame larger than the Add-on keeps is closed as too big, and the Add-on still answers',{timeout:10000},async()=>{
@@ -219,7 +230,7 @@ test('a Member sees their Company\'s boards and no other Company\'s, and a Membe
  const at=made.headers.get('location');
  assert.match(at,/^\/c\/rs-learning\/plan\/addon\/b\/[0-9a-f-]{36}$/);
  const page=await (await ask(at.replace('/c/rs-learning/plan/addon',''),writer)).text();
- assert.match(page,/<h1><bdi>Launch week<\/bdi><\/h1>/);
+ assert.match(page,/<h1 id="board-name"><bdi>Launch week<\/bdi><\/h1>/);
  assert.deepEqual((await (await ask('/api/boards',writer)).json()).map(board=>board.name),['Content plan','Launch week']);
  const empty=await form(writer,'   ');
  assert.equal(empty.status,400);
@@ -232,7 +243,11 @@ test('a Member sees their Company\'s boards and no other Company\'s, and a Membe
 test('each of the Add-on\'s strings is in both of its catalogues, and its look is gtmworks\'s values from DESIGN.md',()=>{
  const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')), ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));
  assert.deepEqual(Object.keys(ar).sort(),Object.keys(en).sort());
+ // Every string its server and its page script name is in them (#1368).
+ const named=[readFileSync('addons/plan-board/app.mjs','utf8'),readFileSync('addons/plan-board/public/app.js','utf8')]
+  .flatMap(code=>[...code.matchAll(/\bt\('([A-Za-z]+)'/g)].map(match=>match[1]));
+ assert.ok(named.length>30,`${named.length} strings named`);
+ for(const name of named) assert.ok(name in en,`${name} is in the catalogues`);
  for(const [name,said] of Object.entries(ar)) assert.notEqual(said.trim(),'',name);
  assert.equal(readFileSync(tokensFile,'utf8'),planBoardTokens(),'node scripts/plan-board-tokens.mjs write');
 });
-
