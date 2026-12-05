@@ -170,8 +170,13 @@ export function chatSocket(settings,engine) {
 
  // One tool call of a turn, with the approval its gate asks first. Answers {answer} or {stopped}.
  async function runTool(chat,name,args) {
-  // The bridge runs each call it carries; one answers with that call's own answer, several with each in order.
+  // The bridge runs each call it carries; one answers with that call's own answer, several connector calls with each in
+  // order. It refuses, running nothing, a batch with a local call in it (tools/tool_search_validation.py
+  // local_batch_error) and a directly-listed tool such as terminal (docs/engine-probes/bridge-call.md).
   if(name==='tool_call'&&Array.isArray(args?.calls)) {
+   const names=args.calls.map(entry=>String(entry?.name??''));
+   if(names.includes('terminal')) return {answer:{error:"'terminal' is a directly-listed tool, not a deferred one. Call it directly."}};
+   if(names.length>1&&names.some(one=>!/^connectors__/.test(one))) return {answer:{error:'A batch of local tools is not allowed: call each one in its own tool_call.'}};
    const answers=[];
    for(const entry of args.calls) { const ran=await runTool(chat,String(entry?.name??''),entry?.arguments??{}); if(ran.stopped) return ran; answers.push(ran.answer); }
    return {answer:answers.length===1?answers[0]:{results:answers.map((response,index)=>response?.error?{index,error:response.error}:{index,response})}};

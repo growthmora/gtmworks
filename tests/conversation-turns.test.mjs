@@ -417,3 +417,23 @@ test('a Step reads Hermes\'s label from the socket, a call with none keeps its n
  assert.deepEqual(steps.filter(step=>step.state!=='started'&&bridged.includes(step.call)).map(step=>[step.call,step.state]),[[bridged[0],'failed'],[bridged[1],'done']]);
  assert.equal(new Set(steps.map(step=>step.call)).size,4);
 });
+
+// #1329: a bridge call refused as a whole, with no answer of each call, fails every call it carried, as the merge base's
+// one bridge Step did; one the bridge refuses runs none of them.
+test('a bridge call refused as a whole fails each call it carried, and runs none of them',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ let ran=0;
+ fake.settings.chat.tools.set('cronjob_manage',{run:()=>{ ran++; return {success:true}; }});
+ fake.settings.chat.tools.set('kanban_create',{run:()=>{ ran++; return {ok:true}; }});
+ await sendTurn({conversation,text:'CALL tool_call {"calls":[{"name":"cronjob_manage","arguments":{"name":"a"}},{"name":"kanban_create","arguments":{"title":"b"}}]}\nREPLY Tried.'});
+ await ended(conversation);
+ const steps=turnEvents(conversation,0).filter(event=>event.kind==='step').map(event=>event.step);
+ assert.deepEqual(steps.filter(step=>step.state!=='started').map(step=>[step.tool,step.state]),[['cronjob_manage','failed'],['kanban_create','failed']]);
+ assert.equal(ran,0);
+ // A call that answers only success:false, with no error and no answer of each call, reads failed too.
+ fake.settings.chat.tools.set('cronjob_manage',{run:()=>({success:false})});
+ await sendTurn({conversation,text:'CALL tool_call {"calls":[{"name":"cronjob_manage","arguments":{"name":"a"}}]}\nREPLY Tried again.'});
+ await ended(conversation,2);
+ assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state!=='started').at(-1).step.state,'failed');
+});
