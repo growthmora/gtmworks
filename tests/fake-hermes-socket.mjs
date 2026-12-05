@@ -78,6 +78,9 @@ export function chatSocket(settings,engine) {
   approvalTimeout:300000,clarifyTimeout:300000,
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
   dropOnSubmit:false,
+  // The next approval.respond or clarify.lock is taken, and its socket dropped before it is answered: the request settles
+  // after the drop, so its request.cancel is read only with the missed events (a lost answer).
+  dropOnAnswer:false,
   epoch:hex(12),rows:0,
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
   // Run once before the next session.events.since is answered, with the live session it asks for: a test begins a turn
@@ -315,6 +318,7 @@ export function chatSocket(settings,engine) {
    const chat=chatOf(); if(!chat) return true;
    const waiting=[...chat.pending.values()].filter(pending=>pending.frame.method==='approval'&&(!params.request_id||pending.frame.params.request_id===params.request_id));
    const chosen=params.all===true?waiting:waiting.slice(0,1);
+   if(state.dropOnAnswer) { state.dropOnAnswer=false; ws.terminate(); for(const pending of chosen) pending.settle({choice:String(params.choice??'deny')},'resolved'); return true; }
    for(const pending of chosen) pending.settle({choice:String(params.choice??'deny')},'resolved');
    return ok({resolved:chosen.length}),true;
   }

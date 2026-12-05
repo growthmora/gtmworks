@@ -498,6 +498,18 @@ test('a request nobody answers within the Engine\'s limit is settled as expired,
  } finally { fake.settings.chat.approvalTimeout=300000; }
 });
 
+test('a choice whose answer is lost is settled with that choice once the Engine says it was taken',async()=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL publish {}\nREPLY published'});
+ const {ask}=await asking(conversation,'permission');
+ fake.settings.chat.dropOnAnswer=true;
+ assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'once'}),'unreachable');
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','publish started','asks permission','settled once','publish done','published','end done']);
+});
+
 test('Stop while a question waits closes it with the Turn',async()=>{
  const conversation=randomUUID();
  await openTurns(connection,{conversation,session:null});
