@@ -261,15 +261,22 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
 
   // Removed, every socket the Guest holds closes within five seconds; they are on no board, and the gate lets them in nowhere.
   const sockets=[await openSocket(guestContext,'live'),await openSocket(guestContext,`live?board=${board}`),await openSocket(guestContext,`live?board=${companyBoard}`)];
+  // An addition to a board under way first, as addMember holds it (the Guest's lock, then its row): the removal waits for
+  // it and takes them off that board too.
+  const adding=holding(`select pg_advisory_xact_lock(hashtext('plan_board.guest'),hashtext('${guestId}'));
+   insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${publicBoard}','${guestId}','observer','${people.reviewer}')`,2);
+  await expect.poll(sleeping).toBe(true);
+  const removal=call(owner.request,'DELETE',`guests/${guestId}`);
+  await adding;
   const removedAt=Date.now();
-  expect(await call(owner.request,'DELETE',`guests/${guestId}`)).toEqual({status:200,body:{id:guestId}});
+  expect(await removal).toEqual({status:200,body:{id:guestId}});
   for(const live of sockets) {
    await expect.poll(()=>live.closedAt,{timeout:line+2000}).not.toBeNull();
    expect(live.closedAt!-removedAt).toBeLessThan(line);
   }
   expect(guestStanding(email)?.active).toBe(false);
   expect(laneRows(`select count(*)::int as n from plan_board.members where person_id='${guestId}'`)[0].n).toBe(0);
-  expect(laneRows(`select board_id,kind from plan_board.activity where kind='member.removed' and before->>'person'='${guestId}' order by board_id`)).toEqual([board,companyBoard].sort().map(one=>({board_id:one,kind:'member.removed'})));
+  expect(laneRows(`select board_id,kind from plan_board.activity where kind='member.removed' and before->>'person'='${guestId}' order by board_id`)).toEqual([board,companyBoard,publicBoard].sort().map(one=>({board_id:one,kind:'member.removed'})));
   expect(laneRows(`select action,actor_id from public.company_log where action like 'guest_%' order by id`)).toEqual([
    {action:'guest_link_made',actor_id:people.reviewer},{action:'guest_link_made',actor_id:people.reviewer},{action:'guest_link_used',actor_id:guestId},{action:'guest_link_made',actor_id:people.reviewer},{action:'guest_removed',actor_id:people.omar}]);
   // The link that still waited for their email is cancelled with their standing, and its invitation is gone: it brings no
@@ -302,6 +309,10 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${people.multi}'`);
   const back=secretOf((await call(admin.request,'POST',`boards/${companyBoard}/guests`,{email:'multi@example.com',role:'observer'})).body.link);
   query(`select public.claim_invite_link('${createHash('sha256').update(back).digest('hex')}','${people.multi}',null,null)`);
+  // Their old board's row 400 microseconds before their Guest standing began, in the same millisecond: still before it.
+  query(`update public.company_guests set added_at=date_trunc('milliseconds',added_at)+interval '900 microseconds' where person_id='${people.multi}';
+   update public.company_links set used_at=(select added_at from public.company_guests where person_id='${people.multi}') where kind='guest' and used_by='${people.multi}';
+   update plan_board.members set added_at=(select added_at from public.company_guests where person_id='${people.multi}')-interval '400 microseconds' where person_id='${people.multi}' and board_id='${board}'`);
   expect((await call(observer.request,'GET','boards')).body.map((one:{id:string})=>one.id)).toEqual([companyBoard]);
   expect((await call(observer.request,'GET',`boards/${board}`)).status).toBe(404);
   expect(laneRows(`select board_id from plan_board.members where person_id='${people.multi}' order by board_id`)).toEqual([{board_id:companyBoard}]);

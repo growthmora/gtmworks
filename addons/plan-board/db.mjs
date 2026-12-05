@@ -1230,19 +1230,21 @@ export function boardStore(url) {
    await guestLock(db,by.person);
    // A board they were on before their Guest standing began (as a Member of the Company since removed) is not theirs as a
    // Guest: they are taken off it, and are on the boards they were invited to or added to as a Guest alone.
-   const [standing]=await db.query(`select guest_since as since from plan_board.people where person_id=$1 and company_id=$2 and role='guest'`,[by.person,by.company]);
-   if(!standing) return [];
-   const stale=await db.query('select board_id as board from plan_board.members where person_id=$1 and company_id=$2 and added_at<$3 order by board_id',[by.person,by.company,standing.since]);
+   // The start is compared in the database alone: read into JavaScript it would lose its microseconds.
+   const since=`(select g.guest_since from plan_board.people g where g.person_id=$1 and g.company_id=$2 and g.role='guest')`;
+   const [standing]=await db.query(`select ${since} is not null as guest`,[by.person,by.company]);
+   if(!standing.guest) return [];
+   const stale=await db.query(`select board_id as board from plan_board.members where person_id=$1 and company_id=$2 and added_at<${since} order by board_id`,[by.person,by.company]);
    for(const {board} of stale) {
     await db.query('select id from plan_board.boards where id=$1 for update',[board]);
     db.took(board);
-    const [gone]=await db.query('delete from plan_board.members where board_id=$1 and person_id=$2 and added_at<$3 returning role',[board,by.person,standing.since]);
+    const [gone]=await db.query(`delete from plan_board.members where board_id=$3 and person_id=$1 and company_id=$2 and added_at<${since} returning role`,[by.person,by.company,board]);
     if(gone) await recordActivity(db,by,{board,kind:'member.removed',before:{person:by.person,role:gone.role,guest:true}});
    }
    // So is an invitation claimed in an earlier standing of theirs and never settled (they became a Member before they
    // arrived): it goes, and only those claimed in this standing put them on a board.
    await db.query(`delete from plan_board.guest_invitations i using plan_board.guest_links l
-    where l.id=i.link_id and l.used_by=$1 and i.company_id=$2 and l.used_at<$3`,[by.person,by.company,standing.since]);
+    where l.id=i.link_id and l.used_by=$1 and i.company_id=$2 and l.used_at<${since}`,[by.person,by.company]);
    const waiting=await db.query(`select i.link_id as link,i.board_id as board,i.role from plan_board.guest_invitations i join plan_board.guest_links l on l.id=i.link_id
     where l.used_by=$1 and i.company_id=$2 order by i.board_id,i.made_at`,[by.person,by.company]);
    const joined=[];
