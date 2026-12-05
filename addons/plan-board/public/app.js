@@ -164,11 +164,13 @@
      * board while nothing of this page's own is under way: a write of its own waiting means the board is read again once
      * it is saved (so neither undoes the other on the page), and a drag or a rename in progress takes them when it ends.
      */
-    const inbox = [];
+    const inbox = [], largestInbox = 1000;
     const received = message => {
       if (!(message.id > lastChange)) return;
       // Waiting to read the board again after a read failed: that read will hold this change.
       if (behind && !loading) return;
+      // Too many waiting behind a slow read: the board is read once more after it, and that read holds them all.
+      if (loading && inbox.length >= largestInbox) { inbox.length = 0; loadAgain = true; return; }
       inbox.push(message);
       drain();
     };
