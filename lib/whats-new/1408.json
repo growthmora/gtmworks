@@ -1,0 +1,6 @@
+{
+ "issue": 1408,
+ "date": "2026-12-04",
+ "en": { "title": "A reply cut off by a restart shows what was already done", "body": "When the Engine restarts in the middle of a reply, the Conversation now shows the steps the Agent had taken and the Routine it made, says it was cut off, and offers Try again under them." },
+ "ar": { "title": "الرد اللي اتقطع بسبب إعادة تشغيل بيوريك اللي اتعمل", "body": "لو المحرّك اتعاد تشغيله في نص الرد، المحادثة بقت بتوريك الخطوات اللي الوكيل عملها والروتين اللي عمله، وبتقول إنه اتقطع، وتحتهم «جرّب تاني»." }
+}
