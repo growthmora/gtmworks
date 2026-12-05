@@ -17,7 +17,7 @@ test('the catalogue lists the Plan board alone, at the version of its own packag
  // Only gtmworks's own names: nothing else is ever offered or installed.
  for (const key of ['', 'plan_board', 'PLAN-BOARD', '../plan-board', 'other', undefined, null, {}]) assert.equal(catalogueAddon(key), undefined, String(key));
  // The database and the compose file know the same Add-ons as the catalogue.
- const migration = readFileSync('supabase/migrations/20270611000000_addons.sql', 'utf8');
+ const migration = readFileSync('supabase/migrations/20270612000000_addons.sql', 'utf8');
  for (const addon of addonCatalogue) assert.match(migration, new RegExp(`addon in \\('${addon.key}'\\)`));
  assert.match(readFileSync('docker-compose.install.yml', 'utf8'), /^ {2}plan-board:\n(?: {4}.*\n)*? {4}profiles: \[addons\]$/m);
 });

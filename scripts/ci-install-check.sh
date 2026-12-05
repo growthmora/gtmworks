@@ -1281,11 +1281,13 @@ engine_node "$engine_key" - tell "$plugin_marker" < scripts/check-install-main-a
 sh scripts/install.sh addon plan-board | tee addon-install.log || fail 'the installer installs the Plan board Add-on'
 addon_version=$(tail -n 1 addon-install.log)
 db -c "insert into public.install_addons(addon,version,state) values('plan-board','$addon_version','done') on conflict (addon) do update set version=excluded.version,state='done';
- insert into public.company_addons(company_id,addon,turned_on) select id,'plan-board',true from public.companies order by id limit 1;
- insert into plan_board.boards(company_id,name,made_by) select c.id,'Restore board',m.person_id from public.companies c
+ insert into public.company_addons(company_id,addon,turned_on) select id,'plan-board',true from public.companies order by id limit 1;" > /dev/null \
+  || fail 'the Plan board Add-on on for a Company before the backup'
+# The board is the Add-on's own row, which only its role and the stack's superuser reach.
+admin_db -c "insert into plan_board.boards(company_id,name,made_by) select c.id,'Restore board',m.person_id from public.companies c
   join public.members m on m.company_id=c.id order by c.id, m.person_id limit 1;" > /dev/null \
   || fail 'a board of the Plan board Add-on before the backup'
-[[ $(db -c "select count(*) from plan_board.boards") == 1 ]] || fail 'the backup holds one board of the Plan board Add-on: its Company has a Member'
+[[ $(admin_db -c "select count(*) from plan_board.boards") == 1 ]] || fail 'the backup holds one board of the Plan board Add-on: its Company has a Member'
 sh scripts/install.sh backup || fail 'backup'
 first_archive=$(find backups -name '*.tgz' -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)
 [[ $(stat -c %a "$first_archive") == 600 ]] || fail 'private backup permissions'
@@ -1308,7 +1310,7 @@ db -c 'select name from gtmworks_install.schema_migrations order by name' > rest
 diff -u before restored || fail 'restored migration history'
 engine_node "$(first_engine_key)" - told "$plugin_marker" < scripts/check-install-main-agent.mjs || fail "the restore brings back the main Agent's plugin and what it was told"
 [[ -n $(compose ps -q --status running plan-board) ]] || fail 'the restore starts the Plan board Add-on the install had'
-[[ $(db -c "select name from plan_board.boards") == 'Restore board' ]] || fail 'the restore brings back the board of the Plan board Add-on'
+[[ $(admin_db -c "select name from plan_board.boards") == 'Restore board' ]] || fail 'the restore brings back the board of the Plan board Add-on'
 [[ $(compose exec -T plan-board node -e "fetch('http://127.0.0.1:8080/').then(r=>console.log(r.status))" < /dev/null) == 404 ]] \
   || fail 'the restored Plan board Add-on runs, and answers the missing page to a request that skips the gate'
 }
