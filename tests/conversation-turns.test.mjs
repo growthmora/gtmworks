@@ -140,6 +140,22 @@ test('a catch-up the Engine fails takes none of the events held meanwhile, and t
  assert.equal(openTurn(conversation),null);
 });
 
+test('a message sent while the socket comes back shares the session\'s one attach, and runs after the Turn still open',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY one'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ const again=await openTurns(connection,{conversation,session});
+ assert.equal(again.state,'open');
+ const second=await sendTurn({conversation,text:'REPLY two'});
+ assert.equal(second.state,'queued');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ assert.deepEqual(read(conversation),['turn','one','end done','turn','two','end done']);
+});
+
 test('a Turn whose session the Engine no longer holds when the socket comes back ends failed, and the other Conversations go on',async()=>{
  const lost=randomUUID();
  const {session}=await openTurns(connection,{conversation:lost,session:null});
