@@ -6,7 +6,7 @@ import { voicePreferencesFromRow } from './voice-preferences.mjs';
 // app/api/conversation-speak), never by the page. Nothing of it is kept here: what is said goes as an ordinary message of
 // the Conversation, which Hermes keeps.
 type Database=Awaited<ReturnType<typeof import('./supabase').supabase>>;
-type LiveVoiceOptions={turnEnd:number,thinkingSound:'none'|'tick'|'hum',bargeIn:boolean,stopPhrases:string[]|null,live:boolean};
+export type LiveVoiceOptions={turnEnd:number,thinkingSound:'none'|'tick'|'hum',bargeIn:boolean,stopPhrases:string[]|null,live:boolean};
 export type LiveVoiceRead={state:'found',options:LiveVoiceOptions}|{state:'missing'|'notNow'};
 export type LiveVoiceOpened={state:'opened',sdp:string}|{state:'off'|'missing'|'notNow'|'failed'};
 
@@ -37,7 +37,7 @@ export async function readLiveVoice(db:Database,where:{company:string,person:str
 /** GPT-Live's session for this Conversation's Agent, opened by the Engine with the Company's own key. Only where the
  * Agent's profile is on GPT-Live: with the switch off, nothing reaches the Engine's GPT-Live route, so nothing reaches
  * OpenAI. */
-export async function openLiveVoice(db:Database,where:{company:string,person:string,conversation:string},offer:{sdp:unknown,history?:unknown}):Promise<LiveVoiceOpened> {
+export async function openLiveVoice(db:Database,where:{company:string,person:string,conversation:string},offer:{sdp:unknown}):Promise<LiveVoiceOpened> {
  const agent=await agentOf(db,where);
  if(agent.state!=='found') return {state:agent.state};
  const read=await agent.engine.speech.conversing();

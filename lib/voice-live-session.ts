@@ -109,15 +109,12 @@ export class LiveSession {
  speak(delegation:string,content:string) {
   for(const part of commentaryParts(content)) this.send({type:'session.commentary.append',content:part,delegation_id:delegation,event_id:this.id('say')});
  }
- /** A word that Hermes is still at it, said quietly. */
- think(delegation:string,content:string) {
-  const text=content.replace(/\s+/g,' ').trim().slice(0,APPEND_LIMIT);
-  if(text) this.send({type:'session.thinking.append',content:text,delegation_id:delegation,event_id:this.id('think')});
- }
  mute(muted:boolean) {
   for(const track of this.microphone?.getAudioTracks()??[]) track.enabled=!muted;
   this.send({type:muted?'session.input_audio.mute':'session.input_audio.unmute',event_id:this.id(muted?'mute':'unmute')});
  }
+ /** Lets go of a session that could not be opened. */
+ fail() { this.finish('failed'); }
  /** Asks the session to close, and lets go of it once it has, or after a while. */
  close() {
   if(this.finished) return;
@@ -130,6 +127,7 @@ export class LiveSession {
   if(this.closeTimer) clearTimeout(this.closeTimer);
   if(this.probe) clearInterval(this.probe);
   void this.context?.close().catch(()=>{});
+  for(const track of this.microphone?.getTracks()??[]) track.stop();
   this.events?.close(); this.peer?.close();
   this.audio.srcObject=null; this.audio.pause();
   this.handlers.closed(reason);

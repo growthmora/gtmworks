@@ -25,7 +25,7 @@ const profileOf=(fake,name)=>fake.settings.profiles.get(name);
 const key='dg-0123456789abcdef0123456789abcdef';
 
 // The person's own session: is_company_owner, the Company's Engine target and its profiles.
-function sessions({owner,removed=[]}) {
+function sessions({owner,removed=[],unlogged=false}) {
  const asked=[];
  const rows=[{profile:one.space,kind:'space',agent:null,name:null},...[one.main,...one.agents].map(profile=>({profile,kind:profile.startsWith('co-')?'company':'agent',agent:agentId(profile),name:names[profile]})),
   ...removed.map(profile=>({profile,kind:'removed',agent:null,name:null}))];
@@ -33,7 +33,7 @@ function sessions({owner,removed=[]}) {
   if(name==='is_company_owner') return {data:owner,error:null};
   if(name==='company_engine_target') return {data:[{profile:one.main,profiles:[]}],error:null};
   if(name==='company_key_profiles') return {data:rows,error:null};
-  if(name==='log_live_voice') return {data:null,error:null};
+  if(name==='log_live_voice') return unlogged?{data:null,error:{code:'XX000',message:'not logged'}}:{data:null,error:null};
   return {data:null,error:{message:'unexpected'}}; }};
  return {db,asked};
 }
@@ -385,6 +385,18 @@ test('only an Administrator switches GPT-Live, and a value that is not on or off
   const manager=sessions({owner:false});
   assert.deepEqual((await voice(manager,fake,{live:true})).body,{error:'speechNotAllowed'});
   assert.deepEqual((await voice(sessions({owner:true}),fake,{live:'yes'})).body,{error:'speechInvalid'});
+  for(const name of all) assert.equal(profileOf(fake,name).config.voice,undefined,name);
+ } finally { await fake.close(); }
+});
+
+test('a GPT-Live switch the log does not take is not made: no profile changes, so nothing is billed unlogged', async () => {
+ const fake=await engineServing(company);
+ try {
+  madeCompany(fake,one);
+  for(const name of all) profileOf(fake,name).env={OPENAI_API_KEY:'sk-company-own-key-0000000000'};
+  await change(sessions({owner:true}),fake,{provider:'openai',intent:'set',value:key});
+  const answer=await voice(sessions({owner:true,unlogged:true}),fake,{live:true});
+  assert.deepEqual([answer.status,answer.body],[502,{error:'speechFailed'}]);
   for(const name of all) assert.equal(profileOf(fake,name).config.voice,undefined,name);
  } finally { await fake.close(); }
 });

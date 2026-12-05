@@ -11,8 +11,6 @@
 // GPT-Live, where an Administrator turned it on for the Company (Settings → Voice) and the Engine finds the Company's
 // OpenAI key: one voice model listens and speaks over WebRTC (lib/voice-live-session.ts), and every request it hands
 // to Hermes goes as the same ordinary message, its reply given back to the voice to say.
-import conversationEn from '@/lib/messages/conversation.en.json';
-import conversationAr from '@/lib/messages/conversation.ar.json';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -24,17 +22,14 @@ import { playThinkingSound } from '@/lib/thinking-sound';
 import { useZone } from '@/app/agent-made';
 import { toast } from '@/app/toast';
 import { audioUrl, type DictationTarget } from './composer-mic';
-import { conversingIn, speakReply, stopReading, useReadAloudPlace, type ReadAloudWhere } from './read-aloud';
+import { conversingIn, speakReply, stopReading, textOf, useReadAloudPlace, type Ended, type ReadAloudWhere } from './read-aloud';
+import type { LiveVoiceOptions } from '@/lib/live-voice';
 
-type Text=(key:string,...values:unknown[])=>string;
 type Language='en'|'ar';
-const textOf=(language:Language):Text=>{ const own:Record<string,string>=language==='ar'?conversationAr:conversationEn;
- return (key,...values)=>own[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? '')); };
 
 type Phase='connecting'|'listening'|'muted'|'thinking'|'speaking';
-type Options={turnEnd:number,thinkingSound:'none'|'tick'|'hum',bargeIn:boolean,stopPhrases:string[]|null,live:boolean};
+type Options=LiveVoiceOptions;
 type View={phase:Phase,muted:boolean,you:string,agent:string,heard:boolean,seconds:number,sound:Options['thinkingSound']};
-type Ended={id:number,at:string,body:string};
 const clock=(seconds:number)=>`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
 
 // The page's one live voice conversation, and the line each one that was talked in leaves over its exchanges ("Voice
@@ -73,6 +68,17 @@ type Hooks={where:ReadAloudWhere,target:DictationTarget,options:Options,language
  send:(text:string)=>Promise<string|null>,show:(change:Partial<View>)=>void,say:(line:string)=>void,ended:(how:Ends)=>void};
 type Call={start:()=>Promise<void>,reply:(ended:Ended)=>void,mute:(muted:boolean)=>void,sendNow:()=>void,stop:()=>void,exchanges:()=>number};
 
+// The microphone, with the browser's echo cancelling so the Agent's own voice is not heard as the person's; null when
+// it cannot be opened. One opened after the conversation already ended is let go at once.
+async function microphone(over:()=>boolean):Promise<MediaStream|null> {
+ try {
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder) return null;
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  if(over()) { for(const track of stream.getTracks()) track.stop(); return null; }
+  return stream;
+ } catch { return null; }
+}
+
 // Hermes's chained loop in the page: listen, hear the turn end, words by the Engine, a message, the reply said.
 function chainedCall(hooks:Hooks):Call {
  const {where,target,options,send,show,say,ended}=hooks; const c=textOf(hooks.language); const agent=where.agent.name;
@@ -99,10 +105,11 @@ function chainedCall(hooks:Hooks):Call {
   made.ondataavailable=event=>{ if(event.data?.size) chunks.push(event.data); };
   made.onstop=done; try { made.stop(); } catch { done(); }
  });
- const listen=()=>{
+ // `started`: the person already talks (they talked over the reply), so the turn the ear heard start goes on.
+ const listen=(started=false)=>{
   if(over) return;
-  heard=false; detector.reset();
-  set(muted?'muted':'listening',{you:'',heard:false});
+  heard=started; if(!started) detector.reset();
+  set(muted?'muted':'listening',{you:'',heard:started});
   record();
  };
  async function turn() {
@@ -140,17 +147,14 @@ function chainedCall(hooks:Hooks):Call {
   } else if(phase==='speaking'&&options.bargeIn&&detector.hear(level,now,{playing:true})==='start') {
    // Talking over the reply stops it, and what they say is their next turn.
    stopReading({quiet:true}); say(c('liveSaidInterrupted',agent));
-   listen(); heard=true; detector.hear(level,now); show({heard:true});
+   listen(true);
   }
  };
  let buffer=new Uint8Array(new ArrayBuffer(256));
  return {
   async start() {
-   try {
-    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder) throw new Error('no microphone');
-    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-   } catch { if(!over) ended('denied'); return; }
-   if(over) { for(const track of stream.getTracks()) track.stop(); return; }
+   stream=await microphone(()=>over);
+   if(!stream) { if(!over) ended('denied'); return; }
    try {
     context=new AudioContext(); analyser=context.createAnalyser(); analyser.fftSize=512;
     context.createMediaStreamSource(stream).connect(analyser); buffer=new Uint8Array(new ArrayBuffer(analyser.fftSize));
@@ -192,59 +196,64 @@ function chainedCall(hooks:Hooks):Call {
 // GPT-Live: the voice listens and speaks; each request it hands to Hermes goes as the Conversation's message.
 function liveCall(hooks:Hooks):Call {
  const {where,options,send,show,say,ended}=hooks; const c=textOf(hooks.language); const agent=where.agent.name;
- let session:LiveSession|null=null; let over=false; let muted=false; let said=0;
- let delegation:string|null=null; let you=''; let voice=''; let lastSpeaker:'user'|'assistant'|null=null;
- let phase:Phase='connecting';
+ let session:LiveSession|null=null; let over=false; let muted=false; let exchanges=0;
+ // `asking`: a request is with Hermes, its reply not yet given back to the voice (the voice may talk meanwhile).
+ let asking:{delegation:string|null}|null=null; let you=''; let voice=''; let lastSpeaker:'user'|'assistant'|null=null;
+ let phase:Phase='connecting'; let talking=false;
+ // The voice model answers a bare "stop" itself and never hands it on, so the person's own words are checked once they
+ // settle, as Hermes Desktop does (use-voice-live-conversation.ts UTTERANCE_SETTLE_MS).
+ let settle:ReturnType<typeof setTimeout>|null=null;
  const set=(next:Phase,change:Partial<View>={})=>{ phase=next; show({phase:next,...change}); };
- async function ask(text:string,id:string|null) {
+ const rest=()=>set(talking?'speaking':asking?'thinking':muted?'muted':'listening');
+ async function ask(text:string,delegation:string|null) {
   if(isStopPhrase(text,options.stopPhrases)) { ended('stopPhrase'); return; }
-  delegation=id;
-  set('thinking',{you:text,heard:false}); say(c('liveSaidSent',text,agent));
+  asking={delegation};
+  you=''; set(talking?'speaking':'thinking',{you:text,heard:false}); say(c('liveSaidSent',text,agent));
   const failure=await send(text);
   if(over) return;
-  if(failure) { toast(c('liveNotSent'),{icon:'alert'}); if(id) session?.speak(id,c('liveNotSentSpoken',agent)); set(muted?'muted':'listening'); return; }
-  said+=1;
+  if(failure) { asking=null; toast(c('liveNotSent'),{icon:'alert'}); if(delegation) session?.speak(delegation,c('liveNotSentSpoken',agent)); rest(); return; }
+  exchanges+=1;
  }
  return {
   async start() {
-   let stream:MediaStream;
-   try {
-    if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection) throw new Error('no microphone');
-    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-   } catch { if(!over) ended('denied'); return; }
-   if(over) { for(const track of stream.getTracks()) track.stop(); return; }
+   const stream=await microphone(()=>over);
+   if(!stream) { if(!over) ended('denied'); return; }
    session=new LiveSession({
     delegated:(id,prompt)=>{ if(prompt) void ask(prompt,id); },
     heard:({speaker,text})=>{
-     if(speaker==='user') { you=lastSpeaker==='user'?you+text:text; if(phase==='listening'||phase==='muted') show({you:you.trim(),heard:!!you.trim()}); }
-     else { voice=lastSpeaker==='assistant'?voice+text:text; show({agent:voice.trim()}); }
+     if(speaker==='user') {
+      you=lastSpeaker==='user'?you+text:text;
+      if(phase==='listening'||phase==='muted') show({you:you.trim(),heard:!!you.trim()});
+      if(settle) clearTimeout(settle);
+      settle=setTimeout(()=>{ if(!over&&isStopPhrase(you,options.stopPhrases)) ended('stopPhrase'); },1500);
+     } else { voice=lastSpeaker==='assistant'?voice+text:text; show({agent:voice.trim()}); }
      lastSpeaker=speaker;
     },
-    speaking:on=>{ if(over) return; if(on) { if(phase!=='speaking') say(c('liveSaidSpeaking',agent)); set('speaking'); } else if(phase==='speaking') set(muted?'muted':'listening',{you:'',heard:false}); },
-    closed:reason=>{ if(!over) ended(reason==='off'?'off':reason==='connection_lost'?'lost':'ended'); },
+    speaking:on=>{ if(over) return; if(on&&!talking) say(c('liveSaidSpeaking',agent)); talking=on; rest(); },
+    closed:reason=>{ if(!over) ended(reason==='off'?'off':reason==='failed'?'failed':reason==='connection_lost'?'lost':'ended'); },
    });
    const opened=await session.start(async({sdp})=>{
     try {
-     const response=await fetch('/api/live-voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company:where.company,conversation:where.conversation,sdp,history:[]})});
+     const response=await fetch('/api/live-voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company:where.company,conversation:where.conversation,sdp})});
      const body=await response.json().catch(()=>null) as {sdp?:unknown,state?:unknown}|null;
      if(response.ok&&typeof body?.sdp==='string') return {sdp:body.sdp};
      return {refused:body?.state==='off'?'off':'failed'};
     } catch { return {refused:'failed'}; }
-   },stream).catch(()=>'failed');
+   },stream).catch(()=>{ session?.fail(); return 'failed'; });
    if(over||opened!=='opened') return;
-   say(c('liveSaidListening',agent)); set('listening');
+   say(c('liveSaidListening',agent)); rest();
   },
   reply(ended) {
-   if(over||phase!=='thinking') return;
+   if(over||!asking) return;
    show({agent:ended.body});
-   if(delegation) session?.speak(delegation,ended.body);
+   if(asking.delegation) session?.speak(asking.delegation,ended.body);
    else void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''});
-   delegation=null;
+   asking=null; rest();
   },
-  mute(next) { muted=next; session?.mute(next); if(phase==='listening'||phase==='muted') set(next?'muted':'listening'); say(next?c('liveSaidMuted',agent):c('liveSaidUnmuted')); },
+  mute(next) { muted=next; session?.mute(next); rest(); say(next?c('liveSaidMuted',agent):c('liveSaidUnmuted')); },
   sendNow() { const text=you.trim(); if(text&&(phase==='listening'||phase==='muted')) void ask(text,null); },
-  stop() { over=true; stopReading({quiet:true}); session?.close(); },
-  exchanges:()=>said,
+  stop() { over=true; if(settle) clearTimeout(settle); stopReading({quiet:true}); session?.close(); },
+  exchanges:()=>exchanges,
  };
 }
 

@@ -30,17 +30,17 @@ export async function GET(request:NextRequest) {
   if('failed' in found) return found.failed;
   const read=await readLiveVoice(found.db,found.where);
   return read.state==='found'?reply(read.options):reply({state:read.state},statusOf[read.state]);
- } catch { return reply({error:'liveVoiceInvalid'},400); }
+ } catch { return reply({state:'notNow'},503); }
 }
 
 export async function POST(request:NextRequest) {
  try {
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'liveVoiceNotAllowed'},403);
   const raw=await request.text(); if(raw.length>80000) return reply({error:'liveVoiceInvalid'},400);
-  const body=JSON.parse(raw) as {company?:unknown,conversation?:unknown,sdp?:unknown,history?:unknown}|null;
+  const body=JSON.parse(raw) as {company?:unknown,conversation?:unknown,sdp?:unknown}|null;
   const found=await person(request,body);
   if('failed' in found) return found.failed;
-  const opened=await openLiveVoice(found.db,found.where,{sdp:body?.sdp,history:body?.history});
+  const opened=await openLiveVoice(found.db,found.where,{sdp:body?.sdp});
   return opened.state==='opened'?reply({sdp:opened.sdp}):reply({state:opened.state},statusOf[opened.state]);
  } catch { return reply({error:'liveVoiceInvalid'},400); }
 }

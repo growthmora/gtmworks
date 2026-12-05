@@ -20,7 +20,7 @@ import { toast } from '@/app/toast';
 type Text=(key:string,...values:unknown[])=>string;
 type Language='en'|'ar';
 // The Conversation's own catalogue in a language, each {n} filled with its value.
-const textOf=(language:Language):Text=>{ const own:Record<string,string>=language==='ar'?conversationAr:conversationEn;
+export const textOf=(language:Language):Text=>{ const own:Record<string,string>=language==='ar'?conversationAr:conversationEn;
  return (key,...values)=>own[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? '')); };
 const useText=()=>textOf(useI18n().language);
 
@@ -214,7 +214,7 @@ let listening:(()=>void)|null=null;
 export function dictating(finish:(()=>void)|null) { listening=finish; }
 // A live voice conversation (#1496) takes each new reply of its Conversation as the Agent's side of it, in place of the
 // switch: it says it once, in the panel.
-type Ended={id:number,at:string,body:string};
+export type Ended={id:number,at:string,body:string};
 let conversing:{conversation:string,reply:(ended:Ended)=>void}|null=null;
 /** A live voice conversation says while it is held in a Conversation, and `null` once it ends. */
 export function conversingIn(held:typeof conversing) { conversing=held; }

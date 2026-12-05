@@ -165,7 +165,7 @@ test('GPT-Live is opened only where an Administrator switched it on, with the Co
  voiceOf({silence_duration:0.5});
  const {conversation}=await openConversation(page);
  const at=new URLSearchParams({company,conversation});
- const offer={company,conversation,sdp:'v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n',history:[]};
+ const offer={company,conversation,sdp:'v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n'};
  const before=fake.settings.liveSessions.length;
  // Off: the conversation runs on Hermes's chained loop, and an offer is refused before anything reaches the Engine.
  expect((await (await page.request.get(`/api/live-voice?${at}`)).json()).live).toBe(false);
